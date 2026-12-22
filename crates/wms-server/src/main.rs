@@ -230,6 +230,10 @@ async fn start(
         }
     });
     let library = wms_library::Library::start(db.clone(), core.clone()).await?;
+    let images = config.metadata_dir.join("images");
+    let shares = wms_share::Shares::start(db.clone(), core.clone(), library.clone(), images)
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
     let listen = |source| Error::Listen { address: config.listen, source };
     // After a move of the data folder, the port that answered while it was copied.
     let listener = match started.take_port() {
@@ -375,7 +379,8 @@ async fn start(
         .folder_picker(commands::pick_folder)
         .web_folder(config.dev.then(|| "web/dist-app".into()))
         .repair(doctor)
-        .reset(commands::reset_folders(&config));
+        .reset(commands::reset_folders(&config))
+        .shares(shares);
     if let Some(m) = modules.clone() {
         // The files sent for modules' commands are read from the upload store.
         m.uploads(app.module_uploads());
@@ -417,6 +422,7 @@ async fn start(
         }
     });
     let telling = modules.clone().map(|m| tokio::spawn(tell_modules(m, happens, app.playback_events())));
+    let streamed = app.clone();
     let scanning = app.keep_scanning();
     let looking_after = app.clone();
     let stop = async move {
@@ -454,6 +460,7 @@ async fn start(
     schedule.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;
+    streamed.save_statistics().await;
     if after_update.load(std::sync::atomic::Ordering::Relaxed) {
         tracing::info!("the server has stopped, to start the new version");
         return Ok(Ended::Updated);

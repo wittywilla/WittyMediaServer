@@ -118,6 +118,8 @@ pub(crate) struct Shared {
     /// The metadata folder, and what is running in it.
     pub(crate) meta: crate::api::Meta,
     pub(crate) meta_dir: std::path::PathBuf,
+    /// What converts while something plays, once there is one: it has tried this machine's hardware encoders.
+    pub(crate) playing: OnceLock<Arc<OnceLock<Arc<crate::play::Engine>>>>,
     /// What converts files by itself after a scan, made when the first run needs it.
     pub(crate) convert: tokio::sync::OnceCell<(Arc<wms_play::convert::engine::Engine>, Arc<wms_library::ConvertHooks>)>,
 }
@@ -166,6 +168,18 @@ impl Shared {
             .into()
     }
 
+    /// The engine, told which hardware encoders the owner chose and work here.
+    pub(crate) async fn convert_ready(
+        self: &Arc<Self>,
+    ) -> Option<&(Arc<wms_play::convert::engine::Engine>, Arc<wms_library::ConvertHooks>)> {
+        let ready = self.convert_engine().await?;
+        let chosen = self.core.settings().await.map(|s| s.hw_encoders).unwrap_or_default();
+        let works = self.playing.get().and_then(|p| p.get()).map(|p| p.working_encoders()).unwrap_or_default();
+        let chosen = chosen.split(',').map(str::trim).filter(|e| works.iter().any(|w| w == e));
+        ready.0.set_hardware(chosen.map(str::to_owned).collect());
+        Some(ready)
+    }
+
     /// After a scan: watches the library's new files and converts them once they have stopped changing, when its rule
     /// says to (LIB2-108). One watch for each library at a time; it ends when nothing is left to wait for.
     pub(crate) fn convert_after_scan(self: &Arc<Self>, library: i64) {
@@ -179,7 +193,7 @@ impl Shared {
         tokio::spawn(async move {
             let run = async {
                 let save = this.core.settings().await.map(|s| s.save_metadata).unwrap_or(false);
-                let Some((engine, hooks)) = this.convert_engine().await else { return };
+                let Some((engine, hooks)) = this.convert_ready().await else { return };
                 match this.library.auto_convert(engine, hooks, library, save, &this.work.stop).await {
                     Ok(Some(run)) => tracing::info!(library, run = run.id, "{}", run.summary.words(false)),
                     Ok(None) => {}
@@ -358,7 +372,13 @@ impl Shared {
     async fn sources(&self) -> Result<Sources, wms_core::Error> {
         let settings = self.core.settings().await?;
         let keys = self.core.metadata_keys().await?;
+        let kept = self.core.stored(["tvmaze", "wikidata", "animeTitles"].map(str::to_owned).into()).await?;
         let mut config = self.base.clone();
+        let on = |key: &str, usual| kept.get(key).map_or(usual, |value| value == "1");
+        (config.tvmaze_on, config.wikidata_on) = (on("tvmaze", config.tvmaze_on), on("wikidata", config.wikidata_on));
+        if let Some(titles) = kept.get("animeTitles") {
+            config.anime_titles = wms_metadata::config::TitleLang::parse(titles);
+        }
         config.rating_country = settings.rating_country.to_owned();
         config.tmdb_key = keys.tmdb.map(Secret::new);
         config.tvdb = keys.tvdb.map(|key| (Secret::new(key), Secret::new(keys.tvdb_pin.unwrap_or_default())));
@@ -543,6 +563,7 @@ impl Scan {
             meta: crate::api::Meta::default(),
             // A person's own work: it is in the data folder, which backups and Repair look in, and never in a cache.
             meta_dir: data_dir.join(wms_scan::metafolder::folder::DIR_NAME),
+            playing: OnceLock::new(),
             convert: tokio::sync::OnceCell::new(),
         });
         let asked = Arc::clone(&busy);

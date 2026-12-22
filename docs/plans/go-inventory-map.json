@@ -500,8 +500,7 @@
     "differs": "the status is asked of the separate BD-J process, so a crashed Java cannot take the module down"
   },
   "route GET /api/brands": {
-    "covered-by": "the studio and network facets of a library (wms-library browse.rs facets, wms-library-screens titles.rs facets_of, PR #1176) + crates/wms-http/tests/screens_library.rs titles_say_what_their_page_is_about",
-    "differs": "drawn as a library page's filter choices; the test asserts the genre and decade facets, not studio or network"
+    "covered-by": "listBrands GET /api/v2/browse/brands + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
   },
   "route GET /api/cd-covers/{}": {
     "covered-by": "WittyCD: GET /cds/{id}/cover (crates/wittycd/src/routes.rs) + WittyCD: cover_is_a_picture_for_a_release, crates/wittycd/src/tests/api.rs",
@@ -1492,20 +1491,17 @@
     "by": "SET-081"
   },
   "setting tvmaze": {
-    "planned": "system: the metadata area reads tvmaze (kept and checked in crates/wms-settings)",
-    "by": "SET-125"
+    "covered-by": "GET and PATCH /api/v2/settings metadata.tvmaze + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
   },
   "setting wikidata": {
-    "planned": "system: the metadata area reads wikidata (kept and checked in crates/wms-settings)",
-    "by": "SET-126"
+    "covered-by": "GET and PATCH /api/v2/settings metadata.wikidata + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
   },
   "setting musicbrainz": {
     "planned": "system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings)",
     "by": "SET-127"
   },
   "setting animeTitles": {
-    "planned": "system: the metadata area reads animeTitles (kept and checked in crates/wms-settings)",
-    "by": "SET-129"
+    "covered-by": "GET and PATCH /api/v2/settings metadata.animeTitles + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
   },
   "setting saveMetadata": {
     "planned": "system: the metadata area reads saveMetadata (kept and checked in crates/wms-settings)",
@@ -1705,8 +1701,8 @@
     "differs": "one call for each file, with no last call for the whole library: files of one item share a group"
   },
   "job task-type:convert": {
-    "planned": "library conversion: runs, including new files converted by themselves",
-    "by": "RT2-025"
+    "covered-by": "startConversion POST /api/v2/libtranscode/libraries/{libraryId}/runs + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "job task-type:intros": {
     "covered-by": "the intros task started by detectIntros POST /api/v2/shows/{showId}/detect-intros (crates/wms-http/src/api/scan.rs) + crates/wms-http/tests/scan.rs: listings_networks_and_listening_answer_as_the_old_server_did"
@@ -1739,8 +1735,8 @@
     "by": "RT1-182"
   },
   "route DELETE /api/libtranscode/files/{}/leftover": {
-    "planned": "library conversion: deleting a kept original",
-    "by": "RT2-016"
+    "covered-by": "deleteConversionLeftover DELETE /api/v2/libtranscode/files/{fileId}/leftover + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed; a file's own answers name the run and what is kept"
   },
   "route DELETE /api/media/{}/canvas": {
     "planned": "canvas: removing an uploaded canvas (deleteCanvas removes one made here)",
@@ -1771,24 +1767,20 @@
     "by": "LAY-168"
   },
   "route GET /api/artwork/credits": {
-    "planned": "library: credits for the pictures of titles",
-    "by": "RT1-008"
+    "covered-by": "getArtworkCredits GET /api/v2/artwork/credits + crates/wms-http/tests/shows.rs: pictures_are_credited_and_looked_at_before_they_are_chosen"
   },
   "route GET /api/artwork/preview": {
-    "planned": "library: showing a picture before it is chosen",
-    "by": "RT1-009"
+    "covered-by": "previewArtwork GET /api/v2/artwork/preview + crates/wms-http/tests/shows.rs: pictures_are_credited_and_looked_at_before_they_are_chosen",
+    "differs": "400 for a file outside the libraries too"
   },
   "route GET /api/browse": {
-    "planned": "library: browse with every filter, sort and paging; the browse page source lacks the audio, subtitle, format, edition, disc and platform filters",
-    "by": "RT1-035"
+    "covered-by": "browseTitles GET /api/v2/browse + crates/wms-http/tests/browse.rs: titles_are_found_by_every_filter_and_in_every_order"
   },
   "route GET /api/browse/facets": {
-    "planned": "library: the values of every filter with their counts",
-    "by": "RT1-037"
+    "covered-by": "getBrowseFilters GET /api/v2/browse/filters + crates/wms-http/tests/browse.rs: the_filters_say_how_many_titles_each_value_has"
   },
   "route GET /api/browse/shelves": {
-    "planned": "library: categories, studios, networks, collections and platforms of a library",
-    "by": "RT1-038"
+    "covered-by": "getBrowseShelves GET /api/v2/browse/shelves + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
   },
   "route GET /api/dictionary": {
     "planned": "library: word look-up for the readers",
@@ -1846,8 +1838,7 @@
     "by": "RT1-161"
   },
   "route GET /api/items/{}/file": {
-    "planned": "library: the video or book file itself; video plays through getPlaybackFile and offline copies, books have no route",
-    "by": "RT1-162"
+    "covered-by": "getItemFile GET /api/v2/items/{itemId}/file + crates/wms-http/tests/shows.rs: a_titles_own_file_is_sent_whole_or_in_pieces"
   },
   "route GET /api/items/{}/image": {
     "planned": "photos: a picture at a chosen width",
@@ -1870,12 +1861,11 @@
     "differs": "one picture route for every kind of picture"
   },
   "route GET /api/items/{}/recommend": {
-    "planned": "library: one title to watch next",
-    "by": "RT1-175"
+    "covered-by": "getWatchNext GET /api/v2/items/{itemId}/watch-next + crates/wms-http/tests/shows.rs: one_title_is_picked_to_watch_next",
+    "differs": "a show comes with the episode to start it with"
   },
   "route GET /api/items/{}/scene/{}": {
-    "planned": "library: a scene picture at a time",
-    "by": "RT1-176"
+    "covered-by": "getPicture GET /api/v2/pictures/{pictureId}, as N-scene-S + crates/wms-http/tests/shows.rs: a_frame_of_a_video_is_shown_at_any_second"
   },
   "route GET /api/items/{}/search": {
     "planned": "readers: searching the words of a book",
@@ -1894,36 +1884,36 @@
     "by": "RT1-185"
   },
   "route GET /api/libtranscode/leftovers": {
-    "planned": "library conversion: the originals kept",
-    "by": "RT2-019"
+    "covered-by": "listConversionLeftovers GET /api/v2/libtranscode/leftovers + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/libraries": {
-    "planned": "library conversion: the libraries and their rules",
-    "by": "RT2-020"
+    "covered-by": "listConversionLibraries GET /api/v2/libtranscode/libraries + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/libraries/{}/items": {
-    "planned": "library conversion: searching a library's files",
-    "by": "RT2-022"
+    "covered-by": "listConversionItems GET /api/v2/libtranscode/libraries/{libraryId}/items + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/options": {
-    "planned": "library conversion: the choices offered",
-    "by": "RT2-029"
+    "covered-by": "getConversionOptions GET /api/v2/libtranscode/options + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/runs": {
-    "planned": "library conversion: recent runs",
-    "by": "RT2-026"
+    "covered-by": "listConversionRuns GET /api/v2/libtranscode/runs + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/runs/{}": {
-    "planned": "library conversion: one run",
-    "by": "RT2-027"
+    "covered-by": "getConversionRun GET /api/v2/libtranscode/runs/{runId} + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/runs/{}/files": {
-    "planned": "library conversion: the files of a run",
-    "by": "RT2-028"
+    "covered-by": "listConversionFiles GET /api/v2/libtranscode/runs/{runId}/files + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/settings": {
-    "planned": "library conversion: reading its settings",
-    "by": "RT2-030"
+    "covered-by": "getConversionSettings GET /api/v2/libtranscode/settings + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed, under the same name"
   },
   "route GET /api/libtranscode/tdarr": {
     "covered-by": "getTranscodeManager GET /api/v2/libtranscode/manager + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
@@ -2061,44 +2051,38 @@
     "differs": "a page source instead of a list route"
   },
   "route GET /api/shows/networks": {
-    "planned": "library: the TV networks of the shows (the filter exists, no list is tested)",
-    "by": "RT4-048"
+    "covered-by": "listBrands GET /api/v2/browse/brands with kind network + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
   },
   "route GET /api/shows/{}": {
     "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source episodes, with the title page's subject and seasons (crates/wms-library-screens/src/titles.rs) + crates/wms-http/tests/screens_library.rs: titles_say_what_their_page_is_about + crates/wms-http/tests/screens_library.rs: the_pages_are_filled_from_the_library",
     "differs": "a server-drawn show page"
   },
   "route GET /api/shows/{}/art/{}": {
-    "planned": "library: a show's pictures, season posters and their fallbacks",
-    "by": "RT4-051"
+    "covered-by": "getPicture GET /api/v2/pictures/{pictureId} + crates/wms-http/tests/shows.rs: a_shows_pictures_stand_in_for_each_other"
   },
   "route GET /api/shows/{}/artwork": {
     "covered-by": "listTitleArtwork GET /api/v2/meta/{target}/{id}/artwork with target show + crates/wms-http/tests/meta.rs: the_artwork_choices_ask_every_source_that_has_the_title",
     "differs": "part of the title editor; the test asks for an item's choices"
   },
   "route GET /api/shows/{}/credits": {
-    "planned": "library: a show's cast with a season's guest stars; the credits source takes no season",
-    "by": "RT4-053"
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source credits with a season + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a route"
   },
   "route GET /api/videos": {
-    "planned": "library: listing short and channel videos with their filters",
-    "by": "RT4-151"
+    "covered-by": "listVideos GET /api/v2/videos + crates/wms-http/tests/videos.rs: creators_videos_are_scanned_and_listed_every_way"
   },
   "route GET /api/videos/feed": {
     "covered-by": "listForYou GET /api/v2/libraries/{libraryId}/for-you + crates/wms-http/tests/collections.rs: the_for_you_feed_follows_likes_and_keeps_its_order",
     "differs": "one library at a time"
   },
   "route GET /api/videos/tags": {
-    "planned": "library: the most used tags of the videos",
-    "by": "RT4-153"
+    "covered-by": "listVideoTags GET /api/v2/videos/tags + crates/wms-http/tests/videos.rs: creators_videos_are_scanned_and_listed_every_way"
   },
   "route GET /api/videos/{}": {
-    "planned": "library: a video with its creator, reactions and history",
-    "by": "RT4-154"
+    "covered-by": "getVideo GET /api/v2/videos/{itemId} + crates/wms-http/tests/videos.rs: creators_videos_are_scanned_and_listed_every_way"
   },
   "route GET /api/videos/{}/related": {
-    "planned": "library: videos like this one",
-    "by": "RT4-156"
+    "covered-by": "listRelatedVideos GET /api/v2/videos/{itemId}/related + crates/wms-http/tests/videos.rs: creators_videos_are_scanned_and_listed_every_way"
   },
   "route GET /api/views/{}/titles": {
     "planned": "library: the titles a saved view finds",
@@ -2129,24 +2113,24 @@
     "by": "RT2-015"
   },
   "route POST /api/libtranscode/files/{}/undo": {
-    "planned": "library conversion: putting the original back",
-    "by": "RT2-017"
+    "covered-by": "undoConversion POST /api/v2/libtranscode/files/{fileId}/undo + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed; a file's own answers name the run and what is kept"
   },
   "route POST /api/libtranscode/files/{}/use-copy": {
-    "planned": "library conversion: keeping the converted copy",
-    "by": "RT2-018"
+    "covered-by": "useConvertedCopy POST /api/v2/libtranscode/files/{fileId}/use-copy + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed; a file's own answers name the run and what is kept"
   },
   "route POST /api/libtranscode/libraries/{}/preview": {
-    "planned": "library conversion: previewing one file",
-    "by": "RT2-023"
+    "covered-by": "previewConversion POST /api/v2/libtranscode/libraries/{libraryId}/preview + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route POST /api/libtranscode/libraries/{}/runs": {
-    "planned": "library conversion: starting a run",
-    "by": "RT2-025"
+    "covered-by": "startConversion POST /api/v2/libtranscode/libraries/{libraryId}/runs + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route POST /api/libtranscode/libraries/{}/sample": {
-    "planned": "library conversion: converting a short sample",
-    "by": "RT2-024"
+    "covered-by": "sampleConversion POST /api/v2/libtranscode/libraries/{libraryId}/sample + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route POST /api/libtranscode/tdarr/send": {
     "covered-by": "sendToTranscodeManager POST /api/v2/libtranscode/manager/send + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",
@@ -2157,8 +2141,7 @@
     "differs": "named for what it is"
   },
   "route POST /api/match/accept": {
-    "planned": "library: accepting matches for several titles at once",
-    "by": "RT2-072"
+    "covered-by": "acceptMatches POST /api/v2/match/accept + crates/wms-http/tests/shows.rs: several_matches_are_accepted_at_once"
   },
   "route POST /api/media/{}/canvas/generate": {
     "covered-by": "makeCanvas POST /api/v2/items/{itemId}/canvas + crates/wms-http/tests/playback.rs: a_canvas_is_cut_from_the_video_loops_and_goes_with_its_title + crates/wms-http/tests/playback.rs: a_canvas_task_reports_progress_and_can_be_cancelled",
@@ -2188,8 +2171,8 @@
     "by": "RT1-007"
   },
   "route PUT /api/browse/categories": {
-    "planned": "library: arranging a library's categories",
-    "by": "RT1-036"
+    "covered-by": "arrangeCategories PUT and resetCategories DELETE /api/v2/libraries/{libraryId}/categories + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator",
+    "differs": "reset is a call of its own"
   },
   "route PUT /api/hls/{}/rate": {
     "covered-by": "setPlaybackRate PUT /api/v2/playbacks/{playbackId}/rate + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops",
@@ -2204,12 +2187,12 @@
     "by": "RT2-009"
   },
   "route PUT /api/libtranscode/libraries/{}": {
-    "planned": "library conversion: saving a library's recipe",
-    "by": "RT2-021"
+    "covered-by": "setConversionRule PUT /api/v2/libtranscode/libraries/{libraryId} + crates/wms-http/tests/convert_library.rs: every_choice_of_a_recipe_is_kept_and_a_bad_one_is_refused + crates/wms-http/tests/convert_library.rs: a_librarys_films_are_looked_at_converted_and_put_back",
+    "differs": "typed, under the same name"
   },
   "route PUT /api/libtranscode/settings": {
-    "planned": "library conversion: changing its settings",
-    "by": "RT2-031"
+    "covered-by": "setConversionSettings PUT /api/v2/libtranscode/settings + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed, under the same name"
   },
   "route PUT /api/libtranscode/tdarr": {
     "covered-by": "setTranscodeManager PUT /api/v2/libtranscode/manager + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
@@ -2256,8 +2239,7 @@
     "by": "RT4-055"
   },
   "route PUT /api/videos/{}": {
-    "planned": "library: editing a video's own details",
-    "by": "RT4-155"
+    "covered-by": "editVideo PUT /api/v2/videos/{itemId} + crates/wms-http/tests/videos.rs: a_videos_own_details_are_edited_and_a_scan_keeps_them"
   },
   "route PUT /api/views/{}": {
     "planned": "library: changing a saved view",
@@ -2285,56 +2267,56 @@
     "differs": "kept on the title, not as one setting"
   },
   "setting libtranscode.settings": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), every field + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.acknowledged": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field acknowledged + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.enabled": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field enabled + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.hoursFrom": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field hoursFrom + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.hoursOn": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field hoursOn + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.hoursTo": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field hoursTo + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.lowPriority": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field lowPriority + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.maxJobs": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field maxJobs + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.minFreeGb": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field minFreeGb + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.pauseWhileStreaming": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field pauseWhileStreaming + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.settleSeconds": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field settleSeconds + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.threads": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field threads + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.settings.useHardware": {
-    "planned": "library conversion: the engine's settings",
-    "by": "SET-180"
+    "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), field useHardware + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
+    "differs": "typed settings of library conversion"
   },
   "setting libtranscode.tdarr": {
     "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field enabled, url, keySet and mappings + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",
@@ -2421,5 +2403,20 @@
   "job task-type:backup": {
     "covered-by": "getBackup says what is running and how far, cancelBackup stops it (api/client/backup.yaml) + a_backup_is_made_in_the_background_and_listed, crates/wms-http/tests/backup.rs",
     "differs": "a backup is shown on the Backup page, not among the background tasks"
+  },
+  "route GET /api/agents": {
+    "covered-by": "GET /api/v2/settings metadata.agents + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried",
+    "differs": "part of the settings; an agent's header shows its name only"
+  },
+  "route POST /api/agents/test": {
+    "covered-by": "tryMetadataAgent POST /api/v2/settings/metadata/agents/try + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried"
+  },
+  "route PUT /api/agents": {
+    "covered-by": "PATCH /api/v2/settings metadata.agents + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried",
+    "differs": "part of the settings; a kept header never follows an agent to another server"
+  },
+  "setting libraryGrouping": {
+    "covered-by": "GET and PATCH /api/v2/settings libraryGrouping, and addLibraryFolders POST /api/v2/libraries/folders + crates/wms-http/tests/flows.rs: folders_of_a_kind_join_its_library_or_become_one_of_their_own",
+    "differs": "the server puts the folders where they belong; in Go the web page did"
   }
 }

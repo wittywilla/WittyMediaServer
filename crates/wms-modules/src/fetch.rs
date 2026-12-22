@@ -188,10 +188,15 @@ impl Fetcher {
         to: &Path,
         report: &(dyn Fn(u64) + Send + Sync),
     ) -> Result<(), Error> {
+        let other = || Error::Package("what arrived isn't the file the store's catalogue describes".into());
         let mut body = self.get(raw, reach).await?.into_body().limit(size);
         let mut file = std::fs::File::create(to)?;
         let (mut hash, mut done) = (Sha256::new(), 0u64);
-        while let Some(piece) = body.chunk().await.map_err(|e| Error::Network(e.to_string()))? {
+        while let Some(piece) = body.chunk().await.map_err(|e| match e {
+            // More than the catalogue says: it's another file, not a fault of the connection.
+            wms_net::Error::TooLarge => other(),
+            e => Error::Network(e.to_string()),
+        })? {
             hash.update(&piece);
             file.write_all(&piece)?;
             done += piece.len() as u64;
@@ -200,7 +205,7 @@ impl Fetcher {
         file.flush()?;
         let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
         if done != size || !got.eq_ignore_ascii_case(sha256) {
-            return Err(Error::Package("what arrived isn't the file the store's catalogue describes".into()));
+            return Err(other());
         }
         Ok(())
     }

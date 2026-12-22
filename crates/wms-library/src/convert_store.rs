@@ -43,7 +43,8 @@ impl Library {
                 tx.execute(
                     "DELETE FROM convert_runs WHERE library_id = ?1 AND kind = ?2 AND finished = 1 AND id NOT IN
                        (SELECT id FROM convert_runs WHERE library_id = ?1 AND kind = ?2 AND finished = 1
-                        ORDER BY id DESC LIMIT ?3)",
+                        ORDER BY id DESC LIMIT ?3)
+                       AND id NOT IN (SELECT run_id FROM convert_files WHERE leftover = 1)",
                     params![library, kind, HISTORY_RUNS as i64],
                 )?;
                 Ok::<_, Error>(id)
@@ -85,7 +86,8 @@ impl Library {
                 tx.execute(
                     "DELETE FROM convert_runs WHERE library_id = ?1 AND kind = 'transcode' AND finished = 1 AND id NOT IN
                        (SELECT id FROM convert_runs WHERE library_id = ?1 AND kind = 'transcode' AND finished = 1
-                        ORDER BY id DESC LIMIT ?2)",
+                        ORDER BY id DESC LIMIT ?2)
+                       AND id NOT IN (SELECT run_id FROM convert_files WHERE leftover = 1)",
                     params![library, HISTORY_RUNS as i64],
                 )?;
                 Ok::<_, Error>(())
@@ -120,6 +122,10 @@ impl Library {
                     run.finished_at = Some(now());
                     let json = serde_json::to_string(&run).unwrap_or(json);
                     tx.execute("UPDATE convert_runs SET finished = 1, record = ?2 WHERE id = ?1", params![id, json])?;
+                    tx.execute(
+                        "UPDATE convert_files SET state = 'pending' WHERE run_id = ?1 AND state = 'running'",
+                        [id],
+                    )?;
                 }
                 Ok::<_, Error>(n)
             })

@@ -25,9 +25,11 @@ mod reach;
 mod scan;
 mod scan_modules;
 mod serve;
+mod shared_streams;
 mod titles;
 mod trust;
 mod uploads;
+mod watching;
 mod words;
 
 use std::{
@@ -149,6 +151,12 @@ pub struct App {
     media: media::Media,
     /// Where metadata providers are asked, when that isn't the internet as usual.
     metadata: Option<Providers>,
+    /// Share links, once the server has started them.
+    shares: Option<wms_share::Shares>,
+    /// The shared videos being converted.
+    shared_streams: Arc<shared_streams::SharedStreams>,
+    /// The libraries' figures for the statistics, by account: adding them up reads every title.
+    figures: Arc<std::sync::Mutex<api::KeptFigures>>,
 }
 
 /// The data folder's place, and whether someone chose it since the server started.
@@ -230,6 +238,8 @@ impl App {
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
+        let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
+        let _ = scan.shared.playing.set(Arc::clone(&engine));
         App {
             core,
             library,
@@ -242,7 +252,7 @@ impl App {
             scan,
             playbacks: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
-            engine: Arc::default(),
+            engine,
             module_reader: Arc::default(),
             modules: None,
             after_update: None,
@@ -266,6 +276,9 @@ impl App {
             manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
             media: media::Media::new(wms_media::Locate::from_env()),
             metadata: None,
+            shares: None,
+            shared_streams: Arc::default(),
+            figures: Arc::default(),
         }
     }
 
@@ -449,9 +462,7 @@ impl App {
     /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have
     /// finished, and nothing when no hardware encoder is allowed.
     pub fn working_encoders(&self) -> Vec<String> {
-        let Some(engine) = self.engine.get() else { return Vec::new() };
-        let (status, _) = engine.selector.hardware_status();
-        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
+        self.engine.get().map(|engine| engine.working_encoders()).unwrap_or_default()
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.
@@ -525,8 +536,25 @@ impl App {
         self
     }
 
+    /// Serves share links, and what their visitors ask.
+    pub fn shares(mut self, shares: wms_share::Shares) -> App {
+        self.shares = Some(shares);
+        self
+    }
+
+    /// Writes down how much was streamed, before the server stops.
+    pub async fn save_statistics(&self) {
+        self.playbacks.watching.save().await;
+        if let Some(diag) = &self.diag {
+            diag.save_stats().await;
+        }
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
+        if let Some(diag) = &self.diag {
+            self.playbacks.watching.tell(diag);
+        }
         // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml), the
         // streams modules start, the reach check, and the uploads (a backup's, and a page's upload action's).
         let (install, route) = (self.clone(), self.clone());

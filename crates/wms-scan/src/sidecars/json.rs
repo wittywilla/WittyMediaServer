@@ -237,6 +237,10 @@ pub struct Comment {
     pub author: String,
     /// What it says.
     pub text: String,
+    /// When it was written, in seconds since 1970.
+    pub written_at: Option<i64>,
+    /// How many liked it.
+    pub likes: Option<i64>,
 }
 
 /// What a video archiver (or a person, in a `.metadata.json`) says about a video. Only plain text of bounded length
@@ -263,6 +267,20 @@ pub struct VideoSidecar {
     pub url: String,
     /// `upload_date` or `date`, as written.
     pub date: String,
+    /// `timestamp`, in seconds since 1970, for a source that gives no date.
+    pub at: Option<i64>,
+    /// `channel_id`, or `uploader_id`.
+    pub channel_id: String,
+    /// `channel_url`, or `uploader_url` (a web address only).
+    pub channel_url: String,
+    /// `handle`, or an `uploader_id` that is one.
+    pub handle: String,
+    /// `view_count`.
+    pub views: i64,
+    /// `like_count`.
+    pub likes: i64,
+    /// `custom`: free details, names and texts, up to [`MAX_CUSTOM`].
+    pub custom: std::collections::BTreeMap<String, String>,
     /// `tags`.
     pub tags: Vec<String>,
     /// `categories`.
@@ -314,12 +332,44 @@ impl VideoSidecar {
                         Some(Comment {
                             author: clean::line(c.get("author")?.as_str().unwrap_or(""), 200),
                             text: clean::text(c.get("text")?.as_str()?, 10000),
+                            written_at: c.get("timestamp").and_then(Value::as_f64).map(|t| t as i64),
+                            likes: c.get("like_count").and_then(Value::as_i64),
                         })
                     })
                     .collect()
             })
             .unwrap_or_default();
+        let count = |key: &str| v.get(key).and_then(Value::as_i64).unwrap_or(0).max(0);
+        let id = first(&["uploader_id"], 200);
+        let mut custom = std::collections::BTreeMap::new();
+        let mut room = MAX_CUSTOM;
+        for (name, value) in v.get("custom").and_then(Value::as_object).into_iter().flatten() {
+            let value = match value {
+                Value::String(s) => clean::text(s, 2000),
+                Value::Number(n) => n.to_string(),
+                Value::Bool(b) => b.to_string(),
+                _ => continue,
+            };
+            let name = clean::line(name, 100);
+            // What the quotes and commas of the kept JSON take is counted too.
+            let takes = name.len() + value.len() + 8;
+            if name.is_empty() || value.is_empty() || takes > room {
+                continue;
+            }
+            room -= takes;
+            custom.insert(name, value);
+        }
         Ok(VideoSidecar {
+            at: v.get("timestamp").and_then(Value::as_f64).filter(|t| *t > 0.0).map(|t| t as i64),
+            channel_id: first(&["channel_id", "uploader_id"], 200),
+            channel_url: addr(&["channel_url", "uploader_url"]),
+            handle: match first(&["handle"], 200) {
+                h if h.is_empty() && id.starts_with('@') => id,
+                h => h,
+            },
+            views: count("view_count"),
+            likes: count("like_count"),
+            custom,
             title: first(&["title", "fulltitle"], 500),
             description: clean::text(
                 v.get("overview")
@@ -335,7 +385,7 @@ impl VideoSidecar {
             artist: first(&["artist"], 500),
             album: first(&["album"], 500),
             platform: first(&["platform", "extractor_key", "extractor"], 500),
-            url: addr(&["webpage_url", "url", "channel_url", "uploader_url"]),
+            url: addr(&["webpage_url", "url"]),
             date: first(&["upload_date", "date"], 500),
             tags: words(&v, "tags", 200, 100),
             categories: words(&v, "categories", 50, 100),
@@ -352,7 +402,7 @@ impl VideoSidecar {
         macro_rules! take {
             ($($f:ident),*) => { $( if !own.$f.is_empty() { self.$f = own.$f.clone(); } )* };
         }
-        take!(title, description, creator, platform, url, date, tags, genres);
+        take!(title, description, creator, platform, url, date, tags, genres, content_rating, custom);
         self
     }
 }

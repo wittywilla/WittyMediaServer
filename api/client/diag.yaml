@@ -1082,14 +1082,123 @@ components:
         volumes: { type: array, items: { $ref: '#/components/schemas/VolumeNow' } }
         net: { type: array, items: { $ref: '#/components/schemas/NetworkNow' } }
         process: { $ref: '#/components/schemas/ProcessNow' }
+        modules: { type: array, items: { $ref: '#/components/schemas/ModuleNow' } }
+        streams:
+          type: array
+          items: { $ref: '#/components/schemas/StreamNow' }
+          description: 'Who is watching or listening to what. Without the whole machine only the account''s own.'
+        transcodes: { $ref: '#/components/schemas/TranscodesNow' }
+    ModuleNow:
+      type: object
+      description: An installed module and how it stands.
+      required: [id, name, version, enabled]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        enabled: { type: boolean }
+        trouble: { type: string, description: 'What is wrong with it, in words to show.' }
+    TranscodesNow:
+      type: object
+      description: How busy the converting is.
+      required: [active, max]
+      properties:
+        active: { type: integer, format: int32 }
+        max: { type: integer, format: int32, description: 'How many the server runs at once.' }
+    StreamMethod:
+      type: string
+      enum: [direct, remux, transcode, live]
+      description: 'How a stream is sent: as the file is, in another container, converted, or as it is broadcast.'
+    StreamNow:
+      type: object
+      description: Someone playing something. The file's place on the server is never told.
+      required: [id, accountId, account, home, title, method, reasons, sendingKbps, bytes, startedAt]
+      properties:
+        id: { type: string, description: 'Its name in the statistics. It is not the playback''s id.' }
+        accountId: { type: string }
+        account: { type: string }
+        device: { type: string }
+        home: { type: boolean, description: 'Whether the device is on the home network.' }
+        itemId: { type: string }
+        title: { type: string }
+        method: { $ref: '#/components/schemas/StreamMethod' }
+        reasons: { type: array, items: { type: string }, description: 'Why it isn''t sent as it is: the codes of the playback''s reasons.' }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        fileKbps: { type: integer, format: int64, description: 'What the file needs, on average.' }
+        sendingKbps: { type: integer, format: int64, description: 'What is going out now.' }
+        bytes: { type: integer, format: int64, description: 'What was sent so far.' }
+        startedAt: { type: integer, format: int64 }
     ReportLibrary:
       type: object
       description: A library this account may open.
-      required: [id, name, kind]
+      required: [id, name, kind, items, bytes, missing]
       properties:
         id: { type: string }
         name: { type: string }
         kind: { type: string }
+        items: { type: integer, format: int64, description: 'Titles with a file, of what this account may see.' }
+        bytes: { type: integer, format: int64 }
+        missing: { type: integer, format: int64, description: 'Titles whose file is gone.' }
+        lastScanAt: { type: integer, format: int64 }
+    ReportAmount:
+      type: object
+      description: How many of something, and how big they are together.
+      required: [name, items, bytes]
+      properties:
+        name: { type: string }
+        items: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+    ReportDuplicate:
+      type: object
+      description: A title that is there more than once.
+      required: [title, copies, bytes, wastedBytes]
+      properties:
+        title: { type: string }
+        year: { type: integer, format: int32 }
+        copies: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        wastedBytes: { type: integer, format: int64 }
+    ReportDuplicates:
+      type: object
+      description: Films and videos that are there more than once.
+      required: [groups, wastedBytes, top]
+      properties:
+        groups: { type: integer, format: int64 }
+        wastedBytes: { type: integer, format: int64, description: 'What would be left over if only the largest of each stayed.' }
+        top: { type: array, items: { $ref: '#/components/schemas/ReportDuplicate' }, description: 'The ones that waste the most, up to fifty.' }
+    ReportSavings:
+      type: object
+      description: A rough idea of what converting videos in older formats could save.
+      required: [items, bytes, estimatedBytes]
+      properties:
+        items: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        estimatedBytes: { type: integer, format: int64, description: 'An estimate, and a screen should say so.' }
+    ReportWatched:
+      type: object
+      description: One title and how long it has been played.
+      required: [itemId, title, seconds, people]
+      properties:
+        itemId: { type: string }
+        title: { type: string }
+        seconds: { type: integer, format: int64 }
+        people: { type: integer, format: int64 }
+    ReportSent:
+      type: object
+      description: How much one account was sent over the last thirty days.
+      required: [accountId, account, bytes]
+      properties:
+        accountId: { type: string }
+        account: { type: string }
+        bytes: { type: integer, format: int64 }
+    ReportPeak:
+      type: object
+      description: The most streams there have been at once.
+      required: [streams, at]
+      properties:
+        streams: { type: integer, format: int32 }
+        at: { type: integer, format: int64 }
     ReportDatabase:
       type: object
       description: The size of the server's database.
@@ -1116,11 +1225,21 @@ components:
         errors: { type: integer, format: int64 }
     MetricsReport:
       type: object
-      description: The libraries and the server's upkeep.
-      required: [generatedAt, libraries]
+      description: >-
+        What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and
+        without the whole machine the most watched titles are the account's own.
+      required: [generatedAt, libraries, kinds, codecs, resolutions, mostWatched]
       properties:
         generatedAt: { type: integer, format: int64 }
         libraries: { type: array, items: { $ref: '#/components/schemas/ReportLibrary' } }
+        kinds: { type: array, items: { $ref: '#/components/schemas/ReportAmount' }, description: 'By kind of title, largest first.' }
+        codecs: { type: array, items: { $ref: '#/components/schemas/ReportAmount' }, description: 'Videos by codec, largest first.' }
+        resolutions: { type: array, items: { $ref: '#/components/schemas/ReportAmount' }, description: 'Videos by picture size, largest first.' }
+        mostWatched: { type: array, items: { $ref: '#/components/schemas/ReportWatched' } }
+        duplicates: { $ref: '#/components/schemas/ReportDuplicates' }
+        savings: { $ref: '#/components/schemas/ReportSavings' }
+        sent: { type: array, items: { $ref: '#/components/schemas/ReportSent' } }
+        peak: { $ref: '#/components/schemas/ReportPeak' }
         database: { $ref: '#/components/schemas/ReportDatabase' }
         caches: { type: array, items: { $ref: '#/components/schemas/ReportCache' } }
         logs: { type: array, items: { $ref: '#/components/schemas/ReportLogHour' } }

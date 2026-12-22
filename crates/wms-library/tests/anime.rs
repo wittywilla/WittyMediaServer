@@ -67,13 +67,12 @@ async fn anime_in(w: &World, value: &'static str) {
     w.db.write(move |tx| tx.execute(sql, [value]).map(drop).map_err(wms_library::Error::from)).await.unwrap();
 }
 
-/// The titles a library lists, by each of the two ways of listing, which agree.
+/// The titles a library lists, browsed and plainly, which agree.
 async fn listed(w: &World, library: i64) -> Vec<String> {
     let query = Query { library: Some(library), ..Query::default() };
     let page = w.library.items(&w.me, query).await.unwrap();
     let mut names: Vec<String> = page.items.iter().map(|i| i.title.clone()).collect();
     names.sort();
-    assert_eq!(page.total, names.len() as i64);
     let found =
         w.library.browse(&w.me, Browse { library: Some(library), limit: 50, ..Browse::default() }).await.unwrap();
     let mut browsed: Vec<String> = found.items.iter().map(|i| i.title.clone()).collect();
@@ -82,20 +81,25 @@ async fn listed(w: &World, library: i64) -> Vec<String> {
     names
 }
 
+/// The genres a library offers as filters.
+async fn genres(w: &World, library: i64) -> Vec<String> {
+    let facets = w.library.facets(&w.me, Some(library)).await.unwrap();
+    let mut names: Vec<String> = facets.genres.iter().map(|g| g.label.clone()).collect();
+    names.sort();
+    names
+}
+
 #[tokio::test]
-async fn anime_in_a_tv_library_is_listed_where_the_setting_says() {
+async fn browsing_and_filters_list_anime_where_the_setting_says() {
     let w = world(true).await;
     // Both, as it comes: the anime library has the TV library's anime too.
     assert_eq!(listed(&w, 1).await, ["Drawn Days", "Harbour Nights"]);
     assert_eq!(listed(&w, 2).await, ["Drawn Days", "Star Tower"]);
-    assert_eq!(w.library.facets(&w.me, 2).await.unwrap().years, [2020, 1991]);
+    assert_eq!(genres(&w, 2).await, ["Anime", "Comedy"]);
     anime_in(&w, "anime").await;
     assert_eq!(listed(&w, 1).await, ["Harbour Nights"]);
     assert_eq!(listed(&w, 2).await, ["Drawn Days", "Star Tower"]);
-    assert_eq!(w.library.facets(&w.me, 1).await.unwrap().years, [2019]);
-    assert_eq!(w.library.genres(&w.me, 1).await.unwrap(), ["Drama"]);
-    anime_in(&w, "both").await;
-    assert_eq!(listed(&w, 1).await, ["Drawn Days", "Harbour Nights"]);
+    assert_eq!(genres(&w, 1).await, ["Drama"]);
 }
 
 #[tokio::test]

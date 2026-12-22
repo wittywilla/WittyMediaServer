@@ -198,6 +198,14 @@ impl Runner {
         } else if let Some(e) = p.rule.as_ref().and_then(|r| r.extra) {
             d.extra.insert("extraType".into(), json!(e.as_str()));
         }
+        let made = (self.kind.is_creator() && first.folder.is_none()).then(|| {
+            let size = info0.and_then(|i| i.video()).and_then(|s| s.video.as_ref());
+            let size = size.map(|v| (i64::from(v.width), i64::from(v.height)));
+            super::creators::read(self.kind, &self.roots, first, p.creator.as_ref(), size)
+        });
+        if let Some(made) = &made {
+            d.year = made.upload_date.get(..4).and_then(|y| y.parse().ok()).or(d.year);
+        }
         if let Some(c) = &p.creator {
             d.artist = Some(c.creator.clone());
             d.album = c.playlist.clone();
@@ -220,6 +228,7 @@ impl Runner {
         }
         d.pictures = Some(found);
         let mut job = Job::of(d);
+        job.made = made;
         if let Some(e) = &p.extra {
             let film_dir = match &e.owner_name {
                 Some(_) => dir.clone(),
@@ -280,7 +289,7 @@ where
     r.done += (same.len() + todo.iter().map(|u| u.cands.len()).sum::<usize>()) as u64;
     Box::pin(r.commit(Vec::new(), same)).await?;
     let pics = FolderPictures::read(dir);
-    let window = (r.inner.cfg.lookahead * 2).max(2);
+    let window = (r.lookahead * 2).max(2);
     while !todo.is_empty() {
         r.point().await?;
         let rest = todo.split_off(window.min(todo.len()));

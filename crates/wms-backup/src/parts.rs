@@ -218,12 +218,18 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("convert_memo", LIBRARY),
     ("convert_manager", LIBRARY),
     ("creators", LIBRARY),
+    ("library_categories", LIBRARY),
     ("creator_items", LIBRARY),
     // What each account watched and looked for.
     ("progress", HISTORY),
     ("play_log", HISTORY),
+    ("stream_bytes", HISTORY),
+    ("stream_peak", HISTORY),
     ("item_stats", HISTORY),
     ("recent_searches", HISTORY),
+    // Links each account made to share with someone without an account.
+    ("share_links", HISTORY),
+    ("share_link_items", HISTORY),
     // What each account made: its lists, likes, comments and the creators it follows.
     ("collections", USERS),
     ("collection_items", USERS),
@@ -263,6 +269,7 @@ pub const NEVER_TABLES: &[&str] = &[
     "tasks",
     "task_began",
     "convert_runs",
+    "convert_files",
     "migrations",
     "sqlite_sequence",
     "queues",

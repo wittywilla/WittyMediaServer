@@ -13,6 +13,7 @@ mod guessing;
 mod happened;
 mod libraries;
 mod limits;
+mod link_access;
 mod name;
 mod pairing;
 mod password;
@@ -46,7 +47,7 @@ pub use arrangements::{ArrangedFor, may_arrange};
 pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use events::{Change, Events, ServerWatch};
 pub use happened::Happened;
-pub use libraries::{Library, LibraryDraft, LibraryKind};
+pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Proof, code_keys, prove};
@@ -157,6 +158,8 @@ struct Inner {
     db: Db,
     passwords: Passwords,
     guessing: Guessing,
+    /// Wrong link secrets, apart from sign-in tries.
+    links: Guessing,
     hub: events::Hub,
     pairings: pairing::Pairings,
     tasks: tasks::Tasks,
@@ -209,6 +212,7 @@ impl Core {
                 db,
                 passwords: Passwords::new().await?,
                 guessing: Guessing::default(),
+                links: Guessing::default(),
                 hub: events::Hub::new(token(6)?),
                 pairings: pairing::Pairings::default(),
                 tasks: tasks::Tasks::default(),

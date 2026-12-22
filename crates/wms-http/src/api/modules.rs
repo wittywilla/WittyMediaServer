@@ -59,7 +59,7 @@ impl App {
             path: "/modules/install",
             auth: Auth::Admin,
             planned: false,
-            max_body: Some(MAX_PACKAGE),
+            max_body: Some(MAX_PACKAGE as u64),
         };
         let operation = if auth == Auth::Admin { &ADMIN } else { &OPEN };
         wms_api::Host::authorize(self, operation, request).await

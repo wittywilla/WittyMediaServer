@@ -805,6 +805,11 @@ export interface WatchStats {
   totals: WatchTotal[]
 }
 
+export interface WatchNext {
+  item?: Item
+  show?: Item
+}
+
 export interface ForYouCard {
   item: Item
   /** Why it is there, such as "More from a creator". Left out when there is nothing to say. */
@@ -1091,6 +1096,114 @@ export interface Cancelled {
   cancelled: boolean
 }
 
+/** video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series. */
+export type BrowseTitles = 'video' | 'dvd' | 'bluray' | 'disc' | 'show' | (string & {})
+
+export type BrowseDisc = 'movie' | 'tv' | 'music' | (string & {})
+
+/** title is by name. added, newest, rating and quality (the size of the picture) put the most first. */
+export type BrowseOrder = 'title' | 'added' | 'newest' | 'oldest' | 'rating' | 'quality' | 'shuffle' | (string & {})
+
+export type BrandKind = 'studio' | 'network' | (string & {})
+
+export interface BrowsePage {
+  items: Item[]
+  total: number
+}
+
+export interface BrowseValue {
+  /** What the filter takes. */
+  value: string
+  label: string
+  /** How many titles have it. A show counts once. */
+  count: number
+}
+
+export interface BrowseFilters {
+  genres: BrowseValue[]
+  studios: BrowseValue[]
+  networks: BrowseValue[]
+  decades: BrowseValue[]
+  years: BrowseValue[]
+  content: BrowseValue[]
+  resolutions: BrowseValue[]
+  audio: BrowseValue[]
+  subtitles: BrowseValue[]
+  audioFormats: BrowseValue[]
+  tags: BrowseValue[]
+  editions: BrowseValue[]
+  /** Film series with at least two films here. */
+  series: BrowseValue[]
+  titles: BrowseValue[]
+  /** Empty while listings are off. */
+  services: BrowseValue[]
+}
+
+export interface Category {
+  /** What a change names it by. */
+  key: string
+  /** What the genre filter takes. */
+  name: string
+  count: number
+  hidden: boolean
+  /** Its place, from 1, or 0 when it was never placed. */
+  position: number
+  /** The keys of the categories folded into it. */
+  merged: string[]
+  /** Pictures to draw it with, for getPicture, the best first. */
+  pictures: string[]
+}
+
+export interface CategoryList {
+  categories: Category[]
+}
+
+export interface CategoryChange {
+  key: string
+  /** Empty gives its own name back. */
+  name?: string
+  hidden?: boolean
+  /** The key of the category to fold it into. Empty takes it out again. */
+  mergeInto?: string
+  /** The title of this library whose picture it shows. Empty for the best scored. */
+  pictureItem?: string
+}
+
+export interface CategoryArrangement {
+  changes?: CategoryChange[]
+  /** Keys, first to last. */
+  order?: string[]
+}
+
+export interface ShelfCollection {
+  /** The collection. Left out for a film series: browse by its name. */
+  id?: string
+  name: string
+  count: number
+  /** For getPicture. */
+  picture?: string
+}
+
+export interface Brand {
+  name: string
+  count: number
+  logo?: Logo
+}
+
+export interface BrandList {
+  brands: Brand[]
+}
+
+export interface BrowseShelves {
+  categories: Category[]
+  studios: Brand[]
+  networks: Brand[]
+  /** Film series, then collections with something from the library. */
+  collections: ShelfCollection[]
+  /** Empty while listings are off. */
+  services: BrowseValue[]
+}
+
 export interface PortCheckRequest {
   port: number
 }
@@ -1246,6 +1359,66 @@ export interface CommentInput {
 
 export interface CommentText {
   body: string
+}
+
+export type VideoOrder = 'latest' | 'oldest' | 'popular' | 'title' | 'creator' | (string & {})
+
+export interface VideoDetail {
+  name: string
+  value: string
+}
+
+export interface Video {
+  item: Item
+  creatorId: string
+  creator: string
+  /** Whether the creator has a picture. */
+  hasAvatar: boolean
+  /** Where it came from. */
+  platform?: string
+  /** Its page there. */
+  sourceUrl?: string
+  /** The day it was first shown, such as 2024-05-31. */
+  uploadDate?: string
+  playlist?: string
+  /** It is taller than it is wide. */
+  vertical: boolean
+  /** Plays on this server. */
+  views: number
+  /** Plays where it came from, when it was archived. */
+  origViews: number
+  /** Likes on this server. */
+  likes: number
+  origLikes: number
+  comments: number
+  /** What this account said: 1 liked, -1 disliked, 0 neither. */
+  reaction: number
+  /** Free details. */
+  custom?: VideoDetail[]
+}
+
+export interface VideoPage {
+  videos: Video[]
+  more: boolean
+}
+
+export interface VideoTags {
+  tags: string[]
+}
+
+export interface VideoChange {
+  platform?: string
+  /** A web address starting with http:// or https://, or empty. */
+  sourceUrl?: string
+  /** Such as 2024-05-31, or empty. */
+  uploadDate?: string
+  /** Forty are kept. */
+  tags?: string[]
+  playlist?: string
+  /** Who made it, by name. One the library doesn't know yet is added. */
+  creator?: string
+  /** Free details, all of them. */
+  custom?: VideoDetail[]
 }
 
 export interface Creator {
@@ -1983,6 +2156,55 @@ export interface MetricsNow {
   volumes?: VolumeNow[]
   net?: NetworkNow[]
   process?: ProcessNow
+  modules?: ModuleNow[]
+  /** Who is watching or listening to what. Without the whole machine only the account's own. */
+  streams?: StreamNow[]
+  transcodes?: TranscodesNow
+}
+
+/** An installed module and how it stands. */
+export interface ModuleNow {
+  id: string
+  name: string
+  version: string
+  enabled: boolean
+  /** What is wrong with it, in words to show. */
+  trouble?: string
+}
+
+/** How busy the converting is. */
+export interface TranscodesNow {
+  active: number
+  /** How many the server runs at once. */
+  max: number
+}
+
+/** How a stream is sent: as the file is, in another container, converted, or as it is broadcast. */
+export type StreamMethod = 'direct' | 'remux' | 'transcode' | 'live' | (string & {})
+
+/** Someone playing something. The file's place on the server is never told. */
+export interface StreamNow {
+  /** Its name in the statistics. It is not the playback's id. */
+  id: string
+  accountId: string
+  account: string
+  device?: string
+  /** Whether the device is on the home network. */
+  home: boolean
+  itemId?: string
+  title: string
+  method: StreamMethod
+  /** Why it isn't sent as it is: the codes of the playback's reasons. */
+  reasons: string[]
+  width?: number
+  height?: number
+  /** What the file needs, on average. */
+  fileKbps?: number
+  /** What is going out now. */
+  sendingKbps: number
+  /** What was sent so far. */
+  bytes: number
+  startedAt: number
 }
 
 /** A library this account may open. */
@@ -1990,6 +2212,66 @@ export interface ReportLibrary {
   id: string
   name: string
   kind: string
+  /** Titles with a file, of what this account may see. */
+  items: number
+  bytes: number
+  /** Titles whose file is gone. */
+  missing: number
+  lastScanAt?: number
+}
+
+/** How many of something, and how big they are together. */
+export interface ReportAmount {
+  name: string
+  items: number
+  bytes: number
+}
+
+/** A title that is there more than once. */
+export interface ReportDuplicate {
+  title: string
+  year?: number
+  copies: number
+  bytes: number
+  wastedBytes: number
+}
+
+/** Films and videos that are there more than once. */
+export interface ReportDuplicates {
+  groups: number
+  /** What would be left over if only the largest of each stayed. */
+  wastedBytes: number
+  /** The ones that waste the most, up to fifty. */
+  top: ReportDuplicate[]
+}
+
+/** A rough idea of what converting videos in older formats could save. */
+export interface ReportSavings {
+  items: number
+  bytes: number
+  /** An estimate, and a screen should say so. */
+  estimatedBytes: number
+}
+
+/** One title and how long it has been played. */
+export interface ReportWatched {
+  itemId: string
+  title: string
+  seconds: number
+  people: number
+}
+
+/** How much one account was sent over the last thirty days. */
+export interface ReportSent {
+  accountId: string
+  account: string
+  bytes: number
+}
+
+/** The most streams there have been at once. */
+export interface ReportPeak {
+  streams: number
+  at: number
 }
 
 /** The size of the server's database. */
@@ -2014,10 +2296,21 @@ export interface ReportLogHour {
   errors: number
 }
 
-/** The libraries and the server's upkeep. */
+/** What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own. */
 export interface MetricsReport {
   generatedAt: number
   libraries: ReportLibrary[]
+  /** By kind of title, largest first. */
+  kinds: ReportAmount[]
+  /** Videos by codec, largest first. */
+  codecs: ReportAmount[]
+  /** Videos by picture size, largest first. */
+  resolutions: ReportAmount[]
+  mostWatched: ReportWatched[]
+  duplicates?: ReportDuplicates
+  savings?: ReportSavings
+  sent?: ReportSent[]
+  peak?: ReportPeak
   database?: ReportDatabase
   caches?: ReportCache[]
   logs?: ReportLogHour[]
@@ -2186,6 +2479,8 @@ export interface Library {
   kind: LibraryKind
   /** Only for administrators. */
   folders?: string[]
+  /** How many titles this account finds in it. A series counts once. */
+  titles: number
   createdAt: string
 }
 
@@ -2196,8 +2491,394 @@ export interface LibraryList {
 export interface LibraryInput {
   name: string
   kind: LibraryKind
+  /** Full paths of folders on the server's computer. A library of anime, podcasts or radio may have none, and every other kind has at least one. */
+  folders: string[]
+}
+
+/** What happens to a folder of a kind there is a library of already. combine puts it in that library, the oldest when there are several; separate makes it a library of its own. */
+export type LibraryGrouping = 'combine' | 'separate' | (string & {})
+
+export interface LibraryFoldersInput {
+  kind: LibraryKind
   /** Full paths of folders on the server's computer. */
   folders: string[]
+  /** What a new library is called. Needed when one is made; a library that is there keeps its name. */
+  name?: string
+  grouping?: LibraryGrouping
+}
+
+export type ConversionCodec = 'keep' | 'h264' | 'hevc' | 'av1' | (string & {})
+
+export type ConversionSpeed = 'faster' | 'balanced' | 'slower' | (string & {})
+
+/** HDR pictures: tonemap makes them ordinary, refuse leaves the file alone. */
+export type ConversionHdr = 'keep' | 'tonemap' | 'refuse' | (string & {})
+
+/** Dolby Vision: keep leaves the picture untouched, base converts from the layer other players show. */
+export type ConversionDolbyVision = 'keep' | 'base' | (string & {})
+
+/** 3D pictures: flatten keeps one eye, refuse leaves the file alone. */
+export type ConversionThreeD = 'keep' | 'flatten' | 'refuse' | (string & {})
+
+export type ConversionKeepDrop = 'keep' | 'drop' | (string & {})
+
+export type ConversionAudioCodec = 'keep' | 'aac' | 'ac3' | 'eac3' | 'opus' | (string & {})
+
+export type ConversionKeepConvert = 'keep' | 'convert' | (string & {})
+
+/** Which tracks stay: all, the languages listed, or (subtitles only) none. */
+export type ConversionTracks = 'all' | 'languages' | 'none' | (string & {})
+
+/** Forced subtitles. burn draws them into the picture, burn-images only those stored as pictures. */
+export type ConversionForced = 'keep' | 'drop' | 'burn' | 'burn-images' | (string & {})
+
+/** Subtitles stored as pictures. export writes them to a file beside the video when the new file can't hold them. */
+export type ConversionImages = 'keep' | 'drop' | 'export' | (string & {})
+
+/** Text subtitles: srt makes them plain. */
+export type ConversionText = 'keep' | 'srt' | (string & {})
+
+/** Subtitle files beside the video. */
+export type ConversionSidecars = 'leave' | 'embed' | (string & {})
+
+/** The ready-made recipe it started from; custom once anything differs from it. */
+export type ConversionPresetId = 'compatible' | 'save-space' | 'best-quality' | 'custom' | (string & {})
+
+export type ConversionContainer = 'mkv' | 'mp4' | 'keep' | (string & {})
+
+export type ConversionRunState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted' | (string & {})
+
+/** keep: the new file takes the place, the old one moves to a hidden folder beside it. replace: the old one is deleted once the new one is checked. beside: the old one stays in use, the new one is written next to it. */
+export type ConversionOutput = 'keep' | 'replace' | 'beside' | (string & {})
+
+/** What becomes of the picture. */
+export interface ConversionVideo {
+  codec?: ConversionCodec
+  /** Codecs left as they are. */
+  accept?: string[]
+  /** Constant quality, 14 to 36: 18 looks like the source, 23 is good, 28 is small. Without a codec to convert to it says nothing. */
+  quality?: number
+  speed?: ConversionSpeed
+  /** Taller pictures are scaled down; 0 keeps the size. */
+  maxHeight?: number
+  hdr?: ConversionHdr
+  dolbyVision?: ConversionDolbyVision
+  eightBit?: boolean
+  deinterlace?: boolean
+  constantRate?: boolean
+  threeD?: ConversionThreeD
+  extraVideo?: ConversionKeepDrop
+  /** The new file must be this much smaller, or the old one stays. */
+  minSavingPercent?: number
+  /** 1080p pictures below this rate are left alone, scaled for other sizes. */
+  skipBelowKbps?: number
+}
+
+/** Which sound tracks stay, in what order and form. */
+export interface ConversionAudio {
+  keep?: ConversionTracks
+  /** In the order wanted. */
+  languages?: string[]
+  /** Keep the language it was made in. */
+  keepOriginal?: boolean
+  untagged?: ConversionKeepDrop
+  /** Label tracks with no language as this one. */
+  untaggedAs?: string
+  commentary?: ConversionKeepDrop
+  description?: ConversionKeepDrop
+  /** The language that plays first; empty keeps what the file says. */
+  default?: string
+  codec?: ConversionAudioCodec
+  /** Codecs left as they are. */
+  accept?: string[]
+  lossless?: ConversionKeepConvert
+  objects?: ConversionKeepConvert
+  /** 2, 6 or 8; 0 keeps them. */
+  maxChannels?: number
+  addStereo?: boolean
+  stereoFirst?: boolean
+}
+
+/** Which subtitles stay, and how. */
+export interface ConversionSubtitles {
+  keep?: ConversionTracks
+  languages?: string[]
+  forced?: ConversionForced
+  sdh?: ConversionKeepDrop
+  untagged?: ConversionKeepDrop
+  images?: ConversionImages
+  text?: ConversionText
+  sidecars?: ConversionSidecars
+}
+
+/** A recipe. An answer has all of it. In a request, what is left out is as in the preset it names, or as saved for the library when it names none. */
+export interface ConversionPolicy {
+  preset?: ConversionPresetId
+  container?: ConversionContainer
+  video?: ConversionVideo
+  audio?: ConversionAudio
+  subtitles?: ConversionSubtitles
+}
+
+export interface ConversionPreset {
+  id: string
+  name: string
+  summary: string
+  details: string[]
+  /** What it asks of the machine. */
+  cost: string
+  policy: ConversionPolicy
+}
+
+export interface ConversionCapabilities {
+  h264: boolean
+  hevc: boolean
+  av1: boolean
+  opus: boolean
+  /** HDR can become an ordinary picture. */
+  toneMap: boolean
+  /** Text subtitles can be drawn into the picture. */
+  burnText: boolean
+  /** The kinds of hardware encoder that work here. */
+  hardware: string[]
+  cores: number
+}
+
+export interface ConversionOptions {
+  presets: ConversionPreset[]
+  outputs: ConversionOutput[]
+  /** The server may write beside the media. */
+  saveMetadata: boolean
+  capabilities: ConversionCapabilities
+}
+
+export interface ConversionSettings {
+  enabled: boolean
+  /** The warning about streaming was read. */
+  acknowledged: boolean
+  /** Files at the same time. */
+  maxJobs: number
+  /** 0 is half of the processor's cores. */
+  threads: number
+  lowPriority: boolean
+  pauseWhileStreaming: boolean
+  /** Only between hoursFrom and hoursTo, on the server's clock. */
+  hoursOn: boolean
+  hoursFrom: number
+  hoursTo: number
+  useHardware: boolean
+  /** The room to leave on a drive. */
+  minFreeGb: number
+  /** A new file is left alone until it hasn't changed for this long. */
+  settleSeconds: number
+}
+
+export interface ConversionSettingsChange {
+  enabled?: boolean
+  acknowledged?: boolean
+  maxJobs?: number
+  threads?: number
+  lowPriority?: boolean
+  pauseWhileStreaming?: boolean
+  hoursOn?: boolean
+  hoursFrom?: number
+  hoursTo?: number
+  useHardware?: boolean
+  minFreeGb?: number
+  settleSeconds?: number
+}
+
+export interface ConversionLibrary {
+  id: string
+  name: string
+  kind: string
+  /** Titles with a file. */
+  items: number
+  readOnly: boolean
+  policy: ConversionPolicy
+  output: ConversionOutput
+  /** Files may be written here even though the server keeps metadata out of media folders. */
+  allowWrites: boolean
+  /** New files are converted by themselves after a scan. */
+  auto: boolean
+  /** Someone saved this; else it is only where to start from. */
+  saved: boolean
+  /** Why nothing can be converted here now. */
+  blocked?: string
+}
+
+export interface ConversionLibraries {
+  libraries: ConversionLibrary[]
+}
+
+export interface ConversionRule {
+  policy: ConversionPolicy
+  output: ConversionOutput
+  allowWrites: boolean
+  /** Nothing is ever written into the library's folders. */
+  readOnly: boolean
+  auto: boolean
+}
+
+export interface ConversionItem {
+  id: string
+  title: string
+  kind: string
+}
+
+export interface ConversionItems {
+  items: ConversionItem[]
+}
+
+export interface ConversionTry {
+  item: string
+  policy?: ConversionPolicy
+}
+
+export interface ConversionStep {
+  /** video, cover, audio, subtitle, attachment, data or file. */
+  kind: string
+  /** keep, convert, drop, add, burn, export, embed or leave. */
+  action: string
+  /** The track as it is. */
+  from: string
+  /** What it becomes. */
+  to?: string
+  why?: string
+}
+
+export interface ConversionPlan {
+  /** convert, remux (only tidied), skip (fine as it is) or refuse (left alone). */
+  verdict: string
+  reason: string
+  container?: string
+  encoder?: string
+  steps: ConversionStep[]
+  /** What won't survive. */
+  warnings: string[]
+  notes: string[]
+  estBytes: number
+  estSeconds: number
+}
+
+export interface ConversionPreviewPart {
+  path: string
+  bytes: number
+  seconds: number
+  plan: ConversionPlan
+}
+
+export interface ConversionPreview {
+  item: string
+  title: string
+  parts: ConversionPreviewPart[]
+}
+
+export interface ConversionSample {
+  /** How much was tried. */
+  seconds: number
+  /** How many seconds that took. */
+  took: number
+  /** Seconds converted in a second. */
+  speed: number
+  /** What that much came to. */
+  bytes: number
+  /** The whole file at that rate. */
+  estFileBytes: number
+  estFileSeconds: number
+}
+
+export interface ConversionStart {
+  /** Look and plan, change nothing. */
+  dry: boolean
+  /** Only these titles; the whole library when left out or empty. */
+  items?: string[]
+  policy?: ConversionPolicy
+  output?: ConversionOutput
+}
+
+export interface ConversionStarted {
+  run: string
+  task: string
+}
+
+export interface ConversionDrive {
+  folder: string
+  free?: number
+  needs: number
+  enough: boolean
+}
+
+/** What a run came to. A dry run's has the estimates and the room it would need. */
+export interface ConversionSummary {
+  files: number
+  convert: number
+  remux: number
+  skip: number
+  refuse: number
+  done: number
+  failed: number
+  /** Came out no smaller. */
+  notWorth: number
+  /** Being played. */
+  postponed: number
+  changed: number
+  bytesBefore: number
+  bytesAfter: number
+  estBytes: number
+  estSeconds: number
+  needsBytes: number
+  drives: ConversionDrive[]
+}
+
+export interface ConversionRun {
+  id: string
+  library: string
+  dry: boolean
+  /** A scan started it. */
+  auto: boolean
+  policy: ConversionPolicy
+  output: ConversionOutput
+  state: ConversionRunState
+  by?: string
+  createdAt: string
+  finishedAt?: string
+  summary: ConversionSummary
+  /** The summary in a sentence. */
+  words: string
+}
+
+export interface ConversionRuns {
+  runs: ConversionRun[]
+}
+
+export type ConversionFileState = 'planned' | 'pending' | 'running' | 'done' | 'skipped' | 'refused' | 'failed' | 'changed' | 'notworth' | 'postponed' | 'undone' | (string & {})
+
+export interface ConversionFile {
+  id: string
+  run: string
+  item: string
+  part: number
+  path: string
+  state: ConversionFileState
+  message: string
+  bytesBefore: number
+  bytesAfter: number
+  /** The new file. */
+  madePath?: string
+  /** Where the original is kept. */
+  keptPath?: string
+  plan?: ConversionPlan
+}
+
+export interface ConversionFiles {
+  files: ConversionFile[]
+  total: number
+}
+
+export interface ConversionLeftovers {
+  files: ConversionFile[]
+  totalBytes: number
 }
 
 export interface MetaProblem {
@@ -2480,6 +3161,8 @@ export interface ListingStatus {
   region: string
   /** The version of the statements the owner accepted, empty for none. */
   accepted: string
+  /** When they were accepted. */
+  acceptedAt?: string
   statements: string[]
   services: ListedService[]
   /** Whether the services are being asked now. For administrators. */
@@ -2524,6 +3207,13 @@ export interface SuggestRun {
   total: number
   /** Titles that got suggestions. */
   found: number
+}
+
+export interface UploadedFile {
+  /** What the file is called in the library. */
+  name: string
+  /** Its size in bytes. */
+  size: number
 }
 
 /** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
@@ -3109,6 +3799,45 @@ export interface MatchChoice {
   id: string
   /** When given, only these fields are filled. */
   fields?: string[]
+}
+
+export interface TitleMatchChoice {
+  /** item or show. */
+  target: string
+  id: string
+  source: string
+  sourceId: string
+}
+
+export interface MatchChoices {
+  choices: TitleMatchChoice[]
+}
+
+export interface MatchesAccepted {
+  done: number
+  /** One for each title that was done, as undoMetaBatch takes it. */
+  batches: string[]
+  /** The titles that weren't, and why. */
+  failed: string[]
+}
+
+export interface ArtworkCredit {
+  /** item or show. */
+  target: string
+  id: string
+  title: string
+  /** poster, backdrop, banner or logo. */
+  kind: string
+  /** The file's page. */
+  page: string
+  license: string
+  licenseUrl?: string
+  /** The author. */
+  credit?: string
+}
+
+export interface ArtworkCredits {
+  pictures: ArtworkCredit[]
 }
 
 export interface FieldRevert {
@@ -4146,7 +4875,7 @@ export interface Playback {
   /** Intro, recap, credits and preview, from the title's stored markers. Empty when there are none. */
   segments: PlaybackSegment[]
   stereo3d?: Stereo3d
-  /** Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used. */
+  /** Set when a module plays this title (a disc, with its menus): the page of the app that plays it, such as /play/disc/{module}/{item}, with a query when the disc has settings of its own. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used. */
   route?: string
   /** Why it isn't direct. Empty when it is. */
   reasons: PlaybackReason[]
@@ -4164,6 +4893,8 @@ export interface Playback {
   audioTracks: Track[]
   subtitleTracks: Track[]
   chapters: PlaybackChapter[]
+  /** The fastest this may be played, in hundredths of the usual speed. Offer no faster one. */
+  maxSpeedPercent?: number
 }
 
 /** What is playing, so a player knows how to show it. */
@@ -5466,6 +6197,14 @@ export interface PlaybackSettings {
   outputArgs: string
   /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
   gpuPathsOff: string[]
+  /** For a weak computer: conversions take the least work and scans read one file at a time. */
+  lowPower: boolean
+  /** The fastest anyone may play, in hundredths of the usual speed: 400 is four times. */
+  maxSpeedPercent: number
+  /** The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice. */
+  audioLanguage: string
+  /** The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none. */
+  subtitleLanguage: string
 }
 
 /** The playback settings to change. The others stay. */
@@ -5496,6 +6235,14 @@ export interface PlaybackSettingsChange {
   outputArgs?: string
   /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
   gpuPathsOff?: string[]
+  /** For a weak computer: conversions take the least work and scans read one file at a time. */
+  lowPower?: boolean
+  /** The fastest anyone may play, in hundredths of the usual speed: 400 is four times. */
+  maxSpeedPercent?: number
+  /** The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice. */
+  audioLanguage?: string
+  /** The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none. */
+  subtitleLanguage?: string
 }
 
 /** Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs. */
@@ -5541,6 +6288,84 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+/** item: one picture or video. photos: a set of them under a title. */
+export type ShareKind = 'item' | 'photos' | (string & {})
+
+export interface NewShare {
+  kind: ShareKind
+  /** One id for kind item. */
+  itemIds: string[]
+  /** One line. Needed for kind photos, left out for kind item. */
+  title?: string
+  /** How long it lasts. 0 is no end. */
+  days: number
+  /** Whether the original picture files may be downloaded. */
+  allowDownload: boolean
+}
+
+export interface ShareMaker {
+  id: string
+  name: string
+}
+
+export interface Share {
+  id: string
+  kind: ShareKind
+  /** Left out when the one title it shares can no longer be seen. */
+  title?: string
+  /** How many titles it holds. */
+  items: number
+  allowDownload: boolean
+  createdAt: string
+  /** Left out when it has no end. */
+  expiresAt?: string
+  /** How often its page was opened. */
+  opened: number
+  by: ShareMaker
+}
+
+export interface ShareList {
+  shares: Share[]
+}
+
+export interface ShareMade {
+  /** What goes in the link. Shown only now. */
+  secret: string
+  share: Share
+}
+
+export type SharedItemKind = 'picture' | 'video' | (string & {})
+
+export interface SharedItem {
+  id: string
+  kind: SharedItemKind
+  title: string
+  /** Where its picture is, in this API. Takes w. */
+  picture?: string
+  /** Where the original picture file is. Only when downloads are allowed. */
+  original?: string
+  /** For a video: where to ask how it plays. */
+  playback?: string
+}
+
+export interface SharedLink {
+  kind: ShareKind
+  title: string
+  allowDownload: boolean
+  expiresAt?: string
+  items: SharedItem[]
+}
+
+export type SharedPlaybackState = 'file' | 'stream' | 'unavailable' | (string & {})
+
+export interface SharedPlayback {
+  state: SharedPlaybackState
+  /** Where the video is, in this API, when state is file or stream. */
+  url?: string
+  /** Words to show when state is unavailable. */
+  message?: string
 }
 
 /** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
@@ -6413,6 +7238,15 @@ export const LIMITS = {
   BackupUndo: {
     copy: { minLength: 1, maxLength: 120 },
   },
+  CategoryChange: {
+    key: { minLength: 1, maxLength: 120 },
+    name: { maxLength: 60 },
+    mergeInto: { maxLength: 120 },
+  },
+  CategoryArrangement: {
+    changes: { maxItems: 500 },
+    order: { maxItems: 1000 },
+  },
   CollectionRule: {
     libraries: { maxItems: 100 },
     libraryTypes: { maxItems: 30 },
@@ -6444,6 +7278,19 @@ export const LIMITS = {
   },
   CommentText: {
     body: { minLength: 1, maxLength: 2000 },
+  },
+  VideoDetail: {
+    name: { minLength: 1, maxLength: 100 },
+    value: { maxLength: 2000 },
+  },
+  VideoChange: {
+    platform: { maxLength: 80 },
+    sourceUrl: { maxLength: 2000 },
+    uploadDate: { maxLength: 40 },
+    tags: { maxItems: 200 },
+    playlist: { maxLength: 200 },
+    creator: { minLength: 1, maxLength: 200 },
+    custom: { maxItems: 100 },
   },
   CreatorChange: {
     name: { minLength: 1, maxLength: 200 },
@@ -6488,9 +7335,44 @@ export const LIMITS = {
   LyricLine: {
     startMs: { minimum: 0 },
   },
+  Library: {
+    titles: { minimum: 0 },
+  },
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
+    folders: { maxItems: 100 },
+  },
+  LibraryFoldersInput: {
     folders: { minItems: 1, maxItems: 100 },
+    name: { minLength: 1, maxLength: 100 },
+  },
+  ConversionVideo: {
+    accept: { maxItems: 32 },
+    quality: { minimum: 0, maximum: 36 },
+    maxHeight: { minimum: 0, maximum: 4320 },
+    minSavingPercent: { minimum: 0, maximum: 90 },
+    skipBelowKbps: { minimum: 0, maximum: 200000 },
+  },
+  ConversionAudio: {
+    languages: { maxItems: 32 },
+    untaggedAs: { maxLength: 35 },
+    default: { maxLength: 35 },
+    accept: { maxItems: 32 },
+    maxChannels: { minimum: 0, maximum: 8 },
+  },
+  ConversionSubtitles: {
+    languages: { maxItems: 32 },
+  },
+  ConversionSettingsChange: {
+    maxJobs: { minimum: 1, maximum: 8 },
+    threads: { minimum: 0, maximum: 256 },
+    hoursFrom: { minimum: 0, maximum: 23 },
+    hoursTo: { minimum: 0, maximum: 23 },
+    minFreeGb: { minimum: 1, maximum: 100000 },
+    settleSeconds: { minimum: 10, maximum: 86400 },
+  },
+  ConversionStart: {
+    items: { maxItems: 10000 },
   },
   IntroRequest: {
     season: { minimum: 0, maximum: 10000 },
@@ -6589,6 +7471,14 @@ export const LIMITS = {
     source: { maxLength: 40 },
     id: { maxLength: 200 },
     fields: { maxItems: 40 },
+  },
+  TitleMatchChoice: {
+    target: { maxLength: 10 },
+    source: { maxLength: 40 },
+    sourceId: { maxLength: 200 },
+  },
+  MatchChoices: {
+    choices: { minItems: 1, maxItems: 100 },
   },
   FieldRevert: {
     field: { maxLength: 60 },
@@ -6899,6 +7789,9 @@ export const LIMITS = {
     videoArgs: { maxLength: 2000 },
     outputArgs: { maxLength: 2000 },
     gpuPathsOff: { maxItems: 5 },
+    maxSpeedPercent: { minimum: 100, maximum: 1600 },
+    audioLanguage: { maxLength: 35 },
+    subtitleLanguage: { maxLength: 35 },
   },
   PlaybackSettingsChange: {
     maxHeight: { minimum: 0, maximum: 4320 },
@@ -6911,6 +7804,9 @@ export const LIMITS = {
     videoArgs: { maxLength: 2000 },
     outputArgs: { maxLength: 2000 },
     gpuPathsOff: { maxItems: 5 },
+    maxSpeedPercent: { minimum: 100, maximum: 1600 },
+    audioLanguage: { maxLength: 35 },
+    subtitleLanguage: { maxLength: 35 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -6924,6 +7820,15 @@ export const LIMITS = {
   },
   NameMark: {
     text: { maxLength: 8 },
+  },
+  NewShare: {
+    itemIds: { minItems: 1, maxItems: 2000 },
+    title: { maxLength: 200 },
+    days: { minimum: 0, maximum: 3650 },
+  },
+  Share: {
+    items: { minimum: 0 },
+    opened: { minimum: 0 },
   },
   StoreInstall: {
     store: { maxLength: 64 },
@@ -7065,6 +7970,74 @@ export interface DownloadBackupQuery {
   st: string
 }
 
+/** What `browseTitles` can be asked. */
+export interface BrowseTitlesQuery {
+  library?: string
+  /** Words from the title or the people in it. */
+  search?: string
+  /** A category's name: every spelling of the genre it stands for is found. */
+  genre?: string
+  studio?: string
+  network?: string
+  year?: number
+  /** Its first year, such as 1990. */
+  decade?: number
+  /** A certificate, such as PG. */
+  content?: string
+  /** A score out of 10 */
+  minRating?: number
+  /** The size of the picture: 4k, 1080p, 720p or sd. */
+  resolution?: string
+  /** A language spoken, by its code. */
+  audio?: string
+  /** A language of subtitles, in the file or beside it. */
+  subtitles?: string
+  /** Such as AC-3 5.1. */
+  audioFormat?: string
+  tag?: string
+  edition?: string
+  /** The film series it belongs to. */
+  series?: string
+  titles?: BrowseTitles
+  /** Only discs that hold this. */
+  disc?: BrowseDisc
+  /** Finished by this account, or not. A show is finished when every episode is. */
+  watched?: boolean
+  /** A streaming service that lists it, by its key. Nothing is found while listings are off. */
+  service?: string
+  /** Someone in it, or in one of its episodes. */
+  person?: string
+  sort?: BrowseOrder
+  /** The other way round. */
+  reverse?: boolean
+  /** What a shuffle follows: the same seed gives the same order, so each page goes on from the last. */
+  seed?: number
+  /** 120 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `getBrowseFilters` can be asked. */
+export interface GetBrowseFiltersQuery {
+  /** Every library when left out. */
+  library?: string
+}
+
+/** What `getBrowseShelves` can be asked. */
+export interface GetBrowseShelvesQuery {
+  /** Every library when left out. */
+  library?: string
+  /** Hidden categories too, for an administrator. It does nothing for anyone else. */
+  hidden?: boolean
+}
+
+/** What `listBrands` can be asked. */
+export interface ListBrandsQuery {
+  kind: BrandKind
+  /** Every library when left out. */
+  library?: string
+}
+
 /** What `listCollectionsHolding` can be asked. */
 export interface ListCollectionsHoldingQuery {
   item?: string
@@ -7099,6 +8072,47 @@ export interface ListCreatorsQuery {
   search?: string
   /** Only those this account follows. */
   subscribed?: boolean
+}
+
+/** What `listVideos` can be asked. */
+export interface ListVideosQuery {
+  /** Only this library. It must hold creators' videos. */
+  library?: string
+  /** Only this creator. */
+  creator?: string
+  /** Only this playlist. Empty for those in none. */
+  playlist?: string
+  tag?: string
+  /** Only from this place. */
+  platform?: string
+  /** Words in the title, the description, the tags or the creator's name. */
+  search?: string
+  /** Only upright (true) or only wide (false) videos. */
+  vertical?: boolean
+  /** Only of 20 minutes or more (true) or only shorter (false). */
+  long?: boolean
+  /** Only of creators this account follows. */
+  subscribed?: boolean
+  /** Only those this account liked. */
+  liked?: boolean
+  /** Only those this account played, the last first. */
+  history?: boolean
+  /** latest when left out. */
+  sort?: VideoOrder
+  /** 40 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `listVideoTags` can be asked. */
+export interface ListVideoTagsQuery {
+  library: string
+}
+
+/** What `listRelatedVideos` can be asked. */
+export interface ListRelatedVideosQuery {
+  /** 20 when left out. */
+  limit?: number
 }
 
 /** What `downloadLogBundle` can be asked. */
@@ -7232,6 +8246,33 @@ export interface SearchItemsQuery {
   cursor?: string
 }
 
+/** What `listConversionItems` can be asked. */
+export interface ListConversionItemsQuery {
+  /** Only titles with this in their name. */
+  search?: string
+}
+
+/** What `listConversionRuns` can be asked. */
+export interface ListConversionRunsQuery {
+  /** Only this library's. */
+  library?: string
+}
+
+/** What `listConversionFiles` can be asked. */
+export interface ListConversionFilesQuery {
+  /** Only files in this state. */
+  state?: ConversionFileState
+  /** 100 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `listConversionLeftovers` can be asked. */
+export interface ListConversionLeftoversQuery {
+  /** Only this library's. */
+  library?: string
+}
+
 /** What `listMusicVideos` can be asked. */
 export interface ListMusicVideosQuery {
   search?: string
@@ -7354,6 +8395,12 @@ export interface GetWittyinfoFileQuery {
   name: string
 }
 
+/** What `uploadToLibrary` can be asked. */
+export interface UploadToLibraryQuery {
+  /** What the file is called, with its ending. */
+  name: string
+}
+
 /** What `getLibraryHealth` can be asked. */
 export interface GetLibraryHealthQuery {
   /** Only this library. */
@@ -7418,6 +8465,12 @@ export interface ListMetaHistoryQuery {
 export interface ListRemovedTitlesQuery {
   /** Only this library. */
   library?: string
+}
+
+/** What `previewArtwork` can be asked. */
+export interface PreviewArtworkQuery {
+  /** A web address, a picture the server keeps (cache:) or a file in one of the libraries, as listTitleArtwork gives it. */
+  src: string
 }
 
 /** What `getMatchQueue` can be asked. */
@@ -7576,11 +8629,25 @@ export interface GetPictureQuery {
   w?: number
   /** The tallest it may be, in real pixels. Clamped to 16..3840. */
   h?: number
+  /** Only the season's own poster: 404 instead of the show's. */
+  strict?: boolean
 }
 
 /** What `uploadForCommand` can be asked. */
 export interface UploadForCommandQuery {
   action: string
+}
+
+/** What `listShares` can be asked. */
+export interface ListSharesQuery {
+  /** Everyone's links. Administrators only. */
+  all?: boolean
+}
+
+/** What `getSharedPicture` can be asked. */
+export interface GetSharedPictureQuery {
+  /** The width wanted, at most 1920. */
+  w?: number
 }
 
 /** What `removeModule` can be asked. */
@@ -7834,6 +8901,9 @@ export const getWatchStats = (http: Http, query?: GetWatchStatsQuery, options?: 
 /** A page of a library's For You feed, ordered from this account's own likes, comments, full watches and skips. */
 export const listForYou = (http: Http, libraryId: string, query?: ListForYouQuery, options?: Options): Promise<ForYouPage> => http.json('GET', `/libraries/${segment(libraryId)}/for-you${search(query)}`, undefined, options)
 
+/** One title to watch once this one has ended. */
+export const getWatchNext = (http: Http, itemId: string, options?: Options): Promise<WatchNext> => http.json('GET', `/items/${segment(itemId)}/watch-next`, undefined, options)
+
 /** Like or dislike a title, or clear it. Guests can't. */
 export const setReaction = (http: Http, itemId: string, body: Reaction, options?: Options): Promise<Reaction> => http.json('PUT', `/items/${segment(itemId)}/reaction`, body, options)
 
@@ -7913,6 +8983,24 @@ export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Pr
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
 
+/** Films, shows and videos by any of the filters getBrowseFilters lists. */
+export const browseTitles = (http: Http, query?: BrowseTitlesQuery, options?: Options): Promise<BrowsePage> => http.json('GET', `/browse${search(query)}`, undefined, options)
+
+/** Every value of every filter, with how many titles have it. */
+export const getBrowseFilters = (http: Http, query?: GetBrowseFiltersQuery, options?: Options): Promise<BrowseFilters> => http.json('GET', `/browse/filters${search(query)}`, undefined, options)
+
+/** What a library's page is made of. */
+export const getBrowseShelves = (http: Http, query?: GetBrowseShelvesQuery, options?: Options): Promise<BrowseShelves> => http.json('GET', `/browse/shelves${search(query)}`, undefined, options)
+
+/** The studios, or the networks, of what this account may see, with their logos. */
+export const listBrands = (http: Http, query: ListBrandsQuery, options?: Options): Promise<BrandList> => http.json('GET', `/browse/brands${search(query)}`, undefined, options)
+
+/** Rename, hide, fold together, picture and order a library's categories. */
+export const arrangeCategories = (http: Http, libraryId: string, body: CategoryArrangement, options?: Options): Promise<CategoryList> => http.json('PUT', `/libraries/${segment(libraryId)}/categories`, body, options)
+
+/** Forget every change to a library's categories. */
+export const resetCategories = (http: Http, libraryId: string, options?: Options): Promise<CategoryList> => http.json('DELETE', `/libraries/${segment(libraryId)}/categories`, undefined, options)
+
 /** Whether the server could answer on a port. Nothing is saved. */
 export const checkPort = (http: Http, body: PortCheckRequest, options?: Options): Promise<PortCheck> => http.json('POST', '/network/check', body, options)
 
@@ -7985,6 +9073,21 @@ export const getCreatorArt = (http: Http, creatorId: string, kind: string, optio
 
 /** Follow a creator, or stop following. Guests can't. */
 export const subscribeToCreator = (http: Http, creatorId: string, body: SubscribeInput, options?: Options): Promise<Subscription> => http.json('PUT', `/creators/${segment(creatorId)}/subscribe`, body, options)
+
+/** The short videos, channel videos and music videos this account may see. */
+export const listVideos = (http: Http, query?: ListVideosQuery, options?: Options): Promise<VideoPage> => http.json('GET', `/videos${search(query)}`, undefined, options)
+
+/** The thirty tags most of a library's videos have, the most used first. */
+export const listVideoTags = (http: Http, query: ListVideoTagsQuery, options?: Options): Promise<VideoTags> => http.json('GET', `/videos/tags${search(query)}`, undefined, options)
+
+/** One creator's video, with who made it and how it did. */
+export const getVideo = (http: Http, itemId: string, options?: Options): Promise<Video> => http.json('GET', `/videos/${segment(itemId)}`, undefined, options)
+
+/** Change what a creator's video has on top of a title. What is left out stays, and a scan keeps what was changed. */
+export const editVideo = (http: Http, itemId: string, body: VideoChange, options?: Options): Promise<Video> => http.json('PUT', `/videos/${segment(itemId)}`, body, options)
+
+/** What to watch after a video. */
+export const listRelatedVideos = (http: Http, itemId: string, query?: ListRelatedVideosQuery, options?: Options): Promise<VideoPage> => http.json('GET', `/videos/${segment(itemId)}/related${search(query)}`, undefined, options)
 
 /** Where the server's data is, the places it can move to, and how the last move went. */
 export const getDataLocation = (http: Http, options?: Options): Promise<DataLocation> => http.json('GET', '/data-location', undefined, options)
@@ -8192,11 +9295,24 @@ export const clearWatched = (http: Http, itemId: string, options?: Options): Pro
 /** Find titles by words from their name or their people, while typing. The last word may be a start. */
 export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)
 
+/**
+ * The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getItemFilePath = (itemId: string): string => `/items/${segment(itemId)}/file`
+
+/** The file of a film, an episode, a video, a book or a comic itself. Range requests are answered. */
+export const getItemFile = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getItemFilePath(itemId), undefined, options)
+
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)
 
 /** Add a library. */
 export const createLibrary = (http: Http, body: LibraryInput, options?: Options): Promise<Library> => http.json('POST', '/libraries', body, options)
+
+/** Add folders of one kind. They join the library of that kind there is already, or become a library of their own, as the libraryGrouping setting or this request says. */
+export const addLibraryFolders = (http: Http, body: LibraryFoldersInput, options?: Options): Promise<Library> => http.json('POST', '/libraries/folders', body, options)
 
 /** One library. */
 export const getLibrary = (http: Http, libraryId: string, options?: Options): Promise<Library> => http.json('GET', `/libraries/${segment(libraryId)}`, undefined, options)
@@ -8206,6 +9322,54 @@ export const updateLibrary = (http: Http, libraryId: string, body: LibraryInput,
 
 /** Remove a library from the server. Its files stay where they are. */
 export const deleteLibrary = (http: Http, libraryId: string, options?: Options): Promise<void> => http.none('DELETE', `/libraries/${segment(libraryId)}`, undefined, options)
+
+/** What converting a library's files can do on this server. */
+export const getConversionOptions = (http: Http, options?: Options): Promise<ConversionOptions> => http.json('GET', '/libtranscode/options', undefined, options)
+
+/** How conversions run on this server. */
+export const getConversionSettings = (http: Http, options?: Options): Promise<ConversionSettings> => http.json('GET', '/libtranscode/settings', undefined, options)
+
+/** Change how conversions run on this server. */
+export const setConversionSettings = (http: Http, body: ConversionSettingsChange, options?: Options): Promise<ConversionSettings> => http.json('PUT', '/libtranscode/settings', body, options)
+
+/** The libraries that hold video files to convert, with what each one's files should become. */
+export const listConversionLibraries = (http: Http, options?: Options): Promise<ConversionLibraries> => http.json('GET', '/libtranscode/libraries', undefined, options)
+
+/** Say what a library's files should become. */
+export const setConversionRule = (http: Http, libraryId: string, body: ConversionRule, options?: Options): Promise<ConversionLibrary> => http.json('PUT', `/libtranscode/libraries/${segment(libraryId)}`, body, options)
+
+/** A library's titles with a file, to choose one from. */
+export const listConversionItems = (http: Http, libraryId: string, query?: ListConversionItemsQuery, options?: Options): Promise<ConversionItems> => http.json('GET', `/libtranscode/libraries/${segment(libraryId)}/items${search(query)}`, undefined, options)
+
+/** What converting would do to one title, without changing anything. */
+export const previewConversion = (http: Http, libraryId: string, body: ConversionTry, options?: Options): Promise<ConversionPreview> => http.json('POST', `/libtranscode/libraries/${segment(libraryId)}/preview`, body, options)
+
+/** Convert twenty seconds from the middle of a title and measure it. */
+export const sampleConversion = (http: Http, libraryId: string, body: ConversionTry, options?: Options): Promise<ConversionSample> => http.json('POST', `/libtranscode/libraries/${segment(libraryId)}/sample`, body, options)
+
+/** Convert a library's files, or only look at what would happen. */
+export const startConversion = (http: Http, libraryId: string, body: ConversionStart, options?: Options): Promise<ConversionStarted> => http.json('POST', `/libtranscode/libraries/${segment(libraryId)}/runs`, body, options)
+
+/** The 30 newest conversions. */
+export const listConversionRuns = (http: Http, query?: ListConversionRunsQuery, options?: Options): Promise<ConversionRuns> => http.json('GET', `/libtranscode/runs${search(query)}`, undefined, options)
+
+/** One conversion. */
+export const getConversionRun = (http: Http, runId: string, options?: Options): Promise<ConversionRun> => http.json('GET', `/libtranscode/runs/${segment(runId)}`, undefined, options)
+
+/** The files of a conversion: those being worked on first, then those that failed. */
+export const listConversionFiles = (http: Http, runId: string, query?: ListConversionFilesQuery, options?: Options): Promise<ConversionFiles> => http.json('GET', `/libtranscode/runs/${segment(runId)}/files${search(query)}`, undefined, options)
+
+/** The originals that were kept, and the converted copies that wait beside theirs. */
+export const listConversionLeftovers = (http: Http, query?: ListConversionLeftoversQuery, options?: Options): Promise<ConversionLeftovers> => http.json('GET', `/libtranscode/leftovers${search(query)}`, undefined, options)
+
+/** Put the original of a converted file back. */
+export const undoConversion = (http: Http, fileId: string, options?: Options): Promise<void> => http.none('POST', `/libtranscode/files/${segment(fileId)}/undo`, undefined, options)
+
+/** Use the converted copy in place of the original it lies beside. */
+export const useConvertedCopy = (http: Http, fileId: string, options?: Options): Promise<void> => http.none('POST', `/libtranscode/files/${segment(fileId)}/use-copy`, undefined, options)
+
+/** Delete the original a conversion kept, or the copy that waits beside its original. */
+export const deleteConversionLeftover = (http: Http, fileId: string, options?: Options): Promise<void> => http.none('DELETE', `/libtranscode/files/${segment(fileId)}/leftover`, undefined, options)
 
 /** Whether streaming listings are on, for which region, and which services list titles here. */
 export const getListings = (http: Http, options?: Options): Promise<ListingStatus> => http.json('GET', '/listings/status', undefined, options)
@@ -8331,6 +9495,9 @@ export const pauseScan = (http: Http, libraryId: string, options?: Options): Pro
 
 /** Carry on a paused scan. */
 export const resumeScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('POST', `/libraries/${segment(libraryId)}/scan/resume`, undefined, options)
+
+/** Send a picture or video into a photo or short library. The body is the file. */
+export const uploadToLibrary = (http: Http, libraryId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query: UploadToLibraryQuery, options?: Options): Promise<UploadedFile> => http.upload('POST', `/libraries/${segment(libraryId)}/uploads${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as UploadedFile)
 
 /** Choose whether NFO files this server did not write are used. */
 export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)
@@ -8544,6 +9711,22 @@ export const getEpisodeMap = (http: Http, target: string, id: string, options?: 
 
 /** Renumber some of a show's files; the numbers are locked so a scan keeps them. */
 export const remapEpisodes = (http: Http, target: string, id: string, body: EpisodeRemap, options?: Options): Promise<RemapResult> => http.json('PUT', `/meta/${segment(target)}/${segment(id)}/episodes`, body, options)
+
+/** Choose a metadata source's entry for several titles at once. */
+export const acceptMatches = (http: Http, body: MatchChoices, options?: Options): Promise<MatchesAccepted> => http.json('POST', '/match/accept', body, options)
+
+/** Where each picture from Wikimedia Commons came from, with its licence and its author, for the titles this account may see. */
+export const getArtworkCredits = (http: Http, options?: Options): Promise<ArtworkCredits> => http.json('GET', '/artwork/credits', undefined, options)
+
+/**
+ * A picture before it is chosen, as the artwork picker shows it.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const previewArtworkPath = (query: PreviewArtworkQuery): string => `/artwork/preview${search(query)}`
+
+/** A picture before it is chosen, as the artwork picker shows it. */
+export const previewArtwork = (http: Http, query: PreviewArtworkQuery, options?: Options): Promise<Response> => http.raw('GET', previewArtworkPath(query), undefined, options)
 
 /** The titles that need a match decision, the least sure first, with the counts for each tab. */
 export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)
@@ -9045,6 +10228,71 @@ export const changeSettings = (http: Http, body: SettingsChange, options?: Optio
 
 /** The age ratings the server knows, and the age each stands for, to explain an age limit with. */
 export const getRatings = (http: Http, options?: Options): Promise<RatingGuide> => http.json('GET', '/ratings', undefined, options)
+
+/** The share links this account has made, newest first. */
+export const listShares = (http: Http, query?: ListSharesQuery, options?: Options): Promise<ShareList> => http.json('GET', `/shares${search(query)}`, undefined, options)
+
+/** Make a link that shows pictures or a video to someone without an account. */
+export const createShare = (http: Http, body: NewShare, options?: Options): Promise<ShareMade> => http.json('POST', '/shares', body, options)
+
+/** End a link. Its maker or an administrator; 404 for anyone else. */
+export const endShare = (http: Http, shareId: string, options?: Options): Promise<void> => http.none('DELETE', `/shares/${segment(shareId)}`, undefined, options)
+
+/** What a share link holds, for whoever has its secret. */
+export const openShare = (http: Http, secret: string, options?: Options): Promise<SharedLink> => http.json('GET', `/shared/${segment(secret)}`, undefined, options)
+
+/**
+ * A shared picture, or a shared video's poster.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedPicturePath = (secret: string, itemId: string, query?: GetSharedPictureQuery): string => `/shared/${segment(secret)}/items/${segment(itemId)}/picture${search(query)}`
+
+/** A shared picture, or a shared video's poster. */
+export const getSharedPicture = (http: Http, secret: string, itemId: string, query?: GetSharedPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getSharedPicturePath(secret, itemId, query), undefined, options)
+
+/**
+ * The original file of a shared picture, when the link allows it.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedOriginalPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/original`
+
+/** The original file of a shared picture, when the link allows it. */
+export const getSharedOriginal = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedOriginalPath(secret, itemId), undefined, options)
+
+/** How to play a shared video. */
+export const getSharedPlayback = (http: Http, secret: string, itemId: string, options?: Options): Promise<SharedPlayback> => http.json('GET', `/shared/${segment(secret)}/items/${segment(itemId)}/playback`, undefined, options)
+
+/**
+ * A shared video that plays as it is.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedVideoPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/video`
+
+/** A shared video that plays as it is. */
+export const getSharedVideo = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedVideoPath(secret, itemId), undefined, options)
+
+/**
+ * The playlist of a shared video the server converts.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedPlaylistPath = (secret: string, itemId: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/hls/playlist.m3u8`
+
+/** The playlist of a shared video the server converts. */
+export const getSharedPlaylist = (http: Http, secret: string, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getSharedPlaylistPath(secret, itemId), undefined, options)
+
+/**
+ * One piece of a shared video the server converts.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSharedSegmentPath = (secret: string, itemId: string, segment_: string): string => `/shared/${segment(secret)}/items/${segment(itemId)}/hls/segments/${segment(segment_)}`
+
+/** One piece of a shared video the server converts. */
+export const getSharedSegment = (http: Http, secret: string, itemId: string, segment_: string, options?: Options): Promise<Response> => http.raw('GET', getSharedSegmentPath(secret, itemId, segment_), undefined, options)
 
 /** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
 export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)

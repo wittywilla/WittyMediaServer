@@ -42,8 +42,11 @@ const AGENTS: &str = "agents";
 pub const MAX_OWNER_NOTICE: usize = 4000;
 /// The most characters of the owner's contact details.
 pub const MAX_OWNER_CONTACT: usize = 300;
+/// Whether folders join the library of their kind.
+pub(crate) const LIBRARY_GROUPING: &str = "libraryGrouping";
 /// The playback settings, as JSON.
 const PLAYBACK: &str = "playback";
+const SHARE_LINKS: &str = "shareLinks";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -58,6 +61,14 @@ const NO_POSTER: &str = "noPoster";
 const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
 /// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
 pub const OFFLINE_CACHE_DEFAULT_GB: u32 = 20;
+// Under the names and texts the settings table has always had for them, as above.
+const UPLOADS: &str = "uploads";
+const UPLOAD_MAX_MB: &str = "uploadMaxMb";
+const UPLOAD_ACCOUNT_MB: &str = "uploadAccountMb";
+/// The largest file an upload may be set to take, in megabytes. The contract's own limit is the same.
+const UPLOAD_MOST_MB: u32 = 65_536;
+/// The most one account may be given for its uploads, in megabytes.
+const UPLOAD_ACCOUNT_MOST_MB: u32 = 1 << 30;
 /// The keys of the services titles are looked up at, and of the programme guide. Kept as they were typed: the server
 /// has to send them. They are never shown again, only whether there is one.
 const TMDB_KEY: &str = "tmdbKey";
@@ -131,6 +142,12 @@ pub struct Settings {
     pub no_poster: &'static str,
     /// The most the copies made for keeping on devices may take of the disk, in gigabytes. The oldest unused go first.
     pub offline_cache_gb: u32,
+    /// Whether adults may send pictures and videos into photo and short libraries.
+    pub uploads: bool,
+    /// The largest file they may send, in megabytes.
+    pub upload_max_mb: u32,
+    /// What one account's uploads may take in all, in megabytes. 0 for no limit; administrators have none.
+    pub upload_account_mb: u32,
     /// Whether there's a TMDB key. The key itself is never shown.
     pub tmdb_key_set: bool,
     /// Whether there's a TheTVDB key.
@@ -161,6 +178,8 @@ pub struct Settings {
     pub owner_contact: String,
     /// Direct play, the limits on streams, and how video is converted.
     pub playback: PlaybackSettings,
+    /// Whether links that share with someone without an account may be made, and open.
+    pub share_links: bool,
 }
 
 /// The keys of the services the server asks, as the person typed them.
@@ -303,6 +322,15 @@ impl Settings {
                 .and_then(|v| v.parse().ok())
                 .filter(|gb| (1..=100_000).contains(gb))
                 .unwrap_or(OFFLINE_CACHE_DEFAULT_GB),
+            uploads: get(c, UPLOADS)?.is_none_or(|v| v != "0"),
+            upload_max_mb: get(c, UPLOAD_MAX_MB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|mb| (1..=UPLOAD_MOST_MB).contains(mb))
+                .unwrap_or(4096),
+            upload_account_mb: get(c, UPLOAD_ACCOUNT_MB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|mb| *mb <= UPLOAD_ACCOUNT_MOST_MB)
+                .unwrap_or(102_400),
             tmdb_key_set: has(c, TMDB_KEY)?,
             tvdb_key_set: has(c, TVDB_KEY)?,
             tvdb_pin_set: has(c, TVDB_PIN)?,
@@ -314,6 +342,7 @@ impl Settings {
                 Some("robust") => RemoteStreaming::Robust,
                 _ => RemoteStreaming::Standard,
             },
+            share_links: get(c, SHARE_LINKS)?.is_none_or(|v| v != "0"),
             syncplay_create: match get(c, SYNCPLAY_CREATE)?.as_deref() {
                 Some("adults") => SyncplayCreate::Adults,
                 Some("admins") => SyncplayCreate::Admins,

@@ -53,11 +53,11 @@ This page is the index. The rows are on one page per area, listed under "The are
 <!-- parity-counts -->
 | Area | Rows | done | partial | todo | dropped | Beyond Go |
 |---|---:|---:|---:|---:|---:|---:|
-| [HTTP routes, part 1](parity/routes-1.md) | 186 | 95 | 2 | 89 | 0 | 0 |
-| [HTTP routes, part 2](parity/routes-2.md) | 184 | 106 | 15 | 63 | 0 | 0 |
+| [HTTP routes, part 1](parity/routes-1.md) | 186 | 105 | 3 | 78 | 0 | 0 |
+| [HTTP routes, part 2](parity/routes-2.md) | 184 | 152 | 11 | 21 | 0 | 0 |
 | [HTTP routes, part 3](parity/routes-3.md) | 204 | 107 | 6 | 91 | 0 | 0 |
-| [HTTP routes, part 4](parity/routes-4.md) | 278 | 105 | 48 | 124 | 1 | 0 |
-| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 184 | 38 | 51 | 7 | 0 |
+| [HTTP routes, part 4](parity/routes-4.md) | 278 | 141 | 35 | 101 | 1 | 0 |
+| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 191 | 33 | 49 | 7 | 0 |
 | [Library, background jobs and playing](parity/library.md) | 294 | 223 | 4 | 67 | 0 | 1 (1 done) |
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 145 | 0 | 9 | 0 | 0 |
 | [Web app pages](parity/web.md) | 668 | 12 | 31 | 625 | 0 | 0 |
@@ -70,7 +70,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
 | [client-pages](parity/client-pages.md) | 92 | 73 | 0 | 19 | 0 | 0 |
-| **All** | **5,284** | **2,693** | **498** | **2,083** | **10** | **3 (2 done)** |
+| **All** | **5,284** | **2,792** | **477** | **2,005** | **10** | **3 (2 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

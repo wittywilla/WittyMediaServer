@@ -340,6 +340,10 @@ async fn the_playing_settings_saved_by_name_are_the_ones_playing_goes_by() {
         ("ffmpegVideoArgs", json!("-tune film")),
         ("ffmpegOutputArgs", json!("-g 48")),
         ("gpuPathsOff", json!("pipeline:cuda")),
+        ("lowPower", json!(true)),
+        ("maxSpeed", json!(2)),
+        ("audioLanguage", json!("de")),
+        ("subtitleLanguage", json!("pt-BR")),
     ] {
         values.insert(key.into(), value);
     }
@@ -358,6 +362,10 @@ async fn the_playing_settings_saved_by_name_are_the_ones_playing_goes_by() {
         ("videoArgs", json!("-tune film")),
         ("outputArgs", json!("-g 48")),
         ("gpuPathsOff", json!(["pipeline:cuda"])),
+        ("lowPower", json!(true)),
+        ("maxSpeedPercent", json!(200)),
+        ("audioLanguage", json!("de")),
+        ("subtitleLanguage", json!("pt-BR")),
     ] {
         assert!(same(&playback[field], &value), "{field}: {}", playback[field]);
     }

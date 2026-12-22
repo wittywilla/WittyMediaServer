@@ -95,7 +95,7 @@ fn index(list: &MetadataAgentList) -> Page {
     }
     let mut last = Vec::new();
     if list.agents.len() < 20 {
-        last.push(go("add", "Add an agent", "", "admin/agents/new", "add"));
+        last.push(go("add", "Add an agent", "", "admin/agents/new", "plus"));
     }
     last.push(go("metadata", "Titles and artwork", "", "admin/settings/metadata", "movie"));
     s.push(links("more", "", last));

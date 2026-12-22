@@ -151,7 +151,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
     Box::pin(r.commit(Vec::new(), same)).await?;
     let cover_dir = album_folder(&dir.join("x"));
     let mut cover: Option<Option<PathBuf>> = None;
-    let window = (r.inner.cfg.lookahead * 2).max(2);
+    let window = (r.lookahead * 2).max(2);
     let mut todo = todo;
     while !todo.is_empty() {
         r.point().await?;
@@ -254,7 +254,7 @@ fn track_job(
         d.extra.insert("mbid".into(), json!(t.mbid));
     }
     d.files = vec![c.file_row(info)];
-    Job { ancestors: vec![artist, album], draft: d, attach: None }
+    Job { ancestors: vec![artist, album], draft: d, attach: None, made: None }
 }
 
 /// Whether the song a stem goes with is in the library already.

@@ -10,6 +10,7 @@
 mod books;
 mod by_module;
 mod claims;
+pub(crate) mod creators;
 mod disc;
 mod hashes;
 mod health;

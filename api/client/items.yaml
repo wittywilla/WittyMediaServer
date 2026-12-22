@@ -203,6 +203,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ItemPage' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/file:
+    get:
+      operationId: getItemFile
+      tags: [items]
+      summary: The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.
+      description: >-
+        Its type goes by what the title is and the file's name, never by what its bytes look like. A video counts
+        against the account's screen time.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file, or the part asked for (206) when the request has a Range.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     ItemKind:

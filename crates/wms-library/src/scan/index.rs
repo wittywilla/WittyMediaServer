@@ -71,11 +71,13 @@ pub(crate) struct Job {
     pub draft: Draft,
     /// Attach it to the film beside it, if there is exactly the one the name says.
     pub attach: Option<Attach>,
+    /// Who made it, in a creators' library.
+    pub made: Option<super::creators::Made>,
 }
 
 impl Job {
     pub(crate) fn of(draft: Draft) -> Job {
-        Job { ancestors: Vec::new(), draft, attach: None }
+        Job { ancestors: Vec::new(), draft, attach: None, made: None }
     }
 }
 
@@ -110,9 +112,9 @@ pub(crate) fn apply_probe(d: &mut Draft, info: &MediaInfo) {
             .collect()
     };
     d.extra.insert("audioLangs".into(), json!(langs(StreamKind::Audio)));
-    let mut subs = langs(StreamKind::Subtitle);
+    let subs = langs(StreamKind::Subtitle);
     d.extra.insert("embeddedSubs".into(), json!(subs.len()));
-    subs.clear();
+    d.extra.insert("subLangs".into(), json!(subs));
     if let Some(a) = info.audio().next() {
         d.extra.insert("audioFormat".into(), json!(wms_media::audio_format_name(a)));
     }
@@ -211,7 +213,7 @@ impl Runner {
     pub(crate) async fn probe_window(&self, paths: Vec<PathBuf>) -> Vec<Option<MediaInfo>> {
         let Some(tools) = self.inner.cfg.tools.clone() else { return vec![None; paths.len()] };
         let (timeout, count) = (self.inner.cfg.probe_timeout, paths.len());
-        let done = read_ahead(paths, self.inner.cfg.lookahead, move |path| {
+        let done = read_ahead(paths, self.lookahead, move |path| {
             let tools = tools.clone();
             async move {
                 match tokio::time::timeout(timeout, tools.probe(&path)).await {
@@ -294,7 +296,11 @@ impl Runner {
                             job.draft.extra.remove("extraType");
                         }
                     }
-                    saved.push(store::save(tx, library, &job.draft, &run, at)?);
+                    let one = store::save(tx, library, &job.draft, &run, at)?;
+                    if let Some(made) = &job.made {
+                        super::creators::keep(tx, one.id, made, at)?;
+                    }
+                    saved.push(one);
                 }
                 Ok::<_, Error>((saved, cache))
             })
@@ -307,13 +313,12 @@ impl Runner {
     /// Counts what a save added and changed, and tells those listening in one go.
     pub(crate) fn took_in(&mut self, saved: Vec<Saved>) {
         self.found += saved.len() as u64;
+        // Counted whether anyone listens or not: people are told of new episodes by it.
+        self.counted[0] += saved.iter().filter(|s| s.is_new).count() as u64;
+        self.counted[1] += saved.iter().filter(|s| !s.is_new && s.changed).count() as u64;
         let library = self.library;
         if self.inner.library.listened_to() {
             let lib = self.inner.library.clone();
-            let added = saved.iter().filter(|s| s.is_new).count() as u64;
-            let changed = saved.iter().filter(|s| !s.is_new && s.changed).count() as u64;
-            self.counted[0] += added;
-            self.counted[1] += changed;
             lib.emit_items(library, ItemChange::Added, saved.iter().filter(|s| s.is_new).map(|s| s.id));
             lib.emit_items(library, ItemChange::Changed, saved.iter().filter(|s| !s.is_new && s.changed).map(|s| s.id));
         }

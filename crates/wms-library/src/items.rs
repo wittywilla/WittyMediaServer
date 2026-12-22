@@ -344,28 +344,25 @@ fn read_cursor(cursor: &str) -> Result<(Value, i64), Error> {
     Ok((value, parsed.1))
 }
 
-/// The titles of a library over [`FROM`], `mark` being the SQL mark that holds its id. Anime is told by the genre of a
-/// title or of what holds it. An anime library also lists the anime of every TV library, and a TV library leaves its
-/// anime to it when the "animeIn" setting is `anime` and there is an anime library.
-pub(crate) fn in_library(c: &Connection, library: i64, mark: &str) -> Result<String, Error> {
-    let own = format!("i.library_id = {mark}");
-    let anime = format!("('|' || {} || '|') LIKE '%|Anime|%'", LIMIT_COLUMNS.genres);
+/// The titles a library lists, as a condition with its number as the one argument. An anime library also lists the anime
+/// of the libraries of shows. Those leave it out when the owner wants anime in the anime library only, and there is one.
+pub(crate) fn listed_in(c: &Connection, library: i64) -> Result<&'static str, Error> {
     let kind: Option<String> =
-        c.query_row("SELECT kind FROM libraries WHERE id = ?1", [library], |r| r.get(0)).optional()?;
+        c.prepare_cached("SELECT kind FROM libraries WHERE id = ?1")?.query_row([library], |r| r.get(0)).optional()?;
+    let only_there = || -> Result<bool, Error> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'animeIn' AND value = 'anime')
+                      AND EXISTS (SELECT 1 FROM libraries WHERE kind = 'anime')";
+        Ok(c.prepare_cached(sql)?.query_row([], |r| r.get(0))?)
+    };
     Ok(match kind.as_deref() {
         Some("anime") => {
-            format!("({own} OR (i.library_id IN (SELECT id FROM libraries WHERE kind = 'shows') AND {anime}))")
+            "(i.library_id = ? OR (i.kind = 'show' AND i.library_id IN (SELECT id FROM libraries WHERE kind = 'shows')
+              AND EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = 'Anime')))"
         }
-        Some("shows") => {
-            let moved: bool = c.query_row(
-                "SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'animeIn' AND value = 'anime')
-                 AND EXISTS (SELECT 1 FROM libraries WHERE kind = 'anime')",
-                [],
-                |r| r.get(0),
-            )?;
-            if moved { format!("({own} AND NOT {anime})") } else { own }
+        Some("shows") if only_there()? => {
+            "i.library_id = ? AND NOT EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = 'Anime')"
         }
-        _ => own,
+        _ => "i.library_id = ?",
     })
 }
 
@@ -379,7 +376,9 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         if !viewer.limits.allows_library(library) {
             return Err(Error::NotFound);
         }
-        filters.push(in_library(c, library, "?")?);
+        // What is inside a title is where the title is; a list of titles follows where anime is listed.
+        let listed = if query.parent.is_none() { listed_in(c, library)? } else { "i.library_id = ?" };
+        filters.push(listed.into());
         args.push(Value::Integer(library));
     }
     match (query.parent, &query.search) {
@@ -475,6 +474,22 @@ impl Library {
         let viewer = viewer.clone();
         let found = self.db.read(move |c| brands(c, &viewer)).await?;
         Ok(found.into_iter().map(|(kind, name)| (kind, wms_pictures::logos::brand_key(&name))).collect())
+    }
+
+    /// How many titles the viewer finds in each library, counted as [`Library::items`] lists them: a series once, and
+    /// what is attached to a title not at all. A library with none isn't there.
+    pub async fn title_counts(&self, viewer: &Viewer) -> Result<std::collections::HashMap<i64, i64>, Error> {
+        let (limits_sql, args) = limits(viewer);
+        let read = self.db.read(move |c| {
+            let sql = format!(
+                "SELECT i.library_id, count(*) FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
+                 AND i.parent_id IS NULL AND i.kind != 'extra' AND i.id NOT IN (SELECT item_id FROM item_links)
+                 GROUP BY i.library_id"
+            );
+            let mut query = c.prepare_cached(&sql)?;
+            Ok(query.query_map(params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+        });
+        read.await
     }
 
     /// A page of titles the viewer may see.

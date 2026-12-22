@@ -1,0 +1,275 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /shares:
+    get:
+      operationId: listShares
+      tags: [share]
+      summary: The share links this account has made, newest first.
+      description: >-
+        all=true lists every account's links, for administrators only (403 otherwise). Links past their end date are
+        removed. Secrets are never listed: they are shown once, when a link is made.
+      x-witty-auth: user
+      parameters:
+        - { name: all, in: query, schema: { type: boolean }, description: Everyone's links. Administrators only. }
+      responses:
+        '200':
+          description: The links.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createShare
+      tags: [share]
+      summary: Make a link that shows pictures or a video to someone without an account.
+      description: >-
+        For adults and administrators whose profile may share (403 otherwise), while share links are turned on in the
+        settings (403 otherwise). kind item takes one picture or video; kind photos takes 1 to 2000 pictures and videos
+        and a title. allowDownload also needs a profile that may download. 404 when one of the ids is not a title the
+        person can see. The secret is in this answer and nowhere else.
+      x-witty-auth: adult
+      x-witty-max-body: 65536
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewShare' }
+      responses:
+        '201':
+          description: The link and its secret.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareMade' }
+        default: { $ref: '#/components/responses/Problem' }
+  /shares/{shareId}:
+    delete:
+      operationId: endShare
+      tags: [share]
+      summary: End a link. Its maker or an administrator; 404 for anyone else.
+      x-witty-auth: user
+      parameters:
+        - { name: shareId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Ended. }
+        default: { $ref: '#/components/responses/Problem' }
+  /shared/{secret}:
+    get:
+      operationId: openShare
+      tags: [share]
+      summary: What a share link holds, for whoever has its secret.
+      description: >-
+        No account. A secret that is unknown, ended or past its date answers 404 like anything missing, and so does a link
+        whose maker is gone or may no longer share, and every link while the server's shareLinks setting is off. An address that keeps trying wrong secrets gets 429 and has to wait.
+        Only what the maker can still see is listed.
+      x-witty-auth: public
+      parameters:
+        - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
+      responses:
+        '200':
+          description: What it holds.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedLink' }
+        default: { $ref: '#/components/responses/Problem' }
+  /shared/{secret}/items/{itemId}/picture:
+    get:
+      operationId: getSharedPicture
+      tags: [share]
+      summary: A shared picture, or a shared video's poster.
+      description: >-
+        Always written again by the server, as JPEG, without anything the camera noted (where, when, with what). w is the
+        width wanted; the server answers with one of its fixed widths, at most 1920, which is also what it sends when w is
+        left out or out of range. 404 for a title that is not in the link, and for a picture in a format the server
+        cannot read (HEIC, AVIF and TIFF need its FFmpeg).
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: w, in: query, schema: { type: integer, format: int32 }, description: 'The width wanted, at most 1920.' }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            image/jpeg: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /shared/{secret}/items/{itemId}/original:
+    get:
+      operationId: getSharedOriginal
+      tags: [share]
+      summary: The original file of a shared picture, when the link allows it.
+      description: >-
+        The file exactly as it is, with whatever the camera noted in it. 404 unless the link was made with allowDownload
+        and its maker may still download. Range requests are answered.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The file, or the part asked for (206).
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
+  /shared/{secret}/items/{itemId}/playback:
+    get:
+      operationId: getSharedPlayback
+      tags: [share]
+      summary: How to play a shared video.
+      description: >-
+        state file: the video plays in a browser as it is, from url. state stream: the server converts it, and url is an
+        HLS playlist. state unavailable: it cannot be played from a share link, with words to show. 404 for a title that is not in the link or is not a video.
+      x-witty-auth: public
+      parameters:
+        - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: How it plays.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedPlayback' }
+        default: { $ref: '#/components/responses/Problem' }
+  /shared/{secret}/items/{itemId}/video:
+    get:
+      operationId: getSharedVideo
+      tags: [share]
+      summary: A shared video that plays as it is.
+      description: >-
+        The url getSharedPlayback gives. Range requests are answered. Only a file a browser plays unchanged and that says
+        nothing about where it was made; 404 otherwise.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The video, or the part asked for (206).
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+            video/webm:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
+  /shared/{secret}/items/{itemId}/hls/playlist.m3u8:
+    get:
+      operationId: getSharedPlaylist
+      tags: [share]
+      summary: The playlist of a shared video the server converts.
+      description: >-
+        The url getSharedPlayback gives when state is stream. The first call starts the stream, which everyone with the
+        link shares. Nothing the file says about where it was made is in it. 503 with Retry-After while the server
+        converts as many shared videos as it takes on at once.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The playlist.
+          content:
+            application/vnd.apple.mpegurl: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /shared/{secret}/items/{itemId}/hls/segments/{segment}:
+    get:
+      operationId: getSharedSegment
+      tags: [share]
+      summary: One piece of a shared video the server converts.
+      description: >-
+        As the playlist names them. 503 with Retry-After when the piece is still being made.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: segment, in: path, required: true, schema: { type: string, maxLength: 32 } }
+      responses:
+        '200':
+          description: The piece.
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ShareKind:
+      type: string
+      description: 'item: one picture or video. photos: a set of them under a title.'
+      enum: [item, photos]
+    NewShare:
+      type: object
+      additionalProperties: false
+      required: [kind, itemIds, days, allowDownload]
+      properties:
+        kind: { $ref: '#/components/schemas/ShareKind' }
+        itemIds: { type: array, minItems: 1, maxItems: 2000, items: { type: string, maxLength: 20 }, description: 'One id for kind item.' }
+        title: { type: string, maxLength: 200, description: 'One line. Needed for kind photos, left out for kind item.' }
+        days: { type: integer, format: int32, minimum: 0, maximum: 3650, description: 'How long it lasts. 0 is no end.' }
+        allowDownload: { type: boolean, description: 'Whether the original picture files may be downloaded.' }
+    ShareMaker:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    Share:
+      type: object
+      required: [id, kind, items, allowDownload, createdAt, opened, by]
+      properties:
+        id: { type: string }
+        kind: { $ref: '#/components/schemas/ShareKind' }
+        title: { type: string, description: 'Left out when the one title it shares can no longer be seen.' }
+        items: { type: integer, format: int32, minimum: 0, description: 'How many titles it holds.' }
+        allowDownload: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, description: 'Left out when it has no end.' }
+        opened: { type: integer, format: int32, minimum: 0, description: 'How often its page was opened.' }
+        by: { $ref: '#/components/schemas/ShareMaker' }
+    ShareList:
+      type: object
+      required: [shares]
+      properties:
+        shares: { type: array, items: { $ref: '#/components/schemas/Share' } }
+    ShareMade:
+      type: object
+      required: [secret, share]
+      properties:
+        secret: { type: string, format: password, description: 'What goes in the link. Shown only now.' }
+        share: { $ref: '#/components/schemas/Share' }
+    SharedItemKind:
+      type: string
+      enum: [picture, video]
+    SharedItem:
+      type: object
+      required: [id, kind, title]
+      properties:
+        id: { type: string }
+        kind: { $ref: '#/components/schemas/SharedItemKind' }
+        title: { type: string }
+        picture: { type: string, description: 'Where its picture is, in this API. Takes w.' }
+        original: { type: string, description: 'Where the original picture file is. Only when downloads are allowed.' }
+        playback: { type: string, description: 'For a video: where to ask how it plays.' }
+    SharedLink:
+      type: object
+      required: [kind, title, allowDownload, items]
+      properties:
+        kind: { $ref: '#/components/schemas/ShareKind' }
+        title: { type: string }
+        allowDownload: { type: boolean }
+        expiresAt: { type: string, format: date-time }
+        items: { type: array, items: { $ref: '#/components/schemas/SharedItem' } }
+    SharedPlaybackState:
+      type: string
+      enum: [file, stream, unavailable]
+    SharedPlayback:
+      type: object
+      required: [state]
+      properties:
+        state: { $ref: '#/components/schemas/SharedPlaybackState' }
+        url: { type: string, description: 'Where the video is, in this API, when state is file or stream.' }
+        message: { type: string, description: 'Words to show when state is unavailable.' }

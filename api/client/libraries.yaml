@@ -31,6 +31,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Library' }
         default: { $ref: '#/components/responses/Problem' }
+  /libraries/folders:
+    post:
+      operationId: addLibraryFolders
+      tags: [libraries]
+      summary: >-
+        Add folders of one kind. They join the library of that kind there is already, or become a library of their own,
+        as the libraryGrouping setting or this request says.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LibraryFoldersInput' }
+      responses:
+        '200':
+          description: The library the folders are in now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Library' }
+        default: { $ref: '#/components/responses/Problem' }
   /libraries/{libraryId}:
     get:
       operationId: getLibrary
@@ -85,7 +105,7 @@ components:
       enum: [movies, discs, shows, anime, videos, commercials, music, audiobooks, podcasts, books, photos, shorts, channels, musicvideos, radio, games]
     Library:
       type: object
-      required: [id, name, kind, createdAt]
+      required: [id, name, kind, titles, createdAt]
       properties:
         id: { type: string }
         name: { type: string }
@@ -94,6 +114,11 @@ components:
           type: array
           description: Only for administrators.
           items: { type: string }
+        titles:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many titles this account finds in it. A series counts once.
         createdAt: { type: string, format: date-time }
     LibraryList:
       type: object
@@ -109,7 +134,28 @@ components:
         kind: { $ref: '#/components/schemas/LibraryKind' }
         folders:
           type: array
+          description: >-
+            Full paths of folders on the server's computer. A library of anime, podcasts or radio may have none, and
+            every other kind has at least one.
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 4096 }
+    LibraryGrouping:
+      type: string
+      description: >-
+        What happens to a folder of a kind there is a library of already. combine puts it in that library, the oldest
+        when there are several; separate makes it a library of its own.
+      enum: [combine, separate]
+    LibraryFoldersInput:
+      type: object
+      additionalProperties: false
+      required: [kind, folders]
+      properties:
+        kind: { $ref: '#/components/schemas/LibraryKind' }
+        folders:
+          type: array
           description: Full paths of folders on the server's computer.
           minItems: 1
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 4096 }
+        name: { type: string, minLength: 1, maxLength: 100, description: 'What a new library is called. Needed when one is made; a library that is there keeps its name.' }
+        grouping: { $ref: '#/components/schemas/LibraryGrouping' }

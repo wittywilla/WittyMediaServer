@@ -288,6 +288,17 @@ async fn what_a_scan_finds_is_described_with_the_keys_from_the_settings() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(told.as_deref(), Some("A lamp that was lit."));
+    // The others are kept the same way.
+    let more = SettingsChange {
+        tvdb_key: Some("another-key".into_secret()),
+        tvdb_pin: Some("a-pin".into_secret()),
+        guide_key: Some("a-guide-key".into_secret()),
+        ..Default::default()
+    };
+    let settings = owner.change_settings(&more).await.unwrap();
+    assert!(settings.tmdb_key_set && settings.tvdb_key_set && settings.tvdb_pin_set && settings.guide_key_set);
+    let shown = serde_json::to_string(&owner.get_settings().await.unwrap()).unwrap();
+    assert!(!["another-key", "a-pin", "a-guide-key"].iter().any(|secret| shown.contains(secret)));
     // A key is taken away with an empty one.
     let none = SettingsChange { tmdb_key: Some("".into_secret()), ..Default::default() };
     assert!(!owner.change_settings(&none).await.unwrap().tmdb_key_set);
@@ -400,6 +411,55 @@ async fn a_companion_file_is_written_beside_the_media_only_while_both_saving_set
         let writes = metadata && companion;
         assert_eq!(saved.can_write, writes, "{metadata} {companion}");
         assert_eq!(beside.is_file(), writes, "{metadata} {companion}");
+    }
+}
+
+#[tokio::test]
+async fn a_service_is_asked_only_while_its_setting_is_on() {
+    use std::sync::{Arc, Mutex};
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = Arc::clone(&asked);
+    let services = wms_metadata::FixtureFetch::new().reply(None, "http", move |request| {
+        log.lock().unwrap().push(request.url.clone());
+        Err(wms_metadata::FetchError::Network("nobody answers".into()))
+    });
+    let server = Server::start_describing(services).await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let films = films(&server, &owner, &folder.path().join("films")).await;
+    let shows = folder.path().join("shows");
+    let season = shows.join("Harbour Nights/Season 01");
+    std::fs::create_dir_all(&season).unwrap();
+    std::fs::File::create(season.join("Harbour Nights S01E01.mkv")).unwrap().set_len(6 * 1024 * 1024).unwrap();
+    let input = LibraryInput {
+        name: "Shows".into(),
+        kind: LibraryKind::Shows,
+        folders: vec![shows.to_string_lossy().into_owned()],
+    };
+    let shows = owner.create_library(&input).await.unwrap().id;
+    finished(&owner, &shows).await;
+
+    for (key, library, host) in [("wikidata", &films, "wikidata.org"), ("tvmaze", &shows, "tvmaze.com")] {
+        for on in [false, true] {
+            let value = if on { "1" } else { "0" };
+            let write = server.db.write(move |tx| {
+                let sql = "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)";
+                tx.execute(sql, [key, value]).map_err(wms_library::Error::from)
+            });
+            write.await.unwrap();
+            asked.lock().unwrap().clear();
+            owner.start_scan(library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+            finished(&owner, library).await;
+            // Describing goes on after a scan has ended.
+            let was_asked = || asked.lock().unwrap().iter().any(|url| url.contains(host));
+            for _ in 0..if on { 200 } else { 10 } {
+                if was_asked() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            assert_eq!(was_asked(), on, "{key} set to {value}");
+        }
     }
 }
 

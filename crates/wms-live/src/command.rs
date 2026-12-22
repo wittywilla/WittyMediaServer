@@ -184,7 +184,7 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         a.add(&pace);
         a.add(["-f", "lavfi", "-i", &format!("color=c=0x101012:s=1280x720:r={STILL_RATE}")]);
     };
-    let (mut video, mut audio) = ("0:v:0".to_owned(), "0:a:0?".to_owned());
+    let mut audio = "0:a:0?".to_owned();
     let mut facts = Facts::default();
     let mut deinterlaces = false;
     match &r.work {
@@ -228,13 +228,13 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         audio = format!("{inputs}:a:0");
         inputs += 1;
     }
-    match facts.video {
-        Some(i) => video = format!("0:v:{i}"),
+    let video = match facts.video {
+        Some(i) => format!("0:v:{i}"),
         None => {
             dark(&mut a);
-            video = format!("{inputs}:v:0");
+            format!("{inputs}:v:0")
         }
-    }
+    };
     a.add(["-map", &video, "-map", &audio, "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]);
 
     if copy {

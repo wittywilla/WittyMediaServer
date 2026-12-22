@@ -14,6 +14,7 @@ use wms_media::{Child, Tools};
 
 use crate::{
     feed::Feed,
+    session::told,
     source::{End, Origin, gated},
 };
 
@@ -52,7 +53,7 @@ pub async fn record(tools: &Tools, origin: Origin, to: &RecordTo, mut stop: watc
     };
     let why = tokio::select! {
         biased;
-        _ = stop.wait_for(|s| *s) => End::Stopped,
+        () = told(&mut stop) => End::Stopped,
         why = work => why,
     };
     match out.flush().await {

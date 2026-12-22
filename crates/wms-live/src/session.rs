@@ -383,7 +383,7 @@ impl Maker {
             let mut stop = self.stop.clone();
             let head = tokio::select! {
                 biased;
-                _ = stop.wait_for(|s| *s) => return Err(End::Stopped),
+                () = told(&mut stop) => return Err(End::Stopped),
                 h = feed.head() => h,
             };
             let head = match head {
@@ -421,11 +421,11 @@ impl Maker {
             let mut stop = self.stop.clone();
             let options: Vec<std::ffi::OsString> = input.iter().map(Into::into).collect();
             let probed = tokio::select! {
-                biased;
-                _ = stop.wait_for(|s| *s) => return Err(End::Stopped),
-                why = said_no.wait_for(Option::is_some) => return Err(why.ok().and_then(|w| *w).unwrap_or(End::Refused)),
-                p = tokio::time::timeout(FIRST_SEGMENT, self.cfg.tools.probe_input(&options)) => p,
-            };
+                            biased;
+                            () = told(&mut stop) => return Err(End::Stopped),
+                            why = no(&mut said_no) => return Err(why),
+            p = tokio::time::timeout(FIRST_SEGMENT, self.cfg.tools.probe_input(&options)) => p,
+                        };
             let Ok(Ok(info)) = probed else {
                 self.again(&mut tries, End::Unreachable).await?;
                 continue;
@@ -452,7 +452,7 @@ impl Maker {
             return Err(or);
         }
         let wait = Duration::from_millis(500 << (*tries).min(4));
-        if tokio::time::timeout(wait, self.stop.wait_for(|s| *s)).await.is_ok() {
+        if tokio::time::timeout(wait, told(&mut self.stop)).await.is_ok() {
             return Err(End::Stopped);
         }
         self.left()
@@ -538,7 +538,7 @@ impl Maker {
             };
             tokio::select! {
                 biased;
-                _ = stop.wait_for(|s| *s) => {
+                () = told(&mut stop) => {
                     let _ = child.kill().await;
                     return Err(End::Stopped);
                 }
@@ -604,7 +604,8 @@ impl Maker {
         let mut any = false;
         {
             let mut rolling = lock(&self.live.rolling);
-            for w in written(&list).into_iter().filter(|w| taken.is_none_or(|t| w.n > t)) {
+            let last = *taken;
+            for w in written(&list).into_iter().filter(|w| last.is_none_or(|t| w.n > t)) {
                 let on = self.clock.checked_add(SignedDuration::from_secs_f64(self.at)).unwrap_or(self.clock);
                 rolling.push(run, w, on);
                 self.at += w.length;
@@ -617,6 +618,21 @@ impl Maker {
             self.live.news.notify_waiters();
         }
         any
+    }
+}
+
+/// Waits until a stream is told to stop.
+pub(crate) async fn told(stop: &mut watch::Receiver<bool>) {
+    if stop.wait_for(|s| *s).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
+
+/// Waits until the gate refuses a stream.
+async fn no(refused: &mut watch::Receiver<Option<End>>) -> End {
+    match refused.wait_for(Option::is_some).await {
+        Ok(why) => why.unwrap_or(End::Refused),
+        Err(_) => std::future::pending().await,
     }
 }
 

@@ -61,7 +61,9 @@ Save one as `compose.yml`, change the marked lines, and run `docker compose up -
 
 | Tag | What it is | Changes |
 |---|---|---|
-| `alpha` | The newest alpha release | With every alpha |
+| `alpha` | The newest alpha, beta or full release | With each of them |
+| `beta` | The newest beta or full release | With each of them |
+| `testing`, `nightly` | The newest build of work in progress | With every such build |
 | `0.10.0-alpha` (any version) | That release, exactly | Never |
 | `latest` | The newest full release. **There isn't one yet**, so this tag doesn't exist | With every full release |
 | `0.10` | The newest full release in 0.10, once there is one | With each 0.10.x |

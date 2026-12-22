@@ -343,6 +343,10 @@ async fn start(
     // The checks sleep until due; the updater asks for a restart once new files are in place.
     let (checks, updater, updated) = match updating {
         Some(commands::Updating { updater, restarter }) => {
+            match core.update_channel().await {
+                Ok(channel) => updater.follow(channel),
+                Err(error) => tracing::warn!(%error, "the channel chosen for the server's updates couldn't be read"),
+            }
             // The setting is a flag the settings keep up to date: turning checks off needs no polling.
             let checks = tokio::spawn({
                 let (updater, core, db, notify) = (updater.clone(), core.clone(), db.clone(), notify.clone());

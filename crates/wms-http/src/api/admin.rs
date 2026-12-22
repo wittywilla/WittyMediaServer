@@ -23,6 +23,7 @@ use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
     AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi,
     NotificationsApi, P2pApi, ProvidersApi, RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
+    UpdateChannelApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -376,6 +377,11 @@ impl App {
             op if op.starts_with("admin.update.") => {
                 match op {
                     "admin.update.check" => self.check_for_update(c).await?,
+                    "admin.update.channel" => {
+                        // Left empty, it's the running version's own.
+                        let channel = form.typed("channel").map(Value::from).unwrap_or_default();
+                        self.set_update_channel(c, body(json!({"channel": channel}))?).await?
+                    }
                     "admin.update.apply" => self.apply_update(c).await?,
                     "admin.update.installer" => self.fetch_update_installer(c).await?,
                     _ => return Err(Problem::not_found().detail("There's no such command.")),

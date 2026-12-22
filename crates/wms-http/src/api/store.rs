@@ -22,7 +22,7 @@ use super::{
 use crate::{App, Caller};
 
 /// Installing and updating are one kind of task, as they are done one at a time.
-const TASK: &str = "modules";
+pub(crate) const TASK: &str = "modules";
 /// Moving modules to their channels has its own place: a choice made while it goes on is taken along.
 const MOVING: &str = "channels";
 /// An SVG picture could hold a program; opened by itself, it may do nothing.
@@ -386,12 +386,12 @@ fn risk(r: Risk) -> ModuleRisk {
     }
 }
 
-fn channel_in(c: ModuleChannel) -> Result<modules::Channel, Problem> {
+pub(super) fn channel_in(c: ModuleChannel) -> Result<modules::Channel, Problem> {
     let unknown = || Problem::new(StatusCode::BAD_REQUEST, "invalid", "There's no such channel");
-    modules::Channel::named(c.as_str()).ok_or_else(unknown)
+    c.as_str().parse().map_err(|_| unknown())
 }
 
-fn channel_out(c: modules::Channel) -> ModuleChannel {
+pub(super) fn channel_out(c: modules::Channel) -> ModuleChannel {
     match c {
         modules::Channel::Nightly => ModuleChannel::Nightly,
         modules::Channel::Testing => ModuleChannel::Testing,
@@ -405,7 +405,7 @@ fn newest(n: modules::Newest) -> ChannelNewest {
     let (version, published_at) = n.build.unzip();
     ChannelNewest {
         channel: channel_out(n.channel),
-        in_progress: n.channel.is_dated(),
+        in_progress: n.channel.in_progress(),
         shown: version.as_deref().map(modules::shown),
         version,
         published_at,

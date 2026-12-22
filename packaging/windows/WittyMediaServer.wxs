@@ -33,10 +33,17 @@
 
     <SummaryInformation Description="WittyMediaServer: your own media server" Manufacturer="WittyWilla" />
 
-    <!-- Reinstalling the same version works too, and a newer one replaces this in place. -->
-    <MajorUpgrade Schedule="afterInstallInitialize"
-                  AllowSameVersionUpgrades="yes"
-                  DowngradeErrorMessage="A newer version of WittyMediaServer is already installed." />
+    <!-- Whatever is installed is replaced in place, the same version too. Only a newer one of the same kind of build
+         isn't. The numbers of two kinds don't compare: see build-msi.ps1, which says where a kind's end (KindEnd). -->
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="yes" />
+    <Upgrade Id="6f3c2a9e-58d1-4b77-9c1e-2d7a40b5e8c3">
+      <UpgradeVersion Property="NEWER_OF_ITS_KIND" OnlyDetect="yes"
+                      Minimum="$(var.Version)" IncludeMinimum="no" Maximum="$(var.KindEnd)" IncludeMaximum="no" />
+    </Upgrade>
+    <Launch Condition="Installed OR NOT NEWER_OF_ITS_KIND" Message="A newer version of WittyMediaServer is already installed." />
+    <!-- Every file is written whatever its version. Going from one kind of build to another the numbers may be lower, and
+         Windows Installer decides to leave such a file before the old copy, which has it, is removed. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="app.ico" SourceFile="!(bindpath.res)\icon.ico" />

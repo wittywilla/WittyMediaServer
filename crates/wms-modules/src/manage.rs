@@ -25,7 +25,7 @@ use witty_hostkit::{
     withdrawals::{Severity, withdrawn},
 };
 use witty_manifest::{Manifest, Permission, release::Server};
-use wms_update::version::{self, Channel, channel_of, shown};
+use wms_update::version::{self, Channel, channel_named, channel_of, shown, takes};
 use wms_words::{counted, isolate};
 
 use crate::{
@@ -434,6 +434,8 @@ pub(crate) struct Kept {
     pub follows: Channel,
     /// The channel it has still to move to.
     pub moving_to: Option<Channel>,
+    /// Whether an administrator asked for that move, and not only the server's own change of channel.
+    pub moving_asked: bool,
     /// The build that was tried and couldn't be installed.
     pub held_back: Option<Wait>,
     /// The shape of the data it has.
@@ -458,10 +460,10 @@ pub(crate) fn kept(c: &Connection, id: &str, own: Channel) -> Result<Option<Kept
     let default = channels::default_channel(c, own)?;
     let sql =
         "SELECT signed_by, previous, pending, pinned, auto_update, store, accepted, channel, moving_to, held_back,
-               (SELECT format FROM module_data_format WHERE module = id) FROM modules WHERE id = ?1";
+               (SELECT format FROM module_data_format WHERE module = id), moving_asked FROM modules WHERE id = ?1";
     let found = c.query_row(sql, [id], |r| {
         let accepted: String = r.get(6)?;
-        let channel = |at| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(at)?.and_then(|w| Channel::named(&w)));
+        let channel = |at| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(at)?.and_then(|w| channel_named(&w)));
         let own = channel(7)?;
         let held_back: Option<String> = r.get(9)?;
         Ok(Kept {
@@ -478,6 +480,7 @@ pub(crate) fn kept(c: &Connection, id: &str, own: Channel) -> Result<Option<Kept
             moving_to: channel(8)?,
             held_back: held_back.and_then(|h| serde_json::from_str(&h).ok()),
             format: r.get(10)?,
+            moving_asked: r.get(11)?,
         })
     });
     let Some(mut found) = found.optional()? else { return Ok(None) };
@@ -786,7 +789,7 @@ impl Modules {
                 let good = move |v: &&catalog::Version| bad.as_ref().is_none_or(|w| withdrawn(w, &v.version).is_none());
                 o.versions.iter().filter(good).filter(|v| server_fits(&v.server, next))
             });
-            let ready = ready.filter(|v| follows.offers(channel_of(&v.version)));
+            let ready = ready.filter(|v| takes(follows, channel_of(&v.version)));
             let ready = ready.max_by(|a, b| version::compare(&a.version, &b.version)).map(|v| v.version.clone());
             off.push((m.id, m.name, m.version, ready));
         }
@@ -982,12 +985,12 @@ impl Modules {
                 let v =
                     v.ok_or_else(|| Error::Invalid(format!("{} doesn't offer {} {want}.", store.name, module.name)))?;
                 let o = offered(v);
-                if channel.is_some() && !follows.offers(o.channel) {
+                if channel.is_some() && !takes(follows, o.channel) {
                     return Err(Error::Invalid(format!(
                         "{} {} isn't on the {} channel.",
                         module.name,
                         o.shown,
-                        follows.word()
+                        follows.as_str()
                     )));
                 }
                 if let Some(why) = o.data.zip(format).filter(|_| moving).and_then(|(shape, has)| shape.refuses(has)) {
@@ -1007,7 +1010,7 @@ impl Modules {
                 let good = channels::free(&all, follows, format, &accept);
                 let good = good.and_then(|o| module.versions.iter().find(|v| v.version == o.version));
                 // Nothing can be had without asking: the newest says why.
-                let theirs = all.iter().filter(|o| follows.offers(o.channel));
+                let theirs = all.iter().filter(|o| takes(follows, o.channel));
                 good.ok_or_else(|| match theirs.max_by(|a, b| version::compare(&a.version, &b.version)) {
                     Some(Offered { refused: Some(r), .. }) => {
                         Error::Invalid(format!("There's no version of {} for this server. {}", module.name, r.words()))
@@ -1025,7 +1028,7 @@ impl Modules {
                     None => Error::Invalid(format!(
                         "{} has nothing on the {} channel yet. Choose another channel for it.",
                         module.name,
-                        follows.word()
+                        follows.as_str()
                     )),
                 })?
             }
@@ -1169,13 +1172,13 @@ impl Modules {
                 let bad = || Error::Package(format!("the servers it's for can't be read: {}", m.server));
                 version = a_server_in(&m.server).ok_or_else(bad)?;
             }
-            let line = Some(version::LINE).filter(|_| channel_of(&version).is_dated());
+            let line = Some(version::LINE).filter(|_| channel_of(&version).in_progress());
             let scratch = tempfile::Builder::new().prefix(".in-").tempdir_in(&root)?;
             let server = Server { version: &version, line, api: witty_schemas::API };
             let host = package::Host { server, platform: &platform };
             // Its channel, its number and the data that is there were looked at when it was chosen, and are again
             // before it's used. Here it's only taken for what it is.
-            let channel = channel_of(&m.version).word().parse().map_err(Error::Package)?;
+            let channel = channel_of(&m.version);
             let choice = package::Choice { channel, installed: None, data: None };
             let done = package::install(&file, key.as_deref(), &host, scratch.path(), &choice, withdrawals.as_ref());
             Ok((done.map_err(said)?, scratch))
@@ -1205,7 +1208,7 @@ impl Modules {
         std::fs::rename(&staged.dir, &target)?;
         drop(scratch);
         let store = origin.store.clone();
-        let channel = origin.channel.map(Channel::word);
+        let channel = origin.channel.map(Channel::as_str);
         let accepted = serde_json::to_string(&origin.accepted).unwrap_or_else(|_| "[]".into());
         // What an administrator accepted a risk for stays as it is until they say otherwise.
         let pinned = origin.accepted.iter().any(|r| *r != Risk::Unfinished);
@@ -1238,13 +1241,13 @@ impl Modules {
         if let Some(to) = origin.channel.filter(|c| kept.channel != Some(*c)) {
             let (row, by, moves) = (id.clone(), by.clone(), kept.follows != to);
             let write = self.0.db.write(move |tx| {
-                tx.execute("UPDATE modules SET channel = ?2 WHERE id = ?1", params![row, to.word()])?;
+                tx.execute("UPDATE modules SET channel = ?2 WHERE id = ?1", params![row, to.as_str()])?;
                 if moves {
                     // Until the version runs: it may have to wait for an administrator first.
-                    let sql = "UPDATE modules SET moving_to = ?2, held_back = NULL WHERE id = ?1";
-                    tx.execute(sql, params![row, to.word()])?;
+                    let sql = "UPDATE modules SET moving_to = ?2, moving_asked = 1, held_back = NULL WHERE id = ?1";
+                    tx.execute(sql, params![row, to.as_str()])?;
                 }
-                note(tx, &row, "channel", None, &by, Some(to.word()))
+                note(tx, &row, "channel", None, &by, Some(to.as_str()))
             });
             write.await?;
         }
@@ -1340,11 +1343,11 @@ impl Modules {
                 params![row, to, previous, signed, agreed, may, Timestamp::now().as_second()],
             )?;
             if let Some(follows) = kept(tx, &row, own)?.map(|k| k.follows) {
-                if follows.offers(channel_of(&to)) {
+                if takes(follows, channel_of(&to)) {
                     tx.execute("UPDATE modules SET moving_to = NULL, held_back = NULL WHERE id = ?1", [&row])?;
                 } else if previous.is_none() {
                     // Back on a version of another channel: the choice stays, and is tried again.
-                    tx.execute("UPDATE modules SET moving_to = ?2 WHERE id = ?1", params![row, follows.word()])?;
+                    tx.execute("UPDATE modules SET moving_to = ?2 WHERE id = ?1", params![row, follows.as_str()])?;
                 }
             }
             Ok::<_, Error>(())
@@ -2195,6 +2198,9 @@ impl Modules {
     /// Looks for updates a few minutes after the server starts and twice a day after that, and installs those of
     /// modules that update themselves. It looks more often at first while a module waits for a version made for this
     /// server, and sleeps in between. `server` says whether the server looks for its own updates.
+    ///
+    /// With looking off, the stores are still asked while a module waits to go to a channel an administrator chose.
+    /// Moves that only follow the server's own change of channel stay, as nobody asked for a download.
     pub async fn look_after(&self, server: impl Fn() -> bool) {
         let mut wait = FIRST_LOOK;
         let mut soon = SOON.into_iter();
@@ -2203,6 +2209,7 @@ impl Modules {
             wait = EVERY;
             let look = async {
                 if !self.looks(server()).await? {
+                    self.move_asked().await?;
                     return Ok(false);
                 }
                 self.look_once().await?;
@@ -2214,6 +2221,16 @@ impl Modules {
                 Err(error) => tracing::warn!(%error, "looking for modules' updates failed"),
             }
         }
+    }
+
+    /// The look for modules an administrator chose a channel for that they couldn't move to yet, and nothing else.
+    /// Costs no more than a question to the database when there are none.
+    pub async fn move_asked(&self) -> Result<(), Error> {
+        if !self.asked_to_move().await? {
+            return Ok(());
+        }
+        self.check().await?;
+        self.move_those(true, &Actor::default(), &|_, _| {}).await.map(|_| ())
     }
 
     /// One look, as [`Modules::look_after`] does.

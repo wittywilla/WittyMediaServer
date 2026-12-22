@@ -7,8 +7,8 @@
 use serde::Serialize;
 
 use crate::{
-    release::GhRelease,
-    version::{channel_of, compare, valid},
+    release::{GhRelease, Running},
+    version::{Channel, compare, read},
 };
 
 /// The most notes kept of one version.
@@ -27,19 +27,17 @@ pub struct Change {
     pub notes: String,
 }
 
-/// What changed in the versions after `current`, up to `newest`, newest first. Versions of a channel this copy doesn't
-/// follow, and releases whose notes don't say what is new, are left out.
-pub(crate) fn changes(releases: &[GhRelease], current: &str, newest: &str) -> Vec<Change> {
-    let channel = channel_of(current);
+/// What changed in the versions after the running one, up to `newest`, newest first. Versions the channel this copy
+/// follows doesn't offer, and releases whose notes don't say what is new, are left out.
+pub(crate) fn changes(releases: &[GhRelease], running: &Running<'_>, follows: Channel, newest: &str) -> Vec<Change> {
     let mut found: Vec<Change> = releases
         .iter()
         .filter(|r| !r.draft)
         .filter_map(|r| {
             let version = r.tag_name.strip_prefix('v').unwrap_or(&r.tag_name);
-            let wanted = valid(version)
-                && compare(version, current).is_gt()
+            let wanted = running.is_before(r)
                 && compare(version, newest).is_le()
-                && channel.offers(channel_of(version));
+                && read(version).is_some_and(|v| follows.offers(&v));
             let notes = clip(whats_new(r.body.as_deref().filter(|_| wanted)?)?);
             Some(Change { version: version.to_owned(), notes })
         })
@@ -116,14 +114,17 @@ mod tests {
             release("0.8.5-alpha", NEW),
             release("nightly", NEW),
         ];
-        let got = changes(&list, "0.8.5-alpha", "0.10.0-alpha");
+        let after = |list: &[GhRelease], current: &str, follows, newest: &str| {
+            changes(list, &Running::new(list, current), follows, newest)
+        };
+        let got = after(&list, "0.8.5-alpha", Channel::Alpha, "0.10.0-alpha");
         let versions: Vec<&str> = got.iter().map(|c| c.version.as_str()).collect();
         assert_eq!(versions, ["0.10.0-alpha", "0.9.0-alpha"], "newest first, by number and not by letter");
         assert_eq!(got[0].notes, "- Rust.");
         assert_eq!(got[1].notes, "- **Banner.**\n\n```\n## in code\n```");
         // Someone on finished versions isn't told about the early ones between them.
         let list = [release("1.1.0", NEW), release("1.1.0-beta", NEW)];
-        let got = changes(&list, "1.0.0", "1.1.0");
+        let got = after(&list, "1.0.0", Channel::Stable, "1.1.0");
         assert_eq!(got.iter().map(|c| c.version.as_str()).collect::<Vec<_>>(), ["1.1.0"]);
     }
 
@@ -131,7 +132,7 @@ mod tests {
     fn long_notes_are_cut_and_say_so() {
         let long = format!("## What's new\n\n{}", "- wörd\n".repeat(20_000));
         let list: Vec<GhRelease> = (1..=9).map(|n| release(&format!("1.{n}.0"), &long)).collect();
-        let got = changes(&list, "1.0.0", "1.9.0");
+        let got = changes(&list, &Running::new(&list, "1.0.0"), Channel::Stable, "1.9.0");
         assert_eq!(got.len(), 3, "as many as fit");
         for c in &got {
             assert!(c.notes.len() <= MAX_CHANGE_BYTES + MORE.len() && c.notes.ends_with(MORE), "{}", c.version);
@@ -139,6 +140,8 @@ mod tests {
         }
         // One line with no end is cut inside a word, but never inside a letter.
         let one = release("1.1.0", &format!("## What's new\n\n{}", "ö".repeat(40_000)));
-        assert!(changes(&[one], "1.0.0", "1.1.0")[0].notes.ends_with(MORE));
+        let one = [one];
+        let got = changes(&one, &Running::new(&one, "1.0.0"), Channel::Stable, "1.1.0");
+        assert!(got[0].notes.ends_with(MORE));
     }
 }

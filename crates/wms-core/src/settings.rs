@@ -19,6 +19,7 @@ const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
+const PAGE_PERSONALISATION: &str = "page-personalisation";
 // These five are kept under the names and texts the settings table has always had for them (`1` or `0`, and words),
 // so that the crates that read the table directly (the updater's scheduler, the remote-control and watch-party hub, the
 // encoder code) need nothing translated.
@@ -94,6 +95,9 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored; what a profile
+    /// arranged is kept for when it's turned back on.
+    pub page_personalisation: bool,
 }
 
 /// Settings to change. What's `None` stays.
@@ -127,6 +131,8 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::page_personalisation`].
+    pub page_personalisation: Option<bool>,
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -168,6 +174,7 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            page_personalisation: get(c, PAGE_PERSONALISATION)?.is_none_or(|v| v == "true"),
         })
     }
 
@@ -310,6 +317,9 @@ impl Core {
                     SyncplayCreate::Admins => "admins",
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
+            }
+            if let Some(on) = change.page_personalisation {
+                set(tx, PAGE_PERSONALISATION, yes(on))?;
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;

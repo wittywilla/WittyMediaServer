@@ -12,6 +12,7 @@ use wms_core as core;
 pub(crate) use canvas::{Canvases, find_canvas};
 pub(crate) use me::{chosen, interface};
 pub(crate) use metafolder::Meta;
+pub(crate) use signed::Signed;
 
 mod about;
 mod accounts;
@@ -75,6 +76,7 @@ mod settings;
 mod setup;
 mod share;
 mod shows;
+mod signed;
 mod store;
 mod stream;
 mod syncplay;

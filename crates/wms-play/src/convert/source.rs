@@ -76,6 +76,8 @@ pub struct VideoStream {
     pub width: u32,
     /// As shown.
     pub height: u32,
+    /// How wide one of its pixels is for its height, as shown; 1 for square ones.
+    pub pixel: f64,
     /// Bits per sample.
     pub depth: u32,
     /// The range class.
@@ -427,6 +429,13 @@ fn video_stream(st: &StreamInfo, language: String, title: String) -> VideoStream
     let lower = profile.to_ascii_lowercase();
     let turned = matches!(v.rotation.rem_euclid(180), 90);
     let (width, height) = if turned { (v.height, v.width) } else { (v.width, v.height) };
+    let pixel = v
+        .sample_aspect
+        .as_deref()
+        .and_then(|r| r.split_once(':'))
+        .and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)))
+        .filter(|(w, h)| *w > 0.0 && *h > 0.0)
+        .map_or(1.0, |(w, h)| if turned { h / w } else { w / h });
     let fps = v.frame_rate.map_or(0.0, |(n, d)| f64::from(n) / f64::from(d));
     let depth = v.bit_depth.map_or_else(
         || v.pixel_format.as_deref().map_or(8, |p| u32::from(wms_media::bit_depth_from_pixel_format(p))),
@@ -441,6 +450,7 @@ fn video_stream(st: &StreamInfo, language: String, title: String) -> VideoStream
         pix_fmt: v.pixel_format.clone().unwrap_or_default(),
         width,
         height,
+        pixel,
         depth,
         range,
         dynamic: dynamic_range_name(st).unwrap_or_default(),
@@ -658,6 +668,7 @@ pub(crate) mod tests {
             pix_fmt: "yuv420p".into(),
             width: height * 16 / 9,
             height,
+            pixel: 1.0,
             depth: 8,
             range: PictureRange::Sdr,
             dynamic: String::new(),

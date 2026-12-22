@@ -565,3 +565,71 @@ async fn a_stopped_conversion_is_started_again_from_its_task() {
     // Every title of the first run is done now, so there is nothing left of it to do.
     assert!(owner.get_task(&started.task).await.unwrap().can_retry);
 }
+
+/// The two parts of a film, of different sizes, get one picture and stay the film's two files (one film, no more).
+#[tokio::test]
+async fn the_parts_of_a_split_film_are_converted_to_one_picture() {
+    let (Some(ffmpeg), Some(ffprobe)) = (find("ffmpeg"), find("ffprobe")) else { return };
+    let at = wms_media::Locate { ffmpeg: Some(ffmpeg.clone()), ffprobe: Some(ffprobe), ..Default::default() };
+    let tools = wms_media::Tools::locate(at).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("films");
+    std::fs::create_dir_all(&folder).unwrap();
+    let parts = [folder.join("Kite Weather (2012) cd1.avi"), folder.join("Kite Weather (2012) cd2.avi")];
+    clip(&ffmpeg, &parts[0]);
+    let made = std::process::Command::new(&ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y"])
+        .args(["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=15:duration=3"])
+        .args(["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "3", "-c:v", "mpeg4", "-c:a", "mp3"])
+        .arg(&parts[1])
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools.clone())).await;
+    let owner = server.sign_in("owner").await;
+    let id = stock(&server, &folder, &["Kite Weather (2012) cd1.avi"]).await.remove(0);
+    let (item, second): (i64, String) = (id.parse().unwrap(), parts[1].to_string_lossy().into_owned());
+    server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 1, ?2, 1, 0)",
+                wms_db::rusqlite::params![item, second],
+            )?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let on = ConversionSettingsChange {
+        enabled: Some(true),
+        acknowledged: Some(true),
+        min_free_gb: Some(1),
+        ..Default::default()
+    };
+    owner.set_conversion_settings(&on).await.unwrap();
+    owner.set_conversion_rule("1", &rule(ConversionOutput::Keep)).await.unwrap();
+
+    let look = owner.preview_conversion("1", &ConversionTry { item: id.clone(), policy: None }).await.unwrap();
+    assert_eq!(look.parts.len(), 2);
+    assert!(look.parts.iter().all(|p| p.plan.notes.iter().any(|n| n.contains("split film"))), "{look:?}");
+    let run = ran(&owner, &start(false, &[&id])).await;
+    assert_eq!((run.state, run.summary.done), (ConversionRunState::Done, 2), "{run:?}");
+    let mut pictures = Vec::new();
+    for part in &parts {
+        let info = tools.probe(&part.with_extension("mp4")).await.unwrap();
+        let v = info.video().and_then(|s| s.video.clone()).unwrap();
+        let rate = v.frame_rate.map(|(n, d)| (f64::from(n) / f64::from(d)).round() as u32);
+        pictures.push((v.width, v.height, v.pixel_format, v.sample_aspect, rate));
+    }
+    assert_eq!(pictures[0], pictures[1]);
+    let kept: Vec<String> = server
+        .db
+        .read(move |c| {
+            let mut q = c.prepare("SELECT path FROM media_files WHERE item_id = ?1 ORDER BY part").unwrap();
+            let rows = q.query_map([item], |r| r.get(0)).unwrap().collect::<Result<Vec<String>, _>>().unwrap();
+            Ok::<_, wms_db::Error>(rows)
+        })
+        .await
+        .unwrap();
+    assert_eq!(kept, parts.map(|p| p.with_extension("mp4").to_string_lossy().into_owned()));
+}

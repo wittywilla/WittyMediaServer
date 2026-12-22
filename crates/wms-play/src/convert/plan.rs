@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use wms_media::{PictureRange, Stereo3d, flatten_filter};
 
 use super::encoders::{Env, choose_encoder};
+use super::parts::{SharedPicture, Together};
 use super::policy::*;
 use super::source::*;
 
@@ -225,9 +226,8 @@ pub struct Plan {
 /// Changes how a file is decided on.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PlanOptions {
-    /// The picture is converted even if it fits, because another part of the same split film has to be. They'll be joined
-    /// when played.
-    pub force_video: bool,
+    /// The file is one part of a split film: what it shares with the others.
+    pub together: Option<Together>,
 }
 
 impl Plan {
@@ -293,6 +293,9 @@ pub fn decide(src: &Source, p: &Policy, env: &Env, opt: PlanOptions) -> Plan {
     }
     let mut pl = Plan { min_saving: p.video.min_saving_percent, ..Plan::empty(Verdict::Skip) };
     pl.container = container_for(src, p);
+    if opt.together.is_some_and(|t| t.mkv) {
+        pl.container = Container::Mkv;
+    }
     let mut subs = decide_subs(src, p, env, &mut pl);
     if subs.keep_in_mkv && pl.container == Container::Mp4 {
         pl.container = Container::Mkv;
@@ -371,7 +374,10 @@ fn decide_video(src: &Source, p: &Policy, env: &Env, pl: &mut Plan, burn: Option
             continue;
         }
         let b = if rank == 0 { burn } else { None };
-        match decide_one_video(src, v, p, env, b, opt.force_video, pl) {
+        // Another picture stream only has to be converted when the main one is.
+        let shared = opt.together.and_then(|t| t.picture);
+        let shared = if rank == 0 { shared } else { shared.map(|_| SharedPicture::default()) };
+        match decide_one_video(src, v, p, env, b, shared, pl) {
             Err(reason) => {
                 *pl = Plan::refuse(reason);
                 return false;
@@ -415,7 +421,7 @@ fn decide_one_video(
     p: &Policy,
     env: &Env,
     burn: Option<&Step>,
-    force: bool,
+    shared: Option<SharedPicture>,
     pl: &mut Plan,
 ) -> Result<Step, String> {
     let mut st = Step::new(StepKind::Video, Action::Keep, v.describe()).with(|s| {
@@ -461,7 +467,7 @@ fn decide_one_video(
         if burn.is_some() {
             needs.push("a subtitle is being burned in".into());
         }
-        if force {
+        if shared.is_some() {
             needs.push("the other parts of this split film are being converted".into());
         }
         // Converting a small file again loses more than it saves.
@@ -529,8 +535,12 @@ fn decide_one_video(
                 .into(),
         );
     }
-    let depth = if !p.video.eight_bit && !want_tone && (v.depth > 8 || is_hdr) { 10 } else { 8 };
-    let (enc, note) = choose_encoder(target, depth, is_hdr, p, env, v);
+    let deep = v.depth > 8 || is_hdr || shared.is_some_and(|s| s.deep);
+    let depth = if !p.video.eight_bit && !want_tone && deep { 10 } else { 8 };
+    let size = shared.and_then(|s| s.size);
+    // The encoder is told of the picture it gets.
+    let sized = size.map(|(width, height)| VideoStream { width, height, ..v.clone() });
+    let (enc, note) = choose_encoder(target, depth, is_hdr, p, env, sized.as_ref().unwrap_or(v));
     if enc.name.is_empty() {
         return Err(format!(
             "This server's FFmpeg has no encoder for {}, so this file can't be converted.",
@@ -573,13 +583,24 @@ fn decide_one_video(
         st.filters.push(format!("setparams=color_primaries=bt2020:color_trc={}:colorspace=bt2020nc", hdr_trc(v)));
     }
     let mut h = v.height;
-    if p.video.max_height > 0 && v.height > p.video.max_height {
+    if let Some(size) = size {
+        // What flattened a 3D picture has left its pixels square.
+        let square = st.filters.iter().any(|f| f.contains("setsar=1"));
+        let shape = if square { 1.0 } else { v.pixel };
+        // Cut out of a pair, it isn't the size the file says any more.
+        let from = if v.stereo.is_some() { (0, 0) } else { (v.width, v.height) };
+        st.filters.extend(super::parts::to_size(from, shape, size));
+        h = size.1;
+    } else if p.video.max_height > 0 && v.height > p.video.max_height {
         h = p.video.max_height;
         st.filters.push(format!("scale=-2:{h}:flags=bicubic"));
     }
     st.filters.extend(enc.filters.iter().cloned());
     if p.video.constant_rate && v.variable && v.fps > 0.0 {
         st.cfr = v.fps.min(120.0);
+    }
+    if let Some(rate) = shared.map(|s| s.rate).filter(|r| *r > 0.0) {
+        st.cfr = rate;
     }
     if pl.container == Container::Mp4 && enc.codec == "hevc" {
         st.tag = "hvc1".into();
@@ -1899,7 +1920,12 @@ pub(crate) mod tests {
     #[test]
     fn forced_video_follows_the_other_parts() {
         let s = src("a.mp4", 60.0, vec![h264(1080)], vec![]);
-        let pl = decide(&s, &pol(PresetId::Compatible), &test_env(), PlanOptions { force_video: true });
+        let pl = decide(
+            &s,
+            &pol(PresetId::Compatible),
+            &test_env(),
+            PlanOptions { together: Some(Together { mkv: false, picture: Some(SharedPicture::default()) }) },
+        );
         assert_eq!(pl.verdict, Verdict::Convert);
         assert!(steps_of(&pl, StepKind::Video)[0].why.contains("split film"));
     }

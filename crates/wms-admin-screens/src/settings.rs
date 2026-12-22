@@ -163,13 +163,18 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                     item(
                         "picture",
                         "Your own picture",
-                        "For the badge, in place of the app's own. A PNG or JPEG of up to 2 MB.",
+                        "For the badge, in place of the app's own. A PNG, JPEG, WebP or SVG of up to 2 MB.",
                     ),
                     vec![
                         (
                             "send",
                             "Choose a picture",
-                            upload("admin.logo.set", LOGO_UPLOAD, "image/png,image/jpeg,.png,.jpg,.jpeg", 2),
+                            upload(
+                                "admin.logo.set",
+                                LOGO_UPLOAD,
+                                "image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg",
+                                2,
+                            ),
                         ),
                         (
                             "remove",

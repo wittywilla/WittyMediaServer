@@ -6,9 +6,10 @@
 
 import { useMemo, useState } from 'react'
 import { t } from '../../i18n'
-import { resolve, withQuery } from '../../sdui/routes'
+import { resolve, ROUTES, withQuery } from '../../sdui/routes'
 import { Dialog } from '../../ui/Overlay'
 import { NotFound } from '../ui/parts'
+import { MORE_ROUTES } from './natives'
 import ScreenPage, { type Place } from './ScreenPage'
 
 export function Layer({ to, onClose, onSet }: { to: string; onClose: () => void; onSet: (values: Record<string, unknown>) => void }) {
@@ -17,7 +18,7 @@ export function Layer({ to, onClose, onSet }: { to: string; onClose: () => void;
   const here = trail[trail.length - 1]
   const [pathname, query = ''] = here.split('?')
   const search = query && '?' + query
-  const at = resolve(pathname, search)
+  const at = resolve(pathname, search, [...MORE_ROUTES, ...ROUTES])
   const place = useMemo<Place>(() => ({
     pathname, search,
     change: (q) => setTrail((was) => [...was.slice(0, -1), withQuery(pathname, search, q)]),

@@ -11,6 +11,7 @@ import { listLibraries } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
+import { AppLibraries } from './libraries'
 import { appWire } from './wire'
 
 // Pictures come with the sign-in cookie, so an address is used as the server wrote it. An item's cover by its id isn't
@@ -18,11 +19,12 @@ import { appWire } from './wire'
 setAddresses({ media: (path) => path, poster: () => '', origin: () => window.location.origin })
 
 const LivePreview = lazy(() => import('../player/LivePreview'))
-setSlots({ livePreview: (p) => <Suspense fallback={null}><LivePreview {...p} /></Suspense> })
+const DetailExtras = lazy(() => import('./DetailExtras'))
+setSlots({ livePreview: (p) => <Suspense fallback={null}><LivePreview {...p} /></Suspense>, detailExtras: DetailExtras })
 
 export function AppSduiHost({ children }: { children: ReactNode }) {
   const { http, me } = useSession()
-  const { value, reload } = useReload(() => listLibraries(http))
+  const { value, failed, reload } = useReload(() => listLibraries(http))
   useChanges(['libraries'], reload)
   const who = me?.id ?? ''
   // Set while drawing, not in an effect: the page inside asks for itself in its own effect, which runs first.
@@ -34,5 +36,6 @@ export function AppSduiHost({ children }: { children: ReactNode }) {
     // The app's player tells this once it plays audio (the players' own step).
     audio: { current: null, playing: false },
   }), [me, value, who])
-  return <SduiHostProvider value={host}>{children}</SduiHostProvider>
+  const libraries = useMemo(() => ({ list: value?.libraries ?? null, failed: !!failed, reload }), [value, failed, reload])
+  return <AppLibraries.Provider value={libraries}><SduiHostProvider value={host}>{children}</SduiHostProvider></AppLibraries.Provider>
 }

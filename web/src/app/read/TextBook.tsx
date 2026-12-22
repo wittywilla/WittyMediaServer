@@ -187,7 +187,7 @@ export function TextBook({ item, reading, start }: { item: string; reading: Read
     </>}>
       <div ref={frame} className="rd-text-frame" style={{ '--rd-margin': prefs.margin + '%' } as CSSProperties} {...swipe}>
         <div ref={box} className={'rd-text-box ' + (paged ? 'rd-paged' : 'rd-scroll')} dir={rtl ? 'rtl' : 'ltr'} tabIndex={0} aria-label={t('Book text')} onScroll={scrolled}>
-          <div ref={text} className="rd-text" lang={reading.language} onClick={clicked} style={{ fontSize: prefs.size + '%', lineHeight: prefs.line }} />
+          <article ref={text} className="rd-text" lang={reading.language} onClick={clicked} style={{ fontSize: prefs.size + '%', lineHeight: prefs.line }} />
           {!paged && ready === chapter && chapter + 1 < spine.length && <p className="rd-more"><Button onClick={() => goChapter(chapter + 1)}>{t('Next chapter')}</Button></p>}
         </div>
         {failed ? <div className="rd-over" role="alert"><p>{t('This chapter couldn’t be loaded.')} {why(failed)}</p><Button onClick={() => setAgain((n) => n + 1)}>{t('Try again')}</Button></div>

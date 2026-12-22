@@ -7,9 +7,9 @@
 .share-grid { list-style: none; margin: 0; padding: 0; }
 .share-grid li { --shape: 1.4; flex: var(--shape) 1 calc(var(--shape) * 190px); min-width: 96px; }
 .share-grid .gal-tile { width: 100%; }
-.share-name { display: grid; place-items: center; height: 100%; padding: 10px; overflow-wrap: anywhere; }
+.share-name { display: grid; place-items: center; height: 100%; padding: calc(var(--sp-2) + 2px); overflow-wrap: anywhere; }
 .share-foot { margin-top: 28px; }
-.share-trouble { display: grid; gap: 14px; justify-items: center; padding: 24px; text-align: center; }
+.share-trouble { display: grid; gap: calc(var(--sp-3) + 2px); justify-items: center; padding: 24px; text-align: center; }
 .share-link input { width: 100%; }
 @media (max-width: 700px) { .share-grid li { flex-basis: calc(var(--shape) * 130px); min-width: 70px; } }
 /* A phone has no pointer to hover with: the way to the next picture stays there. */

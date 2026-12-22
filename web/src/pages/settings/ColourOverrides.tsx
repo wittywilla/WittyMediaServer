@@ -8,7 +8,7 @@ import { tokenVar } from '../../themeOverrides'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Choice'
 import { Input } from '../../ui/Field'
-import { Notice } from '../../ui/Surface'
+import { Notice } from '../../ui/Notice'
 import './engineColours.css'
 
 // One set of colour overrides of the theme engine, being edited: the server's own (for

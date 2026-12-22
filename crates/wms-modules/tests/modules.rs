@@ -313,7 +313,7 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     }
     module.put_settings(&put(json!({"count": 3, "greeting": "hi"}))).await.unwrap();
     as_ada.put_settings(&put(json!({"count": 4}))).await.unwrap();
-    m.set_settings("echo", values(json!({"apiKey": "s3cret"}))).await.unwrap();
+    m.set_settings("echo", values(json!({"apiKey": "s3cret"})), &Actor::default()).await.unwrap();
     let s = module.get_settings().await.unwrap();
     assert_eq!(json!(s.values), json!({"count": 4, "greeting": "hi", "theme": "light"}), "never a secret");
     assert_eq!(module.get_secret("apiKey").await.unwrap().value, "s3cret");

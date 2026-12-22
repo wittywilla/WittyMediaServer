@@ -18,7 +18,8 @@ export type PageCtx = {
   pt: number
   // A static drawing with nothing to press: the editor's preview.
   inert?: boolean
-  act: (a: Action | undefined, from?: View) => void
+  // Carries an action out. A command says whether the server answered it, for what waits on it: a control goes back as it was when it didn't.
+  act: (a: Action | undefined, from?: View) => void | Promise<boolean>
   // More of a section's items: its next page, a season's episodes, or another try.
   // now: a person asked (Retry), so a section that failed is asked at once, whatever its back-off.
   more: (sectionId: string, url?: string, replace?: boolean, now?: boolean) => void

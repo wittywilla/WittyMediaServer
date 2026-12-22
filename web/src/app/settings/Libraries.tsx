@@ -37,11 +37,11 @@ export function Libraries() {
       <NotScanned />
       {failed && !libraries ? <LoadFailed what={t('Your libraries')} why={why(failed)} retry={reload} />
         : !libraries ? <Spinner />
-        : libraries.length === 0 ? <EmptyState title={t('No libraries yet')} text={t('Add one to tell the server where your media is.')} />
+        : libraries.length === 0 ? <EmptyState title={t('No libraries yet')} text={t('Add one to tell the server where your media is.')} action={<Button onClick={() => setEditing(null)}>{t('Add your first library')}</Button>} />
         : (
           <Section>
             {libraries.map((l) => (
-              <Row key={l.id} label={<>{l.name} <span className="set-pill">{kindName(l.kind)}</span></>} desc={<Folders library={l} />}>
+              <Row key={l.id} label={<><bdi>{l.name}</bdi> <span className="set-pill">{kindName(l.kind)}</span></>} desc={<Folders library={l} />}>
                 <Button size="sm" onClick={() => setEditing(l)} aria-label={t('Edit {name}', { name: l.name })}>{t('Edit')}</Button>
                 <Button size="sm" onClick={() => void remove(l)} aria-label={t('Remove {name}', { name: l.name })}>{t('Remove')}</Button>
               </Row>

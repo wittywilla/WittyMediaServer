@@ -62,7 +62,8 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
     await setLanguage(server.uiLanguage || browserUiLanguage())
     setState({ server, me })
   }, [http])
-  const load = useCallback(() => { setFailed(null); refresh().catch(setFailed) }, [refresh])
+  // What failed stays said until the next answer.
+  const load = useCallback(() => { refresh().then(() => setFailed(null), (e) => setFailed(e)) }, [refresh])
   useEffect(load, [load])
 
   const keep = useCallback(async (made: SignedIn) => {

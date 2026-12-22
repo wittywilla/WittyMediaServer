@@ -32,7 +32,7 @@ export interface Document {
 /** What an app does when a node is activated. */
 export interface Action {
   /** navigate, play, native, external, back or command. */
-  type: 'navigate' | 'play' | 'native' | 'external' | 'back' | 'command';
+  type: 'navigate' | 'play' | 'native' | 'external' | 'back' | 'command' | 'upload' | 'download' | 'copy';
   /** The route (navigate) or the app's own screen (native). */
   to?: string;
   /** The title to play, or to act on. */
@@ -121,6 +121,9 @@ export type Node =
   | NodeOf<'TrackList'>
   | NodeOf<'Credits'>
   | NodeOf<'Track'>
+  | NodeOf<'TimeGrid'>
+  | NodeOf<'TimeRow'>
+  | NodeOf<'TimeSlot'>
   | NodeOf<'Banner'>
   | NodeOf<'Text'>
   | NodeOf<'Notice'>
@@ -392,6 +395,8 @@ export interface Meta {
   ttlSeconds?: number;
   /** Something on it is in progress: ask again this many seconds after the last answer. */
   refreshSec?: number;
+  /** The language its words are in, when it is not English: the catalogue's `words` locale the app's own language was read as. What draws the page says its own words in it. */
+  language?: string;
 }
 
 /** The root of every rendered page. It scrolls down; nothing inside it scrolls down by itself. */
@@ -680,14 +685,16 @@ export interface NumberedRowProps {
   more?: More;
 }
 
-/** The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show ("1 title", "12 titles"). */
+/** The controls that filter and sort a Grid on the same page. The server fills in each filter's choices from what the library holds; a change asks for the page again with the choice as a query parameter. With showCount, the server sends count (a number) and countText, the words to show ("1 title", "12 titles"). Each order can be turned around; the bar sends desc=1 for descending and desc=0 for ascending, and an order that starts descending (the latest release first) says so with descFirst. */
 export interface FilterBarProps {
   /** The Grid this bar filters. Its source must be filterable. Left out (the search page), the bar filters the page's search by the page's own parameters: every filterable source on it follows them. */
   target?: string;
   /** Filters */
   fields?: FilterField[];
-  /** The orders offered; the first is the default. */
-  sorts?: ('title' | 'added' | 'newest' | 'oldest' | 'rating' | 'shuffle')[];
+  /** The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending. */
+  sorts?: ('title' | 'added' | 'released' | 'creator' | 'year' | 'rating' | 'shuffle')[];
+  /** Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default. */
+  ownSorts?: SortOption[];
   /** The number of titles found. */
   showCount?: boolean;
   /** Titles matching */
@@ -846,6 +853,106 @@ export interface TrackProps {
   rename?: Action;
 }
 
+/** A schedule: one row per channel (or room, or anything that has a timeline), each holding what is on when, placed by its start and end, under a header of times and a line at now. A guide. With a preview, the highlighted channel plays live above it in the app's own shared player, muted, once the highlight settles; one stream at a time, and a device that can't play it keeps the picture. */
+export interface TimeGridProps {
+  /** Heading */
+  title?: string;
+  /** How much of the timeline is in view at once. Else 120 (90 on a phone). */
+  span?: number;
+  /** In seconds since 1970. */
+  start?: number;
+  /** What runs when the person moves past either edge, or asks for now or another day: the app adds params.at, the new left edge in seconds since 1970, or "now". Usually a navigate to the same page with ?at=. */
+  shift?: Action;
+  /** How many rows a page asks its source for: 25, 50, 75 or 100. Else all. */
+  rowsPerPage?: number;
+  /** The look it is drawn in */
+  look?: GuideLook;
+  /** Proportions, corners and rules, when they aren't the look's own. */
+  shape?: 'auto' | 'box' | 'modern' | 'receiver' | 'teletext' | 'listings' | 'cinema' | 'outline' | 'compact';
+  /** Type */
+  typeface?: 'auto' | 'plain' | 'narrow' | 'mono' | 'serif';
+  /** Row size */
+  density?: 'compact' | 'normal' | 'large';
+  /** Any of background, programmes, onNow, highlight, accent and text, each as #rrggbb, over the look's own. Everything else is worked out from them, and words are moved until they can be read. */
+  colors?: GuideColors;
+  /** Line at now */
+  nowLine?: boolean;
+  /** Progress on what is on */
+  showProgress?: boolean;
+  /** Episode names */
+  episodeNames?: boolean;
+  /** Channel logos */
+  logos?: boolean;
+  /** In the layouts that have one: Modern and Outline. */
+  art?: boolean;
+  /** The preview's settings */
+  preview?: GuidePreview;
+  /** How wide it is. Else a share of the page that suits the look; never so wide that the words beside it or the grid have no room. */
+  previewSize?: 'auto' | 's' | 'm' | 'l' | 'xl' | 'xxl';
+  /** In points, in place of a size: what the person dragged it to. */
+  previewWidth?: number;
+  /** Preview side */
+  previewSide?: 'auto' | 'right' | 'left';
+  /** Preview's buttons */
+  previewBar?: 'under' | 'over';
+  /** Preview with sound */
+  previewSound?: boolean;
+  /** How long the highlight stays on a channel before its stream starts, in milliseconds. */
+  settleMs?: number;
+  /** The guide takes the whole page, and the preview plays in the corner of the app's frame. */
+  fullPage?: boolean;
+  /** In seconds since 1970. */
+  end?: number;
+  /** The moment the page was made, in seconds since 1970: where the now line is, while it is in view. An app moves it on as time passes. */
+  now?: number;
+  /** Each half hour in view: where it is and how it is written in the person's language and time zone. */
+  ticks?: TimeTick[];
+  /** Rows */
+  count?: number;
+}
+
+/** One row of a TimeGrid: a channel and what is on it. Made by the server. */
+export interface TimeRowProps {
+  /** Written as the source writes it: "7", "7.1". */
+  number?: string;
+  /** Name */
+  title?: string;
+  /** A picture of the server's or a module's route. */
+  logo?: Picture;
+  /** Shown, but not what the person can watch now: its words in the hint colour. */
+  dim?: boolean;
+  /** Item */
+  itemId?: string;
+  /** What the preview shows for it */
+  preview?: ChannelPreview;
+}
+
+/** One thing on a TimeGrid's row, placed by its start and end. Made by the server. */
+export interface TimeSlotProps {
+  /** Title */
+  title?: string;
+  /** An episode's name, or the next line the source gives. */
+  subtitle?: string;
+  /** A few words such as "2019, Drama": some looks say when it is on and this, in place of the subtitle. */
+  details?: string;
+  /** In seconds since 1970. */
+  start?: number;
+  /** In seconds since 1970. */
+  end?: number;
+  /** A gap is time with nothing known: drawn in the gap colour, and no stop unless it has an action. */
+  kind?: 'programme' | 'gap';
+  /** Small marks after its title. */
+  flags?: ('new' | 'live' | 'recording' | 'reminder' | 'encrypted' | 'favourite')[];
+  /** How much of it has gone by, 0 to 1, while it is on now. */
+  progress?: number;
+  /** Its start and end written for the person: "8:00 PM to 9:00 PM". */
+  time?: string;
+  /** What holding Select, a long press or a right click offers. */
+  actions?: ActionButton[];
+  /** Item */
+  itemId?: string;
+}
+
 /** One wide promotional block: a picture, a title, a line of text and one button. Written by hand (a collection's banner, a way into a page), or drawn from the first item of a source (a random pick). */
 export interface BannerProps {
   /** With a source, {title} is the item's title. */
@@ -902,8 +1009,8 @@ export interface NoticeProps {
   native?: 'settings' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
-  /** One of the catalogue's commands; the page is asked for again after it. */
-  op?: 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'wittyplay.room.create' | 'wittyplay.room.join' | 'wittyplay.room.invite' | 'wittyplay.state.save' | 'wittyplay.state.load' | 'wittyplay.state.delete' | 'wittyplay.controller.assign' | 'wittyplay.room.leave' | 'wittyplay.room.close' | 'wittyplay.online.set' | 'wittyplay.online.share' | 'wittyplay.online.appear' | 'wittyplay.kids.friends' | 'wittyplay.screenshot.keep' | 'wittyplay.memory.delete' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip' | (string & {});
+  /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
+  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -914,8 +1021,8 @@ export interface NoticeProps {
   back?: boolean;
   /** A second button beside the first, such as Dismiss: it runs dismissOp. Sent as dismiss {label, op, params}. */
   dismissLabel?: string;
-  /** The command the dismiss button runs; the page is asked for again after it. */
-  dismissOp?: 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'wittyplay.room.create' | 'wittyplay.room.join' | 'wittyplay.room.invite' | 'wittyplay.state.save' | 'wittyplay.state.load' | 'wittyplay.state.delete' | 'wittyplay.controller.assign' | 'wittyplay.room.leave' | 'wittyplay.room.close' | 'wittyplay.online.set' | 'wittyplay.online.share' | 'wittyplay.online.appear' | 'wittyplay.kids.friends' | 'wittyplay.screenshot.keep' | 'wittyplay.memory.delete' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip';
+  /** The command the dismiss button runs; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
+  dismissOp?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The dismiss command's values by name, each a text or a $variable. */
   dismissParams?: Record<string, unknown>;
   /** Dismiss button */
@@ -970,16 +1077,30 @@ export interface ButtonProps {
   native?: 'settings' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
-  /** One of the catalogue's commands; the page is asked for again after it. */
-  op?: 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'wittyplay.room.create' | 'wittyplay.room.join' | 'wittyplay.room.invite' | 'wittyplay.state.save' | 'wittyplay.state.load' | 'wittyplay.state.delete' | 'wittyplay.controller.assign' | 'wittyplay.room.leave' | 'wittyplay.room.close' | 'wittyplay.online.set' | 'wittyplay.online.share' | 'wittyplay.online.appear' | 'wittyplay.kids.friends' | 'wittyplay.screenshot.keep' | 'wittyplay.memory.delete' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip' | (string & {});
+  /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
+  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
   params?: Record<string, unknown>;
   /** A question the app asks before the command runs, such as Delete this memory? */
   confirm?: string;
+  /** Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm. */
+  reauth?: 'password' | 'passwordAndCode';
+  /** What someone must type before the button works, such as the server's name. */
+  phrase?: string;
+  /** A file the app asks for and sends before running op: name (the server finds the size limit by it), accept (such as .zip) and maxMb. op then gets params.upload. */
+  upload?: Upload;
+  /** A file on this server to save: a path beginning /api/. */
+  download?: string;
+  /** The download's file name. */
+  filename?: string;
+  /** A text put on the clipboard; the app says Copied. */
+  copy?: string;
   /** Closes the page: Back. */
   back?: boolean;
+  /** The button's command is not carried out by the server yet: it is drawn but cannot be pressed. */
+  disabled?: boolean;
 }
 
 /** A picture from this server, optionally a link. */
@@ -1000,14 +1121,24 @@ export interface ImageProps {
   image?: Picture;
 }
 
-/** The field people type a search into. On the search page it holds the current search; anywhere else it opens the search page. */
+/** The field people type a search into. With a target, it searches the Grid it names on its own page, in place, as the person types: after a pause it asks for the page again with search set, and only the target and its filter bar change. The source matches on the server, so a library of any size is searched whole. Without a target it opens the search page, and on the search page it holds the current search. */
 export interface SearchBoxProps {
   /** Prompt */
   placeholder?: string;
   /** Focus starts in the field. */
   autofocus?: boolean;
+  /** The section searched in place */
+  target?: string;
+  /** Pause before searching, in milliseconds */
+  debounceMs?: number;
+  /** Fewest letters searched for */
+  minLength?: number;
   /** What is searched for */
   query?: string;
+  /** The query parameter it sets */
+  param?: string;
+  /** The clear button's label */
+  clearLabel?: string;
 }
 
 /** Rows of text with an icon or small picture, written by hand or drawn from a source. */
@@ -1046,8 +1177,8 @@ export interface ListItemProps {
   native?: 'settings' | 'profiles' | 'downloads' | 'remote' | 'nowPlaying' | 'pair' | 'collections' | 'player';
   /** An http or https address, opened in the browser. Left out on a television. */
   url?: string;
-  /** One of the catalogue's commands; the page is asked for again after it. */
-  op?: 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'wittyplay.room.create' | 'wittyplay.room.join' | 'wittyplay.room.invite' | 'wittyplay.state.save' | 'wittyplay.state.load' | 'wittyplay.state.delete' | 'wittyplay.controller.assign' | 'wittyplay.room.leave' | 'wittyplay.room.close' | 'wittyplay.online.set' | 'wittyplay.online.share' | 'wittyplay.online.appear' | 'wittyplay.kids.friends' | 'wittyplay.screenshot.keep' | 'wittyplay.memory.delete' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip' | (string & {});
+  /** One of the catalogue's commands; the page is asked for again after it. The choices are the catalogue's commands (commands.json). */
+  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The item the command acts on, such as $item. */
   item?: number | string;
   /** The command's other values by name, each a text or a $variable. */
@@ -1072,9 +1203,11 @@ export interface ListItemProps {
   progress?: number;
   /** Its place in a numbered row, counted on across pages. */
   number?: string;
+  /** On a television, a row that is only shown is still a stop, so that a remote can read the page and move down it. */
+  focusable?: boolean;
 }
 
-/** A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. Settings itself stays hand-built; a Form is for a page the server or a module serves. */
+/** A group of rows with controls (switches, choices, fields, sliders) saved together: Save runs one command with every named control's value, Cancel goes back. One without an action is only shown: its controls are off and neither button is drawn. Settings itself stays hand-built; a Form is for a page the server or a module serves. */
 export interface FormProps {
   /** The heading above the items. Placeholders such as {library} and {each} are filled in. */
   title?: string;
@@ -1082,10 +1215,16 @@ export interface FormProps {
   submitLabel?: string;
   /** Left out: no Cancel; Back still goes back. */
   cancelLabel?: string;
-  /** The command Save runs, one of the catalogue's commands. */
-  op?: 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'wittyplay.room.create' | 'wittyplay.room.join' | 'wittyplay.room.invite' | 'wittyplay.state.save' | 'wittyplay.state.load' | 'wittyplay.state.delete' | 'wittyplay.controller.assign' | 'wittyplay.room.leave' | 'wittyplay.room.close' | 'wittyplay.online.set' | 'wittyplay.online.share' | 'wittyplay.online.appear' | 'wittyplay.kids.friends' | 'wittyplay.screenshot.keep' | 'wittyplay.memory.delete' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'setup.skip' | (string & {});
+  /** The command Save runs, one of the catalogue's commands. The choices are the catalogue's commands (commands.json). */
+  op?: 'queue.next' | 'queue.add' | 'watchLater.add' | 'watchLater.remove' | 'watched.set' | 'watched.clear' | 'selectTab' | 'control.open' | 'collection.createSmart' | 'creator.subscribe' | 'comment.add' | 'comment.delete' | 'library.scan' | 'library.rescan' | 'library.forgetMetadata' | 'libraries.forgetMetadata' | 'library.create' | 'meta.match' | 'meta.unmatch' | 'collection.add' | 'collection.remove' | 'collection.create' | 'session.end' | 'sessions.endOthers' | 'search.forgetRecent' | 'history.clear' | 'rewind.open' | 'controller.remap' | 'refresh' | 'section.retry' | 'setup.skip' | 'setup.done' | 'settings.save' | (string & {});
   /** The command's item, such as $item. */
   item?: number | string;
+  /** A yes or no question before it is sent. */
+  confirm?: string;
+  /** Before the command runs, the app asks for the person's password (and their sign-in code for passwordAndCode) and sends them as params.confirm. */
+  reauth?: 'password' | 'passwordAndCode';
+  /** What someone must type before the button works, such as the server's name. */
+  phrase?: string;
 }
 
 /** A QR code for a link, for a phone to scan: a room's join link, a pairing address. The value is a route of the app (/games?join=CODE) or an https address; with a source, the first item's link is the value and its title the label (a source with no link gives nothing, and the section is left out). */
@@ -1167,9 +1306,11 @@ export interface Option {
 /** A filter bar's sort menu. */
 export interface SortChoice {
   /** Choices */
-  options: Option[];
+  options: SortOption[];
   /** The choice in use */
   value?: string;
+  /** Descending now */
+  desc?: boolean;
 }
 
 /** One group of a Credits section: cast, directing, writing. */
@@ -1242,6 +1383,36 @@ export interface Control {
   hasValue?: boolean;
   /** A secret may be shown while typed */
   reveal?: boolean;
+  /** A check's or radio's value inside its group */
+  option?: string;
+  /** It must have a value */
+  required?: boolean;
+  /** A regular expression the whole of a field's text must match */
+  pattern?: string;
+  /** The pattern in words, shown when it isn't matched */
+  patternHint?: string;
+  /** The fewest characters of a field */
+  minLength?: number;
+  /** Another control whose value this one must have: type it again */
+  matches?: string;
+  /** What is wrong with it now */
+  error?: string;
+  /** A path's: folder or file */
+  pick?: 'folder' | 'file';
+  /** Where a path's picker starts */
+  root?: string;
+  /** A path's: the server's picker screen */
+  browse?: Action;
+  /** A path's: more than one may be chosen */
+  multiple?: boolean;
+  /** A colour's: it may be left empty, for none */
+  allowEmpty?: boolean;
+  /** Its row shows only while this holds */
+  showIf?: ControlCondition;
+  /** It can be changed only while this holds */
+  enabledIf?: ControlCondition;
+  /** A command run as soon as it changes */
+  save?: Action;
   /** Dimmed and out of focus */
   disabled?: boolean;
   /** Why it is disabled */
@@ -1340,6 +1511,122 @@ export interface Dismiss {
   op: string;
   /** Command parameters */
   params?: Record<string, unknown>;
+}
+
+/** A time along the top of a TimeGrid. */
+export interface TimeTick {
+  /** When, in seconds since 1970 */
+  at: number;
+  /** How it is written: "8:30 PM", "20:30" */
+  label: string;
+}
+
+/** When a control shows or can be changed: while another control of its Form has a value. */
+export interface ControlCondition {
+  /** The other control's name */
+  name: string;
+  /** The value it must have; left out: any value that isn't empty, false or 0 */
+  equals?: unknown;
+  /** It must not */
+  not?: boolean;
+}
+
+/** A file a button asks for and sends before it runs its command. */
+export interface Upload {
+  /** The upload's name on its screen */
+  name: string;
+  /** What files it takes: types (video/*, image/png) or endings (.zip) */
+  accept?: (Record<string, unknown>)[];
+  /** The largest file, in megabytes */
+  maxMb?: number;
+}
+
+/** One order of a filter bar's sort menu. */
+export interface SortOption {
+  /** Sent as sort */
+  value: string;
+  /** Label */
+  label: string;
+  /** Starts descending */
+  descFirst?: boolean;
+}
+
+/** The colours chosen for a guide, each as #rrggbb. */
+export interface GuideColors {
+  /** Behind everything */
+  background?: string;
+  /** The cells */
+  programmes?: string;
+  /** Cells of what is on now */
+  onNow?: string;
+  /** What is highlighted */
+  highlight?: string;
+  /** Numbers, the line at now, progress */
+  accent?: string;
+  /** Words on the background */
+  text?: string;
+}
+
+/** The look a guide is drawn in: what was chosen, for the renderer to work the rest out from. */
+export interface GuideLook {
+  /** The look */
+  name: string;
+  /** Its layout, when it isn't the look's own */
+  shape?: string;
+  /** Its type, when it isn't the layout's own */
+  typeface?: string;
+  /** compact, normal or large */
+  density?: string;
+  /** The colours chosen */
+  colors?: Record<string, unknown>;
+  /** The line at now */
+  nowLine?: boolean;
+  /** Progress on what is on */
+  progress?: boolean;
+  /** Episode names */
+  episodes?: boolean;
+  /** Channel logos */
+  logos?: boolean;
+  /** The picture behind the top */
+  art?: boolean;
+  /** The preview's side, when it isn't the look's own */
+  side?: string;
+}
+
+/** How a time grid's preview behaves. */
+export interface GuidePreview {
+  /** highlight or last */
+  mode: string;
+  /** How wide the picture was asked to be, in points; else the look's own share */
+  width?: number;
+  /** Wait before playing, in milliseconds */
+  settleMs: number;
+  /** Plays with sound */
+  sound?: boolean;
+  /** Where the app's buttons for it are: under or over */
+  bar: string;
+  /** It plays in the corner of the app's frame, and the guide has the whole page */
+  corner?: boolean;
+}
+
+/** What a time grid's preview shows for one channel. */
+export interface ChannelPreview {
+  /** What is on */
+  title: string;
+  /** More about it */
+  text?: string;
+  /** Its picture */
+  picture?: Picture;
+  /** The live stream's route */
+  live?: string;
+  /** Nothing on now: the back-soon slate */
+  slate?: boolean;
+  /** The slate's words */
+  slateText?: string;
+  /** When what is on now starts and ends */
+  time?: string;
+  /** What is on next, and when */
+  next?: string;
 }
 
 /** A profile's player and music settings, as every app reads them. */
@@ -1675,6 +1962,9 @@ export interface ComponentProps {
   TrackList: TrackListProps;
   Credits: CreditsProps;
   Track: TrackProps;
+  TimeGrid: TimeGridProps;
+  TimeRow: TimeRowProps;
+  TimeSlot: TimeSlotProps;
   Banner: BannerProps;
   Text: TextProps;
   Notice: NoticeProps;

@@ -14,7 +14,7 @@ use futures_util::stream;
 use http::{HeaderName, HeaderValue, header};
 use serde::Serialize;
 use tokio::sync::mpsc;
-use witty_client_api::types::{EventKind, ServerEvent};
+use witty_client_api::types::{EventKind, ModuleSettingsScope, ServerEvent};
 use wms_core::{Change, Events};
 
 use crate::api::{self, problem};
@@ -105,6 +105,11 @@ fn event(change: Change) -> ServerEvent {
         Change::Libraries(id) => ServerEvent { id: Some(id.to_string()), ..only(EventKind::Libraries) },
         Change::Items { library } => ServerEvent { id: Some(library.to_string()), ..only(EventKind::Items) },
         Change::Progress { .. } => only(EventKind::Progress),
+        Change::Module(id) => ServerEvent { id: Some(id), ..only(EventKind::Module) },
+        Change::ModuleSettings { module, account } => {
+            let scope = if account.is_some() { ModuleSettingsScope::Person } else { ModuleSettingsScope::Server };
+            ServerEvent { id: Some(module), scope: Some(scope), ..only(EventKind::ModuleSettings) }
+        }
         Change::Queue { version, .. } => ServerEvent { id: Some(version.to_string()), ..only(EventKind::Queue) },
         Change::Offline { item, .. } => ServerEvent { id: Some(item.to_string()), ..only(EventKind::Offline) },
         Change::Task(task) => {

@@ -7,8 +7,8 @@
 
 import { CARD_STYLES } from './cardStyles.ts'
 import type { SectionItems } from './answers.ts'
-import type { ActionButton, CardProps, ComponentType, CreditGroup, CreditsProps, Document, Fact, FilterField, Layout, More, Node, NodeOf, SortChoice } from './screens.ts'
-import { t, tn, said } from './words.ts'
+import type { ActionButton, CardProps, ComponentType, CreditGroup, CreditsProps, Document, Fact, FilterField, Layout, More, Node, NodeOf, SortChoice, TimeSlotProps } from './screens.ts'
+import { t, tn, tx } from './words.ts'
 
 type Drawn = {
   id: string
@@ -88,11 +88,11 @@ export function plainText(s: string): string {
 }
 
 // The buttons a header, a slide or a row carries, named in the app's language.
-export const buttonsOf = (actions: ActionButton[] | undefined): ActionButton[] => (actions || []).map((b) => ({ ...b, label: said(b.label) }))
+export const buttonsOf = (actions: ActionButton[] | undefined): ActionButton[] => (actions || []).map((b) => ({ ...b, label: tx(b.label) }))
 
 export const factsOf = (facts: Fact[] | undefined): string[] => (facts || []).map((f) => f.value)
 
-export const choiceOf = (f: FilterField | SortChoice): string => said(f.options.find((o) => o.value === (f.value ?? ''))?.label)
+export const choiceOf = (f: FilterField | SortChoice): string => tx(f.options.find((o) => o.value === (f.value ?? ''))?.label)
 
 // The first node of a type in the tree, typed as it is.
 export function firstOf<T extends ComponentType>(root: Node, type: T): NodeOf<T> | undefined {
@@ -139,7 +139,7 @@ export function cardLabel(p: CardProps): string {
       case 'watched': if (p.watched) parts.push(t('Watched')); break
       case 'unwatched': if (p.unwatched !== undefined) parts.push(tn('{count} unwatched', '{count} unwatched', p.unwatched, { count: String(p.unwatched) })); break
       case 'count': if (p.count !== undefined) parts.push(tn('{count} items', '{count} items', p.count, { count: String(p.count) })); break
-      case 'badges': parts.push(...(p.badges || []).map((b) => said(b))); break
+      case 'badges': parts.push(...(p.badges || []).map((b) => tx(b))); break
     }
   }
   return join(...parts)
@@ -172,7 +172,7 @@ function card(e: Drawn, p: CardProps, parent: Node | undefined) {
       case 'remaining': case 'number': say(s, p[s]); break
       case 'now': case 'next': say(s, p[s]?.title, 1); break
       case 'unwatched': case 'count': say(s, p[s] === undefined ? '' : String(p[s])); break
-      case 'badges': say(s, (p.badges || []).map((b) => said(b)).join(' ')); break
+      case 'badges': say(s, (p.badges || []).map((b) => tx(b)).join(' ')); break
       case 'progress': if (p.progress !== undefined) { e.progress = percent(p.progress); e.shows.push(s) } break
       case 'watched': if (p.watched) e.shows.push(s); break
     }
@@ -207,10 +207,10 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
   e.hasMore = !!moreOf(x) && x.state !== 'deferred' && x.state !== 'error'
   // What a heading says, for every component that has one.
   const heading = (p: { title?: string; subtitle?: string; emptyText?: string }) => {
-    say('title', said(p.title), 1); say('subtitle', said(p.subtitle)); say('empty', said(p.emptyText))
+    say('title', tx(p.title), 1); say('subtitle', tx(p.subtitle)); say('empty', tx(p.emptyText))
   }
   switch (x.type) {
-    case 'Page': e.label = said(x.props?.title); break
+    case 'Page': e.label = tx(x.props?.title); break
     case 'Shelf': case 'Carousel': case 'Grid': {
       const p = x.props || {}
       heading(p)
@@ -218,22 +218,22 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
       if (x.state === 'deferred') e.placeholders = placeholders(l, e.cardWidth || 0)
       if (x.type === 'Shelf' && x.props?.peek !== false) e.peek = l.peek
       // A row without a title has no name of its own; a grid takes its page's.
-      e.label = said(p.title) || (x.type === 'Grid' ? pageTitle : '')
+      e.label = tx(p.title) || (x.type === 'Grid' ? pageTitle : '')
       break
     }
-    case 'List': case 'NumberedRow': heading(x.props || {}); delete e.lines.title; e.label = said(x.props?.title) || pageTitle; break
+    case 'List': case 'NumberedRow': heading(x.props || {}); delete e.lines.title; e.label = tx(x.props?.title) || pageTitle; break
     case 'Card': card(e, x.props || {}, parent); break
     case 'Hero':
-      e.label = said(x.props?.title) || t('Featured')
+      e.label = tx(x.props?.title) || t('Featured')
       size('', x.props?.size)
       if (x.props?.peek) e.peek = l.peek
       break
-    case 'Dock': e.label = said(x.props?.title) || t('Options'); break
+    case 'Dock': e.label = tx(x.props?.title) || t('Options'); break
     // Both are named for the page: a list of tabs, or a board of widgets, is never nameless.
     case 'Tabs': case 'CrossBar': case 'WidgetGrid': e.label = pageTitle; break
-    case 'Widget': e.label = said(x.props?.title); say('title', e.label); break
-    case 'Tab': e.label = said(x.props?.label); say('title', e.label, 1); break
-    case 'FilterBar': e.label = t('Filter and sort'); say('count', said(x.props?.countText)); break
+    case 'Widget': e.label = tx(x.props?.title); say('title', e.label); break
+    case 'Tab': e.label = tx(x.props?.label); say('title', e.label, 1); break
+    case 'FilterBar': e.label = t('Filter and sort'); say('count', tx(x.props?.countText)); break
     case 'DetailHeader': {
       const p = x.props || {}
       e.label = p.title || ''
@@ -243,7 +243,7 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
     }
     case 'SeasonList': e.label = t('Episodes'); size('episode', x.props?.card); break
     case 'TrackList': e.label = t('Tracks'); break
-    case 'Credits': e.label = said(x.props?.title) || t('Cast and crew'); say('title', said(x.props?.title), 1); size('person', x.props?.card); break
+    case 'Credits': e.label = tx(x.props?.title) || t('Cast and crew'); say('title', tx(x.props?.title), 1); size('person', x.props?.card); break
     case 'Track': {
       const p = x.props || {}
       const list = parent?.type === 'TrackList' ? parent.props || {} : {}
@@ -262,35 +262,43 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
     }
     case 'Banner': {
       const p = x.props || {}
-      e.label = join(said(p.title), said(p.text), said(p.buttonLabel))
-      say('title', said(p.title), 2); say('text', said(p.text), 2); say('button', said(p.buttonLabel))
+      e.label = join(tx(p.title), tx(p.text), tx(p.buttonLabel))
+      say('title', tx(p.title), 2); say('text', tx(p.text), 2); say('button', tx(p.buttonLabel))
       break
     }
     case 'Text': {
       const p = x.props || {}
-      const shown = said(p.text)
+      const shown = tx(p.text)
       e.label = p.format === 'markdown' ? plainText(shown) : shown
       say('text', shown, p.maxLines)
       break
     }
     case 'Notice': {
       const p = x.props || {}
-      e.label = [said(p.title), said(p.text)].filter(Boolean).join('. ')
-      say('title', said(p.title)); say('text', said(p.text)); say('button', said(p.buttonLabel))
+      e.label = [tx(p.title), tx(p.text)].filter(Boolean).join('. ')
+      say('title', tx(p.title)); say('text', tx(p.text)); say('button', tx(p.buttonLabel))
       break
     }
-    case 'Button': e.label = said(x.props?.label); say('title', e.label, 1); break
+    case 'Button': e.label = tx(x.props?.label); say('title', e.label, 1); break
     case 'Image': e.label = x.props?.alt || ''; break
-    case 'SearchBox': e.label = t('Search'); say('placeholder', said(x.props?.placeholder)); break
+    case 'SearchBox': e.label = t('Search'); say('placeholder', tx(x.props?.placeholder)); break
     case 'ListItem': {
       const p = x.props || {}
-      e.label = join(said(p.title), said(p.subtitle), said(p.trailing))
-      say('title', said(p.title), 1); say('subtitle', said(p.subtitle), 1); say('trailing', said(p.trailing))
+      e.label = join(tx(p.title), tx(p.subtitle), tx(p.trailing))
+      say('title', tx(p.title), 1); say('subtitle', tx(p.subtitle), 1); say('trailing', tx(p.trailing))
       break
     }
     case 'NativeView': e.label = x.props?.view || ''; break
-    case 'QR': e.label = t('QR code: {what}', { what: said(x.props?.label) || x.props?.value || '' }); say('title', said(x.props?.label)); break
-    case 'Form': e.label = said(x.props?.title) || pageTitle; say('title', said(x.props?.title)); break
+    case 'QR': e.label = t('QR code: {what}', { what: tx(x.props?.label) || x.props?.value || '' }); say('title', tx(x.props?.label)); break
+    case 'Form': e.label = tx(x.props?.title) || pageTitle; say('title', tx(x.props?.title)); break
+    case 'TimeGrid': e.label = tx(x.props?.title) || t('Schedule'); break
+    case 'TimeRow': e.label = [x.props?.number, tx(x.props?.title)].filter(Boolean).join(' '); break
+    case 'TimeSlot': {
+      const p = x.props || {}
+      e.label = slotLabel(p, p.progress !== undefined)
+      say('title', p.title, 1); say('subtitle', p.subtitle); say('details', p.details)
+      break
+    }
     // The app's frame is the app's to draw (witty_screens::Frame); no page holds one.
     case 'KeyLegend': case 'Divider': case 'Spacer': case 'Stack': case 'Split': case 'Frame': break
     default: x satisfies never
@@ -298,6 +306,12 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
   const v = Object.assign(e, { type: x.type, node: x }) as View
   v.children = (x.children || []).map((c) => viewOf(c, depth + 1, x, l, pageTitle))
   return v
+}
+
+// slotLabel: what a TimeGrid's slot is read as: its title, what follows, its times, its marks, and that it is on now.
+export function slotLabel(p: TimeSlotProps, on: boolean): string {
+  const marks: Record<string, string> = { new: t('New'), live: t('Live'), recording: t('Recording'), reminder: t('Reminder set'), encrypted: t('Encrypted'), favourite: t('Favourite') }
+  return join(p.title, p.subtitle, p.time, ...(p.flags || []).map((f) => marks[f]), on ? t('On now') : '')
 }
 
 // initials: the first letters of a person's first and last names, "AL" for Ana Lima.
@@ -310,7 +324,7 @@ export function initials(name: string): string {
 
 // creditGroups: a Credits section's parts in order: cast, guests, then each department.
 export const creditGroups = (p: CreditsProps): Required<CreditGroup>[] =>
-  (p.groups || []).map((g) => ({ id: g.id, label: said(g.label), role: g.role || '', total: g.total || 0, shown: g.shown || 0 }))
+  (p.groups || []).map((g) => ({ id: g.id, label: tx(g.label), role: g.role || '', total: g.total || 0, shown: g.shown || 0 }))
 
 // CREDITS_FIND_FROM: a Credits section with more people than this has a box to find someone in it.
 export const CREDITS_FIND_FROM = 24
@@ -353,7 +367,7 @@ export function creditLines(parts: { id: string; cards: number }[], width: numbe
 // buildPage: the whole of a document as the renderer lays it out.
 export function buildPage(doc: Document): PageModel {
   const layout = doc.layout || WEB_LAYOUT
-  const title = said(doc.page.title)
+  const title = tx(doc.page.title)
   return { title, layout, root: viewOf(doc.root, 0, undefined, layout, title) }
 }
 

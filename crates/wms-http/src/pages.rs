@@ -10,7 +10,7 @@ use std::{
 };
 
 use axum::{
-    extract::Request,
+    extract::{Path as Named, Request},
     response::{IntoResponse, Response},
 };
 use flate2::read::GzDecoder;
@@ -47,6 +47,15 @@ pub(crate) async fn answer(request: Request) -> Response {
             (StatusCode::NOT_FOUND, words).into_response()
         }
     }
+}
+
+/// `/api/kit/{file}`: a script every view may load, such as hls.js. They come with the web app.
+pub(crate) async fn kit(Named(name): Named<String>, request: Request) -> Response {
+    let Some(file) = wms_web::file(&format!("kit/{name}")) else { return Problem::not_found().into_response() };
+    let mut answer = send(file, request.headers());
+    // A view's frame has an origin of its own.
+    answer.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    answer
 }
 
 /// Answers from the web app built in a folder, for working on it: read again at each request, and never kept.

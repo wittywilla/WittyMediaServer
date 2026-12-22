@@ -75,6 +75,7 @@ mod tasks;
 mod transcode_manager;
 mod update;
 mod uploads;
+mod views;
 mod wittyinfo;
 mod you;
 

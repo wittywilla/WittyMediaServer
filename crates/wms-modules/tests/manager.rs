@@ -574,7 +574,7 @@ async fn a_run_the_server_stopped_in_ends_and_can_be_taken_back() {
     assert!(ended.ended_at.is_some());
     assert_eq!((ended.steps[0].state, ended.steps[1].state), (StepState::Done, StepState::Failed));
     let undone = m.undo_run(&by()).await.unwrap();
-    assert_eq!(undone.steps[0].state, StepState::Undone);
+    assert_eq!(undone.steps[0].state, StepState::Undone, "{:?}", undone.steps[0].detail);
     assert_eq!(m.get("one").await.unwrap().version, "1.0.0");
     m.stop().await;
 }
@@ -621,6 +621,14 @@ async fn a_file_is_held_until_its_sender_decides() {
     // Straight from a file, only its own maker's newer versions go in.
     let f = send(made("one", "2.0.0"), &s.shop.maker);
     assert!(matches!(s.m.install(f.path(), &by()).await, Err(Error::Package(_))));
+    // Back to the first maker is agreed to the same way, and then its store counts again.
+    let held = s.m.hold(send(made("one", "0.9.5"), &s.shop.maker)).await.unwrap();
+    assert_eq!(held.warnings.iter().map(|w| w.risk).collect::<Vec<_>>(), [Risk::Key]);
+    let now = s.m.install_held(&held.token, BTreeSet::from([Risk::Key]), &by()).await.unwrap();
+    assert_eq!((now.version.as_str(), now.enabled), ("0.9.5", false));
+    s.m.check().await.unwrap();
+    assert!(!s.m.offers().await.unwrap()[0].other_maker);
+    assert_eq!(s.managed("one").await.latest.as_deref(), Some("1.0.0"));
     s.m.stop().await;
 }
 
@@ -790,7 +798,15 @@ async fn a_module_whose_files_are_gone_is_installed_again() {
     s.install_on("one").await;
     s.m.stop().await;
     // As a backup that came back on another computer: what was chosen is there, the programs aren't.
-    std::fs::remove_dir_all(s.data.path().join("modules/one")).unwrap();
+    // Windows can hold a program's folder for a moment after it ended.
+    let files = s.data.path().join("modules/one");
+    for _ in 0..60 {
+        if std::fs::remove_dir_all(&files).is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!files.exists());
     let m = open(&s.db, s.data.path(), SERVER).await;
     assert!(m.list().await.unwrap().is_empty());
     m.look_once().await.unwrap();

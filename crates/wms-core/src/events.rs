@@ -63,6 +63,15 @@ pub enum Change {
         /// The account.
         account: i64,
     },
+    /// A module was installed, removed, turned on or off, or updated.
+    Module(String),
+    /// A module's settings: an account's own, or the server's when there is none.
+    ModuleSettings {
+        /// The module.
+        module: String,
+        /// Whose.
+        account: Option<i64>,
+    },
     /// A copy for keeping on a device is ready.
     Offline {
         /// The account that asked for it.
@@ -75,12 +84,14 @@ pub enum Change {
 impl Change {
     fn is_for(&self, viewer: &Viewer) -> bool {
         match self {
-            Change::Resync | Change::Server => true,
+            Change::Resync | Change::Server | Change::Module(_) => true,
             Change::Me(account) => *account == viewer.account.id,
             Change::Accounts => viewer.account.role.is_adult(),
             Change::Libraries(library) => viewer.limits.allows_library(*library),
             Change::Task(task) => task.is_for(viewer),
             Change::Items { library } => viewer.limits.allows_library(*library),
+            Change::ModuleSettings { account: Some(account), .. } => *account == viewer.account.id,
+            Change::ModuleSettings { account: None, .. } => viewer.is_admin(),
             Change::Progress { account } | Change::Queue { account, .. } | Change::Offline { account, .. } => {
                 *account == viewer.account.id
             }
@@ -219,6 +230,26 @@ impl Core {
     /// Whether the server is stopping, for a stream of another kind to end with the rest.
     pub fn is_stopping(&self) -> bool {
         self.inner.hub.stopping.load(Ordering::Acquire)
+    }
+
+    /// Done once a session has ended, or the server is stopping: for what's open for as long as someone is signed in.
+    pub async fn session_over(&self, session: i64) {
+        let mut signals = self.inner.hub.signals.subscribe();
+        loop {
+            if self.is_stopping() || !matches!(self.viewer_of(session).await, Ok(Some(_))) {
+                return;
+            }
+            let look = async {
+                loop {
+                    match signals.recv().await {
+                        Ok(Signal::Sent(_)) => {}
+                        Ok(Signal::CheckSession(s)) if s != session => {}
+                        _ => return,
+                    }
+                }
+            };
+            let _ = tokio::time::timeout(LOOK_AGAIN, look).await;
+        }
     }
 
     /// Ends every stream and asks every task to stop, because the server is stopping.

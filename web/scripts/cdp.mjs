@@ -90,7 +90,7 @@ async function connect(url) {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)
       return r.result.value
     },
-    async until(expression, ms = 15000, what = expression) {
+    async until(expression, ms = 40000, what = expression) {
       const end = Date.now() + ms
       for (;;) {
         const v = await page.eval(`!!(${expression})`)

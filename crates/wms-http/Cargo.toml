@@ -20,6 +20,8 @@ getrandom.workspace = true
 http-body-util.workspace = true
 http.workspace = true
 hyper.workspace = true
+jiff.workspace = true
+percent-encoding.workspace = true
 hyper-util.workspace = true
 # The server's addresses on the home network, for a television's QR code.
 if-addrs.workspace = true
@@ -29,7 +31,6 @@ serde_json.workspace = true
 url.workspace = true
 sha2.workspace = true
 socket2.workspace = true
-jiff.workspace = true
 wms-notify.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
 tower.workspace = true
@@ -37,6 +38,9 @@ tower-http.workspace = true
 tempfile.workspace = true
 tracing.workspace = true
 witty-client-api.workspace = true
+witty-doc.workspace = true
+witty-hostkit.workspace = true
+witty-manifest.workspace = true
 wms-admin-screens.workspace = true
 wms-api.workspace = true
 wms-backup.workspace = true
@@ -70,6 +74,7 @@ wms-words.workspace = true
 wittymediaserver-tray = { path = "../wittymediaserver-tray" }
 witty.workspace = true
 witty-api.workspace = true
+tokio-tungstenite = "0.29"
 witty-engine.workspace = true
 image.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1", "http2"] }

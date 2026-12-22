@@ -4,7 +4,7 @@
 //! The Host API, as modules call it. What isn't answered here yet answers that it isn't (RUST-SERVER.md, RS5).
 
 use crate::{
-    Inner, Running,
+    Actor, Inner, Running,
     data::{self, Failed, Schema},
     events, scan_files,
 };
@@ -27,6 +27,8 @@ use witty_api::{
     },
 };
 use witty_hostkit::token::{self, Claims};
+
+use crate::Changed;
 
 /// The Host API. It holds the modules only weakly, so they can go.
 pub(crate) struct Api(pub(crate) Weak<Inner>);
@@ -67,18 +69,44 @@ impl Api {
 }
 
 impl Inner {
-    /// Changes a module's settings for the server, and tells it which changed.
+    /// Changes a module's settings for the server, and tells it which changed. `by` is who changed them, when it wasn't
+    /// the module itself.
     pub(crate) async fn set_settings(
         &self,
         id: &str,
         schema: Option<Arc<Schema>>,
         changed: BTreeMap<String, Value>,
+        by: Option<Actor>,
     ) -> Result<(), Failed> {
         let keys: Vec<String> = changed.keys().cloned().collect();
         let module = id.to_owned();
-        self.db.write(move |tx| data::set_settings(tx, &module, schema.as_deref(), &changed)).await?;
+        data::hide_secrets(schema.as_deref(), &changed);
+        self.db.write(move |tx| data::set_settings(tx, &module, schema.as_deref(), &changed, by.as_ref())).await?;
         if !keys.is_empty() {
             self.tell(id, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
+            self.say(Changed::Settings { module: id.to_owned(), account: None });
+        }
+        Ok(())
+    }
+
+    /// Changes what a person set for themselves, and tells the module which changed.
+    pub(crate) async fn set_person_settings(
+        &self,
+        id: &str,
+        schema: Option<Arc<Schema>>,
+        account: i64,
+        changed: BTreeMap<String, Value>,
+    ) -> Result<(), Failed> {
+        let keys: Vec<String> = changed.keys().cloned().collect();
+        let module = id.to_owned();
+        data::hide_secrets(schema.as_deref(), &changed);
+        let write = move |tx: &rusqlite::Transaction<'_>| {
+            data::set_person_settings(tx, &module, schema.as_deref(), account, &changed)
+        };
+        self.db.write(write).await?;
+        if !keys.is_empty() {
+            self.tell(id, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
+            self.say(Changed::Settings { module: id.to_owned(), account: Some(account) });
         }
         Ok(())
     }
@@ -151,7 +179,7 @@ impl HostApi for Api {
             return Err(Problem::new(403, "WM2007", "This account may not do that", "putSettings"));
         }
         let (inner, m) = self.module(&c)?;
-        Ok(inner.set_settings(&c.module, m.settings.clone(), b.values).await?)
+        Ok(inner.set_settings(&c.module, m.settings.clone(), b.values, None).await?)
     }
 
     async fn put_my_settings(&self, Call { claims: c, .. }: Call, b: PersonSettings) -> Result<(), Problem> {
@@ -165,16 +193,7 @@ impl HostApi for Api {
             .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
         };
         let (inner, m) = self.module(&c)?;
-        let keys: Vec<String> = b.values.keys().cloned().collect();
-        let (module, schema) = (c.module.clone(), m.settings.clone());
-        let write = move |tx: &rusqlite::Transaction<'_>| {
-            data::set_person_settings(tx, &module, schema.as_deref(), person, &b.values)
-        };
-        inner.db.write(write).await?;
-        if !keys.is_empty() {
-            inner.tell(&c.module, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
-        }
-        Ok(())
+        Ok(inner.set_person_settings(&c.module, m.settings.clone(), person, b.values).await?)
     }
 
     async fn get_secret(&self, Call { claims: c, .. }: Call, name: String) -> Result<Secret, Problem> {

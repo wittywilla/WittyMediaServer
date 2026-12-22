@@ -49,6 +49,7 @@
 .app-setup-libs li { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-3); }
 .app-setup-libs li > div { min-width: 0; overflow-wrap: anywhere; }
 .app-start { display: flex; justify-content: center; margin: var(--sp-4) 0 var(--sp-3); }
+.app-start-lang { display: flex; justify-content: center; margin-top: var(--sp-4); }
 .su-narrow .warn-box { margin-bottom: var(--sp-4); }
 
 /* ---------------------------------------------------------------- settings */
@@ -99,6 +100,11 @@
 .app-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--sp-2); padding: 0; list-style: none; }
 .app-codes code { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-base); user-select: all; }
 
+/* What the server's owner wrote, with its own line breaks; the steps of connecting a device, and its page. */
+.app-owner-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-steps { display: grid; gap: var(--sp-2); margin: 0; padding-inline-start: var(--sp-5); text-align: start; line-height: var(--leading-snug); }
+.app-connect { max-width: 760px; margin-inline: auto; }
+
 /* The server's name as Settings shows it: its badge and its colours, as at the top of every page. */
 .app-name-shown { display: inline-flex; align-items: center; gap: var(--sp-2, 8px); min-inline-size: 0; font-weight: 600; }
 .app-name-shown .brand-mark { inline-size: 1.75rem; block-size: 1.75rem; }
@@ -111,3 +117,8 @@
 .app-radios { display: grid; gap: var(--sp-3); }
 .app-radios label { display: flex; align-items: flex-start; gap: var(--sp-3); cursor: pointer; }
 .app-radios input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; margin: 0.1rem 0 0; accent-color: var(--accent); }
+/* Choosing a folder, and more time for today. */
+.app-picker-at { overflow-wrap: anywhere; }
+.app-picker { list-style: none; margin: var(--sp-3) 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.app-picker .sm-row { width: 100%; }
+.app-times { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

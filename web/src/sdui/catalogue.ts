@@ -3,7 +3,7 @@
 // The parts of the catalogue (GET /sdui/catalog) that are data for the player: WittyRemote's keys, groups, pages and
 // which keys each kind of disc dims, and the music player's controls. Read once per sign-in.
 import { api } from '../api'
-import { setCommandSpecs, type CommandSpec } from './routes'
+import { setCommandSpecs, type CommandSpec } from './oldCommands'
 import { setRemoteCatalogue, type RemoteCatalogue } from '../player/remoteKeys'
 
 export type MusicCatalogue = {

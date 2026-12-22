@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// How a guide's look is put on the page. Its colours and proportions are witty-screens' (guideLook, in the frame's
+// WebAssembly), so every app draws the same; here they become the CSS variables sdui.css draws a guide with.
+
+import type { GuideLook, GuidePreview } from './screens.ts'
+
+export type GuideShape = {
+  name: string; rows: number[]; column: number[]; preview: number; tall: number; left: boolean; art: boolean; details: boolean; rowHighlight: boolean
+  family: string; numbers: string; capitals: boolean; weight: number; corner: string; edges: string; rule: number; stripes: boolean; title: string
+}
+export type DrawnLook = { shape: GuideShape; tones: Record<string, string> }
+
+const FAMILY: Record<string, string> = { narrow: '"Witty Narrow", "Arial Narrow", sans-serif', mono: '"Witty Mono", monospace', serif: '"Witty Serif", serif' }
+const FACES: Record<string, string> = { plain: 'body', narrow: 'narrow', mono: 'mono', serif: 'serif' }
+const DENSITY: Record<string, number> = { compact: 0.8, large: 1.25 }
+const ROLES: Record<string, string> = { pageTitle: 'var(--sdui-text-pageTitle)', title: 'var(--sdui-text-title)' }
+const CORNERS: Record<string, string> = { slot: 'var(--r-sm)', card: 'var(--radius)' }
+const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
+
+/** The variables of a guide drawn in a look, on a phone (0), a desktop (1) or a television (2). */
+export function lookVars({ shape, tones }: DrawnLook, look: GuideLook | undefined, device: 0 | 1 | 2, highContrast: boolean): Record<string, string> {
+  const vars: Record<string, string> = {}
+  const t = highContrast ? { ...tones, soft: tones.text, cellSoft: tones.cellText, liveSoft: tones.liveText } : tones
+  for (const [name, colour] of Object.entries(t)) vars['--g-' + kebab(name)] = colour
+  const face = FACES[look?.typeface || '']
+  vars['--g-family'] = FAMILY[face || shape.family] || 'inherit'
+  vars['--g-numbers'] = FAMILY[face || shape.numbers] || 'inherit'
+  vars['--g-weight'] = String(shape.weight)
+  vars['--g-corner'] = CORNERS[shape.corner] || '0px'
+  vars['--g-rule'] = shape.rule + 'px'
+  vars['--g-title'] = ROLES[shape.title] || ROLES.title
+  vars['--g-row'] = Math.round(shape.rows[device] * (DENSITY[look?.density || ''] ?? 1)) + 'px'
+  vars['--g-column'] = shape.column[device] + 'px'
+  vars['--g-tall'] = String(shape.tall)
+  return vars
+}
+
+/** How wide the preview asks to be: the width chosen, else its shape's share. sdui.css keeps it within the page's room. */
+export function previewWide(shape: GuideShape | undefined, set: Pick<GuidePreview, 'width'>, narrow: boolean): string {
+  if (set.width) return `calc(${set.width}px * var(--sdui-pt, 1))`
+  if (narrow) return shape?.name === 'compact' ? '60%' : '100%'
+  return Math.round((shape?.preview ?? 0.38) * 100) + '%'
+}
+
+/** The preview's side: what was chosen, else the shape's own. */
+export const previewLeft = (shape: GuideShape | undefined, look: GuideLook | undefined): boolean => (look?.side ? look.side === 'left' : !!shape?.left)
+
+/** Which of a slot's lines is drawn under its title. */
+export function secondLine(shape: Pick<GuideShape, 'details'> | undefined, look: GuideLook | undefined): 'details' | 'subtitle' | null {
+  if (shape?.details) return 'details'
+  return look?.episodes === false ? null : 'subtitle'
+}

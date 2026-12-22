@@ -387,6 +387,15 @@ impl App {
     /// Serves the installed modules: their routes, and installing and turning them on. Libraries of a kind a module
     /// scans are scanned by it from now on.
     pub fn modules(self, modules: wms_modules::Modules) -> App {
+        let core = self.core.clone();
+        modules.on_change(move |c| {
+            core.tell(match c {
+                wms_modules::Changed::Module(id) => wms_core::Change::Module(id),
+                wms_modules::Changed::Settings { module, account } => {
+                    wms_core::Change::ModuleSettings { module, account }
+                }
+            });
+        });
         self.scan.give_modules(modules.clone());
         App { modules: Some(modules), ..self }
     }
@@ -623,6 +632,7 @@ impl App {
             });
         let router = Router::new()
             .nest(BASE_PATH, api)
+            .route("/api/kit/{file}", routing::get(pages::kit))
             .fallback(move |request: Request| {
                 let folder = web_folder.clone();
                 async move {

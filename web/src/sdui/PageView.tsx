@@ -9,21 +9,21 @@ import { EmptyState } from '../ui/EmptyState'
 import { slot } from './host'
 import { IconInfo } from '../icons'
 import { type Device } from './device'
-import { focusMap, next as nextFocus, type Dir } from './focus'
+import { focusMap, next as nextFocus, timeAt, type Dir } from './focus'
 import { buildPage, cardGap, moreOf, sectionGap } from './model'
 import { Ctx, PressContext, px, type PageCtx, type PressCtx } from './render/context'
 import { scopeStyle, Sections } from './render/components'
 import { setPageMove } from '../tv'
 import type { Document, Node } from './screens'
 import { setPageDock, setPageDocument, setPageRegions } from './regions'
-import { t, tn, said, tx, bidi } from '../i18n'
+import { t, tn, tx, bidi } from '../i18n'
 import { setWords } from './words'
 import { useInSettings } from '../pages/settings/open'
 import './sdui.css'
 import './play.css'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
-setWords(t, tn, tx, bidi, said)
+setWords(t, tn, tx, bidi)
 
 // ---------------------------------------------------------------- the tree, changed without changing it
 
@@ -133,7 +133,7 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
     seen.observe(dock)
     return () => { seen.disconnect(); setPageDock(0) }
   }, [doc, inert])
-  useEffect(() => { if (inert) return; setPageRegions(doc.regions && { statusBar: doc.regions.statusBar?.map((s) => (s.text ? { ...s, text: said(s.text) } : s)), systemDock: doc.regions.systemDock?.map((d) => ({ ...d, label: said(d.label) })) }); return () => setPageRegions(undefined) }, [doc.regions, inert])
+  useEffect(() => { if (inert) return; setPageRegions(doc.regions && { statusBar: doc.regions.statusBar?.map((s) => (s.text ? { ...s, text: tx(s.text) } : s)), systemDock: doc.regions.systemDock?.map((d) => ({ ...d, label: tx(d.label) })) }); return () => setPageRegions(undefined) }, [doc.regions, inert])
 
   // The arrows of a remote, a game pad or the keyboard follow the page's order.
   const left = useRef<Record<string, string>>({})
@@ -154,7 +154,7 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
   // Home never shows the word "Home" over its own picture: with a featured picture anywhere on it (even below a
   // "Finish setting up" notice) the page's name is for screen readers only. A look whose Home has no picture keeps it.
   const homeWithPicture = doc.page.kind === 'home' && model.root.children.some((c) => c.type === 'Hero')
-  const title = model.root.label || said(doc.page.title)
+  const title = model.root.label || tx(doc.page.title)
   // A page whose first row says the page's name (Photos with one library, "Photos") shows that row's heading only:
   // the same word twice, one above the other, reads as a mistake. Only a row that draws its heading counts: Collections'
   // grid is labelled Collections for screen readers but draws no heading, which left the page with no title at all.
@@ -280,6 +280,17 @@ function movePage(page: HTMLElement, cur: HTMLElement, dir: Dir, focus: (el: HTM
   const id = cur.closest('[data-sdui-focus]')?.getAttribute('data-sdui-focus')
   if (!id || map.stopOf[id] === undefined) return undefined
   const to = nextFocus(map, id, dir, left)
+  const here = map.stops[map.stopOf[id]]
+  if (here.kind === 'time') {
+    if (dir === 'up' || dir === 'down') left[here.id + '@'] = String(timeAt(here, id, left))
+    // Past the edge of a schedule its window of time moves on (render/TimeGrid.tsx), where the page lets it.
+    else if (to === null) {
+      const rtl = getComputedStyle(page).direction === 'rtl'
+      const row = here.times![here.members.indexOf(id)].row
+      byId(id)?.closest('.sdui-guide[data-shifts]')?.dispatchEvent(new CustomEvent('sdui-shift', { detail: { dir: (dir === 'right') !== rtl ? 'later' : 'earlier', row } }))
+      return true
+    }
+  }
   if (to === null) {
     if (dir === 'left') return menuBeside(page) ? undefined : true
     if (dir === 'right') return true

@@ -6,13 +6,13 @@
 // parts, their line limits, the picture, the role and label. Nothing here works out what
 // to show.
 
-import { Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, memo, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { media, origin, poster, slot, useHost } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
-import { IconCheck, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconCheck, IconClose, IconDown, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
 import { listen, voiceSearchAvailable } from '../../voice'
 import { Pop } from '../../ui/Pop'
 import { tokenVar } from '../../themeOverrides'
@@ -31,19 +31,20 @@ import { GameArtContext, RowLayoutContext, TabsContext, useGlyph } from './glyph
 import { chooseEpisodeView, type EpisodeView } from '../extras/episodeView'
 import { putView } from '../client'
 import { toast } from '../../ui/Toast'
-import { ControlView, FormView } from './forms'
-import { controlOf } from '../formsModel'
+import { ControlRows, ControlView, FormView, useShown } from './forms'
+import { controlOf } from '../controlsModel'
 import { Markdown } from './markdown'
+import { TimeGridView } from './TimeGrid'
 import { WidgetGridView } from './widgets'
 import { pointerChooser } from '../../ui/pointerChoose'
 import { CardRouteContext } from './cardRoute'
 import { gameTitleLabel, gameTitleParts, titleLang } from './titles'
 import { useGameTitlePref } from './useGameTitles'
-import { t, tn, said, tx, bidi } from '../../i18n'
+import { t, tn, tx, bidi } from '../../i18n'
 import { setWords } from '../words'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
-setWords(t, tn, tx, bidi, said)
+setWords(t, tn, tx, bidi)
 
 // A card's place in its list, counting the cards not loaded yet, so a reader says "2 of 120" and not "2 of 20".
 // With every card drawn the browser counts them itself.
@@ -91,6 +92,8 @@ function Picture({ image, kind, icon, contain, title }: { image: PictureRef | un
   return <>{fill}<img className={contain ? 'sdui-contain' : undefined} src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /></>
 }
 
+const guidePicture = (image: PictureRef | undefined, title?: string, contain?: boolean) => <Picture image={image} title={title} contain={contain} icon={contain ? 'channel' : undefined} />
+
 // ---------------------------------------------------------------- anything pressable
 
 // A thing a person can act on: a link when it goes somewhere in the app, so it can be
@@ -101,7 +104,7 @@ function Pressable({ view, className, children, label, style, first, title, part
   const route = useContext(CardRouteContext)
   const node = view.node
   const step = plan(node.action, { externalLinks: page.externalLinks })
-  const focusable = node.type === 'Card' && node.props?.focusable === true
+  const focusable = (node.type === 'Card' || node.type === 'ListItem') && node.props?.focusable === true
   const common = {
     ...(part ? { 'data-press': '' } : drawn(view)), className, style, title,
     'data-style': view.type === 'Card' ? view.node.props?.style : undefined,
@@ -117,8 +120,11 @@ function Pressable({ view, className, children, label, style, first, title, part
   // are what they say.
   if (step.do === 'nothing' || page.inert) {
     if (view.type === 'Card' && !page.inert) return <div {...common} role="button" aria-disabled="true" tabIndex={focusable || node.focus ? 0 : undefined}>{children}</div>
-    return <div {...common} role={view.type === 'ListItem' ? undefined : 'group'} tabIndex={focusable ? 0 : undefined}>{children}</div>
+    return <div {...common} role={view.type === 'ListItem' ? undefined : 'group'} tabIndex={focusable && !page.inert ? 0 : undefined}>{children}</div>
   }
+  // A button whose command the server doesn't carry out yet: still a stop, so that a remote can move past it and a
+  // screen reader says it is there and off.
+  if (node.type === 'Button' && node.props?.disabled === true) return <button type="button" {...common} aria-disabled="true" data-off={node.action?.op}>{children}</button>
   if (step.do === 'go') return <Link {...common} to={view.type === 'Card' ? route(step.to) : step.to}>{children}</Link>
   if (step.do === 'open') return <a {...common} href={safeHref(step.url) || undefined} target="_blank" rel="noopener noreferrer">{children}</a>
   return <button type="button" {...common} onClick={() => page.act(node.action, view)}>{children}</button>
@@ -134,7 +140,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
   const { style = '', shape = 'poster' } = p
   const shows = view.shows || []
   const { text, lines } = view
-  const badges = shows.includes('badges') ? (p.badges || []).map((b) => <span key={b} className="badge" data-badge={b.toLowerCase()}>{said(b)}</span>) : []
+  const badges = shows.includes('badges') ? (p.badges || []).map((b) => <span key={b} className="badge" data-badge={b.toLowerCase()}>{tx(b)}</span>) : []
   // A game's name as the profile prefers it (/me/ui gameTitles), when the card carries the game's other names.
   const [titlePref] = useGameTitlePref()
   const gameName = p.kind === 'game' && p.titles && text.title ? gameTitleParts({ title: text.title, titles: p.titles }, titlePref) : null
@@ -250,18 +256,18 @@ function StateLine({ view }: { view: View }) {
   if (view.state === 'empty') {
     // What the server says: the message, a line of advice, and one button that runs an ordinary action.
     const { emptyHint, emptyAction: go } = (view.node.props || {}) as Titled
-    const hint = said(emptyHint)
+    const hint = tx(emptyHint)
     return (
       <div className="sdui-empty sdui-empty-state">
         {/* A section that sends no words of its own gets this app's; they aren't the page's (no data-part). */}
         {view.text.empty ? <p className="sdui-empty-text" data-part="empty">{view.text.empty}</p> : <p className="sdui-empty-text">{t('Nothing here yet.')}</p>}
         {hint && <p className="muted sdui-empty-hint">{hint}</p>}
-        {go && <button type="button" className="btn primary sm" disabled={page.inert} onClick={() => !page.inert && page.act(go.action, view)}>{said(go.label)}</button>}
+        {go && <button type="button" className="btn primary sm" disabled={page.inert} onClick={() => !page.inert && page.act(go.action, view)}>{tx(go.label)}</button>}
       </div>
     )
   }
   if (view.state === 'error' || page.failed(view.id)) {
-    return <p className="sdui-error" role="alert"><span>{t('Couldn’t load this')}</span> <button type="button" className="btn sm" onClick={() => page.more(view.id, undefined, false, true)} disabled={page.busy(view.id)}>{t('Retry')}</button></p>
+    return <p className="sdui-error" role="alert"><span>{t('Couldn’t load this')}</span> <button type="button" className="btn sm" onClick={() => page.more(view.id, undefined, false, true)} disabled={page.busy(view.id)}>{t('Try again')}</button></p>
   }
   return null
 }
@@ -306,7 +312,7 @@ function ShelfView({ view, depth }: { view: ViewOf<'Shelf' | 'Carousel'>; depth:
   const by = (dir: number) => { const el = row.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: page.reducedMotion ? 'auto' : 'smooth' }) }
   const chips = view.cardStyle === 'chip'
   // See all is in the row's heading, or is its last card, as the page says: the end of the row says there is more.
-  const all = p.seeAll?.route.startsWith('/') ? { route: p.seeAll.route, label: said(p.seeAll.label) } : undefined
+  const all = p.seeAll?.route.startsWith('/') ? { route: p.seeAll.route, label: tx(p.seeAll.label) } : undefined
   const wideCards = p.card?.shape === 'landscape'
   // focusGrow: the focused card is the large one and the rest stay small; detail: its title, line and actions under the row.
   const grow = p.focusGrow === true && !chips
@@ -858,7 +864,7 @@ function CreditsView({ view, depth }: { view: ViewOf<'Credits'>; depth: number }
               aria-label={t('Find in the cast and crew')} placeholder={t('Find in the cast and crew')} autoComplete="off" spellCheck={false} disabled={page.inert} />
           </div>
         )}
-        {more && !finding && <button type="button" className="btn sm" data-part="more" data-button="" onClick={() => page.more(view.id)} disabled={busy} aria-label={title ? t('Show all of {title}', { title }) : t('Show all of the cast and crew')}>{said(p.more?.label) || t('Show all')}</button>}
+        {more && !finding && <button type="button" className="btn sm" data-part="more" data-button="" onClick={() => page.more(view.id)} disabled={busy} aria-label={title ? t('Show all of {title}', { title }) : t('Show all of the cast and crew')}>{tx(p.more?.label) || t('Show all')}</button>}
       </div>
       {findable && <p className="sdui-credits-found muted" role="status">{finding && !busy ? (found ? t('Matches: {count}', { count: found }) : t('No one in the cast and crew matches “{query}”.', { query: query.trim() })) : ''}</p>}
       {failed ? <StateLine view={view} /> : (
@@ -916,7 +922,7 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
       {(seasons.length > 0 || (showId && !page.inert)) && (
         <div className="sdui-season-bar" data-sdui-head data-nav-group>
           {seasons.length === 1 && (
-            <h2 className="sdui-season-one"><span data-button={seasons[0].selected ? 'main' : ''}>{said(seasons[0].title)}</span>{!!seasons[0].count && <span className="muted">{seasonCount(seasons[0])}</span>}</h2>
+            <h2 className="sdui-season-one"><span data-button={seasons[0].selected ? 'main' : ''}>{tx(seasons[0].title)}</span>{!!seasons[0].count && <span className="muted">{seasonCount(seasons[0])}</span>}</h2>
           )}
           {seasons.length > 1 && (
             <div className="sdui-season-tabs" role="group" aria-label={t('Seasons')}>
@@ -924,9 +930,9 @@ function SeasonListView({ view }: { view: ViewOf<'SeasonList'> }) {
                 const on = s.selected === true
                 const count = seasonCount(s)
                 return (
-                  <button key={s.number} type="button" className={'sdui-season' + (on ? ' active' : '')} aria-pressed={on} aria-label={seasonName(said(s.title), count, on)}
+                  <button key={s.number} type="button" className={'sdui-season' + (on ? ' active' : '')} aria-pressed={on} aria-label={seasonName(tx(s.title), count, on)}
                     onClick={() => { if (!on && s.url) page.more(view.id, s.url, true) }}>
-                    <span className="t" data-button={on ? 'main' : ''}>{said(s.title)}</span>
+                    <span className="t" data-button={on ? 'main' : ''}>{tx(s.title)}</span>
                     {count && <span className="sub" aria-hidden="true">{count}</span>}
                   </button>
                 )
@@ -1035,7 +1041,7 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
       {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
         <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}
           aria-checked={ticked > 0 && ticked < ticks.length ? 'mixed' : ticked === ticks.length} disabled={page.inert} onChange={() => tick(tickAll)} />
-        <span>{said(view.node.props?.tickAllLabel) || t('Select every track')}</span>
+        <span>{tx(view.node.props?.tickAllLabel) || t('Select every track')}</span>
       </label>}
       <ol className="track-list" aria-label={view.label} data-nav-group>
         {waiting ? Array.from({ length: 6 }, (_, k) => <li key={k} className="sdui-ph" aria-hidden="true"><i className="skel" /></li>) : songs.map((t, i) => {
@@ -1046,14 +1052,14 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
           return (
             <li key={t.id} className={(on || p.playing ? 'on' : '') + (newDisc ? ' new-disc' : '') + (typeof p.checked === 'boolean' ? ' ticks' : '')} data-disc={newDisc ? discLabel(disc) : undefined}>
               {typeof p.checked === 'boolean' && <input type="checkbox" className="sdui-tick tl-tick" checked={p.checked} disabled={page.inert} onChange={() => tick(p.toggle, t)}
-                aria-label={said(p.tickLabel) || tickName(p.number ?? i + 1, t.text.title || '')} />}
+                aria-label={tx(p.tickLabel) || tickName(p.number ?? i + 1, t.text.title || '')} />}
               <button type="button" {...drawn(t)} aria-label={t.label} aria-current={on || p.playing ? 'true' : undefined} {...focusOf(t.node)} data-tv-first={t.node.focus?.default || undefined} onClick={() => !page.inert && page.act(t.node.action, t)}
                 onKeyDown={p.rename ? (e) => { if (e.key === 'F2') { e.preventDefault(); tick(p.rename, t) } } : undefined}>
                 <span className="tl-n">{(on && playing) || p.playing ? <i className="ab-eq" aria-hidden="true"><b /><b /><b /></i> : showNumbers && p.number ? p.number : ''}</span>
                 <span className="tl-t"><b className="sdui-clamp" data-part="title" style={clamp(t.lines.title)}>{t.text.title}</b>{t.text.subtitle && <span className="muted" data-part="subtitle">{t.text.subtitle}</span>}
                   {t.progress !== undefined && <span className="tl-prog" data-part="progress"><i style={{ width: Math.min(100, t.progress) + '%' }} /></span>}</span>
                 {t.text.duration && <span className="tl-d muted" data-part="duration">{t.text.duration}</span>}
-                {p.note && <span className="tl-note muted" data-part="note">{said(p.note)}</span>}
+                {p.note && <span className="tl-note muted" data-part="note">{tx(p.note)}</span>}
               </button>
             </li>
           )
@@ -1118,20 +1124,25 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
 function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
   const page = usePage()
   const { sort, fields = [] } = view.node.props || {}
-  const choices = (o: { value: string; label: string }[]) => o.map((x) => ({ value: x.value, label: said(x.label) }))
+  const said = (o: { value: string; label: string }[]) => o.map((x) => ({ value: x.value, label: tx(x.label) }))
   const first = sort?.options[0]?.value || ''
   return (
     <div className="sdui-filters toolbar" {...drawn(view)} {...stop(view)} role="toolbar" aria-label={view.label} data-nav-group>
       {!!sort?.options.length && (
         <label className="sdui-filter"><span>{t('Sort')}</span>
           <Select inputSize="sm" data-button="" aria-label={t('Sort: {choice}', { choice: choiceOf(sort) })} value={sort.value} disabled={page.inert}
-            onChange={(e) => page.setQuery({ sort: e.target.value === first ? '' : e.target.value })} options={choices(sort.options)} />
+            onChange={(e) => page.setQuery({ sort: e.target.value === first ? '' : e.target.value, desc: '' })} options={said(sort.options)} />
+          {/* The order turned around. Each starts its own way (the latest release first), which is what no desc asks for. */}
+          {sort.value !== 'shuffle' && (
+            <button type="button" className="btn icon sm sdui-sort-way" disabled={page.inert} aria-label={sort.desc ? t('Descending. Change to ascending') : t('Ascending. Change to descending')} title={sort.desc ? t('Descending') : t('Ascending')}
+              onClick={(e) => { e.preventDefault(); page.setQuery({ desc: sort.desc ? '0' : '1' }) }}><span className={sort.desc ? undefined : 'up'}><IconDown /></span></button>
+          )}
         </label>
       )}
       {fields.map((f) => (
-        <label className="sdui-filter" key={f.id}><span>{said(f.label)}</span>
-          <Select inputSize="sm" data-button="" aria-label={t('{filter}: {choice}', { filter: said(f.label), choice: choiceOf(f) || t('Any') })} value={f.value || ''} disabled={page.inert}
-            onChange={(e) => page.setQuery({ [f.id]: e.target.value })} options={[{ value: '', label: t('Any') }, ...choices(f.options)]} />
+        <label className="sdui-filter" key={f.id}><span>{tx(f.label)}</span>
+          <Select inputSize="sm" data-button="" aria-label={t('{filter}: {choice}', { filter: tx(f.label), choice: choiceOf(f) || t('Any') })} value={f.value || ''} disabled={page.inert}
+            onChange={(e) => page.setQuery({ [f.id]: e.target.value })} options={[{ value: '', label: t('Any') }, ...said(f.options)]} />
         </label>
       ))}
       {fields.some((f) => f.value) && <button type="button" className="btn sm ghost" onClick={() => page.setQuery(Object.fromEntries(fields.map((f) => [f.id, ''])))}>{t('Clear')}</button>}
@@ -1147,25 +1158,32 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   const page = usePage()
   const p = view.node.props || {}
   const onSearch = page.doc.page.kind === 'search'
+  // It searches here, as the person types: the search page's own search, or the grid it names on any other page.
+  const here = onSearch || !!p.target
+  const param = p.target ? p.param || 'search' : 'q'
+  const least = p.target ? p.minLength ?? 2 : 0
+  const ask = (q: string) => { typed.current = q; page.setQuery({ [param]: q.length < least ? '' : q }) }
   const sent = p.query || ''
   // Where the box searches from a page that isn't the search page itself.
   const go = (q: string) => page.act({ type: 'navigate', to: (view.node.action?.to || '/search') + '?q=' + encodeURIComponent(q) })
   const [text, setText] = useState(sent)
   const field = useRef<HTMLInputElement | null>(null)
   const typed = useRef(sent)
-  useEffect(() => { if (sent !== typed.current) { typed.current = sent; setText(sent) } }, [sent])
-  // On the search page typing searches, a moment after it stops; anywhere else Enter opens Search.
+  // What the server says is searched for, unless the person has typed something else since (or too little to search for).
+  useEffect(() => { if (sent !== typed.current && !(typed.current.length < least && !sent)) { typed.current = sent; setText(sent) } }, [sent]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Where it searches in place, typing searches a moment after it stops; anywhere else Enter opens Search.
   useEffect(() => {
-    if (!onSearch || page.inert) return
+    if (!here || page.inert) return
     const q = text.trim()
     if (q === typed.current) return
-    const t = setTimeout(() => { typed.current = q; page.setQuery({ q }) }, 300)
+    const t = setTimeout(() => ask(q), p.debounceMs ?? 300)
     return () => clearTimeout(t)
-  }, [text, onSearch]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [text, here]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (p.autofocus === true && !page.tv && !page.touch && !page.inert) field.current?.focus({ preventScroll: true }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // Enter does what the box is for (its action), on the search page too.
   const submit = () => {
     const q = text.trim()
+    if (p.target) { ask(q); return }
     if (onSearch) typed.current = q
     if (q || onSearch) go(q)
   }
@@ -1182,13 +1200,15 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
     stopVoice.current = listen((heard, final) => {
       setText(heard)
       if (final && heard) {
-        if (onSearch) { typed.current = heard; page.setQuery({ q: heard }) } else go(heard)
+        if (here) ask(heard); else go(heard)
       }
     }, () => { setListening(false); stopVoice.current = null })
   }
+  const clear = () => { setText(''); if (here && !page.inert) ask(''); field.current?.focus({ preventScroll: true }) }
   // Down from the box: the first result, past the filters and the scope's tabs.
   const toResults = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'ArrowDown' || page.tv || !onSearch) return
+    if (e.key === 'Escape' && text) { e.preventDefault(); e.stopPropagation(); clear(); return }
+    if (e.key !== 'ArrowDown' || page.tv || !here) return
     const box = e.currentTarget
     const main = box.closest('main') || document
     const first = Array.from(main.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex="0"]')).find((el) =>
@@ -1198,8 +1218,9 @@ function SearchBoxView({ view }: { view: ViewOf<'SearchBox'> }) {
   const input = (
     <form className={page.tv ? 'tvm-search-field' : 'search-page-box sdui-search'} role="search" onSubmit={(e) => { e.preventDefault(); submit() }}>
       <IconSearch />
-      <input ref={field} {...drawn(view)} className="input" type="search" aria-label={view.label} placeholder={view.text.placeholder} value={text} disabled={page.inert} autoComplete="off" spellCheck={false}
+      <input ref={field} {...drawn(view)} className="input" type="search" aria-label={view.label} placeholder={view.text.placeholder} value={text} disabled={page.inert} autoComplete="off" spellCheck={false} aria-controls={p.target ? 'sdui-in-' + p.target : undefined}
         {...(page.tv ? {} : focusOf(view.node))} onChange={(e) => setText(e.target.value)} onKeyDown={toResults} />
+      {text && <button type="button" className="btn icon sdui-clear" data-button="" onClick={clear} disabled={page.inert}><IconClose /><span className="sr-only">{tx(p.clearLabel) || t('Clear the search')}</span></button>}
       {voice && (
         <button type="button" className={'btn icon sdui-voice' + (listening ? ' on' : '')} onClick={toggleVoice} aria-pressed={listening}
           aria-label={listening ? t('Stop listening') : t('Search by voice')} title={listening ? t('Listening… press again to stop') : t('Search by voice (your browser turns speech into text)')}>
@@ -1285,7 +1306,7 @@ function NoticeView({ view }: { view: ViewOf<'Notice'> }) {
           {main}
           {/* Dismiss: a second, quieter button after the main one (below it on a phone). It runs its command, and the
               page is asked for again. */}
-          {dismissing && <button type="button" className="btn sm ghost" onClick={() => !page.inert && page.act(dismissing, view)}>{said(dismiss?.label) || t('Dismiss')}</button>}
+          {dismissing && <button type="button" className="btn sm ghost" onClick={() => !page.inert && page.act(dismissing, view)}>{tx(dismiss?.label) || t('Dismiss')}</button>}
         </div>
       )}
     </div>
@@ -1294,6 +1315,9 @@ function NoticeView({ view }: { view: ViewOf<'Notice'> }) {
 
 function ButtonView({ view }: { view: ViewOf<'Button'> }) {
   const { variant, icon } = view.node.props || {}
+  const page = usePage()
+  // A television has no way to pick a file.
+  if (page.tv && view.node.action?.type === 'upload') return null
   return <Pressable view={view} className={'btn' + (variant === 'primary' ? ' primary' : variant === 'ghost' ? ' ghost' : '')}>{sduiIcon(icon)} <span className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</span></Pressable>
 }
 
@@ -1316,6 +1340,7 @@ function ListView({ view, depth }: { view: ViewOf<'List' | 'NumberedRow'>; depth
   const waiting = loading(view, page.busy(view.id))
   const p: ComponentProps['List'] = view.node.props || {}
   const rows = view.children.filter((c): c is ViewOf<'ListItem'> | CardDrawn => c.type === 'ListItem' || c.type === 'Card')
+  const nodes = useMemo(() => view.node.children || [], [view.node.children])
   // Numbered by the number each title carries (its place, counted on across pages), or by its place in the list.
   const numberOf = (c: (typeof rows)[number], i: number) => (view.type === 'NumberedRow' ? c.node.props?.number || String(i + 1) : undefined)
   return (
@@ -1325,7 +1350,9 @@ function ListView({ view, depth }: { view: ViewOf<'List' | 'NumberedRow'>; depth
       <StateLine view={view} />
       {view.state !== 'empty' && (
         <ul className="sdui-list" aria-label={view.label || undefined} data-nav-group>
-          {waiting ? Array.from({ length: 4 }, (_, k) => <li key={k} className="sdui-ph" aria-hidden="true"><i className="skel" /></li>) : rows.map((c, i) => <li key={c.id}><ListItemView view={c} number={numberOf(c, i)} /><ItemActions view={c} /></li>)}
+          {waiting ? Array.from({ length: 4 }, (_, k) => <li key={k} className="sdui-ph" aria-hidden="true"><i className="skel" /></li>) : (
+            <ControlRows nodes={nodes}>{(shows) => rows.map((c, i) => shows(c.node) && <li key={c.id}><ListItemView view={c} number={numberOf(c, i)} /><ItemActions view={c} /></li>)}</ControlRows>
+          )}
         </ul>
       )}
       {view.hasMore && !waiting && <Near more onNear={() => page.more(view.id)} />}
@@ -1343,6 +1370,8 @@ function ListItemView({ view, number }: { view: ViewOf<'ListItem'> | CardDrawn; 
   const p: ComponentProps['ListItem'] & Pick<ComponentProps['Card'], 'number'> = view.node.props || {}
   const { text, lines } = view
   const control = controlOf(view.node)
+  const showing = useShown(view.node)
+  if (!showing) return null
   const words = (
     <span className="sdui-row-text">
       <b className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</b>
@@ -1371,7 +1400,7 @@ function ListItemView({ view, number }: { view: ViewOf<'ListItem'> | CardDrawn; 
         </span>
       ) : p.icon ? <span className="sdui-row-ic" aria-hidden="true">{sduiIcon(p.icon)}</span> : null}
       {words}
-      {badges.length > 0 && <span className="sdui-row-badges">{badges.slice(0, 2).map((b) => <span key={b} className="badge">{said(b)}</span>)}</span>}
+      {badges.length > 0 && <span className="sdui-row-badges">{badges.slice(0, 2).map((b) => <span key={b} className="badge">{tx(b)}</span>)}</span>}
       {text.trailing && <span className="muted sdui-row-end" data-part="trailing">{text.trailing}</span>}
       {view.node.action && <span className="sdui-row-go" aria-hidden="true"><IconRight /></span>}
     </Pressable>
@@ -1446,8 +1475,9 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
         </Suspense>
       </section>
     )
-    // Drawn by what holds them: a list of songs, a strip of tabs, a board of widgets.
-    case 'Track': case 'Tab': case 'Widget': return null
+    case 'TimeGrid': return <TimeGridView view={view} state={<StateLine view={view} />} picture={guidePicture} />
+    // Drawn by what holds them: a list of songs, a strip of tabs, a board of widgets, a schedule.
+    case 'Track': case 'Tab': case 'Widget': case 'TimeRow': case 'TimeSlot': return null
     // The app's frame is drawn around the page, never inside it.
     case 'Frame': return null
     default: return view satisfies never

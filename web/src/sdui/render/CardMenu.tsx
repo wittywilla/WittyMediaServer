@@ -13,13 +13,11 @@ import { t } from '../../i18n'
 const WATCHABLE = ['movie', 'episode', 'video', 'disc']
 
 export default function CardMenu({ card, x, y, act, onClose }: { card: ViewOf<'Card'>; x: number; y: number; act: (a: Action | undefined, from?: View) => void; onClose: () => void }) {
-  const box = useRef<HTMLDivElement | null>(null)
-  const [at, setAt] = useState({ left: x, top: y })
   const p = card.node.props || {}
   const id = p.itemId || ''
   const kind = p.kind || ''
   const playId = p.playId || ''
-  const entries: { key: string; label: string; action: Action | undefined }[] = []
+  const entries: Entry[] = []
   if (card.node.action) entries.push({ key: 'open', label: t('Open'), action: card.node.action })
   if (playId) {
     entries.push({ key: 'play', label: t('Play'), action: { type: 'play', item: playId } })
@@ -31,6 +29,15 @@ export default function CardMenu({ card, x, y, act, onClose }: { card: ViewOf<'C
       ? { key: 'unwatch', label: t('Mark as not watched'), action: { type: 'command', op: 'watched.clear', item: id } }
       : { key: 'watch', label: t('Mark as watched'), action: { type: 'command', op: 'watched.set', item: id } })
   }
+  return <ActionMenu label={p.title || t('Options')} entries={entries} x={x} y={y} act={(a) => act(a, card)} onClose={onClose} />
+}
+
+export type Entry = { key: string; label: string; action: Action | undefined }
+
+// ActionMenu: a list of actions at a place on the window, worked with the arrows; focus goes back where it was.
+export function ActionMenu({ label, entries, x, y, act, onClose }: { label: string; entries: Entry[]; x: number; y: number; act: (a: Action | undefined) => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement | null>(null)
+  const [at, setAt] = useState({ left: x, top: y })
   // Kept inside the window.
   useLayoutEffect(() => {
     const el = box.current
@@ -58,7 +65,7 @@ export default function CardMenu({ card, x, y, act, onClose }: { card: ViewOf<'C
   }
   if (!entries.length) return null
   return createPortal(
-    <div ref={box} className="ui-menu sdui-card-menu" role="menu" aria-label={p.title || t('Options')} style={{ position: 'fixed', left: at.left, top: at.top }} onKeyDown={keys}>
-      {entries.map((e) => <button key={e.key} type="button" role="menuitem" className="ui-menu-item" onClick={() => { onClose(); act(e.action, card) }}>{e.label}</button>)}
+    <div ref={box} className="ui-menu sdui-card-menu" role="menu" aria-label={label} style={{ position: 'fixed', left: at.left, top: at.top }} onKeyDown={keys}>
+      {entries.map((e) => <button key={e.key} type="button" role="menuitem" className="ui-menu-item" onClick={() => { onClose(); act(e.action) }}>{e.label}</button>)}
     </div>, document.body)
 }

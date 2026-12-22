@@ -45,6 +45,8 @@ export type Slots = {
   /** A short looping video behind a title's or an album's header. */
   titleCanvas?: ComponentType<{ itemId: number | undefined }>
   albumCanvas?: ComponentType<{ trackIds: number[] }>
+  /** A live stream of this server's in a guide's preview box (TimeGrid); without it, or where it can't play, the picture stays. */
+  livePreview?: ComponentType<{ url: string; muted: boolean; title: string }>
   /** A page's title where it is shown among the app's settings. */
   pageHead?: ComponentType<{ title: string }>
 }

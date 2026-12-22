@@ -114,10 +114,7 @@ async fn a_view_is_its_owners_alone_and_a_guest_keeps_none() {
     for other in [&admin, &guest] {
         assert!(names(&server, other).await.is_empty());
     }
-    assert_eq!(
-        call(&server, "PATCH", &path, &admin, Some(json!({"name": "Theirs"}))).await.0,
-        StatusCode::NOT_FOUND
-    );
+    assert_eq!(call(&server, "PATCH", &path, &admin, Some(json!({"name": "Theirs"}))).await.0, StatusCode::NOT_FOUND);
     assert_eq!(call(&server, "DELETE", &path, &admin, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(save(&server, &guest, "Visit", &films).await.0, StatusCode::FORBIDDEN);
     assert_eq!(call(&server, "DELETE", &path, &guest, None).await.0, StatusCode::FORBIDDEN);
@@ -148,10 +145,7 @@ async fn a_kids_view_never_reaches_past_its_limits() {
     assert_eq!((status, &refused["field"]), (StatusCode::BAD_REQUEST, &json!("/libraryId")), "{refused}");
     let (_, list) = call(&server, "GET", "/views", &kid, None).await;
     let open = format!("/views/{}", list["views"][0]["id"].as_str().unwrap());
-    assert_eq!(
-        call(&server, "PATCH", &open, &kid, Some(json!({"libraryId": grown}))).await.0,
-        StatusCode::BAD_REQUEST
-    );
+    assert_eq!(call(&server, "PATCH", &open, &kid, Some(json!({"libraryId": grown}))).await.0, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -228,12 +222,7 @@ impl Titles for Show {
         Box::pin(async { Ok(vec![Item { season: 1, count: 2, ..Item::default() }]) })
     }
 
-    fn facets<'a>(
-        &'a self,
-        _: &'a Ask,
-        _: String,
-        _: Vec<String>,
-    ) -> BoxFuture<'a, Result<Vec<Facet>, SourceError>> {
+    fn facets<'a>(&'a self, _: &'a Ask, _: String, _: Vec<String>) -> BoxFuture<'a, Result<Vec<Facet>, SourceError>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 }

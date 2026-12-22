@@ -252,13 +252,7 @@ impl Shares {
         }
     }
 
-    async fn copy(
-        &self,
-        source: PathBuf,
-        readable: PathBuf,
-        width: Option<i64>,
-        turn: u32,
-    ) -> Result<PathBuf, Error> {
+    async fn copy(&self, source: PathBuf, readable: PathBuf, width: Option<i64>, turn: u32) -> Result<PathBuf, Error> {
         let (images, slots, width) = (self.images.clone(), self.slots.clone(), shared_width(width));
         let from = source.clone();
         tokio::task::spawn_blocking(move || shared_copy_from(&from, &readable, &images, width, turn, &slots))

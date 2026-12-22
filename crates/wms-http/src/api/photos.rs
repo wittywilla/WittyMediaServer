@@ -50,7 +50,11 @@ impl PhotosApi for App {
         }
         let kept = self.core.stored(vec![ALLOW_DELETING.into()]).await.map_err(problem)?;
         if kept.get(ALLOW_DELETING).map(String::as_str) != Some("1") {
-            return Err(Problem::new(StatusCode::FORBIDDEN, "delete_off", "Deleting files is turned off on this server"));
+            return Err(Problem::new(
+                StatusCode::FORBIDDEN,
+                "delete_off",
+                "Deleting files is turned off on this server",
+            ));
         }
         self.library.delete_photo(viewer, number(&item_id)?).await.map_err(library_problem)?;
         Ok(().into())

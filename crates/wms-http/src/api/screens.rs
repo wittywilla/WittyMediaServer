@@ -399,10 +399,10 @@ impl ScreensApi for App {
                     }
                     sized_copy(&store, &location, at, ask_width, height)
                 })
-                    .await
-                    .ok()
-                    .flatten()
-                    .ok_or_else(none)?
+                .await
+                .ok()
+                .flatten()
+                .ok_or_else(none)?
             }
             // A film or an episode with no picture yet shows a frame of itself, as the first server did.
             None if person.is_none() && matches!(role, "poster" | "backdrop" | "thumbnail") => {

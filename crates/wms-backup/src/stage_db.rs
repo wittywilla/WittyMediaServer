@@ -194,8 +194,14 @@ pub(crate) fn copy_into_clean(
             continue;
         }
         let list = cols.iter().map(|c| quote(c)).collect::<Vec<_>>().join(",");
-        let sql = format!("INSERT INTO main.{t}({list}) SELECT {list} FROM old.{t}", t = quote(&table));
-        base.execute(&sql, []).map_err(|e| {
+        // A row a new database starts with (an area's choices as they are before anyone chose) gives way to the backup's.
+        // Where the backup has none, because that part wasn't in it, it stays.
+        let sql = format!(
+            "DELETE FROM main.{t} WHERE EXISTS (SELECT 1 FROM old.{t}); \
+             INSERT INTO main.{t}({list}) SELECT {list} FROM old.{t};",
+            t = quote(&table)
+        );
+        base.execute_batch(&sql).map_err(|e| {
             refused(
                 crate::DB_ENTRY,
                 &format!("a row in table {} doesn't fit: {}", printable(&table), printable(&e.to_string())),
@@ -253,6 +259,37 @@ pub(crate) struct Said {
     pub notes: Vec<String>,
 }
 
+/// The ways in from outside, which have tables of their own. They are off after a restore, whoever made the backup.
+/// Without a password nothing proves nobody changed the file, so its devices, its relays' addresses and its key (which
+/// making such a backup leaves out) aren't taken from it.
+fn sanitize_ways_in(c: &Connection, protected: bool, said: &mut Said) -> Result<(), Error> {
+    let tables = names(c, "table", "main")?;
+    let has = |t: &str| tables.iter().any(|n| n == t);
+    let mut off = 0;
+    if has("remote_state") {
+        off += c.execute("DELETE FROM remote_state", [])?;
+    }
+    if has("p2p_settings") {
+        off += c.execute("UPDATE p2p_settings SET enabled = 0 WHERE enabled <> 0", [])?;
+        if !protected {
+            c.execute("UPDATE p2p_settings SET static_relays = '[]', own_relays = '[]'", [])?;
+        }
+    }
+    if !protected {
+        for table in ["p2p_identity", "p2p_devices"] {
+            if has(table) {
+                c.execute_batch(&format!("DELETE FROM {table}"))?;
+            }
+        }
+    }
+    if off > 0 && !said.notes.iter().any(|n| n == REMOTE_OFF) {
+        said.notes.push(REMOTE_OFF.into());
+    }
+    Ok(())
+}
+
+const REMOTE_OFF: &str = "Remote access stays off after a restore until you turn it on again from home.";
+
 pub(crate) fn sanitize_settings(c: &Connection, protected: bool, said: &mut Said) -> Result<(), Error> {
     let all: Vec<(String, String)> = {
         let mut q = c.prepare("SELECT key, value FROM settings")?;
@@ -291,7 +328,7 @@ pub(crate) fn sanitize_settings(c: &Connection, protected: bool, said: &mut Said
         ));
     }
     if !offs.is_empty() {
-        said.notes.push("Remote access stays off after a restore until you turn it on again from home.".into());
+        said.notes.push(REMOTE_OFF.into());
     }
     if !addrs.is_empty() {
         said.dropped.push(format!(
@@ -389,6 +426,7 @@ pub(crate) fn dangerous_root(p: &str, f: &Folders) -> Option<&'static str> {
 pub(crate) fn sanitize_rows(c: &Connection, protected: bool, f: &Folders, said: &mut Said) -> Result<(), Error> {
     c.execute("DELETE FROM sessions", [])?;
     sanitize_settings(c, protected, said)?;
+    sanitize_ways_in(c, protected, said)?;
     // Library folders: a scan would send this machine's sign-in to a share, and a path outside a sensible place would
     // let a row in a file point the server at anything on this machine.
     let folders: Vec<(i64, i64, String)> = {

@@ -166,11 +166,10 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("libraries", LIBRARY),
     ("library_folders", LIBRARY),
     ("settings", SETTINGS),
-    // Remote access's choices, as settings were in 0.9.5. Its last reachability check comes too; restored elsewhere
-    // it only shows when it was last checked until the next check.
+    // Remote access's choices and its last reachability check. A restore always leaves remote access off.
     ("remote_state", SETTINGS),
-    // Peer to peer: the owner's choices, and the server's peer key, so devices that know this server still know it
-    // after a restore, as its one identity does.
+    // Peer to peer: the owner's choices (off after a restore), and the server's peer key, so devices that know this
+    // server still know it after a restore, as its one identity does. The key is only in a backup with a password.
     ("p2p_settings", SETTINGS),
     ("p2p_identity", SETTINGS),
     // The devices allowed to connect privately: each belongs to an account, as sign-in devices do.

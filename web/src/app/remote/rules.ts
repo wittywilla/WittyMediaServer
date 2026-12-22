@@ -61,6 +61,14 @@ export function seekTo(command: { positionSec?: number; bySec?: number }, now: n
   return Math.max(0, length > 0 ? Math.min(to, length) : to)
 }
 
+/** A server queue to hand to a device with the title it is playing: at most `max` entries, that one among them. */
+export function handOver(q: { items: readonly { entryId: string; itemId: string }[]; current?: string }, item: string, max: number): { queue: string[]; queueIndex: number } | undefined {
+  const at = q.items.findIndex((x) => x.entryId === q.current)
+  if (q.items.length < 2 || q.items[at]?.itemId !== item) return undefined
+  const from = Math.max(0, Math.min(at, q.items.length - max))
+  return { queue: q.items.slice(from, from + max).map((x) => x.itemId), queueIndex: at - from }
+}
+
 /** The entry a queue goes to, or null at its end. */
 export const stepIn = (queue: readonly string[], index: number, by: 1 | -1): number | null => (index + by >= 0 && index + by < queue.length ? index + by : null)
 

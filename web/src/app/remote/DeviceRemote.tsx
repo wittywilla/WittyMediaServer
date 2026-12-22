@@ -6,13 +6,13 @@ import { t } from '../../i18n'
 import { IconBack, IconDown, IconHome, IconLeft, IconMenu, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconRight, IconStop, IconUp, IconVolume } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { Field, Select } from '../../ui/Field'
-import { getItem, type RemoteCommand, type RemoteDevice, type RemoteTrack } from '../api/client.generated'
+import { getAppChoices, getItem, type RemoteCommand, type RemoteDevice, type RemoteTrack } from '../api/client.generated'
 import { clock } from '../player/media'
 import { useSession } from '../session'
 import { controls, placeNow } from './rules'
 
 export type Send = (command: RemoteCommand) => Promise<boolean>
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]
 /** The server takes only so many commands a second: a slider being dragged sends its latest value this often. */
 const SPACED_MS = 250
 
@@ -102,6 +102,15 @@ export default function DeviceRemote({ d, serverNow, send }: { d: RemoteDevice; 
   const can = controls(d)
   const s = d.state
   const playing = s.status === 'playing' || s.status === 'buffering'
+  // The fastest the server lets anyone play; until it says, the usual two times.
+  const { http } = useSession()
+  const [fastest, setFastest] = useState(2)
+  useEffect(() => { getAppChoices(http).then((c) => setFastest(c.maxSpeedPercent / 100), () => {}) }, [http])
+  // What a step goes to, by what is playing.
+  const [before, after] = d.itemKind === 'track' ? [t('Previous track'), t('Next track')]
+    : d.itemKind === 'book' || d.itemKind === 'comic' ? [t('Previous page'), t('Next page')]
+      : d.itemKind === 'photo' ? [t('Previous picture'), t('Next picture')]
+        : (s.queue?.length ?? 0) > 1 ? [t('Previous'), t('Next')] : [t('Previous chapter'), t('Next chapter')]
   const [, tick] = useState(0)
   useEffect(() => {
     if (s.status !== 'playing') return
@@ -127,18 +136,18 @@ export default function DeviceRemote({ d, serverNow, send }: { d: RemoteDevice; 
       )}
       {can.play && (
         <div className="ro-line ro-keys">
-          {can.step && <IconButton label={t('Previous')} onClick={() => void send({ type: 'previous' })}><IconPrev /></IconButton>}
+          {can.step && <IconButton label={before} onClick={() => void send({ type: 'previous' })}><IconPrev /></IconButton>}
           {can.seek && <Button size="sm" aria-label={t('Back {n} seconds', { n: 10 })} onClick={() => void send({ type: 'seek', bySec: -10 })}>−10 s</Button>}
           <IconButton label={playing ? t('Pause') : t('Play')} onClick={() => void send({ type: playing ? 'pause' : 'resume' })}>{playing ? <IconPause /> : <IconPlay />}</IconButton>
           {can.seek && <Button size="sm" aria-label={t('Forward {n} seconds', { n: 30 })} onClick={() => void send({ type: 'seek', bySec: 30 })}>+30 s</Button>}
-          {can.step && <IconButton label={t('Next')} onClick={() => void send({ type: 'next' })}><IconNext /></IconButton>}
+          {can.step && <IconButton label={after} onClick={() => void send({ type: 'next' })}><IconNext /></IconButton>}
           <IconButton label={t('Stop')} onClick={() => void send({ type: 'stop' })}><IconStop /></IconButton>
         </div>
       )}
       {can.volume && (
         <div className="ro-line">
           <IconButton label={s.muted ? t('Unmute') : t('Mute')} onClick={() => void send({ type: 'mute', muted: !s.muted })}>{s.muted ? <IconMute /> : <IconVolume />}</IconButton>
-          <Slider value={Math.round((s.muted ? 0 : s.volume ?? 0) * 100)} max={100} step={1} stateAt={d.stateAt} spaced label={t('Volume on {name}', { name: d.name })}
+          <Slider value={Math.round((s.muted ? 0 : s.volume ?? 0) * 100)} max={100} step={5} stateAt={d.stateAt} spaced label={t('Volume on {name}', { name: d.name })}
             text={(v) => `${v}%`} onSet={(v) => void send({ type: 'volume', level: v / 100 })} />
         </div>
       )}
@@ -149,7 +158,7 @@ export default function DeviceRemote({ d, serverNow, send }: { d: RemoteDevice; 
           {can.rate && (
             <Field label={t('Speed')}>
               <Select value={String(s.rate ?? 1)} onChange={(e) => void send({ type: 'rate', rate: Number(e.target.value) })}>
-                {[...new Set([...SPEEDS, s.rate ?? 1])].sort((a, b) => a - b).map((x) => <option key={x} value={String(x)}>{x === 1 ? t('Normal') : `${x}×`}</option>)}
+                {[...new Set([...SPEEDS.filter((x) => x <= fastest), s.rate ?? 1])].sort((a, b) => a - b).map((x) => <option key={x} value={String(x)}>{x === 1 ? t('Normal') : `${x}×`}</option>)}
               </Select>
             </Field>
           )}

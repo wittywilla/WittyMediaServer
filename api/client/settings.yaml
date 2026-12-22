@@ -118,7 +118,7 @@ components:
         overview: { type: string }
         tagline: { type: string }
         genres: { type: array, items: { type: string } }
-        rating: { type: number, format: double, description: '0 to 10.' }
+        rating: { type: number, description: '0 to 10.' }
         contentRating: { type: string }
         studio: { type: string }
         runtimeMinutes: { type: integer, format: int32 }

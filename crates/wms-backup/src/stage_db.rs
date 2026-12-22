@@ -17,30 +17,29 @@ use wms_db::{
 
 use crate::{Error, Folders, create, parts, refused, refused_whole, text, zipsafe::printable};
 
-/// Refuses a database from a newer server, area by area: each area counts its own steps, so each is compared with
-/// what this server has for that area. An area this server doesn't know at all is as much a newer one as a step it
-/// hasn't got. Returns whether anything is older, which is then brought forward.
-pub(crate) fn check_areas(found: &BTreeMap<String, i64>, known: &[Area]) -> Result<bool, Error> {
-    for (name, step) in found {
-        let Some(area) = known.iter().find(|a| a.name == name.as_str()) else {
-            return Err(refused_whole(format!(
-                "its database has {} tables, which this server doesn't know. It was made by a newer version, or by a \
-                 server with something this one lacks. Update this server first",
-                printable(name)
-            )));
-        };
-        if *step > area.steps.len() as i64 {
-            return Err(refused_whole(format!(
-                "its {} tables are from a newer version (step {step}; this server knows {}). Update this server first",
-                printable(name),
-                area.steps.len()
-            )));
-        }
+/// Refuses a database whose steps aren't exactly this server's: every area it has must be one this server knows, at
+/// the step this server has it, and no area may be missing. A backup is restored only into the version whose database
+/// it holds; one from any other version is refused, naming the version that made it when that's known.
+pub(crate) fn check_areas(found: &BTreeMap<String, i64>, known: &[Area], made_by: Option<&str>) -> Result<(), Error> {
+    let want = wms_db::newest(known);
+    if *found == want {
+        return Ok(());
     }
-    if found.get(wms_db::CORE).copied().unwrap_or(0) < 1 {
-        return Err(refused_whole("it was made before this version's database existed, so it can't be restored here"));
-    }
-    Ok(known.iter().any(|a| found.get(a.name).copied().unwrap_or(0) != a.steps.len() as i64))
+    let by = match made_by.map(|v| text::line(v, 40)).filter(|v| !v.is_empty()) {
+        Some(v) => format!("WittyMediaServer {v}"),
+        None => "another version of WittyMediaServer".to_owned(),
+    };
+    let differs = want
+        .iter()
+        .filter(|(name, step)| found.get(*name) != Some(step))
+        .map(|(name, _)| printable(name))
+        .chain(found.keys().filter(|n| !want.contains_key(*n)).map(|n| printable(n)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(refused_whole(format!(
+        "it was made by {by}, whose database isn't this version's (it differs in: {differs}). Restore it with the \
+         version that made it, or make a new backup there"
+    )))
 }
 
 /// The tables an area derives from its others, and keeps itself: virtual tables, such as a search index, and the
@@ -140,18 +139,14 @@ pub(crate) fn copy_into_clean(
     }
     let id: i64 = old.query_row("PRAGMA application_id", [], |r| r.get(0)).map_err(broken)?;
     if id != 0x5749_5459 {
-        return Err(refused(
-            crate::DB_ENTRY,
-            "it isn't one of WittyMediaServer's databases, or it was made before 0.10",
-        ));
+        return Err(refused(crate::DB_ENTRY, "it isn't a database this version of WittyMediaServer made"));
     }
     let steps = create::area_steps(&old).map_err(|_| refused(crate::DB_ENTRY, "it doesn't say which version it is"))?;
     if steps != *said {
         return Err(refused(crate::DB_ENTRY, "its version isn't the one the manifest says"));
     }
-    check_areas(&steps, areas)?;
-    // Each area at the step the file has, so that every column the rows have is there to take them.
-    wms_db::build_at(clean_dir, areas, &steps)?;
+    check_areas(&steps, areas, None)?;
+    wms_db::build(clean_dir, areas)?;
     let base = Connection::open(clean_dir.join(wms_db::FILE))?;
     let base_triggers = names(&base, "trigger", "main")?;
     if let Some(view) = names(&old, "view", "main")?.first() {
@@ -208,10 +203,6 @@ pub(crate) fn copy_into_clean(
         })?;
     }
     base.execute_batch("DETACH DATABASE old")?;
-    drop(base);
-    // The steps made since the file was written now run over its rows.
-    wms_db::bring_up(clean_dir, areas)?;
-    let base = Connection::open(clean_dir.join(wms_db::FILE))?;
     remove_orphans(&base)?;
     Ok(steps)
 }

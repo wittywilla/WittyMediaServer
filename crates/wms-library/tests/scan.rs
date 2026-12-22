@@ -1954,11 +1954,16 @@ async fn a_module_names_pictures_beside_its_file_and_the_server_takes_in_what_it
         .iter()
         .map(|r| (r[0].as_str(), r[1].as_str(), Path::new(&r[2]).file_name().unwrap().to_string_lossy().into_owned()))
         .collect();
-    assert_eq!(
-        seen,
-        vec![("backdrop", "module", "back.jpg".to_owned()), ("poster", "module", "Cover.PNG".to_owned())],
-        "{rows:?}"
-    );
+    // Where names differ only by case there are two logos, and neither is taken; where they are one file (the usual
+    // disk of a Mac or of Windows), the second write went into the first and that one file is the logo.
+    let logos = std::fs::read_dir(&games).unwrap().flatten();
+    let logos = logos.filter(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case("logo.png")).count();
+    let mut wanted = vec![("backdrop", "module", "back.jpg".to_owned())];
+    if logos == 1 {
+        wanted.push(("logo", "module", "Logo.png".to_owned()));
+    }
+    wanted.push(("poster", "module", "Cover.PNG".to_owned()));
+    assert_eq!(seen, wanted, "{rows:?}");
     // A picture an administrator chose stays when the scan runs again.
     w.exec("UPDATE item_pictures SET source = 'you', location = '/cache/mine.png' WHERE role = 'poster'".into()).await;
     scan(&s, id, ScanMode::Full).await;

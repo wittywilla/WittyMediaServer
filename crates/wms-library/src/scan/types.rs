@@ -61,6 +61,15 @@ impl Scope {
         }
     }
 
+    /// Whether scanning it scans all of another.
+    pub fn covers(&self, other: &Scope) -> bool {
+        match (self, other) {
+            (Scope::Tree(top), _) => other.path().starts_with(top),
+            (Scope::Files(dir), Scope::Files(other)) => dir == other,
+            (Scope::Files(_), Scope::Tree(_)) => false,
+        }
+    }
+
     /// The folder or file it starts from.
     pub fn path(&self) -> &std::path::Path {
         match self {

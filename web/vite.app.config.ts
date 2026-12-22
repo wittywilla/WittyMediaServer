@@ -80,7 +80,10 @@ function words(): Plugin {
 export default defineConfig(({ command }) => ({
   root: path.join(here, 'app'),
   publicDir: command === 'build' ? false : path.join(here, 'public'),
-  plugins: [words(), react(), finish()],
+  // The entry is left out of React's hot refresh when serving: the refresh code makes a module import itself by its
+  // /@fs/ address, and the page asks for the entry by another (/src/…), so main.tsx ran twice and made two roots in one
+  // element. A change to main.tsx loads the page again. The build has no refresh.
+  plugins: [words(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
   build: { outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
   // The page names ../src/app/main.tsx, outside the dev server's root (app/): the browser asks for /src/…, which is
   // here. Only when serving; the build follows the path in the page itself.

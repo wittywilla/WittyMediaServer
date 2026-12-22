@@ -21,7 +21,7 @@ function fakes(over = {}) {
     socket: async (p) => { asked.push(['socket', p]); return { url: 'ws://h/s' } },
     media: async (p) => { asked.push(['media', p]); return { url: 'http://h/m' } },
     image: async (p) => { asked.push(['image', p]); return { url: 'http://h/i' } },
-    navigate: note('navigate'), play: note('play'), notify: note('notify'), resize: note('resize'), close: note('close'), key: note('key'),
+    navigate: note('navigate'), play: note('play'), notify: note('notify'), resize: note('resize'), close: note('close'), key: note('key'), controls: note('controls'),
     save: async (p) => { asked.push(['save', p.name]); return { saved: true } },
     storageGet: async (k) => kept.get(k),
     storageSet: async (k, v) => { kept.set(k, v) },
@@ -280,7 +280,7 @@ test('the bridge asks control and hears the view’s answer', async () => {
   assert.deepEqual({ method: m.method, params: m.params }, { method: 'control', params: { action: 'pause' } })
   await b.receive({ jsonrpc: '2.0', id: m.id, result: false })
   assert.equal(await asked, false)
-  assert.equal(await b.ask('control', { action: 'stop' }), 'refused', 'no answer to stop: the view may be saving')
+  assert.equal(await b.ask('control', { action: 'stop' }), 'silent', 'no answer to stop: the view may be saving')
   posted.length = 0
   const busy = b.ask('control', { action: 'stop' })
   await b.receive({ jsonrpc: '2.0', id: posted.pop().message.id, result: 'refused' })
@@ -382,4 +382,18 @@ test('a view is a reader only for a book its entry lists, and is opened at the s
   assert.deepEqual(readerInfo(reading), { pages: 3 })
   assert.equal(sizeFromRange('bytes 0-0/5120'), 5120)
   assert.equal(sizeFromRange(null), null)
+})
+
+test('a view says what it takes, with or without an id; unknown words are dropped', async () => {
+  const { h, asked } = fakes()
+  const posted = []
+  const b = createBridge(h, (out) => posted.push(out))
+  await b.receive({ jsonrpc: '2.0', method: 'controls', params: { actions: ['play', 'eject', 'stop'] } })
+  assert.deepEqual(asked.pop(), ['controls', ['play', 'stop']])
+  assert.equal(posted.length, 0)
+  await b.receive({ jsonrpc: '2.0', method: 'controls', params: { actions: 'play' } })
+  assert.equal(asked.length, 0)
+  await b.receive({ jsonrpc: '2.0', id: 4, method: 'controls', params: { actions: [] } })
+  assert.deepEqual(asked.pop(), ['controls', []])
+  assert.equal(posted.length, 1)
 })

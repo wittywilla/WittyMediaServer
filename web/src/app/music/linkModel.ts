@@ -5,6 +5,9 @@
 /** Only the server's own yes lets anyone tie or untie: not known is no. */
 export const mayTie = (links: { canEdit?: boolean } | null | undefined) => links?.canEdit === true
 
+/** Saying which one video is a song's, or that it has none, replaces its other ties: an administrator's to do. */
+export const mayChooseVideo = (links: { canEdit?: boolean } | null | undefined, role: string | undefined) => mayTie(links) && role === 'admin'
+
 /**
  * The same place on the other side, in seconds: `syncMs` is where the song starts in the video. Undefined where the two
  * don't line up, or the place is outside the other one.

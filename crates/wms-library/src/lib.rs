@@ -101,7 +101,7 @@ pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
-pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES};
+pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES, next_title, title_route};
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
 pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};

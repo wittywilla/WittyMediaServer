@@ -12,7 +12,7 @@ import { media, origin, poster, slot, useHost, type SongTools } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
-import { IconCheck, IconClose, IconDown, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
 import { listen, voiceSearchAvailable } from '../../voice'
 import { Pop } from '../../ui/Pop'
 import { tokenVar } from '../../themeOverrides'
@@ -154,7 +154,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
     const libId = /^lib(\d+)$/.exec(p.itemId || '')?.[1]
     const libraryType = libId ? libraries.find((l) => String(l.id) === libId)?.type : undefined
     return (
-      <Pressable view={view} className="sdui-tile">
+      <Pressable view={view} className={picture(p.image) ? 'sdui-tile pictured' : 'sdui-tile'}>
         <span className="sdui-tile-art"><Picture image={p.image} kind={p.kind} icon={p.icon} /></span>
         {(text.title || text.count !== undefined) && <span className="sdui-tile-txt">{text.title && <b className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</b>}{text.count !== undefined && <span data-part="count" data-value={text.count}>{countWords(libraryType, Number(text.count))}</span>}</span>}
         {view.progress !== undefined && <span className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></span>}
@@ -261,6 +261,8 @@ function StateLine({ view }: { view: View }) {
     const hint = tx(emptyHint)
     return (
       <div className="sdui-empty sdui-empty-state">
+        {/* Drawn only where this is all the page has to show (sdui.css): the state's mark. */}
+        <span className="empty-ic sdui-empty-ic" aria-hidden="true"><IconInfo /></span>
         {/* A section that sends no words of its own gets this app's; they aren't the page's (no data-part). */}
         {view.text.empty ? <p className="sdui-empty-text" data-part="empty">{view.text.empty}</p> : <p className="sdui-empty-text">{t('Nothing here yet.')}</p>}
         {hint && <p className="muted sdui-empty-hint">{hint}</p>}
@@ -535,7 +537,10 @@ function QrView({ view }: { view: ViewOf<'QR'> }) {
 }
 
 // What a title is known by, in one line: its year, length, rating and so on.
-function Facts({ facts }: { facts: Fact[] | undefined }) {
+// detail: a title's own page, where the app draws the genres as links under the header (app/screens/DetailExtras.tsx): the
+// server sends them once, in this line (the other apps need them there), so here the line leaves that fact out.
+function Facts({ facts: all, detail }: { facts: Fact[] | undefined; detail?: boolean }) {
+  const facts = detail ? all?.filter((f) => f.id !== 'genres') : all
   if (!facts?.length) return null
   return (
     <div className="meta" data-part="facts">
@@ -715,7 +720,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
         <div>
           {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
-          <Facts facts={p.facts} />
+          <Facts facts={p.facts} detail={!!slot('detailExtras')} />
           {view.progress !== undefined && <div className="sdui-detail-progress" data-part="progress" role="progressbar" aria-label={t('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress}><i style={{ width: view.progress + '%' }} /></div>}
           {/* The main action, then the rest (Watch later, Mark watched, Download, Share) as icons with their names, lined up
               under the title on a wide screen and centred under a full-width Play on a phone (sdui.css). */}
@@ -743,6 +748,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
             )}
             {!page.inert && <Extras place="tools" header={view.node} doc={page.doc} />}
           </div>
+          {/* Where the app puts the page's own menu (Manage) on a phone, under the actions: over the picture's corner it lay on the artwork's lettering. */}
+          {!page.inert && <div className="sdui-detail-manage" data-sdui-manage="" />}
           {overview && (
             <div className="sdui-overview">
               <p className={'overview' + (open ? '' : ' sdui-clamp')} data-part="overview" style={open ? undefined : clamp(view.lines.overview)}>{overview}</p>
@@ -1195,6 +1202,8 @@ function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
   const first = sort?.options[0]?.value || ''
   return (
     <div className="sdui-filters toolbar" {...drawn(view)} {...stop(view)} role="toolbar" aria-label={view.label} data-nav-group>
+      {/* The filters are one line that scrolls sideways; how many titles they leave stays in sight at the end. */}
+      <div className="sdui-filters-line">
       {!!sort?.options.length && (
         <label className="sdui-filter"><span>{t('Sort')}</span>
           <Select inputSize="sm" data-button="" aria-label={t('Sort: {choice}', { choice: choiceOf(sort) })} value={sort.value} disabled={page.inert}
@@ -1213,7 +1222,7 @@ function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
         </label>
       ))}
       {fields.some((f) => f.value) && <button type="button" className="btn sm ghost" onClick={() => page.setQuery(Object.fromEntries(fields.map((f) => [f.id, ''])))}>{t('Clear')}</button>}
-      <span className="grow" />
+      </div>
       {view.text.count && <span className="count" role="status" data-part="count">{view.text.count}</span>}
     </div>
   )

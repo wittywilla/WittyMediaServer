@@ -18,7 +18,7 @@
    box before anything moves), the actions at the end edge. When they can't share the line the actions wrap under the
    title and still hug the end edge, so every page's buttons are found in the same place. */
 .sdui-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); min-block-size: var(--control-h); }
-.sdui-title-row > :is(h1, .sdui-page-title, .set-head) { flex: 1 1 auto; min-inline-size: min(100%, 12rem); margin: 0; overflow-wrap: anywhere; }
+.sdui-title-row > :is(h1, .sdui-page-title, .set-head) { flex: 1 1 auto; min-inline-size: min(100%, 5rem); margin: 0; overflow-wrap: anywhere; }
 .sdui-title-row > :not(h1, .sdui-page-title, .set-head, .sr-only) { flex: 0 1 auto; margin-inline-start: auto; max-inline-size: 100%; }
 /* The title is for screen readers only (a billboard or a title's header opens the page): the row takes no room, and the
    actions lie over the picture's top corner. */
@@ -80,8 +80,6 @@
 .sdui-tile.pictured { position: relative; display: block; padding: 0; overflow: hidden; aspect-ratio: 16 / 9; }
 .sdui-tile-art { position: absolute; inset: 0; }
 .sdui-tile-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.sdui-tile.pictured .lib-tile-txt { position: absolute; left: 0; right: 0; bottom: 0; padding: var(--sp-6) var(--sp-3) var(--sp-3); background: linear-gradient(0deg, var(--scrim), transparent); color: var(--on-image); }
-.sdui-tile.pictured .lib-tile-txt .muted { color: var(--on-image); opacity: .85; }
 button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: pointer; }
 
 /* Placeholders: grey cards of the card's size, pulsing unless motion is reduced. */
@@ -249,12 +247,18 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
    box, its filters and its kinds are one header too. */
 .sdui:not(.ff-tv) > :is(.sdui-page-title, .sdui-title-row:not(:has(> .sr-only:first-child))) + :not(.sdui-tools, .sdui-filters) { margin-top: calc(var(--sp-5) - var(--sdui-sec)); }
 .sdui:not(.ff-tv) > :is(.sdui-search, :has(> .sdui-search), .sdui-filters) + :is(.sdui-filters, .sdui-tabs, .seg) { margin-top: calc(var(--sp-4) - var(--sdui-sec)); }
-/* On a phone a page's filters are one line that scrolls sideways, not a column that fills the first screen. */
-@media (max-width: 700px) {
-  .sdui-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: calc(-1 * var(--gutter)); padding: var(--sp-1) var(--gutter); scroll-padding-inline: var(--gutter); }
-  .sdui-filters::-webkit-scrollbar { display: none; }
-  .sdui-filters > * { flex: none; }
-}
+/* A page's filters are ONE line at every width (a dozen of them took three rows at 1440 and a whole screen on a phone):
+   the line scrolls sideways, starts under the page's start edge so a filter can be scrolled clear of it, and fades out at
+   its end where more is to come. The number of titles they leave is not part of the line: it stays in sight at the end. */
+.sdui-filters { flex-wrap: nowrap; }
+.sdui-filters > .count { flex: none; margin-inline-start: auto; white-space: nowrap; }
+.sdui-filters-line { flex: 1 1 auto; min-inline-size: 0; display: flex; align-items: center; gap: var(--sp-4); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-block: calc(-1 * var(--sp-2)); padding-block: var(--sp-2); margin-inline-start: calc(-1 * var(--gutter)); padding-inline: var(--gutter) var(--sp-8); scroll-padding-inline: var(--gutter) var(--sp-8);
+  -webkit-mask-image: linear-gradient(to var(--line-end, right), #000 calc(100% - var(--sp-8)), transparent); mask-image: linear-gradient(to var(--line-end, right), #000 calc(100% - var(--sp-8)), transparent); } /* design-ok: a mask takes only alpha; black is fully shown, not a colour */
+[dir="rtl"] .sdui-filters-line { --line-end: left; }
+.sdui-filters-line::-webkit-scrollbar { display: none; }
+/* A phone's line is too short to share: the number stands under it, at the end. */
+@media (max-width: 700px) { .sdui-filters { flex-wrap: wrap; row-gap: var(--sp-1); } .sdui-filters-line { flex-basis: 100%; margin-inline-end: calc(-1 * var(--gutter)); padding-inline-end: var(--gutter); scroll-padding-inline-end: var(--gutter); } .sdui-filters > .count { font-size: var(--text-sm); } }
+.sdui-filters-line > * { flex: none; }
 .sdui-filter { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); color: var(--fg-2); }
 .sdui-filter .select { width: auto; }
 .sdui-search { display: flex; position: relative; align-items: center; max-width: 560px; margin: 0; }
@@ -372,7 +376,7 @@ a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 /* A spotlight on a title with no backdrop (a poster is never stretched into one): no empty band
    of picture above its words, just room for them under the top bar. */
 .sdui:not(.ff-tv) .hero.bare { height: auto; min-height: 0; max-height: none !important; padding-top: calc(var(--bar-space) + var(--sp-6)); display: flex; flex-direction: column; justify-content: flex-end; }
-.sdui:not(.ff-tv) .hero.bare .info, .sdui:not(.ff-tv) .hero.bare .dots { position: relative; left: auto; right: auto; top: auto; bottom: auto; margin: 0 var(--gutter) var(--sp-4); width: auto; }
+.sdui:not(.ff-tv) .hero.bare .info, .sdui:not(.ff-tv) .hero.bare .dots { position: relative; inset-inline: auto; top: auto; bottom: auto; margin: 0 var(--gutter) var(--sp-4); width: auto; }
 
 /* Cast and crew (Credits): every part (the cast, guest stars, each department) as a heading and a
    row of the same round portrait cards. A person with no picture shows their initials. */
@@ -426,6 +430,17 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 .sdui-empty-state { display: grid; justify-items: start; gap: var(--sp-2, 8px); padding: var(--sp-3, 12px) 0; }
 .sdui-empty-text { margin: 0; font-weight: 600; }
 .sdui-empty-hint { margin: 0; max-width: 60ch; }
+.sdui-empty-ic { display: none; }
+/* Where the empty (or failed) section is the only one a page has (a library with nothing in it, a filter that leaves
+   nothing, no collections yet) it is the page's state, in the form every state has (.empty, styles.css): the icon, the
+   message as the heading, the advice as one line, the one action, in the middle of the page's free room. A section
+   among others keeps its quiet line. */
+.sdui > section:only-of-type > :is(.sdui-empty-state, .sdui-error) { box-sizing: border-box; display: grid; justify-items: center; align-content: center; gap: 0; text-align: center; min-block-size: clamp(16rem, calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - 22rem), 36rem); padding: var(--sp-8) var(--sp-5); }
+.sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-ic { display: grid; }
+.sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-text, .sdui > section:only-of-type > .sdui-error > span { color: var(--fg); font-size: var(--text-xl); font-weight: 700; line-height: var(--leading-tight); letter-spacing: var(--tracking-heading); margin: 0 0 var(--sp-2); text-wrap: balance; }
+.sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-hint { max-inline-size: 46ch; margin: 0 0 var(--sp-4); font-size: var(--text-md); line-height: var(--leading-snug); color: var(--fg-2); text-wrap: pretty; }
+.sdui > section:only-of-type > .sdui-empty-state > :last-child { margin-block-end: 0; }
+.sdui > section:only-of-type > .sdui-error > .btn { margin-block-start: var(--sp-2); }
 
 /* The page's own sizes (SDUI 9: the layout it comes with), over the app's usual ones: what every app draws a page with.
    Text sizes are the layout's roles (--sdui-text-*); a card is the width the page gives it, with the picture in its shape. */
@@ -460,7 +475,15 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 .sdui [data-card-style] .sdui-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; inline-size: var(--card-w); block-size: auto; aspect-ratio: var(--sdui-card-ar, 16 / 9); box-sizing: border-box; padding: var(--sp-3); border-radius: var(--r-md); background: var(--bg-3); overflow: hidden; }
 /* A phone's grid has narrower places than the card is wide. */
 .sdui .sdui-grid > .sdui-item .sdui-tile { max-inline-size: 100%; }
-.sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art { position: absolute; inset: 0 0 auto; block-size: 60%; display: grid; place-items: center; }
+/* With no picture, the icon stands in the flow above the words and the tile is 16:9 at the least: where the words
+   need more (text at 200%, a long name on a phone) the tile grows instead of the icon lying over them. (overflow: clip,
+   not hidden, so the shape is a least size and not a fixed one.) */
+.sdui [data-card-style] .sdui-tile:not(.pictured) { overflow: clip; gap: var(--sp-2); }
+.sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art { position: relative; inset: auto; flex: 1 1 auto; min-block-size: 4.5rem; margin: calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3)) 0; }
+/* With a picture, in every look: it fills the tile and the name lies over its foot on the image plate. */
+.sdui [data-card-style] .sdui-tile.pictured .sdui-tile-art:has(img) .sdui-noart { display: none; }
+.sdui [data-card-style] .sdui-tile.pictured .sdui-tile-txt { margin: 0 calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3)); padding: var(--sp-8) var(--sp-3) var(--sp-3); background: linear-gradient(0deg, var(--scrim) 35%, transparent); color: var(--on-image); }
+.sdui [data-card-style] .sdui-tile.pictured .sdui-tile-txt .muted { color: var(--on-image); }
 .sdui [data-card-style] .sdui-tile:not(.pictured) .sdui-tile-art svg { inline-size: 2.5rem; block-size: 2.5rem; color: var(--fg-2); }
 .sdui [data-card-style] .sdui-tile .sdui-tile-txt { position: relative; display: grid; min-inline-size: 0; }
 /* A carousel's cards keep their width (the row scrolls; they never squeeze to fit it). */

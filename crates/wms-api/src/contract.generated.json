@@ -7559,6 +7559,7 @@
     "/items/{itemId}/disc-titles/{title}": {
       "put": {
         "operationId": "saveDiscTitle",
+        "x-witty-max-body": 4096,
         "tags": [
           "items"
         ],
@@ -14109,6 +14110,61 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EditorResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/meta/{target}/{id}/kind": {
+      "put": {
+        "operationId": "setTitleKind",
+        "tags": [
+          "meta"
+        ],
+        "summary": "Make a title a film or a series, and keep it so.",
+        "description": "What is set here is locked: scans and modules leave it alone. A title that holds others, or is part of one, keeps its kind. The answer's target and kind are the new ones.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "item or show."
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleKindInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleEditor"
                 }
               }
             }
@@ -39753,6 +39809,19 @@
         "properties": {
           "batch": {
             "type": "string"
+          }
+        }
+      },
+      "TitleKindInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "movie (a film) or show (a series)."
           }
         }
       },

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider, useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { AskHost } from '../ui/Overlay'
@@ -97,19 +97,29 @@ function Root() {
   return me ? <Frame arrived={arrived.current} /> : <SignIn />
 }
 
-export default function App() {
-  useDialogs()
+// The whole app is one route, with its own Routes inside (Frame.tsx). A data router, because only that one can hold a
+// navigation back (a module's view stops before it is left). The boundary is inside it too: the router would otherwise
+// catch what a page throws.
+function Shell() {
   return (
     <ErrorBoundary>
-      <BrowserRouter>
-        <SessionProvider waiting={(failed, retry) => <Waiting failed={failed} retry={retry} />}>
-          <Root />
-          <ConfirmHost />
-          <Reporting />
-        </SessionProvider>
-        <ToastHost />
-        <AskHost />
-      </BrowserRouter>
+      <SessionProvider waiting={(failed, retry) => <Waiting failed={failed} retry={retry} />}>
+        <Root />
+        <ConfirmHost />
+        <Reporting />
+      </SessionProvider>
+      <ToastHost />
+      <AskHost />
+    </ErrorBoundary>
+  )
+}
+
+export default function App() {
+  useDialogs()
+  const [router] = useState(() => createBrowserRouter([{ path: '*', element: <Shell /> }]))
+  return (
+    <ErrorBoundary>
+      <RouterProvider router={router} />
     </ErrorBoundary>
   )
 }

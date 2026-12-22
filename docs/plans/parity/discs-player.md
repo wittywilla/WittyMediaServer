@@ -311,6 +311,14 @@ Covers the web part (`web/app/`: the disc player for DVDs and Blu-rays, its mini
 - DSC-026: the buttons "Manage this title" and the page entry points that open these dialogs are in WittyDVD and WittyBluray pages and the server's title page; not in this repository.
 - DSC-030: the server's disc library (WittyMediaServer's own disc list) is not in this repository.
 
+The web disc player and the disc's title page, beyond the rows above:
+
+- Places, built and not run: a disc's main film keeps its place and watched mark as a file does. A series disc's episodes keep a place and a seen mark each, per account (`GET /items/{itemId}/disc-titles`, `PUT /items/{itemId}/disc-titles/{title}`); the disc is listed in Continue watching, Play goes on with the right episode on any device, and the disc is watched when every episode is.
+- Television and controller, built and not run: the disc player takes part in the arrow navigation as the film player does, Back goes one step at a time (list, settings or remote; pop-up menu; controls; the disc's menu above; then out), and focus returns to what opened a list, a panel or the remote.
+- Small devices, built and not run: the player is not drawn again as the time goes by, polling stops out of sight while paused, and kept subtitles and sounds are bounded.
+- Touch, less motion, high contrast and problem pages, built and not run: a tap shows or hides the controls and a double tap at a side skips 10 s (not while a menu shows); menus take focus and are announced; protected, gone, refused, time-up, ended, unreachable and timed-out each have a page with what to do next.
+- Refusals, built and not run: a playback address ends when its account's limits change, and one sign-in holds at most 32 at once.
+
 ## WittyMediaPlayer
 
 This is the desktop player program: Qt 6 window code in `src/` (menus and keys, start page, Settings, Disc modules, Look, disc guide and health pages, the CD screen and ripper, playback, video view, visualizer, VLC backend, SDUI pages, themes) and the Go helper and updater in `engine/` (disc opening, pages, CD reading and copying, imaging, drives, module host and updates, uninstaller), plus `packaging/`, `resources/`, `scripts/` and `tests/`. The `CHANGELOG.md`, `README.md` and `DESIGN.md` are read for feature names.

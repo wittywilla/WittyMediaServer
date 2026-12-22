@@ -211,6 +211,9 @@ impl KeyframeStart {
     }
 }
 
+/// The most programme tables and streams remembered while looking: far more than a programme has.
+const MOST_NAMED: usize = 128;
+
 fn section(
     s: &[u8],
     pmt_pids: &mut Vec<u16>,
@@ -231,7 +234,7 @@ fn section(
                 let prog = u16::from(s[i]) << 8 | u16::from(s[i + 1]);
                 if prog != 0 {
                     let pid = u16::from(s[i + 2] & 0x1f) << 8 | u16::from(s[i + 3]);
-                    if !pmt_pids.contains(&pid) {
+                    if !pmt_pids.contains(&pid) && pmt_pids.len() < MOST_NAMED {
                         pmt_pids.push(pid);
                     }
                 }
@@ -249,7 +252,7 @@ fn section(
                     if video.is_none() && video_type(typ) {
                         *video = Some(pid);
                         *vtype = typ;
-                    } else {
+                    } else if es.len() < MOST_NAMED {
                         es.push((pid, EsState::Waiting));
                     }
                 }

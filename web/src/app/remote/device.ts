@@ -21,6 +21,8 @@ export type Player = {
   item: string
   state: () => RemoteDeviceState
   command: (command: RemoteCommand) => void | Promise<void>
+  /** Which commands it takes, where its kind doesn't say (a module's view). */
+  takes?: (command: RemoteCommand) => boolean
   /** A disc goes to its film, from whatever menu it is in. */
   toFilm?: () => void | Promise<void>
 }
@@ -180,7 +182,7 @@ export class Device {
       return { v: 1, status: 'idle', ...(screen ? { screen } : {}) }
     }
     const q = this.queue
-    return { v: 1, itemId: player.item, ...player.state(), ...(q && q.items.length > 1 ? { queue: q.items, queueIndex: q.index } : {}) }
+    return { v: 1, ...(player.item ? { itemId: player.item } : {}), ...player.state(), ...(q && q.items.length > 1 ? { queue: q.items, queueIndex: q.index } : {}) }
   }
 
   private report() {
@@ -210,9 +212,9 @@ export class Device {
       return press(key)
     }
     if (!player) { if (command.type === 'stop') return; throw new Error(words.nothing) }
-    if (!takes(player.kind, command.type)) throw new Error(words.cant)
+    if (!(player.takes ? player.takes(command) : takes(player.kind, command.type))) throw new Error(words.cant)
     // A live channel has no places of its own to go to: only back and forward by some seconds.
-    if (player.kind === 'tv' && command.type === 'seek' && command.bySec === undefined) throw new Error(words.cant)
+    if (!player.takes && player.kind === 'tv' && command.type === 'seek' && command.bySec === undefined) throw new Error(words.cant)
     if (command.type === 'stop') this.queue = null
     // A queue steps before a disc's chapters do. A step back first goes to the start of what plays.
     if (this.queue && (command.type === 'next' || command.type === 'previous')) {

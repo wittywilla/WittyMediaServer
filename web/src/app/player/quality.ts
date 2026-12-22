@@ -21,7 +21,13 @@ export function entryOf(c: StreamingChoice | undefined): string {
   return (plain && PRESETS.find((p) => p.height === c.maxHeight && p.kbps === c.maxKbps)?.name) || 'custom'
 }
 
+// A step of a title's own ladder, named as a request to play names it: h720-b4000.
+const RUNG = /^h(\d+)-b(\d+)$/
+export const rungId = (r: { height: number; bitrateKbps: number }) => `h${r.height}-b${r.bitrateKbps}`
+
 export function choiceOf(entry: string): StreamingChoice {
+  const r = RUNG.exec(entry)
+  if (r) return { mode: 'limits', maxHeight: Number(r[1]), maxKbps: Number(r[2]) }
   const p = PRESETS.find((x) => x.name === entry)
   if (p) return { mode: 'limits', maxHeight: p.height, maxKbps: p.kbps }
   return { mode: entry === 'original' ? 'original' : 'auto' }
@@ -36,6 +42,13 @@ export function holds(mine: MyStreaming, device: string): StreamingChoice {
   if (!mine.away) return c
   const maxHeight = least(c.maxHeight, mine.awayLimits.maxHeight), maxKbps = least(c.maxKbps, mine.awayLimits.maxKbps)
   return maxHeight || maxKbps ? { mode: 'limits', maxHeight, maxKbps } : c
+}
+
+/** This device's own choice as the request says it, so it wins over the account's saved one. Nothing while it follows. */
+export function qualityAsked(entry: string): Pick<PlaybackRequest, 'quality'> {
+  if (entry === 'auto') return {}
+  const c = choiceOf(entry)
+  return { quality: c.mode === 'limits' ? rungId({ height: c.maxHeight!, bitrateKbps: c.maxKbps! }) : 'original' }
 }
 
 /** The device and the limit to ask with. The device's own abilities are never made larger. */
@@ -59,7 +72,7 @@ export const rate = (kbps: number, num: (n: number) => string = String) => (kbps
 
 const key = (where: Where) => 'wms.quality.' + where
 export function deviceChoice(where: Where): string {
-  try { const v = localStorage.getItem(key(where)); return v && (v === 'original' || PRESETS.some((p) => p.name === v)) ? v : 'auto' } catch { return 'auto' }
+  try { const v = localStorage.getItem(key(where)); return v && (v === 'original' || RUNG.test(v) || PRESETS.some((p) => p.name === v)) ? v : 'auto' } catch { return 'auto' }
 }
 export function setDeviceChoice(where: Where, entry: string) {
   try { if (entry === 'auto') localStorage.removeItem(key(where)); else localStorage.setItem(key(where), entry) } catch { /* no storage: it lasts as long as nothing */ }

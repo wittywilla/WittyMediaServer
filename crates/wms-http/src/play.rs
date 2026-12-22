@@ -609,6 +609,9 @@ impl Drop for Entry {
 pub(crate) const IDLE: Duration = Duration::from_secs(5 * 60);
 
 /// Everything playing.
+/// The most addresses one sign-in holds at once.
+const MOST_PER_SIGN_IN: usize = 32;
+
 pub(crate) struct Playbacks {
     map: Mutex<HashMap<String, Arc<Entry>>>,
     idle: Duration,
@@ -699,7 +702,20 @@ impl Playbacks {
         entry.stream = Some(stream);
         let mut map = self.map();
         map.retain(|_, e| used(e).elapsed() < self.idle);
+        // One sign-in can't pile them up: past the most, the one longest unused goes.
+        let mut gone = Vec::new();
+        loop {
+            let mine = map.iter().filter(|(_, e)| e.login == entry.login);
+            if mine.clone().count() < MOST_PER_SIGN_IN {
+                break;
+            }
+            let Some(oldest) = mine.min_by_key(|(_, e)| *used(e)).map(|(id, _)| id.clone()) else { break };
+            gone.extend(map.remove(&oldest));
+        }
         map.insert(id, Arc::new(entry));
+        // Dropped outside the lock: that is what stops them.
+        drop(map);
+        drop(gone);
     }
 
     /// The playback at exactly this address, counted as used. Nothing else is looked at: not a start of an address, not a
@@ -729,6 +745,17 @@ impl Playbacks {
             return None;
         }
         Some(left)
+    }
+
+    /// Ends every playback of an account, for when what it may watch changes.
+    pub(crate) fn end_account(&self, account: i64) {
+        let old: Vec<Arc<Entry>> = {
+            let mut map = self.map();
+            let ids: Vec<String> =
+                map.iter().filter(|(_, e)| e.account == account).map(|(id, _)| id.clone()).collect();
+            ids.iter().filter_map(|id| map.remove(id)).collect()
+        };
+        drop(old);
     }
 
     /// Ends every playback that a sign-in (session) started, and what converts them.

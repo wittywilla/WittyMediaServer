@@ -107,19 +107,45 @@ html[data-type="mono"] .tvm-pill { padding: 0 calc(var(--tvu) * 16); gap: calc(v
 .tvm-page .empty { padding-top: calc(var(--tvu) * 64); }
 html.tv-mode .empty-title { font-size: var(--tvm-headline); }
 html.tv-mode .empty p { font-size: var(--tvm-body); color: var(--fg-2); }
-html.tv-mode .empty-ic svg { width: calc(var(--tvu) * 64); height: calc(var(--tvu) * 64); }
+html.tv-mode .empty-ic { width: calc(var(--tvu) * 112); height: calc(var(--tvu) * 112); margin-bottom: calc(var(--tvu) * 24); }
+html.tv-mode .empty-ic svg { width: calc(var(--tvu) * 56); height: calc(var(--tvu) * 56); }
+html.tv-mode .sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-text, html.tv-mode .sdui > section:only-of-type > .sdui-error > span { font-size: var(--tvm-headline); }
+html.tv-mode .sdui > section:only-of-type > .sdui-empty-state > .sdui-empty-hint { font-size: var(--tvm-body); max-inline-size: 40ch; }
+html.tv-mode :is(.sdui-empty, .sdui-error) { font-size: var(--tvm-body); }
+
+/* ---- what was still drawn at a desk's sizes on a television (read from three metres): a page's filters and every
+   select, a library's title, a title's facts, overview and the way up under it, the count beside the filters. Body
+   29, caption 25, as everything else here. */
+html.tv-mode .select { min-height: var(--tvm-quiet-h); font-size: var(--tvm-caption); border-radius: var(--tvm-r-key); padding-inline: calc(var(--tvu) * 20) calc(var(--tvu) * 48); background-position: right calc(var(--tvu) * 24) center, right calc(var(--tvu) * 16) center; background-size: calc(var(--tvu) * 8) calc(var(--tvu) * 8); }
+html.tv-mode[dir="rtl"] .select { background-position: left calc(var(--tvu) * 16) center, left calc(var(--tvu) * 24) center; }
+html.tv-mode .sdui-filter, html.tv-mode .sdui-filters > .count, html.tv-mode .toolbar .count { font-size: var(--tvm-caption); }
+html.tv-mode .sdui-filters, html.tv-mode .sdui-filters-line { gap: calc(var(--tvu) * 24); }
+html.tv-mode .sdui-filter { gap: calc(var(--tvu) * 12); }
+html.tv-mode .meta { font-size: var(--tvm-caption); gap: calc(var(--tvu) * 4) calc(var(--tvu) * 28); }
+html.tv-mode .meta > *::before { inset-inline-start: calc(var(--tvu) * -18); }
+html.tv-mode .meta .star svg { width: calc(var(--tvu) * 24); height: calc(var(--tvu) * 24); }
+html.tv-mode .detail .tagline { font-size: var(--tvm-body); }
+html.tv-mode .detail .overview, html.tv-mode .sdui-overview .overview { font-size: var(--tvm-body); line-height: 1.4; max-width: 60ch; }
+html.tv-mode .screen-way nav { font-size: var(--tvm-caption); gap: calc(var(--tvu) * 8) calc(var(--tvu) * 24); }
+/* A library's grid says which library it is: with the menu folded under More, nothing else on the screen did. The
+   title is in the page for screen readers already (PageView hides every title on a television); here it is shown. */
+html.tv-mode .sdui.kind-library > .sdui-title-row > h1.sr-only:first-child { position: static; inline-size: auto; block-size: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; flex: 1 1 auto; font-size: var(--tvm-pagetitle); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
+html.tv-mode .br-tools > h1 { font-size: var(--tvm-pagetitle); }
+/* Home: the spotlight leaves room for the first row's heading and pictures above the key hints (the bar cut the row's
+   pictures in half): never taller than the screen less the menu, the hints and 460 for the row. */
+html.tv-mode .sdui.kind-home > .hero.sdui-hero { max-block-size: max(calc(var(--tvu) * 330), calc(100vh - var(--frame-top, 0px) - var(--frame-bottom, 0px) - var(--tvu) * 460)); }
 
 /* ---- Home: the hero and the rows */
 html.tv-mode .hero { height: calc(var(--tvu) * 620); /* the Hero's 1920x620 */ min-height: 0; max-height: none; margin: 0 calc(-1 * var(--tvm-gutter)) var(--section-gap); }
 /* A server-drawn page already spaces its parts (the flex gap): the hero's own margin would double it. */
 html.tv-mode .sdui > .hero { margin-top: 0; margin-bottom: 0; }
-html.tv-mode .hero .info { left: var(--tvm-gutter); bottom: calc(var(--tvu) * 56); width: min(50vw, calc(100% - 2 * var(--tvm-gutter))); }
+html.tv-mode .hero .info { inset-inline-start: var(--tvm-gutter); bottom: calc(var(--tvu) * 56); width: min(50vw, calc(100% - 2 * var(--tvm-gutter))); }
 /* A long title wraps, to three lines at most, and is never cut off mid-word. */
 html.tv-mode .hero h1 { font-size: var(--tvm-display); font-weight: 700; line-height: 1.12; margin: 0 0 calc(var(--tvu) * 12); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: normal; text-wrap: balance; }
 html.tv-mode .hero .meta { font-size: var(--tvm-secondary); color: var(--fg-2); margin-bottom: calc(var(--tvu) * 12); }
 html.tv-mode .hero p { font-size: var(--tvm-body); -webkit-line-clamp: 2; color: var(--fg-2); opacity: 1; max-width: none; margin: 0 0 calc(var(--tvu) * 24); }
 html.tv-mode .hero .actions { gap: calc(var(--tvu) * 16); }
-html.tv-mode .hero .dots { right: var(--tvm-gutter); bottom: calc(var(--tvu) * 56); }
+html.tv-mode .hero .dots { inset-inline-end: var(--tvm-gutter); bottom: calc(var(--tvu) * 56); }
 html.tv-mode .hub-head { margin-bottom: 0; }
 html.tv-mode .hub-head h2 { font-size: var(--tvm-section); font-weight: 600; }
 html.tv-mode .hub-head a:not(.btn) { font-size: var(--tvm-secondary); min-height: var(--tvm-quiet-h); padding: 0 calc(var(--tvu) * 16); border-radius: var(--r-full); }

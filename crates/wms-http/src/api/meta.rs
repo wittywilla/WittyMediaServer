@@ -212,6 +212,20 @@ impl MetaApi for App {
         Ok(self.edited(item, batch).await?.into())
     }
 
+    async fn set_title_kind(
+        &self,
+        _: Caller,
+        target: String,
+        id: String,
+        body: TitleKindInput,
+    ) -> Outcome<TitleEditor> {
+        let (item, _) = self.title_ref(&target, &id).await?;
+        if let Some(library) = self.library.set_kind(item, body.kind).await.map_err(library_problem)? {
+            self.scan.looking_again()(library, item);
+        }
+        Ok(self.editor(item).await?.into())
+    }
+
     async fn remove_title(&self, _: Caller, target: String, id: String) -> Outcome<TitleRemoved> {
         let (item, _) = self.title_ref(&target, &id).await?;
         let (path, library) = self.library.remove_title(item).await.map_err(library_problem)?;

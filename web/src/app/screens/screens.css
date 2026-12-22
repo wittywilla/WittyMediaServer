@@ -8,6 +8,10 @@
 .screen-title-tools > .screen-bar { display: contents; }
 .screen-title-tools > .screen-manage { block-size: auto; }
 .screen-title-tools > .screen-manage > * { margin: 0; }
+.sdui-detail-manage:empty { display: none; }
+.sdui-detail-manage { display: flex; justify-content: flex-start; margin-block-start: var(--sp-3); }
+.sdui-detail-manage > .screen-manage { block-size: auto; }
+.sdui-detail-manage > .screen-manage > * { margin: 0; }
 .screen-way-label { color: var(--fg-2); }
 /* The label and its link are two things on one baseline; each link is a target of its own (48px in TV mode, 44 under a finger). */
 .screen-way nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin-block-start: var(--sp-3); }
@@ -22,6 +26,8 @@
 .screen-facts dl > div { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 .screen-facts dt { min-inline-size: 8rem; color: var(--fg-2); }
 .screen-facts dd { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+/* A page's own state under its head (a search that found nothing): the shared form, .empty. */
+.screen-state { display: block; }
 .screen-card { max-inline-size: 32rem; margin-inline: auto; margin-block: var(--sp-5); text-align: center; }
 
 /* A series disc's episodes on its page. */

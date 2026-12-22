@@ -1259,7 +1259,7 @@ impl Modules {
 
     /// What a module's stream is called now, and whether it is a live one: for the list of what is being watched.
     pub fn stream_shown(&self, session: &str) -> Option<(String, bool)> {
-        self.0.shown(session)
+        self.0.stream_shown(session)
     }
 
     /// Lets modules read the library, for `getItem` and for transcoding its items. Given once.

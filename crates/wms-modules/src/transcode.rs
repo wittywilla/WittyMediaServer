@@ -748,7 +748,7 @@ impl Inner {
     }
 
     /// What a stream is called now, and whether it is a live one.
-    pub(crate) fn shown(&self, id: &str) -> Option<(String, bool)> {
+    pub(crate) fn stream_shown(&self, id: &str) -> Option<(String, bool)> {
         let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
         let o = all.get(id)?;
         let title = o.title.lock().unwrap_or_else(PoisonError::into_inner).clone();

@@ -59,7 +59,7 @@ export function FromFile({ modules, close }: { modules: Modules; close: () => vo
       <input ref={file} type="file" hidden accept=".wmod" aria-label={t('The module’s package')} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void look(f) }} />
       {held && (
         <>
-          <Warnings warnings={held.warnings} accepted={accepted} accept={setAccepted} />
+          <Warnings warnings={held.warnings} fingerprint={held.fingerprint} accepted={accepted} accept={setAccepted} />
           <h3>{t('What it asks for')}</h3>
           <Asks asks={held.asks} />
           <p>{t('The key it’s signed with: {key}', { key: held.fingerprint })}</p>

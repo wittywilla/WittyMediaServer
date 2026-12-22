@@ -58,6 +58,14 @@ export function pick(offer: StoreModule | undefined, channel?: ChannelName): Ver
   return there?.find((v) => !v.refused && !v.warnings.length) ?? there?.find((v) => !v.refused)
 }
 
+/** What installing a module again takes: the version it has, else the newest, from its own store or one with the same maker's. */
+export function again(item: Item, channel?: ChannelName): { offer: StoreModule; version: Versioned } | undefined {
+  const same = item.offers.filter((o) => !o.otherMaker)
+  const offer = same.find((o) => o.store === item.managed?.store) ?? same[0]
+  const version = offer?.versions.find((v) => v.version === item.here?.version && !v.refused) ?? pick(offer, channel)
+  return offer && version && { offer, version }
+}
+
 export const hasUpdate = (item: Item) => !!item.managed && (!!item.managed.pending || (!!item.managed.latest && !item.managed.pinned))
 
 export type Shown = 'all' | 'installed' | 'new'

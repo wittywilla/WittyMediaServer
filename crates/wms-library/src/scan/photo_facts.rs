@@ -69,7 +69,7 @@ fn notes(file: &mut BufReader<File>) -> std::io::Result<Option<Exif>> {
         file.by_ref().take(TIFF_HEAD).read_to_end(&mut start)?;
         reader.read_raw(start)
     } else {
-        reader.read_from_container(&mut file)
+        reader.read_from_container(file)
     };
     Ok(found.or_else(|e| e.distill_partial_result(|_| {})).ok())
 }

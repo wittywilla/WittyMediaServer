@@ -15568,7 +15568,8 @@
         "type": "string",
         "enum": [
           "dvd",
-          "bluray"
+          "bluray",
+          "cd"
         ]
       },
       "LinkKind": {

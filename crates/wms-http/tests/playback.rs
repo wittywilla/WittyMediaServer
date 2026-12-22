@@ -2223,3 +2223,119 @@ async fn a_canvas_task_reports_progress_and_can_be_cancelled() {
     let (_, _, text) = server.raw("GET", &format!("/api/v2/items/{film}/canvas"), Some(token), None).await;
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["available"], false, "nothing is kept: {text}");
 }
+
+/// Starts a converted stream of `film` for a browser that reads subtitles from the playlist, and says where its files are.
+async fn converted(server: &Server, film: i64, token: &str, extra: Value) -> String {
+    let mut device = web_device(server, token).await;
+    device["hls"] = json!(true);
+    device["subtitles"] = json!([{ "format": "webvtt", "hls": true }]);
+    let mut body = json!({ "device": device, "forceTranscode": true });
+    body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    let (status, played) = post(server, &format!("/api/v2/items/{film}/playback"), token, &body).await;
+    assert_eq!(status, 201, "{played}");
+    let url = played["url"].as_str().unwrap();
+    url.rsplit_once('/').unwrap().0.to_owned() + "/"
+}
+
+#[tokio::test]
+async fn a_subtitle_file_the_server_cannot_read_itself_is_converted_too() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("styled film.mp4");
+    make_film(&ffmpeg_path().await, &film, "320x180", "3", &[]);
+    // A byte that is not UTF-8, as older files have.
+    let ass = folder.path().join("styled film.en.ass");
+    let mut text = b"[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.50,0:00:02.00,Default,,0,0,0,,Caf".to_vec();
+    text.extend(b"\xE9 words\n");
+    std::fs::write(&ass, text).unwrap();
+    let id = seed_film(&server, 3000, &[&film]).await;
+    let path = ass.to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO side_files (item_id, role, path, facts) VALUES (?1, 'subtitle', ?2, '{\"language\":\"en\"}')",
+                wms_db::rusqlite::params![id, path],
+            )?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let base = converted(&server, id, token.expose(), json!({ "subtitleTrack": 0 })).await;
+    let (status, _, vtt) = server.raw("GET", &format!("{base}subtitles/0.vtt"), None, None).await;
+    assert!(status == 200 && vtt.starts_with("WEBVTT") && vtt.contains("Caf\u{e9} words"), "{status} {vtt}");
+}
+
+#[tokio::test]
+async fn starting_a_film_again_ends_that_viewers_other_conversion() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let (first_sign_in, other_sign_in) = (server.token("owner").await, server.token("owner").await);
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("twice film.mp4");
+    make_film(&ffmpeg_path().await, &film, "320x180", "3", &[]);
+    let id = seed_film(&server, 3000, &[&film]).await;
+    let status = |base: &str| {
+        let url = format!("{base}master.m3u8");
+        let server = &server;
+        async move { server.raw("GET", &url, None, None).await.0 }
+    };
+    let one = converted(&server, id, first_sign_in.expose(), json!({})).await;
+    let elsewhere = converted(&server, id, other_sign_in.expose(), json!({})).await;
+    assert_eq!(status(&one).await, 200);
+    let two = converted(&server, id, first_sign_in.expose(), json!({})).await;
+    assert_eq!(status(&one).await, 404, "the stream it changed from is gone");
+    assert_eq!(status(&two).await, 200);
+    assert_eq!(status(&elsewhere).await, 200, "another sign-in keeps its own");
+}
+
+#[tokio::test]
+async fn a_small_machine_converts_a_4k_film_to_720_lines() {
+    let Some(server) = Server::start_media_small().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("large film.mp4");
+    make_film(&ffmpeg_path().await, &film, "3840x2160", "1", &["-preset", "ultrafast"]);
+    let id = seed_film(&server, 1000, &[&film]).await;
+    let base = converted(&server, id, token.expose(), json!({})).await;
+    let (status, _, master) = server.raw("GET", &format!("{base}master.m3u8"), None, None).await;
+    assert!(status == 200 && master.contains("RESOLUTION=1280x720"), "{status} {master}");
+    assert!(master.contains("CODECS=\"avc1.640028,mp4a.40.2\"") && master.contains("VIDEO-RANGE=SDR"), "{master}");
+}
+
+#[tokio::test]
+async fn a_3d_film_is_flattened_to_one_eye_when_asked() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    // Two 320x180 pictures side by side, said so by its name.
+    let film = folder.path().join("deep film.3D.SBS.mp4");
+    make_film(&ff, &film, "640x180", "1", &[]);
+    let id = seed_film(&server, 1000, &[&film]).await;
+    let base = converted(&server, id, token.expose(), json!({ "flatten3d": true })).await;
+    let mut made = Vec::new();
+    for part in ["segments/init.mp4", "segments/0.m4s"] {
+        let url = format!("{base}{part}");
+        let mut got = server.send_bytes("GET", &url, &[]).await;
+        for _ in 0..200 {
+            if got.0 != 503 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            got = server.send_bytes("GET", &url, &[]).await;
+        }
+        assert_eq!(got.0, 200, "{part}: {}", logged());
+        made.extend_from_slice(&got.2);
+    }
+    let out = folder.path().join("made.mp4");
+    std::fs::write(&out, made).unwrap();
+    let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap();
+    let info = tools.probe(&out).await.unwrap();
+    let picture = info.video().unwrap().video.as_ref().unwrap();
+    assert_eq!((picture.width, picture.height), (320, 180));
+}

@@ -473,7 +473,11 @@ impl Library {
                 let text = |v: &serde_json::Value| v.as_str().map(str::to_owned);
                 let disc = &extra["disc"];
                 let (format, how) = (text(&disc["format"]), text(&disc["source"]));
-                let kind_of = |f: &str| if f.starts_with("dvd") { "dvd" } else { "bluray" };
+                let kind_of = |f: &str| match f {
+                    f if f.starts_with("dvd") => "dvd",
+                    f if f.starts_with("cd") => "cd",
+                    _ => "bluray",
+                };
                 Ok(match (how.as_deref(), format) {
                     (Some("folder"), Some(f)) => {
                         ItemSource { source: "disc-folder", disc_kind: Some(kind_of(&f).to_owned()), disc_root: path }

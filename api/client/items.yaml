@@ -262,7 +262,7 @@ components:
         root: { type: string, description: 'The folder that holds the disc, for a disc folder.' }
     DiscKind:
       type: string
-      enum: [dvd, bluray]
+      enum: [dvd, bluray, cd]
     LinkKind:
       type: string
       enum: [extra, version]

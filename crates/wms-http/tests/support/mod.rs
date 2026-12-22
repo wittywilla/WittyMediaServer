@@ -130,6 +130,12 @@ impl Server {
         Some(Server::start_opts(Opts { tools: Some(tools), ..Opts::default() }).await)
     }
 
+    /// As `start_media`, converting as a machine with two processors and 2 GB would.
+    pub async fn start_media_small() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), small: true, ..Opts::default() }).await)
+    }
+
     /// As `start_media`, with playbacks that go after `idle` without being asked for.
     pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
@@ -195,6 +201,7 @@ impl Server {
             diag: with_diag,
             offline_look,
             manager,
+            small,
         } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
@@ -252,7 +259,13 @@ impl Server {
         let mut app = app;
         app = match tools {
             Some(tools) if !scanning => {
-                app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2))
+                let mut playback = wms_http::Playback::new(tools, folder.path().join("transcode"), 2);
+                if small {
+                    let class = wms_media::hw::Class::Small;
+                    let machine = wms_media::hw::Machine { class, cores: 2, host_cores: 2, memory_mb: 2048 };
+                    playback = playback.with_machine(machine);
+                }
+                app.with_playback(playback)
             }
             _ => app,
         };
@@ -542,6 +555,7 @@ struct Opts {
     idle: Option<std::time::Duration>,
     updater: Option<wms_update::Updater>,
     diag: bool,
+    small: bool,
     offline_look: Option<std::time::Duration>,
     manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
 }

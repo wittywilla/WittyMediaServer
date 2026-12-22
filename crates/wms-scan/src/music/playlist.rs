@@ -216,6 +216,10 @@ mod tests {
                 r#"<ASX VERSION="3.0"><ENTRY><REF HREF="01 One.mp3"></ENTRY><ENTRY><REF HREF="sub/Two.flac"></ENTRY><ENTRY><REF HREF="http://evil.test/x.mp3"></ENTRY></ASX>"#,
             ),
             (
+                "wvx",
+                r#"<asx version="3.0"><entry><ref href="01 One.mp3"/></entry><entry><ref href="sub/Two.flac"/></entry><entry><ref href="http://evil.test/x.mp3"/></entry></asx>"#,
+            ),
+            (
                 "wpl",
                 r#"<?wpl version="1.0"?><smil><body><seq><media src="01 One.mp3"/><media src="sub/Two.flac"/><media src="http://evil.test/x.mp3"/></seq></body></smil>"#,
             ),

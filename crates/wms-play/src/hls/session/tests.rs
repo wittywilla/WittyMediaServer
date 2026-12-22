@@ -855,3 +855,33 @@ fn idle_streams_are_cleaned_after_ten_minutes_and_forgotten_after_a_day() {
     assert_eq!((t.clean_after, t.forget_after), (Duration::from_secs(10 * 60), Duration::from_secs(24 * 3600)));
     assert_eq!(t.segment_wait, Duration::from_secs(50));
 }
+
+/// A conversion outside the sessions counts against the same limit, and its place comes free when it is dropped.
+#[tokio::test]
+async fn places_outside_the_sessions_share_the_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = Config::new("ffmpeg".into(), dir.path().into());
+    cfg.max_transcodes = 2;
+    let sessions = Sessions::new(cfg);
+    let hd = Load { lines: 1080, ..Load::default() };
+    let one = sessions.slot(hd).expect("room");
+    let two = sessions.slot(hd).expect("room");
+    assert!(sessions.slot(hd).is_none());
+    drop(one);
+    assert!(sessions.slot(hd).is_some());
+    drop(two);
+}
+
+/// A place taken when a stream is accepted is kept from the next one, and comes back when nobody comes for it.
+#[tokio::test]
+async fn a_place_is_taken_at_once_and_given_back_when_nobody_comes() {
+    let claim = Duration::from_millis(200);
+    let rig = Rig::with(1, |c| c.timings.claim = claim);
+    let hd = Load { lines: 1080, ..Load::default() };
+    let first = rig.sessions.ensure(rig.spec("first", 60.0)).await.unwrap();
+    let second = rig.sessions.ensure(rig.spec("second", 60.0)).await.unwrap();
+    assert!(rig.sessions.hold(&first) && !rig.sessions.hold(&second));
+    assert!(rig.sessions.slot(hd).is_none());
+    tokio::time::sleep(claim * 2).await;
+    assert!(rig.sessions.hold(&second));
+}

@@ -31,6 +31,7 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use url::Url;
 
+use crate::picture::{self, Pictures};
 use crate::addr::Reach;
 use crate::error::GateError;
 use crate::guard::{SCRAMBLED_REASON, head_is_scrambled};
@@ -58,6 +59,7 @@ pub type Refuse = Arc<dyn Fn(&str) + Send + Sync>;
 pub struct GateOptions {
     home: bool,
     refuse: Refuse,
+    changed: Option<Changed>,
     upstream: Option<Arc<dyn Upstream>>,
     answer_time: Duration,
 }
@@ -67,7 +69,14 @@ impl GateOptions {
     /// lead to the home network; anything else stays on the internet. `refuse` hears why a stream is
     /// refused.
     pub fn new(home: bool, refuse: impl Fn(&str) + Send + Sync + 'static) -> GateOptions {
-        GateOptions { home, refuse: Arc::new(refuse), upstream: None, answer_time: ANSWER_TIME }
+        GateOptions { home, refuse: Arc::new(refuse), changed: None, upstream: None, answer_time: ANSWER_TIME }
+    }
+
+    /// Hears that the picture's codec changed, so that whatever reads the stream can start over.
+    #[must_use]
+    pub fn changed(mut self, changed: impl Fn() + Send + Sync + 'static) -> GateOptions {
+        self.changed = Some(Arc::new(changed));
+        self
     }
 
     /// Gives the stream's server this long to answer, rather than the usual time.
@@ -84,6 +93,9 @@ impl GateOptions {
         self
     }
 }
+
+/// Hears that the picture's codec changed.
+type Changed = Arc<dyn Fn() + Send + Sync>;
 
 /// What reading a playlist came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +117,8 @@ pub(crate) struct Shared {
     pub entry: String,
     pub answer_time: Duration,
     pub names: Mutex<Names>,
+    changed: Option<Changed>,
+    pictures: Mutex<Pictures>,
 }
 
 /// A gate for one stream. Dropping it ends it.
@@ -148,6 +162,8 @@ impl HlsGate {
             secret: secret().map_err(GateError::Listen)?,
             entry,
             names: Mutex::new(names),
+            changed: options.changed,
+            pictures: Mutex::default(),
         });
         let (shutdown, rx) = watch::channel(false);
         tokio::spawn(accept(listener, shared.clone(), rx));
@@ -409,6 +425,12 @@ impl Shared {
             self.stop(SCRAMBLED_REASON);
             return Ok(empty(StatusCode::FORBIDDEN));
         }
+        if let Some(from) = &a.from
+            && status.is_success()
+            && let Some(codec) = picture::of_head(&head)
+        {
+            self.picture(|p| p.seen(from, codec));
+        }
         let mut out = Response::new(Empty::new().map_err(|never| match never {}).boxed_unsync());
         *out.status_mut() = status;
         for k in [header::CONTENT_TYPE, header::CONTENT_LENGTH, header::CONTENT_RANGE, header::ACCEPT_RANGES] {
@@ -482,6 +504,14 @@ impl Shared {
         }
     }
 
+    /// Notes what was said of a picture, and tells when that is a change.
+    fn picture(&self, note: impl FnOnce(&mut Pictures) -> bool) {
+        let changed = note(&mut self.pictures.lock().unwrap_or_else(PoisonError::into_inner));
+        if changed && let Some(tell) = &self.changed {
+            tell();
+        }
+    }
+
     fn stop(&self, why: &str) {
         if self.refused.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
             (self.refuse)(why);
@@ -495,6 +525,7 @@ impl Shared {
         let mut buf = String::new();
         let mut next = Kind::Segment;
         let mut mapped = false;
+        let mut declared = None;
         for line in strip_bom(&text).split_inclusive('\n') {
             let l = line.trim();
             if l.is_empty() {
@@ -522,6 +553,8 @@ impl Shared {
             }
             if l.starts_with("#EXT-X-STREAM-INF:") {
                 next = Kind::Playlist;
+                let attrs = parse_hls_attrs(l.strip_prefix("#EXT-X-STREAM-INF:").unwrap_or(l));
+                declared = attrs.iter().find(|a| a.key == "CODECS").and_then(|a| picture::of_codecs(&a.value));
                 buf.push_str(l);
                 buf.push('\n');
                 continue;
@@ -537,6 +570,11 @@ impl Shared {
             let mut name = self.name(&addr, next);
             if mapped && next == Kind::Segment && name.ends_with(".ts") {
                 name = self.rename(&name, ".m4s");
+            }
+            if next == Kind::Segment {
+                self.names().listed(&name, base.as_str());
+            } else if let Some(codec) = declared.take() {
+                self.picture(|p| p.declared(&addr, codec));
             }
             buf.push_str(&self.url(&name));
             buf.push('\n');
@@ -561,6 +599,9 @@ impl Shared {
             let mut name = self.name(&addr, kind);
             if !ext.is_empty() && name.ends_with(".ts") {
                 name = self.rename(&name, ext);
+            }
+            if kind == Kind::Segment {
+                self.names().listed(&name, base.as_str());
             }
             b.push_str(&format!("URI=\"{}\"", self.url(&name)));
         }

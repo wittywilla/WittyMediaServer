@@ -16,8 +16,11 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::{Notify, mpsc, watch},
 };
+use wms_media::hw::encoder_cap;
 use wms_media::{Child, Tools};
-use wms_play::hls::{ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, Quality, Work as Making, step_down};
+use wms_play::hls::{
+    ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, Load, Quality, Work as Making, step_down,
+};
 
 use crate::{
     command::{Facts, Run, Shape, Shrink, Work, command_line},
@@ -47,12 +50,20 @@ const MOST_AWAY: f64 = 600.0;
 /// How much of it is made at once, seconds: a segment and a little. More would stand between a player and the source
 /// once that is back.
 const AHEAD_AWAY: f64 = 2.5;
+/// How often a source that is still opening is checked for anyone waiting for it.
+const NOBODY_LOOK: Duration = Duration::from_secs(5);
 /// How long a run may go without making anything.
 const STUCK: Duration = Duration::from_secs(40);
 /// How long a player's first request waits for the first segment.
 const FIRST_SEGMENT: Duration = Duration::from_secs(25);
 /// Bytes of a transport stream waiting for FFmpeg, in pieces of what one read gives.
 const WAITING: usize = 64;
+
+/// A place held for a conversion, let go when dropped.
+pub type Slot = Box<dyn std::any::Any + Send + Sync>;
+
+/// Gives places for conversions, shared with whatever else converts on this computer, by what each is of.
+pub type Room = Arc<dyn Fn(Load) -> Option<Slot> + Send + Sync>;
 
 /// What live streams are made with.
 #[derive(Clone)]
@@ -67,6 +78,8 @@ pub struct Config {
     pub small: Arc<dyn Fn() -> bool + Send + Sync>,
     /// The most streams at once.
     pub most: usize,
+    /// A place for one conversion on this computer, or None when it has none left.
+    pub room: Room,
     /// How long a stream goes on with nobody asking for it.
     pub idle: Duration,
 }
@@ -95,6 +108,8 @@ pub struct Start {
     pub shape: Shape,
     /// Take as little of the computer as can be.
     pub low_power: bool,
+    /// The place taken for it when it was asked for, when it was certain to be converted.
+    pub place: Option<Slot>,
     /// Hears why it ended, once.
     pub on_end: Box<dyn FnOnce(End) + Send>,
 }
@@ -219,8 +234,11 @@ impl Engine {
                 made: 0.0,
                 level: Level::Gpu,
                 radio: false,
+                slot: s.place,
+                switched: None,
             };
             let why = maker.play(s.origin).await;
+            maker.slot = None;
             tracing::info!(session = s.id, why = why.word(), "a live stream ended");
             lock(&live.rolling).over();
             live.end.send_replace(Some(why));
@@ -300,6 +318,10 @@ struct Maker {
     level: Level,
     /// What a tuner sends now has no picture.
     radio: bool,
+    /// Told by an HLS playlist's gate when the picture's codec changes.
+    switched: Option<Arc<Notify>>,
+    /// Its place among this computer's conversions, while its picture is converted.
+    slot: Option<Slot>,
 }
 
 impl Maker {
@@ -470,7 +492,8 @@ impl Maker {
     }
 
     async fn playlist(&mut self, address: &str, home: bool, dash: bool) -> Result<(), End> {
-        let (_gate, input, refused) = gated(address, home, dash).await?;
+        let (_gate, input, refused, switched) = gated(address, home, dash).await?;
+        self.switched = Some(switched);
         let mut tries = 0;
         let mut lost = None;
         loop {
@@ -538,6 +561,10 @@ impl Maker {
                 () = told(&mut stop) => return Err(End::Stopped),
                 got = &mut opening.0 => return got.map_err(|_| End::Unreachable),
                 () = tokio::time::sleep(AWAY), if cover => {}
+                () = tokio::time::sleep(NOBODY_LOOK), if !cover => {
+                    self.left()?;
+                    continue;
+                }
             }
             self.at = self.at.max(self.elapsed());
             let back = || opening.0.is_finished();
@@ -580,6 +607,16 @@ impl Maker {
         let copies = work.sound_alone(shape) || work.copies(shape);
         let paced = length.is_some();
         let hw = self.encoder(small);
+        // A dark frame or a picture costs next to nothing, and keeps whatever place the stream has.
+        if !matches!(work, Work::Still(_) | Work::Nothing) {
+            if copies {
+                self.slot = None;
+            } else if self.slot.is_none() {
+                let (lines, tone_map) = work.size();
+                let chip = hw.work(false).gpu_encode.then(|| encoder_cap(&hw.encoder.codec).unwrap_or(usize::MAX));
+                self.slot = Some((self.cfg.room)(Load { lines, tone_map, light: false, chip }).ok_or(End::Refused)?);
+            }
+        }
         let run = self.run;
         self.run += 1;
         let dir = run_dir(&self.dir, run);
@@ -624,6 +661,7 @@ impl Maker {
         let mut dropped = false;
         let mut stop = self.stop.clone();
         let mut shapes = self.shape.clone();
+        let switched = self.switched.clone();
         let ran = loop {
             let feeding = async {
                 match (&mut feed, &pipe) {
@@ -638,6 +676,16 @@ impl Maker {
                     return Err(End::Stopped);
                 }
                 Ok(()) = shapes.changed() => {
+                    let _ = child.kill().await;
+                    break Ran::Changed;
+                }
+                // A clean start on the new codec.
+                () = async {
+                    match &switched {
+                        Some(s) => s.notified().await,
+                        None => std::future::pending().await,
+                    }
+                } => {
                     let _ = child.kill().await;
                     break Ran::Changed;
                 }
@@ -677,6 +725,11 @@ impl Maker {
                 }
                 fed = feeding => match fed {
                     Fed::More => {}
+                    // A clean start on the new one.
+                    Fed::Switched => {
+                        let _ = child.kill().await;
+                        break Ran::Changed;
+                    }
                     // FFmpeg finishes what it has, and ends.
                     Fed::End => {
                         dropped = true;
@@ -820,6 +873,8 @@ fn feeder(child: &mut Child) -> Option<mpsc::Sender<Vec<u8>>> {
 
 enum Fed {
     More,
+    /// The picture's codec changed.
+    Switched,
     End,
     Never(End),
 }
@@ -828,6 +883,7 @@ enum Fed {
 async fn feed_one(feed: &mut Feed, to: &mpsc::Sender<Vec<u8>>, waiting: &mut Option<Vec<u8>>) -> Fed {
     if waiting.is_none() {
         match feed.next().await {
+            Ok(Some(_)) if feed.switched() => return Fed::Switched,
             Ok(Some(b)) => *waiting = Some(b),
             Ok(None) | Err(End::Unreachable) => return Fed::End,
             Err(why) => return Fed::Never(why),

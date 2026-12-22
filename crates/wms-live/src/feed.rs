@@ -4,7 +4,10 @@
 //! A transport stream as FFmpeg is fed it: watched for encryption, kept on its streams through a break, started at a
 //! picture that can be decoded.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use futures_util::StreamExt;
 use wms_media::{H264Picture, h264_picture};
@@ -14,6 +17,8 @@ use crate::source::{Bytestream, End, Open};
 
 /// How long a stream may take to open, and to go quiet.
 const QUIET: Duration = Duration::from_secs(20);
+/// How long is read while looking for the first picture: a source may trickle, and never come to one.
+const HEAD_TIME: Duration = Duration::from_secs(60);
 /// How much is read while looking for the first picture.
 const MOST_HEAD: usize = 24 << 20;
 /// H.264's stream type in a programme's table.
@@ -28,6 +33,10 @@ pub(crate) struct Feed {
     body: Option<Bytestream>,
     guard: Guard,
     steady: Steady,
+    /// The picture's type when the run that is going started.
+    codec: Option<u8>,
+    /// The picture's type changed since: the run has to start over.
+    switched: bool,
 }
 
 /// The start of a run: what has been read already, and what the picture is.
@@ -42,7 +51,7 @@ pub(crate) struct Head {
 
 impl Feed {
     pub(crate) fn new(from: Arc<dyn Open>) -> Feed {
-        Feed { from, body: None, guard: Guard::new(), steady: Steady::new() }
+        Feed { from, body: None, guard: Guard::new(), steady: Steady::new(), codec: None, switched: false }
     }
 
     /// The next bytes as they came, opening the stream when it isn't. None at its end, and then it opens again.
@@ -79,7 +88,20 @@ impl Feed {
         let Some(b) = self.raw().await? else { return Ok(None) };
         let mut out = Vec::with_capacity(b.len() + PACKET_SIZE);
         self.steady.push(&b, &mut out);
+        if self.codec.is_some() && self.steady.picture_type() != self.codec {
+            // What follows is another codec: none of it goes to the run that is going, and the next starts from the
+            // tables on the air now.
+            self.steady = Steady::new();
+            self.codec = None;
+            self.switched = true;
+            out.clear();
+        }
         Ok(Some(out))
+    }
+
+    /// Whether the picture's codec changed since the run started; told once.
+    pub(crate) fn switched(&mut self) -> bool {
+        std::mem::take(&mut self.switched)
     }
 
     /// Reads up to the first picture a run can start with.
@@ -87,10 +109,12 @@ impl Feed {
         if self.body.is_none() {
             self.steady = Steady::new(); // another opening may carry other streams
         }
+        (self.codec, self.switched) = (None, false);
         let mut start = KeyframeStart::new();
         let mut bytes = Vec::new();
         let mut read = 0;
-        while !start.is_done() && read < MOST_HEAD {
+        let began = Instant::now();
+        while !start.is_done() && read < MOST_HEAD && began.elapsed() < HEAD_TIME {
             let Some(b) = self.next().await? else {
                 return if bytes.is_empty() {
                     Err(End::Unreachable)
@@ -105,10 +129,11 @@ impl Feed {
         let h264 = start.picture_type() == Some(H264);
         let picture = h264.then(|| first_picture(&bytes)).flatten();
         let hevc = start.picture_type() == Some(HEVC);
-        while hevc && bytes.len() < HEADERS {
+        while hevc && bytes.len() < HEADERS && began.elapsed() < HEAD_TIME {
             let Some(b) = self.next().await? else { break };
             start.push(&b, &mut bytes);
         }
+        self.codec = self.steady.picture_type();
         Ok(Head { bytes, picture, hevc, radio })
     }
 }
@@ -154,6 +179,28 @@ mod tests {
         let mut b = table(0, &[0, 0xb0, 13, 0, 1, 0xc1, 0, 0, 0, 1, 0xe1, 0]);
         b.extend(table(0x100, &[2, 0xb0, 18, 0, 1, 0xc1, 0, 0, 0xe1, 1, 0xf0, 0, kind, 0xe1, 1, 0xf0, 0]));
         b
+    }
+
+    /// Pieces sent one after another.
+    struct Pieces(Vec<Vec<u8>>);
+
+    impl Open for Pieces {
+        fn open(&self) -> Fut<'_, Result<Bytestream, End>> {
+            let all: Vec<_> = self.0.iter().map(|b| Ok(bytes::Bytes::from(b.clone()))).collect();
+            Box::pin(async move { Ok(Box::pin(futures_util::stream::iter(all)) as Bytestream) })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_picture_that_changes_its_codec_ends_the_run() {
+        let mut feed = Feed::new(Arc::new(Pieces(vec![programme(H264), programme(H264), programme(HEVC)])));
+        // As after a start on the first piece.
+        feed.next().await.unwrap();
+        feed.codec = feed.steady.picture_type();
+        assert_eq!(feed.codec, Some(H264));
+        assert!(!feed.next().await.unwrap().unwrap().is_empty() && !feed.switched());
+        assert!(feed.next().await.unwrap().unwrap().is_empty(), "nothing of the new codec goes on");
+        assert!(feed.switched() && !feed.switched());
     }
 
     #[tokio::test]

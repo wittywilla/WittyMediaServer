@@ -364,6 +364,11 @@ impl EncoderSelector for HardwareSelector {
 pub fn configure(cfg: &mut Config, selector: &HardwareSelector, machine: &Machine) {
     cfg.selector = Arc::new(selector.clone());
     let small = machine.class.is_small();
+    // Nobody said how many at once: by the computer, and each conversion by its size (see hls::places).
+    if cfg.max_transcodes == 0 {
+        cfg.max_transcodes = crate::hls::places(machine, None);
+        cfg.grows = Some(*machine);
+    }
     cfg.small_machine = Arc::new(move || small);
     cfg.cpus = u32::try_from(machine.cores).unwrap_or(1);
     cfg.host_cpus = u32::try_from(machine.host_cores).unwrap_or(cfg.cpus);

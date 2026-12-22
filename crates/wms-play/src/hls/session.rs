@@ -19,12 +19,13 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
+use wms_media::hw::{Machine, encoder_cap};
 use wms_media::proc::Child;
 use wms_media::{Tail, redact_args};
 
@@ -33,6 +34,7 @@ use super::encoder::{
     ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, SoftwareSelector, Work, step_down, why_processor,
 };
 use super::error::HlsError;
+use super::limit::{Load, capacity, fits, need};
 use super::names::{clean_root, session_dir_name, valid_id};
 use super::pace::{self, KEEP_BEHIND_SEGS, MAX_PACE_STEP, Meter, PACE_WINDOW, PRUNE_EVERY, Pace};
 use super::playlist::{
@@ -61,6 +63,8 @@ pub struct Timings {
     pub burst_gap: Duration,
     /// ... and waits this long before starting, which lets a newer seek take its place.
     pub burst_settle: Duration,
+    /// How long a place taken for a stream is kept while nobody has asked for its first segment.
+    pub claim: Duration,
     /// How long a page that went away waits before its stream stops (leave-soon).
     pub gone_grace: Duration,
     /// How long a rung the player has left keeps converting.
@@ -80,6 +84,7 @@ impl Default for Timings {
             exit_wait: Duration::from_secs(3),
             burst_gap: Duration::from_secs(1),
             burst_settle: Duration::from_millis(250),
+            claim: Duration::from_secs(30),
             gone_grace: Duration::from_secs(3),
             sibling_rest: Duration::from_secs(6),
             growing_wait: Duration::from_secs(45),
@@ -96,6 +101,8 @@ pub struct Config {
     pub ffmpeg: PathBuf,
     /// FFmpeg processes running at once (LIB2-035): the setting, at least 1.
     pub max_transcodes: usize,
+    /// The computer the limit grows with, when nobody said how many at once: conversions then count by their size.
+    pub grows: Option<Machine>,
     /// Sessions held at once (LIB2-030).
     pub max_sessions: usize,
     /// Growing streams at once (LIB2-037).
@@ -112,6 +119,24 @@ pub struct Config {
     pub host_cpus: u32,
     /// The waits.
     pub timings: Timings,
+}
+
+/// A conversion outside the sessions, counted with them until it is dropped.
+#[derive(Debug)]
+pub struct Slot {
+    outside: Arc<AtomicUsize>,
+    units: usize,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.outside.fetch_sub(self.units, Ordering::SeqCst);
+    }
+}
+
+/// The most jobs of the chip that encodes `w`; None when the processor does.
+fn chip_of(w: &Work) -> Option<usize> {
+    w.gpu_encode.then(|| encoder_cap(&w.encoder).unwrap_or(usize::MAX))
 }
 
 /// Transcodes at once when nothing says otherwise.
@@ -139,6 +164,7 @@ impl Config {
             root,
             ffmpeg,
             max_transcodes: DEFAULT_MAX_TRANSCODES,
+            grows: None,
             max_sessions: MAX_SESSIONS,
             max_growing: MAX_GROWING,
             selector: Arc::new(SoftwareSelector),
@@ -278,6 +304,8 @@ struct State {
     /// Who has been watching lately (several accounts can share one stream), so one of them leaving doesn't end it for the
     /// others.
     viewers: HashMap<String, Instant>,
+    /// Until when a place is kept for this stream's first run.
+    held: Option<Instant>,
     /// The manager let go of this session: nothing starts FFmpeg in it again. A segment request that was waiting when its
     /// viewer left (the page's last one, still open while the page went) restarted the run the goodbye had just stopped, in
     /// a session no sweep could see any more.
@@ -584,6 +612,18 @@ impl Session {
             Some(m) => self.choose(&m, self.spec.preset.clone()).work(copy),
             None => Work::default(),
         }
+    }
+
+    /// What converting it takes, as far as its size goes.
+    fn load(&self) -> Load {
+        let s = &self.spec;
+        let (lines, light) = (s.height.unwrap_or(0), s.copy_video || s.no_video);
+        Load { lines, tone_map: s.tone_map.is_some(), light, chip: None }
+    }
+
+    /// Whether a place is kept for it still.
+    fn held(&self) -> bool {
+        self.st().held.is_some_and(|until| Instant::now() < until)
     }
 
     /// Whether FFmpeg is running for this session.
@@ -1014,8 +1054,11 @@ impl Session {
         let job = Job::new(from, hw, cmd.encoder.clone());
         let child = Child::spawn(&mgr.cfg.ffmpeg, &cmd.args, true, Stdio::null(), Stdio::piped()).map_err(|e| {
             tracing::error!(target: "transcode", session = %id, err = %e, args = %cmdline, "ffmpeg could not start");
+            // The place kept for it is free again.
+            st.held = None;
             HlsError::Spawn(e.to_string())
         })?;
+        st.held = None;
         st.job = Some(job.clone());
         st.last_start = Some(Instant::now());
         st.cleaned = false;
@@ -1287,6 +1330,8 @@ struct Manager {
     cfg: Config,
     map: Mutex<HashMap<String, Arc<Session>>>,
     dir_seq: AtomicU64,
+    /// Conversions running outside the sessions.
+    outside: Arc<AtomicUsize>,
     sweep_wake: Arc<Notify>,
 }
 
@@ -1316,6 +1361,7 @@ impl Sessions {
             cfg,
             map: Mutex::new(HashMap::new()),
             dir_seq: AtomicU64::new(0),
+            outside: Arc::default(),
             sweep_wake: Arc::new(Notify::new()),
         });
         tokio::spawn(sweeper(Arc::downgrade(&inner)));
@@ -1376,6 +1422,36 @@ impl Sessions {
             source: src,
         });
         hc.work(spec.copy_video || spec.no_video)
+    }
+
+    /// A place for a conversion outside the sessions, such as a live stream or a still: they count against the same
+    /// limit. None when there is no room.
+    pub fn slot(&self, load: Load) -> Option<Slot> {
+        let map = lock(&self.inner.map);
+        self.inner.room(&map, None, load).then(|| {
+            let units = self.inner.cost(load);
+            self.inner.outside.fetch_add(units, Ordering::SeqCst);
+            Slot { outside: self.inner.outside.clone(), units }
+        })
+    }
+
+    /// Takes a stream's place as its request is accepted, so that two asked for at once aren't both promised the last one.
+    /// It is kept until the first run starts, or given back after [`Timings::claim`] when nobody comes. False when there
+    /// is no room.
+    pub fn hold(&self, s: &Arc<Session>) -> bool {
+        if s.spec.growing {
+            return true;
+        }
+        let load = Load { chip: chip_of(&s.work()), ..s.load() };
+        let map = lock(&self.inner.map);
+        if s.active() || s.held() {
+            return true;
+        }
+        let fits = self.inner.room(&map, Some(s), load);
+        if fits {
+            s.st().held = Some(Instant::now() + self.inner.cfg.timings.claim);
+        }
+        fits
     }
 
     /// Brings a conversion down on a small machine (LIB2-051): see [`pace::cap_for_machine`]. Says whether it did.
@@ -1583,6 +1659,7 @@ impl Manager {
                 pruned_to: 0,
                 last_prune: None,
                 viewers: HashMap::new(),
+                held: None,
                 ended: false,
                 cleaned: false,
                 log_id,
@@ -1658,50 +1735,68 @@ impl Manager {
         if s.spec.growing {
             return Ok(()); // growing streams copy, and have their own limit
         }
+        let load = Load { chip: chip_of(&s.work()), ..s.load() };
         let map = lock(&self.map);
-        let mut running = 0;
+        if s.held() || self.room(&map, Some(s), load) { Ok(()) } else { Err(HlsError::Busy) }
+    }
+
+    /// What `load` takes of the limit: one of so many, or its size when the limit grows with the computer.
+    fn cost(&self, load: Load) -> usize {
+        self.cfg.grows.as_ref().map_or(1, |m| need(m, load))
+    }
+
+    /// Whether one more conversion fits, for session `s` or for something outside the sessions, making room when an idle
+    /// stream can give way. Call with the map locked.
+    fn room(&self, map: &HashMap<String, Arc<Session>>, s: Option<&Arc<Session>>, load: Load) -> bool {
+        let group = s.and_then(|s| s.spec.group.as_ref());
+        let mut used = self.outside.load(Ordering::SeqCst);
         let mut oldest: Option<(Arc<Session>, Instant)> = None;
         let mut siblings: Vec<Arc<Session>> = Vec::new(); // other rungs of s's ladder
+        let mut theirs = 0;
         for o in map.values() {
-            if Arc::ptr_eq(o, s) || o.spec.growing {
+            if s.is_some_and(|s| Arc::ptr_eq(o, s)) || o.spec.growing {
                 continue;
             }
-            let (active, used) = {
+            let (active, last_used) = {
                 let st = o.st();
                 (st.job.as_ref().is_some_and(|j| !j.finished()), st.last_used)
             };
-            if active && s.spec.group.is_some() && o.spec.group == s.spec.group {
+            if active && group.is_some() && o.spec.group.as_ref() == group {
+                theirs += self.cost(o.load());
                 siblings.push(o.clone());
                 continue;
             }
-            if active {
-                running += 1;
-                if oldest.as_ref().is_none_or(|(_, t)| used < *t) {
-                    oldest = Some((o.clone(), used));
-                }
+            if active || o.held() {
+                used += self.cost(o.load());
+            }
+            if active && oldest.as_ref().is_none_or(|(_, t)| last_used < *t) {
+                oldest = Some((o.clone(), last_used));
             }
         }
-        let max = self.cfg.max_transcodes;
-        if running + siblings.len() < max {
-            return Ok(());
+        let more = self.cost(load);
+        let most = self.cfg.grows.as_ref().map_or(self.cfg.max_transcodes, |m| capacity(m, load));
+        if fits(used + theirs, more, most) {
+            return true;
         }
         // Another rung of the same ladder gives way first: the player has moved on from it (rest_siblings would rest it
         // shortly), and it mustn't keep the rung it moved to waiting.
         for o in &siblings {
             o.stop_run();
         }
-        if running < max {
-            return Ok(());
+        if fits(used, more, most) {
+            return true;
         }
-        if let Some((o, used)) = oldest {
-            let idle = Instant::now().saturating_duration_since(used);
+        if let Some((o, last_used)) = oldest
+            && fits(used.saturating_sub(self.cost(o.load())), more, most)
+        {
+            let idle = Instant::now().saturating_duration_since(last_used);
             if idle > self.cfg.timings.yield_after {
                 tracing::info!(target: "transcode", session = %o.log_session(), idle_s = idle.as_secs(), "transcode limit reached: pausing an idle stream");
                 o.stop_run();
-                return Ok(());
+                return true;
             }
         }
-        Err(HlsError::Busy)
+        false
     }
 
     async fn sweep_once(&self) {

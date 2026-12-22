@@ -122,7 +122,7 @@ Protocol IDs, all under `/wittymedia/`:
 | `/wittymedia/relay-info/1.0.0` | Answered by every relay that carries whole connections: one `RelayOffer`, in enrolment's framing. See [WittyRelay](#wittyrelay-and-what-relays-allow) |
 | `/wittyrelay/register/1.0.0` | WittyRelay only: a server registers and lists its devices |
 
-Enrolment: `{"v":1,"secret":"…","name":"Kate's phone","platform":"android"}` is answered with `{"ok":true,"code":"123456","serverName":"…","addrs":["/ip4/…"]}` or `{"ok":false,"reason":"wrong|used|expired|too-many-tries|refused|off","error":"…"}`. `code` is an ordinary sign-in code: the app redeems it at `POST /api/v1/pair/redeem` over the new connection, like a code typed on a TV.
+Enrolment: `{"v":1,"secret":"…","name":"Kate's phone","platform":"android"}` is answered with `{"ok":true,"code":"123456","serverName":"…","addrs":["/ip4/…"]}` or `{"ok":false,"reason":"wrong|used|expired|too-many-tries|refused|off","error":"…"}`. `code` signs the device in as the profile the invite was for, once, within five minutes: the app redeems it at `POST /api/v2/pairings/redeem` over the new connection, like a code typed on a TV.
 
 An **invite link**: `wittymedia://p2p/<connection ID>?s=<secret>&n=<server name>&a=<multiaddr>&a=…`, with at most six addresses, so it fits a QR code a phone reads easily. The addresses are hints and nothing in the link is trusted: the ID is what gets dialled and proved.
 

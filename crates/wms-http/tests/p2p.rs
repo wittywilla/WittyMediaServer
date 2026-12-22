@@ -11,7 +11,10 @@ mod support;
 use http::StatusCode;
 use support::{IntoSecret, PASSWORD, Server, Wire};
 use witty_client_api::{Client, Error, types::*};
-use wms_p2p::{DEVICE_HEADER, SECRET_HEADER, Seed};
+use wms_p2p::{
+    DEVICE_HEADER, SECRET_HEADER, Seed,
+    control::{EnrolAnswer, EnrolEvent, Event},
+};
 
 /// The code of the problem a call ended in.
 fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
@@ -390,6 +393,48 @@ async fn an_invite_is_for_your_own_profile_or_one_you_look_after() {
     let tapped = Credentials { name: "kid".into(), password: None, code: None, device: "test".into() };
     let kids = server.client().with_token(server.client().create_session(&tapped).await.unwrap().token);
     assert!(kids.create_p2p_invite(&mine()).await.is_err());
+}
+
+/// Shows the server an invite as the helper does, and gives its answer.
+async fn show(server: &Server, invite: &P2pInvite, device: &str) -> EnrolAnswer {
+    let secret = invite.link.split("?s=").nth(1).unwrap().split('&').next().unwrap();
+    let shown = EnrolEvent {
+        reference: 7,
+        kind: "invite".into(),
+        id: device.into(),
+        secret: secret.into(),
+        name: "Phone".into(),
+        platform: "android".into(),
+        ..EnrolEvent::default()
+    };
+    server.p2p.as_ref().unwrap().event(Event::Enrol(shown)).await;
+    server.helper.as_ref().unwrap().answers().pop().unwrap()
+}
+
+#[tokio::test]
+async fn an_invited_device_is_signed_in_as_the_profile_it_was_for() {
+    let (server, owner) = running().await;
+    let kid = account(&owner, "kid", Role::Kids).await;
+    let for_kid = P2pInviteRequest { user_id: Some(kid.id.clone()), ..mine() };
+    let invite = owner.create_p2p_invite(&for_kid).await.unwrap();
+    let phone = key();
+    let answer = show(&server, &invite, &phone).await;
+    assert!(answer.ok && !answer.code.is_empty(), "{}", answer.error);
+    let used = |code: &str| InviteCode { code: code.into(), device: "Phone".into(), platform: "android".into() };
+    let signed_in = server.client().redeem_invite(&used(&answer.code)).await.unwrap();
+    assert_eq!(signed_in.account.id, kid.id);
+    server.client().with_token(signed_in.token).get_me().await.unwrap();
+    assert_eq!(code(server.client().redeem_invite(&used(&answer.code)).await), "not_found", "once only");
+
+    // The same device may ask again, as its first answer may have been lost. Another gets neither place nor code.
+    let again = show(&server, &invite, &phone).await;
+    assert!(again.ok && again.code != answer.code);
+    let stranger = show(&server, &invite, &key()).await;
+    assert!(!stranger.ok && stranger.code.is_empty());
+
+    // A code that wasn't used goes with the account.
+    owner.delete_account(&kid.id).await.unwrap();
+    assert_eq!(code(server.client().redeem_invite(&used(&again.code)).await), "not_found");
 }
 
 #[tokio::test]

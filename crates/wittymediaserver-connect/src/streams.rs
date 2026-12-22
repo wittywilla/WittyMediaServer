@@ -103,7 +103,14 @@ async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, 
             // device does, so its next connection, with its own key, gets through them at once.
             let left = deadline.saturating_duration_since(Instant::now()).min(RELAY_WAIT);
             let relay_ready = ctx.shared.register_now(left).await;
-            EnrolResponse { ok: true, server_name: a.server_name, addrs, relay_ready, ..EnrolResponse::default() }
+            EnrolResponse {
+                ok: true,
+                code: a.code,
+                server_name: a.server_name,
+                addrs,
+                relay_ready,
+                ..EnrolResponse::default()
+            }
         }
         Some(a) => EnrolResponse::no(&a.reason, &a.error),
         None => EnrolResponse::no("refused", "The server couldn't answer just now. Try again."),

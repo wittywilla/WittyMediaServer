@@ -303,6 +303,21 @@ async fn a_secret_never_reaches_a_page_and_left_empty_is_kept() {
     assert!(server.core.settings().await.unwrap().parents_pin_set);
 }
 
+#[tokio::test]
+async fn whether_devices_show_a_pin_is_chosen_beside_who_signs_in() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let (_, body) = page(&server, &token, "admin/settings/people").await;
+    let mut control = None;
+    find_control(&serde_json::from_str(&body).unwrap(), "pairingPin", &mut control);
+    assert!(control.is_some(), "{body}");
+    assert!(server.core.pairing_needs_pin());
+    let off = json!({"pairingPin": false});
+    let saved = command(&server, &token, "settings.save", "admin/settings/people", Some("people"), off).await;
+    assert_eq!(saved.0, StatusCode::OK);
+    assert!(!server.core.pairing_needs_pin());
+}
+
 /// The control named `name` anywhere in a rendered page.
 fn find_control(json: &Value, name: &str, found: &mut Option<Value>) {
     match json {

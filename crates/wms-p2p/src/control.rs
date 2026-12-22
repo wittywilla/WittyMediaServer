@@ -239,7 +239,7 @@ pub struct RelayChecked {
 }
 
 /// How a device that showed an invite or a code is answered.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EnrolAnswer {
     /// The `ref` of the event this answers.
@@ -253,12 +253,30 @@ pub struct EnrolAnswer {
     /// Why not, in words.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// A code that signs the device in as the profile the invite was for, once, within a few minutes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub code: String,
     /// The server's name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub server_name: String,
     /// Where the server can be found, for the device to remember.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub addrs: Vec<String>,
+}
+
+/// Without its code, which signs a device in.
+impl std::fmt::Debug for EnrolAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EnrolAnswer")
+            .field("ref", &self.reference)
+            .field("ok", &self.ok)
+            .field("reason", &self.reason)
+            .field("error", &self.error)
+            .field("code", &(!self.code.is_empty()).then_some("***"))
+            .field("server_name", &self.server_name)
+            .field("addrs", &self.addrs)
+            .finish()
+    }
 }
 
 /// The helper is up.
@@ -513,6 +531,7 @@ mod tests {
             ok: false,
             reason: "expired".into(),
             error: "That invite has expired.".into(),
+            code: "ABCDEFGH".into(),
             server_name: "Home".into(),
             addrs: vec!["/ip4/203.0.113.7/tcp/4001".into()],
         }));
@@ -601,6 +620,7 @@ mod tests {
             ok: true,
             reason: String::new(),
             error: String::new(),
+            code: String::new(),
             server_name: String::new(),
             addrs: Vec::new(),
         }))
@@ -614,5 +634,15 @@ mod tests {
         for secret in ["c2VjcmV0", "relay-secret", "proof-secret"] {
             assert!(!text.contains(secret), "{text}");
         }
+        let answer = EnrolAnswer {
+            reference: 1,
+            ok: true,
+            reason: String::new(),
+            error: String::new(),
+            code: "ABCDEFGH".into(),
+            server_name: String::new(),
+            addrs: Vec::new(),
+        };
+        assert!(!format!("{:?}", Command::Enrol(answer)).contains("ABCDEFGH"));
     }
 }

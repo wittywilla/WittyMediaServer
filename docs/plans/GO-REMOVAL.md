@@ -108,15 +108,15 @@ the parity pages.
 |---|---:|---:|---:|---:|---:|---:|
 | core | 395 | 17 | 72 | 0 | 44 | 262 |
 | library | 291 | 3 | 6 | 5 | 0 | 277 |
-| system | 530 | 137 | 211 | 0 | 17 | 165 |
+| system | 530 | 137 | 232 | 0 | 17 | 144 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **348** | **289** | **5** | **96** | **761** |
+| **All** | **1499** | **348** | **310** | **5** | **96** | **740** |
 
-By kind: route 449 unmatched of 749, setting 154 unmatched of 245, flag 66 unmatched of 233, env 41 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 20 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 449 unmatched of 749, setting 154 unmatched of 245, flag 45 unmatched of 233, env 41 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 20 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -131,7 +131,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/server` | 56 | system | 50 | 26 | 103 | 0 | 64 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 112 | 7 | 3 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 10 | 18 | 84 | 3 | 57 |  |
+| `cmd/wittymediaserver` | 40 | system | 10 | 18 | 84 | 3 | 56 |  |
 | `internal/p2p` | 32 | system | 0 | 1 | 14 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 0 | 0 | 24 | 0 | 1 |  |
@@ -189,7 +189,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/wittyremote` | 3 | system | 0 | 0 | 6 | 0 | 2 |  |
 | `scripts/pairing-lab` | 3 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `cmd/wittyconnect` | 2 | system | 0 | 0 | 2 | 0 | 2 |  |
-| `cmd/wittyinfo` | 2 | system | 9 | 0 | 0 | 0 | 36 |  |
+| `cmd/wittyinfo` | 2 | system | 0 | 0 | 9 | 0 | 16 |  |
 | `docs/whatsnew` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/boundaries` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/bufpool` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |

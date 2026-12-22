@@ -40,7 +40,7 @@ pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
-pub use pairing::{Asking, Pairing};
+pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Proof, code_keys, prove};
 pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
@@ -156,6 +156,8 @@ struct Inner {
     identity: wms_instance::identity::Identity,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
+    /// Whether a device that asks to be approved shows a PIN too; kept by the settings.
+    pairing_pin: AtomicBool,
     listeners: happened::Listeners,
 }
 
@@ -170,7 +172,7 @@ impl Core {
                 Ok::<_, Error>(identity)
             })
             .await?;
-        let update_check = db.read(settings::Settings::read).await?.update_check;
+        let settings = db.read(settings::Settings::read).await?;
         follow_time_zone(&db).await?;
         Ok(Core {
             inner: Arc::new(Inner {
@@ -186,7 +188,8 @@ impl Core {
                 activity: sessions::Activity::default(),
                 stream_key: stream::new_key()?,
                 identity,
-                update_check: AtomicBool::new(update_check),
+                update_check: AtomicBool::new(settings.update_check),
+                pairing_pin: AtomicBool::new(settings.pairing_pin),
                 listeners: happened::Listeners::default(),
             }),
         })

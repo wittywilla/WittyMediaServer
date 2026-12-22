@@ -236,6 +236,14 @@ impl App {
 
     /// Adds private connections away from home. The service stays idle until the owner turns them on.
     pub fn p2p(self, service: wms_p2p::Service) -> App {
+        let core = self.core.clone();
+        service.signs_in_with(std::sync::Arc::new(move |account, by| match core.invite_listed_device(account, by) {
+            Ok(code) => Some(code),
+            Err(error) => {
+                tracing::warn!(%error, "a device was put on the list without a code to sign in with");
+                None
+            }
+        }));
         App { p2p: Some(service), ..self }
     }
 

@@ -497,6 +497,7 @@ async fn a_code_signs_a_device_in_once() {
     );
     let answer = |code: &str, account: Option<&str>| PairingAnswer {
         code: code.into(),
+        pin: p.pin.clone(),
         approve: true,
         account_id: account.map(Into::into),
     };
@@ -517,7 +518,8 @@ async fn a_code_can_be_refused_or_taken_back() {
     let owner = server.owner().await;
     let device = server.client();
     let claim = |p: &Pairing| PairingClaim { secret: p.secret.clone() };
-    let answer = |p: &Pairing, approve| PairingAnswer { code: p.code.clone(), approve, account_id: None };
+    let answer =
+        |p: &Pairing, approve| PairingAnswer { code: p.code.clone(), pin: p.pin.clone(), approve, account_id: None };
 
     let p = device.start_pairing(&pairing()).await.unwrap();
     owner.answer_pairing(&p.id, &answer(&p, false)).await.unwrap();
@@ -536,6 +538,174 @@ async fn a_code_can_be_refused_or_taken_back() {
         device.start_pairing(&pairing()).await.unwrap();
     }
     assert_eq!(code(device.start_pairing(&pairing()).await), "too_many_tries");
+}
+
+#[tokio::test]
+async fn a_device_shows_a_changing_pin_that_approving_it_takes() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let device = server.client();
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    let pin = p.pin.clone().expect("a new server asks for one");
+    assert!(pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()), "{pin}");
+    let claim = PairingClaim { secret: p.secret.clone() };
+    assert!(device.claim_pairing(&p.id, &claim).await.unwrap().pin.is_some(), "and asking gives the one for now");
+    assert!(owner.find_pairing(&PairingCode { code: p.code.clone() }).await.unwrap().pin_needed);
+
+    let answer = |pin: Option<&str>, approve| PairingAnswer {
+        code: p.code.clone(),
+        pin: pin.map(Into::into),
+        approve,
+        account_id: Some(kid.id.clone()),
+    };
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer(None, true)).await), "invalid");
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer(Some("nope"), true)).await), "invalid");
+    assert!(!device.claim_pairing(&p.id, &claim).await.unwrap().approved);
+    // As people type it.
+    let spaced = format!("{} {}", &pin[..3], &pin[3..]);
+    owner.answer_pairing(&p.id, &answer(Some(&spaced), true)).await.unwrap();
+    assert!(device.claim_pairing(&p.id, &claim).await.unwrap().signed_in.is_some());
+
+    // Refusing one never takes it, and the settings can do without.
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    let refuse = PairingAnswer { code: p.code.clone(), pin: None, approve: false, account_id: None };
+    owner.answer_pairing(&p.id, &refuse).await.unwrap();
+    let off = SettingsChange { pairing_pin: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&off).await.unwrap().pairing_pin);
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    assert_eq!(p.pin, None);
+    let approve = PairingAnswer { code: p.code.clone(), pin: None, approve: true, account_id: Some(kid.id.clone()) };
+    owner.answer_pairing(&p.id, &approve).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_code_made_for_a_device_signs_it_in_once() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let second = add(&owner, "second", Role::Admin).await;
+    let to = |account: Option<&str>| NewDeviceInvite { account_id: account.map(Into::into) };
+    let typed = |c: &str| InviteCode { code: c.into(), device: "Living room".into(), platform: "tvos".into() };
+
+    // Only an adult makes one, and never for another adult.
+    let child = server.sign_in("kid").await;
+    assert_eq!(code(child.invite_device(&to(None)).await), "forbidden");
+    assert_eq!(code(owner.invite_device(&to(Some(&second.id))).await), "not_allowed");
+
+    let made = owner.invite_device(&to(Some(&kid.id))).await.unwrap();
+    let device = server.client();
+    assert_eq!(code(device.redeem_invite(&typed("AAAAA-AAAAA")).await), "not_found");
+    let as_typed = made.code.to_lowercase().replace('-', " ");
+    let signed_in = device.redeem_invite(&typed(&as_typed)).await.unwrap();
+    assert_eq!(signed_in.account.name, "kid");
+    server.client().with_token(signed_in.token).get_me().await.unwrap();
+    assert_eq!(code(device.redeem_invite(&typed(&made.code)).await), "not_found", "once only");
+
+    // A new one replaces the one before.
+    let old = owner.invite_device(&to(Some(&kid.id))).await.unwrap();
+    owner.invite_device(&to(Some(&kid.id))).await.unwrap();
+    assert_eq!(code(device.redeem_invite(&typed(&old.code)).await), "not_found");
+}
+
+#[tokio::test]
+async fn a_code_for_an_administrator_takes_the_password_and_ends_with_its_session() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let to_me = NewDeviceInvite { account_id: None };
+    let typed = |c: &str| InviteCode { code: c.into(), device: "Desk".into(), platform: "web".into() };
+    let elsewhere = server.sign_in("owner").await;
+    assert_eq!(code(elsewhere.invite_device(&to_me).await), "confirm_needed");
+    confirm(&elsewhere).await;
+    let made = elsewhere.invite_device(&to_me).await.unwrap();
+    let session = elsewhere.list_sessions().await.unwrap().sessions.into_iter().find(|s| s.current).unwrap();
+    owner.delete_session(&session.id).await.unwrap();
+    assert_eq!(code(server.client().redeem_invite(&typed(&made.code)).await), "not_found", "its session ended");
+
+    confirm(&owner).await;
+    let made = owner.invite_device(&to_me).await.unwrap();
+    assert_eq!(server.client().redeem_invite(&typed(&made.code)).await.unwrap().account.name, "owner");
+}
+
+#[tokio::test]
+async fn whoever_made_a_code_sees_it_used_and_can_take_it_back() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let to_kid = NewDeviceInvite { account_id: Some(kid.id.clone()) };
+    let typed = |c: &str| InviteCode { code: c.into(), device: "Tablet".into(), platform: "web".into() };
+
+    let made = owner.invite_device(&to_kid).await.unwrap();
+    assert_eq!(owner.get_device_invite(&made.id).await.unwrap().used_by, None);
+    // It's nobody else's to see or to take back, not even the same person's on another device.
+    let elsewhere = server.sign_in("owner").await;
+    assert_eq!(code(elsewhere.get_device_invite(&made.id).await), "not_found");
+    assert_eq!(code(elsewhere.cancel_device_invite(&made.id).await), "not_found");
+    let device = server.client().redeem_invite(&typed(&made.code)).await.unwrap();
+    assert_eq!(owner.get_device_invite(&made.id).await.unwrap().used_by.as_deref(), Some("Tablet"));
+    owner.cancel_device_invite(&made.id).await.unwrap();
+    server.client().with_token(device.token).get_me().await.expect("a device that used it stays signed in");
+
+    let made = owner.invite_device(&to_kid).await.unwrap();
+    owner.cancel_device_invite(&made.id).await.unwrap();
+    assert_eq!(code(server.client().redeem_invite(&typed(&made.code)).await), "not_found");
+    assert_eq!(code(owner.get_device_invite(&made.id).await), "not_found");
+}
+
+#[tokio::test]
+async fn an_app_proves_it_knows_a_code_and_never_sends_it() {
+    let hex = |b: &[u8; 32]| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let bytes = |s: &str| -> [u8; 32] {
+        let b: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect();
+        b.try_into().unwrap()
+    };
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let made = owner.invite_device(&NewDeviceInvite { account_id: Some(kid.id.clone()) }).await.unwrap();
+    let app = server.client();
+    let keys = wms_core::code_keys(&made.code.to_lowercase()).unwrap();
+    let nonce = [7; 32];
+    let ask = InviteQuestion { find: hex(&keys.find), nonce: hex(&nonce) };
+
+    // The server goes first, and its proof is of this conversation with this server.
+    let said = app.challenge_invite(&ask).await.unwrap();
+    assert_eq!(said.server_id, app.get_server().await.unwrap().id);
+    let theirs = bytes(&said.nonce);
+    let proof = |who, server_nonce: &[u8; 32]| wms_core::prove(&keys.proof, who, &nonce, server_nonce, &said.server_id);
+    assert_eq!(said.proof, hex(&proof(wms_core::Proof::Server, &theirs)));
+    let answer = |server_nonce: &[u8; 32], proof: &[u8; 32]| InviteProof {
+        find: hex(&keys.find),
+        nonce: hex(&nonce),
+        server_nonce: hex(server_nonce),
+        proof: hex(proof),
+        device: "Phone".into(),
+        platform: "ios".into(),
+    };
+
+    // The server's own proof sent back is no proof, and a challenge is answered once.
+    let echoed = answer(&theirs, &bytes(&said.proof));
+    assert_eq!(code(app.answer_invite(&echoed).await), "not_found");
+    let late = answer(&theirs, &proof(wms_core::Proof::Device, &theirs));
+    assert_eq!(code(app.answer_invite(&late).await), "not_found");
+    let theirs = bytes(&app.challenge_invite(&ask).await.unwrap().nonce);
+    let right = answer(&theirs, &proof(wms_core::Proof::Device, &theirs));
+    let signed_in = app.answer_invite(&right).await.unwrap();
+    assert_eq!(signed_in.account.name, "kid");
+    assert_eq!(owner.get_device_invite(&made.id).await.unwrap().used_by.as_deref(), Some("Phone"));
+    assert_eq!(code(app.challenge_invite(&ask).await), "not_found", "used once");
+
+    // A code of another server's is simply not here, and three wrong proofs end one that is.
+    let made = owner.invite_device(&NewDeviceInvite { account_id: Some(kid.id) }).await.unwrap();
+    let elsewhere = InviteQuestion { find: hex(&[1; 32]), nonce: hex(&nonce) };
+    assert_eq!(code(app.challenge_invite(&elsewhere).await), "not_found");
+    let find = hex(&wms_core::code_keys(&made.code).unwrap().find);
+    for _ in 0..3 {
+        let said = app.challenge_invite(&InviteQuestion { find: find.clone(), nonce: hex(&nonce) }).await.unwrap();
+        let wrong = InviteProof { find: find.clone(), ..answer(&bytes(&said.nonce), &[0; 32]) };
+        assert_eq!(code(app.answer_invite(&wrong).await), "not_found");
+    }
+    assert_eq!(code(owner.get_device_invite(&made.id).await), "not_found");
 }
 
 #[tokio::test]

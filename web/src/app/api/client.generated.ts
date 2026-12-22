@@ -348,6 +348,8 @@ export interface Pairing {
   code: string
   /** Proves later that this device asked. Never show it. */
   secret: string
+  /** Show it beside the code, when it's there. It changes every 30 seconds: claimPairing gives the one for now. */
+  pin?: string
   expiresAt: string
 }
 
@@ -358,6 +360,8 @@ export interface PairingClaim {
 
 export interface PairingState {
   approved: boolean
+  /** The PIN to show now, while nobody has answered and the settings ask for one. */
+  pin?: string
   signedIn?: SignedIn
 }
 
@@ -371,15 +375,73 @@ export interface PairingRequest {
   platform: string
   /** Where it's asking from, so a stranger's device stands out. */
   address: string
+  /** Approving it takes the PIN it shows. */
+  pinNeeded: boolean
   expiresAt: string
 }
 
 export interface PairingAnswer {
   /** The code again, so an id alone approves nothing. */
   code: string
+  /** The PIN the device shows now, to approve it when pinNeeded. */
+  pin?: string
   approve: boolean
   /** Sign it in to this kids or guest account instead, which the person asked looks after. */
   accountId?: string
+}
+
+export interface NewDeviceInvite {
+  /** Sign it in to this kids or guest account instead, which the person asked looks after. */
+  accountId?: string
+}
+
+export interface DeviceInvite {
+  /** To see whether it was used, and to take it back. */
+  id: string
+  /** The code to type on the device. */
+  code: string
+  expiresAt: string
+}
+
+export interface DeviceInviteState {
+  /** The device that signed in with it, once one did. */
+  usedBy?: string
+  expiresAt: string
+}
+
+export interface InviteQuestion {
+  /** The code's first key, in hex. */
+  find: string
+  /** 32 random bytes of the device's, in hex. */
+  nonce: string
+}
+
+export interface InviteChallenge {
+  /** The id that is in the proof. */
+  serverId: string
+  /** The server's 32 random bytes, in hex. */
+  nonce: string
+  /** The server's proof, in hex. */
+  proof: string
+}
+
+export interface InviteProof {
+  /** The code's first key, in hex. */
+  find: string
+  /** What the device sent to challengeInvite. */
+  nonce: string
+  /** What the server answered. */
+  serverNonce: string
+  /** The device's proof, in hex. */
+  proof: string
+  device: string
+  platform: string
+}
+
+export interface InviteCode {
+  code: string
+  device: string
+  platform: string
 }
 
 export interface AccountInput {
@@ -3097,6 +3159,8 @@ export interface Settings {
   signInScreen: SignInScreen
   /** Whether the sign-in screen shows profiles away from home too. There, every profile needs its password. */
   profilesAway: boolean
+  /** Whether a device that asks to be approved also shows a PIN that changes every 30 seconds, which approving it takes. */
+  pairingPin: boolean
   /** Whether there's a parents' PIN. The PIN itself is never shown. */
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
@@ -3145,6 +3209,7 @@ export interface SettingsChange {
   adultsManageKids?: boolean
   signInScreen?: SignInScreen
   profilesAway?: boolean
+  pairingPin?: boolean
   /** Four to twelve digits. Empty takes it away. */
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
@@ -3850,6 +3915,24 @@ export const LIMITS = {
   },
   PairingAnswer: {
     code: { minLength: 1, maxLength: 20 },
+    pin: { maxLength: 12 },
+  },
+  InviteQuestion: {
+    find: { minLength: 64, maxLength: 64 },
+    nonce: { minLength: 64, maxLength: 64 },
+  },
+  InviteProof: {
+    find: { minLength: 64, maxLength: 64 },
+    nonce: { minLength: 64, maxLength: 64 },
+    serverNonce: { minLength: 64, maxLength: 64 },
+    proof: { minLength: 64, maxLength: 64 },
+    device: { minLength: 1, maxLength: 100 },
+    platform: { minLength: 1, maxLength: 40 },
+  },
+  InviteCode: {
+    code: { minLength: 1, maxLength: 20 },
+    device: { minLength: 1, maxLength: 100 },
+    platform: { minLength: 1, maxLength: 40 },
   },
   AccountInput: {
     name: { minLength: 1, maxLength: 40 },
@@ -4557,6 +4640,24 @@ export const claimPairing = (http: Http, pairingId: string, body: PairingClaim, 
 
 /** See which device is showing a code, before approving it. */
 export const findPairing = (http: Http, body: PairingCode, options?: Options): Promise<PairingRequest> => http.json('POST', '/pairings/find', body, options)
+
+/** Make a code that signs a device in once, to type on that device. */
+export const inviteDevice = (http: Http, body: NewDeviceInvite, options?: Options): Promise<DeviceInvite> => http.json('POST', '/pairings/invites', body, options)
+
+/** Whether a code you made was used, and by which device. Ask every 3 seconds while you show it. */
+export const getDeviceInvite = (http: Http, inviteId: string, options?: Options): Promise<DeviceInviteState> => http.json('GET', `/pairings/invites/${segment(inviteId)}`, undefined, options)
+
+/** Take back a code you made. A device that used it stays signed in. */
+export const cancelDeviceInvite = (http: Http, inviteId: string, options?: Options): Promise<void> => http.none('DELETE', `/pairings/invites/${segment(inviteId)}`, undefined, options)
+
+/** Ask a server to prove that it made the code typed on this device, without telling it the code. */
+export const challengeInvite = (http: Http, body: InviteQuestion, options?: Options): Promise<InviteChallenge> => http.json('POST', '/pairings/challenge', body, options)
+
+/** Sign this device in by proving that it knows a code, after challengeInvite. */
+export const answerInvite = (http: Http, body: InviteProof, options?: Options): Promise<SignedIn> => http.json('POST', '/pairings/prove', body, options)
+
+/** Sign this device in with a code someone made for it. */
+export const redeemInvite = (http: Http, body: InviteCode, options?: Options): Promise<SignedIn> => http.json('POST', '/pairings/redeem', body, options)
 
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)

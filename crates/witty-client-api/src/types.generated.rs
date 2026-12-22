@@ -1330,6 +1330,9 @@ pub struct Pairing {
     pub code: String,
     /// Proves later that this device asked. Never show it.
     pub secret: Secret,
+    /// Show it beside the code, when it's there. It changes every 30 seconds: claimPairing gives the one for now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// `expiresAt`
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
@@ -1363,6 +1366,9 @@ impl Validate for PairingClaim {
 pub struct PairingState {
     /// `approved`
     pub approved: bool,
+    /// The PIN to show now, while nobody has answered and the settings ask for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// `signedIn`
     #[serde(rename = "signedIn")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1406,6 +1412,9 @@ pub struct PairingRequest {
     pub platform: String,
     /// Where it's asking from, so a stranger's device stands out.
     pub address: String,
+    /// Approving it takes the PIN it shows.
+    #[serde(rename = "pinNeeded")]
+    pub pin_needed: bool,
     /// `expiresAt`
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
@@ -1423,6 +1432,9 @@ impl Validate for PairingRequest {
 pub struct PairingAnswer {
     /// The code again, so an id alone approves nothing.
     pub code: String,
+    /// The PIN the device shows now, to approve it when pinNeeded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// `approve`
     pub approve: bool,
     /// Sign it in to this kids or guest account instead, which the person asked looks after.
@@ -1435,6 +1447,171 @@ impl Validate for PairingAnswer {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.code;
         check::length(v, Some(1), Some(20), &format!("{at}/code"))?;
+
+        if let Some(v) = &self.pin {
+            check::length(v, None, Some(12), &format!("{at}/pin"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NewDeviceInvite`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NewDeviceInvite {
+    /// Sign it in to this kids or guest account instead, which the person asked looks after.
+    #[serde(rename = "accountId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+}
+
+impl Validate for NewDeviceInvite {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DeviceInvite`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceInvite {
+    /// To see whether it was used, and to take it back.
+    pub id: String,
+    /// The code to type on the device.
+    pub code: String,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for DeviceInvite {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DeviceInviteState`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceInviteState {
+    /// The device that signed in with it, once one did.
+    #[serde(rename = "usedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_by: Option<String>,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for DeviceInviteState {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `InviteQuestion`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteQuestion {
+    /// The code's first key, in hex.
+    pub find: String,
+    /// 32 random bytes of the device's, in hex.
+    pub nonce: String,
+}
+
+impl Validate for InviteQuestion {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.find;
+        check::length(v, Some(64), Some(64), &format!("{at}/find"))?;
+
+        let v = &self.nonce;
+        check::length(v, Some(64), Some(64), &format!("{at}/nonce"))?;
+
+        Ok(())
+    }
+}
+
+/// `InviteChallenge`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InviteChallenge {
+    /// The id that is in the proof.
+    #[serde(rename = "serverId")]
+    pub server_id: String,
+    /// The server's 32 random bytes, in hex.
+    pub nonce: String,
+    /// The server's proof, in hex.
+    pub proof: String,
+}
+
+impl Validate for InviteChallenge {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `InviteProof`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteProof {
+    /// The code's first key, in hex.
+    pub find: String,
+    /// What the device sent to challengeInvite.
+    pub nonce: String,
+    /// What the server answered.
+    #[serde(rename = "serverNonce")]
+    pub server_nonce: String,
+    /// The device's proof, in hex.
+    pub proof: String,
+    /// `device`
+    pub device: String,
+    /// `platform`
+    pub platform: String,
+}
+
+impl Validate for InviteProof {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.find;
+        check::length(v, Some(64), Some(64), &format!("{at}/find"))?;
+
+        let v = &self.nonce;
+        check::length(v, Some(64), Some(64), &format!("{at}/nonce"))?;
+
+        let v = &self.server_nonce;
+        check::length(v, Some(64), Some(64), &format!("{at}/serverNonce"))?;
+
+        let v = &self.proof;
+        check::length(v, Some(64), Some(64), &format!("{at}/proof"))?;
+
+        let v = &self.device;
+        check::length(v, Some(1), Some(100), &format!("{at}/device"))?;
+
+        let v = &self.platform;
+        check::length(v, Some(1), Some(40), &format!("{at}/platform"))?;
+
+        Ok(())
+    }
+}
+
+/// `InviteCode`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteCode {
+    /// `code`
+    pub code: String,
+    /// `device`
+    pub device: String,
+    /// `platform`
+    pub platform: String,
+}
+
+impl Validate for InviteCode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.code;
+        check::length(v, Some(1), Some(20), &format!("{at}/code"))?;
+
+        let v = &self.device;
+        check::length(v, Some(1), Some(100), &format!("{at}/device"))?;
+
+        let v = &self.platform;
+        check::length(v, Some(1), Some(40), &format!("{at}/platform"))?;
 
         Ok(())
     }
@@ -11347,6 +11524,9 @@ pub struct Settings {
     /// Whether the sign-in screen shows profiles away from home too. There, every profile needs its password.
     #[serde(rename = "profilesAway")]
     pub profiles_away: bool,
+    /// Whether a device that asks to be approved also shows a PIN that changes every 30 seconds, which approving it takes.
+    #[serde(rename = "pairingPin")]
+    pub pairing_pin: bool,
     /// Whether there's a parents' PIN. The PIN itself is never shown.
     #[serde(rename = "parentsPinSet")]
     pub parents_pin_set: bool,
@@ -11560,6 +11740,10 @@ pub struct SettingsChange {
     #[serde(rename = "profilesAway")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profiles_away: Option<bool>,
+    /// `pairingPin`
+    #[serde(rename = "pairingPin")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing_pin: Option<bool>,
     /// Four to twelve digits. Empty takes it away.
     #[serde(rename = "parentsPin")]
     #[serde(default, skip_serializing_if = "Option::is_none")]

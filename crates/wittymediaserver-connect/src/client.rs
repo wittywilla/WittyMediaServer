@@ -305,6 +305,9 @@ pub enum ClientEvent {
         /// Why not, in words.
         #[serde(skip_serializing_if = "String::is_empty")]
         error: String,
+        /// A code that signs this device in, once, within a few minutes.
+        #[serde(skip_serializing_if = "String::is_empty")]
+        code: String,
         /// The server's name.
         #[serde(skip_serializing_if = "String::is_empty", rename = "serverName")]
         server_name: String,
@@ -509,6 +512,7 @@ where
                             ok: r.ok,
                             reason: r.reason,
                             error: r.error,
+                            code: r.code,
                             server_name: r.server_name,
                             addrs: r.addrs,
                             relay_ready: r.relay_ready,
@@ -517,6 +521,7 @@ where
                             ok: false,
                             reason: "unreachable".into(),
                             error: words,
+                            code: String::new(),
                             server_name: String::new(),
                             addrs: Vec::new(),
                             relay_ready: false,

@@ -152,7 +152,6 @@ pub const TABLE: &[Def] = &[
     def("uploadAccountMb", Kind::Whole(0, MAX_MB), "102400"),
     def("shareLinks", Kind::Flag, "1"),
     def("lanDiscovery", Kind::Flag, "1"),
-    def("pairRequirePin", Kind::Flag, "0"),
     def("syncplay", Kind::Flag, "1"),
     def("legalOwnerNotice", Kind::Text(4000), ""),
     def("legalOwnerContact", Kind::Line(300), ""),

@@ -59,6 +59,9 @@ pub struct EnrolResponse {
     /// Why not, in words.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// A code that signs the device in as the profile the invite was for, once, within a few minutes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub code: String,
     /// The server's name.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub server_name: String,

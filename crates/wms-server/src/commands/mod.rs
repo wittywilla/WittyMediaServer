@@ -100,6 +100,12 @@ pub enum Error {
     /// The port can't be used.
     #[error(transparent)]
     Port(#[from] wms_config::PortProblem),
+    /// The port couldn't be saved in the data folder.
+    #[error(transparent)]
+    InData(#[from] wms_config::InDataError),
+    /// `--in-data` with no folder named.
+    #[error("--in-data needs --data, the folder the server keeps its data in.")]
+    InDataNeedsData,
     /// A flag or variable sets the port, so the file can't.
     #[error("--listen or WITTY_LISTEN sets the port, and they outrank the config file. Change it there.")]
     PortSetElsewhere,
@@ -178,6 +184,10 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
         // Writes the starter file where the config would be found, so it needs no config.
         Some(Command::Config(ConfigCommand::Init { portable })) => {
             config::init(*portable)?;
+            return Ok(Outcome::Done);
+        }
+        Some(Command::Config(ConfigCommand::Port { port: Some(port), in_data: true })) => {
+            config::port_in_data(options.data_dir.as_deref(), *port)?;
             return Ok(Outcome::Done);
         }
         // They look at the data folder with the server stopped, so they take no claim on it.

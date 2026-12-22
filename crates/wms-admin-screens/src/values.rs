@@ -114,15 +114,14 @@ pub(crate) const SECTIONS: &[Section] = &[
     },
     Section {
         id: "sharing",
-        title: "Sharing and devices",
-        about: "What people may send to the server, links for others, and signing in devices",
+        title: "Sharing",
+        about: "What people may send to the server, and links for others",
         icon: "share",
         rows: &[
             ("uploads", "Allow uploads", "Adults may add photos from their devices"),
             ("uploadMaxMb", "Largest upload", "In megabytes"),
             ("uploadAccountMb", "Room for each person", "In megabytes. 0 is no limit."),
             ("shareLinks", "Allow links", "People without an account may open a link someone made"),
-            ("pairRequirePin", "Ask for a PIN on new devices", "A device signing in shows a PIN that keeps changing"),
             ("syncplay", "Watch parties", "People may watch together"),
         ],
     },

@@ -26,7 +26,17 @@ FILE = ROOT / "crates" / "wms-diag" / "data" / "libraries.json"
 TEXTS = ROOT / "crates" / "wms-diag" / "data" / "license-texts.json.gz"
 LICENCE_FILE = re.compile(r"(?i)^(licen[sc]e|copying|copyright|unlicense|notice)([-_.].*)?$")
 # Entries of written.json whose texts come with a web package: the name's first word, and where the files are.
-WRITTEN = {"pdf.js's": "pdfjs-dist/wasm"}
+# Material's icons are Apache-2.0, whose text pdf.js ships unchanged.
+WRITTEN = {"pdf.js's": "pdfjs-dist/wasm", "Material Icons": "pdfjs-dist"}
+# Entries of written.json whose texts are files of this repository: the fonts the server serves.
+FONTS = {
+    "Inter (font)": "Inter-OFL.txt",
+    "Nunito (font)": "Nunito-OFL.txt",
+    "Source Sans 3 (font)": "SourceSans3-OFL.txt",
+    "Source Serif 4 (font)": "SourceSerif4-OFL.txt",
+    "JetBrains Mono (font)": "JetBrainsMono-OFL.txt",
+    "Witty Narrow, Witty Mono and Witty Serif (fonts)": "Witty-guide-OFL.txt",
+}
 STANDARD = FILE.parent / "standard"
 # Programs in written.json, by the start of their licence, and the standard text it has.
 PROGRAMS = {"GPL-2.0": "GPL-2.0.txt", "GPL-3.0": "GPL-3.0.txt", "MIT": "MIT.txt"}
@@ -64,8 +74,17 @@ def write_texts(folders: dict[str, pathlib.Path], mit: dict[str, str], others: l
         elif not texts and key in mit:
             found[key] = [mit_of(mit[key])]
     found |= programs()
+    for e in json.loads(FILE.read_text()):
+        key = f"{e['g']}/{e['n']}/{e['v']}"
+        if e["g"] == "server" and e["l"] == "Unlicense" and not found.get(key):
+            found[key] = [(STANDARD / "Unlicense.txt").read_text().strip()]
+    for name, file in FONTS.items():
+        text = (ROOT / "web" / "public" / "fonts" / file).read_text().replace("\r\n", "\n").strip()
+        found[f"data/{name}/"] = [text]
     modules = ROOT / "web" / "node_modules"
-    web = {f"{e['g']}/{e['n']}/{e['v']}": modules / e["n"] for e in others if e["g"] == "web"}
+    # The canvas package's builds for each system carry no licence file of their own: it is the package's.
+    home = lambda n: re.sub(r"^(@napi-rs/canvas)-.*", r"\1", n)
+    web = {f"{e['g']}/{e['n']}/{e['v']}": modules / home(e["n"]) for e in others if e["g"] == "web"}
     for name, folder in WRITTEN.items():
         written = json.loads((TEXTS.parent / "written.json").read_text())
         for entry in written:

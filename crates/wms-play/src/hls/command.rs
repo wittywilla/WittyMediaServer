@@ -86,6 +86,8 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
     let start = f64::from(from_seg) * seg_sec;
     let hc = p.hw;
     let enc = &hc.encoder;
+    // Where the stream's own start lies on the input's clock.
+    let off = spec.stretch.unwrap_or(0.0).max(0.0);
     let mut a = Args::default();
     // Damaged discs and rips often carry runs of broken audio frames; FFmpeg would abort once 2/3 of the frames failed
     // to decode and leave the stream unfinished, so decode errors never end a conversion.
@@ -110,8 +112,8 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
         }
     }
     if spec.growing {
-        if spec.start_sec > 0.0 {
-            a.all(["-ss".to_string(), format!("{:.3}", spec.start_sec)]);
+        if spec.start_sec + off > 0.0 {
+            a.all(["-ss".to_string(), format!("{:.3}", spec.start_sec + off)]);
             // A copied picture starts at the keyframe before the place, while sound that is converted would start at the
             // place itself: the first seconds would be picture alone, and a player that sets up its buffers from the
             // first segment has no room for the sound when it comes. Both start at the keyframe (and the sound filter
@@ -132,7 +134,7 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
     let mut read = start;
     if start > 0.0 && audio_input > 0 {
         for (i, inp) in spec.inputs.iter().enumerate() {
-            let at = if i == 0 { start + holes_passed(&spec.holes, start) } else { start };
+            let at = if i == 0 { start + holes_passed(&spec.holes, start) } else { start } + off;
             a.all(["-ss".to_string(), format!("{at:.3}")]);
             a.all(inp.args());
         }
@@ -140,8 +142,8 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
         // Burning in lines up with the input's own clock; a copy starts at a keyframe.
         let margin = if spec.burn.is_some() || spec.copy_video { 0.0 } else { spec.seek_margin };
         read = (start - margin).max(0.0);
-        if read > 0.0 {
-            a.all(["-ss".to_string(), format!("{:.6}", read + holes_passed(&spec.holes, read))]);
+        if read + off > 0.0 {
+            a.all(["-ss".to_string(), format!("{:.6}", read + holes_passed(&spec.holes, read) + off)]);
         }
         for inp in &spec.inputs {
             a.all(inp.args());
@@ -157,8 +159,8 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
     let bitmap_file = spec.burn.as_ref().is_some_and(|b| b.file.is_some() && !b.text);
     if bitmap_file {
         // Pictures in a file of their own: another input, read from the same place.
-        if read > 0.0 {
-            a.all(["-ss".to_string(), format!("{read:.3}")]);
+        if read + off > 0.0 {
+            a.all(["-ss".to_string(), format!("{:.3}", read + off)]);
         }
         if let Some(f) = spec.burn.as_ref().and_then(|b| b.file.as_deref()) {
             a.all(wms_media::file_input(f));
@@ -235,7 +237,7 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
         }
         None => a.s("-an"),
     }
-    if (spec.hold_last_frame || audio_input > 0) && spec.duration > start {
+    if (spec.hold_last_frame || audio_input > 0 || spec.stretch.is_some()) && spec.duration > start {
         a.all(["-t".to_string(), format!("{:.3}", spec.duration - start)]);
     }
     a.all(&spec.quality.output_args);
@@ -453,6 +455,22 @@ mod tests {
             assert!(l.contains(want), "no {want:?} in\n{l}");
         }
         assert!(!l.contains("-maxrate") && !l.contains("-tune") && !l.contains("-hls_segment_type mpegts"));
+    }
+
+    /// A stretch of a longer input: every read starts that far into it, the stream's own clock still starts at 0, and
+    /// FFmpeg stops at the stretch's length.
+    #[test]
+    fn a_stretch_starts_into_the_input_and_stops_at_its_length() {
+        let mut s = spec();
+        s.duration = 30.0;
+        s.stretch = Some(120.0);
+        let l = line(&s);
+        assert!(l.contains("-ss 120.000000 -format_whitelist") && l.contains("-t 30.000"), "{l}");
+        assert!(l.contains("-output_ts_offset 0.000"), "{l}");
+        let l = line_with(&s, &sw(&s), 5, 4);
+        assert!(l.contains("-ss 140.000000 -format_whitelist") && l.contains("-t 10.000"), "{l}");
+        assert!(l.contains("-output_ts_offset 20.000"), "{l}");
+        assert!(!line(&spec()).contains("-t "), "a whole input runs to its end");
     }
 
     /// Restarts: the offset, the start number and the file names follow the segment asked for.

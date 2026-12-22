@@ -212,9 +212,16 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("creator_subs", USERS),
     // Which version of each installed module runs and what it was allowed: it goes with the modules' files.
     ("modules", MODULES),
+    // What each module keeps through the Host API: its own keys and values go with the modules; its settings (secrets
+    // among them) with the settings, and what each person set for themselves with the accounts.
+    ("module_store", MODULES),
+    ("module_settings", SETTINGS),
+    ("module_person_settings", USERS),
     ("log_settings", SETTINGS),
     // What each account turned off being told.
     ("notify_muted", USERS),
+    // How each profile (and everyone) arranged pages and the menu: goes with the accounts.
+    ("arrangements", USERS),
 ];
 
 /// Tables that stay out of every backup, for a reason:

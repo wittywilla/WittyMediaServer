@@ -74,7 +74,7 @@ footer { display: flex; gap: .5rem; align-items: center; position: sticky; botto
 .ruler span:first-child { transform: none; }
 .lane-name { font-size: .8rem; color: var(--muted); position: sticky; left: 0; }
 .lane { position: relative; height: 2.1rem; background: var(--panel); margin-bottom: .2rem; touch-action: pan-x; }
-.range { position: absolute; top: .15rem; bottom: .15rem; min-width: .5rem; border: 1px solid #111; border-radius: .25rem; color: #111; background: #c9ced9; font-size: .75rem; cursor: grab; touch-action: none; }
+.range { position: absolute; height: 1.8rem; min-width: .5rem; border: 1px solid #111; border-radius: .25rem; color: #111; background: #c9ced9; font-size: .75rem; cursor: grab; touch-action: none; }
 .range > span { display: block; overflow: hidden; white-space: nowrap; padding: .25rem .6rem; }
 .range.picked { outline: 3px solid var(--accent); z-index: 2; }
 .handle { position: absolute; top: 0; bottom: 0; width: .55rem; background: #111; cursor: ew-resize; touch-action: none; }

@@ -457,6 +457,16 @@ function drawTimeline() {
         seek(clamp((e.clientX - r.left) / r.width, 0, 1) * total)
       },
     })
+    // Ranges that overlap get rows of their own, so each stays visible and can be taken hold of.
+    const rows = []
+    const rowOf = list(key).map((x) => {
+      const start = secs(x.start) ?? 0, end = key === 'scenes' ? start + total * 0.008 : (secs(x.end) ?? total)
+      let row = rows.findIndex((free) => free <= start)
+      if (row < 0) row = rows.length
+      rows[row] = end
+      return row
+    })
+    lane.style.height = `${Math.max(1, rows.length) * 2.1}rem`
     list(key).forEach((x, i) => {
       const label = rangeName(key, i)
       const picked = pick?.list === key && pick.index === i
@@ -471,6 +481,7 @@ function drawTimeline() {
       }, label),
       key !== 'scenes' && handle(key, i, 'start', label), key !== 'scenes' && handle(key, i, 'end', label))
       place(el, key, x)
+      el.style.top = `${rowOf[i] * 2.1 + 0.15}rem`
       lane.append(el)
     })
     track.append(h('div', { class: 'lane-name' }, title), lane)

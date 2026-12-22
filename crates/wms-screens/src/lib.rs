@@ -282,20 +282,28 @@ impl Screens {
             return Err(Error::Invalid(vec![("/".into(), "the menu is compared by previewing it".into())]));
         }
         let stored = self.stored(&ask.viewer, page).await?;
-        let pick = |version: Option<i64>, usual: Option<&Value>| async move {
-            match version {
-                Some(0) => stored_or_missing(ws::catalogue::stock_page(page).map(serde_json::to_value).transpose()),
-                Some(v) => self.page_version(&ask.viewer, page, v).await,
-                None => usual.cloned().ok_or(Error::NotFound),
-            }
-        };
         let in_use = stored.published.as_ref().or(stored.stock.as_ref());
-        let was = page_of(pick(from, in_use).await?)?;
-        let is = page_of(pick(to, stored.draft.as_ref().or(in_use)).await?)?;
+        let was = page_of(self.compared(&ask.viewer, page, from, in_use).await?)?;
+        let is = page_of(self.compared(&ask.viewer, page, to, stored.draft.as_ref().or(in_use)).await?)?;
         let vars = ask.params.clone();
         let old = self.document(ask.clone(), page, was, vars.clone(), "draft").await?;
         let new = self.document(ask, page, is, vars, "draft").await?;
         Ok(json!({"from": old.meta.etag, "to": new.meta.etag, "patches": ws::diff(&old, &new)}))
+    }
+
+    /// One side of a comparison: the version asked for (0 is the built-in page), else `usual`.
+    async fn compared(
+        &self,
+        viewer: &Viewer,
+        page: &str,
+        version: Option<i64>,
+        usual: Option<&Value>,
+    ) -> Result<Value, Error> {
+        match version {
+            Some(0) => stored_or_missing(ws::catalogue::stock_page(page).map(serde_json::to_value).transpose()),
+            Some(v) => self.page_version(viewer, page, v).await,
+            None => usual.cloned().ok_or(Error::NotFound),
+        }
     }
 
     /// What the tvOS Top Shelf shows this person: what they were in the middle of, then what's new in their

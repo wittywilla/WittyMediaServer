@@ -7,7 +7,7 @@ use http::StatusCode;
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::FsApi};
 
-use super::*;
+use super::{unavailable, *};
 use crate::{
     App, Caller,
     folders::{self, Refused},
@@ -24,19 +24,13 @@ fn refused(why: Refused) -> Problem {
     Problem::new(status, code, title).detail(why.words()).field("/path")
 }
 
-/// Why no chooser can be shown to this caller.
-fn not_here(detail: &str) -> Problem {
-    Problem::new(StatusCode::NOT_IMPLEMENTED, "not_here", "A folder can't be chosen on screen").detail(detail)
-}
-
 impl FsApi for App {
     async fn pick_folder(&self, caller: Caller) -> Outcome<PickedFolder> {
         if !caller.origin.here {
-            return Err(not_here(
-                "The chooser opens on the server's own computer. From here, browse the folders instead.",
-            ));
+            return Err(Problem::new(StatusCode::NOT_IMPLEMENTED, "not_here", "A folder can't be chosen on screen")
+                .detail("The chooser opens on the server's own computer. From here, browse the folders instead."));
         }
-        let none = || not_here("This server has no screen to show it on. Browse the folders instead.");
+        let none = || unavailable("This server has no screen to choose a folder on. Browse the folders instead.");
         let picker = self.picker.clone().ok_or_else(none)?;
         let open = self.picking.clone().try_acquire_owned().map_err(|_| {
             Problem::new(StatusCode::CONFLICT, "busy", "A folder chooser is already open on the server's screen")

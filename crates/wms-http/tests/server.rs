@@ -69,14 +69,14 @@ async fn a_closed_chooser_and_a_server_without_a_screen_say_so() {
     assert_eq!((picked.path, picked.cancelled), (None, true));
 
     let broken = Server::start_picking(answers(Err(Unavailable))).await;
-    assert_eq!(code(broken.owner().await.pick_folder().await), "not_here");
+    assert_eq!(code(broken.owner().await.pick_folder().await), "unavailable");
 
     let headless = Server::start().await;
     let owner = headless.owner().await;
-    assert_eq!(code(owner.pick_folder().await), "not_here");
+    assert_eq!(code(owner.pick_folder().await), "unavailable");
     let token = headless.token("owner").await;
     let (status, ..) = headless.raw("POST", "/api/v2/fs/pick", Some(token.expose()), None).await;
-    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }
 
 #[tokio::test(flavor = "multi_thread")]

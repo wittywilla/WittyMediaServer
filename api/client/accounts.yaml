@@ -825,7 +825,10 @@ paths:
       operationId: answerPairing
       tags: [accounts]
       summary: Approve the device, which signs it in, or refuse it.
-      description: Signing a device in to an administrator's account takes a confirmed session (confirm_needed, then confirmMe).
+      description: >-
+        Signing a device in to an administrator's account takes a confirmed session (confirm_needed, then confirmMe). A
+        wrong PIN answers 403 pairing_pin with triesLeft. After five, approving that device answers 429 too_many_tries
+        with retryAt, whatever the PIN is; refusing it still works.
       x-witty-auth: adult
       parameters:
         - { name: pairingId, in: path, required: true, schema: { type: string } }
@@ -1138,12 +1141,13 @@ components:
         unknown: { type: boolean, description: 'Nobody has set its password since passwords were judged, so it is not known whether it is weak.' }
     Lockout:
       type: object
-      description: 'Someone who has to wait before signing in again: an address, or a name from every address.'
-      required: [tries, until]
+      description: 'Someone who has to wait before signing in again: an address, or an account from every address. With neither, it is a name that is no account''s, which is never shown: people type passwords there.'
+      required: [tries, since, until]
       properties:
         address: { type: string, description: 'An IPv6 one stands for the whole home it is in.' }
         name: { type: string }
         tries: { type: integer, format: int32, description: How many wrong tries. }
+        since: { type: string, format: date-time, description: When it first had to wait. }
         until: { type: string, format: date-time }
     SecurityReport:
       type: object
@@ -1169,6 +1173,7 @@ components:
         code: { type: string, description: The code to show the person. }
         secret: { type: string, format: password, description: 'Proves later that this device asked. Never show it.' }
         pin: { type: string, description: 'Show it beside the code, when it''s there. It changes every 30 seconds: claimPairing gives the one for now.' }
+        pinExpiresAt: { type: string, format: date-time, description: 'When the PIN changes next. There when pin is.' }
         expiresAt: { type: string, format: date-time }
     PairingClaim:
       type: object
@@ -1182,6 +1187,7 @@ components:
       properties:
         approved: { type: boolean }
         pin: { type: string, description: 'The PIN to show now, while nobody has answered and the settings ask for one.' }
+        pinExpiresAt: { type: string, format: date-time, description: 'When the PIN changes next. There when pin is.' }
         signedIn: { $ref: '#/components/schemas/SignedIn' }
     PairingCode:
       type: object

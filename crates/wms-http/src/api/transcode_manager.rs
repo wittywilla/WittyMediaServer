@@ -23,7 +23,12 @@ fn failed(e: &ManagerError) -> Problem {
 }
 
 fn mapping(m: Mapping) -> api::TranscodeManagerMapping {
-    api::TranscodeManagerMapping { library_id: m.library_id, manager_id: m.manager_id, from: m.from, to: m.to }
+    api::TranscodeManagerMapping {
+        library_id: m.library_id.to_string(),
+        manager_id: m.manager_id,
+        from: m.from,
+        to: m.to,
+    }
 }
 
 fn shown(link: Link) -> api::TranscodeManager {
@@ -61,8 +66,16 @@ impl App {
             mappings: body
                 .mappings
                 .into_iter()
-                .map(|m| Mapping { library_id: m.library_id, manager_id: m.manager_id, from: m.from, to: m.to })
-                .collect(),
+                .map(|m| {
+                    let library_id = m.library_id.parse().map_err(|_| {
+                        Problem::from(witty_client_api::Invalid::new(
+                            "/mappings",
+                            "names something that isn't a library",
+                        ))
+                    })?;
+                    Ok(Mapping { library_id, manager_id: m.manager_id, from: m.from, to: m.to })
+                })
+                .collect::<Result<_, Problem>>()?,
         };
         Ok(shown(self.library.manager_save(link, &key, clear).await.map_err(library_problem)?))
     }
@@ -119,13 +132,14 @@ impl App {
         &self,
         body: api::TranscodeManagerSend,
     ) -> Result<api::TranscodeManagerSent, Problem> {
+        let library_id = super::number(&body.library_id)?;
         let link = self.library.manager_link().await.map_err(library_problem)?;
         let key = self.library.manager_key().await.map_err(library_problem)?;
         let client = Client::new(&link.url, &key, self.manager_net.0.clone()).map_err(|e| failed(&e))?;
         let libraries = self.core.libraries_for_server().await.map_err(problem)?;
         let first = libraries
             .into_iter()
-            .find(|l| l.id == body.library_id)
+            .find(|l| l.id == library_id)
             .ok_or_else(Problem::not_found)?
             .folders
             .into_iter()
@@ -133,13 +147,13 @@ impl App {
             .unwrap_or_default();
         let all: Vec<SendItem> = self
             .library
-            .convert_send_items(body.library_id, &body.items)
+            .convert_send_items(library_id, &body.items)
             .await
             .map_err(library_problem)?
             .into_iter()
             .map(|(id, path, video)| SendItem { id, path, video })
             .collect();
-        let sent = manager::send_to_manager(&link, &client, body.library_id, &first, &all, &body.items);
+        let sent = manager::send_to_manager(&link, &client, library_id, &first, &all, &body.items);
         let message = tokio::time::timeout(LIMIT, sent).await.map_err(|_| timed_out())?.map_err(|e| failed(&e))?;
         Ok(api::TranscodeManagerSent { message })
     }
@@ -217,7 +231,9 @@ impl App {
                 (self.library.library_of(id).await.map_err(library_problem)?, vec![id])
             }
         };
-        let sent = self.transcode_manager_send(api::TranscodeManagerSend { library_id, items }).await?;
+        let sent = self
+            .transcode_manager_send(api::TranscodeManagerSend { library_id: library_id.to_string(), items })
+            .await?;
         Ok(serde_json::json!({"message": sent.message, "tone": "success"}))
     }
 }

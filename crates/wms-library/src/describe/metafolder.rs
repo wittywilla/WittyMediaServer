@@ -23,6 +23,7 @@ use wms_scan::metafolder::plan::{self, ApplyResult, Commit, Preview, TitleState}
 
 use super::history;
 use super::store::{self, Title};
+use crate::title_cast::CAST_LOCK;
 use crate::{Error, Library};
 
 /// A way to stop a long export or apply between files.
@@ -231,7 +232,12 @@ impl Library {
                 }
                 t.state.edit_fields(&c.fields, true).map_err(|e| Error::invalid("fields", e.0))?;
                 if let Some(locks) = &c.locks {
+                    // The folder's files say nothing of the cast, so its lock stays as it is.
+                    let cast = t.state.meta.locks.contains(CAST_LOCK);
                     t.state.meta.locks = locks.iter().filter(|f| t.state.has_field(f)).cloned().collect();
+                    if cast {
+                        t.state.meta.locks.insert(CAST_LOCK.to_owned());
+                    }
                 }
                 let country = store::default_country(tx);
                 store::save(tx, &mut t, &country)?;

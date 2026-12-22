@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /queue/collection:
+    post:
+      operationId: queueCollection
+      tags: [playingExtra]
+      summary: Play a collection (a playlist), or put it in the queue.
+      description: >-
+        The titles in it that this account may see, in its order; a show, season, artist or album in it stands for what
+        it holds. 404 for a collection this profile may not see. The version works as for startQueue: an older one is
+        refused with 412 and the queue as it is now in current, and none is 428. More than 1000 entries is 413
+        queue_full.
+      x-witty-auth: user
+      parameters:
+        - { name: version, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: The version this is based on. }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QueueCollection' }
+      responses:
+        '200':
+          description: The queue.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Queue' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/photo:
+    get:
+      operationId: getPhotoDetails
+      tags: [playingExtra]
+      summary: What the camera noted in a photo, when, with what and where, and its size.
+      description: >-
+        From the photo's own file; what it didn't say is left out. The place is personal data: it is only told here, to
+        those who may see the photo, and never through a share link. 404 for a photo this account may not see, and for a
+        title that isn't a photo.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoDetails' }
+        default: { $ref: '#/components/responses/Problem' }
+  /themes/{themeId}/made:
+    patch:
+      operationId: changeTheme
+      tags: [playingExtra]
+      summary: Change a theme that was added, in place.
+      description: >-
+        It keeps its ID, so everyone who chose it still has it, and the typefaces, scene and pictures its package brought.
+        A profile's own theme is changed by that profile, while the server lets profiles bring themes; one for everyone by
+        an administrator (403 for others). 404 for a theme this person can't see, 409 for a built-in one, 422 for a change
+        that doesn't make a theme.
+      x-witty-auth: user
+      parameters:
+        - { name: themeId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ThemeChange' }
+      responses:
+        '200':
+          description: The theme as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThemeSummary' }
+        default: { $ref: '#/components/responses/Problem' }
+  /placements/everyone:
+    get:
+      operationId: getEveryonePlacements
+      tags: [playingExtra]
+      summary: What is saved for everyone about where a look's regions go.
+      description: >-
+        As savePlacements for everyone kept it, before anyone's own is laid over it: read it before saving, since saving
+        replaces all of it. Empty when nothing was saved.
+      x-witty-auth: admin
+      parameters:
+        - { name: look, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 60 } }
+      responses:
+        '200':
+          description: The placements for everyone in this look.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EveryonePlacements' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    QueueCollectionHow:
+      type: string
+      enum: [replace, next, end]
+      description: 'replace starts the queue over with it; next and end add it.'
+    QueueCollection:
+      type: object
+      additionalProperties: false
+      required: [collectionId, how]
+      properties:
+        collectionId: { type: string }
+        how: { $ref: '#/components/schemas/QueueCollectionHow' }
+        shuffle: { type: boolean, description: 'With replace: in a shuffled order.' }
+        startItem: { type: string, description: 'With replace: the title of the collection that plays first. Left out, the first, or any of them when shuffled.' }
+    PhotoPlace:
+      type: object
+      additionalProperties: false
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, description: 'Degrees north; below zero is south.' }
+        longitude: { type: number, description: 'Degrees east; below zero is west.' }
+    PhotoDetails:
+      type: object
+      additionalProperties: false
+      required: [sizeBytes]
+      properties:
+        takenAt: { type: string, description: 'By the camera''s own clock: YYYY-MM-DDTHH:MM:SS, with +HH:MM behind it only when the camera noted that. Show it as it is, not moved to another time zone.' }
+        cameraMake: { type: string }
+        cameraModel: { type: string }
+        lens: { type: string }
+        exposureTime: { type: string, description: 'In seconds, as photographers write it: 1/250 or 2.5.' }
+        aperture: { type: number, description: 'The f-number.' }
+        iso: { type: integer, format: int64 }
+        focalLengthMm: { type: number }
+        width: { type: integer, format: int64, description: 'In pixels, as the photo is looked at (turned the way the camera says).' }
+        height: { type: integer, format: int64 }
+        sizeBytes: { type: integer, format: int64, description: 'The size of its file.' }
+        place: { $ref: '#/components/schemas/PhotoPlace' }
+    ThemeChange:
+      type: object
+      additionalProperties: false
+      required: [theme]
+      properties:
+        theme: { type: object, description: 'What to change, of WittyScreens'' ThemeFile: name, description, scheme, seeds, overrides, radius, shape, type (display, body and mono families, and weights) and tvTheme. What is left out stays; in seeds, overrides, shape and type too. null takes a value out, so it is worked out again. Any other name is 422.' }
+    EveryonePlacements:
+      type: object
+      additionalProperties: false
+      required: [look, placements]
+      properties:
+        look: { type: string }
+        placements: { type: object, description: 'As in PlacementsChange.' }

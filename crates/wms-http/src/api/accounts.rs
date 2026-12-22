@@ -408,6 +408,7 @@ impl AccountsApi for App {
                 address: l.address.map(|a| a.to_string()),
                 name: l.name,
                 tries: count(l.tries),
+                since: now.checked_sub(l.since).unwrap_or(now).to_string(),
                 until: now.checked_add(l.wait).unwrap_or(now).to_string(),
             })
             .collect();
@@ -571,14 +572,20 @@ impl AccountsApi for App {
     async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {
         let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).await;
         let core::Pairing { id, code, secret, pin, expires_at } = made.map_err(problem)?;
-        Ok(Pairing { id, code, secret: secret.into(), pin, expires_at: when(expires_at) }.into())
+        let (pin, pin_expires_at) = shown_pin(pin);
+        Ok(Pairing { id, code, secret: secret.into(), pin, pin_expires_at, expires_at: when(expires_at) }.into())
     }
 
     async fn claim_pairing(&self, _: Caller, pairing_id: String, body: PairingClaim) -> Outcome<PairingState> {
         let claimed = self.core.claim_pairing(&pairing_id, body.secret.expose()).await.map_err(problem)?;
         let state = match claimed {
-            core::Claim::Waiting(pin) => PairingState { approved: false, pin, signed_in: None },
-            core::Claim::SignedIn(s) => PairingState { approved: true, pin: None, signed_in: Some(signed_in(*s)) },
+            core::Claim::Waiting(pin) => {
+                let (pin, pin_expires_at) = shown_pin(pin);
+                PairingState { approved: false, pin, pin_expires_at, signed_in: None }
+            }
+            core::Claim::SignedIn(s) => {
+                PairingState { approved: true, pin: None, pin_expires_at: None, signed_in: Some(signed_in(*s)) }
+            }
         };
         Ok(state.into())
     }
@@ -637,6 +644,11 @@ impl AccountsApi for App {
         let made = self.core.redeem_invite(&code, &device, &platform, caller.origin.address);
         Ok(signed_in(made.await.map_err(problem)?).into())
     }
+}
+
+/// The PIN a device shows, and when the next one follows.
+fn shown_pin(pin: Option<core::Pin>) -> (Option<String>, Option<String>) {
+    pin.map(|p| (p.shown, when(p.ends_at))).unzip()
 }
 
 /// 32 bytes in hex, as a field has them.

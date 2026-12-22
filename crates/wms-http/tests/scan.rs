@@ -753,7 +753,6 @@ async fn nfo_files_are_gathered_and_spread_with_counts_and_a_report() {
     let nfo = dir.join("Paper Lantern (2011).nfo");
     std::fs::write(&nfo, "<movie><title>The Paper Lantern</title><plot>A lamp.</plot></movie>").unwrap();
     let library = films(&server, &owner, &dir).await;
-    let number: i64 = library.parse().unwrap();
 
     let of_library = GetConvertCountsQuery { libraries: Some(library.clone()) };
     assert_eq!(code(kid.get_convert_counts(&of_library).await), "forbidden");
@@ -765,7 +764,7 @@ async fn nfo_files_are_gathered_and_spread_with_counts_and_a_report() {
 
     let start = |direction: &str| ConvertStart {
         direction: direction.into(),
-        libraries: Some(vec![number]),
+        libraries: Some(vec![library.clone()]),
         subtitles: None,
         retire: None,
         format: Some("wittyinfo".into()),
@@ -784,7 +783,7 @@ async fn nfo_files_are_gathered_and_spread_with_counts_and_a_report() {
         panic!("the conversion left no report");
     };
     let started = owner.convert_wittyinfo(&start("gather")).await.unwrap();
-    assert_eq!((started.libraries.as_slice(), started.format.as_str()), ([number].as_slice(), "wittyinfo"));
+    assert_eq!((started.libraries.as_slice(), started.format.as_str()), ([library.clone()].as_slice(), "wittyinfo"));
     let gathered = report(&started.task).await;
     assert_eq!((gathered.titles_converted, gathered.failed), (1, 0), "{gathered:?}");
     assert!(dir.join("Paper Lantern (2011).wittyinfo").is_file());

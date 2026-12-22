@@ -75,7 +75,7 @@ impl App {
         })
     }
 
-    /// The file of a film, an episode, a video, a book or a comic.
+    /// The file of a film, an episode, a video, a photo, a book or a comic.
     pub(super) async fn title_file(&self, caller: Caller, item_id: String) -> Result<Response, Problem> {
         use lib::ItemKind as K;
         let viewer = caller.viewer()?;
@@ -84,12 +84,16 @@ impl App {
         let path = std::path::PathBuf::from(&file.path);
         let video = matches!(file.kind, K::Movie | K::Video | K::Episode);
         // Only a file: a disc that is a folder has none of its own to send.
-        if !(video || matches!(file.kind, K::Book | K::Comic)) || !path.is_file() {
+        if !(video || matches!(file.kind, K::Book | K::Comic | K::Photo)) || !path.is_file() {
             return Err(Problem::not_found());
         }
-        // Watching counts, and is refused when the account's time is up. Reading a book here doesn't.
+        // Watching counts, and is refused when the account's time is up. Reading a book or looking at a photo here doesn't.
         let playing = if video { Some(self.core.start_playing(viewer).await.map_err(problem)?) } else { None };
-        let mime = if video { super::playback::video_type(&path) } else { book_type(&path) };
+        let mime = match file.kind {
+            K::Photo => super::playing_extra::photo_type(&path),
+            _ if video => super::playback::video_type(&path),
+            _ => book_type(&path),
+        };
         let counting = if video {
             let (stream, new) = self.playbacks.watching.title(viewer.account.id, id, &path);
             if new {

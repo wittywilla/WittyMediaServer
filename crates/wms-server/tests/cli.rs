@@ -53,6 +53,7 @@ fn help_lists_the_commands() {
             "version",
             "config",
             "reset-2fa",
+            "reset-2fa-rule",
             "reset-password",
             "--listen",
             "--data",
@@ -781,7 +782,7 @@ fn find(folder: &std::path::Path, ending: &str) -> Option<std::path::PathBuf> {
 
 #[test]
 fn an_account_command_makes_no_database_in_a_mistyped_folder() {
-    for args in [["reset-2fa", "somebody"], ["reset-password", "somebody"]] {
+    for args in [&["reset-2fa", "somebody"][..], &["reset-password", "somebody"], &["reset-2fa-rule"]] {
         let dir = tempfile::tempdir().expect("folder");
         let out = in_data(dir.path()).args(args).output().expect("the program runs");
         assert!(!out.status.success(), "{args:?}");

@@ -243,13 +243,17 @@ async fn the_original_comes_only_when_the_link_allows_it() {
     let path = item(secret, w.photo, "original");
     let (status, headers, body) = get(&w, &path).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body.as_ref(), photo().as_slice());
+    // The picture as it is, without what the camera and others noted, the place among it.
+    assert!(!has(&body, PRIVATE) && !has(&body, "GPS") && !has(&body, "ns.adobe.com"));
+    let shown = |bytes: &[u8]| image::load_from_memory(bytes).unwrap().to_rgb8();
+    assert_eq!(shown(&body), shown(&photo()));
+    let whole = body;
     assert_eq!(headers["content-type"], "image/jpeg");
     assert_eq!(headers["content-disposition"], format!("attachment; filename=\"picture-{}.jpg\"", w.photo).as_str());
     let (status, headers, body) = w.server.send_bytes("GET", &path, &[("range", "bytes=2-5")]).await;
     assert_eq!(status, StatusCode::PARTIAL_CONTENT);
-    assert_eq!(body.as_ref(), &photo()[2..=5]);
-    assert_eq!(headers["content-range"].to_str().unwrap(), format!("bytes 2-5/{}", photo().len()));
+    assert_eq!(body.as_ref(), &whole[2..=5]);
+    assert_eq!(headers["content-range"].to_str().unwrap(), format!("bytes 2-5/{}", whole.len()));
 }
 
 #[tokio::test]

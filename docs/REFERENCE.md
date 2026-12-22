@@ -69,6 +69,9 @@ wittymediaserver reset-password --list [--data <dir>]
 wittymediaserver reset-2fa [--data <dir>] <name>
                                         turn off an account's two-factor sign-in, when the phone
                                         and the recovery codes are both gone
+wittymediaserver reset-2fa-rule [--data <dir>]
+                                        stop asking anyone for two-factor sign-in, when the server's
+                                        own rule keeps its administrators out
 ```
 
 **Repair**, the same checks as **Settings → Repair**. See [Repair](REPAIR.md).

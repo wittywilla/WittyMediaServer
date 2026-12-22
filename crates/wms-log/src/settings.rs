@@ -30,6 +30,10 @@ pub struct Settings {
     pub flight: Option<bool>,
     /// `logTrace`: `1` or `0`; default on only for a roomy machine.
     pub trace: Option<bool>,
+    /// `logMaxSize`: the most bytes of log files; default 200 MB.
+    pub max_size: Option<u64>,
+    /// `logKeepDays`: the most days of log files; default 14.
+    pub keep_days: Option<usize>,
 }
 
 /// What applying settings found wrong, in words for a person. The rest still applies.
@@ -71,10 +75,16 @@ impl Settings {
         (by, warnings)
     }
 
+    /// How much of the log is kept.
+    pub fn limits(&self) -> crate::Limits {
+        crate::Limits::of(self.max_size, self.keep_days)
+    }
+
     /// Applies everything to a running logger, live. `roomy` is the machine class, for the `logTrace` default.
     pub fn apply(&self, logger: &Logger, roomy: bool) -> Warnings {
         let (by, warnings) = self.effective_levels();
         logger.reset_levels(&by);
+        logger.set_limits(self.limits());
         logger.set_flight(self.flight.unwrap_or(true));
         logger.trace().set_on(self.trace.unwrap_or_else(|| trace_default(roomy)));
         warnings

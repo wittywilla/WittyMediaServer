@@ -169,7 +169,7 @@ Covers server-go internal/playback (playback.go, quality.go, streaming.go, expla
 - LIB2-029, LIB2-043, LIB2-049: line numbers were taken from function and constant declarations; verify before using as exact anchors.
 - LIB2-061, LIB2-103, LIB2-104, LIB2-115, LIB2-116, LIB2-118: some code paths were read in summary only, so the exact line may be the start of a larger function.
 - LIB2-062: the Vulkan source line (internal/ffmpeg/gpucaps.go:147) is an approximation.
-- Live channel rows (LIB2-084 to LIB2-091) all point at internal/hls/live.go and use `module WittyTV` as the brief asks for live TV.
+- Live channel rows (LIB2-084 to LIB2-091) all point at internal/hls/live.go. The server owns the ones it proves by itself (LIB2-089 to LIB2-091), since the conversion of a live stream stays in it; the others use `module WittyTV`, as the brief asks for live TV.
 - Several rows share one Go source line where the code is not split by function; they are noted so the Rust owner can split them later.
 
 ## Beyond Go

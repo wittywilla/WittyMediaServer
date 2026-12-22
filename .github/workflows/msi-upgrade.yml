@@ -8,11 +8,13 @@ on:
   pull_request:
     paths:
       - packaging/windows/**
+      - scripts/test/installers-windows.ps1
       - .github/workflows/msi-upgrade.yml
   push:
-    branches: ['v0.*']
+    branches: ['v0.*', 'rust-server-0.10']
     paths:
       - packaging/windows/**
+      - scripts/test/installers-windows.ps1
       - .github/workflows/msi-upgrade.yml
       # What the installer runs to save the port.
       - crates/wms-config/**
@@ -77,6 +79,16 @@ jobs:
       - name: Upgrade a service on a port of its own, which keeps it
         shell: pwsh
         run: packaging\windows\test-upgrade.ps1 -OldMsi "old\wittymediaserver-$env:OLD-windows-amd64.msi" -NewMsi "new\wittymediaserver-$env:NEW-windows-amd64.msi" -Scope machine -Service -Port 8181 -LogDir logs\service-port
+      # Installed, started, updated and removed both ways, with the files and the registry the same before and after.
+      - name: Install, update and remove, leaving nothing behind
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force whole\upgrade | Out-Null
+          Copy-Item old\*.msi whole; Copy-Item new\*.msi whole\upgrade
+          scripts\test\installers-windows.ps1 -Folder whole
+      - if: always()
+        shell: pwsh
+        run: Copy-Item whole\results-windows.txt logs -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

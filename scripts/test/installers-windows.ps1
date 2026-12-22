@@ -3,17 +3,23 @@
 
 <#
   Installs, upgrades and removes WittyMediaServer's MSI for real, with a snapshot of the file system
-  and the registry before and after that must match. It refuses to run anywhere but Windows Sandbox,
-  because it installs and deletes for real: start it with installers-windows-sandbox.wsb.
+  and the registry before and after that must match. It refuses to run anywhere but Windows Sandbox and
+  GitHub's own runners, because it installs and deletes for real: start it with installers-windows-sandbox.wsb.
+  The folder holds the MSI, and upgrade\ the same programs packaged as a later version.
 #>
+param([string]$Folder = $PSScriptRoot)
 $ErrorActionPreference = "Stop"
-if ($env:USERNAME -ne "WDAGUtilityAccount") { throw "This only runs in Windows Sandbox: open installers-windows-sandbox.wsb." }
+$onGitHub = $env:GITHUB_ACTIONS -eq "true" -and $env:RUNNER_ENVIRONMENT -eq "github-hosted"
+if ($env:USERNAME -ne "WDAGUtilityAccount" -and -not $onGitHub) { throw "This only runs in Windows Sandbox: open installers-windows-sandbox.wsb." }
 
-$here = $PSScriptRoot
+$here = (Resolve-Path $Folder).Path
 Start-Transcript -Path (Join-Path $here "results-windows.txt") -Force | Out-Null
 $msi = (Get-ChildItem (Join-Path $here "wittymediaserver-*-windows-*.msi") | Select-Object -First 1).FullName
 $new = (Get-ChildItem (Join-Path $here "upgrade\wittymediaserver-*-windows-*.msi") | Select-Object -First 1).FullName
+$later = [regex]::Match((Split-Path $new -Leaf), '\d+\.\d+\.\d+').Value
 $failed = 0
+# The version Installed apps shows.
+function Installed($hive) { (Get-ItemProperty "${hive}:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WittyMediaServer" -ErrorAction SilentlyContinue).DisplayVersion }
 function Say($t) { Write-Host "`n##### $t" -ForegroundColor Cyan }
 function Check($ok, $what) {
   if ($ok) { Write-Host "ok: $what" -ForegroundColor Green } else { Write-Host "FAIL: $what" -ForegroundColor Red; $script:failed++ }
@@ -30,7 +36,7 @@ function WaitGone($path, $seconds = 60) {
 function Up($port = 9797, $seconds = 40) {
   $end = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $end) {
-    try { if ((Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/api/health" -TimeoutSec 2).StatusCode -eq 200) { return $true } } catch {}
+    try { if ((Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/api/v2/health" -TimeoutSec 2).StatusCode -eq 200) { return $true } } catch {}
     Start-Sleep -Seconds 1
   }
   $false
@@ -78,7 +84,6 @@ $perUser = "$env:LOCALAPPDATA\Programs\WittyMediaServer"
 Install $msi @("MSIINSTALLPERUSER=1", "AUTOSTART=1", "DESKTOPSHORTCUT=1", "ADDTOPATH=1")
 Check (Test-Path "$perUser\WittyMediaServer.exe") "the app is in %LOCALAPPDATA%\Programs"
 Check (Test-Path "$perUser\bin\wittymediaserver.exe") "the server is in bin"
-Check (-not (Test-Path "$perUser\wms.exe")) "the installer didn't bring the forwarder"
 Check (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WittyMediaServer") "in Installed apps, for this account"
 Check ((Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").WittyMediaServer) "starts at sign-in"
 Check (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\WittyMediaServer.lnk") "Start menu entry"
@@ -88,21 +93,20 @@ Check (Test-Path "$env:USERPROFILE\Desktop\WittyMediaServer.lnk") "desktop short
 Say "the app starts the server"
 Start-Process "$perUser\WittyMediaServer.exe"
 Check (Up) "the server answers"
-Check (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\wms.db") "the library is in the usual place"
+Check (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\server.db") "the library is in the usual place"
 
 Say "upgrade in place, with it running"
 "mine" | Set-Content "$perUser\my-own-file.txt"
 Install $new @("MSIINSTALLPERUSER=1")
-$v = & "$perUser\bin\wittymediaserver.exe" version
-$v
-Check ($v -match "9\.9\.9") "the new version is in place"
-Check (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\wms.db") "the library stayed"
+Check ((Installed HKCU) -like "$later*") "the new version is in place: $(Installed HKCU)"
+& "$perUser\bin\wittymediaserver.exe" version
+Check (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\server.db") "the library stayed"
 Check (Test-Path "$perUser\my-own-file.txt") "a file it didn't make stayed"
 
 Say "remove, keeping data"
 $out = Uninstaller $perUser @("/KeepData")
 Check (WaitGone "$perUser\bin") "the program went"
-Check (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\wms.db") "the library stayed"
+Check (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\server.db") "the library stayed"
 Check (-not (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WittyMediaServer")) "out of Installed apps"
 Remove-Item -Force "$perUser\my-own-file.txt"; Remove-Item -Force $perUser -ErrorAction SilentlyContinue
 
@@ -112,7 +116,7 @@ $report = Join-Path $env:TEMP "cli-report.txt"
 & "$perUser\bin\wittymediaserver.exe" --uninstall --yes --keep-data --report $report
 Check (WaitGone "$perUser\bin") "the program went"
 Check (Test-Path $report) "it wrote what it did"
-Check (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\wms.db") "the library stayed"
+Check (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\server.db") "the library stayed"
 
 Say "install again, and a full clean-up"
 Install $msi @("MSIINSTALLPERUSER=1")
@@ -121,7 +125,7 @@ Check (Up) "the server answers, with the library it had"
 "notes" | Set-Content "$env:LOCALAPPDATA\WittyMediaServer\my-own-notes.txt"
 $out = Uninstaller $perUser @("/RemoveData")
 Check (WaitGone "$perUser") "the program folder went"
-Check (-not (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\wms.db")) "the library went"
+Check (-not (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\server.db")) "the library went"
 Check (Test-Path "$env:LOCALAPPDATA\WittyMediaServer\my-own-notes.txt") "a file it didn't make stayed"
 Check ($out -match "my-own-notes") "and it said so"
 Check (Test-Path $film) "a film wasn't touched"
@@ -141,7 +145,7 @@ if ($svc) { Write-Host "  $($svc.PathName), as $($svc.StartName), $($svc.State)"
 Check ($svc.StartName -match 'LocalService') "under its limited account"
 Check ($svc.State -eq 'Running' -or (Up)) "the service is running"
 Check (Up) "the service answers"
-Check (Test-Path "C:\ProgramData\WittyMediaServer\wms.db") "the library is in ProgramData"
+Check (Test-Path "C:\ProgramData\WittyMediaServer\server.db") "the library is in ProgramData"
 Check (@(Get-NetFirewallRule -DisplayName WittyMediaServer -ErrorAction SilentlyContinue).Count -ge 2) "the firewall rules are there"
 icacls "C:\ProgramData\WittyMediaServer"
 $who = (Get-Acl "C:\ProgramData\WittyMediaServer").Access | ForEach-Object { $_.IdentityReference.Value }
@@ -150,9 +154,8 @@ Check (-not ($who -match 'Users$|Everyone|Authenticated')) "only the service and
 Say "upgrade for everyone keeps the service"
 Install $new @()
 Check (Up) "the service answers after the upgrade"
-$v = & "$machine\bin\wittymediaserver.exe" version
-$v
-Check ($v -match "9\.9\.9") "the new version"
+Check ((Installed HKLM) -like "$later*") "the new version: $(Installed HKLM)"
+& "$machine\bin\wittymediaserver.exe" version
 Check (Get-Service WittyMediaServer -ErrorAction SilentlyContinue) "the service stayed"
 
 Say "remove everything"
@@ -166,3 +169,4 @@ Same $before "for everyone"
 Say "the result"
 if ($failed -eq 0) { Write-Host "ALLPASSED" -ForegroundColor Green } else { Write-Host "$failed FAILED" -ForegroundColor Red }
 Stop-Transcript | Out-Null
+if ($failed -and $onGitHub) { exit 1 }

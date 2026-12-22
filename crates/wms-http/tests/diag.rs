@@ -104,7 +104,7 @@ async fn a_module_option_shows_its_own_detail_only() {
     let (owner, ..) = people(&server).await;
     let _alone = support::LOG_LEVELS.write().await;
     let set = async |topics: Vec<String>| {
-        let modules = Some(vec![LogModuleChange { id: "topic-module".into(), level: None, topics: Some(topics) }]);
+        let modules = Some(vec![ModuleLogChange { id: "topic-module".into(), level: None, topics: Some(topics) }]);
         owner.change_log_settings(&LogSettingsChange { modules, ..Default::default() }).await.unwrap();
     };
     set(vec!["calls".into()]).await;

@@ -256,11 +256,11 @@ async fn an_arrangement_can_be_for_one_kind_of_device() {
 }
 
 /// Answers recently added and continue watching with sixty made-up titles.
-struct Sixty;
+struct Many;
 
-impl wms_screens::Source for Sixty {
+impl wms_screens::Source for Many {
     fn types(&self) -> &[&'static str] {
-        &["recentlyAdded", "continueWatching", "browse"]
+        &["recentlyAdded", "continueWatching"]
     }
 
     fn items<'a>(
@@ -269,7 +269,7 @@ impl wms_screens::Source for Sixty {
         req: wms_screens::SourceRequest,
     ) -> wms_screens::BoxFuture<'a, Result<wms_screens::SourceResult, wms_screens::SourceError>> {
         Box::pin(async move {
-            let items: Vec<wms_screens::Item> = (req.offset..60)
+            let items: Vec<wms_screens::Item> = (req.offset..200)
                 .take(req.limit.max(1))
                 .map(|n| wms_screens::Item {
                     id: format!("t{n}"),
@@ -279,8 +279,8 @@ impl wms_screens::Source for Sixty {
                     ..wms_screens::Item::default()
                 })
                 .collect();
-            let more = req.offset + items.len() < 60;
-            Ok(wms_screens::SourceResult { items, more, total: 60, ..wms_screens::SourceResult::default() })
+            let more = req.offset + items.len() < 200;
+            Ok(wms_screens::SourceResult { items, more, total: 200, ..wms_screens::SourceResult::default() })
         })
     }
 }
@@ -299,12 +299,12 @@ fn more_url(v: &Value) -> Option<String> {
 
 #[tokio::test]
 async fn a_section_pages_through_its_source_where_more_points() {
-    let server = Server::start_with_sources(vec![std::sync::Arc::new(Sixty)]).await;
+    let server = Server::start_with_sources(vec![std::sync::Arc::new(Many)]).await;
     let token = owner_token(&server).await;
     let auth = [("authorization", token.as_str())];
     let page = serde_json::json!({
         "id": "new-things", "kind": "custom", "title": "New things",
-        "sections": [{"id": "all", "component": "Grid", "props": {"title": "Everything new"}, "source": {"type": "browse", "library": "1"}}]
+        "sections": [{"id": "all", "component": "Grid", "props": {"title": "Everything new"}, "source": {"type": "recentlyAdded"}}]
     });
     let save = serde_json::json!({"document": page, "publish": true}).to_string();
     let (status, _, said) = call(&server, "PUT", "/api/v2/admin/screens/new-things", &auth, &save).await;
@@ -326,7 +326,7 @@ async fn a_section_pages_through_its_source_where_more_points() {
 
 #[tokio::test]
 async fn the_top_shelf_has_what_the_person_is_in_the_middle_of() {
-    let server = Server::start_with_sources(vec![std::sync::Arc::new(Sixty)]).await;
+    let server = Server::start_with_sources(vec![std::sync::Arc::new(Many)]).await;
     let token = owner_token(&server).await;
     let auth = [("authorization", token.as_str())];
     let (status, headers, body) = server.send("GET", "/api/v2/topshelf?deviceClass=4k", &auth).await;

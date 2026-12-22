@@ -230,27 +230,27 @@ async fn the_theme_in_force_is_whole_and_its_layers_are_in_order() {
     assert_eq!(server.bytes("GET", "/api/v2/theme", None, &again, Bytes::new()).await.0.as_u16(), 304);
 
     let set = |accent: &str| json!({"colours": {"accent": accent}});
-    assert_eq!(owner.json("PUT", "/theme/colours?for=everyone", set("#00aa00")).await.0, 200);
+    assert_eq!(owner.json("PUT", "/theme/colours?for=everyone", set("#00AA00")).await.0, 200);
     let (_, theme) = robin.get("/theme").await;
-    assert_eq!(theme["tokens"]["accent"], "#00aa00", "everyone's");
-    assert!(theme["tokens"]["accentSoft"].as_str().unwrap().starts_with("#00aa00"), "tints follow it: {theme}");
+    assert_eq!(theme["tokens"]["accent"], "#00AA00", "everyone's");
+    assert!(theme["tokens"]["accentSoft"].as_str().unwrap().starts_with("#00AA00"), "tints follow it: {theme}");
     assert_eq!(owner.json("PUT", "/theme/colours?for=everyone&module=made.up", set("#123456")).await.0, 200);
     let (_, theme) = robin.get("/theme").await;
     assert_eq!(
         (&theme["tokens"]["accent"], &theme["modules"]["made.up"]["accent"]),
-        (&json!("#00aa00"), &json!("#123456"))
+        (&json!("#00AA00"), &json!("#123456"))
     );
-    assert_eq!(robin.json("PUT", "/theme/colours?for=me", set("#ff8800")).await.0, 200);
+    assert_eq!(robin.json("PUT", "/theme/colours?for=me", set("#FF8800")).await.0, 200);
     let (_, theme) = robin.get("/theme").await;
     assert_eq!(
         (&theme["tokens"]["accent"], &theme["modules"]["made.up"]["accent"]),
-        (&json!("#ff8800"), &json!("#ff8800"))
+        (&json!("#FF8800"), &json!("#FF8800"))
     );
 
     // Colours for everyone were chosen for the server's theme, not for one someone picked.
     assert_eq!(robin.json("DELETE", "/theme/colours?for=me", Value::Null).await.0, 204);
     assert_eq!(robin.wear("me", "paper").await, 204);
-    assert_ne!(robin.get("/theme").await.1["tokens"]["accent"], "#00aa00");
+    assert_ne!(robin.get("/theme").await.1["tokens"]["accent"], "#00AA00");
     // The automatic theme is both its looks.
     assert_eq!(robin.wear("me", "auto").await, 204);
     let (_, theme) = robin.get("/theme").await;

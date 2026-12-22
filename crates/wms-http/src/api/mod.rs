@@ -21,6 +21,7 @@ mod convert;
 mod creators;
 mod diag;
 pub(crate) use convert::Converts;
+pub(crate) use diag::KeptFigures;
 mod fs;
 mod health;
 mod items;

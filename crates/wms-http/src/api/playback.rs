@@ -21,6 +21,7 @@ use super::{ranged, stream::sound_type, *};
 use crate::{
     App, Caller,
     play::{DISC_SEGMENT_SEC, DiscRun, Engine, Entry, How, Source, Stopper, Subtitle, new_id},
+    watching::{self, Counting, Shown},
 };
 
 const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
@@ -207,6 +208,48 @@ impl App {
             return Err(Problem::not_found());
         }
         Ok(got)
+    }
+
+    /// Tells the statistics what a playback that just started is. What can't be found out is left out.
+    async fn show_stream(&self, caller: &Caller, item: i64, playback: &Playback) {
+        let (Ok(viewer), Some(stream)) = (caller.viewer(), self.playbacks.stream(&playback.id)) else { return };
+        let method = match playback.method {
+            PlaybackMethod::Direct => watching::DIRECT,
+            PlaybackMethod::Remux => watching::REMUX,
+            _ => watching::TRANSCODE,
+        };
+        let mut shown = self.stream_facts(caller, viewer, item, playback.runtime_ms).await;
+        shown.method = method;
+        shown.reasons = playback.reasons.iter().map(|r| r.code.clone()).collect();
+        stream.show(shown);
+    }
+
+    /// What the statistics say of a title someone plays.
+    pub(super) async fn stream_facts(
+        &self,
+        caller: &Caller,
+        viewer: &wms_core::Viewer,
+        item: i64,
+        runtime_ms: Option<i64>,
+    ) -> Shown {
+        let title = self.library.item(viewer, item).await.map(|i| i.title).unwrap_or_default();
+        let files = self.library.media_files(viewer, item).await.unwrap_or_default();
+        let info = files.first().and_then(|f| f.info.as_ref());
+        let picture = info.and_then(|i| i.video()).and_then(|v| v.video.as_ref());
+        let bytes: i64 = files.iter().map(|f| f.size).sum();
+        let runtime = runtime_ms.or_else(|| info.and_then(|i| i.duration_ms)).unwrap_or(0);
+        let sessions = self.core.sessions(viewer).await.unwrap_or_default();
+        Shown {
+            title,
+            method: watching::DIRECT,
+            reasons: Vec::new(),
+            width: picture.map(|p| p.width),
+            height: picture.map(|p| p.height),
+            // Bits in a millisecond are kilobits in a second.
+            file_kbps: (runtime > 0 && bytes > 0).then(|| u64::try_from(bytes * 8 / runtime).unwrap_or(0)),
+            device: sessions.into_iter().find(|s| s.id == viewer.session).map(|s| s.device).unwrap_or_default(),
+            home: caller.origin.home,
+        }
     }
 
     /// The media playlist of a disc title, once FFmpeg has made its first piece.
@@ -528,8 +571,11 @@ impl PlaybackApi for App {
         let item = number(&item_id)?;
         // What the title's own .wittyinfo says: where to start the first time, its scenes, its filters.
         let info = self.library.wittyinfo_playback(item).await.map_err(library_problem)?;
-        let mut playback =
-            self.start_one(caller, item_id.clone(), body, info.start_at_ms, FilePrefs::of(&info)).await?.into_value();
+        let mut playback = self
+            .start_one(caller.clone(), item_id.clone(), body, info.start_at_ms, FilePrefs::of(&info))
+            .await?
+            .into_value();
+        self.show_stream(&caller, item, &playback).await;
         // The stretches the title has marked: its intro, the credits and so on, from the most trusted source of each.
         let stored = self.library.markers(item).await.map_err(library_problem)?;
         let merged = merge_markers(&info, &stored, playback.runtime_ms);
@@ -652,6 +698,7 @@ impl PlaybackApi for App {
             login: Some((self.core.clone(), entry.login)),
             cut: Some(entry.cut.subscribe()),
             touch: Some(entry.used.clone()),
+            counting: entry.stream.as_ref().map(Counting::new),
         };
         Ok(ranged::serve(path, mime, caller.range(), entry.playing.clone(), Some(hold)).await?.into())
     }
@@ -725,13 +772,17 @@ impl PlaybackApi for App {
         let entry = self.playback(&playback_id).await?;
         if let How::Disc(run) = &entry.how {
             let path = self.disc_segment(&entry, run, &segment).await?;
-            let mut response = ranged::serve(&path, "video/mp4", caller.range(), None, None).await?;
+            let mut response =
+                ranged::serve(&path, "video/mp4", caller.range(), None, ranged::Hold::counting(entry.stream.as_ref()))
+                    .await?;
             response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             return Ok(response.into());
         }
         if let How::Live(run) = &entry.how {
             let path = live_segment(run, &segment)?;
-            let mut response = ranged::serve(&path, "video/mp2t", caller.range(), None, None).await?;
+            let mut response =
+                ranged::serve(&path, "video/mp2t", caller.range(), None, ranged::Hold::counting(entry.stream.as_ref()))
+                    .await?;
             response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             return Ok(response.into());
         }
@@ -752,7 +803,9 @@ impl PlaybackApi for App {
             path = wait => path.map_err(hls_problem)?,
             () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
         };
-        let mut response = ranged::serve(&path, "video/mp4", caller.range(), None, None).await?;
+        let mut response =
+            ranged::serve(&path, "video/mp4", caller.range(), None, ranged::Hold::counting(entry.stream.as_ref()))
+                .await?;
         response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         Ok(response.into())
     }

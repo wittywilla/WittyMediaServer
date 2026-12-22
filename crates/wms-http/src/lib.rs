@@ -16,6 +16,7 @@ mod pages;
 mod play;
 mod scan;
 mod serve;
+mod watching;
 
 use std::{
     net::{IpAddr, SocketAddr},
@@ -79,6 +80,8 @@ pub struct App {
     backup: Option<wms_backup::Service>,
     /// Logs, crash reports, system facts and statistics, once the server has started them.
     diag: Option<wms_diag::service::Diag>,
+    /// The libraries' figures for the statistics, by account: adding them up reads every title.
+    figures: Arc<std::sync::Mutex<api::KeptFigures>>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
 }
@@ -146,6 +149,7 @@ impl App {
             updater: None,
             backup: None,
             diag: None,
+            figures: Arc::default(),
         }
     }
 
@@ -277,8 +281,19 @@ impl App {
         self
     }
 
+    /// Writes down how much was streamed, before the server stops.
+    pub async fn save_statistics(&self) {
+        self.playbacks.watching.save().await;
+        if let Some(diag) = &self.diag {
+            diag.save_stats().await;
+        }
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
+        if let Some(diag) = &self.diag {
+            self.playbacks.watching.tell(diag);
+        }
         // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
         let (install, route, upload) = (self.clone(), self.clone(), self.clone());
         let api = wms_api::router(self)

@@ -1280,6 +1280,55 @@ export interface MetricsNow {
   volumes?: VolumeNow[]
   net?: NetworkNow[]
   process?: ProcessNow
+  modules?: ModuleNow[]
+  /** Who is watching or listening to what. Without the whole machine only the account's own. */
+  streams?: StreamNow[]
+  transcodes?: TranscodesNow
+}
+
+/** An installed module and how it stands. */
+export interface ModuleNow {
+  id: string
+  name: string
+  version: string
+  enabled: boolean
+  /** What is wrong with it, in words to show. */
+  trouble?: string
+}
+
+/** How busy the converting is. */
+export interface TranscodesNow {
+  active: number
+  /** How many the server runs at once. */
+  max: number
+}
+
+/** How a stream is sent: as the file is, in another container, converted, or as it is broadcast. */
+export type StreamMethod = 'direct' | 'remux' | 'transcode' | 'live' | (string & {})
+
+/** Someone playing something. The file's place on the server is never told. */
+export interface StreamNow {
+  /** Its name in the statistics. It is not the playback's id. */
+  id: string
+  accountId: string
+  account: string
+  device?: string
+  /** Whether the device is on the home network. */
+  home: boolean
+  itemId?: string
+  title: string
+  method: StreamMethod
+  /** Why it isn't sent as it is: the codes of the playback's reasons. */
+  reasons: string[]
+  width?: number
+  height?: number
+  /** What the file needs, on average. */
+  fileKbps?: number
+  /** What is going out now. */
+  sendingKbps: number
+  /** What was sent so far. */
+  bytes: number
+  startedAt: number
 }
 
 /** A library this account may open. */
@@ -1287,6 +1336,66 @@ export interface ReportLibrary {
   id: string
   name: string
   kind: string
+  /** Titles with a file, of what this account may see. */
+  items: number
+  bytes: number
+  /** Titles whose file is gone. */
+  missing: number
+  lastScanAt?: number
+}
+
+/** How many of something, and how big they are together. */
+export interface ReportAmount {
+  name: string
+  items: number
+  bytes: number
+}
+
+/** A title that is there more than once. */
+export interface ReportDuplicate {
+  title: string
+  year?: number
+  copies: number
+  bytes: number
+  wastedBytes: number
+}
+
+/** Films and videos that are there more than once. */
+export interface ReportDuplicates {
+  groups: number
+  /** What would be left over if only the largest of each stayed. */
+  wastedBytes: number
+  /** The ones that waste the most, up to fifty. */
+  top: ReportDuplicate[]
+}
+
+/** A rough idea of what converting videos in older formats could save. */
+export interface ReportSavings {
+  items: number
+  bytes: number
+  /** An estimate, and a screen should say so. */
+  estimatedBytes: number
+}
+
+/** One title and how long it has been played. */
+export interface ReportWatched {
+  itemId: string
+  title: string
+  seconds: number
+  people: number
+}
+
+/** How much one account was sent over the last thirty days. */
+export interface ReportSent {
+  accountId: string
+  account: string
+  bytes: number
+}
+
+/** The most streams there have been at once. */
+export interface ReportPeak {
+  streams: number
+  at: number
 }
 
 /** The size of the server's database. */
@@ -1311,10 +1420,21 @@ export interface ReportLogHour {
   errors: number
 }
 
-/** The libraries and the server's upkeep. */
+/** What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own. */
 export interface MetricsReport {
   generatedAt: number
   libraries: ReportLibrary[]
+  /** By kind of title, largest first. */
+  kinds: ReportAmount[]
+  /** Videos by codec, largest first. */
+  codecs: ReportAmount[]
+  /** Videos by picture size, largest first. */
+  resolutions: ReportAmount[]
+  mostWatched: ReportWatched[]
+  duplicates?: ReportDuplicates
+  savings?: ReportSavings
+  sent?: ReportSent[]
+  peak?: ReportPeak
   database?: ReportDatabase
   caches?: ReportCache[]
   logs?: ReportLogHour[]

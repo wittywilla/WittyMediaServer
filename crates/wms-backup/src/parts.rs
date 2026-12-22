@@ -203,6 +203,8 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // What each account watched and looked for.
     ("progress", HISTORY),
     ("play_log", HISTORY),
+    ("stream_bytes", HISTORY),
+    ("stream_peak", HISTORY),
     ("item_stats", HISTORY),
     ("recent_searches", HISTORY),
     // What each account made: its lists, likes, comments and the creators it follows.

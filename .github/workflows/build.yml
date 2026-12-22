@@ -25,13 +25,14 @@ jobs:
   # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation skips every build; ci.yml's
   # docs and summary jobs check it. Anything else, and every push, runs everything.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
       code: ${{ steps.changes.outputs.code }}
       full: ${{ steps.changes.outputs.full }}
+      go: ${{ steps.changes.outputs.go }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -46,7 +47,7 @@ jobs:
   # The web client, built once and handed to every server build: the server embeds web/dist.
   web:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -70,7 +71,7 @@ jobs:
   # the wms forwarder, as scripts/build-release.sh builds them.
   linux:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -126,7 +127,7 @@ jobs:
   # scripts/build-release.sh builds, with FFmpeg in them. The amd64 ones are then run.
   linux-packages:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     # 24.04 by name: the snap is built on the machine itself, which has to be its base, core24.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -293,7 +294,7 @@ jobs:
   # tray-macos does, and the server is also joined into one universal binary.
   macos:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     permissions:
@@ -378,7 +379,7 @@ jobs:
   # to see that it runs on FreeBSD at all.
   freebsd:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -438,7 +439,7 @@ jobs:
   # need the web job's files; it waits for it so a broken web build fails once, not twice.
   docker:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -488,7 +489,7 @@ jobs:
   # cores each have to send pictures over the server's port. On amd64 and on an arm64 machine.
   docker-games:
     needs: [changes, web]
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -533,7 +534,7 @@ jobs:
   summary:
     needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     permissions: {}
     env:
       RESULT_WEB: ${{ needs.web.result }}

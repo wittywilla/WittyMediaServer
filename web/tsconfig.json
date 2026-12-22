@@ -21,9 +21,6 @@
       "vite/client"
     ],
     "paths": {
-      "@wittywilla/*": [
-        "./src/moduletypes/*"
-      ],
       "react": [
         "./node_modules/@types/react"
       ],

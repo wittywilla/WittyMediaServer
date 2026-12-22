@@ -21,6 +21,13 @@ import type { PlayerView } from './PlayerHost'
 import { asked, deviceChoice, holds, setDeviceChoice, type Where } from './quality'
 import { qualityOptions, streamingSoon } from './streaming'
 import { isBackKey } from '../../ui/spatial'
+import { IconDevices } from '../../icons'
+import { useRemote, useSteered } from '../remote/RemoteProvider'
+import { requestPlay } from '../music/request'
+import { musicSpec, NOW_PLAYING } from '../music/spec'
+import { usePlayerHostActions } from './PlayerHost'
+import { mediaKind } from '../remote/rules'
+import { stateOf, steer } from '../remote/steer'
 import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../../player/gestures'
 import './player.css'
 
@@ -92,6 +99,22 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const lastSave = useRef(0)
   const gone = useRef(false)
 
+  // Sound alone is the music player's: it is asked for the title, and takes this player's place. An audiobook's own
+  // page (/listen) keeps this one, which it steers.
+  const host = usePlayerHostActions()
+  // The answer may come after the player went to the corner: how it is drawn now is what counts.
+  const drawn = useRef(view)
+  drawn.current = view
+  const toMusic = (atMs: number | undefined) => {
+    if (!itemId || window.location.pathname.startsWith('/listen/')) return false
+    // A queue another device sent here goes along.
+    requestPlay({ item: itemId, atMs, queue: remote.device?.queueOf(itemId) })
+    if (drawn.current.docked) host.register(musicSpec(http))
+    else drawn.current.handOver(NOW_PLAYING)
+    return true
+  }
+  const remote = useRemote()
+
   // Asks the server for the title at a place, with the tracks chosen, and plays the answer.
   const start = useCallback(async (positionMs: number | undefined, chosen: Chosen = {}) => {
     setFailed(null)
@@ -105,6 +128,10 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
         // Nothing was started, so there is nothing to stop and no place to keep.
         if (page && !gone.current) view.handOver(page)
         else if (!page) setFailed(new Error(t('This app can’t play this disc yet.')))
+        return
+      }
+      if (itemId && !p.hasVideo && !gone.current && toMusic(positionMs)) {
+        if (p.id) void stopPlayback(http, p.id).catch(() => {})
         return
       }
       if (was?.id) void stopPlayback(http, was.id).catch(() => {})
@@ -270,6 +297,30 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
   const subtitles = playback ? [{ id: -1, label: t('Off'), on: shownSub === null && playback.subtitleTrack === undefined },
     ...playback.subtitleTracks.map((s, n) => ({ id: s.index, label: trackName(s, n, words), on: s.index === (shownSub ?? playback.subtitleTrack) }))] : []
   const speeds = SPEEDS.map((x) => ({ id: x, label: x === 1 ? t('Normal') : `${x}×`, on: x === speed }))
+  // Steered from another device, and handed over to one.
+  const length = () => { const m = v(); return m && m.readyState > 0 ? m.duration || (playback?.runtimeMs ?? 0) / 1000 : 0 }
+  const tracksNow = () => ({
+    ...(audio.length ? { audio: String(audio.find((a) => a.on)?.id ?? '') } : {}),
+    ...(subtitles.length > 1 ? { subtitle: subtitles.find((s) => s.on && s.id >= 0) ? String(subtitles.find((s) => s.on)!.id) : 'off' } : {}),
+  })
+  useSteered(itemId ? {
+    kind: sound ? 'audio' : 'video', item: itemId,
+    state: () => ({
+      ...stateOf(v(), length(), time.waiting), ...tracksNow(),
+      audioTracks: audio.map((a) => ({ id: String(a.id), label: a.label })),
+      subtitleTracks: subtitles.filter((s) => s.id >= 0).map((s) => ({ id: String(s.id), label: s.label })),
+    }),
+    command: (c) => {
+      const m = v()
+      const pick = (list: { id: number }[], id: string | undefined) => { const one = list.find((x) => x.id >= 0 && String(x.id) === id); if (!one) throw new Error(t('That track isn’t here.')); return one.id }
+      if (c.type === 'stop') view.close()
+      else if (c.type === 'audio') chooseAudio(pick(audio, c.audio))
+      else if (c.type === 'subtitle') chooseSubtitle(c.subtitle === 'off' ? null : pick(subtitles, c.subtitle))
+      else if (c.type === 'next') throw new Error(t('Nothing comes next.'))
+      else if (m && c.type === 'previous') m.currentTime = 0
+      else if (m && steer(m, c, length())) { if (c.type === 'rate') chooseSpeed(m.playbackRate) }
+    },
+  } : null, v, [playback, shownSub, failed, sound])
   const sizes = quality && !sound ? qualityOptions(t('Follow my account')) : []
   return (
     <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '')}
@@ -299,6 +350,8 @@ export default function MediaPlayer({ http, source, view }: { http: Http; source
             <button type="button" className="ap-pill" onClick={view.dock}>{t('Back')}</button>
             <h1 className="ap-title">{title}</h1>
             {canSing && <button ref={lyricsButton} type="button" className="ap-pill" aria-expanded={lyrics} onClick={() => (lyrics ? closeLyrics() : setLyrics(true))}>{lyrics ? t('Hide the lyrics') : t('Lyrics')}</button>}
+            {itemId && remote.allowed && <button type="button" className="ap-pill" aria-label={t('Play on another device')}
+              onClick={() => remote.open({ item: itemId, title, kind: mediaKind(item?.kind), stop: view.close, now: () => ({ positionSec: v()?.currentTime ?? 0, ...tracksNow() }) })}><IconDevices /></button>}
             <button type="button" className="ap-pill" onClick={() => openSheet('audio')} aria-label={t('Audio, subtitles, speed and quality')}>{t('Settings')}</button>
           </div>
           <div className="ap-bottom">

@@ -1,374 +1,311 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { date, list, t, tn, tx } from '../../../i18n'
-import { IconClose, IconFile, IconPause, IconPlay, IconRefresh } from '../../../icons'
+import { announce } from '../../../announce'
+import { date, list, num, t, tn, tx } from '../../../i18n'
+import { IconClose, IconFile } from '../../../icons'
 import { Button } from '../../../ui/Button'
 import { Chip, Chips } from '../../../ui/Choice'
 import { EmptyState } from '../../../ui/EmptyState'
-import { Input, Select } from '../../../ui/Field'
+import { Field, Input, Select, Switch } from '../../../ui/Field'
+import { Notice } from '../../../ui/Notice'
 import { toast } from '../../../ui/Toast'
-import { searchLogEntries, type LogCategory, type LogEntry, type LogHealth, type LogModule, type SearchLogEntriesQuery, type SessionKind } from '../../api/client.generated'
-import { Failed } from '../../api/http'
+import { searchLogEntries, type LogEntry, type LogHealth, type LogSettings } from '../../api/client.generated'
+import { CopyByHand } from '../../screens/CopyByHand'
+import { copyText } from '../../screens/files'
 import { useSession } from '../../session'
-import { Section, Spinner } from '../../ui/parts'
+import { LoadFailed, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
-import { copyText, LEVEL_WORDS, scrollKeys, useVisible } from './shared'
+import { attr, details, lastSeen, lineText, MOST, newerQuery, ofSession, plainName, sessionsIn, toQuery, withNewer, withOlder, type Filters, type Line } from './model'
+import { levelName } from './words'
 
-// The live log: newest at the top, so new lines don't push the page around and "Load older" is where you'd look for
-// it. Log text is shown as text, always.
+// Reading the log, newest first, a page at a time. New lines are asked for only while the person follows it and looks.
 
-const MAX_ROWS = 1000
 const PAGE = 200
-const TAIL_LIMIT = 500
-const POLL_MS = 2000
-const POLL_RETRY_MS = 6000
-const LONG_ATTRS = ['stack', 'stderr', 'output']
-const VALID_SESSION = /^[\w.:-]{1,64}$/
+const NEWER = 500
+const EVERY_MS = 2000
+const RETRY_MS = 6000
 
-type Row = LogEntry & { key: number }
 let nextKey = 1
-const tag = (r: LogEntry): Row => ({ ...r, key: nextKey++ })
-const hasTime = (at: string) => !!at && !at.startsWith('0001-')
+// The server gives the oldest first.
+const lines = (entries: LogEntry[]): Line[] => entries.map((e) => ({ ...e, key: nextKey++ })).reverse()
 
-const CLOCK: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit' }
-const DATED: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }
-function clock(at: string) {
-  if (!hasTime(at)) return ''
-  const d = new Date(at)
-  return date(d, d.toDateString() === new Date().toDateString() ? CLOCK : DATED)
+const watchVisible = (changed: () => void) => { document.addEventListener('visibilitychange', changed); return () => document.removeEventListener('visibilitychange', changed) }
+const useVisible = () => useSyncExternalStore(watchVisible, () => !document.hidden)
+
+const clock = (when: string) => {
+  const at = new Date(when)
+  const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit' }
+  return date(at, at.toDateString() === new Date().toDateString() ? time : { day: 'numeric', month: 'short', ...time })
 }
 
-// A copied line keeps the English level word, like the log files.
-function rowText(r: LogEntry) {
-  const parts = [hasTime(r.time) ? r.time : '', (LEVEL_WORDS[r.level] || r.level).toUpperCase(), r.cat, r.msg]
-  if (r.module) parts.push(`module=${r.module}`)
-  if (r.session) parts.push(`session=${r.session}`)
-  for (const a of r.attrs) parts.push(`${a.key}=${a.value}`)
-  return parts.filter(Boolean).join(' ')
-}
-
-const rowStops = (li: Element) => [li.querySelector('.lg-head'), ...li.querySelectorAll('.lg-detail pre'), li.querySelector('.lg-detail .lg-actions button')].filter(Boolean) as HTMLElement[]
-
-// Up and down go line by line, through what an open line holds. Left to work out the nearest control, a remote would
-// jump from a wide line to the settings menu.
-function rowKeys(e: KeyboardEvent<HTMLLIElement>) {
+// Up and Down go line by line, and through the blocks and buttons of an open one. A block that still has text out of
+// sight scrolls first.
+const STOPS = '.lg-head, .lg-detail .lg-pre, .lg-detail .lg-actions button'
+function moveAlong(e: KeyboardEvent<HTMLUListElement>) {
   if (e.defaultPrevented || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
-  const li = e.currentTarget
-  const stops = rowStops(li)
-  const on = document.activeElement
-  const i = on?.closest('.lg-actions') ? stops.length - 1 : stops.indexOf(on as HTMLElement)
-  if (i < 0) return
   const down = e.key === 'ArrowDown'
-  const next = stops[i + (down ? 1 : -1)]
-    || (down ? li.nextElementSibling && rowStops(li.nextElementSibling)[0] : li.previousElementSibling && rowStops(li.previousElementSibling).pop())
-  if (!next) return // the first or last line: the arrows carry on as usual
+  const on = document.activeElement as HTMLElement
+  if (on.matches('.lg-pre') && (down ? on.scrollTop + on.clientHeight < on.scrollHeight - 1 : on.scrollTop > 0)) {
+    e.preventDefault()
+    on.scrollBy({ top: down ? 60 : -60 })
+    return
+  }
+  const stops = [...e.currentTarget.querySelectorAll<HTMLElement>(STOPS)]
+  const next = stops[stops.indexOf(on) + (down ? 1 : -1)]
+  // Before the first and after the last the arrows do what they do everywhere.
+  if (!stops.includes(on) || !next) return
   e.preventDefault()
   next.focus({ preventScroll: true })
   next.scrollIntoView({ block: 'nearest' })
 }
 
-// One line. Its open or closed state is its own, so opening one doesn't draw the other thousand again.
-const LogRow = memo(function LogRow({ r, catLabel, modLabel, onSession }: { r: Row; catLabel: string; modLabel?: string; onSession: (id: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const long = r.attrs.filter((a) => LONG_ATTRS.includes(a.key) || a.value.includes('\n'))
-  const short = r.attrs.filter((a) => !long.includes(a) && a.value !== '')
-  const attr = (...keys: string[]) => r.attrs.find((a) => keys.includes(a.key) && a.value !== '')?.value
-  const times = attr('count', 'repeated')
-  const req = attr('req')
-  const failed = attr('request')
-  const copy = async () => toast((await copyText(rowText(r))) ? t('Copied') : t('This browser wouldn’t copy it'))
+export function Viewer({ view, onHealth }: { view: LogSettings; onHealth: (h: LogHealth) => void }) {
+  const { http } = useSession()
+  const [params, setParams] = useSearchParams()
+  const named = (key: string) => { const v = params.get(key) ?? ''; return plainName(v) ? v : '' }
+  const session = named('session'), module = named('module').toLowerCase()
+  const kind = view.kinds.some((k) => k.id === params.get('kind')) ? params.get('kind')! : ''
+  const [level, setLevel] = useState('')
+  const [cats, setCats] = useState<string[]>([])
+  const [until, setUntil] = useState('')
+  const [typed, setTyped] = useState('')
+  const [text, setText] = useState('')
+  useEffect(() => { const timer = window.setTimeout(() => setText(typed.trim()), 400); return () => window.clearTimeout(timer) }, [typed])
+  const filters: Filters = useMemo(() => ({ level, cats, session, module, kind, text, until }), [level, cats, session, module, kind, text, until])
+
+  const [shown, setShown] = useState<Line[] | null>(null)
+  const [failed, setFailed] = useState<unknown>(null)
+  const [older, setOlder] = useState<'more' | 'busy' | 'none'>('more')
+  const [follow, setFollow] = useState(false)
+  const [lost, setLost] = useState(false)
+  const [skipped, setSkipped] = useState(false)
+  // Older lines pushed the newest out: following starts over from the top.
+  const cut = useRef(false)
+  const seen = useRef(0)
+  // Answers to an older question are thrown away.
+  const asked = useRef(0)
+  const visible = useVisible()
+
+  const load = useCallback(async () => {
+    const mine = ++asked.current
+    setShown(null); setFailed(null); setOlder('more'); setLost(false); setSkipped(false)
+    cut.current = false
+    try {
+      const page = await searchLogEntries(http, toQuery(filters, { limit: PAGE }))
+      if (mine !== asked.current) return
+      onHealth(page.health)
+      seen.current = lastSeen(page.entries, page.newest, 0, !!(filters.session || filters.until))
+      setShown(lines(page.entries))
+    } catch (e) { if (mine === asked.current) setFailed(e) }
+  }, [http, filters, onHealth])
+  useEffect(() => { void load(); return () => { asked.current++ } }, [load])
+
+  // The next ask waits for the last answer, so a slow server never gets a queue.
+  const ready = shown !== null
+  const following = follow && !until
+  useEffect(() => {
+    if (!following || !visible || !ready) return
+    let stop = false
+    let timer = 0
+    const tick = async () => {
+      const mine = asked.current
+      try {
+        const page = await searchLogEntries(http, newerQuery(filters, seen.current, NEWER))
+        if (stop || mine !== asked.current) return
+        setLost(false)
+        onHealth(page.health)
+        // The server started again, and counts from the start.
+        if (page.newest < seen.current) { void load(); return }
+        seen.current = lastSeen(page.entries, page.newest, seen.current, false)
+        if (page.entries.length >= NEWER) setSkipped(true)
+        const added = lines(ofSession(page.entries, filters.session))
+        if (added.length) {
+          setShown((was) => withNewer(was ?? [], added))
+          setOlder((o) => (o === 'none' ? 'more' : o))
+          const bad = added.filter((e) => e.level === 'error' || e.level === 'crash').length
+          if (bad) announce(tn('A new error in the log', '{count} new errors in the log', bad))
+        }
+        timer = window.setTimeout(tick, EVERY_MS)
+      } catch {
+        if (!stop) { setLost(true); timer = window.setTimeout(tick, RETRY_MS) }
+      }
+    }
+    void tick()
+    return () => { stop = true; window.clearTimeout(timer) }
+  }, [following, visible, ready, http, filters, load, onHealth])
+
+  const loadOlder = async () => {
+    const mine = asked.current
+    const oldest = shown?.at(-1)
+    setOlder('busy')
+    try {
+      const page = await searchLogEntries(http, toQuery(filters, { limit: PAGE, history: true, ...(oldest ? { before: oldest.time } : {}) }))
+      if (mine !== asked.current) return
+      setOlder(page.entries.length < PAGE ? 'none' : 'more')
+      const joined = withOlder(shown ?? [], lines(page.entries))
+      if (joined.cut) { cut.current = true; setFollow(false) }
+      setShown(joined.lines)
+    } catch (e) {
+      if (mine !== asked.current) return
+      setOlder('more')
+      toast(why(e), { tone: 'danger' })
+    }
+  }
+
+  const address = useCallback((set: Record<string, string>, replace = true) => setParams((was) => {
+    const next = new URLSearchParams(was)
+    for (const [k, v] of Object.entries(set)) if (v) next.set(k, v); else next.delete(k)
+    return next
+  }, { replace }), [setParams])
+
+  const reset = useCallback(() => { setLevel(''); setCats([]); setTyped(''); setText(''); setUntil('') }, [])
+  const clear = () => { reset(); address({ module: '', kind: '' }) }
+  const filtered = !!(level || cats.length || typed.trim() || module || kind || until)
+
+  // Everything of one session: no other filter may hide a part of it. Focus was on a line that goes, so it moves to the way back.
+  const back = useRef<HTMLButtonElement>(null)
+  const jumped = useRef(false)
+  const goSession = useCallback((id: string) => {
+    jumped.current = true
+    reset()
+    address({ session: id, module: '', kind: '', tab: '' }, false)
+    announce(t('Showing everything from this session'))
+  }, [address, reset])
+  useEffect(() => { if (session && jumped.current) { jumped.current = false; back.current?.focus() } }, [session])
+  const findText = useCallback((words: string) => { reset(); setTyped(words); setText(words); address({ session: '', module: '', kind: '' }, false) }, [address, reset])
+
+  const areas = useMemo(() => new Map(view.categories.map((c) => [c.id, c.label])), [view.categories])
+  const modules = view.modules.map((m) => m.id)
+  const sessions = kind && kind !== 'audit' && !session ? sessionsIn(shown ?? []) : []
+  const [byHand, setByHand] = useState('')
+  const copy = useCallback(async (e: LogEntry) => { const words = lineText(e); if (await copyText(words)) toast(t('Copied')); else setByHand(words) }, [])
+  const followId = useId()
+
   return (
-    <li className={'lg-row lv-' + r.level + (open ? ' open' : '')} onKeyDown={rowKeys}>
-      <button type="button" className="lg-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <time className="lg-time" dateTime={hasTime(r.time) ? r.time : undefined}>{clock(r.time)}</time>
-        <span className="lg-level">{tx(LEVEL_WORDS[r.level]) || r.level}</span>
-        <span className="lg-cat">{catLabel}</span>
-        <span className="lg-msg">
-          {modLabel && <span className="lg-tag">{modLabel}</span>}
-          {r.msg}{times && <span className="lg-times"> ×{times}</span>}
-          {r.explain && <span className="lg-hint">{tx(r.explain.title)}</span>}
-        </span>
-      </button>
-      {open && (
-        <div className="lg-detail">
-          {r.explain && (
-            <div className="lg-explain">
-              <b>{tx(r.explain.title)}</b>
-              <p>{tx(r.explain.what)}</p>
-              <p><b>{t('What to do:')}</b> {tx(r.explain.fix)}</p>
-            </div>
-          )}
-          {(short.length > 0 || r.session || r.module) && (
-            <dl className="lg-attrs">
-              {r.module && <div><dt>{t('module')}</dt><dd>{r.module}</dd></div>}
-              {r.session && <div><dt>{t('session')}</dt><dd>{r.session}</dd></div>}
-              {short.map((a, i) => <div key={i}><dt>{a.key}</dt><dd>{a.value}</dd></div>)}
-            </dl>
-          )}
-          {long.map((a, i) => (
-            <div key={i} className="lg-long">
-              <div className="lg-long-name">{a.key}</div>
-              <pre className="lg-pre" tabIndex={0} aria-label={a.key} onKeyDown={scrollKeys}>{a.value}</pre>
-            </div>
-          ))}
-          <div className="lg-actions">
-            {(r.session || req) && <Button size="sm" onClick={() => onSession((r.session || req)!)}>{t('Show everything from this session')}</Button>}
-            {r.session && req && <Button size="sm" variant="ghost" onClick={() => onSession(req)}>{t('Only this request')}</Button>}
-            {failed && <Button size="sm" variant="ghost" onClick={() => onSession(failed)}>{t('Show the request that failed')}</Button>}
-            <Button size="sm" variant="ghost" onClick={copy}>{t('Copy')}</Button>
-          </div>
+    <Section title={t('Viewer')} desc={t('Newest first. Open a line for its details.')} actions={(
+      <div className="lg-live">
+        {following && <span className={'set-pill' + (visible && !lost ? ' live' : '')}>{visible && !lost ? t('Live') : t('Waiting')}</span>}
+        <span id={followId}>{t('Follow new lines')}</span>
+        <Switch labelledBy={followId} checked={following} disabled={!!until} onChange={(on) => { setFollow(on); if (on && cut.current) void load() }} />
+      </div>
+    )}>
+      <div className="lg-filters" role="search" aria-label={t('Search the log')}>
+        <Field className="lg-field grow" label={t('Search')}><Input type="search" value={typed} placeholder={t('Words anywhere in a line')} onChange={(e) => setTyped(e.target.value)} /></Field>
+        <Field className="lg-field" label={t('Show')}>
+          <Select value={level} onChange={(e) => setLevel(e.target.value)}
+            options={[{ value: '', label: t('Everything') }, { value: 'info', label: t('Normal and above') }, { value: 'warn', label: t('Warnings and errors') }, { value: 'error', label: t('Errors only') }]} />
+        </Field>
+        <Field className="lg-field" label={t('Module')}>
+          <Select value={module} onChange={(e) => address({ module: e.target.value })}
+            options={[{ value: '', label: t('All') }, ...[...new Set([...modules.map((m) => m.toLowerCase()), ...(module ? [module] : [])])].map((m) => ({ value: m, label: m }))]} />
+        </Field>
+        <Field className="lg-field" label={t('Kind of work')}>
+          <Select value={kind} disabled={!!session} onChange={(e) => address({ kind: e.target.value })}
+            options={[{ value: '', label: t('Any') }, ...view.kinds.map((k) => ({ value: k.id, label: tx(k.label) }))]} />
+        </Field>
+        <SessionField key={session} session={session} go={(id) => (id ? goSession(id) : address({ session: '' }))} />
+        <Field className="lg-field" label={t('Before')}><Input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} /></Field>
+      </div>
+      <details className="lg-cats">
+        <summary>{cats.length ? t('Areas: {areas}', { areas: list(cats.map((c) => tx(areas.get(c)) || c)) }) : t('Areas: all')}</summary>
+        <Chips label={t('Areas')}>
+          {view.categories.map((c) => <Chip key={c.id} selected={cats.includes(c.id)} onClick={() => setCats((was) => (was.includes(c.id) ? was.filter((x) => x !== c.id) : [...was, c.id]))}>{tx(c.label)}</Chip>)}
+        </Chips>
+      </details>
+      {filtered && <Button size="sm" variant="ghost" className="lg-clear" icon={<IconClose />} onClick={clear}>{t('Clear filters')}</Button>}
+      {kind && !session && (
+        <div className="lg-follow">
+          <span>{kind === 'audit' ? t('Changes that are always recorded, with who made them, whatever the levels say.')
+            : sessions.length ? t('Choose one to see it from start to end:') : t('Nothing of this kind among these lines yet.')}</span>
+          {sessions.length > 0 && <Chips label={t('Sessions')}>{sessions.map((id) => <Chip key={id} onClick={() => goSession(id)}><code>{id}</code></Chip>)}</Chips>}
         </div>
       )}
+      {session && (
+        <div className="lg-session">
+          <span>{t('Everything from session {session}, older log files too.', { session })}</span>
+          <Button ref={back} size="sm" onClick={() => address({ session: '' }, false)}>{t('Back to all lines')}</Button>
+        </div>
+      )}
+      {lost && <Notice tone="warn">{t('The server isn’t answering. Still trying.')}</Notice>}
+      {skipped && <Notice tone="warn">{t('Lines came faster than they could be shown, so some in between are missing. They are in the log files.')}</Notice>}
+
+      {failed ? <LoadFailed what={t('The log')} why={why(failed)} retry={() => void load()} />
+        : !shown ? <Spinner />
+        : <>
+          {shown.length === 0 ? <EmptyState icon={<IconFile />} title={filtered || session ? t('No lines match') : t('Nothing logged yet')} text={older === 'more' ? t('Older lines may be in the log files.') : undefined} /> : (
+            <ul className="lg-list" aria-label={t('Lines of the log')} onKeyDown={moveAlong}>
+              {shown.map((e) => <Entry key={e.key} e={e} area={tx(areas.get(e.cat)) || e.cat} goSession={goSession} find={findText} copy={copy} />)}
+            </ul>
+          )}
+          <div className="lg-foot">
+            {older === 'none' ? <span className="muted" role="status">{t('That’s everything the log files hold.')}</span>
+              : <Button size="sm" busy={older === 'busy'} onClick={() => void loadOlder()}>{shown.length ? t('Load older') : t('Search older log files')}</Button>}
+            {shown.length >= MOST && <span className="muted">{t('Showing {n} lines, the most that fit here.', { n: num(MOST) })}</span>}
+          </div>
+        </>}
+      {byHand && <CopyByHand text={byHand} onClose={() => setByHand('')} />}
+    </Section>
+  )
+}
+
+/** The session to show, taken when it's whole: with Enter, or on leaving the field. */
+function SessionField({ session, go }: { session: string; go: (id: string) => void }) {
+  const [typed, setTyped] = useState(session)
+  const [problem, setProblem] = useState('')
+  const take = (e?: FormEvent) => {
+    e?.preventDefault()
+    const id = typed.trim()
+    if (id === session) return
+    if (id && !plainName(id)) { setProblem(t('That doesn’t look like a session’s ID.')); return }
+    go(id)
+  }
+  return (
+    <form className="lg-field" noValidate onSubmit={take}>
+      <Field label={t('Session')} error={problem}>
+        <Input type="search" value={typed} placeholder={t('A session’s ID')} spellCheck={false} autoCapitalize="off" onChange={(e) => { setTyped(e.target.value); setProblem('') }} onBlur={() => take()} />
+      </Field>
+    </form>
+  )
+}
+
+// One line. Whether it's open is its own, so opening one doesn't draw the others again.
+const Entry = memo(function Entry({ e, area, goSession, find, copy }: { e: LogEntry; area: string; goSession: (id: string) => void; find: (words: string) => void; copy: (e: LogEntry) => void }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const times = Number(attr(e, 'count') || attr(e, 'repeated'))
+  return (
+    <li className={'lg-row lv-' + e.level + (open ? ' open' : '')}>
+      <button type="button" className="lg-head" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+        <time className="lg-time" dateTime={e.time}>{clock(e.time)}</time>
+        <span className="lg-level">{levelName(e.level)}</span>
+        <span className="lg-cat">{area}</span>
+        <span className="lg-msg">{e.module && <span className="lg-tag">{e.module}</span>}<bdi>{e.msg}</bdi>{times > 1 && <span className="lg-times"> ×{num(times)}</span>}</span>
+      </button>
+      {open && <Details id={id} e={e} goSession={goSession} find={find} copy={copy} />}
     </li>
   )
 })
 
-export function Viewer({ categories, modules, kinds, onHealth }: { categories: LogCategory[]; modules: LogModule[]; kinds: SessionKind[]; onHealth: (h: LogHealth) => void }) {
-  const { http } = useSession()
-  const [params, setParams] = useSearchParams()
-  const session = VALID_SESSION.test(params.get('session') || '') ? params.get('session')! : ''
-  const moduleId = VALID_SESSION.test(params.get('module') || '') ? params.get('module')!.toLowerCase() : ''
-  const kind = kinds.some((k) => k.id === params.get('kind')) ? params.get('kind')! : ''
-  const [level, setLevel] = useState('')
-  const [cats, setCats] = useState<string[]>([])
-  const [text, setText] = useState('')
-  const [q, setQ] = useState('')
-  const [sessionText, setSessionText] = useState(session)
-  const [rows, setRows] = useState<Row[] | null>(null)
-  const [error, setError] = useState('')
-  const [pollFailed, setPollFailed] = useState(false)
-  const [live, setLive] = useState(true)
-  const [older, setOlder] = useState<'more' | 'loading' | 'done'>('more')
-  const [skipped, setSkipped] = useState(false)
-  const [said, setSaid] = useState('')
-  const visible = useVisible()
-  const last = useRef(0)
-  const generation = useRef(0) // answers to an older question are thrown away
-  const missingNewest = useRef(false) // "Load older" pushed the newest lines out
-  const back = useRef<HTMLButtonElement | null>(null)
-  const jumped = useRef(false)
-
-  useEffect(() => { const timer = setTimeout(() => setQ(text.trim()), 400); return () => clearTimeout(timer) }, [text])
-  useEffect(() => { setSessionText(session) }, [session])
-
-  const query = useMemo<SearchLogEntriesQuery>(() => ({
-    ...(level ? { level } : {}),
-    ...(cats.length ? { cat: cats.join(',') } : {}),
-    ...(session ? { session } : {}),
-    ...(moduleId ? { module: moduleId } : {}),
-    ...(kind && !session ? { kind } : {}),
-    ...(q ? { q } : {}),
-  }), [level, cats, session, moduleId, kind, q])
-
-  const load = useCallback(async () => {
-    const g = ++generation.current
-    setRows(null); setError(''); setSkipped(false); setOlder('more'); setPollFailed(false)
-    missingNewest.current = false
-    try {
-      const p = await searchLogEntries(http, { ...query, limit: PAGE })
-      if (g !== generation.current) return
-      last.current = p.newest
-      onHealth(p.health)
-      setRows(p.entries.map(tag).reverse())
-    } catch (e) {
-      if (g === generation.current) { setRows([]); setError(why(e)) }
-    }
-  }, [http, query, onHealth])
-  useEffect(() => { void load() }, [load])
-
-  // The live tail, only while the page can be seen. The next request is only asked for when the last has come back,
-  // so a slow server is never queued up on.
-  const ready = rows !== null && !error
-  useEffect(() => {
-    if (!live || !visible || !ready) return
-    let stop = false
-    let timer = 0
-    const tick = async () => {
-      const g = generation.current
-      try {
-        const p = await searchLogEntries(http, { ...query, limit: TAIL_LIMIT, after: last.current })
-        if (stop || g !== generation.current) return
-        setPollFailed(false)
-        onHealth(p.health)
-        if (p.newest < last.current) { void load(); return } // the server restarted, and counts from the start again
-        last.current = p.newest
-        if (p.more) setSkipped(true)
-        if (p.entries.length) {
-          const added = p.entries.map(tag).reverse()
-          setRows((old) => {
-            const all = [...added, ...(old || [])]
-            return all.length > MAX_ROWS ? all.slice(0, MAX_ROWS) : all
-          })
-          setOlder((o) => (o === 'done' ? 'more' : o))
-          const bad = p.entries.filter((e) => e.level === 'error' || e.level === 'crash').length
-          if (bad) setSaid(tn('A new error in the log', '{count} new errors in the log', bad))
-        }
-        timer = window.setTimeout(tick, POLL_MS)
-      } catch {
-        if (!stop) { setPollFailed(true); timer = window.setTimeout(tick, POLL_RETRY_MS) }
-      }
-    }
-    timer = window.setTimeout(tick, POLL_MS)
-    return () => { stop = true; clearTimeout(timer) }
-  }, [http, live, visible, ready, query, load, onHealth])
-
-  const loadOlder = async () => {
-    const oldest = [...(rows || [])].reverse().find((r) => hasTime(r.time))
-    const g = generation.current
-    setOlder('loading')
-    try {
-      const p = await searchLogEntries(http, { ...query, limit: PAGE, history: true, ...(oldest ? { before: oldest.time } : {}) })
-      if (g !== generation.current) return
-      setOlder(!p.more && p.entries.length < PAGE ? 'done' : 'more')
-      const all = [...(rows || []), ...p.entries.map(tag).reverse()]
-      if (all.length > MAX_ROWS) {
-        // To stay within the limit the newest lines go, so the tail waits.
-        missingNewest.current = true
-        setLive(false)
-        setRows(all.slice(all.length - MAX_ROWS))
-      } else setRows(all)
-    } catch (e) {
-      if (g !== generation.current) return
-      setOlder('more')
-      toast(e instanceof Failed && e.code === 'busy' ? t('Another search of the log files is running. Try again in a moment.') : why(e), { tone: 'warn' })
-    }
-  }
-
-  const resume = () => {
-    setLive(true)
-    if (missingNewest.current) void load()
-  }
-
-  // The address holds the session, module and kind; the rest is the page's own.
-  const address = useCallback((change: Record<string, string>, replace = true) => setParams((p) => {
-    const n = new URLSearchParams(p)
-    for (const [k, v] of Object.entries(change)) if (v) n.set(k, v); else n.delete(k)
-    return n
-  }, { replace }), [setParams])
-
-  const goSession = useCallback((id: string) => {
-    jumped.current = true
-    setLive(true)
-    setLevel(''); setCats([]); setText(''); setQ('') // everything means everything
-    address({ tab: '', module: '', kind: '', session: id }, false)
-    setSaid(t('Showing everything from this session'))
-  }, [address])
-  // Focus was on a line that has gone: bring it to the way back.
-  useEffect(() => {
-    if (session && jumped.current) { jumped.current = false; back.current?.focus() }
-  }, [session])
-
-  const commitSession = () => {
-    const v = sessionText.trim()
-    if (v === session) return
-    if (v && !VALID_SESSION.test(v)) { toast(t('That doesn’t look like a session ID'), { tone: 'warn' }); return }
-    address({ session: v })
-  }
-
-  const toggleCat = (id: string) => setCats((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))
-  const clearFilters = () => { setLevel(''); setCats([]); setText(''); setQ(''); address({ module: '', kind: '' }) }
-  const filtered = !!(level || cats.length || text.trim() || moduleId || kind)
-  // The sessions of the chosen kind seen in what is shown, newest first, to follow one end to end.
-  const kindSessions = useMemo(() => {
-    if (!kind || kind === 'audit' || !rows) return []
-    const seen: string[] = []
-    for (let i = 0; i < rows.length && seen.length < 12; i++) {
-      const id = rows[i].session
-      if (id && !seen.includes(id)) seen.push(id)
-    }
-    return seen
-  }, [kind, rows])
-  const labels = useMemo(() => new Map(categories.map((c) => [c.id, c.label])), [categories])
-  const modNames = useMemo(() => new Map(modules.map((m) => [m.id, m.name])), [modules])
-
+function Details({ id, e, goSession, find, copy }: { id: string; e: LogEntry; goSession: (id: string) => void; find: (words: string) => void; copy: (e: LogEntry) => void }) {
+  const { short, long } = details(e.attrs)
+  const request = attr(e, 'request')
+  const facts = [[t('Time'), e.time], ...(e.module ? [[t('Module'), e.module]] : []), ...(e.session ? [[t('Session'), e.session]] : []), ...(e.audit ? [[t('Audit record'), t('Yes')]] : []), ...short.map((a) => [a.key, a.value])]
   return (
-    <Section title={t('Live log')} desc={t('Newest first. Open a line for its details, what it means and what to do.')}
-      actions={(
-        <div className="lg-live">
-          <span className={'set-pill' + (live && visible ? ' live' : '')}>{live ? (visible ? t('Live') : t('Waiting')) : t('Paused')}</span>
-          {live
-            ? <Button size="sm" icon={<IconPause />} onClick={() => setLive(false)}>{t('Pause')}</Button>
-            : <Button size="sm" icon={<IconPlay />} onClick={resume}>{t('Resume')}</Button>}
+    <div className="lg-detail" id={id}>
+      <dl className="lg-attrs">{facts.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd><bdi>{v}</bdi></dd></div>)}</dl>
+      {long.map((a, i) => (
+        <div key={i} className="lg-long">
+          <div className="lg-long-name">{a.key}</div>
+          <pre className="lg-pre" dir="ltr" tabIndex={0} role="region" aria-label={a.key}>{a.value}</pre>
         </div>
-      )}>
-      <div className="app-pad">
-        <div className="lg-filters">
-          <label className="lg-field">{t('Show')}
-            <Select value={level} onChange={(e) => setLevel(e.target.value)} options={[
-              { value: '', label: t('Everything') }, { value: 'info', label: t('Normal and above') },
-              { value: 'warn', label: t('Warnings and errors') }, { value: 'error', label: t('Errors only') },
-            ]} />
-          </label>
-          <label className="lg-field">{t('Module')}
-            <Select value={moduleId} onChange={(e) => address({ module: e.target.value })} options={[
-              { value: '', label: t('All') }, ...modules.map((m) => ({ value: m.id, label: m.name })),
-              ...(moduleId && !modNames.has(moduleId) ? [{ value: moduleId, label: moduleId }] : []),
-            ]} />
-          </label>
-          {kinds.length > 0 && (
-            <label className="lg-field">{t('Follow')}
-              <Select value={kind} onChange={(e) => address({ kind: e.target.value })} aria-describedby={kind && !session ? 'lg-follow-help' : undefined}
-                options={[{ value: '', label: t('Anything') }, ...kinds.map((k) => ({ value: k.id, label: tx(k.label) }))]} />
-            </label>
-          )}
-          <label className="lg-field grow">{t('Search')}
-            <Input type="search" value={text} placeholder={t('Words anywhere in a line')} maxLength={200} onChange={(e) => setText(e.target.value)} />
-          </label>
-          <label className="lg-field">{t('Session')}
-            <Input type="search" value={sessionText} placeholder={t('A session or request ID')} spellCheck={false} autoCapitalize="off" maxLength={64}
-              onChange={(e) => setSessionText(e.target.value)} onBlur={commitSession} onKeyDown={(e) => { if (e.key === 'Enter') commitSession() }} />
-          </label>
-        </div>
-        <details className="lg-cats">
-          <summary>{cats.length ? t('Areas: {areas}', { areas: list(cats.map((c) => tx(labels.get(c)) || c)) }) : t('Areas: all')}</summary>
-          <Chips label={t('Areas')}>
-            {categories.map((c) => <Chip key={c.id} selected={cats.includes(c.id)} onClick={() => toggleCat(c.id)}>{tx(c.label)}</Chip>)}
-          </Chips>
-        </details>
-        {filtered && <Button size="sm" variant="ghost" className="lg-clear" icon={<IconClose />} onClick={clearFilters}>{t('Clear filters')}</Button>}
-        {kind && !session && (
-          <div className="lg-follow" id="lg-follow-help">
-            {kind === 'audit'
-              ? <span>{t('Audit lines: changes that are always recorded, with who made them, whatever the levels say.')}</span>
-              : <span>{kindSessions.length ? t('Choose one to see it from start to end, on the server, in modules and in the apps:') : t('Lines from this kind of work will appear here. Choose one to follow it from start to end.')}</span>}
-            {kindSessions.length > 0 && (
-              <div className="chips">
-                {kindSessions.map((id) => <button key={id} type="button" className="chip" onClick={() => goSession(id)}><code>{id}</code></button>)}
-              </div>
-            )}
-          </div>
-        )}
-        {session && (
-          <div className="lg-session">
-            <span>{t('Everything from session {session}, including older log files.', { session })}</span>
-            <Button ref={back} size="sm" onClick={() => address({ session: '' }, false)}>{t('Back to all lines')}</Button>
-          </div>
-        )}
-        {pollFailed && <div className="warn-box lg-note" role="status">{t('The server isn’t answering. Still trying.')}</div>}
-        {skipped && <div className="warn-box lg-note" role="status">{t('Lines arrived faster than they could be shown, so some in between are missing. Use Load older or the log files to see them.')}</div>}
-        <p className="sr-only" role="status">{said}</p>
-
-        {rows === null ? <Spinner />
-          : error ? <div className="error lg-note" role="alert">{error}<div className="lg-note-actions"><Button size="sm" icon={<IconRefresh />} onClick={() => void load()}>{t('Try again')}</Button></div></div>
-          : rows.length === 0 ? (
-            <EmptyState icon={<IconFile />} title={filtered || session ? t('No lines match') : t('Nothing logged yet')}
-              text={filtered || session ? t('Nothing recorded so far fits these filters. New lines will appear here as they arrive.') : t('New lines will appear here as they arrive.')} />
-          ) : (
-            <ul className="lg-list">
-              {rows.map((r) => <LogRow key={r.key} r={r} catLabel={tx(labels.get(r.cat)) || r.cat} modLabel={r.module ? modNames.get(r.module) || r.module : undefined} onSession={goSession} />)}
-            </ul>
-          )}
-        {rows !== null && !error && (
-          <div className="lg-foot">
-            {older === 'done'
-              ? <span className="muted" role="status">{t('That’s everything the log files hold.')}</span>
-              : <Button size="sm" busy={older === 'loading'} onClick={() => void loadOlder()}>{older === 'loading' ? t('Looking…') : rows.length ? t('Load older') : t('Search older log files')}</Button>}
-            {rows.length >= MAX_ROWS && <span className="muted">{tn('Showing the {count} line that fits here.', 'Showing the {count} lines that fit here.', MAX_ROWS)}</span>}
-          </div>
-        )}
+      ))}
+      <div className="lg-actions">
+        {e.session && <Button size="sm" onClick={() => goSession(e.session!)}>{t('Show everything from this session')}</Button>}
+        {request && <Button size="sm" variant="ghost" onClick={() => find(request)}>{t('Show the request that failed')}</Button>}
+        <Button size="sm" variant="ghost" onClick={() => copy(e)}>{t('Copy')}</Button>
       </div>
-    </Section>
+    </div>
   )
 }

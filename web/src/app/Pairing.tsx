@@ -8,6 +8,8 @@ import { Button } from '../ui/Button'
 import { claimPairing, LIMITS, startPairing, type Pairing as Started } from './api/client.generated'
 import { Failed } from './api/http'
 import { deviceName } from './device'
+import { clock, nextPin } from './people/time'
+import { useCountdown } from './people/useCountdown'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { Spinner, StandaloneCard } from './ui/parts'
@@ -32,6 +34,10 @@ export default function Pairing({ back }: { back: () => void }) {
   // Shown beside the code, when the server asks for one: each answer brings the one for now.
   const [pin, setPin] = useState('')
   const alive = useRef(true)
+  // When the PIN was last seen to change: from then on the next change can be counted down to.
+  const seen = useRef({ pin: '', at: 0 })
+  if (pin !== seen.current.pin) seen.current = { pin, at: seen.current.pin && pin ? Date.now() : 0 }
+  const pinLeft = useCountdown(pin ? nextPin(seen.current.at, Date.now()) : 0)
   useTitle(t('Sign in with your phone'))
   useHeadingFocus(stage.is === 'ended' ? 'ended' : 'live', true)
 
@@ -106,6 +112,7 @@ export default function Pairing({ back }: { back: () => void }) {
   const reachable = !/^(localhost|127\.|\[::1\])/.test(window.location.hostname)
   // The dash is only there to read the code by, and needn't be typed.
   const chars = pairing ? Array.from(pairing.code).filter((c) => c.trim()) : []
+  const codeLeft = useCountdown(pairing ? Date.parse(pairing.expiresAt) : 0)
   return (
     <StandaloneCard server={server} className="pair-device">
       <h1>{t('Sign in with your phone')}</h1>
@@ -122,11 +129,13 @@ export default function Pairing({ back }: { back: () => void }) {
               <div className="app-code">
                 <span className="spec-code-chars" role="img" aria-label={t('Your PIN: {pin}', { pin: Array.from(pin).join(' ') })}>{Array.from(pin).map((c, i) => <b key={i} aria-hidden="true">{c}</b>)}</span>
               </div>
+              {/* Not a live region: it would be read out each second. */}
+              {pinLeft > 0 && <p className="sa-foot">{t('A new PIN in {time}.', { time: clock(pinLeft) })}</p>}
             </>
           )}
           {reachable && <div className="app-qr"><QrCode text={`${window.location.origin}/pair#${pairing.code}`} label={t('QR code that opens this server with the code filled in')} /></div>}
           <p className="sa-lead" role="status">{trouble || t('Waiting for it to be approved…')}</p>
-          <p className="sa-foot">{t('The code works until {time}.', { time: date(pairing.expiresAt, { timeStyle: 'short' }) })}</p>
+          <p className="sa-foot">{t('The code works until {time}.', { time: date(pairing.expiresAt, { timeStyle: 'short' }) })}{codeLeft > 0 && <> <span aria-hidden="true">{clock(codeLeft)}</span></>}</p>
         </>
       )}
       {stage.is === 'ended' && (

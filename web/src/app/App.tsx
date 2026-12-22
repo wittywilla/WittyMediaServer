@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../i18n'
 import { Button } from '../ui/Button'
 import { AskHost } from '../ui/Overlay'
 import { ConfirmHost } from './Confirm'
+import { ErrorBoundary } from './report/ErrorBoundary'
+import { Reporting } from './report/Reporting'
 import { ToastHost } from '../ui/Toast'
 import { Failed } from './api/http'
 import Frame from './Frame'
@@ -85,34 +87,19 @@ function Root() {
   return me ? <Frame arrived={arrived.current} /> : <SignIn />
 }
 
-// A page that fails to draw says so in the app's own words, and offers a fresh start.
-class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch(error: Error, info: ErrorInfo) { console.error(error, info.componentStack) }
-  render() {
-    if (!this.state.failed) return this.props.children
-    return (
-      <StandaloneCard>
-        <h1>{t('Something went wrong')}</h1>
-        <div className="sa-actions"><Button variant="primary" size="big" onClick={() => window.location.reload()}>{t('Try again')}</Button></div>
-      </StandaloneCard>
-    )
-  }
-}
-
 export default function App() {
   useDialogs()
   return (
-    <Boundary>
+    <ErrorBoundary>
       <BrowserRouter>
         <SessionProvider waiting={(failed, retry) => <Waiting failed={failed} retry={retry} />}>
           <Root />
           <ConfirmHost />
+          <Reporting />
         </SessionProvider>
         <ToastHost />
         <AskHost />
       </BrowserRouter>
-    </Boundary>
+    </ErrorBoundary>
   )
 }

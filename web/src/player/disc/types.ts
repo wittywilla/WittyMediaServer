@@ -99,8 +99,6 @@ export type Presentation = {
   media?: Media
   menu?: Menu
   title?: TitleView
-  /** The music beside the picture: its stream is the answer's `music`, and `loop` says whether it starts over. */
-  music?: Media
   protected?: boolean
   timerSec?: number
   pause?: boolean

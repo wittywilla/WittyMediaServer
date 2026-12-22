@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The guides, built into the web app from docs/ so they work with no network and no module.
 // Each comes as its own small script, fetched from this server only when it's opened or searched.
-// Every docs/*.md is listed in GROUPS or in notInHelp: scripts/docs-check.py holds us to that.
+// Every docs/*.md is listed in GROUPS or in notInHelp: internal/docscheck holds us to that.
 
 import { settingsHelp } from './settingsHelp'
 import { tk } from '../i18n'

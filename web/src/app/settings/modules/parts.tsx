@@ -123,7 +123,9 @@ export function useInstall(modules: Modules) {
       if (await ask({ title: t('{name} needs other modules', { name: c.offer.name }), body: why(e), confirm: t('Install them too') })) await send(c, { ...body, withNeeded: true })
     }
   }
-  const install = async (offer: StoreModule | undefined, version: StoreVersion | undefined = pick(offer)) => {
+  /** The channel a module goes by: its own, else the server's. */
+  const channelOf = (id: string | undefined) => modules.channels?.modules.find((m) => m.id === id)?.follows ?? modules.channels?.default
+  const install = async (offer: StoreModule | undefined, version: StoreVersion | undefined = pick(offer, channelOf(offer?.id))) => {
     if (!offer || !version) return
     if (version.warnings.length) { setAsking({ offer, version }); return }
     setBusy(offer.id)
@@ -131,7 +133,7 @@ export function useInstall(modules: Modules) {
     setBusy('')
   }
   const dialog = asking && <RiskDialog choice={asking} send={(accept) => send(asking, { accept })} close={() => setAsking(null)} />
-  return { install, busy, dialog }
+  return { install, busy, dialog, channelOf }
 }
 
 function RiskDialog({ choice: { offer, version }, send, close }: { choice: Choice; send: (accept: string[]) => Promise<void>; close: () => void }) {
@@ -190,11 +192,11 @@ export function RemoveDialog({ m, close, done }: { m: Module; close: () => void;
     try { await removeModule(http, m.id, { keepData: keep }); toast(t('{name} removed', { name: m.name })); close(); done() } catch (x) { setFailure(why(x)); setBusy(false) }
   }
   return (
-    <Dialog title={t('Remove {name}?', { name: m.name })} description={t('What it adds to the server goes away. Your own files stay where they are.')} onClose={close}
+    <Dialog title={t('Remove {name}?', { name: m.name })} description={t('The module’s program and everything it adds to the server are deleted. Your own media files stay where they are.')} onClose={close}
       actions={<><Button variant="ghost" onClick={close}>{t('Cancel')}</Button><Button type="submit" form={form} variant="danger" busy={busy}>{t('Remove')}</Button></>}>
       <form id={form} onSubmit={(e) => void go(e)}>
         <Tick checked={keep} onChange={setKeep} title={t('Keep its data')} text={t('Its settings and what it saved are there again if you install it later.')} />
-        {!keep && <p role="status">{t('Its data is deleted for good.')}</p>}
+        {!keep && <p role="status">{t('Deleted for good: the module’s settings, its database and files on this server, and what each person saved in it.')}</p>}
         {failure && <div className="error" role="alert">{failure}</div>}
       </form>
     </Dialog>

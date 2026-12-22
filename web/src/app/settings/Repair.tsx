@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import '../../pages/settings/repair.css'
+import { useSearchParams } from 'react-router-dom'
+import '../shared/settings/repair.css'
 import { date, t, tn } from '../../i18n'
-import FindingCard from '../../pages/settings/FindingCard'
+import FindingCard from '../shared/settings/FindingCard'
 import { Button } from '../../ui/Button'
+import { Tabs } from '../../ui/Choice'
 import { Field, Input } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
@@ -17,6 +19,7 @@ import { useSession } from '../session'
 import { Bar, LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { Restarting } from './Restarting'
+import { MetadataFolderSection } from './server/MetadataFolder'
 
 // Repair: the same doctor as `wittymediaserver doctor`, for someone who'd rather not open a terminal. It looks first and
 // says what it found and what each fix does, and nothing changes until someone presses a fix. The server does the work,
@@ -46,7 +49,21 @@ function countsLine(r: RepairReport) {
   return line ? t('Found {list}.', { list: line }) : t('Everything looks fine.')
 }
 
+/** Repair, in two tabs: the check, and the metadata files to fix by hand (`?tab=files`). */
 export function Repair() {
+  const [params] = useSearchParams()
+  const tab = params.get('tab') === 'files' ? 'files' : 'check'
+  return (
+    <>
+      <Tabs label={t('Repair')} value={tab} panelId="repair-panel" items={[{ value: 'check', label: t('Check'), to: '/settings/repair' }, { value: 'files', label: t('Files'), to: '/settings/repair?tab=files' }]} />
+      <div id="repair-panel" role="tabpanel" aria-label={tab === 'files' ? t('Files') : t('Check')}>
+        {tab === 'files' ? <><PageHead title={t('Repair')} desc={t('Fix what the server knows about a title in a plain text file, with any text editor.')} /><MetadataFolderSection /></> : <Check />}
+      </div>
+    </>
+  )
+}
+
+function Check() {
   const { http } = useSession()
   const [view, setView] = useState<RepairView | null>(null)
   const [failed, setFailed] = useState<unknown>(null)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Helpers for the scripts that take the pictures in the docs. A headless browser of its own, no
-// window, always 1920 x 1080 unless a script says otherwise. See shots-setup.mjs and shots.mjs.
+// Helpers for the browser scripts (test-settings-menu.mjs, test-tv-levels.mjs): pictures and presses. A headless browser
+// of its own, no window, always 1920 x 1080 unless a script says otherwise.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const { launch } = await import(process.env.WITTYVISUALIZER ? new URL(process.env.WITTYVISUALIZER + '/tests/cdp.mjs', import.meta.url).href : './cdp.mjs')

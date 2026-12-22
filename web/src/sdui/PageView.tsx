@@ -16,14 +16,14 @@ import { scopeStyle, Sections } from './render/components'
 import { setPageMove } from '../tv'
 import type { Document, Node } from './screens'
 import { setPageDock, setPageDocument, setPageRegions } from './regions'
-import { t, tn, tx, bidi } from '../i18n'
+import { t, tn, said, tx, bidi } from '../i18n'
 import { setWords } from './words'
-import { useInSettings } from '../pages/settings/open'
+import { useInSettings } from '../app/shared/settings/open'
 import './sdui.css'
 import './play.css'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
-setWords(t, tn, tx, bidi)
+setWords(t, tn, tx, bidi, said)
 
 // ---------------------------------------------------------------- the tree, changed without changing it
 
@@ -133,7 +133,7 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
     seen.observe(dock)
     return () => { seen.disconnect(); setPageDock(0) }
   }, [doc, inert])
-  useEffect(() => { if (inert) return; setPageRegions(doc.regions && { statusBar: doc.regions.statusBar?.map((s) => (s.text ? { ...s, text: tx(s.text) } : s)), systemDock: doc.regions.systemDock?.map((d) => ({ ...d, label: tx(d.label) })) }); return () => setPageRegions(undefined) }, [doc.regions, inert])
+  useEffect(() => { if (inert) return; setPageRegions(doc.regions && { statusBar: doc.regions.statusBar?.map((s) => (s.text ? { ...s, text: said(s.text) } : s)), systemDock: doc.regions.systemDock?.map((d) => ({ ...d, label: said(d.label) })) }); return () => setPageRegions(undefined) }, [doc.regions, inert])
 
   // The arrows of a remote, a game pad or the keyboard follow the page's order.
   const left = useRef<Record<string, string>>({})
@@ -154,7 +154,7 @@ export function PageView({ doc, device, handlers, width, children }: { doc: Docu
   // Home never shows the word "Home" over its own picture: with a featured picture anywhere on it (even below a
   // "Finish setting up" notice) the page's name is for screen readers only. A look whose Home has no picture keeps it.
   const homeWithPicture = doc.page.kind === 'home' && model.root.children.some((c) => c.type === 'Hero')
-  const title = model.root.label || tx(doc.page.title)
+  const title = model.root.label || said(doc.page.title)
   // A page whose first row says the page's name (Photos with one library, "Photos") shows that row's heading only:
   // the same word twice, one above the other, reads as a mistake. Only a row that draws its heading counts: Collections'
   // grid is labelled Collections for screen readers but draws no heading, which left the page with no title at all.

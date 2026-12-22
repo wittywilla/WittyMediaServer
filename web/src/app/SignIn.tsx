@@ -10,6 +10,7 @@ import { CodeField, codeAsked, codeProblem } from './code'
 import { createSession, LIMITS, listProfiles, type Profile } from './api/client.generated'
 import { Failed } from './api/http'
 import { deviceName } from './device'
+import { useLockout } from './people/Lockout'
 import { focusInvalid } from './forms'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
@@ -43,6 +44,7 @@ export default function SignIn() {
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
+  const lock = useLockout()
   const picking = !!profiles && !other
   useTitle(picking ? t('Who’s watching?') : t('Sign in'))
   useHeadingFocus(phone ? 'phone' : typing ? 'typing' : picking ? 'pick' : 'form')
@@ -50,7 +52,7 @@ export default function SignIn() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy) return
+    if (busy || lock.locked) return
     setFailure('')
     const found: Problems = {}
     if (!name.trim()) found.name = t('Type a name to sign in with.')
@@ -69,7 +71,7 @@ export default function SignIn() {
       // A wrong name or password is the password's to say, so a screen reader lands there and hears it.
       if (e instanceof Failed && e.code === 'wrong_password') setProblems({ password: why(e) })
       else if (codeAsked(e)) { setAskCode(true); setProblems({ code: codeProblem(e) }) }
-      else setFailure(why(e))
+      else if (!lock.refused(e)) setFailure(why(e) || t('Sign-in failed'))
       focusInvalid(form.current)
       setBusy(false)
     }
@@ -95,6 +97,7 @@ export default function SignIn() {
       <button type="button" className="sa-text-btn" onClick={() => setTyping(true)}>{t('Type a code')}</button>
     </>
   )
+  const foot = <><Link to="/away" className="sa-text-btn">{t('Connect a device')}</Link><Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></>
   if (profiles === undefined) return <StandaloneCard server={server}><Spinner /></StandaloneCard>
   if (picking) {
     return (
@@ -104,7 +107,8 @@ export default function SignIn() {
           profiles={profiles}
           send={(n, { password: p, code: c }) => createSession(http, { name: n, password: p, code: c, device: device() })}
           done={keep}
-          links={<><button type="button" className="sa-text-btn" onClick={() => setOther(true)}>{t('Sign in with another account')}</button>{withPhone}<Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link></>}
+          links={<><button type="button" className="sa-text-btn" onClick={() => setOther(true)}>{t('Sign in with another account')}</button>{withPhone}</>}
+          foot={foot}
         />
       </StandaloneCard>
     )
@@ -114,19 +118,20 @@ export default function SignIn() {
       <h1>{t('Sign in')}</h1>
       <form ref={form} className="sa-form" noValidate onSubmit={submit}>
         <Field label={t('Name to sign in with')} required error={problems.name}>
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.Credentials.name.maxLength} autoComplete="username" autoCapitalize="off" spellCheck={false} />
+          <Input value={name} onChange={(e) => { setName(e.target.value); lock.clear() }} maxLength={LIMITS.Credentials.name.maxLength} autoComplete="username" autoCapitalize="off" spellCheck={false} />
         </Field>
         <Field label={t('Password')} required error={problems.password}>
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.Credentials.password.maxLength} autoComplete="current-password" />
         </Field>
         {askCode && <CodeField value={code} onChange={setCode} error={problems.code} autoFocus />}
         {failure && <div className="error" role="alert">{failure}</div>}
-        <Button type="submit" variant="primary" size="big" busy={busy}>{busy ? t('Signing in…') : t('Sign in')}</Button>
+        {lock.note}
+        <Button type="submit" variant="primary" size="big" busy={busy} disabled={lock.locked}>{busy ? t('Signing in…') : t('Sign in')}</Button>
       </form>
       <div className="sa-links">
         {profiles && <button type="button" className="sa-text-btn" onClick={() => setOther(false)}>{t('Who’s watching?')}</button>}
         {withPhone}
-        <Link to="/help" className="sa-text-btn">{t('Help')}</Link><Link to="/legal" className="sa-text-btn">{t('Legal')}</Link>
+        {foot}
       </div>
     </StandaloneCard>
   )

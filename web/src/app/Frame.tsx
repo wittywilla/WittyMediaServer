@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { RestoreMusic } from './music/RestoreMusic'
+import { useAppliedTheme } from './appearance/apply'
 import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { syncTilt } from '../ui/tilt'
@@ -15,10 +17,14 @@ import { forgetViews } from './views/catalog'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
+import { RemoteProvider } from './remote/RemoteProvider'
 import { NotFound, Spinner } from './ui/parts'
 import { why } from './words'
+import { useTvMode } from '../tvmode/mode'
 
 const Settings = lazy(() => import('./settings/Settings'))
+// TV mode's You tab.
+const You = lazy(() => import('./tv/You'))
 const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
 // The guides.
@@ -28,7 +34,16 @@ const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default:
 const ScreenTime = lazy(() => import('./ScreenTime').then((m) => ({ default: m.ScreenTime })))
 const LegalBanner = lazy(() => import('./OwnerNotice').then((m) => ({ default: m.LegalBanner })))
 const ConnectDevice = lazy(() => import('./Away').then((m) => ({ default: m.ConnectDevice })))
+const RemotePage = lazy(() => import('./remote/RemotePage'))
 const PlayRoute = lazy(() => import('./player/PlayRoute'))
+// Reading, listening and looking: each comes when something of its kind is opened.
+const ReadRoute = lazy(() => import('./read/ReadRoute').then((m) => ({ default: m.ReadRoute })))
+const ListenRoute = lazy(() => import('./read/ListenRoute').then((m) => ({ default: m.ListenRoute })))
+const PhotoRoute = lazy(() => import('./read/PhotoRoute').then((m) => ({ default: m.PhotoRoute })))
+const DesignPage = lazy(() => import('./appearance/DesignPage').then((m) => ({ default: m.DesignPage })))
+const ModulePageRoute = lazy(() => import('./modules/ModulePageRoute').then((m) => ({ default: m.ModulePageRoute })))
+const LiveTvAddress = lazy(() => import('./livetv/LiveTvAddress').then((m) => ({ default: m.LiveTvAddress })))
+const BrandPage = lazy(() => import('./edit/BrandPage').then((m) => ({ default: m.BrandPage })))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
 // Making a link to a title for someone without an account.
@@ -73,6 +88,9 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   useChanges(['module'], () => forgetViews(http))
   const here = useLocation().pathname
   const go = useNavigate()
+  const tv = useTvMode()
+  // The theme this person or the owner chose, on every page.
+  useAppliedTheme()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
@@ -86,21 +104,33 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   return (
     <Suspense fallback={<Spinner />}>
       <ServerFrame>
+        <RemoteProvider key={me.id}>
         <PlayerHost>
-          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner /><UpdateBanner /></Suspense>}
+          <RestoreMusic key={me.id} />
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && <UpdateBanner />}</Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
+              <Route path="you" element={tv ? <You /> : <Navigate to="/settings/account" replace />} />
               <Route path="legal" element={<Navigate to="/settings/legal" replace />} />
               <Route path="help" element={<Help />} />
               <Route path="help/:guide" element={<Help />} />
               <Route path="away" element={<ConnectDevice />} />
               <Route path="pair" element={<ConnectDevice />} />
               <Route path="switch" element={<Switch />} />
+              <Route path="remote" element={<RemotePage />} />
               <Route path="sign-out" element={<SignOut out={out} />} />
               <Route path="play/disc/:module/:item" element={<DiscRoute />} />
               <Route path="play/:item" element={<PlayRoute />} />
               <Route path="stream/:url" element={<StreamRoute />} />
+              <Route path="m/:module/:page" element={<ModulePageRoute />} />
+              <Route path="tv/guide" element={<LiveTvAddress />} />
+              <Route path="tv/recordings" element={<LiveTvAddress />} />
+              <Route path="design" element={<DesignPage />} />
+              <Route path="read/:item" element={<ReadRoute />} />
+              <Route path="listen/:item" element={<ListenRoute />} />
+              <Route path="photo/:item" element={<PhotoRoute />} />
+              <Route path="brand/:kind/:name" element={<BrandPage />} />
               <Route path="share/:items" element={<ShareRoute />} />
               <Route path="views/:module/:view" element={<ViewRoute />} />
               <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
@@ -109,6 +139,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
           {(me.role === 'kids' || me.role === 'guest') && <Suspense fallback={null}><ScreenTime key={me.id} /></Suspense>}
           {dialogs.length > 0 && <Suspense fallback={null}><ViewDialogs /></Suspense>}
         </PlayerHost>
+        </RemoteProvider>
       </ServerFrame>
     </Suspense>
   )

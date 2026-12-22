@@ -12,10 +12,3 @@ export function planMusic(current: MusicSource | null, answer: MusicSource | nul
   if (current && current.url === answer.url) return { next: current, changed: false }
   return { next: answer, changed: true }
 }
-
-/** Whether the music starts over at its end. An answer that has the music says so; one without a word of it (the
- *  disc's programs did something) leaves it as it was, and no music doesn't repeat. */
-export function musicLoops(was: boolean, music: { loop?: boolean } | undefined, plays: boolean): boolean {
-  if (!plays) return false
-  return music ? !!music.loop : was
-}

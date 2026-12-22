@@ -13,14 +13,22 @@ import FrameView from '../../sdui/frame/FrameView'
 import type { Stop } from '../../sdui/frame/scene'
 import { useFrame } from '../../sdui/frame/useFrame'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
+import { plan } from '../../sdui/routes'
 import type { Action, Menu } from '../../sdui/screens'
+import { toast } from '../../ui/Toast'
 import '../../sdui/sdui.css'
 import { useDevice } from '../../sdui/useDevice'
 import { VersionError } from '../../sdui/version'
 import { useSession } from '../session'
+import { LevelGate } from '../tv/OnAComputer'
+import { useTvKeys } from '../tv/useTvKeys'
+import { IconBack } from '../../icons'
+import { useTvMode } from '../../tvmode/mode'
 import { LoadFailed, styled } from '../ui/parts'
 import { why } from '../words'
 import { AppSduiHost } from './host'
+import { nativeScreen, ownAddress } from './natives'
+import { missingWords } from './words'
 
 export default function ServerFrame({ children }: { children: ReactNode }) {
   return <AppSduiHost><MenuFrame>{children}</MenuFrame></AppSduiHost>
@@ -42,19 +50,33 @@ function MenuFrame({ children }: { children: ReactNode }) {
   }, [device, tries])
   const mark = server.mark.kind !== 'image' ? server.mark.shown : ''
   const frame = useFrame(menu, undefined, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
+  const tv = useTvMode()
+  const { tab, back } = useTvKeys(tv, menu, frame)
   if (failed instanceof VersionError) return <UpdateScreen older={failed.older} admin={me?.role === 'admin'} />
   const [top, right, bottom, left] = frame.insets
-  const run = (a: Action | null) => act(a, { go: (to) => go(to), back: () => go(-1), open: (url) => { window.open(url, '_blank', 'noopener,noreferrer') } })
+  const run = (a: Action | null) => {
+    // A screen of the app's own with no address in the shared table (and remote control, which is a page here).
+    const step = plan(a || undefined)
+    if (step.do === 'screen' || (a?.type === 'native' && a.to === 'remote')) {
+      const what = nativeScreen(a?.to ?? '', step.do === 'screen' ? step.item : undefined)
+      if (what.do === 'go') go(what.to)
+      else if (what.do === 'say') toast(missingWords(what.what), { tone: 'warn' })
+      return
+    }
+    act(a, { go: (to) => go(ownAddress(to)), back: () => go(-1), open: (url) => { window.open(url, '_blank', 'noopener,noreferrer') } })
+  }
   const hrefOf = (s: Stop) => hrefFor(s.action as Action | undefined)
   return (
     <div className="app app-framed" data-experience={menu?.shell?.experience || undefined} data-nav-style={menu?.shell?.nav || undefined}
       style={{ '--frame-top': top + 'px', '--frame-right': right + 'px', '--frame-bottom': bottom + 'px', '--frame-left': left + 'px' } as CSSProperties}>
-      <a className="skip-link" href="#main">{t('Skip to content')}</a>
+      <a className="skip-link" data-nav-skip={tv ? '' : undefined} href="#main">{t('Skip to content')}</a>
       {frame.scene && <FrameView scene={frame.scene} rightToLeft={frame.rightToLeft} onPick={(i) => run(frame.pick(i) as Action | null)} hrefOf={hrefOf} />}
+      {/* For a pointer: a remote has its own Back, and the arrows pass over this one. */}
+      {tv && !tab && <button type="button" className="tv-back" data-nav-skip="" onClick={back} aria-label={t('Back')}><IconBack /></button>}
       <div className="main">
         {failed && !menu ? <LoadFailed what={t('The menu')} why={why(failed)} retry={() => setTries((x) => x + 1)} /> : null}
         {frame.failed ? <LoadFailed what={t('The menu')} why={t('This browser couldn’t lay it out.')} retry={frame.retry} /> : null}
-        <main className="content" id="main" tabIndex={-1}>{children}</main>
+        <main className="content" id="main" tabIndex={-1}>{tv ? <LevelGate back={back}>{children}</LevelGate> : children}</main>
       </div>
     </div>
   )

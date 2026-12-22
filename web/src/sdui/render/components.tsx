@@ -266,9 +266,8 @@ function StateLine({ view }: { view: View }) {
       </div>
     )
   }
-  // The server says why when there is something to tell the person, such as a module that is turned off.
   if (view.state === 'error' || page.failed(view.id)) {
-    return <p className="sdui-error" role="alert"><span>{(view.state === 'error' && view.text.empty) || t('Couldn’t load this')}</span> <button type="button" className="btn sm" onClick={() => page.more(view.id, undefined, false, true)} disabled={page.busy(view.id)}>{t('Try again')}</button></p>
+    return <p className="sdui-error" role="alert"><span>{t('Couldn’t load this')}</span> <button type="button" className="btn sm" onClick={() => page.more(view.id, undefined, false, true)} disabled={page.busy(view.id)}>{t('Try again')}</button></p>
   }
   return null
 }

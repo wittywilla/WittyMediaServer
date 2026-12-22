@@ -4,9 +4,10 @@
 // first screen stays small.
 
 import { lazy, Suspense, type ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { resolve } from '../../sdui/routes'
 import { Spinner } from '../ui/parts'
+import { ownAddress } from './natives'
 
 const ScreenPage = lazy(() => import('./ScreenPage'))
 
@@ -14,6 +15,9 @@ const ScreenPage = lazy(() => import('./ScreenPage'))
 // host has set the wire.
 export function ScreenRoute({ fallback }: { fallback: ReactNode }) {
   const loc = useLocation()
+  // Fixing matches is a settings page here; the server's own pages for it are for other apps.
+  const to = loc.pathname + loc.search
+  if (ownAddress(to) !== to) return <Navigate to={ownAddress(to)} replace />
   const at = resolve(loc.pathname, loc.search)
   if (!at || at.kind !== 'page' || !at.page) return <>{fallback}</>
   return <Suspense fallback={<Spinner />}><ScreenPage page={at.page} params={at.params} /></Suspense>

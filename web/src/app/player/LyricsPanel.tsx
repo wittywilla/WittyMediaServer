@@ -22,7 +22,7 @@ const AGAIN_TIMES = 20
 // Scrolled by hand, the list is left where it was put for a while.
 const HELD_MS = 4000
 
-export function LyricsPanel({ http, itemId, video, isVideo, close }: { http: Http; itemId: string; video: RefObject<HTMLVideoElement | null>; isVideo: boolean; close: () => void }) {
+export function LyricsPanel({ http, itemId, video, isVideo, close, takeFocus = true }: { http: Http; itemId: string; video: RefObject<HTMLMediaElement | null>; isVideo: boolean; close: () => void; takeFocus?: boolean }) {
   const [lyrics, setLyrics] = useState<Lyrics | null>(null)
   const [failed, setFailed] = useState<unknown>(null)
   const [offset, setOffset] = useState(0)
@@ -32,7 +32,7 @@ export function LyricsPanel({ http, itemId, video, isVideo, close }: { http: Htt
   const held = useRef(0)
   const moving = useRef(false)
 
-  useEffect(() => { box.current?.focus({ preventScroll: true }) }, [])
+  useEffect(() => { if (takeFocus) box.current?.focus({ preventScroll: true }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let on = true, timer = 0, times = 0
     const ask = async () => {
@@ -94,10 +94,10 @@ export function LyricsPanel({ http, itemId, video, isVideo, close }: { http: Htt
         <button type="button" className="ap-pill" onClick={close} aria-label={t('Hide the lyrics')}><IconClose /></button>
       </header>
       {failed ? <p className="ap-none" role="alert">{why(failed)}</p> : !lyrics ? <Spinner /> : lyrics.instrumental ? <p className="ap-none">{t('This one has no words.')}</p> : !words && (
-        <p className="ap-none">{lyrics.failed ? tx(lyrics.failed) : lyrics.retry ? t('Looking for the words…') : isVideo && !lyrics.songId ? t('This video isn’t tied to a song, and has no lyrics file beside it.') : t('No words found for this song.')}</p>
+        <p className="ap-none">{lyrics.failed ? tx(lyrics.failed) : lyrics.retry ? t('Looking for the words…') : isVideo && !lyrics.songId ? t('This video isn’t tied to a song, and has no lyrics file beside it.') : t('No lyrics for this song')}</p>
       )}
       {lyrics && !lyrics.instrumental && (lines?.length
-        ? <ol className="ap-lines" ref={list} onWheel={hold} onTouchMove={hold}>
+        ? <ol className="ap-lines" ref={list} onWheel={hold} onTouchMove={hold} onPointerDown={hold} onKeyDown={hold}>
             {lines.map((line, i) => (
               <li key={i} className={i === index ? 'now' : i < index ? 'past' : undefined}>
                 <button type="button" aria-current={i === index ? 'true' : undefined} aria-label={t('{time}: {words}', { time: clock(placeOf(line, offset)), words: line.text || t('a break') })}

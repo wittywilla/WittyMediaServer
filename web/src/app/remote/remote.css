@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Other devices: rows with what each is doing, and the remote for the one that is open. */
+.ro { display: grid; gap: var(--sp-4); }
+.ro p { margin: 0; }
+.ro-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.ro-device { display: grid; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); }
+.ro-device[data-off] .ro-icon { opacity: .5; }
+.ro-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); }
+.ro-icon svg { width: 24px; height: 24px; display: block; }
+.ro-what { flex: 1 1 160px; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.ro-what span { color: var(--fg-2); font-size: var(--text-sm); }
+.ro-do, .ro-keys { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
+.ro-remote { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.ro-line { display: flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
+.ro-keys { justify-content: center; }
+.ro-range { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--accent); }
+.ro-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sp-3); }
+.ro-queue ol { margin: var(--sp-2) 0 0; padding-inline-start: var(--sp-5); max-height: 240px; overflow: auto; }
+.ro-entry { width: 100%; min-height: 44px; padding: var(--sp-2); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ro-entry[aria-current] { font-weight: 700; }
+.ro-entry:disabled { cursor: default; }
+.ro-pad { display: grid; grid-template-columns: repeat(3, 56px); justify-content: center; gap: var(--sp-2); }
+.ro-pad > * { width: 56px; height: 48px; }

@@ -28,7 +28,8 @@ export async function copyText(text: string): Promise<boolean> {
   return ok
 }
 
-function CodeBlock({ v }: { v: string }) {
+/** Text to copy, such as a command. */
+export function CodeBlock({ v }: { v: string }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     if (!await copyText(v)) return

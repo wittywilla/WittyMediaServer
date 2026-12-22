@@ -8,6 +8,8 @@ import { useChanges } from '../../events'
 import { useReload } from '../../forms'
 import { useSession } from '../../session'
 import { why } from '../../words'
+import { Failed } from '../../api/http'
+import { channelRoutes } from './channelsApi'
 import { items } from './list'
 
 /** Installing and updating are this kind of task, one at a time. */
@@ -21,8 +23,10 @@ export function useModules() {
   const { http } = useSession()
   const mine = useRef(new Set<string>())
   const all = useReload(async () => {
-    const [installed, store] = await Promise.all([listModules(http), getStore(http)])
-    return { installed: installed.modules, store }
+    const [installed, store, channels] = await Promise.all([listModules(http), getStore(http),
+      // A server that has no channels yet answers not found: the channel parts are then left out.
+      channelRoutes.getModuleChannels?.(http).catch((e) => { if (e instanceof Failed && e.status === 404) return undefined; throw e })])
+    return { installed: installed.modules, store, channels }
   })
   const { reload } = all
   const work = useReload(async () => {
@@ -43,7 +47,7 @@ export function useModules() {
   const list = useMemo(() => all.value ? items(all.value.installed, all.value.store) : undefined, [all.value])
   const follow = useCallback((task: Task) => { mine.current.add(task.id); work.reload() }, [work.reload])
   return {
-    list, stores: all.value?.store.stores ?? [], failed: all.failed, reload: again, follow,
+    list, channels: all.value?.channels, stores: all.value?.store.stores ?? [], failed: all.failed, reload: again, follow,
     working: work.value?.find((x) => x.state === 'running'),
   }
 }

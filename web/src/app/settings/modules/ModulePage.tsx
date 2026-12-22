@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { loadViews } from '../../views/catalog'
+import { viewPath } from '../../views/bridge'
+import { ModuleChannel } from './Channels'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { date, t } from '../../../i18n'
 import { IconLeft } from '../../../icons'
 import { Button } from '../../../ui/Button'
@@ -17,7 +20,7 @@ import { useSession } from '../../session'
 import { LoadFailed, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { attempt, useModules, type Modules } from './data'
-import { mainOffer, pick, storeName, type Item } from './list'
+import { mainOffer, pick, shownAs, storeName, type Item } from './list'
 import { AgreeDialog, Asks, megabytes, ModuleIcon, Note, Notes, OnOff, RemoveDialog, StatePill, useInstall, Working } from './parts'
 
 const refusal = (r: ModuleRefusal): string => {
@@ -54,11 +57,11 @@ type Open = 'remove' | 'agree' | 'permissions' | 'licences' | ''
 function Page({ item, modules }: { item: Item; modules: Modules }) {
   const { http } = useSession()
   const go = useNavigate()
-  const { install, busy, dialog } = useInstall(modules)
+  const { install, busy, dialog, channelOf } = useInstall(modules)
   const [open, setOpen] = useState<Open>('')
   const [doing, setDoing] = useState('')
   const m = item.here, managed = item.managed, pending = managed?.pending
-  const offer = mainOffer(item), newest = pick(offer)
+  const offer = mainOffer(item), newest = pick(offer, channelOf(item.id))
   const off = !!modules.working || !!doing
   const act = async (what: string, call: () => Promise<unknown>, done?: string) => { setDoing(what); await attempt(call, done); setDoing(''); modules.reload() }
   const back = async () => {
@@ -68,6 +71,11 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
   const elsewhere = m && official?.otherMaker ? official : undefined
   const latest = managed?.latest && offer?.versions.find((v) => v.version === managed.latest)
   const store = storeName(modules.stores, managed?.store)
+  const channel = modules.channels?.modules.find((x) => x.id === item.id)
+  // The part the address names, once it is drawn.
+  const { hash } = useLocation()
+  const drawn = !!channel
+  useEffect(() => { if (drawn && hash === '#channel') document.getElementById('channel')?.scrollIntoView() }, [drawn, hash])
   return (
     <>
       <PageHead title={item.name} desc={item.summary}
@@ -87,6 +95,9 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
         {managed.previous ? t('Taking it back brings version {version} back.', { version: managed.previous }) : t('Taking it back turns the module off.')}</Note>}
       {managed?.failed.map((f) => <Note key={f.version} tone="warn" title={t('Version {version} kept failing here', { version: f.version })}>{f.why}</Note>)}
 
+      {m && <p className="mod-more"><Link to={'/settings/module-settings/' + encodeURIComponent(item.id)}>{t('Settings of {name}', { name: item.name })}</Link>{channel && <a href="#channel">{t('Release channel')}</a>}</p>}
+      {m?.enabled && <Views module={item.id} />}
+      {channel && modules.channels && <ModuleChannel module={channel} channels={modules.channels} off={off} changed={modules.reload} follow={modules.follow} />}
       {(latest || newest) && <Section title={t('What’s new in {version}', { version: (latest || newest)!.version })}><Notes text={(latest || newest)!.changelog} /></Section>}
       {m ? (
         <Section title={t('What it may do')} actions={m.asks.some((a) => a.optional) && <Button size="sm" disabled={off} onClick={() => setOpen('permissions')}>{t('Change')}</Button>}>
@@ -99,9 +110,9 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
       )}
       <Section title={t('Details')}>
         <dl className="app-facts">
-          {m && <div><dt>{t('Version')}</dt><dd><bdi>{m.version}</bdi></dd></div>}
+          {m && <div><dt>{t('Version')}</dt><dd><bdi>{channel?.shown ?? m.version}</bdi></dd></div>}
           {(store || m) && <div><dt>{t('Came from')}</dt><dd>{store ?? t('A file')}</dd></div>}
-          {newest && <div><dt>{t('Newest')}</dt><dd><bdi>{newest.version}</bdi>{newest.publishedAt && ` · ${date(newest.publishedAt, { dateStyle: 'medium' })}`}</dd></div>}
+          {newest && <div><dt>{t('Newest')}</dt><dd><bdi>{shownAs(newest)}</bdi>{newest.publishedAt && ` · ${date(newest.publishedAt, { dateStyle: 'medium' })}`}</dd></div>}
           {newest?.size !== undefined && <div><dt>{t('Download')}</dt><dd>{megabytes(newest.size)}</dd></div>}
           {offer?.repo && <div><dt>{t('Source')}</dt><dd><bdi>{offer.repo}</bdi></dd></div>}
           {offer && <div><dt>{t('Signed with')}</dt><dd><bdi className="mod-key">{offer.fingerprint}</bdi></dd></div>}
@@ -136,13 +147,26 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
   )
 }
 
+/** The pages the module brings, to open from here. */
+function Views({ module }: { module: string }) {
+  const { http } = useSession()
+  const all = useReload(() => loadViews(http))
+  const pages = all.value?.modules.find((v) => v.module === module)?.views.filter((v) => v.display === 'page') ?? []
+  if (!pages.length) return null
+  return (
+    <Section title={t('Its pages')}>
+      {pages.map((v) => <Row key={v.name} label={<Link to={viewPath(module, v.name, {})}>{v.title || v.name}</Link>} />)}
+    </Section>
+  )
+}
+
 function Versions({ offer, from, now, off, install }: { offer: StoreModule; from?: string; now?: string; off: boolean; install: (v: StoreModule['versions'][number]) => void }) {
   return (
     <Section title={from ? t('Versions from {store}', { store: from }) : t('All versions')}>
       {offer.versions.map((v) => {
         const same = v.version === now && !offer.otherMaker
         return (
-          <Row key={v.version} label={<><bdi>{v.version}</bdi>{same && <span className="set-pill live">{t('In use')}</span>}{status(v.status) && <span className="set-pill">{status(v.status)}</span>}</>}
+          <Row key={v.version} label={<><bdi>{shownAs(v)}</bdi>{same && <span className="set-pill live">{t('In use')}</span>}{status(v.status) && <span className="set-pill">{status(v.status)}</span>}</>}
             desc={<>{v.publishedAt && date(v.publishedAt, { dateStyle: 'medium' })}{v.refused && <span className="mod-why"> {refusal(v.refused)}</span>}{!same && v.warnings.map((w) => <span key={w.risk} className="mod-why"> {w.detail}</span>)}</>}>
             {!same && !v.refused && <Button size="sm" disabled={off} aria-label={now ? t('Use version {version}', { version: v.version }) : t('Install version {version}', { version: v.version })} onClick={() => install(v)}>{now ? t('Use this version') : t('Install')}</Button>}
           </Row>

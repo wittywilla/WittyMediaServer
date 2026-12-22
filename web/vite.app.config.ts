@@ -13,15 +13,17 @@ import { walk } from './scripts/app-files.mjs'
 import { keysIn } from './src/i18n/extract.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const out = path.join(here, 'dist-app')
 
-// Only what this app uses of web/public: the rest belongs to pages that haven't moved here yet.
+// What of web/public goes into the build: add a new file or folder here, or the built app doesn't have it.
 const PUBLIC = ['apple-touch-icon.png', 'favicon.ico', 'fonts', 'help-images', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon.svg', 'manifest.webmanifest']
 
 function finish(): Plugin {
+  // Where this build goes: dist-app, unless --outDir says elsewhere (scripts/bundle-budget.mjs).
+  let out = ''
   return {
     name: 'finish',
     apply: 'build',
+    configResolved(config) { out = path.resolve(config.root, config.build.outDir) },
     closeBundle() {
       for (const name of PUBLIC) cpSync(path.join(here, 'public', name), path.join(out, name), { recursive: true })
       // Every file the page names (a preload, an icon, the manifest, a script) must be in what the server sends: a
@@ -77,7 +79,7 @@ export default defineConfig(({ command }) => ({
   root: path.join(here, 'app'),
   publicDir: command === 'build' ? false : path.join(here, 'public'),
   plugins: [words(), react(), finish()],
-  build: { outDir: out, emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
+  build: { outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
   server: {
     port: 5174,
     fs: { allow: [here] },

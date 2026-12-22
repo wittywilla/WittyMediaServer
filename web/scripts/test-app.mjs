@@ -7,7 +7,9 @@
 //   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--app <folder>] [--only <words>] [--shots <folder>]
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp, request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -36,7 +38,11 @@ const port = await freePort()
 if (port === 9797) throw new Error('never the port a real server uses')
 let base = `http://127.0.0.1:${port}`
 let said = ''
-const server = spawn(program, ['--data', data, '--listen', `127.0.0.1:${port}`, '--open-browser=false'], { stdio: ['ignore', 'pipe', 'pipe'] })
+const server = spawn(program, ['--data', data, '--listen', `127.0.0.1:${port}`, '--open-browser=false'], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  // Whatever it would ask of the outside goes to a port of this computer where nothing answers.
+  env: { ...process.env, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', ALL_PROXY: '', NO_PROXY: '127.0.0.1,localhost' },
+})
 server.stdout.on('data', (d) => { said += d }); server.stderr.on('data', (d) => { said += d })
 const stop = () => { try { server.kill() } catch { /* gone */ } }
 process.once('exit', () => { stop(); try { rmSync(data, { recursive: true, force: true }) } catch { /* held */ } })
@@ -209,6 +215,29 @@ function digits(secret, later = 0) {
   const h = createHmac('sha1', key).update(at).digest(), o = h[19] & 15
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0')
 }
+
+// Confirms with the password when it is asked for, which it isn't for ten minutes after the last time.
+async function confirmed(who, done) {
+  await who.page.until(`window.see.has('Confirm it’s you') || (${done})`)
+  if (await who.has('Confirm it’s you')) await who.confirm(ownWord)
+}
+
+// Changes what one address of the server answers this page, from the next page opened. `change` is the body of a function
+// of the real answer. What it gives back ends it.
+async function pretend(who, path, change) {
+  const { identifier } = await who.page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const real = window.fetch
+    window.fetch = async (at, ...rest) => {
+      const answer = await real(at, ...rest)
+      if (new URL(at.url || at, location.href).pathname !== ${JSON.stringify(path)} || !answer.ok) return answer
+      const body = await answer.json()
+      return new Response(JSON.stringify(((x) => { ${change} })(body)), { headers: { 'Content-Type': 'application/json' } })
+    }
+  }` })
+  return () => who.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+}
+
+const picture = async (who, name) => { if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, name + '.png'), await who.page.shot()) } }
 
 // ---------------------------------------------------------------- the tests, in order
 
@@ -1056,6 +1085,102 @@ test('a picture is shared with someone who has no account, until the link is end
   await a.told('Link ended')
   await c.go(two)
   await c.see('This link has ended, or it was never valid.')
+// A remote's keys, as a television's browser sends them.
+const KEYS = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Enter: 13, Escape: 27, GoBack: 461, PageUp: 33, PageDown: 34, Backspace: 8 }
+const remote = async (key) => {
+  for (const type of ['rawKeyDown', 'keyUp']) await a.page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: KEYS[key] })
+  // What the key set going (a page change, the menu drawn again) starts with the next frames.
+  await a.page.eval('new Promise((d) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(d, 60))))')
+}
+const at = (path) => a.page.until(`location.pathname === ${JSON.stringify(path)}`, 20000, `the page ${path}`)
+const inMenu = (words) => a.page.until(`(() => { const e = document.activeElement; return !!e?.closest('.sdui-frame') && (e.getAttribute('aria-label') || e.textContent).trim() === ${JSON.stringify(words)} })()`, 10000, `“${words}” in the menu to have the focus`)
+const picture = async (name) => { if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, name + '.png'), await a.page.shot()) } }
+
+test('TV mode is turned on for this device in Settings, kept, and drawn as a television', async () => {
+  await a.page.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false })
+  await a.go('/settings/tv-mode')
+  await a.press('TV mode')
+  await a.page.until(`document.documentElement.matches('.tv-mode.ten-foot')`, 10000, 'TV mode')
+  await a.go('/')
+  ok(await a.page.eval(`document.documentElement.matches('.tv-mode.ten-foot')`), 'TV mode was not kept')
+  await a.page.until(`/^tv/.test(document.querySelector('.app-framed')?.dataset.navStyle || '') && !!document.querySelector('.sdui-frame-stop')`, 40000, 'a television’s menu')
+  // Something has the focus by itself: a remote has nothing to see until then.
+  await a.page.until(`document.activeElement?.closest('main') && document.activeElement.id !== 'main'`, 20000, 'the focus on the page')
+  await picture('tv-home')
+})
+
+test('in TV mode the menu’s tabs are stepped through, and Back goes up to it, to Home, and no further', async () => {
+  await remote('GoBack')
+  await inMenu('Home')
+  await remote('PageDown'); await at('/libraries'); await inMenu('Libraries')
+  await remote('PageUp'); await at('/'); await inMenu('Home')
+  await remote('PageUp'); await at('/'); await inMenu('Home')
+  await remote('PageDown'); await at('/libraries'); await inMenu('Libraries')
+  await remote('ArrowDown')
+  await a.page.until(`!!document.activeElement?.closest('main')`, 10000, 'the focus in the tab')
+  await a.page.eval('window.wasOn = document.activeElement')
+  await remote('Escape'); await inMenu('Libraries')
+  await remote('ArrowDown')
+  ok(await a.page.eval('document.activeElement === window.wasOn'), 'coming back down did not go where the focus was left')
+  await remote('GoBack'); await inMenu('Libraries')
+  await remote('GoBack'); await at('/'); await inMenu('Home')
+  await remote('GoBack'); await at('/')
+  // A page opened from a tab goes back to it.
+  await a.go('/you')
+  await a.page.until(`document.activeElement?.textContent === 'Switch account'`, 20000, 'the focus on Switch account')
+  await picture('tv-you')
+  await a.page.eval(`[...document.querySelectorAll('.tv-you .sm-row')].find((x) => x.textContent.includes('Language')).click()`)
+  await at('/settings/language')
+  await remote('GoBack'); await at('/you')
+})
+
+test('in TV mode Search has letters a remote reaches, and searches what they write', async () => {
+  await a.go('/search')
+  await a.page.until(`document.querySelectorAll('.tvm-key').length === 39`, 40000, 'the keyboard')
+  await a.page.until(`document.activeElement?.closest('main') && document.activeElement.id !== 'main'`, 20000, 'the focus on the page')
+  for (const k of ['K', 'I', 'T', 'E', 'Space', 'F', 'Delete']) await a.page.eval(`[...document.querySelectorAll('.tvm-key')].find((x) => x.textContent === '${k}').click()`)
+  await a.page.until(`new URLSearchParams(location.search).get('q') === 'Kite'`, 10000, 'the search for “Kite”')
+  await picture('tv-search')
+  await a.page.eval(`document.querySelector('.tvm-key').focus()`)
+  await remote('Backspace'); await inMenu('Search')
+})
+
+test('in TV mode an editor is a card that says where to change it, and says what is set now', async () => {
+  await a.go('/settings/libraries')
+  await a.see('Leave TV mode to change this.')
+  ok(!await a.offers('Add library'), 'the editor is there all the same')
+  await a.page.until(`document.activeElement?.textContent === 'Leave TV mode'`, 10000, 'the focus on Leave TV mode')
+  await picture('tv-card-computer')
+  // A television has nowhere else to go: the address, and a code a phone can open.
+  await a.go('/settings/libraries?client=tv')
+  await a.see('Change this from a computer or phone.')
+  await a.page.until(`!!document.querySelector('.tvl-card .qr')`, 10000, 'the code')
+  ok((await a.page.eval(`document.querySelector('.tvl-card .tvl-address').textContent`)).endsWith('/settings/libraries'), 'the address')
+  ok(!await a.offers('Leave TV mode'), 'a television is told to leave TV mode')
+  await picture('tv-card-television')
+  await remote('GoBack')
+  // Some pages can be read, with nothing to change.
+  await a.go('/settings/people')
+  await a.see('Profiles: shown only')
+  ok(await a.page.eval(`document.querySelector('.tvl-looking').matches(':disabled') && [...document.querySelectorAll('.tvl-looking button')].every((b) => b.matches(':disabled'))`), 'something can be pressed')
+  await picture('tv-shown-only')
+  // And one part of a page that is otherwise whole.
+  await a.go('/settings/general?client=desktop')
+  await a.press('Change')
+  await a.see('Name and logo')
+  await a.press('Leave TV mode')
+  await a.page.until(`!document.documentElement.matches('.tv-mode')`, 10000, 'the normal layout')
+  await a.see('You left TV mode to change something here.')
+  await a.press('Back to TV mode')
+  await a.page.until(`document.documentElement.matches('.tv-mode')`, 10000, 'TV mode again')
+})
+
+test('the address turns TV mode off, and a page keeps no trace of it', async () => {
+  await a.go('/?tv=0')
+  await a.page.until(`!!document.querySelector('.sdui-frame-stop') && !document.documentElement.matches('.tv-mode')`, 40000, 'the normal layout')
+  await a.page.eval(`localStorage.removeItem('wms.tvclient'); sessionStorage.removeItem('wms.tvmode.return')`)
+  await a.go('/you'); await at('/settings/account')
+  await a.page.send('Emulation.clearDeviceMetricsOverride')
 })
 
 test('an address with nothing at it says so', async () => {
@@ -1064,6 +1189,9 @@ test('an address with nothing at it says so', async () => {
   ok(await a.offers('Go to Home'), 'no way home')
 })
 
+// Pages drawn right to left (and in English, for the pictures), on a computer and a phone: text written left to right
+// keeps its order and shows its start, and nothing is wider than the screen. `then` looks at one page more closely.
+async function lookedAt(paths, then = async () => {}) {
 test('lyrics from online and karaoke are set up, and nothing is asked for until it is turned on', async () => {
   await a.go('/settings/lyrics')
   await a.see('Find lyrics online')
@@ -1164,6 +1292,502 @@ test('a song’s words are beside it as it plays: a line goes to its place, and 
     await a.go('/')
     ok((await call(`/libraries/${library.id}`, 'DELETE')).ok, 'the library wasn’t removed again')
   } finally { rmSync(songs, { recursive: true, force: true }) }
+// What an app tells the server went wrong, which the server writes in its log.
+const report = (event) => a.page.eval(`fetch('/api/v2/logs/client', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify({ app: 'test', events: [event] }))} }).then((r) => r.status)`)
+
+// What the server says of its log, changed on its way by `edit`, a function's text: for what can't be made to happen here.
+async function pretend(edit) {
+  const { identifier } = await a.page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const real = window.fetch
+    window.fetch = async (at, how, ...rest) => {
+      const path = new URL(at.url || at, location.href).pathname
+      if (path === '/api/v2/logs/open') { window.opened = how.method; return new Response(null, { status: 204 }) }
+      const answer = await real(at, how, ...rest)
+      if (path !== '/api/v2/logs' || !answer.ok) return answer
+      return new Response(JSON.stringify((${edit})(await answer.json())), { headers: { 'Content-Type': 'application/json' } })
+    }
+  }` })
+  return () => a.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+}
+
+test('the logs page says when it can’t be read, and when the log itself has a problem', async () => {
+  await a.go('/settings/about')
+  await a.page.send('Network.enable')
+  await a.page.send('Network.setBlockedURLs', { urls: ['*/api/v2/logs'] })
+  await a.go('/settings/logs')
+  await a.see('Logs couldn’t be loaded')
+  await a.page.send('Network.setBlockedURLs', { urls: [] })
+  await a.press('Try again')
+  await a.see('Newest first. Open a line for its details.')
+  ok(!await a.has('The log has a problem'), 'a problem is said that isn’t there')
+  const stop = await pretend(`(x) => ({ ...x, files: [], canOpen: true, health: { ...x.health, problem: 'the shelf fell down', dropped: 3, waiting: 2 } })`)
+  await a.go('/settings/logs?tab=files')
+  await a.see('the shelf fell down')
+  await a.see('2 lines are waiting to be written.')
+  await a.see('3 lines were left out')
+  await a.see('No log files yet')
+  // Never on this computer's screen: only that it is asked for.
+  await a.press('Open folder')
+  await a.page.until(`window.opened === 'POST'`, 40000, 'the folder to be asked for')
+  await stop()
+})
+
+test('an administrator opens Logs and chooses what is written, and it is kept', async () => {
+  await a.go('/settings/general')
+  await a.press('Logs')
+  await a.see('Newest first. Open a line for its details.')
+  await a.press('What to log')
+  await a.page.until(`location.search === '?tab=levels'`)
+  await a.choose('Library scans', 'debug')
+  await a.told('Library scans: Everything')
+  await a.press('Keep a trace of what the program was doing')
+  await a.told('Saved')
+  await a.press('Keep the last minutes in full detail')
+  await a.page.until(`window.see.button('Keep the last minutes in full detail').getAttribute('aria-checked') === 'false'`, 40000, 'the last minutes to be off')
+  await a.press('Keep the last minutes in full detail')
+  await a.page.until(`window.see.button('Keep the last minutes in full detail').getAttribute('aria-checked') === 'true'`, 40000, 'the last minutes to be on')
+  const trace = `window.see.button('Keep a trace of what the program was doing').getAttribute('aria-checked')`
+  const chosen = await a.page.eval(trace)
+  await a.go('/settings/logs?tab=levels')
+  await a.see('Catch a problem')
+  same([await a.field('Library scans', 'value'), await a.page.eval(trace)], ['debug', chosen], 'what was chosen')
+  await a.choose('Library scans', 'info')
+  await a.told('Library scans: Normal')
+})
+
+test('everything is recorded for a while, with the end shown on every tab, and stopped', async () => {
+  await a.choose('How long to record', '10')
+  await a.press('Record everything')
+  await a.see('Recording everything until')
+  await a.press('Files')
+  await a.see('Recording everything until')
+  await a.press('Stop')
+  await a.gone('Recording everything until')
+})
+
+test('the log is searched for a line the server wrote, and a line is opened', async () => {
+  same(await report({ message: 'the kettle would not boil', session: 'tea-41', request: 'req-77', stack: 'at kettle\nat kitchen', kind: 'js' }), 204, 'the report')
+  await a.go('/settings/logs')
+  await a.type('Search', 'the server is up')
+  await a.page.until(`document.querySelectorAll('.lg-row').length === 1 && window.see.has('the server is up')`, 40000, 'the one line')
+  await a.page.eval(`document.querySelector('.lg-head').focus()`)
+  await a.enter()
+  await a.page.until(`document.querySelector('.lg-head').getAttribute('aria-expanded') === 'true' && document.querySelector('.lg-attrs').innerText.includes('address')`, 40000, 'the line’s details')
+  await a.type('Search', 'zzqqxx')
+  await a.see('No lines match')
+  await a.press('Clear filters')
+  await a.page.until(`document.querySelectorAll('.lg-row').length > 3`, 40000, 'all lines')
+  await a.choose('Show', 'error')
+  await a.page.until(`!document.querySelector('.lg-row.lv-info, .lg-row.lv-warn')`, 40000, 'only errors')
+  await a.see('the kettle would not boil')
+  await a.page.eval(`document.querySelector('.lg-cats summary').click()`)
+  await a.press('Discs')
+  await a.see('No lines match')
+  await a.press('Clear filters')
+  await a.page.eval(`(() => { const f = window.see.field('Before'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(f, '2001-01-01T00:00'); f.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await a.see('No lines match')
+  await a.press('Clear filters')
+  await a.gone('No lines match')
+})
+
+test('one session is followed from start to end, and the arrows go line by line', async () => {
+  await a.go('/settings/logs?session=tea-41')
+  await a.see('Everything from session')
+  await a.page.until(`document.querySelectorAll('.lg-row').length === 1`, 40000, 'the session’s one line')
+  await a.page.eval(`document.querySelector('.lg-head').click()`)
+  await a.see('at kitchen')
+  await a.page.eval(`document.querySelector('.lg-head').focus()`)
+  await a.page.key('ArrowDown')
+  same(await a.page.eval(`document.activeElement.className`), 'lg-pre', 'the arrow goes into the open line')
+  await a.press('Show the request that failed')
+  await a.page.until(`!location.search.includes('session') && window.see.field('Search').value === 'req-77' && document.querySelectorAll('.lg-row').length === 1`, 40000, 'the request')
+  await a.press('Clear filters')
+  await a.press('Follow new lines')
+  await a.see('Live')
+  same(await report({ message: 'the kettle whistles', session: 'tea-42' }), 204, 'the second report')
+  await a.see('the kettle whistles', 8000)
+  await a.press('Follow new lines')
+  await a.gone('Live')
+  await a.press('Load older')
+  await a.see('That’s everything the log files hold.')
+})
+
+test('lines are picked by module and by kind of work, and a module’s level is its own', async () => {
+  same(await report({ message: 'the lid is stuck', module: 'blue-box', session: 'game-9' }), 204, 'the report')
+  await a.go('/settings/logs?tab=modules')
+  await a.see('No longer installed')
+  await a.choose('How much blue-box logs', 'error')
+  await a.told('blue-box: Errors only')
+  await a.go('/settings/logs?tab=modules')
+  await a.see('Recently:')
+  same(await a.field('How much blue-box logs', 'value'), 'error', 'the module’s level')
+  await a.choose('How much blue-box logs', '')
+  await a.told('blue-box: Same as its area')
+  await a.press('Show what blue-box logged')
+  await a.page.until(`location.search === '?module=blue-box' && document.querySelectorAll('.lg-row').length === 1`, 40000, 'the module’s line')
+  await a.press('Clear filters')
+  await a.choose('Kind of work', 'game')
+  await a.see('Choose one to see it from start to end:')
+  await a.press('game-9')
+  await a.see('Everything from session')
+  await a.press('Back to all lines')
+  await a.choose('Kind of work', 'audit')
+  await a.see('Changes that are always recorded')
+  await a.press('Clear filters')
+  await a.gone('Changes that are always recorded')
+})
+
+test('the log files are listed and downloaded, and their folder is changed', async () => {
+  const saved = join(data, 'saved')
+  mkdirSync(saved)
+  await a.page.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: saved })
+  const arrives = async (what, fits) => { for (let i = 0; i < 100; i++) { if (readdirSync(saved).some(fits)) return; await new Promise((d) => setTimeout(d, 100)) } throw new Error(`${what} never arrived: ${readdirSync(saved)}`) }
+  await a.go('/settings/logs?tab=files')
+  await a.page.until(`!!document.querySelector('.lg-files b')`, 40000, 'a log file')
+  const file = await a.page.eval(`document.querySelector('.lg-files b').textContent`)
+  ok(/^server-.*\.log$/.test(file), `the file is ${file}`)
+  await a.press('Download ' + file)
+  await arrives('the log file', (n) => n === file)
+  await a.type('Log folder', 'not/a/full/path')
+  await a.press('Use this folder')
+  await a.see('The log folder must be a full path.')
+  await a.type('Log folder', join(data, 'other-logs'))
+  await a.press('Use this folder')
+  await a.told('Log folder saved')
+  await a.page.until(`document.querySelector('.lg-dir code').textContent.endsWith('other-logs')`, 40000, 'the new folder')
+  await a.press('Use the usual folder')
+  await a.page.until(`!document.querySelector('.lg-dir code').textContent.endsWith('other-logs')`, 40000, 'the usual folder')
+})
+
+test('the logs to send are previewed, with what is taken out, and downloaded', async () => {
+  await a.go('/settings/logs?tab=bundle')
+  await a.see('summary.json')
+  await a.page.until(`document.querySelectorAll('.lg-count-list li').length > 0`, 40000, 'what is replaced')
+  await a.press('1 day')
+  await a.see('before compression')
+  await a.press('Download logs as ZIP')
+  const saved = join(data, 'saved')
+  const zip = async (fits) => { for (let i = 0; i < 100; i++) { const n = readdirSync(saved).find(fits); if (n) return readFileSync(join(saved, n)).subarray(0, 2).toString(); await new Promise((d) => setTimeout(d, 100)) } throw new Error(`no ZIP: ${readdirSync(saved)}`) }
+  same(await zip((n) => /^wittymediaserver-logs-sanitized-.*\.zip$/.test(n)), 'PK', 'the ZIP')
+  await a.press('Sanitize for sharing')
+  await a.see('This copy isn’t sanitized')
+  await a.gone('What’s replaced')
+  await a.see('Running for')
+  await a.see('Data folder')
+})
+
+test('crash reports: none, then one on the banner, read, saved and deleted', async () => {
+  await a.go('/settings/logs?tab=crashes')
+  await a.see('No crashes')
+  await a.press('Save what just happened')
+  await a.type('What went wrong', 'the lights flickered')
+  await a.press('Save')
+  await a.told('Saved. It’s under Crash reports.')
+  await a.page.until(`document.querySelector('.lg-pre.tall')?.textContent.includes('the lights flickered')`, 40000, 'the report’s text')
+  ok(!await a.has('Mark as seen'), 'what someone saved is on the banner')
+  await a.page.eval(`document.querySelector('[aria-label="Download: The last minutes"]').click()`)
+  const saved = join(data, 'saved')
+  for (let i = 0; !readdirSync(saved).some((n) => n.endsWith('.flight')); i++) { ok(i < 100, 'the last minutes never arrived'); await new Promise((d) => setTimeout(d, 100)) }
+  // As the server writes one when a part of it crashes.
+  writeFileSync(join(data, 'crash', 'crash-20260102-030405-abc123.txt'), 'WittyMediaServer 0.0.1 crash report: panic\n\nMessage: a teacup fell\n')
+  await a.go('/settings/logs?tab=files')
+  await a.see('Part of the server crashed on')
+  await a.see('a teacup fell')
+  await a.press('View')
+  await a.page.until(`document.querySelector('.lg-pre.tall')?.textContent.includes('a teacup fell')`, 40000, 'the crash’s text')
+  // Read is seen: the banner goes.
+  await a.gone('Part of the server crashed on')
+  writeFileSync(join(data, 'crash', 'crash-20260103-030405-abc124.txt'), 'WittyMediaServer 0.0.1 crash report: unclean stop\n\nMessage: the lights went out\n')
+  await a.go('/settings/logs?tab=crashes')
+  await a.see('The server stopped unexpectedly on')
+  await a.press('Mark as seen')
+  await a.gone('The server stopped unexpectedly on')
+  const left = () => a.page.eval(`document.querySelectorAll('.lg-crashes > li').length`)
+  for (let n = await left(); n > 0; n--) {
+    await a.press(await a.page.eval(`document.querySelector('.lg-crashes [aria-label^="Delete the report"]').getAttribute('aria-label')`))
+    await a.see('will be gone for good')
+    await a.press('Delete')
+    await a.page.until(`document.querySelectorAll('.lg-crashes > li').length === ${n - 1}`, 40000, 'the report to go')
+  }
+  await a.see('No crashes')
+})
+
+test('only administrators have Logs', async () => {
+  const c = await person()
+  await c.go('/')
+  await c.press('sam')
+  await c.type('Password', adultWord)
+  await c.tryAt('Sign in')
+  await c.is('sam')
+  await c.go('/settings/logs')
+  await c.page.until(`location.pathname !== '/settings/logs'`, 40000, 'the page to give way')
+  ok(!await c.offers('Logs'), 'an adult is offered the logs')
+// Where the backups of the next tests go, and what the browser saves: made here, and gone with the run.
+const backups = mkdtempSync(join(tmpdir(), 'witty-backups-')), saved = mkdtempSync(join(tmpdir(), 'witty-saved-'))
+process.once('exit', () => { for (const dir of [backups, saved]) try { rmSync(dir, { recursive: true, force: true }) } catch { /* held */ } })
+const zips = (dir) => readdirSync(dir).filter((f) => f.endsWith('.zip'))
+// As the page writes a size of less than a gigabyte.
+const sizeText = (n) => n >= 1e6 ? `${(n / 1e6).toLocaleString('en', { maximumFractionDigits: n < 1e7 ? 1 : 0 })} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`
+let made = ''
+
+test('a backup is made into a folder of your own, and listed with its size', async () => {
+  await a.go('/settings/backup')
+  await a.see('None yet.')
+  await a.type('Folder', join(backups, 'not-there'))
+  await a.press('Use this folder')
+  await confirmed(a, `window.see.wrong().length`)
+  await a.page.until(`window.see.wrong().some((w) => w.includes('no folder at'))`, 40000, 'why the folder can’t be used')
+  await a.type('Folder', backups)
+  await a.press('Use this folder')
+  await a.told('Backups will go to')
+  await a.type('Password for this backup', 'short')
+  await a.press('Back up now')
+  await a.see('Use at least 8 characters.')
+  await a.type('Password for this backup', '')
+  await a.press('Artwork')
+  await a.press('Back up now')
+  await a.see('The backup is made')
+  same(zips(backups).length, 1, 'the backups in the folder')
+  made = zips(backups)[0]
+  await a.see(made)
+  await a.see(sizeText(statSync(join(backups, made)).size) + ' ')
+  await a.see('In your folder')
+  await picture(a, 'backup')
+})
+
+test('ticking a part of a backup brings what it needs, and unticking takes what needs it', async () => {
+  const on = (words) => a.page.eval(`window.see.button(${JSON.stringify(words)}).getAttribute('aria-checked')`)
+  await a.go('/settings/backup')
+  await a.see('Watch history and personal data')
+  same([await on('Libraries and metadata'), await on('Watch history and personal data')], ['true', 'true'], 'at first')
+  await a.press('Libraries and metadata')
+  same([await on('Libraries and metadata'), await on('Watch history and personal data'), await on('Module settings')], ['false', 'false', 'true'], 'without the libraries')
+  await a.press('Watch history and personal data')
+  same([await on('Libraries and metadata'), await on('Watch history and personal data')], ['true', 'true'], 'with the history')
+})
+
+test('a backup is downloaded, and uploaded again to see what is in it; restoring asks first', async () => {
+  await a.page.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: saved })
+  await a.press('Download ' + made)
+  await a.see('It holds everyone’s account')
+  await a.press('Download')
+  await confirmed(a, `!document.querySelector('[role=alertdialog]')`)
+  const size = statSync(join(backups, made)).size
+  for (let i = 0; !(zips(saved).length === 1 && statSync(join(saved, zips(saved)[0])).size === size); i++) { ok(i < 100, 'the backup was not saved'); await new Promise((d) => setTimeout(d, 200)) }
+
+  // One of the server's own is checked from its place in the list.
+  await a.press('Restore ' + made)
+  await a.see('What’s in it')
+
+  await a.page.send('Page.setInterceptFileChooserDialog', { enabled: true })
+  const give = async (file) => {
+    await a.press('Choose a backup file')
+    await a.page.until(`!!document.querySelector('body > input[type=file]')`)
+    const { root } = await a.page.send('DOM.getDocument')
+    const { nodeId } = await a.page.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'body > input[type=file]' })
+    await a.page.send('DOM.setFileInputFiles', { nodeId, files: [file] })
+  }
+  const broken = join(saved, 'broken.bin')
+  writeFileSync(broken, 'not a backup at all')
+  await give(broken)
+  await a.see('This backup was refused, and nothing was changed')
+  await give(join(saved, zips(saved)[0]))
+  await a.see('What’s in it')
+  await a.see('Every file in it checked out.')
+  await a.see('Who can sign in afterwards')
+  await a.see('alex (administrator)')
+  await a.see('What happens to sign-ins, keys and modules')
+  await picture(a, 'restore')
+  await a.press('Restore this backup')
+  await a.see('this can be undone')
+  const off = () => a.page.eval(`window.see.button('Restore').disabled`)
+  same(await off(), true, 'restoring is off before the word is typed')
+  await a.type('Type RESTORE to confirm', 'restore')
+  same(await off(), true, 'restoring is off with the word typed wrong')
+  await a.type('Type RESTORE to confirm', 'RESTORE')
+  same(await off(), false, 'restoring is off with the word typed right')
+  await a.press('Cancel')
+  await a.gone('Restore this backup?')
+  ok(!(await a.page.eval(`fetch('/api/v2/backup').then((r) => r.json())`)).pending, 'a restore is waiting')
+  await a.page.send('Page.setInterceptFileChooserDialog', { enabled: false })
+})
+
+test('a backup being made shows how far it is and can be stopped, and one that failed says why', async () => {
+  const say = async (job) => {
+    const end = await pretend(a, '/api/v2/backup', `return { ...x, job: { ...x.job, needsPassword: false, refused: false, problems: [], restarting: false, error: undefined, result: undefined, ...${JSON.stringify(job)} } }`)
+    await a.go('/settings/backup')
+    await end()
+  }
+  await say({ kind: 'create', running: true, phase: 'Copying files', done: 30000000, total: 40000000 })
+  await a.see('Copying files')
+  await a.see('30 MB of about 40 MB')
+  same(await a.page.eval(`document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')`), '75', 'how far it is')
+  await a.press('Stop')
+  await a.page.until(`performance.getEntriesByType('resource').some((e) => e.name.endsWith('/backup/cancel'))`, 40000, 'the server to be asked to stop')
+  await say({ kind: 'create', running: false, done: 0, total: 0, error: 'The drive is full.' })
+  await a.see('No backup was made')
+  await a.see('The drive is full.')
+  await say({ kind: 'inspect', running: false, done: 0, total: 0, needsPassword: true, file: made, error: 'It needs its password.' })
+  await a.type('The backup’s password', 'any word at all')
+  ok(await a.offers('Open it'), 'a sealed backup can’t be opened')
+})
+
+test('a checked backup says what it would contact, what is left out and what is wrong in it', async () => {
+  const end = await pretend(a, '/api/v2/backup', `return { ...x, inspection: { name: 'made-up.zip', size: 1000, serverVersion: '1.2.3', createdAt: '2026-01-02T03:04:05Z', protected: true, needed: 5000000,
+    parts: x.parts.filter((p) => p.id === 'users' || p.id === 'history').map((p) => ({ ...p, files: 1, bytes: 2000, rows: 3, hasFiles: true })),
+    accounts: [{ name: 'morgan', admin: true, kind: 'admin' }], libraries: [], addresses: ['guide.example.org'], dropped: ['A folder outside the backup'], handEdited: ['one-title.txt'], problems: ['Line 4 can’t be read'], notes: ['Everyone signs in again.'] } }`)
+  await a.go('/settings/backup')
+  await end()
+  for (const words of ['It’s sealed with a password.', 'morgan (administrator)', 'Addresses it would contact guide.example.org', 'Left out, on purpose A folder outside the backup', 'Metadata files changed by hand one-title.txt', 'Problems in those files Line 4 can’t be read', 'What happens to sign-ins, keys and modules Everyone signs in again.']) await a.see(words)
+  // The history needs the libraries, which this one doesn't hold.
+  await a.see('needs parts that are left out')
+  const off = () => a.page.eval(`window.see.button('Restore this backup').disabled`)
+  same(await off(), true, 'it can be restored without what it needs')
+  await a.press('Watch history and personal data')
+  same(await off(), false, 'it can’t be restored with all it needs')
+})
+
+test('a restore that waits can be taken back, and the last one undone, which asks first', async () => {
+  // Only what the page is told: nothing is restored on the server of the tests.
+  const end = await pretend(a, '/api/v2/backup', `return { ...x,
+    pending: { mode: 'restore', parts: ['settings'], hasDatabase: true, at: '2026-01-02T03:04:05Z' },
+    last: { ok: true, mode: 'restore', name: 'an-earlier-one.zip', parts: ['settings'], notes: ['Everyone signs in again.'], at: '2026-01-02T03:04:05Z' },
+    safety: [{ name: 'before-restore-1', at: '2026-01-02T03:04:05Z' }] }`)
+  await a.go('/settings/backup')
+  await a.see('A restore is waiting')
+  await a.press('Cancel it')
+  await a.told('The restore was cancelled')
+  await a.see('an-earlier-one.zip')
+  await a.press('Undo the last restore')
+  await a.see('Undo the last restore?')
+  await a.see('this can be undone too')
+  await a.press('Keep things as they are')
+  await a.gone('Undo the last restore?')
+  await end()
+})
+
+test('a backup is deleted only after a yes', async () => {
+  await a.go('/settings/backup')
+  await a.press('Delete ' + made)
+  await a.see('is deleted for good. This can’t be undone.')
+  await a.press('Cancel')
+  ok(existsSync(join(backups, made)), 'it went without a yes')
+  await a.press('Delete ' + made)
+  await a.press('Delete')
+  await confirmed(a, `window.see.toast('Backup deleted')`)
+  await a.told('Backup deleted')
+  await a.page.until(`!window.see.button(${JSON.stringify('Delete ')} + ${JSON.stringify(made)})`, 40000, 'the backup to leave the list')
+  ok(!existsSync(join(backups, made)), 'the file is still there')
+})
+
+test('backups are scheduled, and the schedule is kept', async () => {
+  await a.go('/settings/backup')
+  await a.see('Backups the server makes by itself')
+  same(await a.field('Make a backup', 'value'), 'off', 'the schedule at first')
+  await a.choose('Make a backup', 'weekly')
+  await a.choose('Day', '3')
+  await a.choose('Time', '4')
+  await a.type('How many to keep', '0')
+  await a.press('Save schedule')
+  await a.see('A number from 1 to 365.')
+  await a.type('How many to keep', '9')
+  await a.press('Save schedule')
+  await a.told('Schedule saved')
+  const kept = async () => [await a.field('Make a backup', 'value'), await a.field('Day', 'value'), await a.field('Time', 'value'), await a.field('How many to keep', 'value')]
+  await a.go('/settings/backup')
+  await a.see('How many to keep')
+  same(await kept(), ['weekly', '3', '4', '9'], 'the schedule kept')
+  same(await a.field('Day', 'selectedOptions[0].textContent'), 'Wednesday', 'the day’s name')
+  await a.type('How many to keep', '4')
+  await a.see('Fewer than now')
+  await a.press('Save schedule')
+  await confirmed(a, `window.see.toast('Schedule saved')`)
+  await a.page.until(`fetch('/api/v2/backup').then((r) => r.json()).then((x) => x.schedule.keep === 4)`, 40000, 'fewer to be kept')
+  await a.choose('Make a backup', 'off')
+  await a.press('Save schedule')
+  await a.page.until(`fetch('/api/v2/backup').then((r) => r.json()).then((x) => x.schedule.frequency === 'off')`, 40000, 'the schedule to be off')
+  // An empty folder is the data folder's own again.
+  await a.type('Folder', '')
+  await a.press('Use this folder')
+  await a.told('Backups will go to the data folder')
+})
+
+test('updates say which version runs, and a check with no internet says it didn’t work', async () => {
+  await a.go('/settings/updates')
+  const { current } = await a.page.eval(`fetch('/api/v2/update').then((r) => r.json())`)
+  await a.see('Version ' + current)
+  await a.press('Check now')
+  await a.see('The last check didn’t work:')
+  await a.see('Last checked')
+  const auto = () => a.page.eval(`window.see.button('Look for new versions').getAttribute('aria-checked')`)
+  await a.page.until(`!!window.see.button('Look for new versions')`)
+  const was = await auto()
+  await a.press('Look for new versions')
+  await a.told('Saved')
+  await a.go('/settings/updates')
+  await a.page.until(`!!window.see.button('Look for new versions')`)
+  same(await auto(), was === 'true' ? 'false' : 'true', 'the switch after loading the page again')
+  await a.press('Look for new versions')
+  await a.told('Saved')
+  await picture(a, 'updates')
+})
+
+test('a newer version is offered the way this copy can take it, and installing asks first', async () => {
+  // What the server would say with a newer version out. Nothing is ever installed here.
+  const say = async (more) => {
+    const end = await pretend(a, '/api/v2/update', `return { ...x, checkError: undefined, latest: { version: '99.0.0', title: 'Test release', notes: '## Changes\\n\\n- One **new** thing', url: 'https://example.org/99', prerelease: false, signed: true, size: 52000000 }, ...${JSON.stringify(more)} }`)
+    await a.go('/settings/updates')
+    await a.see('Version 99.0.0 is available.')
+    await end()
+  }
+  const none = await pretend(a, '/api/v2/update', `return { ...x, checkError: undefined, latest: undefined, checkedAt: '2026-01-02T03:04:05Z' }`)
+  await a.go('/settings/updates')
+  await none()
+  await a.see('You have the newest version')
+  await say({ canApply: true, method: 'apply' })
+  ok(!await a.offers('Remind me later'), 'the banner says the same twice')
+  same(await a.page.eval(`document.querySelector('a[href="https://example.org/99"]')?.textContent.includes('Release page on GitHub')`), true, 'the link to the release')
+  await a.page.eval(`document.querySelector('details summary').click()`)
+  await a.see('One new thing')
+  await a.press('Install and restart')
+  await a.see('The server starts again')
+  await a.press('Cancel')
+  await say({ canApply: true, method: 'apply', phase: 'downloading', done: 13000000, total: 52000000 })
+  await a.see('Downloading the new version')
+  same(await a.page.eval(`document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')`), '25', 'how far the download is')
+  ok(!await a.offers('Install and restart'), 'it can be started twice')
+  await say({ canApply: true, method: 'apply', phase: 'verifying' })
+  await a.see('Checking the signature and checksum')
+  await say({ canApply: true, method: 'apply', phase: 'installing' })
+  await a.see('Installing the new files')
+  await say({ canApply: true, method: 'apply', phase: 'failed', error: 'The signature didn’t match.' })
+  await a.see('The server keeps running the version it has. The signature didn’t match.')
+  ok(await a.offers('Try again'), 'no Try again')
+  await say({ canApply: false, method: 'installer', reason: 'This copy can’t replace its own files.', installer: { name: 'witty-test.pkg', size: 52000000, phase: 'failed', done: 0, error: 'It broke off.' } })
+  await a.see('The installer didn’t download, and nothing was kept')
+  ok(await a.offers('Try again'), 'no Try again for the installer')
+  await say({ canApply: false, method: 'installer', installer: { name: 'witty-test.pkg', size: 52000000, phase: 'ready', done: 52000000 } })
+  await a.see('Downloaded and checked.')
+  ok(await a.offers('Save the installer'), 'no way to save the installer')
+  await say({ canApply: false, method: 'docker', image: 'example.org/witty:test' })
+  await a.see('docker compose pull')
+  await a.see('docker pull example.org/witty:test')
+  ok(!await a.offers('Install and restart'), 'a container offers to install by itself')
+  await picture(a, 'updates-docker')
+})
+
+test('the data folder and the room left there are shown', async () => {
+  await a.go('/settings/data-folder')
+  await a.see(data.split(sep).pop())
+  await a.see('free of')
+})
+
+test('a port set when the server started can’t be changed in Settings, and the addresses at home are there', async () => {
+  await a.go('/settings/general')
+  await a.see('Set when the server starts, by a flag or a variable.')
+  same(await a.field('Port', 'disabled'), true, 'the port is off')
+  await a.see('Addresses at home')
+  await a.see('Right now it answers only on this computer.')
 })
 
 test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
@@ -1172,25 +1796,31 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
   same(await call('/libraries', { name: '00-evening_tapes (Step 2)-24bit-48khz-2019', kind: 'music', folders: [data] }), '', 'adding a library')
   same(await call('/accounts', { name: 'Kim (Room 2) - 2019', role: 'kids' }), '', 'adding a person')
   const wrong = []
-  let texts = 0
-  for (const lang of shots ? ['ar', 'he', 'en'] : ['ar', 'he']) {
+  let pages = 0
+  const languages = shots ? ['ar', 'he', 'en'] : ['ar', 'he']
+  for (const lang of languages) {
     await a.page.eval(`localStorage.setItem('wms.uiLanguage', '${lang}')`)
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
-      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/lyrics', '/settings/modules', '/settings/modules/atlas', '/settings/modules/stores', '/settings/modules/history', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/modules', '/settings/modules/atlas', '/settings/modules/stores', '/settings/modules/history', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of paths) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/lyrics', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/logs', '/settings/logs?tab=levels', '/settings/logs?tab=modules', '/settings/logs?tab=files', '/settings/logs?tab=crashes', '/settings/logs?tab=bundle', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/settings/backup', '/settings/updates', '/settings/data-folder', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
         await a.go(path)
-        await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
+        await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, .skel, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
+        // The menu around the page comes a moment after it.
+        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 40000, `the menu of ${path} in ${lang}`)
         same(await a.page.eval('document.documentElement.dir'), lang === 'en' ? 'ltr' : 'rtl', `the direction of ${path} in ${lang}`)
-        if (path === '/settings/libraries') await a.see('00-evening_tapes')
-        if (path === '/settings/people') await a.see('Kim (Room 2) - 2019')
-        // Text written left to right still lines up with a page that runs the other way.
-        if (path === '/settings/about' && lang !== 'en') same(await a.page.eval(`getComputedStyle(document.querySelector('.app-facts dd')).textAlign`), 'right', `the side of a fact in ${lang}`)
+        await then(path, lang)
         for (const x of await a.page.eval(CHECK)) wrong.push(`${lang} ${width} ${path}: ${x.what}: “${x.text}” (${x.where})`)
         const over = await a.page.eval('document.documentElement.scrollWidth - innerWidth')
         if (over > 1) wrong.push(`${lang} ${width} ${path}: ${over}px wider than the screen`)
+        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replace(/[^a-z0-9]+/gi, '-')}.png`), await a.page.shot()) }
+        pages++
         // The menu around the page comes a moment after it.
         await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 40000, `the menu of ${path} in ${lang}`)
-        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replaceAll('/', '-')}.png`), await a.page.shot()) }
+        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replace(/[/?=]/g, '-')}.png`), await a.page.shot()) }
         texts++
       }
     }
@@ -1199,7 +1829,234 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
   await a.page.eval(`localStorage.setItem('wms.uiLanguage', 'en')`)
   await a.go('/')
   ok(!wrong.length, wrong.length + ' wrong: ' + [...new Set(wrong)].slice(0, 12).join(' | '))
-  same(texts, shots ? 108 : 72, 'the pages looked at')
+  same(texts, shots ? 102 : 68, 'the pages looked at')
+  same(pages, paths.length * languages.length * 2, 'the pages looked at')
+}
+const asked = (method, path, body) => a.page.eval(`fetch('/api/v2${path}', { method: '${method}', headers: { 'Content-Type': 'application/json' }, ${body ? `body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => { const t = await r.text(); if (!r.ok) throw new Error('${method} ${path}: ' + r.status + ' ' + t); return t ? JSON.parse(t) : null })`)
+
+test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
+  // As files are named: digits, dashes and brackets, which are what the bidi rules move; and too long for a phone.
+  await asked('POST', '/libraries', { name: '00-evening_tapes (Step 2)-24bit-48khz-2019', kind: 'music', folders: [data] })
+  await asked('POST', '/accounts', { name: 'Kim (Room 2) - 2019', role: 'kids' })
+  const paths = ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']
+  await lookedAt(paths, async (path, lang) => {
+    if (path === '/settings/libraries') await a.see('00-evening_tapes')
+    if (path === '/settings/people') await a.see('Kim (Room 2) - 2019')
+    // Text written left to right still lines up with a page that runs the other way.
+    if (path === '/settings/about' && lang !== 'en') same(await a.page.eval(`getComputedStyle(document.querySelector('.app-facts dd')).textAlign`), 'right', `the side of a fact in ${lang}`)
+  })
+})
+
+// A small library of invented titles: two seconds of silence, and films that are only names with their notes beside them.
+const REELS = 70
+function invented() {
+  const root = mkdtempSync(join(tmpdir(), 'witty-app-media-'))
+  process.once('exit', () => rmSync(root, { recursive: true, force: true }))
+  const put = (path, bytes) => { const f = join(root, path); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, bytes) }
+  const wav = Buffer.alloc(44 + 32000)
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + 32000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28)
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(32000, 40)
+  put('Music/Lamplight Choir/An Uncommon Sort of Weather (Step 2)/00-lamplight_choir-an_uncommon_sort_of_weather__step_2-24bit-48khz-web-2019.wav', wav)
+  put('Music/Lamplight Choir/An Uncommon Sort of Weather (Step 2)/01-lamplight_choir-the_slow_tide-24bit-48khz-web-2019.wav', wav)
+  put('Music/עפרה/שירים/01 - שיר אחד - Song 1.wav', wav)
+  const film = (name, title, year, minutes) => {
+    // Empty, but as long as a film: anything under five megabytes is taken for a sample. It takes no room on the disk.
+    put(`Films/${name}/${name}.mkv`, '')
+    truncateSync(join(root, `Films/${name}/${name}.mkv`), 6 << 20)
+    put(`Films/${name}/${name}.nfo`, `<?xml version="1.0" encoding="UTF-8"?>\n<movie><title>${title}</title><year>${year}</year><runtime>${minutes}</runtime><plot>A 4K-HDR10 test, 24-bit 48kHz.</plot><genre>Science Fiction</genre></movie>\n`)
+  }
+  film('2041 A Lantern Test (2018)', '2041: A Lantern Test', 2018, 130)
+  film('Zebra Crossing (2020)', 'Zebra Crossing', 2020, 95)
+  // More than a page is sent with.
+  for (let n = 1; n <= REELS; n++) { const reel = `Reel ${String(n).padStart(3, '0')} (2001)`; put(`Reels/${reel}/${reel}.mkv`, ''); truncateSync(join(root, `Reels/${reel}/${reel}.mkv`), 6 << 20) }
+  film('ספר הסרטים (2021)', 'ספר הסרטים', 2021, 88)
+  // A show of three episodes, to renumber.
+  for (const n of [1, 2, 3]) { put(`Shows/Harbour Lights/Season 01/Harbour Lights - S01E0${n}.mkv`, ''); truncateSync(join(root, `Shows/Harbour Lights/Season 01/Harbour Lights - S01E0${n}.mkv`), 6 << 20) }
+  return root
+}
+
+test('scanned titles are listed, put in another order from the address, opened and found', async () => {
+  const root = invented()
+  await a.go('/settings/libraries')
+  for (const [name, kind, folder] of [['Films', 'movies', 'Films'], ['Albums', 'music', 'Music'], ['Shows', 'shows', 'Shows'], ['Reels', 'movies', 'Reels']]) {
+    await a.press('Add a library')
+    await a.type('Name', name)
+    await a.choose('Kind', kind)
+    await a.type('Folders', join(root, folder))
+    await a.press('Add a library')
+    // The long one is read while the others are looked at.
+    if (name !== 'Reels') await a.page.until(`!!window.see.button('Scan ${name}')`, 120000, `${name} to be scanned`)
+  }
+  const { libraries } = await asked('GET', '/libraries')
+  for (const name of ['Films', 'Albums']) made.push('/library/' + libraries.find((l) => l.name === name).id)
+  for (const until = Date.now() + 60000; ; await new Promise((d) => setTimeout(d, 1000))) {
+    await a.go(made[0])
+    await new Promise((d) => setTimeout(d, 1500))
+    if (await a.has('Zebra Crossing') && await a.has('2041: A Lantern Test')) break
+    if (Date.now() > until) throw new Error('the films never came: ' + JSON.stringify(await asked('GET', '/libraries/' + made[0].split('/').pop() + '/scan')))
+  }
+  const order = () => a.page.eval(`(() => { const t = document.querySelector('main').innerText; return t.indexOf('2041: A Lantern Test') < t.indexOf('Zebra Crossing') })()`)
+  same(await order(), true, 'by title')
+  await a.go(made[0] + '?desc=1')
+  await a.see('Zebra Crossing')
+  same(await order(), false, 'from the end, as the address asks')
+  const links = () => a.page.eval(`[...document.querySelectorAll('main a[href]')].map((x) => x.getAttribute('href'))`)
+  const film = await a.page.eval(`[...document.querySelectorAll('main a[href]')].find((x) => (x.getAttribute('aria-label') || x.textContent).includes('A Lantern Test'))?.getAttribute('href')`)
+  ok(film, 'the film has no link: ' + JSON.stringify(await links()))
+  made.push(film)
+  await a.go(film)
+  await a.see('2041: A Lantern Test')
+  await a.see('2018')
+  await a.go('/search?q=Zebra')
+  await a.see('Zebra Crossing')
+  made.push('/search?q=20')
+  await a.go(made[1])
+  await a.see('An Uncommon Sort of Weather')
+  const album = await a.page.eval(`[...document.querySelectorAll('main a[href]')].find((x) => (x.getAttribute('aria-label') || x.textContent).includes('An Uncommon Sort'))?.getAttribute('href')`)
+  ok(album, 'the album has no link: ' + JSON.stringify(await links()))
+  made.push(album)
+  await a.go(album)
+  await a.see('the_slow_tide')
+})
+const made = []
+
+test('a long library goes on in the order its address asks for', async () => {
+  const { libraries } = await asked('GET', '/libraries')
+  const path = `/library/${libraries.find((l) => l.name === 'Reels').id}?desc=1`
+  const shown = () => a.page.eval(`[...new Set([...document.querySelectorAll('main a[href]')].map((x) => /Reel (\\d+)/.exec(x.getAttribute('aria-label') || x.textContent)?.[1]).filter(Boolean))].map(Number)`)
+  // Scanned a moment ago: opened again until its last one is there.
+  for (const until = Date.now() + 180000; ; ) {
+    await a.go(path); await new Promise((d) => setTimeout(d, 1500))
+    if ((await shown())[0] === REELS && !(await asked('GET', path.replace('/library/', '/libraries/').split('?')[0] + '/scan')).scanning) break
+    if (Date.now() > until) throw new Error('the last reel never came first: ' + (await shown()).slice(0, 5))
+  }
+  const first = (await shown()).length
+  ok(first < REELS, `all ${first} came at once: this proves nothing`)
+  for (let i = 0; i < 60 && (await shown()).at(-1) !== 1; i++) { await a.page.eval('window.scrollTo(0, document.documentElement.scrollHeight)'); await new Promise((d) => setTimeout(d, 300)) }
+  const all = await shown()
+  same(all, [...all].sort((x, y) => y - x), 'the order further down')
+  same(all.at(-1), 1, 'the last one')
+})
+
+const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await a.page.send('Input.dispatchKeyEvent', { type, key: k, ...(type === 'keyDown' ? { text: k } : {}) }) }
+const listed = () => a.page.eval(`[...document.querySelectorAll('.mx-item .mx-title bdi')].map((x) => x.textContent)`)
+
+test('titles with no match are found, left as they are, and brought back with undo', async () => {
+  const review = await asked('GET', '/match/queue?limit=1')
+  ok(review.total > 50, 'the invented titles are not waiting for a look: ' + JSON.stringify(review.counts))
+  await a.go('/settings/matches')
+  await a.see('Fix matches')
+  const pages = Math.ceil(review.total / 50)
+  await a.see(`Page 1 of ${pages}`)
+  same((await listed()).length, 50, 'a page of titles')
+  same(await a.page.eval(`document.querySelector('[role=tab][aria-selected=true] .mx-count')?.textContent`), String(review.total), 'the count on the tab')
+  await a.press('Next')
+  await a.see(`Page 2 of ${pages}`)
+  ok((await a.page.eval('location.search')).includes('page=2'), 'the page is not in the address')
+  // Typing in the search is typing: the keys of the list (L leaves a title) do nothing meanwhile.
+  await a.type('Find a title', 'Reel 007')
+  await a.page.until(`location.search.includes('search=Reel') && document.querySelectorAll('.mx-item').length === 1`, 40000, 'the one title searched for')
+  same(await listed(), ['Reel 007 (2001)'], 'found')
+  same((await asked('GET', '/meta/history')).history.length, 0, 'typing changed something')
+  // Chosen with others, it is changed as one of a group, and that is undone as one.
+  await a.press('Choose Reel 007')
+  await a.see('1 title chosen')
+  await a.press('Edit together')
+  await a.type('Add tags', 'attic, to sort')
+  await a.press('Change them')
+  await a.see('1 title changed')
+  ok(!await a.has('1 title chosen'), 'the titles stayed chosen')
+  await a.press('Undo')
+  await a.told('put back')
+  await a.press('Reel 007 (2001)')
+  await a.see('None yet. Look for some, or search with your own words.')
+  await a.press('Leave with no match')
+  await a.see('Reel 007 left with no match')
+  await a.page.until(`document.querySelectorAll('.mx-item').length === 0`, 40000, 'the title to leave the list')
+  same((await asked('GET', '/match/queue?state=none')).rows.map((r) => r.title), ['Reel 007'], 'left alone')
+  // U takes it back.
+  await a.page.eval('document.activeElement?.blur()')
+  await key('u')
+  await a.told('1 change put back')
+  await a.page.until(`document.querySelectorAll('.mx-item').length === 1`, 40000, 'the title to come back')
+  // And L leaves the highlighted title.
+  if (!await a.has('None yet.')) await a.press('Reel 007 (2001)')
+  await a.page.eval('document.activeElement?.blur()')
+  await key('l')
+  await a.see('Reel 007 left with no match')
+  await a.press('Left alone')
+  await a.page.until(`location.search.includes('tab=none')`, 40000, 'the tab in the address')
+  await a.see('Reel 007 (2001)')
+  await a.press('History')
+  const undo = (await a.buttons()).find((b) => b.startsWith('Undo ') && b.includes('Reel 007'))
+  ok(undo, 'the change is not in the history: ' + JSON.stringify(await a.buttons()))
+  await a.press(undo)
+  await a.told('1 change put back')
+  await a.see('Undone')
+  same((await asked('GET', '/match/queue?state=none')).total, 0, 'still left alone')
+  await a.press('Removed')
+  await a.see('Nothing has been taken out')
+  // A title taken out of its library is listed, and put back.
+  const reel = (await asked('GET', '/match/queue?state=all&search=Reel%20008')).rows[0]
+  await asked('DELETE', `/meta/${reel.target}/${reel.id}`)
+  await a.go('/settings/matches?tab=removed')
+  await a.press('Put Reel 008 back')
+  await a.told('Reel 008 is back in its library')
+  await a.see('Nothing has been taken out')
+})
+
+test('a library’s naming rules are tried on its files, saved and removed', async () => {
+  const { libraries } = await asked('GET', '/libraries')
+  const films = libraries.find((l) => l.name === 'Films').id
+  await a.go('/settings/matches?tab=rules')
+  await a.see('Choose a library first')
+  await a.page.until(`[...(window.see?.field('Library')?.options || [])].some((o) => o.value === ${JSON.stringify(String(films))})`, 40000, 'the libraries to choose from')
+  await a.choose('Library', String(films))
+  await a.see('This library has no naming rules')
+  await a.press('Add a rule')
+  same(await a.page.eval(`window.see.button('Save the rules').disabled`), true, 'a rule with no pattern can be saved')
+  await a.type('How the path reads', '{title} ({year})/{any}')
+  await a.type('Add tags', 'attic, to sort')
+  await a.choose('These are bonus features', 'trailer')
+  await a.choose('Where to look', 'none')
+  await a.press('Try them')
+  await a.see('Nothing is changed by trying.')
+  await a.see('Zebra Crossing (2020).mkv')
+  same((await asked('GET', `/match/rules?library=${films}`)).rules.length, 0, 'trying saved them')
+  await a.press('Save the rules')
+  await a.told('Naming rules saved')
+  await a.go(`/settings/matches?tab=rules&library=${films}`)
+  await a.page.until(`window.see?.field('How the path reads')?.value === '{title} ({year})/{any}'`, 40000, 'the saved rule')
+  const [rule] = (await asked('GET', `/match/rules?library=${films}`)).rules
+  same([rule.lookup, rule.tags, rule.extra, rule.enabled], ['none', ['attic', 'to sort'], 'trailer', true], 'the rule as saved')
+  await a.press('Remove rule 1')
+  await a.press('Save the rules')
+  await a.told('Naming rules saved')
+  same((await asked('GET', `/match/rules?library=${films}`)).rules.length, 0, 'removed')
+})
+
+test('a show’s episodes are renumbered', async () => {
+  const show = (await asked('GET', '/match/queue?state=all&search=Harbour')).rows.find((r) => r.target === 'show')
+  ok(show, 'the show is not among the titles')
+  await a.go('/settings/matches?tab=all&search=Harbour')
+  await a.press(show.year ? `${show.title} (${show.year})` : show.title)
+  await a.press('Renumber episodes')
+  await a.see('Renumber ' + show.title)
+  await a.type('Move its episodes by', '2')
+  await a.press('Move')
+  await a.press('Save the numbers')
+  await a.told('3 episodes renumbered')
+  same((await asked('GET', `/meta/show/${show.id}/episodes`)).rows.map((r) => r.episode).sort(), [3, 4, 5], 'the numbers kept')
+})
+
+test('in Arabic and Hebrew, scanned titles keep their order and show their start', async () => {
+  ok(made.length === 5, 'the titles were never made')
+  await lookedAt(['/', '/libraries', ...made])
+  same(texts, shots ? 84 : 56, 'the pages looked at')
+  await lookedAt(['/', '/libraries', '/settings/matches?tab=all', ...made])
+  same(texts, shots ? 114 : 76, 'the pages looked at')
+  same(texts, shots ? 96 : 64, 'the pages looked at')
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

@@ -18,7 +18,7 @@ import '../../help/help.css'
 // /help is the list and the search, /help/<guide> is a guide.
 
 // The settings pages this app has: a guide's "Settings → Libraries" leads there, and names the rest.
-const PAGES = { Libraries: 'libraries', Network: 'general', Profiles: 'people', 'Sign-in & security': 'account', Activity: 'tasks', About: 'about' }
+const PAGES = { Libraries: 'libraries', Network: 'general', Profiles: 'people', 'Sign-in & security': 'account', Activity: 'tasks', Backup: 'backup', Updates: 'updates', 'Data folder': 'data-folder', About: 'about' }
 
 export default function HelpPage() {
   const { me, server } = useSession()

@@ -1,308 +1,283 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { t, tk } from '../../i18n'
-import { IconDownload, IconTrash } from '../../icons'
+import { useRef, useState, type FormEvent } from 'react'
+import { date, t, tn, tx } from '../../i18n'
+import { fileSizeText } from '../../sizeText'
 import { Button } from '../../ui/Button'
-import { Segmented, Tabs } from '../../ui/Choice'
-import { Field, Input, Select, Switch } from '../../ui/Field'
+import { Field, Input, Select } from '../../ui/Field'
+import { Notice } from '../../ui/Notice'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { cancelBackup, createBackup, deleteBackup, estimateBackup, LIMITS, linkBackup, setBackupFolder, setBackupSchedule, type BackupFile, type BackupFrequency, type BackupView } from '../api/client.generated'
-import { useFormState } from '../forms'
+import { cancelBackup, createBackup, deleteBackup, estimateBackup, getBackup, inspectBackup, LIMITS, linkBackup, setBackupFolder, setBackupSchedule, type BackupFile, type BackupFrequency, type BackupJob, type BackupPart, type BackupView } from '../api/client.generated'
+import { useChanges } from '../events'
+import { FolderPicker } from '../FolderPicker'
+import { useFormState, useReload } from '../forms'
+import { useWhile } from '../restart'
+import { saveFile } from '../screens/files'
 import { useSession } from '../session'
-import { LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
-import { fileSize, why } from '../words'
-import { JobProgress, LastRestore, PartChecks, RESTORE_PATIENCE_MS, RestoreFlow, restoreLate, useBackup, when } from './Restore'
-import { Restarting } from './Restarting'
+import { Bar, LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
+import { why } from '../words'
+import { flip, passwordProblem, percent, sameSchedule } from './backupModel'
+import { LastRestore, Restore } from './Restore'
 
-// Backup: a ZIP of the server's data and metadata, and bringing one back. The server does the work, so this page can be
-// left and come back to. Whatever needs the password again asks for it by itself, as everywhere (see Confirm).
+// Backups: making one, the ones kept, where they go, the schedule, and bringing one back (Restore.tsx).
 
-type Tab = 'make' | 'restore' | 'schedule'
-type Passwords = 'password' | 'again'
-const MIN = LIMITS.BackupCreate.password.minLength
-const MAX = LIMITS.BackupCreate.password.maxLength
-const WEEKDAYS = [tk('Sunday'), tk('Monday'), tk('Tuesday'), tk('Wednesday'), tk('Thursday'), tk('Friday'), tk('Saturday')]
+export const whenText = (at: string) => date(at, { dateStyle: 'medium', timeStyle: 'short' })
+const LEAST = LIMITS.BackupCreate.password.minLength
 
 export function Backup() {
   const { http } = useSession()
-  const { value: view, failed, reload } = useBackup(http)
-  // The tab is in the address, so a link can open it and it stays when the page is loaded again.
-  const [params, setParams] = useSearchParams()
-  const asked = params.get('tab')
-  const tab: Tab = asked === 'restore' || asked === 'schedule' ? asked : 'make'
-  const setTab = useCallback((to: Tab) => setParams((p) => { const n = new URLSearchParams(p); if (to === 'make') n.delete('tab'); else n.set('tab', to); return n }, { replace: true }), [setParams])
-  const [initial, setInitial] = useState('')
-  const [waiting, setWaiting] = useState('')
-  const restarts = useCallback(() => setWaiting(t('The server is restarting to bring your data in. This can take a minute.') + ' ' + t('Everyone signs in again afterwards.')), [])
-  const other = !!view?.job.running && view.job.kind !== 'create'
-  useEffect(() => { if (other) setTab('restore') }, [other, setTab])
-  const title = t('Backup')
-
-  if (waiting) return <Restarting title={title} words={waiting} late={restoreLate()} patience={RESTORE_PATIENCE_MS} />
-  if (!view) return <><PageHead title={title} />{failed ? <LoadFailed what={title} why={why(failed)} retry={reload} /> : <Spinner />}</>
+  const { value: view, failed, reload, set } = useReload(() => getBackup(http))
+  useChanges(['tasks'], reload)
+  // Whether a backup was checked from this page: what was found then takes the focus.
+  const asked = useRef(false)
+  // A scheduled backup is no task, so while one runs it is asked after now and then.
+  useWhile(!!view?.job.running, 5000, reload)
+  if (!view) return failed ? <LoadFailed what={t('Backup')} why={why(failed)} retry={reload} /> : <Spinner />
+  const check = async (file: string, password?: string) => {
+    asked.current = true
+    try { await inspectBackup(http, { file, password }); reload() } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
   return (
     <>
-      <PageHead title={title} desc={t('A ZIP of your data and metadata, for when something goes wrong or you move to another machine. Bring one back here, or from first-time setup after a reset.')} />
-      <Tabs<Tab> value={tab} onChange={(to) => { setInitial(''); setTab(to) }} label={title} panelId="bk-panel" items={[{ value: 'make', label: t('Back up') }, { value: 'restore', label: t('Restore') }, { value: 'schedule', label: t('Schedule') }]} />
-      <div id="bk-panel" role="tabpanel" aria-label={tab === 'make' ? t('Back up') : tab === 'restore' ? t('Restore') : t('Schedule')}>
-        {tab === 'make' && <><Make view={view} changed={reload} /><Files view={view} changed={reload} restore={(name) => { setInitial(name); setTab('restore') }} /></>}
-        {tab === 'restore' && (
-          <>
-            <Section title={t('Restore a backup')} desc={<>{t('Bring back a backup from this server or from a file. Every file is checked before anything changes, and archives that don’t pass are refused.')} {t('To start again first, see')} <Link to="/settings/reset">{t('Reset')}</Link>.</>}>
-              <RestoreFlow initial={initial} started={restarts} />
-            </Section>
-            <LastRestore view={view} started={setWaiting} />
-          </>
-        )}
-        {tab === 'schedule' && <><Folder key={view.chosenFolder ?? ''} view={view} changed={reload} /><Schedule view={view} changed={reload} /></>}
-      </div>
+      <PageHead title={t('Backup')} desc={t('A ZIP of your data and metadata, for when something goes wrong or you move to another machine. Your media files are never in it.')} />
+      <Make view={view} changed={reload} />
+      <Kept view={view} changed={reload} restore={(name) => { document.getElementById('restore')?.scrollIntoView({ block: 'start' }); void check(name) }} />
+      <Folder key={view.chosenFolder ?? ''} view={view} saved={set} />
+      <Schedule key={JSON.stringify(view.schedule)} view={view} changed={reload} />
+      <Restore view={view} changed={reload} check={check} asked={asked.current} />
+      <LastRestore view={view} />
     </>
   )
 }
 
-// What is wrong with a new password typed twice, if anything.
-const passwordProblems = (password: string, again: string): Partial<Record<Passwords, string>> => (
-  password.length < MIN ? { password: t('That’s too short: it needs at least {min} characters.', { min: MIN }) } : password !== again ? { again: t('These aren’t the same.') } : {}
-)
-
-function NewPassword({ password, again, setPassword, setAgain, problems }: { password: string; again: string; setPassword: (v: string) => void; setAgain: (v: string) => void; problems: Partial<Record<Passwords, string>> }) {
+/** How far the job going is, with a way to stop it. */
+export function JobProgress({ job, changed }: { job: BackupJob; changed: () => void }) {
+  const { http } = useSession()
+  const [stopping, setStopping] = useState(false)
+  const stop = async () => {
+    setStopping(true)
+    try { await cancelBackup(http); changed() } catch (e) { toast(why(e), { tone: 'danger' }); setStopping(false) }
+  }
+  const phase = job.phase ? tx(job.phase) : t('Working…')
   return (
-    <div className="bk-fields">
-      <Field label={t('Password')} hint={t('At least {min} characters. If you lose it, nobody can open the backup.', { min: MIN })} error={problems.password}>
-        <Input type="password" autoComplete="new-password" value={password} maxLength={MAX} onChange={(e) => setPassword(e.target.value)} />
-      </Field>
-      <Field label={t('The same again')} error={problems.again}>
-        <Input type="password" autoComplete="new-password" value={again} maxLength={MAX} onChange={(e) => setAgain(e.target.value)} />
-      </Field>
+    <div className="app-pad">
+      <p role="status">{phase}</p>
+      <Bar value={percent(job.done, job.total)} label={phase} />
+      {job.total > 0 && <p className="muted">{t('{done} of about {total}. You can leave this page while it runs.', { done: fileSizeText(job.done), total: fileSizeText(job.total) })}</p>}
+      <div className="app-actions"><Button busy={stopping} onClick={() => void stop()}>{t('Stop')}</Button></div>
     </div>
   )
 }
+
+/** The parts to choose from. One that needs another brings it along. */
+export function Parts({ parts, chosen, choose, label, more }: { parts: Pick<BackupPart, 'id' | 'label' | 'description' | 'needs'>[]; chosen: Set<string>; choose: (to: Set<string>) => void; label: string; more?: (id: string) => string }) {
+  return (
+    <div className="app-ticks" role="group" aria-label={label}>
+      {parts.map((p) => <Tick key={p.id} checked={chosen.has(p.id)} title={tx(p.label)} text={[tx(p.description), more?.(p.id)].filter(Boolean).join(' ')}
+        onChange={(on) => choose(flip(parts, chosen, p.id, on))} />)}
+    </div>
+  )
+}
+
+const passwordWords = (problem: ReturnType<typeof passwordProblem>) => ({
+  password: problem === 'short' ? tn('Use at least {count} character.', 'Use at least {count} characters.', LEAST) : undefined,
+  again: problem === 'different' ? t('The two passwords are different. Type it again.') : undefined,
+})
+/** Only what is wrong, as useFormState takes it. */
+const wrongOnly = <T extends object>(found: T): Partial<T> => Object.fromEntries(Object.entries(found).filter(([, v]) => v)) as Partial<T>
 
 // ---------------------------------------------------------------- making one
 
 function Make({ view, changed }: { view: BackupView; changed: () => void }) {
   const { http } = useSession()
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(view.parts.filter((p) => p.default).map((p) => p.id)))
-  const [sizes, setSizes] = useState<Record<string, number> | null>(null)
-  const [protect, setProtect] = useState(true)
+  const sizes = useReload(() => estimateBackup(http))
+  const [chosen, setChosen] = useState(() => new Set(view.parts.filter((p) => p.default).map((p) => p.id)))
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
-  const { form, problems, failure, busy, check, send } = useFormState<Passwords>()
-  useEffect(() => {
-    let live = true
-    // Only a nicety: without it the page says nothing about sizes.
-    estimateBackup(http).then((r) => { if (live) setSizes(Object.fromEntries(r.parts.map((p) => [p.id, p.bytes]))) }, () => {})
-    return () => { live = false }
-  }, [http])
-  const { job } = view
+  const f = useFormState<'password' | 'again' | 'parts'>()
+  const job = view.job
   const making = job.running && job.kind === 'create'
-  // When it's done, the answer takes the focus the Stop button had.
-  const answer = useRef<HTMLDivElement>(null)
-  const was = useRef(false)
-  useEffect(() => { if (was.current && !making) answer.current?.focus(); was.current = making }, [making])
-
-  const submit = async (e: FormEvent) => {
+  const size = (id: string) => sizes.value?.parts.find((p) => p.id === id)?.bytes ?? 0
+  const all = view.parts.reduce((sum, p) => sum + (chosen.has(p.id) ? size(p.id) : 0), 0)
+  const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (busy || job.running || !chosen.size || !check(protect ? passwordProblems(password, again) : {})) return
-    await send(['password'], async () => {
-      await createBackup(http, { parts: [...chosen], ...(protect ? { password } : {}) })
-      setPassword(''); setAgain(''); changed()
+    if (f.busy || !f.check(wrongOnly(passwordWords(passwordProblem(password, again, LEAST))))) return
+    void f.send(['password'], async () => {
+      await createBackup(http, { parts: [...chosen], password: password || undefined })
+      setPassword(''); setAgain('')
+      changed()
     })
   }
-  const stop = async () => { try { await cancelBackup(http); changed() } catch (e) { toast(why(e), { tone: 'danger' }) } }
-  const total = sizes && [...chosen].reduce((n, id) => n + (sizes[id] ?? 0), 0)
   return (
-    <form ref={form} noValidate onSubmit={submit}>
-      <Section title={t('What to include')} desc={t('Your media files are never in a backup, however large or small it is. Neither are modules, game cores, BIOS files, logs or sign-ins.')}>
-        <div className="app-pad">
-          <PartChecks parts={view.parts} chosen={chosen} choose={setChosen} legend={t('What to include')}
-            size={(p) => { const n = sizes?.[p.id]; return n === undefined ? undefined : n > 0 ? t('about {size}', { size: fileSize(n) }) : t('empty') }} />
-          {total !== null && <p className="bk-quiet">{t('About {size} before compression.', { size: fileSize(total) })}</p>}
-        </div>
-      </Section>
-      <Section title={t('Protect it with a password')} desc={t('Real encryption: AES-256, with the key made from your password. It also proves nobody has changed the backup.')}>
-        <Row label={t('Protect with a password')} desc={protect ? t('Everything comes back: API keys, two-factor sign-in, share links and this server’s identity.') : t('API keys, two-factor secrets, share links and logins in addresses are left out, so you add them again after a restore. Account passwords are in it as hashes, and titles and folder names can be read by anyone who has the file.')}>
-          <Switch label={t('Protect with a password')} checked={protect} onChange={setProtect} />
-        </Row>
-        {protect && <div className="app-pad"><NewPassword {...{ password, again, setPassword, setAgain, problems }} /></div>}
-      </Section>
-      <Section title={t('Make the backup')}>
-        <div className="app-pad">
-          {making ? <JobProgress job={job} stop={() => void stop()} /> : (
-            <div ref={answer} tabIndex={-1} className="bk-answer">
-              {job.kind === 'create' && job.result && (
-                <div className={job.problems.length ? 'warn-box' : 'set-prose'} role="status">
-                  <p><b>{job.result}</b></p>
-                  {job.file && <p>{t('It’s below, as')} <code>{job.file}</code>. {t('A copy on another drive is what saves you if this one fails, so download it.')}</p>}
-                  {job.problems.length > 0 && <ul className="bk-list">{job.problems.slice(0, 20).map((p) => <li key={p}>{p}</li>)}</ul>}
-                </div>
-              )}
-              {job.kind === 'create' && job.error && <div className="error" role="alert"><b>{t('No backup was made')}</b><br />{job.error}</div>}
-              {failure && <div className="error" role="alert">{failure}</div>}
-              {job.running && <p className="bk-quiet" role="status">{t('Something else is running. This can start when it’s finished.')}</p>}
-              {!chosen.size && <p className="bk-quiet" role="status">{t('Choose at least one thing to include.')}</p>}
-              <div className="bk-actions"><Button type="submit" variant="primary" busy={busy} disabled={job.running || !chosen.size}>{t('Make a backup now')}</Button></div>
-            </div>
-          )}
-        </div>
-      </Section>
-    </form>
-  )
-}
-
-function Files({ view, changed, restore }: { view: BackupView; changed: () => void; restore: (name: string) => void }) {
-  const { http } = useSession()
-  const [busy, setBusy] = useState('')
-  const act = async (what: string, run: () => Promise<void>) => {
-    setBusy(what)
-    try { await run() } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
-  }
-  const download = (b: BackupFile) => act('get' + b.name, async () => {
-    const { url } = await linkBackup(http, b.name)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = b.name
-    document.body.append(a)
-    a.click()
-    a.remove()
-  })
-  const remove = async (b: BackupFile) => {
-    if (!await ask({ title: t('Delete this backup for good?'), body: t('{name} ({size}). A backup is the way back after something goes wrong, so this asks for your password.', { name: b.name, size: fileSize(b.size) }), confirm: t('Delete it'), danger: true })) return
-    await act('gone' + b.name, async () => { await deleteBackup(http, b.name); toast(t('Backup deleted')); changed() })
-  }
-  return (
-    <Section title={t('Backups on this server')} desc={view.chosenFolder
-      ? <>{t('New ones go to')} <code>{view.folder}</code>{t(', the folder you chose under Schedule. Ones made before that, in the data folder, are listed too.')}</>
-      : <>{t('In')} <code>{view.folder}</code>. {t('They stay through a reset that keeps a copy, and stay on the same drive as everything else, so download one, or choose a folder on another drive under Schedule.')}</>}>
-      {view.files.length === 0 ? <div className="app-pad"><p className="bk-quiet">{t('None yet.')}</p></div> : (
-        <ul className="bk-files">
-          {view.files.map((b) => (
-            <li key={b.name} className="bk-file">
-              <div className="bk-file-text">
-                <b>{when(b.createdAt)}</b>
-                <span className="bk-quiet">{[
-                  fileSize(b.size), b.protected ? t('Password protected') : t('Secrets left out'), b.auto && t('Scheduled'),
-                  view.chosenFolder && (b.elsewhere ? t('In your folder') : t('In the data folder')), b.version && t('Version {version}', { version: b.version }),
-                ].filter(Boolean).join(' · ')}</span>
-                <small className="mono bk-name">{b.name}</small>
-              </div>
-              <div className="bk-file-actions">
-                <Button icon={<IconDownload />} busy={busy === 'get' + b.name} disabled={!!busy} onClick={() => void download(b)} aria-label={t('Download {name}', { name: b.name })}>{t('Download')}</Button>
-                <Button disabled={!!busy || view.job.running} onClick={() => restore(b.name)} aria-label={t('Restore {name}', { name: b.name })}>{t('Restore')}</Button>
-                <Button variant="ghost" icon={<IconTrash />} busy={busy === 'gone' + b.name} disabled={!!busy} onClick={() => void remove(b)} aria-label={t('Delete {name}', { name: b.name })}>{t('Delete')}</Button>
-              </div>
-            </li>
-          ))}
-        </ul>
+    <Section title={t('Back up now')} desc={view.folder && <>{t('It’s kept in this folder on the server’s computer:')} <bdi className="app-path">{view.folder}</bdi></>}>
+      {view.folderProblem && <Notice tone="warn" title={t('Backups can’t be made there now')}>{view.folderProblem}</Notice>}
+      {making ? <JobProgress job={job} changed={changed} /> : (
+        <form ref={f.form} className="ui-dialog-form app-pad" noValidate onSubmit={submit}>
+          <Parts parts={view.parts} chosen={chosen} choose={setChosen} label={t('What to back up')} more={(id) => (size(id) ? t('About {size}.', { size: fileSizeText(size(id)) }) : '')} />
+          <Field label={t('Password for this backup')} error={f.problems.password} hint={t('Optional. It seals the backup, and keeps keys and other secrets in it, which are left out without one. Nobody can open the backup if it’s lost.')}>
+            <Input type="password" autoComplete="new-password" maxLength={LIMITS.BackupCreate.password.maxLength} value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          {password && <Field label={t('The same password again')} error={f.problems.again}>
+            <Input type="password" autoComplete="new-password" maxLength={LIMITS.BackupCreate.password.maxLength} value={again} onChange={(e) => setAgain(e.target.value)} />
+          </Field>}
+          {f.failure && <div className="error" role="alert">{f.failure}</div>}
+          <div className="app-actions">
+            <Button type="submit" variant="primary" busy={f.busy} disabled={!chosen.size || job.running || !!view.folderProblem}>{t('Back up now')}</Button>
+          </div>
+          {all > 0 && <p className="muted">{t('About {size} before it’s packed.', { size: fileSizeText(all) })}</p>}
+          {job.running && <p className="muted" role="status">{t('Something else is running. This can start when it’s finished.')}</p>}
+        </form>
       )}
+      {!job.running && job.kind === 'create' && (job.error
+        ? <Notice tone="danger" title={t('No backup was made')}>{job.error}</Notice>
+        : job.result && <Notice tone="ok" title={t('The backup is made')}>{tx(job.result)}{job.problems.length > 0 && <ul>{job.problems.slice(0, 20).map((p) => <li key={p} dir="auto">{p}</li>)}</ul>}</Notice>)}
     </Section>
   )
 }
 
-// ---------------------------------------------------------------- the folder
+// ---------------------------------------------------------------- the ones kept
 
-// Typed as a path: a second drive or a share. The server checks it and leaves a marker in it, so a drive that isn't
-// plugged in is noticed and not written to; a folder that lost its marker is chosen again.
-function Folder({ view, changed }: { view: BackupView; changed: () => void }) {
+function Kept({ view, changed, restore }: { view: BackupView; changed: () => void; restore: (name: string) => void }) {
   const { http } = useSession()
-  const [folder, setFolder] = useState(view.chosenFolder ?? '')
-  const { form, problems, failure, busy, check, send } = useFormState<'folder'>()
-  const differs = folder.trim() !== (view.chosenFolder ?? '') || !!view.folderProblem
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (busy || !differs || !check({})) return
-    const to = folder.trim()
-    await send(['folder'], async () => { await setBackupFolder(http, { folder: to }); toast(to ? t('Backups will go to {folder}', { folder: to }) : t('Backups will go to the data folder')); changed() })
+  const [busy, setBusy] = useState('')
+  const act = async (file: BackupFile, run: () => Promise<void>) => {
+    setBusy(file.name)
+    try { await run() } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
+  }
+  const download = async (file: BackupFile) => {
+    if (!await ask({ title: t('Download this backup?'), body: t('It holds everyone’s account and what they watched. Keep it where only you can reach it.'), confirm: t('Download') })) return
+    await act(file, async () => saveFile((await linkBackup(http, file.name)).url, file.name))
+  }
+  const remove = async (file: BackupFile) => {
+    if (!await ask({ title: t('Delete this backup?'), body: t('{name} ({size}) is deleted for good. This can’t be undone.', { name: file.name, size: fileSizeText(file.size) }), confirm: t('Delete'), danger: true })) return
+    await act(file, async () => { await deleteBackup(http, file.name); changed(); toast(t('Backup deleted')) })
   }
   return (
-    <Section title={t('Where backups go')} desc={t('Keep them on a second drive or a network folder, so they survive if this drive fails. Make the folder first, then type its whole path. Backups made by hand go there too.')}>
-      <form ref={form} className="bk-folder app-pad" noValidate onSubmit={submit}>
-        {view.folderProblem && <div className="warn-box" role="alert"><b>{t('Backups can’t be made there now')}</b><br />{view.folderProblem}</div>}
-        <Field label={t('Folder')} hint={t('Empty: the data folder, {folder}', { folder: view.defaultFolder ?? '' })} error={problems.folder}>
-          <Input className="mono" value={folder} spellCheck={false} autoComplete="off" placeholder={view.defaultFolder} maxLength={LIMITS.BackupFolder.folder.maxLength} onChange={(e) => setFolder(e.target.value)} />
+    <Section title={t('Backups on this server')} desc={t('One on the same drive as everything else is lost with it: download one, or keep them on another drive.')}>
+      {view.files.length === 0 ? <p className="muted app-pad">{t('None yet.')}</p> : view.files.map((file) => (
+        <Row key={file.name} label={<>{whenText(file.createdAt)}{file.auto && <span className="set-pill">{t('Scheduled')}</span>}{file.protected && <span className="set-pill">{t('Password protected')}</span>}</>}
+          desc={<>
+            <bdi>{[fileSizeText(file.size), file.version && t('Version {version}', { version: file.version }), view.chosenFolder && (file.elsewhere ? t('In your folder') : t('In the data folder'))].filter(Boolean).join(' · ')}</bdi>
+            <span className="app-paths"><bdi>{file.name}</bdi></span>
+          </>}>
+          <Button size="sm" disabled={busy === file.name} onClick={() => void download(file)} aria-label={t('Download {name}', { name: file.name })}>{t('Download')}</Button>
+          <Button size="sm" disabled={view.job.running} onClick={() => restore(file.name)} aria-label={t('Restore {name}', { name: file.name })}>{t('Restore')}</Button>
+          <Button size="sm" busy={busy === file.name} onClick={() => void remove(file)} aria-label={t('Delete {name}', { name: file.name })}>{t('Delete')}</Button>
+        </Row>
+      ))}
+    </Section>
+  )
+}
+
+// ---------------------------------------------------------------- where they go
+
+function Folder({ view, saved }: { view: BackupView; saved: (view: BackupView) => void }) {
+  const { http } = useSession()
+  const [folder, setFolder] = useState(view.chosenFolder ?? '')
+  const [picking, setPicking] = useState(false)
+  const f = useFormState<'folder'>()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (f.busy || !f.check({})) return
+    void f.send(['folder'], async () => {
+      const now = await setBackupFolder(http, { folder: folder.trim() })
+      toast(now.chosenFolder ? t('Backups will go to {folder}', { folder: now.chosenFolder }) : t('Backups will go to the data folder'))
+      setFolder(now.chosenFolder ?? '')
+      saved(now)
+    })
+  }
+  // A folder that lost its marker is chosen again to carry on.
+  const changed = folder.trim() !== (view.chosenFolder ?? '') || !!view.folderProblem
+  return (
+    <Section title={t('Where backups go')} desc={t('Keep them on a second drive or a network folder, so they survive if this drive fails. The folder has to be there already.')}>
+      <form ref={f.form} className="ui-dialog-form app-pad" noValidate onSubmit={submit}>
+        <Field label={t('Folder')} error={f.problems.folder} hint={<>{t('Empty: the data folder’s own,')} <bdi className="app-path">{view.defaultFolder}</bdi></>}>
+          <Input className="mono" dir="ltr" value={folder} spellCheck={false} autoComplete="off" maxLength={LIMITS.BackupFolder.folder.maxLength} onChange={(e) => setFolder(e.target.value)} />
         </Field>
-        {failure && <div className="error" role="alert"><b>{t('The folder wasn’t changed')}</b><br />{failure}</div>}
-        {differs && <><p className="bk-quiet">{t('Backups hold everyone’s account, so choosing where they go asks for your password.')}</p><div><Button type="submit" variant="primary" busy={busy}>{t('Use this folder')}</Button></div></>}
+        {f.failure && <div className="error" role="alert">{f.failure}</div>}
+        <div className="app-actions">
+          <Button onClick={() => setPicking(true)}>{t('Browse')}</Button>
+          <Button type="submit" variant="primary" busy={f.busy} disabled={!changed}>{t('Use this folder')}</Button>
+        </div>
       </form>
+      {picking && <FolderPicker onClose={() => setPicking(false)} onPick={(path) => { setFolder(path); setPicking(false) }} />}
     </Section>
   )
 }
 
 // ---------------------------------------------------------------- the schedule
 
+// 1 January 2023 was a Sunday, which is day 0.
+const weekday = (day: number) => date(new Date(2023, 0, 1 + day), { weekday: 'long' })
+const hourText = (hour: number) => date(new Date(2023, 0, 1, hour), { hour: 'numeric', minute: '2-digit' })
+const count = (n: number) => Array.from({ length: n }, (_, i) => i)
+
 function Schedule({ view, changed }: { view: BackupView; changed: () => void }) {
   const { http } = useSession()
   const kept = view.schedule
-  const [s, setS] = useState({ frequency: kept.frequency, hour: kept.hour, weekday: kept.weekday, keep: String(kept.keep) })
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(kept.parts))
-  const [replacing, setReplacing] = useState(false)
+  const [draft, setDraft] = useState(kept)
+  const [keep, setKeep] = useState(String(kept.keep))
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
-  const { form, problems, failure, busy, check, send } = useFormState<Passwords | 'keep'>()
-  const on = s.frequency !== 'off'
-  const asksPassword = on && (replacing || !kept.protected)
-  const keep = Number(s.keep)
-
-  const save = async (clearPassword: boolean) => {
-    const secret = asksPassword && !clearPassword ? password : ''
-    const whole = Number.isInteger(keep) && keep >= 1 && keep <= 365
-    // Replacing a password needs a new one; a schedule that never had one may go without.
-    if (busy || (on && !chosen.size) || !check({ ...(whole ? {} : { keep: t('A number from 1 to 365.') }), ...(secret || again || (replacing && !clearPassword) ? passwordProblems(password, again) : {}) })) return
-    await send(['password', 'keep'], async () => {
-      // With nothing chosen, which only a schedule that is off may have, the usual parts are kept.
-      await setBackupSchedule(http, { frequency: s.frequency, hour: s.hour, weekday: s.weekday, keep, ...(chosen.size ? { parts: [...chosen] } : {}), ...(secret ? { password: secret } : {}), ...(clearPassword ? { clearPassword } : {}) })
-      setPassword(''); setAgain(''); setReplacing(false)
-      toast(clearPassword ? t('Scheduled backups no longer have a password') : t('Schedule saved')); changed()
-    })
+  const [changing, setChanging] = useState(!kept.protected)
+  const f = useFormState<'keep' | 'password' | 'again'>()
+  const limits = LIMITS.BackupScheduleChange.keep
+  const now = { ...draft, keep: Number(keep) }
+  const send = async (more: { password?: string; clearPassword?: boolean }) => {
+    await setBackupSchedule(http, { frequency: now.frequency, hour: now.hour, weekday: now.weekday, keep: now.keep, parts: now.parts, ...more })
+    setPassword(''); setAgain('')
+    changed()
+  }
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (f.busy) return
+    const keepWrong = !/^[0-9]+$/.test(keep) || now.keep < limits.minimum || now.keep > limits.maximum
+    if (!f.check(wrongOnly({ keep: keepWrong ? t('A number from {least} to {most}.', { least: limits.minimum, most: limits.maximum }) : undefined, ...(changing ? passwordWords(passwordProblem(password, again, LEAST)) : {}) }))) return
+    void f.send(['keep', 'password'], async () => { await send({ password: (changing && password) || undefined }); toast(t('Schedule saved')) })
   }
   const clear = async () => {
-    if (await ask({ title: t('Take the password off?'), body: t('Backups made from now on aren’t encrypted, and secrets are left out of them. Ones already made keep theirs.'), confirm: t('Remove it'), danger: true })) await save(true)
+    if (!await ask({ title: t('Take the password away?'), body: t('New scheduled backups can be opened by anyone who has the file, and secrets are left out of them. The ones already made keep theirs.'), confirm: t('Take it away'), danger: true })) return
+    void f.send([], async () => { await send({ clearPassword: true }); toast(t('Scheduled backups no longer have a password')) })
   }
+  const on = draft.frequency !== 'off'
   return (
-    <Section title={t('Back up by itself')} desc={t('The backup is made in the background at the time you choose. If the server was off, it’s made soon after it next starts.')}>
-      <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); void save(false) }}>
-        <Row label={t('How often')}>
-          <Segmented<BackupFrequency> label={t('How often')} value={s.frequency} onChange={(frequency) => setS({ ...s, frequency })} options={[{ value: 'off', label: t('Off') }, { value: 'daily', label: t('Every day') }, { value: 'weekly', label: t('Every week') }]} />
-        </Row>
-        {on && (
-          <>
-            {s.frequency === 'weekly' && <Row label={t('On')}><Select value={String(s.weekday)} onChange={(e) => setS({ ...s, weekday: Number(e.target.value) })} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: t(d) }))} /></Row>}
-            <Row label={t('At')} desc={t('In the server’s own time zone.')}><Select value={String(s.hour)} onChange={(e) => setS({ ...s, hour: Number(e.target.value) })} options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: `${String(h).padStart(2, '0')}:00` }))} /></Row>
-            <div className="app-pad">
-              <Field label={t('Keep the newest')} error={problems.keep} hint={keep < kept.keep ? t('Keeping fewer deletes backups at the next run, so this asks for your password.') : t('Older scheduled backups are deleted. Ones you make yourself never are.')}>
-                <Input type="number" inputMode="numeric" min={1} max={365} value={s.keep} onChange={(e) => setS({ ...s, keep: e.target.value })} />
-              </Field>
-            </div>
-            <div className="app-pad">
-              <h3>{t('What to include')}</h3>
-              <PartChecks parts={view.parts} chosen={chosen} choose={setChosen} legend={t('What each scheduled backup includes.')} />
-              {!chosen.size && <p className="bk-quiet" role="status">{t('Choose at least one thing to include.')}</p>}
-            </div>
-            <div className="app-pad">
-              <h3>{t('Password')}</h3>
-              <p className="bk-quiet">{t('This server keeps a key made from the password, not the password itself. It opens these backups, as anyone who has this server’s database could anyway.')}</p>
-              {asksPassword ? (
-                <>
-                  <NewPassword {...{ password, again, setPassword, setAgain, problems }} />
-                  {!kept.protected && !password && <p className="bk-quiet">{t('With no password, secrets are left out of these backups.')}</p>}
-                  {replacing && <div className="bk-actions"><Button variant="ghost" onClick={() => { setReplacing(false); setPassword(''); setAgain('') }}>{t('Keep the one it has')}</Button></div>}
-                </>
-              ) : (
-                <><p>{t('Scheduled backups are protected.')}</p><div className="bk-actions"><Button onClick={() => setReplacing(true)}>{t('Change the password')}</Button><Button variant="ghost" busy={busy} onClick={() => void clear()}>{t('Remove it')}</Button></div></>
-              )}
-            </div>
-          </>
-        )}
-        <div className="app-pad">
-          {view.lastAuto && <p className="bk-quiet">{t('Last made {when}.', { when: when(view.lastAuto) })}</p>}
-          {view.lastError && <div className="error" role="alert"><b>{t('The last scheduled backup failed')}</b><br />{view.lastError}</div>}
-          {failure && <div className="error" role="alert">{failure}</div>}
-          <div className="bk-actions"><Button type="submit" variant="primary" busy={busy} disabled={on && !chosen.size}>{t('Save')}</Button></div>
-        </div>
+    <Section title={t('Schedule')} desc={t('Backups the server makes by itself, and how many of those it keeps.')}>
+      <form ref={f.form} className="ui-dialog-form app-pad" noValidate onSubmit={submit}>
+        <Field label={t('Make a backup')}>
+          <Select value={draft.frequency} onChange={(e) => setDraft({ ...draft, frequency: e.target.value as BackupFrequency })}
+            options={[{ value: 'off', label: t('Never') }, { value: 'daily', label: t('Every day') }, { value: 'weekly', label: t('Every week') }]} />
+        </Field>
+        {draft.frequency === 'weekly' && <Field label={t('Day')}>
+          <Select value={draft.weekday} onChange={(e) => setDraft({ ...draft, weekday: Number(e.target.value) })} options={count(7).map((d) => ({ value: String(d), label: weekday(d) }))} />
+        </Field>}
+        {on && <>
+          <Field label={t('Time')} hint={t('By the clock of the server’s computer.')}>
+            <Select value={draft.hour} onChange={(e) => setDraft({ ...draft, hour: Number(e.target.value) })} options={count(24).map((h) => ({ value: String(h), label: hourText(h) }))} />
+          </Field>
+          <Field label={t('How many to keep')} error={f.problems.keep} hint={now.keep < kept.keep ? t('Fewer than now: the oldest scheduled ones are deleted the next time one is made.') : t('The oldest scheduled ones go first. Backups made by hand are never deleted.')}>
+            <Input inputMode="numeric" maxLength={3} autoComplete="off" value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} />
+          </Field>
+          <Parts parts={view.parts} chosen={new Set(draft.parts)} choose={(to) => setDraft({ ...draft, parts: [...to] })} label={t('What the schedule backs up')} />
+          {changing ? <>
+            <Field label={t('Password for scheduled backups')} error={f.problems.password} hint={t('Optional. It seals them, and keeps keys and other secrets in them.')}>
+              <Input type="password" autoComplete="new-password" maxLength={LIMITS.BackupScheduleChange.password.maxLength} value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+            {password && <Field label={t('The same password again')} error={f.problems.again}>
+              <Input type="password" autoComplete="new-password" maxLength={LIMITS.BackupScheduleChange.password.maxLength} value={again} onChange={(e) => setAgain(e.target.value)} />
+            </Field>}
+          </> : (
+            <Row label={t('Password for scheduled backups')} desc={t('They’re sealed with one. It’s never shown.')}>
+              <Button size="sm" onClick={() => setChanging(true)}>{t('Change the password')}</Button>
+              <Button size="sm" onClick={() => void clear()}>{t('Take it away')}</Button>
+            </Row>
+          )}
+        </>}
+        {f.failure && <div className="error" role="alert">{f.failure}</div>}
+        <div className="app-actions"><Button type="submit" variant="primary" busy={f.busy} disabled={(sameSchedule(now, kept) && !password) || (on && !draft.parts.length)}>{t('Save schedule')}</Button></div>
       </form>
+      {view.lastError && <Notice tone="danger" title={t('The last scheduled backup failed')}>{view.lastError}</Notice>}
+      {view.lastAuto && <p className="muted app-pad">{t('Last scheduled backup: {time}', { time: whenText(view.lastAuto) })}</p>}
     </Section>
   )
 }

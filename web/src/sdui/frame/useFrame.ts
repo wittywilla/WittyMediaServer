@@ -4,7 +4,7 @@
 // first paint and kept, laid out again only when the menu, the window, the theme or the server's name changes, and
 // painted for the state the frame is in (which entry is current, whether More, a group or a drawer is open, the clock).
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { brandParts, DEFAULT_NAME } from '../../brandName'
 import type { StyledPart } from '../../brandStyle'
 import type { Document, Menu } from '../screens'
@@ -130,7 +130,12 @@ export function useFrame(menu: Menu | null, doc: Document | undefined, at: { pat
       return r.action || null
     } catch (e) { console.warn('The app\'s frame:', e); return null }
   }
-  return { scene, insets, pick, rightToLeft: rtl, ready: !!scene, failed, retry: () => setTries((n) => n + 1) }
+  // A list the menu has open (More, a group, a library's drawer), for Back to close; and a television's side menu, which
+  // is open while focus is in it.
+  const listOpen = state.more || !!state.group || state.drawer !== null
+  const shut = useCallback(() => setState((s) => ({ ...s, more: false, group: '', drawer: null })), [])
+  const setOpen = useCallback((open: boolean) => setState((s) => (s.open === open ? s : { ...s, open })), [])
+  return { scene, insets, pick, listOpen, shut, setOpen, rightToLeft: rtl, ready: !!scene, failed, retry: () => setTries((n) => n + 1) }
 }
 
 type Rect = { x: number; y: number; w: number; h: number }

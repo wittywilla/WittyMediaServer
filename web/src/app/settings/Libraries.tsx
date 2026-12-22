@@ -6,11 +6,12 @@ import { IconPlus } from '../../icons'
 import { Button } from '../../ui/Button'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { addLibraryFolders, deleteLibrary, listLibraries, updateLibrary, type Library } from '../api/client.generated'
+import { deleteLibrary, listLibraries, startScan, updateLibrary, type Library } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
-import { Folders, LibraryForm, NotScanned } from '../libraries'
+import { Folders, LibraryForm } from '../libraries'
 import { kindName } from '../roles'
+import { addLibrary, Scan } from '../scans'
 import { useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { EmptyState } from '../../ui/EmptyState'
@@ -34,7 +35,6 @@ export function Libraries() {
     <>
       <PageHead title={t('Libraries')} desc={t('What this server holds: each library has a name, a kind, and the folders on the server’s computer that it comes from.')}
         actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setEditing(null)}>{t('Add a library')}</Button>} />
-      <NotScanned />
       {failed && !libraries ? <LoadFailed what={t('Your libraries')} why={why(failed)} retry={reload} />
         : !libraries ? <Spinner />
         : libraries.length === 0 ? <EmptyState title={t('No libraries yet')} text={t('Add one to tell the server where your media is.')} action={<Button onClick={() => setEditing(null)}>{t('Add your first library')}</Button>} />
@@ -42,6 +42,7 @@ export function Libraries() {
           <Section>
             {libraries.map((l) => (
               <Row key={l.id} label={<><bdi>{l.name}</bdi> <span className="set-pill">{kindName(l.kind)}</span></>} desc={<Folders library={l} />}>
+                <Scan library={l} />
                 <Button size="sm" onClick={() => setEditing(l)} aria-label={t('Edit {name}', { name: l.name })}>{t('Edit')}</Button>
                 <Button size="sm" onClick={() => void remove(l)} aria-label={t('Remove {name}', { name: l.name })}>{t('Remove')}</Button>
               </Row>
@@ -52,10 +53,11 @@ export function Libraries() {
         <Dialog title={editing ? t('Edit {name}', { name: editing.name }) : t('Add a library')} size="wide" className="set-modal" onClose={() => setEditing(undefined)}>
           <LibraryForm library={editing ?? undefined} onCancel={() => setEditing(undefined)}
             onSave={async (input) => {
-              if (editing) await updateLibrary(http, editing.id, input)
+              if (!editing) await addLibrary(http, input)
               else {
-                const made = await addLibraryFolders(http, input)
-                if (libraries?.some((l) => l.id === made.id)) toast(t('Added to {name}', { name: made.name }))
+                const saved = await updateLibrary(http, editing.id, input)
+                // Another folder is read at once; one taken away goes with the next scan too.
+                if (String(saved.folders) !== String(editing.folders)) await startScan(http, saved.id, {}).catch((e) => toast(why(e), { tone: 'danger' }))
               }
               setEditing(undefined)
               reload()

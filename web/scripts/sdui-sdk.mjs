@@ -21,6 +21,7 @@ export const pin = JSON.parse(readFileSync(pinFile, 'utf8'))
 export const typesFile = join(web, 'src/sdui/screens.ts')
 export const stylesFile = join(web, 'src/sdui/cardStyles.ts')
 export const iconsFile = join(web, 'src/sdui/iconPaths.ts')
+export const menuFile = join(web, 'src/sdui/settingsMenu.ts')
 // The font, byte for byte, with its licence: the frame measures text with the same letters the Rust apps draw.
 export const fontFiles = [[pin.font, join(web, 'public/fonts/Inter.woff2')], [pin.fontLicence, join(web, 'public/fonts/Inter-OFL.txt')],
   // A guide's own typefaces, fetched only by a page that uses them.
@@ -96,12 +97,32 @@ export type IconName = keyof typeof ICON_PATHS
 `
 }
 
+// The settings menu every app draws: its groups, rows, words, icons and conditions. Each app shows the rows it can open.
+async function menuOf(commit) {
+  const c = JSON.parse(await read(commit, pin.settingsMenu))
+  const row = (r) => JSON.stringify({ id: r.id, key: r.key, title: r.title, icon: r.icon?.web || '', tint: r.tint || '', native: r.native, path: r.path, when: r.when, value: r.value, summary: r.summary, part: r.part, sdui: r.sdui })
+  return `// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+${from(pin.settingsMenu)}
+/** One row of the settings menu. \`native\` names a screen an app may have of its own; \`path\` is the page it opens otherwise. */
+export type MenuRow = { id: string; key: string; title: string; icon: string; tint: string; native?: string; path?: string; when?: string[]; value?: string; summary?: string; part?: string; sdui?: boolean }
+export type MenuGroup = { id: string; key: string; title: string; rows: MenuRow[] }
+
+export const SETTINGS_MENU: MenuGroup[] = [
+${c.groups.map((g) => `  { id: ${JSON.stringify(g.id)}, key: ${JSON.stringify(g.key)}, title: ${JSON.stringify(g.title)}, rows: [\n${g.rows.map((r) => '    ' + row(r) + ',').join('\n')}\n  ] },`).join('\n')}
+]
+`
+}
+
 // wrong: what is out of date, in words. Empty when everything is as that commit has it.
 export async function wrong(commit = pin.commit) {
   const out = []
   if (readFileSync(typesFile, 'utf8') !== await typesOf(commit)) out.push(`src/sdui/screens.ts isn't ${pin.types} at ${commit.slice(0, 9)}`)
   if (readFileSync(stylesFile, 'utf8') !== await stylesOf(commit)) out.push(`src/sdui/cardStyles.ts isn't ${pin.cardStyles} at ${commit.slice(0, 9)}`)
   if (readFileSync(iconsFile, 'utf8') !== await iconsOf(commit)) out.push(`src/sdui/iconPaths.ts isn't ${pin.icons} at ${commit.slice(0, 9)}`)
+  let menu = ''
+  try { menu = readFileSync(menuFile, 'utf8') } catch { /* missing */ }
+  if (menu !== await menuOf(commit)) out.push(`src/sdui/settingsMenu.ts isn't ${pin.settingsMenu} at ${commit.slice(0, 9)}`)
   for (const [from, to] of fontFiles) {
     let have = null
     try { have = readFileSync(to) } catch { /* missing */ }
@@ -116,12 +137,15 @@ async function main(args) {
     writeFileSync(typesFile, await typesOf(commit))
     writeFileSync(stylesFile, await stylesOf(commit))
     writeFileSync(iconsFile, await iconsOf(commit))
+    writeFileSync(menuFile, await menuOf(commit))
     for (const [from, to] of fontFiles) writeFileSync(to, await bytes(commit, from))
     writeFileSync(pinFile, JSON.stringify({ ...pin, commit }, null, 2) + '\n')
     console.log(`SDUI types, card styles, icons and fonts copied from ${pin.repository} ${commit.slice(0, 9)}`)
     return 0
   }
-  if (!args.includes('--check')) { console.error('usage: node scripts/sdui-sdk.mjs --check [--latest] | --update'); return 2 }
+  // --write: the copies as the pinned commit has them, after this script learned to copy something more.
+  if (args.includes('--write')) { writeFileSync(menuFile, await menuOf(pin.commit)); console.log('src/sdui/settingsMenu.ts written from ' + pin.commit.slice(0, 9)); return 0 }
+  if (!args.includes('--check')) { console.error('usage: node scripts/sdui-sdk.mjs --check [--latest] | --update | --write'); return 2 }
   const bad = await wrong()
   if (args.includes('--latest')) { const now = head(); if (now !== pin.commit) bad.push(...(await wrong(now)).map((x) => `${x}, the latest on ${pin.branch}`)) }
   if (bad.length) { console.error(`${bad.join('\n')}\nRun: node scripts/sdui-sdk.mjs --update`); return 1 }

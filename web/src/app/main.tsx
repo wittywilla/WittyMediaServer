@@ -3,8 +3,8 @@
 import { Fragment, StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 // The old app's styles, in its order: these two come first so that styles.css has the last word over them.
-import '../pages/setup/setup.css'
-import '../pages/pair.css'
+import './shared/setup/setup.css'
+import './shared/pair.css'
 import '../styles.css'
 import '../design2.css'
 import '../finish.css'
@@ -13,14 +13,19 @@ import '../oobe.css'
 import '../shell.css'
 import '../ui/ui.css'
 import '../components/standalone.css'
-import '../pages/settings/parental.css'
+import './shared/settings/parental.css'
 import './app.css'
+import '../tvmode/tvmode.css'
+import './tv/tv.css'
 import { serverSpeaks, setLanguage, startingLanguage, useLanguage } from '../i18n'
 import { installTVInput } from '../tv'
+import { installTvMode } from '../tvmode/mode'
 import App from './App'
 
 // A TV remote, a game controller and the arrow keys move the focus, and Back goes back, as in every Witty app.
 installTVInput()
+// TV mode, if this device is in it or the address asks for it (?tv=1): before the first page, which is asked for by it.
+installTvMode()
 
 // After the server is updated, a page that was open asks for parts that are gone. Load the new app instead, once: a second
 // failure within a minute is a real fault, and the page says so.

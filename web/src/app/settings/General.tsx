@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { t } from '../../i18n'
+import { UI_LANGUAGES } from '../../languages'
 import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
@@ -11,13 +13,16 @@ import { useChanges } from '../events'
 import { focusInvalid, useReload } from '../forms'
 import { useSession } from '../session'
 import { Brand, BrandMark, LoadFailed, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
+import { useTvPart } from '../tv/OnAComputer'
 import { NameDialog } from './NameDialog'
-import { Port } from './Port'
 import { why } from '../words'
 
 // The settings the save bar keeps. The parents' PIN is set on its own.
-const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin', 'ratingCountry', 'musicInfoOnline'] as const
+const KEPT = ['adultsManageKids', 'signInScreen', 'profilesAway', 'pairingPin', 'ratingCountry', 'uiLanguage'] as const
 const same = (a: Settings, b: Settings) => KEPT.every((k) => a[k] === b[k])
+
+// Each language as its own speakers write it, so that anyone finds theirs whatever language the page is in.
+const ownName = (code: string) => new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
 
 // What the whole server is called, and who looks after the kids' accounts. Changes are kept with the save bar, as the old
 // app does for settings that several fields make up.
@@ -27,6 +32,7 @@ export function General() {
   useChanges(['server'], reload)
   const ratings = useReload(() => getRatings(http))
   const [naming, setNaming] = useState(false)
+  const nameInstead = useTvPart('appearance.brand')
   const [draft, setDraft] = useState<Settings | null>(null)
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
@@ -54,7 +60,7 @@ export function General() {
     if (draft.profilesAway !== saved.profilesAway) change.profilesAway = draft.profilesAway
     if (draft.pairingPin !== saved.pairingPin) change.pairingPin = draft.pairingPin
     if (draft.ratingCountry !== saved.ratingCountry) change.ratingCountry = draft.ratingCountry
-    if (draft.musicInfoOnline !== saved.musicInfoOnline) change.musicInfoOnline = draft.musicInfoOnline
+    if (draft.uiLanguage !== saved.uiLanguage) change.uiLanguage = draft.uiLanguage
     setBusy(true)
     try {
       const now = await changeSettings(http, change)
@@ -79,23 +85,17 @@ export function General() {
           <Row label={t('Server name')} desc={t('What everyone sees at the top of every page, in its colours, with its badge.')}>
             <span className="app-name-shown"><BrandMark server={server} /><Brand server={server} /></span>
             <Button size="sm" onClick={() => setNaming(true)}>{t('Change')}</Button>
-            {naming && <NameDialog saved={saved} close={() => setNaming(false)} />}
+            {naming && (nameInstead ? nameInstead(() => setNaming(false)) : <NameDialog saved={saved} close={() => setNaming(false)} />)}
+          </Row>
+          <Row label={t('Language')} desc={t('For everyone, on every device, and the sign-in page. Titles stay as your files and sources give them.')}>
+            <Select aria-label={t('Language')} value={draft.uiLanguage} onChange={(e) => setDraft({ ...draft, uiLanguage: e.target.value })}
+              options={[{ value: '', label: t('Each device’s own') }, ...UI_LANGUAGES.map((code) => ({ value: code, label: ownName(code) }))]} />
           </Row>
           <Row label={t('Adults look after the kids’ accounts')} desc={t('Adults without limits can add, change and remove the kids’ accounts. Off, only administrators can.')}>
             <Switch label={t('Adults look after the kids’ accounts')} checked={draft.adultsManageKids} onChange={(v) => setDraft({ ...draft, adultsManageKids: v })} />
           </Row>
         </Section>
-        <Section title={t('Signing in')}>
-          <Row label={t('Sign-in screen')} desc={t('Pictures to pick from, “Who’s watching?”, or a form for a name and password.')}>
-            <Select aria-label={t('Sign-in screen')} value={draft.signInScreen} onChange={(e) => setDraft({ ...draft, signInScreen: e.target.value })}
-              options={[{ value: 'profiles', label: t('Pictures to pick from') }, { value: 'names', label: t('Name and password') }]} />
-          </Row>
-          <Row label={t('Show the pictures away from home')} desc={t('Away from home everyone still needs their password, and kids’ accounts without one can’t sign in.')}>
-            <Switch label={t('Show the pictures away from home')} checked={draft.profilesAway} disabled={draft.signInScreen !== 'profiles'} onChange={(v) => setDraft({ ...draft, profilesAway: v })} />
-          </Row>
-          <Row label={t('Devices show a PIN')} desc={t('A device that asks to be approved shows a PIN that changes every 30 seconds. Approving it takes the PIN, so nobody can trick you into approving a device you can’t see.')}>
-            <Switch label={t('Devices show a PIN')} checked={draft.pairingPin} onChange={(v) => setDraft({ ...draft, pairingPin: v })} />
-          </Row>
+        <Section title={t('Parents’ PIN')} desc={<>{t('How people sign in is under')} <Link to="/settings/security">{t('Sign-in and security')}</Link>.</>}>
           <ParentsPin set={saved.parentsPinSet} changed={reload} />
         </Section>
         <Section title={t('Age ratings')}>
@@ -104,15 +104,9 @@ export function General() {
               options={(ratings.value?.countries ?? [{ code: draft.ratingCountry, name: draft.ratingCountry }]).map((c) => ({ value: c.code, label: countryName(c) })).sort((a, b) => a.label.localeCompare(b.label))} />
           </Row>
         </Section>
-        <Section title={t('Music')}>
-          <Row label={t('Look artists up online')} desc={t('When on, the names of artists in your music are sent to Wikipedia, to show a short biography and a picture. Off, nothing is sent.')}>
-            <Switch label={t('Look artists up online')} checked={draft.musicInfoOnline} onChange={(v) => setDraft({ ...draft, musicInfoOnline: v })} />
-          </Row>
-        </Section>
         {failure && <div className="error" role="alert">{failure}</div>}
         <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(saved); setFailure('') }} />
       </form>
-      <Port />
     </>
   )
 }

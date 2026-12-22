@@ -692,7 +692,7 @@ export interface FilterBarProps {
   /** Filters */
   fields?: FilterField[];
   /** The server's orders offered, first the default unless the page's own come first. Each can be turned around: ascending or descending. */
-  sorts?: ('title' | 'added' | 'released' | 'creator' | 'year' | 'rating' | 'shuffle')[];
+  sorts?: ('title' | 'added' | 'released' | 'creator' | 'year' | 'rating' | 'quality' | 'shuffle')[];
   /** Orders the page's source understands beyond the server's: a field of the module's own, such as series or narrator. Each has a value (sent as sort), a label and whether it starts descending. They follow sorts; with sorts empty, the first of them is the default. */
   ownSorts?: SortOption[];
   /** The number of titles found. */

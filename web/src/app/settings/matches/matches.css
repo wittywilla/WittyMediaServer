@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* Fix matches. Sizes and colours are the app's tokens; sides are logical, so it reads the same right to left. */
+.mx-count { margin-inline-start: var(--sp-1); padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--bg-3); color: var(--fg-2); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.mx-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-3); margin-block-end: var(--sp-3); }
+.mx-filters > .field { margin: 0; }
+.mx-find { flex: 1 1 16rem; max-inline-size: 26rem; }
+.mx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-block: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
+.mx-bar > span { flex: 1 1 12rem; min-inline-size: 0; }
+.mx-bar.sticky { position: sticky; inset-block-end: var(--sp-3); z-index: 2; border-color: var(--accent-line); }
+.mx-keys { margin: var(--sp-2) 0; color: var(--fg-3); font-size: var(--text-sm); }
+.mx-list { list-style: none; margin: 0; padding: 0; border-block-start: 1px solid var(--border); }
+.mx-item { border-block-end: 1px solid var(--border); }
+.mx-item.on { background: var(--bg-2); box-shadow: inset 3px 0 var(--accent); }
+[dir="rtl"] .mx-item.on { box-shadow: inset -3px 0 var(--accent); }
+.mx-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2); }
+.mx-check { flex: none; display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border: 0; background: none; color: var(--accent-text); cursor: pointer; }
+.mx-check > span { display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border: 2px solid var(--control-line); border-radius: var(--r-xs); background: var(--bg-2); }
+.mx-check[aria-checked="true"] > span { border-color: var(--accent); }
+.mx-open { flex: 1 1 auto; min-inline-size: 0; display: grid; gap: 2px; padding: var(--sp-2); border: 0; border-radius: var(--r-md); background: none; color: var(--fg); text-align: start; cursor: pointer; font: inherit; }
+.mx-open:hover { background: var(--bg-3); }
+.mx-title { font-weight: 600; overflow-wrap: anywhere; }
+.mx-file { color: var(--fg-3); font-family: var(--font-mono); font-size: var(--text-xs); overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.mx-hint { color: var(--fg-2); font-size: var(--text-sm); }
+.mx-detail { display: grid; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3) var(--sp-4); padding-inline-start: calc(2.75rem + var(--sp-4)); }
+.mx-detail h3 { margin: 0; font-size: var(--text-base); }
+.mx-sugs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.mx-sug { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); }
+.mx-sug > div { flex: 1 1 14rem; min-inline-size: 0; }
+.mx-sug p { margin: 2px 0 0; color: var(--fg-2); font-size: var(--text-sm); }
+.mx-n { flex: none; inline-size: 1.75rem; block-size: 1.75rem; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--bg-3); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
+.mx-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.mx-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2); }
+.mx-form > .field { flex: 1 1 14rem; margin: 0; }
+.mx-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.mx-change { display: flex; align-items: flex-start; gap: var(--sp-1); }
+.mx-change > div { flex: 1; min-inline-size: 0; padding-block: var(--sp-2); }
+.mx-change s { color: var(--fg-3); }
+.mx-pager { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-block-start: var(--sp-3); }
+.mx-rule { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-2) var(--sp-3); align-items: end; padding: var(--sp-3) 0; border-block-end: 1px solid var(--border); }
+.mx-rule > .field { margin: 0; }
+.mx-rule-acts { display: flex; align-items: center; gap: var(--sp-1); }
+.mx-tried { margin-block-start: var(--sp-3); }
+.mx-eps input { inline-size: 5rem; }
+@media (max-width: 760px) { .mx-detail { padding-inline-start: var(--sp-3); } }

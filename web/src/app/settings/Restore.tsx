@@ -1,324 +1,219 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { date, num, t, tn, tx } from '../../i18n'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { t, tn, tx } from '../../i18n'
+import { fileSizeText } from '../../sizeText'
 import { Button } from '../../ui/Button'
-import { Field, Input, Select } from '../../ui/Field'
-import { ask } from '../../ui/Overlay'
+import { Field, Input } from '../../ui/Field'
+import { Notice } from '../../ui/Notice'
+import { ask, Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { cancelBackup, cancelRestore, getBackup, inspectBackup, LIMITS, startRestore, undoRestore, type BackupInspection, type BackupJob, type BackupPartContent, type BackupView } from '../api/client.generated'
-import { BASE, Failed, type Http } from '../api/http'
-import { useFormState, useReload } from '../forms'
+import { cancelRestore, LIMITS, startRestore, undoRestore, type BackupInspection, type BackupView } from '../api/client.generated'
+import { BASE, Failed } from '../api/http'
+import { useFormState } from '../forms'
+import { Restarting, useInstance } from '../restart'
+import { pickFile } from '../screens/files'
 import { useSession } from '../session'
-import { Bar, LoadFailed, Section, Spinner } from '../ui/parts'
-import { fileSize, why } from '../words'
-import '../../pages/settings/backup.css'
+import { Bar, Section } from '../ui/parts'
+import { why } from '../words'
+import { JobProgress, Parts, whenText } from './Backup'
+import { lacking, percent } from './backupModel'
 
-// Bringing a backup back: choose a file, have it checked, see what's in it, choose what to take, agree. It's the same in
-// Settings and in first-time setup, where there's no account yet and, from another computer, the setup code goes along.
+// Bringing a backup back: one of the server's or a file, checked from end to end before anything changes, then what's in it,
+// and only then the restore. And undoing the last one.
 
 const WORD = 'RESTORE'
-const POLL_MS = 1000
-/** How long the server may take to come back: it brings the data in as it starts. */
-export const RESTORE_PATIENCE_MS = 300_000
-export const when = (at: string) => date(at, { dateStyle: 'medium', timeStyle: 'short' })
-export const restoreLate = () => t('The server hasn’t come back. Start it again by hand: the restore happens as it starts.')
 
-/** The state of backups and the job going on, asked for again every second while one runs. */
-export function useBackup(http: Http) {
-  const state = useReload(() => getBackup(http))
-  const running = !!state.value?.job.running
-  const { reload } = state
-  useEffect(() => {
-    if (!running) return
-    const look = () => { if (document.visibilityState === 'visible') reload() }
-    const timer = window.setInterval(look, POLL_MS)
-    document.addEventListener('visibilitychange', look)
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', look) }
-  }, [running, reload])
-  return state
-}
-
-export function JobProgress({ job, stop }: { job: BackupJob; stop?: () => void }) {
-  return (
-    <div className="bk-progress">
-      <p className="bk-phase" role="status">{job.phase ? tx(job.phase) : t('Working…')}</p>
-      <Bar value={job.total > 0 ? Math.min(100, (job.done / job.total) * 100) : undefined} label={job.phase ? tx(job.phase) : t('Working')} />
-      {job.total > 0 && <p className="bk-quiet">{t('{done} of about {total}. You can leave this page while it runs.', { done: fileSize(job.done), total: fileSize(job.total) })}</p>}
-      {stop && <div className="bk-actions"><Button onClick={stop}>{t('Stop')}</Button></div>}
-    </div>
-  )
-}
-
-type AnyPart = { id: string; label: string; description: string; needs: string[] }
-
-/** Turning a part on brings what it needs; turning it off takes with it whatever needs it. */
-function flip(parts: AnyPart[], chosen: ReadonlySet<string>, part: AnyPart, on: boolean): Set<string> {
-  const next = new Set(chosen)
-  if (on) { next.add(part.id); part.needs.filter((n) => parts.some((p) => p.id === n)).forEach((n) => next.add(n)) }
-  else { next.delete(part.id); parts.filter((p) => p.needs.includes(part.id)).forEach((p) => next.delete(p.id)) }
-  return next
-}
-
-export function PartChecks<P extends AnyPart>({ parts, chosen, choose, legend, size }: { parts: P[]; chosen: ReadonlySet<string>; choose: (s: Set<string>) => void; legend: string; size?: (p: P) => string | undefined }) {
-  return (
-    <fieldset className="bk-parts">
-      <legend className="sr-only">{legend}</legend>
-      {parts.map((p) => {
-        const needs = p.needs.map((id) => parts.find((x) => x.id === id)).filter((x) => x !== undefined).map((x) => tx(x.label))
-        return (
-          <label key={p.id} className="bk-part">
-            <input type="checkbox" checked={chosen.has(p.id)} onChange={(e) => choose(flip(parts, chosen, p, e.target.checked))} />
-            <span className="bk-part-text">
-              <span className="bk-part-head"><b>{tx(p.label)}</b><span className="bk-size">{size?.(p)}</span></span>
-              <span className="bk-quiet">{tx(p.description)}{needs.length > 0 && ' ' + t('Needs {parts} too.', { parts: needs.join(t(' and ')) })}</span>
-            </span>
-          </label>
-        )
-      })}
-    </fieldset>
-  )
-}
-
-// What a part holds, in words: its entries and its files.
-const holds = (p: BackupPartContent) => [
-  p.rows ? tn('{count} entry', '{count} entries', p.rows) : '',
-  p.files ? `${tn('{count} file', '{count} files', p.files)}, ${fileSize(p.bytes)}` : '',
-].filter(Boolean).join(', ') || t('nothing in it')
-
-// An upload shows how far along it is, which fetch can't.
-function upload(file: File, setupCode: string | undefined, progress: (done: number) => void): Promise<string> {
-  return new Promise((done, failed) => {
+/** Sends a file as it is, saying how far it is, which fetch can't. The answer is the name the server gave it. */
+function upload(file: File, signal: AbortSignal, sent: (bytes: number) => void): Promise<string> {
+  return new Promise((done, fail) => {
     const x = new XMLHttpRequest()
     x.open('POST', BASE + '/backup/restore/upload')
-    if (setupCode) x.setRequestHeader('X-Setup-Code', setupCode)
     x.setRequestHeader('Content-Type', 'application/zip')
-    x.upload.onprogress = (e) => progress(e.loaded)
-    x.onerror = () => failed(new Error(t('The upload didn’t finish. Check the connection and try again.')))
+    x.setRequestHeader('Accept', 'application/json')
+    x.upload.onprogress = (e) => sent(e.loaded)
+    x.onerror = () => fail(new Failed('unreachable', 0, ''))
+    x.onabort = () => fail(new Failed('stopped', 0, t('The upload was stopped.')))
     x.onload = () => {
-      let said: { file?: string; code?: string; title?: string; detail?: string } | null = null
-      try { said = JSON.parse(x.responseText) } catch { /* not JSON */ }
-      if (x.status === 201 && said?.file) done(said.file)
-      else failed(said?.code ? new Failed(said.code, x.status, said.detail ?? said.title ?? '') : new Error(t('The upload was refused.')))
+      let said: { file?: string; code?: string; detail?: string; title?: string } = {}
+      try { said = JSON.parse(x.responseText) } catch { /* not the server's own answer */ }
+      if (x.status === 201 && said.file) done(said.file)
+      else fail(new Failed(said.code ?? 'unknown', x.status, said.detail ?? said.title ?? ''))
     }
+    signal.addEventListener('abort', () => x.abort())
     x.send(file)
   })
 }
-const uploadWhy = (e: unknown) => (e instanceof Error && !(e instanceof Failed) ? e.message : why(e))
 
-function ListBlock({ title, items, warn }: { title: string; items: string[]; warn?: boolean }) {
-  if (!items.length) return null
-  return (
-    <div className={'bk-block' + (warn ? ' warn' : '')}>
-      <h3>{title}</h3>
-      <ul className="bk-list">{items.slice(0, 50).map((s) => <li key={s}>{s}</li>)}</ul>
-      {items.length > 50 && <p className="bk-quiet">{t('…and {count} more.', { count: num(items.length - 50) })}</p>}
-    </div>
-  )
-}
-
-/** `started` is told once the server restarts to bring the data in. `initial` is a kept backup to check at once. */
-export function RestoreFlow({ firstRun, initial, started }: { firstRun?: boolean; initial?: string; started: () => void }) {
-  const session = useSession()
-  const [setupCode, setSetupCode] = useState('')
-  const http = useMemo<Http>(() => {
-    if (!setupCode) return session.http
-    const more = (options?: { headers?: Record<string, string> }) => ({ ...options, headers: { ...options?.headers, 'X-Setup-Code': setupCode } })
-    return {
-      json: (m, p, b, o) => session.http.json(m, p, b, more(o)),
-      none: (m, p, b, o) => session.http.none(m, p, b, more(o)),
-      raw: (m, p, b, o) => session.http.raw(m, p, b, more(o)),
-      upload: (m, p, b, type, o) => session.http.upload(m, p, b, type, more(o)),
-    }
-  }, [session.http, setupCode])
-  const { value: view, failed, reload } = useBackup(http)
-  const [file, setFile] = useState(initial ?? '')
-  const [password, setPassword] = useState('')
-  const [tried, setTried] = useState(false)
+export function Restore({ view, changed, check, asked }: { view: BackupView; asked: boolean; changed: () => void; check: (file: string, password?: string) => Promise<void> }) {
+  const { http } = useSession()
+  const instance = useInstance()
+  const [sending, setSending] = useState<{ sent: number; size: number } | null>(null)
   const [failure, setFailure] = useState('')
-  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null)
-  const picker = useRef<HTMLInputElement>(null)
-
-  // Asking with the code that was just typed.
-  useEffect(() => { if (setupCode) reload() }, [setupCode, reload])
-
-  const check = async (name: string, secret: string) => {
-    setFailure('')
-    setTried(!!secret)
-    try { await inspectBackup(http, { file: name, ...(secret ? { password: secret } : {}) }); reload() } catch (e) { setFailure(why(e)) }
-  }
-  // A backup chosen from the list on the other tab is checked at once.
-  const first = useRef(initial)
-  useEffect(() => {
-    if (!view || !first.current) return
-    const name = first.current
-    first.current = undefined
-    if (!view.job.running) void check(name, '')
-  })
-
-  // The restart can come and go between two looks, so a server that has gone away while it was restoring counts too.
-  const restoring = !!view?.job.running && view.job.kind === 'restore'
-  const gone = !!view?.job.restarting || (restoring && !!failed)
-  useEffect(() => { if (gone) started() }, [gone, started])
-
-  if (!view) {
-    if (failed instanceof Failed && failed.code === 'setup_code') return <SetupCode wrong={!!setupCode} use={setSetupCode} />
-    return failed ? <LoadFailed what={t('Restore')} why={why(failed)} retry={reload} /> : <Spinner />
-  }
-
-  const pick = async (f: File) => {
-    setFailure(''); setPassword(''); setUploading({ done: 0, total: f.size })
-    try {
-      const name = await upload(f, setupCode, (done) => setUploading({ done, total: f.size }))
-      setFile(name)
-      await check(name, '')
-    } catch (e) { setFailure(uploadWhy(e)) } finally { setUploading(null) }
-  }
-  const stop = async () => { try { await cancelBackup(http); reload() } catch (e) { toast(why(e), { tone: 'danger' }) } }
-  const cancelWaiting = async () => { try { await cancelRestore(http); toast(t('The restore was cancelled')); reload() } catch (e) { toast(why(e), { tone: 'danger' }) } }
-
+  const stop = useRef<AbortController | null>(null)
+  useEffect(() => () => stop.current?.abort(), [])
   const { job, inspection } = view
-  const mine = job.kind !== 'create'
-  const busy = !!uploading || job.running
+  const mine = job.kind === 'inspect' || job.kind === 'restore'
+
+  const choose = async () => {
+    const file = await pickFile(['.zip', 'application/zip'])
+    if (!file) return
+    setFailure('')
+    setSending({ sent: 0, size: file.size })
+    stop.current = new AbortController()
+    try {
+      const name = await upload(file, stop.current.signal, (sent) => setSending({ sent, size: file.size }))
+      await check(name)
+    } catch (e) { setFailure(why(e)) } finally { setSending(null) }
+  }
+  const takeBack = async () => {
+    try { await cancelRestore(http); changed(); toast(t('The restore was cancelled')) } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
+
+  if (job.restarting) return <Section id="restore" title={t('Restore a backup')}><Restarting before={instance} to="/" words={t('The server is starting again to bring your data in. Everyone signs in again afterwards.')} /></Section>
   return (
-    <div className="app-pad">
-      {view.pending && !restoring && (
-        <div className="warn-box" role="status">
-          <b>{t('A restore is waiting')}</b>
-          <p>{t('It happens the next time this server starts.')} {!view.canRestart && t('This server can’t restart itself: stop it and start it again.')}</p>
-          <Button size="sm" onClick={() => void cancelWaiting()}>{t('Cancel it')}</Button>
+    <Section id="restore" title={t('Restore a backup')} desc={t('Bring back a backup from this server or from a file. Every file in it is checked before anything changes, and one that doesn’t pass is refused.')}>
+      {view.pending && (
+        <Notice tone="warn" title={t('A restore is waiting')} action={<Button onClick={() => void takeBack()}>{t('Cancel it')}</Button>}>{t('It happens the next time this server starts.')}</Notice>
+      )}
+      {sending ? (
+        <div className="app-pad">
+          <p role="status">{t('Uploading the backup')}</p>
+          <Bar value={percent(sending.sent, sending.size)} label={t('Uploading the backup')} />
+          <p className="muted">{t('{done} of {total}. Stay on this page until it’s done.', { done: fileSizeText(sending.sent), total: fileSizeText(sending.size) })}</p>
+          <div className="app-actions"><Button onClick={() => stop.current?.abort()}>{t('Stop')}</Button></div>
         </div>
-      )}
-      <div className="bk-choose">
-        <input ref={picker} className="sr-only" type="file" accept=".zip,application/zip" tabIndex={-1} aria-label={t('Choose a backup file')} disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pick(f) }} />
-        <Button variant={view.files.length ? 'default' : 'primary'} onClick={() => picker.current?.click()} disabled={busy}>{t('Choose a backup file')}</Button>
-        {view.files.length > 0 && (
-          <Select aria-label={t('Or one already on this server')} value={view.files.some((b) => b.name === file) ? file : ''} disabled={busy} onChange={(e) => { const name = e.target.value; setFile(name); setPassword(''); if (name) void check(name, '') }}
-            options={[{ value: '', label: t('Or one already on this server…') }, ...view.files.map((b) => ({ value: b.name, label: `${when(b.createdAt)}, ${fileSize(b.size)}${b.protected ? ', ' + t('protected') : ''}` }))]} />
-        )}
-      </div>
-      {uploading && (
-        <div className="bk-progress">
-          <p className="bk-phase" role="status">{t('Uploading {done} of {total}', { done: fileSize(uploading.done), total: fileSize(uploading.total) })}</p>
-          <Bar value={(uploading.done / Math.max(1, uploading.total)) * 100} label={t('Uploading')} />
+      ) : job.running && mine ? <JobProgress job={job} changed={changed} /> : (
+        <div className="app-pad">
+          <Button disabled={job.running} onClick={() => void choose()}>{t('Choose a backup file')}</Button>
+          {view.files.length > 0 && <p className="muted">{t('Or press Restore beside one of the backups on this server.')}</p>}
         </div>
-      )}
-      {job.running && mine && <JobProgress job={job} stop={() => void stop()} />}
-      {job.running && !mine && <p className="bk-quiet" role="status">{t('Something else is running. This can start when it’s finished.')}</p>}
-      {!job.running && mine && job.needsPassword && (
-        <form className="bk-pw" noValidate onSubmit={(e) => { e.preventDefault(); if (password) void check(job.file || file, password) }}>
-          <Field label={t('This backup is protected. Enter its password')} error={tried ? t('That password doesn’t open this backup. Try again') : undefined}>
-            <Input type="password" autoComplete="off" autoFocus value={password} maxLength={LIMITS.BackupInspect.password.maxLength} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-          <div><Button type="submit" variant="primary" disabled={!password}>{t('Open it')}</Button></div>
-        </form>
-      )}
-      {!job.running && mine && !job.needsPassword && job.error && (
-        <div className="error" role="alert"><b>{job.refused ? t('This backup was refused, and nothing was changed') : t('That didn’t work, and nothing was changed')}</b><br />{job.error}</div>
       )}
       {failure && <div className="error" role="alert">{failure}</div>}
-      {inspection && !busy && !job.needsPassword && <Preview key={inspection.name + inspection.createdAt} view={view} inspection={inspection} http={http} firstRun={firstRun} changed={reload} />}
-    </div>
+      {!job.running && !sending && mine && (job.needsPassword && job.file
+        ? <Unlock key={job.file} file={job.file} check={check} />
+        : job.error && <Notice tone="danger" title={job.refused ? t('This backup was refused, and nothing was changed') : t('That didn’t work, and nothing was changed')}>{job.error}</Notice>)}
+      {inspection && !job.running && !sending && <Inspected key={inspection.name + inspection.createdAt} found={inspection} asked={asked} changed={changed} />}
+    </Section>
   )
 }
 
-// Restoring from another computer before there's an account: the same proof as making the first account there.
-function SetupCode({ wrong, use }: { wrong: boolean; use: (code: string) => void }) {
-  const [code, setCode] = useState('')
+/** A sealed backup asks for its own password. */
+function Unlock({ file, check }: { file: string; check: (file: string, password?: string) => Promise<void> }) {
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy || !password) return
+    setBusy(true)
+    await check(file, password)
+    setBusy(false)
+  }
   return (
-    <form className="bk-pw" noValidate onSubmit={(e) => { e.preventDefault(); if (code.trim()) use(code.trim()) }}>
-      <Field label={t('Setup code')} required error={wrong ? t('That setup code isn’t right. Check it and type it again.') : undefined}>
-        <Input className="mono" value={code} maxLength={LIMITS.FirstAccount.setupCode.maxLength} autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={(e) => setCode(e.target.value)} />
+    <form className="ui-dialog-form app-pad" noValidate onSubmit={(e) => void submit(e)}>
+      <Field label={t('The backup’s password')} hint={t('This backup is sealed with a password: the one typed when it was made, not yours for signing in.')}>
+        <Input type="password" autoComplete="off" maxLength={LIMITS.BackupInspect.password.maxLength} value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
-      <p className="bk-quiet">{t('You’re on a different device from the server, so it asks for a code to prove the server is yours.')} {t('The server prints the code in its own window when it starts. If it runs without a window, look at what it wrote when it started: the log, or in Docker, its output.')}</p>
-      <div><Button type="submit" variant="primary">{t('Continue')}</Button></div>
+      <div className="app-actions"><Button type="submit" variant="primary" busy={busy} disabled={!password}>{t('Open it')}</Button></div>
     </form>
   )
 }
 
-// What the check found, and the way to bring it back. Everything in it starts ticked.
-function Preview({ view, inspection, http, firstRun, changed }: { view: BackupView; inspection: BackupInspection; http: Http; firstRun?: boolean; changed: () => void }) {
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(inspection.parts.map((p) => p.id)))
-  const [typed, setTyped] = useState('')
-  const { form, problems, failure, busy, check, send } = useFormState<'confirm'>()
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [])
-  const missing = inspection.parts.some((p) => chosen.has(p.id) && p.needs.some((n) => !chosen.has(n)))
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (busy || missing || !chosen.size || !check(typed === WORD ? {} : { confirm: t('Type {word} in capitals to confirm.', { word: WORD }) })) return
-    await send(['confirm'], async () => { await startRestore(http, { confirm: typed, parts: [...chosen] }); changed() })
-  }
-  const made = { date: when(inspection.createdAt), version: inspection.serverVersion }
+const MOST = 50
+function Block({ title, items, children }: { title: string; items: ReactNode[]; children?: ReactNode }) {
+  if (!items.length) return null
   return (
-    <div className="bk-preview">
-      <h2 className="bk-h" ref={heading} tabIndex={-1}>{t('What’s in it')}</h2>
-      <p>{inspection.protected ? t('A backup from {date}, made by version {version}, protected with a password.', made) : t('A backup from {date}, made by version {version}, with no password.', made)} {t('Every file in it checked out.')} {t('It needs {size} of free space to unpack.', { size: fileSize(inspection.needed) })}</p>
-      <PartChecks parts={inspection.parts} chosen={chosen} choose={setChosen} legend={t('What to bring back')} size={holds} />
-      {missing && <div className="warn-box" role="status">{t('Some of what you’ve chosen needs parts you’ve left out.')}</div>}
-      <p className="bk-quiet">{t('Anything you untick stays as it is on this server now, unless it depends on something you’re replacing: watch history, say, can’t stay if the library is replaced, as its numbers would point at other titles.')}</p>
-      {inspection.accounts.length > 0 && chosen.has('users') && (
-        <div className="bk-block">
-          <h3>{t('Who can sign in afterwards')}</h3>
-          <ul className="bk-list">{inspection.accounts.map((a) => <li key={a.name}><b>{a.name}</b>{a.admin && ' ' + t('(administrator)')}</li>)}</ul>
-          <p className="bk-quiet">{t('These replace the accounts here, with the passwords they had. If you don’t recognise an administrator here, stop: whoever made this backup could sign in.')}</p>
-        </div>
-      )}
-      {inspection.libraries.length > 0 && chosen.has('library') && (
-        <div className="bk-block">
-          <h3>{t('Folders the server will use')}</h3>
-          <ul className="bk-list">{inspection.libraries.map((l) => <li key={l.name}><b>{l.name}</b> ({tn('{count} title', '{count} titles', l.titles)}): <span className="mono">{l.folders.join(', ') || t('no folders')}</span></li>)}</ul>
-        </div>
-      )}
-      <ListBlock title={t('Addresses it would contact')} items={inspection.addresses} />
-      <ListBlock title={t('Left out, on purpose')} items={inspection.dropped} warn />
-      <ListBlock title={t('Metadata files changed by hand')} items={inspection.handEdited} />
-      <ListBlock title={t('Problems in those files')} items={inspection.problems} warn />
-      <ListBlock title={t('What happens to sign-ins, keys and modules')} items={inspection.notes} />
-      <form ref={form} className="bk-block" noValidate onSubmit={submit}>
-        <h3>{t('Bring it back')}</h3>
-        <p>{t('What’s on this server now is moved to a safety copy first, and goes back by itself if anything fails. Anything playing is interrupted.')} {view.canRestart ? t('The server restarts.') : t('This server can’t restart itself: stop it and start it again, and it happens then.')} {!firstRun && t('It asks for your password.')}</p>
-        <div className="bk-fields">
-          <Field label={t('Type {word} to confirm', { word: WORD })} required error={problems.confirm}>
-            <Input autoComplete="off" spellCheck={false} value={typed} maxLength={20} onChange={(e) => setTyped(e.target.value)} />
-          </Field>
-        </div>
-        {failure && <div className="error" role="alert">{failure}</div>}
-        <div className="bk-actions"><Button type="submit" variant="danger" busy={busy} disabled={missing || !chosen.size}>{t('Restore this backup')}</Button></div>
-      </form>
+    <>
+      <h3>{title}</h3>
+      <ul>{items.slice(0, MOST).map((x, i) => <li key={i} dir="auto">{x}</li>)}</ul>
+      {items.length > MOST && <p>{tn('…and {count} more.', '…and {count} more.', items.length - MOST)}</p>}
+      {children}
+    </>
+  )
+}
+
+/** What a checked backup holds and would do, and the way on. */
+function Inspected({ found, asked, changed }: { found: BackupInspection; asked: boolean; changed: () => void }) {
+  const [chosen, setChosen] = useState(() => new Set(found.parts.map((p) => p.id)))
+  const [asking, setAsking] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { if (asked) heading.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const lacks = lacking(found.parts, chosen)
+  const holds = (id: string) => {
+    const p = found.parts.find((x) => x.id === id)
+    return p ? [p.rows ? tn('{count} entry', '{count} entries', p.rows) : '', p.files ? `${tn('{count} file', '{count} files', p.files)}, ${fileSizeText(p.bytes)}` : ''].filter(Boolean).join(', ') : ''
+  }
+  return (
+    <div className="set-prose">
+      <h3 ref={heading} tabIndex={-1}>{t('What’s in it')}</h3>
+      <p>{t('A backup from {date}, made by version {version}.', { date: whenText(found.createdAt), version: found.serverVersion })} {found.protected && t('It’s sealed with a password.')} {t('Every file in it checked out.')}</p>
+      <Parts parts={found.parts} chosen={chosen} choose={setChosen} label={t('What to bring back')} more={holds} />
+      {lacks.length > 0 && <Notice tone="warn">{t('Some of what you’ve chosen needs parts that are left out.')}</Notice>}
+      <p>{t('Anything you untick stays as it is on this server now, unless it depends on something you’re replacing.')}</p>
+      {chosen.has('users') && <Block title={t('Who can sign in afterwards')} items={found.accounts.map((a) => <><b>{a.name}</b>{a.admin && ' ' + t('(administrator)')}</>)}>
+        <p>{t('These replace the accounts here, with the passwords they had. If you don’t recognise an administrator here, stop: whoever made this backup could sign in.')}</p>
+      </Block>}
+      {chosen.has('library') && <Block title={t('Folders the server will use')} items={found.libraries.map((l) => <><b>{l.name}</b>: <bdi className="app-path">{l.folders.join(', ') || t('no folders')}</bdi></>)} />}
+      <Block title={t('Addresses it would contact')} items={found.addresses} />
+      <Block title={t('Left out, on purpose')} items={found.dropped} />
+      <Block title={t('Metadata files changed by hand')} items={found.handEdited} />
+      <Block title={t('Problems in those files')} items={found.problems} />
+      <Block title={t('What happens to sign-ins, keys and modules')} items={found.notes} />
+      <p>{t('Unpacking it takes {size} of free space.', { size: fileSizeText(found.needed) })}</p>
+      <Button variant="danger" disabled={!chosen.size || lacks.length > 0} onClick={() => setAsking(true)}>{t('Restore this backup')}</Button>
+      {asking && <Agree parts={[...chosen]} found={found} close={() => setAsking(false)} changed={changed} />}
     </div>
   )
 }
 
-/** How the last restore went, and the way to undo it. */
-export function LastRestore({ view, started }: { view: BackupView; started: (words: string) => void }) {
+function Agree({ parts, found, close, changed }: { parts: string[]; found: BackupInspection; close: () => void; changed: () => void }) {
   const { http } = useSession()
-  const [busy, setBusy] = useState(false)
-  const { last, safety: [copy] } = view
+  const [word, setWord] = useState('')
+  const f = useFormState<'confirm'>()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (f.busy || word !== WORD) return
+    void f.send(['confirm'], async () => { await startRestore(http, { confirm: word, parts }); close(); changed() })
+  }
+  return (
+    <Dialog title={t('Restore this backup?')} size="sm" onClose={close} description={t('What you chose is replaced with the backup from {date}. The server starts again, anything playing stops, and everyone signs in again. What’s here now is moved to a safety copy first, so this can be undone.', { date: whenText(found.createdAt) })}>
+      <form ref={f.form} className="ui-dialog-form" noValidate onSubmit={submit}>
+        <Field label={t('Type {word} to confirm', { word: WORD })} error={f.problems.confirm}>
+          <Input autoComplete="off" spellCheck={false} maxLength={LIMITS.BackupRestoreStart.confirm.maxLength} value={word} onChange={(e) => setWord(e.target.value)} />
+        </Field>
+        {f.failure && <div className="error" role="alert">{f.failure}</div>}
+        <div className="actions app-actions">
+          <Button variant="ghost" onClick={close}>{t('Cancel')}</Button>
+          <Button type="submit" variant="danger" busy={f.busy} disabled={word !== WORD}>{t('Restore')}</Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+/** How the last restore went, and the way back from it. */
+export function LastRestore({ view }: { view: BackupView }) {
+  const { http } = useSession()
+  const instance = useInstance()
+  const [undoing, setUndoing] = useState(false)
+  const last = view.last
+  const copy = view.safety[0]
   if (!last && !copy) return null
   const undo = async () => {
-    if (!await ask({ title: t('Undo the last restore?'), body: t('What the restore replaced goes back, and what’s here now is replaced. The server restarts.'), confirm: t('Put it back'), cancel: t('Keep things as they are'), danger: true })) return
-    setBusy(true)
-    try { await undoRestore(http, { copy: copy.name }); started(t('The server is restarting to put things back.')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+    if (!await ask({ title: t('Undo the last restore?'), body: t('What it replaced is put back, and what was added since goes with what the restore brought. That’s kept as a safety copy, so this can be undone too. The server starts again, and everyone signs in again.'), confirm: t('Undo'), cancel: t('Keep things as they are'), danger: true })) return
+    try { await undoRestore(http, { copy: copy.name }); setUndoing(true) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
     <Section title={t('The last restore')}>
-      <div className="app-pad">
-        {last && !last.ok && <div className="error" role="alert"><b>{t('The last restore didn’t work')}</b><br />{last.error}</div>}
-        {last?.ok && (
-          <>
-            <p className="bk-phase">{last.mode === 'undo' ? t('Put back as it was') : last.mode === 'recovery' ? t('Put back after an interrupted restore') : t('Restored')}</p>
-            <p className="bk-quiet">{last.name ? t('{date} from {name}', { date: when(last.at), name: last.name }) : when(last.at)}</p>
-            {last.notes.map((n) => <p key={n} className="bk-quiet">{n}</p>)}
-          </>
-        )}
-        {copy && (
-          <>
-            <p className="bk-quiet">{t('A safety copy from {date} holds what the last restore replaced.', { date: when(copy.at) })}</p>
-            <div className="bk-actions"><Button busy={busy} onClick={() => void undo()}>{t('Undo the last restore')}</Button></div>
-          </>
-        )}
-      </div>
+      {last && (last.ok
+        ? <Notice tone="ok" title={last.mode === 'restore' ? t('Restored') : t('Put back as it was')}>{whenText(last.at)}{last.name && <> · <bdi>{last.name}</bdi></>}{last.notes.length > 0 && <ul>{last.notes.map((n) => <li key={n} dir="auto">{tx(n)}</li>)}</ul>}</Notice>
+        : <Notice tone="danger" title={t('The last restore didn’t work')}>{last.error}</Notice>)}
+      {undoing ? <Restarting before={instance} to="/" words={t('The server is starting again to put things back.')} /> : copy && (
+        <div className="app-pad">
+          <p>{t('A safety copy from {date} holds what the last restore replaced.', { date: whenText(copy.at) })}</p>
+          <Button onClick={() => void undo()}>{t('Undo the last restore')}</Button>
+        </div>
+      )}
     </Section>
   )
 }

@@ -2,28 +2,50 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { useState, type ReactNode } from 'react'
 import { t, tn } from '../../i18n'
+import { useDevice } from '../../sdui/useDevice'
 import { Button } from '../../ui/Button'
+import { Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
-import { getSystem, listAccounts, listLibraries } from '../api/client.generated'
+import { changeRemote, changeSettings, getRemote, getSettings, listAccounts, listLibraries, listModules } from '../api/client.generated'
+import { useLooks } from '../appearance/data'
+import { NameSection } from '../appearance/NameSection'
+import { PolicyCard } from '../appearance/PolicyCard'
 import { useReload } from '../forms'
 import { roleName } from '../roles'
-import { CopyByHand } from '../screens/CopyByHand'
-import { copyText } from '../screens/files'
 import { useMe, useSession } from '../session'
+import { Addresses } from '../settings/Addresses'
 import { AddDialog } from '../settings/People'
 import { Port } from '../settings/Port'
-import { LoadFailed, Spinner } from '../ui/parts'
+import { TwoStep } from '../settings/YourAccount'
+import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
-import '../../pages/settings/settings.css'
+import '../appearance/appearance.css'
+import '../shared/settings/settings.css'
 
-// The steps of setup after the libraries: the people, the home network, and what was made. Each one can be passed by, and
-// all of it is in Settings afterwards.
+// The smaller steps of setup. Each one can be passed by, and all of it is in Settings afterwards.
 
-/** The people who will use the server, and adding more. */
-export function PeopleStep({ head, actions }: { head: ReactNode; actions: ReactNode }) {
+export type StepProps = { head: ReactNode; actions: ReactNode }
+
+/** The server's name and its colours. */
+export function NameStep({ head, actions }: StepProps) {
+  const device = useDevice()
+  const looks = useLooks(device.formFactor)
+  return (
+    <section className="su-narrow">
+      {head}
+      {looks.value ? <NameSection themes={looks.value.themes} /> : looks.failed ? <LoadFailed what={t('The name')} why={why(looks.failed)} retry={looks.reload} /> : <Spinner />}
+      {actions}
+    </section>
+  )
+}
+
+/** The people who will use the server, adding more, and in advanced setup what look each kind of profile gets. */
+export function PeopleStep({ head, actions, advanced }: StepProps & { advanced: boolean }) {
   const { http } = useSession()
   const me = useMe()
+  const device = useDevice()
   const people = useReload(() => listAccounts(http))
+  const looks = useLooks(device.formFactor)
   const [adding, setAdding] = useState(false)
   return (
     <section className="su-narrow">
@@ -36,51 +58,93 @@ export function PeopleStep({ head, actions }: { head: ReactNode; actions: ReactN
           <Button onClick={() => setAdding(true)}>{t('Add a person')}</Button>
         </>
       )}
+      {advanced && looks.value && <PolicyCard looks={looks.value.looks.looks} themes={looks.value.themes} />}
       {adding && <AddDialog close={() => setAdding(false)} done={people.reload} />}
       {actions}
     </section>
   )
 }
 
-/** The addresses other devices at home open this server by. */
-function Addresses() {
+export function NetworkStep({ head, actions }: StepProps) {
   const { http } = useSession()
-  const system = useReload(() => getSystem(http))
-  const [byHand, setByHand] = useState('')
-  const s = system.value
-  if (system.failed) return <LoadFailed what={t('The server’s address')} why={why(system.failed)} retry={system.reload} />
-  if (!s) return <Spinner />
-  if (s.localOnly || !s.lanUrls.length) return <p className="muted su-gap">{t('Right now it answers only on this computer.')}</p>
-  const copy = async (address: string) => { if (await copyText(address)) toast(t('Copied')); else setByHand(address) }
-  return (
-    <>
-      <p className="su-gap">{t('Other devices at home open:')}</p>
-      <ul className="app-setup-libs">
-        {s.lanUrls.slice(0, 3).map((address) => (
-          <li key={address}><div><code dir="ltr">{address}</code></div><Button size="sm" aria-label={t('Copy {name}', { name: address })} onClick={() => void copy(address)}>{t('Copy')}</Button></li>
-        ))}
-      </ul>
-      {byHand && <CopyByHand text={byHand} onClose={() => setByHand('')} />}
-    </>
-  )
-}
-
-export function NetworkStep({ head, actions }: { head: ReactNode; actions: ReactNode }) {
-  return <section className="su-narrow">{head}<Addresses /><Port />{actions}</section>
-}
-
-/** What the server now has, as it says itself rather than as it was pressed. */
-export function ReadyStep({ head, actions }: { head: ReactNode; actions: ReactNode }) {
-  const { http } = useSession()
-  const made = useReload(() => Promise.all([listLibraries(http), listAccounts(http)]))
-  const libraries = made.value?.[0].libraries, people = made.value?.[1].accounts
+  const settings = useReload(() => getSettings(http))
+  const find = async (lanDiscovery: boolean) => {
+    try { settings.set(await changeSettings(http, { lanDiscovery })) } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
   return (
     <section className="su-narrow">
       {head}
-      {libraries && people && (
+      <Addresses />
+      <Port />
+      {settings.value && (
+        <Section>
+          <Row label={t('Find this server automatically')} desc={t('Apps on your home network can find it. Its name and version are visible to them.')}>
+            <Switch label={t('Find this server automatically')} checked={settings.value.lanDiscovery} onChange={(v) => void find(v)} />
+          </Row>
+        </Section>
+      )}
+      {actions}
+    </section>
+  )
+}
+
+const METHODS = ['', 'tailscale', 'netbird', 'router', 'proxy', 'vps']
+const methodName = (m: string) => {
+  switch (m) {
+    case 'tailscale': case 'netbird': return t('A private network (VPN): {name}', { name: m === 'netbird' ? 'NetBird' : 'Tailscale' })
+    case 'router': return t('A port forwarded by your router')
+    case 'proxy': return t('A reverse proxy')
+    case 'vps': return t('A rented server in front')
+    default: return t('Not chosen')
+  }
+}
+
+export function RemoteStep({ head, actions }: StepProps) {
+  const { http } = useSession()
+  const remote = useReload(() => getRemote(http))
+  const change = async (to: { enabled?: boolean; method?: string }) => {
+    try { remote.set(await changeRemote(http, to)) } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
+  const s = remote.value?.settings
+  return (
+    <section className="su-narrow">
+      {head}
+      {!remote.value || !s ? (remote.failed ? <LoadFailed what={t('Away from home')} why={why(remote.failed)} retry={remote.reload} /> : <Spinner />) : (
+        <Section>
+          <Row label={t('Let devices away from home connect')} desc={t('Off, only your home network reaches this server.')}>
+            <Switch label={t('Let devices away from home connect')} checked={s.enabled} disabled={remote.value.forced} onChange={(enabled) => void change({ enabled })} />
+          </Row>
+          {s.enabled && (
+            <Row label={t('How they get in')} desc={t('The details, such as the address and encryption, are in Settings.')}>
+              <Select aria-label={t('How they get in')} value={s.method} disabled={remote.value.forced} onChange={(e) => void change({ method: e.target.value })}
+                options={METHODS.map((m) => ({ value: m, label: methodName(m) }))} />
+            </Row>
+          )}
+          {remote.value.publicUrl && <Row label={t('Address from outside')} desc={<bdi>{remote.value.publicUrl}</bdi>} />}
+        </Section>
+      )}
+      {actions}
+    </section>
+  )
+}
+
+export function TwoStepStep({ head, actions }: StepProps) {
+  return <section className="su-narrow">{head}<TwoStep />{actions}</section>
+}
+
+/** What the server now has, as it says itself rather than as it was pressed. */
+export function ReadyStep({ head, actions }: StepProps) {
+  const { http } = useSession()
+  const made = useReload(() => Promise.all([listLibraries(http), listAccounts(http), listModules(http)]))
+  const libraries = made.value?.[0].libraries, people = made.value?.[1].accounts, modules = made.value?.[2].modules
+  return (
+    <section className="su-narrow">
+      {head}
+      {libraries && people && modules && (
         <ul className="app-setup-libs" aria-label={t('What you’ve set up')}>
           <li><div><b>{libraries.length ? tn('{count} library', '{count} libraries', libraries.length) : t('No libraries yet')}</b>{libraries.map((l) => <div key={l.id} className="muted"><bdi>{l.name}</bdi></div>)}</div></li>
           <li><div><b>{tn('{count} person', '{count} people', people.length)}</b>{people.map((p) => <div key={p.id} className="muted"><bdi>{p.displayName || p.name}</bdi></div>)}</div></li>
+          {modules.length > 0 && <li><div><b>{tn('{count} module', '{count} modules', modules.length)}</b>{modules.map((m) => <div key={m.id} className="muted"><bdi>{m.name}</bdi></div>)}</div></li>}
         </ul>
       )}
       <Addresses />

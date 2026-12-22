@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 import { focusFirst, focusIsAnyonesChoice } from './tv'
-import { applyPageTitle } from './theme'
+import { applyPageTitle } from './pageTitle'
 import { isBackKey } from './ui/spatial'
 import { t } from './i18n'
 import { announce, speakThrough } from './announce'

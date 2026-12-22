@@ -1,123 +1,183 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { num, t, tk, tx, date } from '../../../i18n'
+import '../../shared/settings/logs/logs.css'
+import { date, num, t, tn } from '../../../i18n'
+import { IconCheck } from '../../../icons'
 import { Button, LinkButton } from '../../../ui/Button'
 import { Tabs } from '../../../ui/Choice'
+import { Field, Input } from '../../../ui/Field'
+import { Notice } from '../../../ui/Notice'
+import { Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
-import { changeLogSettings, getLogSettings, markCrashSeen, saveLogEvidence, type LogHealth, type LogSettings } from '../../api/client.generated'
-import { useReload } from '../../forms'
+import { changeLogSettings, getCrashPath, getLogSettings, LIMITS, markCrashSeen, saveLogEvidence, type Crash, type LogHealth, type LogSettings, type LogSettingsChange } from '../../api/client.generated'
+import { BASE } from '../../api/http'
+import { useFormState, useReload } from '../../forms'
+import { saveFile } from '../../screens/files'
 import { useSession } from '../../session'
 import { LoadFailed, PageHead, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { Bundle } from './Bundle'
-import { CrashBanner, Crashes } from './Crashes'
+import { Crashes } from './Crashes'
 import { Files } from './Files'
+import { Levels } from './Levels'
+import { crashLink, inTrouble, tabLink, tabOf, TABS, unseen, type Tab } from './model'
 import { Modules } from './Modules'
 import { Viewer } from './Viewer'
-import { WhatToLog } from './WhatToLog'
-import '../../../pages/settings/logs/logs.css'
+import { moment } from './words'
 
-// Settings → Logs: reading the log as it's written, how much each part of the server and each module records, the
-// files, crash reports and the download for a bug report. The address says which tab, session or module, so a link can
-// jump straight to one: /settings/logs?session=abc, /settings/logs?module=wittydvd.
+// The server's log: reading it, how much is written, the files, the crash reports, and one file of it all for whoever
+// helps. The address says which tab, session or module, so a link can go straight to one.
 
-const TABS = [
-  { value: 'viewer', label: tk('Viewer') },
-  { value: 'levels', label: tk('What to log') },
-  { value: 'modules', label: tk('Modules') },
-  { value: 'files', label: tk('Files') },
-  { value: 'crashes', label: tk('Crash reports') },
-  { value: 'bundle', label: tk('Download logs') },
-]
-
-// Logging itself in trouble, in plain words.
-function healthProblems(h: LogHealth): string[] {
-  const out: string[] = []
-  if (h.problem) out.push(t("The log can't be written to its folder: {error}. Until that's fixed, lines are kept only in memory and on the console, and the server tries again every 30 seconds. Check the folder under Files.", { error: h.problem }))
-  if (h.lowDisk) out.push(t('The disk holding the logs is nearly full. To save room only warnings and errors are being written, and old logs are being removed.'))
-  if (h.lost) out.push(t('{count} lines could not be written to the log.', { count: num(h.lost) }))
-  if (h.dropped) out.push(t('{count} lines were left out because the disk could not keep up.', { count: num(h.dropped) }))
-  return out
+/** What each tab is given: the settings as they are, and how to change them. */
+export type Page = {
+  view: LogSettings
+  /** Saves a change, says `said` when it's kept and why when it isn't. True when it was kept. */
+  change: (body: LogSettingsChange, said?: string) => Promise<boolean>
+  busy: boolean
+  reload: () => void
 }
 
-export function Logs() {
+const tabName = (tab: Tab): string => {
+  switch (tab) {
+    case 'viewer': return t('Viewer')
+    case 'levels': return t('What to log')
+    case 'modules': return t('Modules')
+    case 'files': return t('Files')
+    case 'crashes': return t('Crash reports')
+    case 'bundle': return t('Download logs')
+  }
+}
+
+export default function Logs() {
   const { http } = useSession()
   const [params] = useSearchParams()
-  const navigate = useNavigate()
+  const tab = tabOf(params)
   const { value: view, failed, reload, set } = useReload(() => getLogSettings(http))
-  const [health, setHealth] = useState<LogHealth | null>(null)
+  // The viewer hears about the log's own trouble with every answer.
+  const [heard, setHeard] = useState<LogHealth | null>(null)
+  const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
-  const asked = params.get('tab') || ''
-  const tab = params.get('session') || params.get('module') ? 'viewer' : TABS.some((x) => x.value === asked) ? asked : 'viewer'
-  const title = t('Logs')
+  useEffect(() => { if (view) setHeard(view.health) }, [view])
+  const onHealth = useCallback((h: LogHealth) => setHeard((was) => (JSON.stringify(was) === JSON.stringify(h) ? was : h)), [])
 
-  // The viewer's every answer carries this; only a change is worth drawing.
-  const lastHealth = useRef('')
-  const onHealth = useCallback((h: LogHealth) => {
-    const s = JSON.stringify(h)
-    if (s !== lastHealth.current) { lastHealth.current = s; setHealth(h) }
-  }, [])
-  useEffect(() => { if (view) onHealth(view.health) }, [view, onHealth])
-
-  const markSeen = useCallback((id: string) => {
-    markCrashSeen(http, id).then(() => set((v: LogSettings | null) => v && { ...v, crashes: v.crashes.map((c) => (c.id === id ? { ...c, seen: true } : c)) }))
-      .catch((e) => toast(why(e), { tone: 'danger' }))
-  }, [http, set])
-
-  // On a phone the tabs scroll sideways: keep the open one in sight, for a deep link.
+  // A recording ends by itself: read again once it has.
+  const until = view?.recordingUntil
   useEffect(() => {
-    const a = document.querySelector<HTMLElement>('.lg-tabs [aria-selected="true"]')
-    if (a?.parentElement) a.parentElement.scrollLeft = a.offsetLeft - a.parentElement.offsetLeft - 16
-  }, [tab, !view])
+    if (!until) return
+    const timer = window.setTimeout(reload, Math.max(1000, new Date(until).getTime() - Date.now() + 1000))
+    return () => window.clearTimeout(timer)
+  }, [until, reload])
 
-  if (!view) return <><PageHead title={title} />{failed ? <LoadFailed what={title} why={why(failed)} retry={reload} /> : <Spinner />}</>
+  // On a phone the tabs scroll sideways: the open one is kept in sight.
+  const ready = !!view
+  useEffect(() => { document.querySelector('.lg-tabs .active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [tab, ready])
 
-  const problems = health ? healthProblems(health) : []
-  const stopRecording = () => { changeLogSettings(http, { recordMinutes: 0 }).then(set).catch((e) => toast(why(e), { tone: 'danger' })) }
-  // "Something just went wrong": keep the last minutes before they're gone.
-  const saveNow = async () => {
-    setSaving(true)
+  const change = async (body: LogSettingsChange, said?: string) => {
+    setBusy(true)
     try {
-      const c = await saveLogEvidence(http, {})
-      set(await getLogSettings(http))
-      toast(t('Saved. It’s under Crash reports, and in the logs you download.'))
-      navigate(`?tab=crashes&crash=${encodeURIComponent(c.id)}`)
-    } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setSaving(false) }
+      set(await changeLogSettings(http, body))
+      if (said) toast(said)
+      return true
+    } catch (e) {
+      toast(why(e), { tone: 'danger' })
+      return false
+    } finally { setBusy(false) }
   }
+  const seen = useCallback((id: string) => {
+    markCrashSeen(http, id).then(reload, (e) => toast(why(e), { tone: 'danger' }))
+  }, [http, reload])
+
+  const head = (
+    <PageHead title={t('Logs')} desc={t('What the server writes down about its own work. It stays on this server unless you send it to someone.')}
+      actions={view && <Button onClick={() => setSaving(true)}>{t('Save what just happened')}</Button>} />
+  )
+  if (!view) return <>{head}{failed ? <LoadFailed what={t('Logs')} why={why(failed)} retry={reload} /> : <Spinner />}</>
+  const page: Page = { view, change, busy, reload }
   return (
     <>
-      <PageHead title={title} desc={t('Read, choose how much, download.')} actions={
-        <>
-          {tab !== 'bundle' && <LinkButton to="?tab=bundle" size="sm">{t('Download logs as ZIP')}</LinkButton>}
-          <Button size="sm" busy={saving} onClick={() => void saveNow()} title={view.flight ? t('Keep the last 10 minutes, in full detail, before they’re gone.') : t('Keep what every part of the server is doing right now.')}>{saving ? t('Saving…') : t('Save what just happened')}</Button>
-        </>
-      } />
-      <CrashBanner crashes={view.crashes} onSeen={markSeen} />
-      {view.recordingUntil && (
-        <div className="lg-banner" role="status">
-          <div className="lg-banner-text">
-            <b>{t('Recording everything until {time}', { time: date(view.recordingUntil, { hour: 'numeric', minute: '2-digit' }) })}</b>
-            <p>{t('Try to make the problem happen now. Logging goes back to your usual settings by itself.')}</p>
-          </div>
-          <div className="lg-banner-actions"><Button size="sm" onClick={stopRecording}>{t('Stop now')}</Button></div>
-        </div>
+      {head}
+      <CrashBanner crashes={view.crashes} seen={seen} />
+      {heard && inTrouble(heard) && <Trouble health={heard} />}
+      {until && (
+        <Notice title={t('Recording everything until {time}', { time: date(until, { timeStyle: 'short' }) })} action={<Button size="sm" busy={busy} onClick={() => void change({ recordMinutes: 0 }, t('Recording stopped'))}>{t('Stop')}</Button>}>
+          {t('Every area and module is written down in full, including the titles of what is played.')}
+        </Notice>
       )}
-      {problems.length > 0 && (
-        <div className="lg-banner bad" role="alert">
-          <div className="lg-banner-text"><b>{t('Logging has a problem')}</b>{problems.map((p) => <p key={p}>{p}</p>)}</div>
-        </div>
-      )}
-      <Tabs className="lg-tabs" label={t('Logs')} value={tab} panelId="lg-panel" items={TABS.map((x) => ({ value: x.value, label: tx(x.label), to: x.value === 'viewer' ? '?' : `?tab=${x.value}` }))} />
-      <div id="lg-panel" role="tabpanel" aria-label={tx(TABS.find((x) => x.value === tab)!.label)}>
-        {tab === 'viewer' && <Viewer categories={view.categories} modules={view.modules} kinds={view.kinds} onHealth={onHealth} />}
-        {tab === 'levels' && <WhatToLog view={view} onView={set} />}
-        {tab === 'modules' && <Modules view={view} onView={set} />}
-        {tab === 'files' && <Files view={view} onView={set} reload={reload} />}
-        {tab === 'crashes' && <Crashes crashes={view.crashes} reload={reload} onSeen={markSeen} />}
-        {tab === 'bundle' && <Bundle />}
+      <Tabs className="lg-tabs" label={t('Logs')} value={tab} panelId="logs-panel" items={TABS.map((x) => ({ value: x, label: tabName(x), to: tabLink(x) }))} />
+      <div id="logs-panel" role="tabpanel" aria-label={tabName(tab)}>
+        {tab === 'viewer' && <Viewer view={view} onHealth={onHealth} />}
+        {tab === 'levels' && <Levels {...page} />}
+        {tab === 'modules' && <Modules {...page} />}
+        {tab === 'files' && <Files {...page} />}
+        {tab === 'crashes' && <Crashes crashes={view.crashes} seen={seen} reload={reload} />}
+        {tab === 'bundle' && <Bundle categories={view.categories} />}
       </div>
+      {saving && <SaveNow close={() => setSaving(false)} done={reload} />}
     </>
+  )
+}
+
+// The log itself in trouble, in plain words.
+function Trouble({ health }: { health: LogHealth }) {
+  return (
+    <Notice tone="danger" title={t('The log has a problem')}>
+      {health.problem && <p>{t('It can’t be written to its folder: {error}. Until that’s fixed, lines are kept only in memory, and the server keeps trying. Check the folder under Files.', { error: health.problem })}</p>}
+      {!!health.problem && health.waiting > 0 && <p>{tn('{n} line is waiting to be written.', '{n} lines are waiting to be written.', health.waiting, { n: num(health.waiting) })}</p>}
+      {health.dropped > 0 && <p>{tn('{n} line was left out because the disk couldn’t keep up.', '{n} lines were left out because the disk couldn’t keep up.', health.dropped, { n: num(health.dropped) })}</p>}
+    </Notice>
+  )
+}
+
+// A crash nobody has looked at, on every tab until someone does.
+function CrashBanner({ crashes, seen }: { crashes: Crash[]; seen: (id: string) => void }) {
+  const { newest, more } = unseen(crashes)
+  if (!newest) return null
+  const when = moment(newest.time)
+  return (
+    <div className="lg-banner bad" role="alert">
+      <div className="lg-banner-text">
+        <b>{newest.kind === 'panic' ? t('Part of the server crashed on {when}', { when }) : t('The server stopped unexpectedly on {when}', { when })}</b>
+        {newest.summary && <p><bdi>{newest.summary}</bdi></p>}
+        {more > 0 && <p>{tn('There is {count} more report you haven’t looked at.', 'There are {count} more reports you haven’t looked at.', more)}</p>}
+      </div>
+      <div className="lg-banner-actions">
+        <LinkButton size="sm" to={crashLink(newest.id)}>{t('View')}</LinkButton>
+        <Button size="sm" onClick={() => saveFile(BASE + getCrashPath(newest.id, { download: true }))}>{t('Download')}</Button>
+        <Button size="sm" variant="ghost" icon={<IconCheck />} onClick={() => seen(newest.id)}>{t('Mark as seen')}</Button>
+        <LinkButton size="sm" variant="ghost" to={tabLink('bundle')}>{t('Download all logs')}</LinkButton>
+      </div>
+    </div>
+  )
+}
+
+// "Something just went wrong": keeps the last minutes before they're gone.
+function SaveNow({ close, done }: { close: () => void; done: () => void }) {
+  const { http } = useSession()
+  const go = useNavigate()
+  const [note, setNote] = useState('')
+  const { form, failure, busy, problems, send } = useFormState<'note'>()
+  return (
+    <Dialog title={t('Save what just happened')} size="sm" onClose={close} description={t('Keeps the last minutes of the log as a report, under Crash reports and in the logs you download.')}>
+      <form ref={form} className="ui-dialog-form" noValidate onSubmit={(e) => {
+        e.preventDefault()
+        if (busy) return
+        void send(['note'], async () => {
+          const made = await saveLogEvidence(http, { note: note.trim() || undefined })
+          done(); close(); toast(t('Saved. It’s under Crash reports.'))
+          go(crashLink(made.id))
+        })
+      }}>
+        <Field label={t('What went wrong')} hint={t('If you like: a few words for whoever reads it.')} error={problems.note}>
+          <Input value={note} maxLength={LIMITS.SaveRequest.note.maxLength} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        {failure && <div className="error" role="alert">{failure}</div>}
+        <div className="actions app-actions">
+          <Button variant="ghost" onClick={close}>{t('Cancel')}</Button>
+          <Button type="submit" variant="primary" busy={busy}>{t('Save')}</Button>
+        </div>
+      </form>
+    </Dialog>
   )
 }

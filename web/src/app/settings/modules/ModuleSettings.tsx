@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+import { Link, useLocation } from 'react-router-dom'
+import { t } from '../../../i18n'
+import { IconPlug } from '../../../icons'
+import { EmptyState } from '../../../ui/EmptyState'
+import { getModuleSettings, listModules, listViews, type ModuleSettings as Sheet, type ModuleSettingsScope } from '../../api/client.generated'
+import { useReload } from '../../forms'
+import { useMe, useSession } from '../../session'
+import { LoadFailed, NotFound, PageHead, Row, Section, Spinner } from '../../ui/parts'
+import { why } from '../../words'
+import { formOf } from './schema.ts'
+import { SettingsForm } from './SettingsForm'
+
+const BASE = '/settings/module-settings'
+
+/** Every module's own settings: /settings/module-settings, and below it one module's. */
+export function ModuleSettings() {
+  const below = useLocation().pathname.split('/').filter(Boolean).slice(2)
+  if (below.length > 1) return <NotFound />
+  return below[0] ? <One key={below[0]} id={decodeURIComponent(below[0])} /> : <All />
+}
+
+type Found = { id: string; name: string }
+
+function All() {
+  const { http } = useSession()
+  const admin = useMe().role === 'admin'
+  const { value, failed, reload } = useReload(async () => {
+    // Only administrators may list every module; everyone else learns of the ones that bring views.
+    const modules: Found[] = admin ? (await listModules(http)).modules.filter((m) => m.enabled)
+      : (await listViews(http)).modules.map((m) => ({ id: m.module, name: m.name }))
+    const scopes: ModuleSettingsScope[] = admin ? ['server', 'person'] : ['person']
+    const has = await Promise.all(modules.map(async (m) => {
+      const sheets = await Promise.all(scopes.map((scope) => getModuleSettings(http, m.id, { scope }).catch(() => undefined)))
+      return sheets.some((s) => s && formOf(s.page).length > 0)
+    }))
+    return modules.filter((_, i) => has[i]).sort((a, b) => a.name.localeCompare(b.name))
+  })
+  return (
+    <>
+      <PageHead title={t('Module settings')} desc={admin ? t('What the modules on this server let you set, for the whole server and for yourself.') : t('What the modules on this server let you set for yourself.')}
+        actions={admin && <Link to="/settings/modules">{t('Add, remove or update modules')}</Link>} />
+      {!value ? (failed ? <LoadFailed what={t('Module settings')} why={why(failed)} retry={reload} /> : <Spinner />)
+        : !value.length ? <EmptyState icon={<IconPlug />} title={t('No module settings')} text={t('None of the modules in use has settings for you.')} />
+        : <Section>{value.map((m) => <Row key={m.id} label={<Link to={BASE + '/' + encodeURIComponent(m.id)}><bdi>{m.name}</bdi></Link>} />)}</Section>}
+    </>
+  )
+}
+
+function One({ id }: { id: string }) {
+  const { http } = useSession()
+  const admin = useMe().role === 'admin'
+  const { value, set, failed, reload } = useReload(async () => {
+    const [server, person, name] = await Promise.all([
+      admin ? getModuleSettings(http, id, { scope: 'server' }) : undefined,
+      getModuleSettings(http, id, { scope: 'person' }),
+      admin ? listModules(http).then((l) => l.modules.find((m) => m.id === id)?.name) : listViews(http).then((l) => l.modules.find((m) => m.module === id)?.name),
+    ])
+    return { server: server as Sheet | undefined, person, name: name ?? id }
+  })
+  const back = <p><Link to={BASE}>{t('All module settings')}</Link>{admin && <> · <Link to={'/settings/modules/' + encodeURIComponent(id)}>{t('The module’s page')}</Link> · <Link to={'/settings/modules/' + encodeURIComponent(id) + '#channel'}>{t('Release channel')}</Link></>}</p>
+  if (!value) return <>{back}{failed ? <LoadFailed what={t('Module settings')} why={why(failed)} retry={reload} /> : <Spinner />}</>
+  const has = (s?: Sheet) => !!s && formOf(s.page).length > 0
+  return (
+    <>
+      {back}
+      <PageHead title={value.name} />
+      {!has(value.server) && !has(value.person) && <EmptyState icon={<IconPlug />} title={t('No settings')} text={t('This module has nothing to set.')} />}
+      {has(value.server) && <><h2>{t('For the whole server')}</h2><SettingsForm module={id} scope="server" title={t('Settings')} saved={value.server!} changed={(server) => set({ ...value, server })} /></>}
+      {has(value.person) && <><h2>{t('For you')}</h2><SettingsForm module={id} scope="person" title={t('Settings')} saved={value.person} changed={(person) => set({ ...value, person })} /></>}
+    </>
+  )
+}

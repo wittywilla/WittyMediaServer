@@ -1242,6 +1242,10 @@ async fn a_title_a_module_plays_is_not_played_here() {
     assert_eq!(status, 201, "{played}");
     assert_eq!(played["route"], "/play/disc/wittydvd/1?mode=title");
     assert_eq!(played["kind"], "film");
+    // Nor is it listed as watched: the module's own stream is what lists it, once.
+    let (_, _, now) = server.raw("GET", "/api/v2/system/metrics/now?sections=streams", Some(token), None).await;
+    let now: Value = serde_json::from_str(&now).unwrap();
+    assert_eq!(now["streams"], json!([]), "{now}");
     // Nothing was started here, so there is nothing at the playback's addresses.
     let (status, ..) =
         server.send("GET", &format!("/api/v2/playbacks/{}/master.m3u8", played["id"].as_str().unwrap()), &[]).await;
@@ -2786,4 +2790,83 @@ async fn the_task_of_a_conversion_nobody_asks_for_ends_with_it() {
     // Nothing asks for the playback here: only the list of tasks is read.
     conversions_when(&server, token.expose(), <[Value]>::is_empty).await;
     assert_eq!(server.raw("GET", &format!("{base}master.m3u8"), None, None).await.0, 404);
+}
+
+/// A disc's titles keep their own places: only the person's own, only for a disc they may see, within bounds.
+#[tokio::test]
+async fn a_discs_titles_keep_their_own_places() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let disc = make_disc(&ffmpeg_path().await, folder.path());
+    let id = seed_film(&server, 6000, &[&disc]).await;
+    let path = format!("/api/v2/items/{id}/disc-titles");
+    let put = async |token: &str, title: i64, body: Value| {
+        let kind = Some(("application/json", body.to_string()));
+        let kind = kind.as_ref().map(|(k, b)| (*k, b.as_str()));
+        server.raw("PUT", &format!("{path}/{title}"), Some(token), kind).await.0.as_u16()
+    };
+    let list = async |token: &str| {
+        let (status, _, text) = server.raw("GET", &path, Some(token), None).await;
+        (status.as_u16(), serde_json::from_str::<Value>(&text).unwrap_or(Value::Null))
+    };
+    let at = |position: i64| json!({ "positionMs": position, "runtimeMs": 1_000_000, "episodes": [2, 3] });
+
+    // Only a title a module plays keeps them.
+    assert_eq!(put(token, 2, at(100_000)).await, 400);
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET play_route = '/play/disc/wittydvd/1' WHERE id = ?1", [id])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(put(token, 2, at(100_000)).await, 204);
+    let (status, kept) = list(token).await;
+    assert_eq!(status, 200, "{kept}");
+    assert_eq!(kept["route"], "/play/disc/wittydvd/1");
+    assert_eq!((&kept["titles"][0]["positionMs"], &kept["titles"][1]["watched"]), (&json!(100_000), &json!(false)));
+
+    // Numbers and values out of bounds are refused.
+    assert_eq!(put(token, 4, at(0)).await, 400, "not one of the episodes");
+    assert_eq!(put(token, 100_000, at(0)).await, 400);
+    assert_eq!(put(token, 2, at(-1)).await, 400);
+    let many = json!({ "positionMs": 0, "runtimeMs": 1000, "episodes": (0..100).collect::<Vec<_>>() });
+    assert_eq!(put(token, 2, many).await, 400);
+
+    // Another account sees none of them and writes none into them.
+    let kid = owner
+        .create_account(&NewAccount {
+            name: "Viewer".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let other = server.token("Viewer").await;
+    let other = other.expose();
+    assert_eq!(list(other).await.1["titles"], json!([]));
+    assert_eq!(put(other, 3, at(200_000)).await, 204);
+    assert_eq!(list(token).await.1["titles"][1]["positionMs"], json!(0));
+
+    // Every episode seen marks the disc watched.
+    let watched = async || {
+        let (_, _, text) = server.raw("GET", &format!("/api/v2/items/{id}/progress"), Some(token), None).await;
+        serde_json::from_str::<Value>(&text).unwrap()["watched"].clone()
+    };
+    assert_eq!(put(token, 2, at(990_000)).await, 204);
+    assert_eq!(watched().await, json!(false));
+    assert_eq!(put(token, 3, at(990_000)).await, 204);
+    assert_eq!(watched().await, json!(true));
+
+    // A disc hidden from the person is neither read nor written.
+    let limits = Limits { library_ids: Some(Default::default()), ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    assert_eq!(list(other).await.0, 404);
+    assert_eq!(put(other, 2, at(100_000)).await, 404);
 }

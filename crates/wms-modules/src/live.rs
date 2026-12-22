@@ -413,7 +413,8 @@ impl Inner {
         let engine = self.engine()?;
         let id = session_id();
         let bound = vec![Self::bound(c)?];
-        let owned = Owned { module: c.module.clone(), bound, lists: None, kind: Kind::Live, channel, title };
+        let owned =
+            Owned { module: c.module.clone(), bound, lists: None, feed: None, kind: Kind::Live, channel, title };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         let on_end = Box::new(move |why: End| {
@@ -514,7 +515,8 @@ impl Inner {
         let (over, done) = watch::channel(false);
         let kind = Kind::Recording { stop, done };
         let title = Title::default();
-        let owned = Owned { module: c.module.clone(), bound: Vec::new(), lists: None, kind, channel: None, title };
+        let owned =
+            Owned { module: c.module.clone(), bound: Vec::new(), lists: None, feed: None, kind, channel: None, title };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         tracing::info!(module = c.module, session = id, "a module's recording started");

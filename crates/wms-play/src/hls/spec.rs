@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use wms_guard::Checked;
-use wms_media::{concat_input, file_input, parts_input};
+use wms_media::{concat_input, file_input, parts_input, served_input};
 
 use crate::plan::{AudioAction, Method, Plan, VideoAction};
 
@@ -20,6 +20,8 @@ pub enum InputKind {
     ConcatList,
     /// An ffconcat list of the parts of a film stored in several files.
     Parts,
+    /// An ffconcat list of addresses the server answers on this computer.
+    Served,
 }
 
 /// One input of a conversion. Only a [`Checked`] one can be made, so FFmpeg never opens what the encryption guard
@@ -46,6 +48,11 @@ impl Input {
         Input { checked, kind: InputKind::Parts }
     }
 
+    /// An ffconcat list of the server's own addresses, which hand on only what the guard passed.
+    pub fn served(checked: Checked) -> Input {
+        Input { checked, kind: InputKind::Served }
+    }
+
     /// The path that was checked.
     pub fn path(&self) -> &Path {
         self.checked.as_path()
@@ -57,6 +64,7 @@ impl Input {
             InputKind::File => file_input(self.checked.as_path()),
             InputKind::ConcatList => concat_input(self.checked.as_path()),
             InputKind::Parts => parts_input(self.checked.as_path()),
+            InputKind::Served => served_input(self.checked.as_path()),
         }
     }
 }

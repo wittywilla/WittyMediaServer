@@ -44,6 +44,7 @@ mod native;
 mod plays;
 mod reader;
 mod registry;
+mod route_media;
 mod routes;
 mod said;
 mod scan;

@@ -7433,6 +7433,89 @@
         }
       }
     },
+    "/items/{itemId}/disc-titles": {
+      "get": {
+        "operationId": "getDiscTitles",
+        "tags": [
+          "items"
+        ],
+        "summary": "Where this account got to in each title of a disc that holds several episodes.",
+        "description": "Empty before any of them is played. 400 for a title no module plays.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The episodes, in viewing order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscTitles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/disc-titles/{title}": {
+      "put": {
+        "operationId": "saveDiscTitle",
+        "tags": [
+          "items"
+        ],
+        "summary": "Keep where this account got to in one title of a disc. Send it as saveProgress is sent.",
+        "description": "The disc is marked watched once every title named in episodes has been seen.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscTitleInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Kept."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/stream": {
       "get": {
         "operationId": "streamItemAudio",
@@ -33189,6 +33272,96 @@
           "watched": {
             "type": "boolean",
             "description": "Set it to mark the title by hand."
+          }
+        }
+      },
+      "DiscTitle": {
+        "type": "object",
+        "required": [
+          "title",
+          "episode",
+          "positionMs",
+          "watched"
+        ],
+        "properties": {
+          "title": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its number on the disc."
+          },
+          "episode": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the episodes, from 1."
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "watched": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiscTitles": {
+        "type": "object",
+        "required": [
+          "titles"
+        ],
+        "properties": {
+          "route": {
+            "type": "string",
+            "description": "The disc's own page in the app; add ttn= (and t=, seconds) to play one title."
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscTitle"
+            }
+          }
+        }
+      },
+      "DiscTitleInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "positionMs",
+          "runtimeMs",
+          "episodes"
+        ],
+        "properties": {
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 172800000
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 172800000
+          },
+          "watched": {
+            "type": "boolean",
+            "description": "Set it to mark the title by hand."
+          },
+          "episodes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 99,
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "maximum": 99999
+            },
+            "description": "The disc's episode-length titles, in viewing order."
           }
         }
       },

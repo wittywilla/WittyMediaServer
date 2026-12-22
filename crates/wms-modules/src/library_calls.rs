@@ -232,6 +232,18 @@ fn check_entries(module: &str, entries: &mut [LibraryEntry]) -> Result<(), Probl
     Ok(())
 }
 
+/// Whether a module may say an item is `kind`: only its own items, a kind its manifest declares, and one the server
+/// knows. `None` is for an item that isn't the module's.
+fn check_kind(held: bool, declared: &[&str], kind: &str) -> Result<(), Option<Problem>> {
+    if !held {
+        return Err(None);
+    }
+    if !["movie", "show"].contains(&kind) || !declared.contains(&kind) {
+        return Err(Some(Problem::mismatch("kind is movie or show, and one the manifest declares in mediaKinds")));
+    }
+    Ok(())
+}
+
 /// A play route: `/play/<kind>/<module>/…`, inside the app.
 fn check_route(module: &str, route: &str) -> Result<(), Problem> {
     let mut parts = route.split('/');
@@ -543,6 +555,16 @@ impl Inner {
         }
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;
+        // The kind asked for, if any. The request's field comes with the SDK's next pin.
+        let kind: Option<&str> = None;
+        if let Some(kind) = kind {
+            let held = found.identified_by.as_deref() == Some(&c.module)
+                || self.holder(&found.item.library).await?.as_deref() == Some(&c.module);
+            let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
+            let declared: Vec<&str> =
+                running.iter().flat_map(|m| m.manifest.declares.media_kinds.iter().map(|k| k.id.as_str())).collect();
+            check_kind(held, &declared, kind).map_err(|why| why.unwrap_or_else(|| not_held("item", id)))?;
+        }
         let names: BTreeSet<&String> = found.item.fields.keys().chain(b.fields.keys()).collect();
         if names.len() > MOST_FIELDS {
             return Err(Problem::mismatch(format!("an item has at most {MOST_FIELDS} fields")));
@@ -790,6 +812,15 @@ impl Modules {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_kind_is_only_for_own_items_declared_and_known() {
+        assert!(check_kind(true, &["show"], "show").is_ok());
+        assert!(check_kind(false, &["show"], "show").unwrap_err().is_none(), "not the module's item");
+        for (declared, kind) in [(&["show"][..], "movie"), (&["episode"][..], "episode"), (&[][..], "show")] {
+            assert_eq!(check_kind(true, declared, kind).unwrap_err().unwrap().code, "WM3002", "{kind}");
+        }
+    }
 
     #[test]
     fn a_play_route_stays_under_its_module() {

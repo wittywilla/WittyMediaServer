@@ -17,6 +17,7 @@ import { useRemote } from '../remote/RemoteProvider'
 import { useSession } from '../session'
 import { allowed } from '../together/party'
 import { why } from '../words'
+import DiscEpisodes from './DiscEpisodes'
 import { AppLibraries } from './libraries'
 import { addedButtons, plainId } from './title'
 import TitleFacts from './TitleFacts'
@@ -81,7 +82,8 @@ function Below({ header }: { header: Props['header'] }) {
     <div ref={here} className="screen-way">
       {item && (library || above.length > 0) && (
         <nav aria-label={t('Where this is')}>
-          {library && <span><span className="screen-way-label">{t('Library')}</span> <Link to={'/library/' + encodeURIComponent(library.id)}><bdi>{library.name}</bdi></Link></span>}
+          {library && <span className="screen-way-label">{t('Library')}</span>}
+          {library && <Link to={'/library/' + encodeURIComponent(library.id)}><bdi>{library.name}</bdi></Link>}
           {show && <Link to={up(show)}><bdi>{show.title}</bdi></Link>}
           {season && <Link to={show ? up(show) + '?season=' + (season.index ?? 0) : up(season)}>{season.index === 0 ? t('Specials') : t('Season {number}', { number: season.index ?? 0 })}</Link>}
           {item.kind === 'episode' && item.index !== undefined && <span>{t('Episode {number}', { number: item.index })}</span>}
@@ -92,6 +94,7 @@ function Below({ header }: { header: Props['header'] }) {
           {item.genres.slice(0, 4).map((g) => <Link key={g} to={'/library/' + encodeURIComponent(library.id) + '?genre=' + encodeURIComponent(g)}><bdi>{g}</bdi></Link>)}
         </nav>
       )}
+      {item?.disc && <DiscEpisodes item={item.id} />}
       {end && id && createPortal(<TitleFacts key={id} kind={kind} id={id} item={item ?? null} libraryId={item?.libraryId ?? ''} />, end)}
     </div>
   )

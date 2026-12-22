@@ -238,7 +238,8 @@ async fn what_a_module_sets_is_kept_and_what_is_the_same_is_not_written() {
     let w = world().await;
     let film = add(&w.db, &[("movie", "Paper Lanterns", None, None)]).await[0];
     let set = |name: &str, v| [(name.to_owned(), v)].into();
-    let first = Edit { title: Some("The Lanterns".into()), year: Some(1999), fields: set("tv.seen", true.into()) };
+    let first =
+        Edit { title: Some("The Lanterns".into()), year: Some(1999), fields: set("tv.seen", true.into()), kind: None };
     w.library.edit_for_module(film, first).await.unwrap();
     let second = Edit { fields: set("tv.seen", serde_json::Value::Null), ..Edit::default() };
     let one = Asked { ids: Some(vec![film]), limit: 1, ..Asked::default() };
@@ -274,4 +275,34 @@ async fn what_a_module_sets_is_kept_and_what_is_the_same_is_not_written() {
     assert!(changed.updated_at > 5 && changed.title == "Second");
     let search = Query { search: Some("sec".into()), ..Query::default() };
     assert_eq!(w.library.items(&w.admin, search).await.unwrap().items[0].id, changed.id);
+}
+
+#[tokio::test]
+async fn a_module_changes_a_kind_unless_it_is_fixed_or_holds_others() {
+    let w = world().await;
+    let ids = add(&w.db, &[("movie", "Paper Lanterns", None, None), ("movie", "Night Shift", None, None)]).await;
+    let as_show = || Edit { kind: Some("show".into()), ..Edit::default() };
+    let kind = async |id: i64| {
+        w.db.read(move |c| {
+            Ok::<_, wms_library::Error>(
+                c.query_row("SELECT kind FROM items WHERE id = ?1", [id], |r| r.get::<_, String>(0))?,
+            )
+        })
+        .await
+        .unwrap()
+    };
+    assert!(w.library.edit_for_module(ids[0], as_show()).await.unwrap().is_some());
+    assert_eq!(kind(ids[0]).await, "show");
+    assert!(w.library.edit_for_module(ids[0], as_show()).await.unwrap().is_none(), "it is one already");
+    let fixed = ids[1];
+    w.db.write(move |tx| {
+        tx.execute("UPDATE items SET locks = '[\"kind\"]' WHERE id = ?1", [fixed])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    assert!(w.library.edit_for_module(fixed, as_show()).await.unwrap().is_none());
+    assert_eq!(kind(fixed).await, "movie", "what was fixed by hand wins");
+    let odd = Edit { kind: Some("episode".into()), ..Edit::default() };
+    assert!(w.library.edit_for_module(ids[0], odd).await.is_err());
 }

@@ -50,3 +50,24 @@ export function creditUrl(item: Described): string {
     default: return ''
   }
 }
+
+/** A series disc's episode, as the server keeps it for this account. */
+type Kept = { title: number; episode: number; positionMs: number; watched: boolean }
+
+/** The episode to go on with: one left part way, else the first not seen after the last seen, else the first not seen. */
+export function nextEpisode<T extends Kept>(titles: readonly T[]): T | undefined {
+  const open = titles.filter((e) => !e.watched)
+  const last = Math.max(0, ...titles.filter((e) => e.watched).map((e) => e.episode))
+  return open.find((e) => e.positionMs > 0) ?? open.find((e) => e.episode > last) ?? open[0]
+}
+
+/** The disc's page playing one title from where it got to. */
+export function episodeRoute(route: string, title: number, positionMs: number): string {
+  const [path, query] = route.split('?')
+  const q = new URLSearchParams(query)
+  q.delete('mode')
+  q.set('ttn', String(title))
+  if (positionMs >= 1000) q.set('t', String(Math.floor(positionMs / 1000)))
+  else q.delete('t')
+  return `${path}?${q}`
+}

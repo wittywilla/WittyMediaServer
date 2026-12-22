@@ -16,14 +16,17 @@ import { StereoLayer, SubtitleLayer } from './Layers'
 import { MiniBar } from './MiniBar'
 import { planMusic, type MusicSource } from './music'
 import { Picker, type Tile } from './Picker'
-import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, stepChapter, type Rect } from './plan'
+import { buttonsOn, commandFor, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, seriesTitles, stepChapter, type Rect } from './plan'
 import { isLocked, withDefaults, type DiscPrefs } from './prefs'
 import { RemoteBar, RemoteSheet } from './Remote'
 import { gapAhead, stallStep } from './stall'
 import type { Action, Answer, BdjPoll, Info, OpenRequest, Presentation, Start, Stream } from './types'
-import { OPEN_WAIT_MS, openFailure } from './reach'
+import { OPEN_WAIT_MS, failureOf, type Failure } from './reach'
 import { actionPath, analysisPath, artUrl, chapterPicUrl, bdjFrameUrl, bdjPath, openPath, sessionPath, soundOf, soundUrl, streamUrl } from './urls'
 import './disc.css'
+import { getMyLimits } from '../../app/api/client.generated'
+import { tellTimeOver } from '../../app/timeover'
+import { isFinger, pictureTap, sideOf, SKIP_SECONDS, tapRun, type TapRun } from '../gestures'
 
 /** Choices of tracks the viewer made for this disc earlier, so a disc opens as it was left. */
 export type DiscMemory = { audioLanguage?: string; subtitleLanguage?: string; subtitlesOff?: boolean; angle?: number }
@@ -67,7 +70,8 @@ export type DiscPlayerProps = {
   /** Stop and leave. */
   onClose?: () => void
   /** The film's place: every so often, on pause, at the end and on leaving. */
-  onProgress?: (p: { positionSec: number; durationSec: number; ttn: number }) => void
+  /** `episodes`: set when the title is one of a series disc's episodes, which keep a place each. */
+  onProgress?: (p: { positionSec: number; durationSec: number; ttn: number; episodes?: number[] }) => void
 }
 
 type Source = { url: string; token: string }
@@ -78,14 +82,21 @@ const langName = (code?: string) => {
 }
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 const channelsText = (n?: number) => (!n ? '' : n > 2 ? `${n - 1}.1` : n === 2 ? t('Stereo') : t('Mono'))
-/** Why the disc didn't open: the module missing or silent is said plainly, so the player never spins on nothing. */
-const openProblem = (e: unknown) => {
-  const why = openFailure(e)
-  if (why === 'unreachable') return t('The disc player’s module can’t be reached. It may not be installed or running on this server.')
-  if (why === 'timeout') return t('The disc’s module didn’t answer. Try again in a moment.')
-  return problem(e)
-}
 const problem = (e: unknown) => (e instanceof Failed && e.message ? e.message : t('The disc could not be played.'))
+/** Each failure's page: what happened, what to do next, and whether trying again can help. */
+const failurePage = (f: { kind: Failure; said: string }): { title: string; next: string; again?: string } => {
+  switch (f.kind) {
+    case 'protected': return { title: t('This disc is copy-protected'), next: t('Protected discs aren’t played here. Choose another title.') }
+    case 'gone': return { title: t('This disc isn’t there any more'), next: t('It may have been moved or removed. Scan the library again, or ask whoever runs the server.'), again: t('Try again') }
+    case 'denied': return { title: t('You can’t play this disc any more'), next: t('What you may play has changed. Ask a parent or whoever runs the server.') }
+    case 'time': return { title: t('That’s all for today'), next: t('Ask a parent for more time, or come back later.') }
+    case 'ended': return { title: t('Playback stopped on the server'), next: t('Open the disc again to carry on.'), again: t('Open again') }
+    case 'unreachable': return { title: t('The disc player’s module can’t be reached. It may not be installed or running on this server.'), next: t('Ask whoever runs the server to check it, then try again.'), again: t('Try again') }
+    case 'timeout': return { title: t('The disc’s module didn’t answer. Try again in a moment.'), next: '', again: t('Try again') }
+    default: return { title: f.said || t('The disc could not be played.'), next: '', again: t('Try again') }
+  }
+}
+const lessMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export default function DiscPlayer(props: DiscPlayerProps) {
   const { http, base, item, mini = false, onClose, onProgress } = props
@@ -109,7 +120,9 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const [music, setMusic] = useState<MusicSource | null>(null)
   const musicRef = useRef<MusicSource | null>(null)
   const musicHeld = useRef(false) // paused by the viewer or the disc
-  const [err, setErr] = useState('')
+  const [fail, setFail] = useState<{ kind: Failure; said: string } | null>(null)
+  // Counts the times the disc is opened again after a failure.
+  const [attempt, setAttempt] = useState(0)
   const [said, setSaid] = useState('')
   const [needClick, setNeedClick] = useState(false)
   const [rect, setRect] = useState<Rect | null>(null)
@@ -117,7 +130,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const [showButtons, setShowButtons] = useState(true)
   const [busy, setBusy] = useState(false)
   const [stopped, setStopped] = useState(false)
-  const [inserting, setInserting] = useState(() => !!props.insert && prefs.insertAnimation && !mini)
+  const [inserting, setInserting] = useState(() => !!props.insert && prefs.insertAnimation && !mini && !lessMotion())
   const [picker, setPicker] = useState<PickKind | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // A Blu-ray's pop-up menu during the film: shown on the Menu key.
@@ -136,13 +149,24 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const serialRef = useRef(0)
   const tokenRef = useRef<string | null>(null)
   const forcedDone = useRef(0)
-  const holdPlay = useRef(!!props.insert && prefs.insertAnimation && !mini)
+  const holdPlay = useRef(!!props.insert && prefs.insertAnimation && !mini && !lessMotion())
   const endedFor = useRef(0) // serial whose clip end was already reported
   const memoryApplied = useRef(false)
   const startedTitle = useRef(false)
   const st = useVideoState(video)
 
   const say = (text: string) => setSaid(text)
+  // Said once: after it, what is on screen is announced again.
+  useEffect(() => {
+    if (!said) return
+    const timer = setTimeout(() => setSaid(''), 4000)
+    return () => clearTimeout(timer)
+  }, [said])
+  const failed = useCallback((e: unknown, opening: boolean) => {
+    tellTimeOver(e)
+    setFail({ kind: failureOf(e, opening), said: problem(e) })
+    video.current?.pause(); audio.current?.pause()
+  }, [])
   const showRef = useRef<(a: { presentation: Presentation; stream?: Stream; info?: Info; chapterNames?: string[]; music?: Stream }) => void>(() => {})
   const actRef = useRef<(a: Action) => Promise<void>>(async () => {})
 
@@ -167,16 +191,16 @@ export default function DiscPlayer(props: DiscPlayerProps) {
         showRef.current(r)
         const inFilm = r.presentation.kind === 'title' && r.presentation.title?.ttn === r.info?.mainTitle
         // Resumed, or the viewer's start is the film: on to it, unless the disc opened there by itself.
-        const wanted = props.resumeSec ? !inFilm : !props.start && prefs.start === 'title'
+        const wanted = resumeAt.current ? !inFilm : !props.start && prefs.start === 'title'
         if (wanted && r.info?.mainTitle != null && !startedTitle.current) {
           startedTitle.current = true
           actRef.current({ type: 'title', ttn: filmTitle(r.info.mainTitle) })
         }
       })
-      .catch((e) => { if (!cancelled) setErr(openProblem(e)) })
+      .catch((e) => { if (!cancelled) failed(e, true) })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [http, base, item, startKey, props.angle, props.parental, props.audioLanguage, props.subtitleLanguage, props.menuLanguage])
+  }, [http, base, item, startKey, props.angle, props.parental, props.audioLanguage, props.subtitleLanguage, props.menuLanguage, attempt])
 
   // The disc is closed on the server when the player goes, or when it is opened again.
   useEffect(() => () => { if (sid) http.none('DELETE', sessionPath(base, sid)).catch(() => {}) }, [http, base, sid])
@@ -274,8 +298,8 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     setBusy(true)
     try {
       showRef.current(await http.json<Answer>('POST', actionPath(base, id), a))
-    } catch (e) { setErr(problem(e)) } finally { setBusy(false) }
-  }, [http, base])
+    } catch (e) { failed(e, false) } finally { setBusy(false) }
+  }, [http, base, failed])
   actRef.current = act
 
   // Highlight moves are applied locally at once and synced in the background, so the highlight never lags or jumps back on slow connections.
@@ -378,7 +402,15 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       v.loop = !!p?.media?.loop
       if (!holdPlay.current) v.play().catch(() => setNeedClick(true))
     },
-    onError: (m) => setErr(m),
+    onError: (m, status) => {
+      // Refused by the server: either the time is up or this is no longer theirs to play.
+      if (status === 401 || status === 403) {
+        getMyLimits(http).then((l) => failed({ status, code: l.screenTime.allowed ? 'forbidden' : 'screen_time' }, false), () => failed({ status }, false))
+      } else {
+        setFail({ kind: status === 404 ? 'ended' : 'other', said: m })
+        video.current?.pause(); audio.current?.pause()
+      }
+    },
   })
 
   // Drop the frozen frame once the new clip has drawn a picture: "playing" comes before that, so wait for the first
@@ -483,7 +515,10 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   // The person's place in the film: kept every so often, on pause, at the end and on leaving, as a file's is.
   const report = useRef(onProgress)
   report.current = onProgress
-  const saved = pres?.kind === 'title' && pres.title && episodes && savesProgress(info?.mainTitle, pres.title.ttn, episodes) ? pres.title : null
+  const series = useMemo(() => seriesTitles(episodes ?? []), [episodes])
+  const playing = pres?.kind === 'title' ? pres.title : null
+  const ofSeries = !!playing && series.includes(playing.ttn)
+  const saved = playing && episodes && (ofSeries || savesProgress(info?.mainTitle, playing.ttn, episodes)) ? playing : null
   const savedTtn = saved?.ttn, savedLength = saved?.durationSec
   useEffect(() => {
     const v = video.current
@@ -493,7 +528,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     const send = () => {
       if (!at || at === sent) return
       sent = at; when = Date.now()
-      report.current?.({ positionSec: at, durationSec: savedLength, ttn: savedTtn })
+      report.current?.({ positionSec: at, durationSec: savedLength, ttn: savedTtn, episodes: ofSeries ? series : undefined })
     }
     const tick = () => {
       // The first seconds are a stream still finding its place.
@@ -510,6 +545,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       window.removeEventListener('pagehide', stopped)
       send()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedTtn, savedLength])
 
   // The speed is the film's alone: menus and warnings play as they are, and a disc that forbids seeking forbids it.
@@ -540,7 +576,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
 
   // Animated highlights (Blu-ray menus): cycle the selected button's frames.
   const selectedBtn = buttons.find((b) => b.n === selected)
-  const hlFrames = inMenu && selectedBtn?.frames && selectedBtn.frames > 1 ? selectedBtn.frames : 0
+  const hlFrames = !lessMotion() && inMenu && selectedBtn?.frames && selectedBtn.frames > 1 ? selectedBtn.frames : 0
   useEffect(() => {
     setHlFrame(0)
     if (!hlFrames) return
@@ -585,7 +621,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const effectFrames = pres?.kind !== 'title' || popupOpen ? menu?.inEffect : undefined
   const art = menu?.art
   useEffect(() => {
-    if (!effectFrames?.length || !sid || art == null) { setEffect(null); return }
+    if (!effectFrames?.length || !sid || art == null || lessMotion()) { setEffect(null); return }
     let i = 0
     let timer: ReturnType<typeof setTimeout>
     const step = () => {
@@ -603,6 +639,16 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     if (layer?.contains(document.activeElement)) layer.querySelector<HTMLButtonElement>('.hit.selected')?.focus({ preventScroll: true })
   }, [selected])
 
+  // A menu that appears takes the focus on its chosen option, so it is read out; controls that went away give it back
+  // to the player, never to nowhere. Focus the viewer put on the player's own buttons stays.
+  useEffect(() => {
+    if (mini || picker || settingsOpen || fail) return
+    const at = document.activeElement
+    if (at && at !== document.body && at !== root.current && !at.closest('.dp-layer')) return
+    const hit = inMenu ? stage.current?.querySelector<HTMLButtonElement>('.hit.selected') : null
+    ;(hit ?? root.current)?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inMenu, pres?.serial, pres?.kind, rect === null, mini])
   const title = pres?.title
   const chapters = title?.chapters || []
   const form = discForm({ kind: info?.kind ?? props.kind ?? 'dvd' })
@@ -690,7 +736,17 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   }, [prefs.stereo, stereoWords])
   // In TV mode Back stops the disc and leaves, as a TV app does; otherwise it carries on in the corner.
   const close = () => onClose?.()
-  const back = () => (onTv() ? close() : (props.onMinimize ?? close)())
+  // A failure leaves nothing to carry on with in the corner.
+  const back = () => (onTv() || fail ? close() : (props.onMinimize ?? close)())
+  const retry = () => {
+    const main = mainRef.current
+    if (presRef.current?.kind === 'title' && presRef.current.title?.ttn === main) resumeAt.current = pos() || resumeAt.current
+    sidRef.current = null; presRef.current = null; serialRef.current = 0; tokenRef.current = null
+    startedTitle.current = false; memoryApplied.current = false
+    setSid(null); setPres(null); setSource(null); setInfo(null); setFail(null)
+    setAttempt((n) => n + 1)
+    root.current?.focus({ preventScroll: true })
+  }
 
   const onRemote = (k: RemoteKey) => {
     const v = video.current
@@ -782,7 +838,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       const target = e.target as HTMLElement | null
       const tag = target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      const inControls = !!target?.closest?.('.dp-bottom, .dp-top, .dp-remote, .dp-remote-bar')
+      const inControls = !!target?.closest?.('.dp-msg, .dp-bottom, .dp-top, .dp-remote, .dp-remote-bar')
       const v = video.current
       if (bdjOn) {
         // The disc's applications have the remote; F1 to F4 are its colour keys.
@@ -830,6 +886,33 @@ export default function DiscPlayer(props: DiscPlayerProps) {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // Touch, as on the film player: a tap shows or hides the controls, and a double tap at either side skips. Not while
+  // the disc shows a menu, where a tap is for the menu.
+  const press = useRef({ type: '', hidden: false })
+  const run = useRef<TapRun | null>(null)
+  const [skipped, setSkipped] = useState<{ side: 'left' | 'right'; total: number; n: number } | null>(null)
+  useEffect(() => {
+    if (!skipped) return
+    const timer = setTimeout(() => setSkipped(null), 700)
+    return () => clearTimeout(timer)
+  }, [skipped])
+  const byFinger = () => !mini && !inMenu && !bdjOn && pres?.kind === 'title' && isFinger(press.current.type)
+  const tap = (e: React.MouseEvent) => {
+    const el = root.current, v = video.current
+    if (!el || !v) return
+    const box = el.getBoundingClientRect()
+    const x = (e.clientX - box.left) / Math.max(1, box.width)
+    const step = tapRun(run.current, { at: e.timeStamp, side: sideOf(document.dir === 'rtl' ? 1 - x : x), hidden: press.current.hidden })
+    run.current = step.run
+    const hide = () => el.classList.add('controls-hidden', 'hide-cursor')
+    if (step.skip) {
+      if (step.restoreHidden) hide()
+      if (locked('seek')) return
+      v.currentTime = Math.max(0, v.currentTime + step.skip * SKIP_SECONDS)
+      setSkipped({ side: step.skip < 0 ? 'left' : 'right', total: step.total, n: step.run.count })
+    } else if (pictureTap({ pointerType: press.current.type, hidden: press.current.hidden, paused: v.paused, menuOpen: !!picker || settingsOpen }) === 'hide') hide()
+  }
+
   const scale = useMemo(() => (rect && menu ? { x: rect.width / menu.width, y: rect.height / menu.height } : null), [rect, menu])
 
   // Tiles for the pickers.
@@ -867,8 +950,10 @@ export default function DiscPlayer(props: DiscPlayerProps) {
 
   return (
     <div /* design-ok: a tap on the picture is a shortcut; play, pause and everything else are real buttons and keys */ className={'dp' + (mini ? ' mini' : '') + (pres?.kind !== 'title' ? ' menu-mode' : '')} ref={root} tabIndex={-1}
-      onDoubleClick={() => (mini ? props.onExpand?.() : toggleFullscreen(root.current))}
-      onClick={(e) => { if (bdjOn && bdj?.pointer && !mini && bdjTap(e)) return; if (pres?.kind === 'title' && !needClick) togglePlay() }}>
+      role="region" aria-label={heading}
+      onPointerDownCapture={(e) => { press.current = { type: e.pointerType, hidden: !!root.current?.classList.contains('controls-hidden') } }}
+      onDoubleClick={() => { if (mini) props.onExpand?.(); else if (!byFinger()) toggleFullscreen(root.current) }}
+      onClick={(e) => { if (bdjOn && bdj?.pointer && !mini && bdjTap(e)) return; if (pres?.kind === 'title' && !needClick && !fail) { if (byFinger()) tap(e); else togglePlay() } }}>
       <div className={'dp-stage' + (prefs.stereo !== 'off' ? ` stereo-${prefs.stereo}` : '')} ref={stage}>
         {/* The video element stays mounted so the picture never blanks between clips. A BD-J application can shrink the
             video into a corner of its own menu. Otherwise the picture gets exactly the rectangle the buttons, subtitles
@@ -884,7 +969,7 @@ export default function DiscPlayer(props: DiscPlayerProps) {
         {/* In 3D the drawn picture stays up by itself between clips; the held frame would show both views at once. */}
         {frozen && source && prefs.stereo === 'off' && <img className="dp-frozen" src={frozen} alt="" style={{ objectFit }} />}
         {menu && sid && rect && scale && (pres?.kind !== 'title' || (hasPopup && popupOpen)) && (
-          <div className="dp-layer" style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}>
+          <div className="dp-layer" role={inMenu ? 'application' : undefined} aria-label={inMenu ? t('Disc menu') : undefined} style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}>
             {effect ? <img src={effect} alt="" /> : menu.hasOverlay && <img src={artUrl(base, sid, menu.art, 'overlay', 0)} alt="" />}
             {/* Every highlight is loaded up front and only shown or hidden, so moving the selection never waits for an image (no flicker). */}
             {inMenu && menu.hasHighlights && buttons.filter((b) => b.lit).map((b) => (
@@ -914,13 +999,27 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       <div className="sr-only" role="status" aria-live="polite">
         {said || (pres?.kind === 'title' ? t('Playing {name}', { name: titleName }) : pres?.kind === 'menu' ? (inMenu ? t('Disc menu, {count} options. Use the arrow keys and Enter.', { count: buttons.length }) : t('Disc menu loading')) : '')}
       </div>
+      {skipped && !mini && <div key={skipped.n} className={'dp-skip dp-skip-' + skipped.side} role="status">
+        {skipped.side === 'left' ? t('Back {n} seconds', { n: skipped.total }) : t('Forward {n} seconds', { n: skipped.total })}</div>}
       {inserting && !mini && <InsertDisc poster={props.poster} title={heading} label={discName} onDone={insertDone} sound={prefs.driveSounds} />}
       {spin && !needClick && !inserting && pres?.media?.type === 'clip' && <div className="dp-center"><div className="dp-spinner" role="progressbar" aria-label={t('Loading')} /></div>}
       {needClick && !inserting && <div className="dp-bigplay"><button type="button" aria-label={t('Play')} onClick={(e) => { e.stopPropagation(); setNeedClick(false); video.current?.play() }}><IconPlay /></button></div>}
       {stopped && !mini && <div className="dp-msg"><div className="box" role="status">{t('Stopped · press Play to continue')}</div></div>}
-      {err && <div className="dp-msg"><div className="box" role="alert">{err}<br /><button type="button" className="dp-btn" style={{ marginTop: 10 }} onClick={close}>{t('Back')}</button></div></div>}
-      {pres?.kind === 'stop' && !err && !mini && (
-        <div className="dp-msg"><div className="box">
+      {fail && (() => {
+        const page = failurePage(fail)
+        return (
+          <div className="dp-msg" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+            <div className="box" role="alert">
+              <h2>{page.title}</h2>
+              {page.next && <p>{page.next}</p>}
+              {page.again && <><button type="button" className="dp-btn primary" autoFocus onClick={retry}>{page.again}</button>{' '}</>}
+              <button type="button" className="dp-btn" autoFocus={!page.again} onClick={close}>{t('Back')}</button>
+            </div>
+          </div>
+        )
+      })()}
+      {pres?.kind === 'stop' && !fail && !mini && (
+        <div className="dp-msg" onClick={(e) => e.stopPropagation()}><div className="box" role="status">
           <div style={{ marginBottom: 10 }}>{pres.reason || t('Playback stopped.')}</div>
           <button type="button" className="dp-btn" onClick={(e) => { e.stopPropagation(); titleMenu() }}>{t('Title menu')}</button>{' '}
           <button type="button" className="dp-btn" onClick={(e) => { e.stopPropagation(); act({ type: 'title', ttn: play }) }}>{t('Play movie')}</button>{' '}

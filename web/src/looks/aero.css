@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The look "Aero" (experience id aero): only what this look draws differently from the shared rules.
+   Select it with .app[data-experience="aero"] (the app's frame, app/screens/ServerFrame.tsx) for anything inside the app,
+   or html[data-experience="aero"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
+   html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
+   put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */

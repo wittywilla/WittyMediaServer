@@ -23,6 +23,7 @@ mod convert_store;
 mod creators;
 mod credits;
 mod describe;
+mod disc_titles;
 mod events;
 mod extras;
 mod facets;
@@ -95,6 +96,7 @@ pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES};
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
 pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};
@@ -279,6 +281,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0019_browse.sql"),
     include_str!("../migrations/0020_loudness.sql"),
     include_str!("../migrations/0021_photos.sql"),
+    include_str!("../migrations/0022_disc_titles.sql"),
     include_str!("../migrations/0023_bookmarks.sql"),
 ];
 

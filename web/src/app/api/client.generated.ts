@@ -1551,6 +1551,11 @@ export interface MetricsReport {
   logs?: ReportLogHour[]
 }
 
+export interface PickedFolder {
+  /** Its whole path. Left out when the window was closed without choosing. */
+  path?: string
+}
+
 export interface FolderListing {
   /** The folder, as the server's computer spells it. Empty when no path was asked for. */
   path: string
@@ -4948,6 +4953,9 @@ export const getDiagnoserReportText = (http: Http, jobId: string, query?: GetDia
 
 /** The folders and files in a folder of the server's computer, to pick a library's folders or a disc from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
+
+/** Ask for a folder with the system's own window, on the server's screen. */
+export const pickFolder = (http: Http, options?: Options): Promise<PickedFolder> => http.json('POST', '/fs/pick', undefined, options)
 
 /**
  * Titles, filtered and sorted by the server.

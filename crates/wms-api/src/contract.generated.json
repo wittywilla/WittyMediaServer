@@ -3441,6 +3441,32 @@
         }
       }
     },
+    "/fs/pick": {
+      "post": {
+        "operationId": "pickFolder",
+        "tags": [
+          "fs"
+        ],
+        "summary": "Ask for a folder with the system's own window, on the server's screen.",
+        "description": "Only for someone at the server's own computer: from anywhere else, and where the server has no desktop, it answers 501 with why, and listFolder is there instead. It answers when the window is closed. While one is open, another can't be opened.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The folder that was chosen, if one was.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickedFolder"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items": {
       "get": {
         "operationId": "listItems",
@@ -13492,6 +13518,15 @@
             "items": {
               "$ref": "#/components/schemas/ReportLogHour"
             }
+          }
+        }
+      },
+      "PickedFolder": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its whole path. Left out when the window was closed without choosing."
           }
         }
       },

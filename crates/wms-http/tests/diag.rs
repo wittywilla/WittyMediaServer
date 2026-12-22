@@ -61,6 +61,10 @@ async fn log_settings_apply_at_once_and_are_kept() {
     let bad = LogSettingsChange { level: Some("loud".into()), ..Default::default() };
     assert_eq!(code(owner.change_log_settings(&bad).await), "invalid");
     assert_eq!(owner.get_log_settings().await.unwrap().level, "debug");
+    // From another device the logs can't be sent to another machine, which the server would sign in to.
+    let share = LogSettingsChange { dir: Some(r"\\nas\logs".into()), ..Default::default() };
+    let away = server.home().with_token(server.token("owner").await);
+    assert_eq!(code(away.change_log_settings(&share).await), "other_machine");
     assert_eq!(code(bea.get_log_settings().await), "forbidden");
     assert_eq!(code(bea.change_log_settings(&change).await), "forbidden");
     owner

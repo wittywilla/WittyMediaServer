@@ -470,6 +470,16 @@ fn exit(code: i32) -> Result<Outcome, Error> {
     if code == 0 { Ok(Outcome::Done) } else { Err(Error::Exit(code)) }
 }
 
+/// Asks for a folder with this desktop's own window, and waits until it's closed.
+pub fn pick_folder() -> wms_http::Picked {
+    use wittymediaserver_tray::desktop::{self, Error};
+    match desktop::pick_folder("Choose a folder with your media") {
+        Ok(folder) => wms_http::Picked::Folder(folder),
+        Err(Error::Cancelled) => wms_http::Picked::Nothing,
+        Err(Error::Unavailable) => wms_http::Picked::NoDesktop,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::areas;

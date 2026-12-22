@@ -7449,6 +7449,7 @@ dependencies = [
  "tokio",
  "tracing",
  "windows-service",
+ "wittymediaserver-tray",
  "wms-backup",
  "wms-config",
  "wms-core",

@@ -552,6 +552,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
     }
 
+    /// Ask for a folder with the system's own window, on the server's screen.
+    pub async fn pick_folder(&self) -> Result<PickedFolder, Error> {
+        self.send(Method::POST, path(&["fs", "pick"])?, None::<&()>).await
+    }
+
     /// Titles, filtered and sorted by the server.
     ///
     /// Planned: the server answers 501 for now.

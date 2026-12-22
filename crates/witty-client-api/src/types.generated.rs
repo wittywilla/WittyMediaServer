@@ -5300,6 +5300,20 @@ impl Validate for MetricsReport {
     }
 }
 
+/// `PickedFolder`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PickedFolder {
+    /// Its whole path. Left out when the window was closed without choosing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl Validate for PickedFolder {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `FolderListing`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FolderListing {

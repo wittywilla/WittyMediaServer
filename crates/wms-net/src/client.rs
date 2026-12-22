@@ -36,16 +36,21 @@ pub enum ProxyMode {
 /// A rule that says which addresses a [`Client`] may connect to. It is asked about every address a name resolves to, at
 /// the moment of connecting, so a name cannot answer one thing for the check and another for the connection.
 #[derive(Clone)]
-pub struct AddressFilter(Arc<dyn Fn(IpAddr) -> bool + Send + Sync>);
+pub struct AddressFilter(Arc<dyn Fn(IpAddr, bool) -> bool + Send + Sync>);
 
 impl AddressFilter {
     /// A rule that accepts the addresses `allow` says yes to.
     pub fn new(allow: impl Fn(IpAddr) -> bool + Send + Sync + 'static) -> AddressFilter {
+        AddressFilter(Arc::new(move |ip, _| allow(ip)))
+    }
+
+    /// The same, for a rule that is also told whether the connection is an `https` one.
+    pub fn with_security(allow: impl Fn(IpAddr, bool) -> bool + Send + Sync + 'static) -> AddressFilter {
         AddressFilter(Arc::new(allow))
     }
 
-    fn allows(&self, ip: IpAddr) -> bool {
-        (self.0)(ip)
+    fn allows(&self, ip: IpAddr, https: bool) -> bool {
+        (self.0)(ip, https)
     }
 }
 
@@ -330,11 +335,11 @@ impl Client {
     }
 
     /// Connects to a host without a proxy, trying each address the filter accepts.
-    async fn direct(&self, host: &str, port: u16) -> Result<TcpStream, Error> {
+    async fn direct(&self, host: &str, port: u16, https: bool) -> Result<TcpStream, Error> {
         let net = |e: std::io::Error| Error::Network(format!("{host}: {e}"));
         let Some(filter) = &self.inner.filter else { return TcpStream::connect((host, port)).await.map_err(net) };
         let found: Vec<SocketAddr> = tokio::net::lookup_host((host, port)).await.map_err(net)?.collect();
-        let allowed: Vec<SocketAddr> = found.into_iter().filter(|a| filter.allows(a.ip())).collect();
+        let allowed: Vec<SocketAddr> = found.into_iter().filter(|a| filter.allows(a.ip(), https)).collect();
         if allowed.is_empty() {
             return Err(Error::AddressRefused);
         }
@@ -349,9 +354,9 @@ impl Client {
     }
 
     /// Refuses a host written as an address when the filter says no.
-    fn check_literal(&self, host: &str) -> Result<(), Error> {
+    fn check_literal(&self, host: &str, https: bool) -> Result<(), Error> {
         match (&self.inner.filter, host.parse::<IpAddr>()) {
-            (Some(filter), Ok(ip)) if !filter.allows(ip) => Err(Error::AddressRefused),
+            (Some(filter), Ok(ip)) if !filter.allows(ip, https) => Err(Error::AddressRefused),
             _ => Ok(()),
         }
     }
@@ -360,9 +365,9 @@ impl Client {
     async fn connect(&self, host: &str, port: u16, https: bool, proxy: Option<&ProxyTarget>) -> Result<BoxedIo, Error> {
         let net = |e: std::io::Error| Error::Network(format!("{host}: {e}"));
         let mut io: BoxedIo = match proxy {
-            None => Box::pin(self.direct(host, port).await?),
+            None => Box::pin(self.direct(host, port, https).await?),
             Some(p) => {
-                self.check_literal(host)?;
+                self.check_literal(host, https)?;
                 let mut tcp = TcpStream::connect((p.host.as_str(), p.port)).await.map_err(net)?;
                 if https {
                     tunnel(&mut tcp, host, port, p.auth.as_deref()).await?;

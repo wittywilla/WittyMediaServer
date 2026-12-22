@@ -14,7 +14,7 @@ use std::sync::Arc;
 use http::StatusCode;
 use serde_json::{Value, json};
 use support::{PASSWORD, Server};
-use witty_client_api::types::{CollectionInput, NewAccount, Role};
+use witty_client_api::types::{CollectionInput, NewAccount, OwnerNotice, Role};
 use witty_screens::{Issue, ModuleSet, Page, has_errors, validate_page};
 use wms_admin_screens::PeoplePages;
 use wms_http::App;
@@ -503,7 +503,7 @@ async fn your_devices_and_your_notifications() {
 
 #[tokio::test]
 async fn the_legal_page_and_the_notices_are_on_health() {
-    let (server, _, [owner, ..]) = household().await;
+    let (server, _, [owner, _, kid, _]) = household().await;
     let (status, body) = page_on_tab(&server, &owner, "admin/health", "legal").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("Terms of use") && body.contains("not legal advice"), "{body}");
@@ -523,6 +523,16 @@ async fn the_legal_page_and_the_notices_are_on_health() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     let (_, body) = page_on_tab(&server, &owner, "admin/health", "legal").await;
     assert!(body.contains("From this server's owner") && body.contains("Please ask before sharing links."), "{body}");
+    // Everyone can read it, from their own page.
+    let (status, body) = page(&server, &kid, "you/legal").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Terms of use") && body.contains("Please ask before sharing links."), "{body}");
+    // One of the greatest length still fits on the page.
+    let longest = OwnerNotice { notice: "x".repeat(4000), contact: String::new() };
+    server.sign_in("owner").await.set_owner_notice(&longest).await.unwrap();
+    let (status, body) = page(&server, &kid, "you/legal").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("From this server's owner") && body.contains(&"x".repeat(3900)), "{body}");
     // Too long is the notice control's error.
     page_on_tab(&server, &owner, "admin/health", "notices").await;
     let (status, answer) = command(

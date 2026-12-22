@@ -1342,8 +1342,7 @@
     "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/legal": {
-    "planned": "system: the legal notices and terms",
-    "by": "RT1-186"
+    "covered-by": "RT1-186 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
   },
   "route POST /api/legal/acknowledge": {
     "covered-by": "RT2-001 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"

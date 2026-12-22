@@ -32,6 +32,8 @@ pub(crate) const DEVICES: &str = "you/devices";
 pub(crate) const PLAYING: &str = "you/playing";
 /// Their notifications.
 pub(crate) const NOTIFICATIONS: &str = "you/notifications";
+/// The legal notices, for everyone.
+pub(crate) const LEGAL: &str = "you/legal";
 
 /// The kinds of notification and what each is about. The server offers each person only the kinds for them.
 const KINDS: [(&str, &str, &str); 6] = [
@@ -50,6 +52,8 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
         DEVICES => devices(backend, ask).await,
         PLAYING => playing(),
         NOTIFICATIONS => notifications(backend, ask).await,
+        // The same words for everyone, administrator or not.
+        LEGAL => document("you-legal", "Legal", "info", crate::health::legal(backend, ask).await),
         _ => return None,
     })
 }
@@ -107,6 +111,7 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
         go("devices", "Your devices", "Where you are signed in, and connecting another", DEVICES, "devices"),
         go("playing", "Watching and playing", "What the player skips, and what is shown", PLAYING, "play"),
         go("notifications", "Notifications", "What you're told about", NOTIFICATIONS, "info"),
+        go("legal", "Legal", "Terms of use, and what leaves this server", LEGAL, "list"),
     ];
     if adult {
         places.push(go(

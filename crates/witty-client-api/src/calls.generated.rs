@@ -14,6 +14,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["legal", "notices"])?, None::<&()>).await
     }
 
+    /// The whole legal page, with the owner's own notice. Anyone may ask, signed in or not.
+    pub async fn get_legal(&self) -> Result<LegalText, Error> {
+        self.send(Method::GET, path(&["legal"])?, None::<&()>).await
+    }
+
     /// Write the notice and contact details shown to the people using this server. Anyone can read them.
     pub async fn set_owner_notice(&self, body: &OwnerNotice) -> Result<OwnerNotice, Error> {
         self.send(Method::PUT, path(&["legal", "owner"])?, Some(body)).await

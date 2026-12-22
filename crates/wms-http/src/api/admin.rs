@@ -269,6 +269,7 @@ impl App {
             Read::Libraries => value(self.list_libraries(c).await),
             Read::P2pInfo => value(self.get_p2p(c, GetP2pQuery::default()).await),
             Read::Legal => serde_json::to_value(wms_diag::legal::full()).map_err(|e| Problem::internal(&e)),
+            Read::OwnerNotice => Ok(json!(self.owner_notice().await?)),
             Read::Notices => serde_json::to_value(wms_diag::legal::short()).map_err(|e| Problem::internal(&e)),
         }
     }

@@ -46,6 +46,35 @@ export interface LegalNotices {
   owner: OwnerNotice
 }
 
+export interface LegalText {
+  /** When the words last changed, as a day. */
+  updated: string
+  sections: LegalSection[]
+  /** Outside services and what each one receives. */
+  services: LegalService[]
+  /** The address of the legal page on this server. */
+  page: string
+  owner: OwnerNotice
+}
+
+export interface LegalSection {
+  id: string
+  title: string
+  /** Paragraphs. One that starts with "- " is a bullet. The only markup is **bold** and [text](address). */
+  body: string[]
+}
+
+export interface LegalService {
+  name: string
+  /** The addresses the server contacts. */
+  hosts: string[]
+  /** What it receives. */
+  gets: string
+  when: string
+  /** How to turn it off or on. */
+  control: string
+}
+
 export interface LegalNotice {
   /** Where it belongs, such as general or metadata. */
   kind: string
@@ -7520,6 +7549,9 @@ const segment = (value: string): string => {
 
 /** The short legal notices, and the owner's own notice. Anyone may ask, signed in or not. */
 export const getLegalNotices = (http: Http, options?: Options): Promise<LegalNotices> => http.json('GET', '/legal/notices', undefined, options)
+
+/** The whole legal page, with the owner's own notice. Anyone may ask, signed in or not. */
+export const getLegal = (http: Http, options?: Options): Promise<LegalText> => http.json('GET', '/legal', undefined, options)
 
 /** Write the notice and contact details shown to the people using this server. Anyone can read them. */
 export const setOwnerNotice = (http: Http, body: OwnerNotice, options?: Options): Promise<OwnerNotice> => http.json('PUT', '/legal/owner', body, options)

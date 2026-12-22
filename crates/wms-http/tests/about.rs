@@ -39,6 +39,13 @@ async fn the_legal_notices_are_open_and_hold_the_owners_words() {
     assert_eq!((saved.notice.as_str(), saved.contact.as_str()), ("Ask before sharing.", "home@example.test"));
     assert_eq!(server.client().get_legal_notices().await.unwrap().owner, saved);
 
+    let page = server.away().get_legal().await.unwrap();
+    assert_eq!(page.owner, saved);
+    assert!(page.sections.iter().any(|s| s.id == "privacy" && !s.body.is_empty()) && !page.services.is_empty());
+    // The settings show the same words: they are kept once.
+    let settings = owner.get_settings().await.unwrap();
+    assert_eq!((settings.owner_notice, settings.owner_contact), (saved.notice.clone(), saved.contact.clone()));
+
     for wrong in [
         OwnerNotice { notice: "x".repeat(4001), ..saved.clone() },
         OwnerNotice { contact: "x".repeat(301), ..saved.clone() },

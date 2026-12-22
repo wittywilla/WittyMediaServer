@@ -103,6 +103,84 @@ impl Validate for LegalNotices {
     }
 }
 
+/// `LegalText`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LegalText {
+    /// When the words last changed, as a day.
+    pub updated: String,
+    /// `sections`
+    pub sections: Vec<LegalSection>,
+    /// Outside services and what each one receives.
+    pub services: Vec<LegalService>,
+    /// The address of the legal page on this server.
+    pub page: String,
+    /// `owner`
+    pub owner: OwnerNotice,
+}
+
+impl Validate for LegalText {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.sections;
+        {
+            let at = &format!("{at}/sections");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.services;
+        {
+            let at = &format!("{at}/services");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.owner;
+        v.validate(&format!("{at}/owner"))?;
+
+        Ok(())
+    }
+}
+
+/// `LegalSection`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LegalSection {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// Paragraphs. One that starts with "- " is a bullet. The only markup is **bold** and [text](address).
+    pub body: Vec<String>,
+}
+
+impl Validate for LegalSection {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LegalService`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LegalService {
+    /// `name`
+    pub name: String,
+    /// The addresses the server contacts.
+    pub hosts: Vec<String>,
+    /// What it receives.
+    pub gets: String,
+    /// `when`
+    pub when: String,
+    /// How to turn it off or on.
+    pub control: String,
+}
+
+impl Validate for LegalService {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `LegalNotice`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LegalNotice {

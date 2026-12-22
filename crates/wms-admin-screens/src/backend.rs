@@ -101,6 +101,8 @@ pub enum Read {
     P2pInfo,
     /// The Legal page: its sections and the privacy list.
     Legal,
+    /// The words of this server's owner, at the top of the Legal page.
+    OwnerNotice,
     /// The short legal notices shown beside content.
     Notices,
 }

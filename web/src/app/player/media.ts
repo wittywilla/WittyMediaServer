@@ -53,6 +53,19 @@ export function progressOf(seconds: number, duration: number): { positionMs: num
   return ended ? { positionMs, watched: true } : { positionMs }
 }
 
+/**
+ * The length of a title in seconds, the one figure every part of the player counts with. A growing HLS list says
+ * Infinity (a browser's own HLS) or only what is listed so far (hls.js): then it is the item's runtime from the server.
+ * Once the list is complete, or for a file played as it is, the element's own finite length is the truth. 0: not known.
+ */
+export const LENGTH_SLACK_S = 5
+export function titleLength(elementDuration: number, runtimeMs: number | undefined, complete: boolean): number {
+  const runtime = runtimeMs && Number.isFinite(runtimeMs) && runtimeMs > 0 ? runtimeMs / 1000 : 0
+  if (!Number.isFinite(elementDuration) || elementDuration <= 0) return runtime
+  if (!complete && elementDuration < runtime - LENGTH_SLACK_S) return runtime
+  return elementDuration
+}
+
 /** h:mm:ss or m:ss. */
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))

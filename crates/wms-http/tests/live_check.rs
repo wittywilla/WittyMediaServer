@@ -34,17 +34,15 @@ const AHEAD: f64 = 0.045;
 const BEHIND: f64 = 0.125;
 /// What may be missing, in seconds, before it is a fault.
 struct Allowed {
-    /// The sound at the start, after the first picture.
-    start: f64,
     /// The picture, or its movement.
     picture: f64,
     /// The sound.
     sound: f64,
 }
 /// A file is there whole.
-const FILE: Allowed = Allowed { start: 0.1, picture: 0.02, sound: 0.05 };
-/// A tuner's sound comes in packets of up to a fifth of a second, and the one the first picture falls in is not whole.
-const TUNER: Allowed = Allowed { start: 0.2, picture: 0.05, sound: 0.05 };
+const FILE: Allowed = Allowed { picture: 0.02, sound: 0.05 };
+/// A tuner's pictures and sound have times of their own, which are not all on one grid.
+const TUNER: Allowed = Allowed { picture: 0.05, sound: 0.05 };
 /// Samples a second of the sound that is measured.
 const RATE: usize = 48_000;
 /// The length of a transport packet.
@@ -128,7 +126,8 @@ impl Studio {
             part.channels
         );
         let mut make = part.make.to_vec();
-        make.extend(["-f", "mpegts"]);
+        // One piece of sound to a packet: FFmpeg would put a second of near silence in one.
+        make.extend(["-pes_payload_size", "0", "-f", "mpegts"]);
         std::fs::read(self.make(&format!("{name}.ts"), &picture, Some(&sound), part.secs.into(), &make)).unwrap()
     }
 }
@@ -439,7 +438,7 @@ impl Measured {
             return vec!["no picture or no sound".into()];
         };
         let apart = sound.0 - picture.0;
-        if apart < -0.1 || apart > allowed.start {
+        if apart.abs() > 0.1 {
             faults.push(format!("the sound starts {apart:.3} s after the picture"));
         }
         let end = |p: &[(f64, f64)]| p.iter().map(|p| p.0 + p.1).fold(0.0, f64::max);
@@ -627,7 +626,7 @@ async fn a_break_on_other_streams_is_shown_and_the_programme_comes_back() {
     assert_eq!(runs.len(), 1);
     let measured = studio.measure(&runs[0]);
     // The break has no sound for its first half second; nothing else is missing.
-    assert_eq!(measured.faults_in_step(&Allowed { picture: 0.1, sound: 0.55, ..TUNER }, 11), NONE);
+    assert_eq!(measured.faults_in_step(&Allowed { picture: 0.1, sound: 0.55 }, 11), NONE);
     assert!((14.0..=15.5).contains(&length(&runs[0])), "{:.2} s of 15", length(&runs[0]));
     // Each at its own frame rate: 300 pictures, 150 and 300.
     let shown = measured.pictures.len();
@@ -661,7 +660,7 @@ async fn both_sides_of_a_cut_are_whole() {
     let runs = tune(&server, vec![joined_at(&broadcast, 0.7), joined_at(&broadcast, 2.7)], &options()).await;
     assert_eq!(runs.len(), 2, "one break");
     for run in &runs {
-        assert_eq!(studio.measure(run).faults_in_step(&TUNER, 3), NONE);
+        assert_eq!(studio.measure(run).faults_in_step(&TUNER, 2), NONE);
     }
 }
 

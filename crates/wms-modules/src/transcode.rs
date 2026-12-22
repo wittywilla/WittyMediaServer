@@ -13,6 +13,7 @@
 //!
 //! A session is the module's: only it may end it, and it ends when the module stops.
 
+use crate::route_media::{self, Feed, OwnRoute, Span};
 use crate::{Answer, Inner, Running, host::Call, server_calls::account};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -156,6 +157,8 @@ pub(crate) struct Owned {
     pub(crate) bound: Vec<Bound>,
     /// The folder of its disc lists, which goes with it.
     pub(crate) lists: Option<PathBuf>,
+    /// What hands a module's own bytes to FFmpeg, for as long as the stream is there.
+    pub(crate) feed: Option<Feed>,
     pub(crate) kind: Kind,
     /// The kind of channel it is, for a parental limit on channels.
     pub(crate) channel: Option<ChannelKind>,
@@ -222,6 +225,8 @@ pub(crate) struct Source {
     pub(crate) length: f64,
     pub(crate) lists: Option<PathBuf>,
     pub(crate) deinterlace: bool,
+    /// What hands a module's own bytes to FFmpeg.
+    pub(crate) feed: Option<Feed>,
 }
 
 pub(crate) fn mismatch(why: impl Into<String>) -> Problem {
@@ -330,6 +335,45 @@ fn forget_stills(all: &mut HashMap<String, Owned>, module: &str) {
     }
 }
 
+/// The parts of a disc stream read from a route: each its seconds and its spans; every span; and whether the
+/// container is a transport stream.
+#[allow(clippy::type_complexity)]
+fn route_spans(media: &DiscMedia) -> Result<(Vec<(f64, Vec<Span>)>, Vec<Span>, bool), Problem> {
+    if media.extents.is_empty() || media.extents.len() > MOST_RANGES {
+        return Err(mismatch(format!("media.extents has 1 to {MOST_RANGES} ranges")));
+    }
+    let transport = match media.container.as_deref() {
+        None | Some("" | "mpeg") => false,
+        Some("mpegts") => true,
+        Some(_) => return Err(mismatch("media.container is mpeg or mpegts")),
+    };
+    let mut pieces = Vec::with_capacity(media.extents.len());
+    for (n, e) in media.extents.iter().enumerate() {
+        let &[file, offset, length] = e.as_slice() else {
+            return Err(mismatch(format!("media.extents[{n}] is [file, offset, length]")));
+        };
+        let length = u64::try_from(length).map_err(|_| mismatch("an extent has a negative length"))?;
+        let range = match (file, offset) {
+            (0, -1) => None,
+            (0, o) if o >= 0 => Some(Range { file: PathBuf::new(), offset: o.unsigned_abs(), length }),
+            _ => return Err(mismatch(format!("media.extents[{n}] is of the route, file 0, from 0 or more"))),
+        };
+        pieces.push((length, range));
+    }
+    let (stretches, _) = shared(pieces, media)?;
+    let span = |r: &Range| Span { offset: r.offset, length: r.length };
+    let parts: Vec<(f64, Vec<Span>)> = stretches
+        .iter()
+        .map(|s| (s.duration, s.ranges.iter().filter(|r| r.length > 0).map(span).collect::<Vec<_>>()))
+        .filter(|(_, spans)| !spans.is_empty())
+        .collect();
+    let all: Vec<Span> = parts.iter().flat_map(|(_, s)| s.iter().copied()).collect();
+    if all.is_empty() {
+        return Err(mismatch("media.extents has no bytes"));
+    }
+    Ok((parts, all, transport))
+}
+
 /// The stretches of a disc stream, and every range FFmpeg reads.
 fn stretches(found: &Found, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Range>), Problem> {
     if media.extents.len() > MOST_RANGES {
@@ -373,6 +417,11 @@ fn stretches(found: &Found, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Rang
         };
         pieces.push((length, range));
     }
+    shared(pieces, media)
+}
+
+/// The extents, each its bytes and where they are read from, shared out among the media's segments in order.
+fn shared(pieces: Vec<(u64, Option<Range>)>, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Range>), Problem> {
     let all: Vec<Range> = pieces.iter().filter_map(|(_, r)| r.clone()).collect();
     if media.segments.is_empty() {
         let duration = media.duration_sec.unwrap_or(0.0);
@@ -537,6 +586,7 @@ impl Inner {
             length,
             lists: Some(dir),
             deinterlace: media.deinterlace == Some(true),
+            feed: None,
         })
     }
 
@@ -573,6 +623,82 @@ impl Inner {
         self.disc_source(&found, &a.media, a.start, a.length)
     }
 
+    /// A disc stream whose bytes come from a GET route of the calling module, `path`, in place of files. The extents
+    /// count in the route's bytes, as file 0.
+    #[allow(dead_code, reason = "the SDK's field that names the route comes with its next pin")]
+    pub(crate) async fn route_source(
+        self: &Arc<Self>,
+        c: &Call,
+        item: &str,
+        media: &DiscMedia,
+        path: &str,
+        start: f64,
+        length: f64,
+    ) -> Result<Source, Problem> {
+        route_media::check_path(path)?;
+        if !media.files.is_empty() {
+            return Err(mismatch("give media.files or media.route, not both"));
+        }
+        // Whoever it is for must be someone, and be able to see the item.
+        if c.person.is_none() {
+            return Err(mismatch("media.route plays an item for a person"));
+        }
+        self.found(c, item).await?;
+        let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
+        let running = running.ok_or_else(|| none("the module"))?;
+        let bare = path.split('?').next().unwrap_or_default();
+        let op = running.routes.as_ref().and_then(|r| r.find("GET", bare)).ok_or_else(|| none("the route"))?;
+        let process = match witty_hostkit::routes::process(op) {
+            "" => running.manifest.main().unwrap_or("main"),
+            p => p,
+        }
+        .to_owned();
+        let (stretches, spans, transport) = route_spans(media)?;
+        let total: f64 = stretches.iter().map(|s| s.0).sum();
+        let length = if length > 0.0 { length } else { total - start };
+        if !(length > 0.0 && length.is_finite()) {
+            return Err(mismatch("give length, or media with the durations of its segments"));
+        }
+        let ask = OwnRoute {
+            inner: Arc::downgrade(self),
+            module: c.module.clone(),
+            running,
+            process,
+            path: path.to_owned(),
+            person: c.person.clone(),
+            session: c.session,
+        };
+        let source = route_media::Source::open(Box::new(ask), &spans, transport).await?;
+        let parts = stretches.iter().map(|s| s.1.clone()).collect();
+        let feed = Feed::start(source, parts).await.map_err(|e| failed("the stream couldn't start", e))?;
+        let t = self.transcoding()?;
+        let dir = t.sessions.config().root.join(format!("{}-lists", session_id()));
+        let mut list = String::from("ffconcat version 1.0\n");
+        for id in [media.video, media.audio].into_iter().flatten().filter(|i| *i > 0) {
+            list += &format!("stream\nexact_stream_id 0x{id:x}\n");
+        }
+        for (url, stretch) in feed.urls.iter().zip(&stretches) {
+            list += &format!("file '{url}'\n");
+            if stretch.0 > 0.0 {
+                list += &format!("duration {:.6}\n", stretch.0);
+            }
+        }
+        let at = dir.join("route.ffconcat");
+        std::fs::create_dir_all(&dir)
+            .and_then(|()| std::fs::write(&at, list))
+            .map_err(|e| failed("the stream couldn't start", e))?;
+        // The list names only the server's own addresses, and they hand on only what the guard passed.
+        let checked = wms_guard::check_ranges(&at, &[]).map_err(|r| refused(&r))?;
+        Ok(Source {
+            input: Input::served(checked),
+            start,
+            length,
+            lists: Some(dir),
+            deinterlace: media.deinterlace == Some(true),
+            feed: Some(feed),
+        })
+    }
+
     /// The input of a plain file, from `start` for `length` seconds (None: to its end).
     async fn file_source(
         &self,
@@ -600,7 +726,7 @@ impl Inner {
         if length.is_nan() || length <= 0.0 || (total > 0.0 && start >= total) {
             return Err(Problem::new(422, "WM3002", "Nothing is left to play", "start is at or past the end"));
         }
-        Ok(Source { input: Input::file(checked), start, length, lists: None, deinterlace: false })
+        Ok(Source { input: Input::file(checked), start, length, lists: None, deinterlace: false, feed: None })
     }
 
     /// The input of an item's file: `which` is its index or path, the first when null.
@@ -758,6 +884,7 @@ impl Inner {
             module: c.module.clone(),
             bound,
             lists: Some(dir),
+            feed: None,
             kind: Kind::Still { made: Instant::now() },
             channel: None,
             title: Title::default(),
@@ -821,6 +948,7 @@ impl Inner {
             module: c.module.clone(),
             bound: vec![bound],
             lists: s.lists,
+            feed: s.feed,
             kind: Kind::Film,
             channel: None,
             title,
@@ -965,6 +1093,10 @@ impl Inner {
                     STILL => Ok(Served::File(dir.join(STILL))),
                     _ => Err(none("the file")),
                 };
+            }
+            // A module's own bytes that stopped being usable end the stream, and say why.
+            if let Some(why) = theirs.and_then(|o| o.feed.as_ref()).and_then(|f| f.source.broken()) {
+                return Err(why);
             }
             theirs.is_some_and(|o| matches!(o.kind, Kind::Live))
         };

@@ -509,8 +509,7 @@
     "covered-by": "page module-settings; wms-http tests/module_pages.rs a_modules_settings_have_a_page_the_server_draws"
   },
   "route GET /api/sdui/modules/{}/images/{}": {
-    "planned": "core: pictures of a module, through getPicture",
-    "by": "RT3-184"
+    "covered-by": "a module's own route under /modules/{moduleId}/; wms-http tests/views.rs signed_media_and_sockets_reach_the_module_as_the_person, tests/module_pages.rs a_profile_kept_from_games_is_kept_from_the_modules_for_them"
   },
   "route GET /api/sdui/modules/{}/settings": {
     "covered-by": "page module-settings/<module>; wms-http tests/module_pages.rs a_modules_settings_have_a_page_the_server_draws"

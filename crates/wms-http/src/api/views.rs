@@ -208,6 +208,7 @@ impl App {
             let request = Request::from_parts(parts, body);
             let mut answer =
                 modules.signed_request(module, person(&viewer), pass.session, request).await.map_err(said)?;
+            super::modules::only_data(answer.headers_mut());
             open_to_frames(answer.headers_mut());
             return Ok(answer);
         }

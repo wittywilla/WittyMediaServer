@@ -180,7 +180,9 @@ impl App {
                 Some(v) => self.modules_for(v, &id)?,
                 None => self.running_modules()?,
             };
-            modules.request(&id, person, session, request).await.map_err(said)
+            let mut answer = modules.request(&id, person, session, request).await.map_err(said)?;
+            only_data(answer.headers_mut());
+            Ok(answer)
         };
         answer.await.unwrap_or_else(IntoResponse::into_response)
     }
@@ -211,6 +213,16 @@ impl App {
         };
         answer.await.unwrap_or_else(IntoResponse::into_response)
     }
+}
+
+/// Keeps what a module's route answers from being a page of this server's. The route shares the server's origin, so a page
+/// it answered would act as whoever opened it; in a sandbox it has no origin and runs nothing. A module's own pages are
+/// its views, which have an origin of their own. Pictures, media and JSON are not touched by this.
+pub(super) fn only_data(headers: &mut http::HeaderMap) {
+    let rules = http::HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'; sandbox");
+    headers.insert(http::header::CONTENT_SECURITY_POLICY, rules);
+    headers.remove("clear-site-data");
+    headers.remove("service-worker-allowed");
 }
 
 /// Writes a package that is sent to the data folder: it can be too large to keep in memory.

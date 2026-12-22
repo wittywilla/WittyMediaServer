@@ -113,7 +113,7 @@ jobs:
       - if: steps.built.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
         run: sudo apt-get install -y --no-install-recommends musl-tools
       - if: steps.built.outputs.cache-hit != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       # On our own machine the build folder and the tools stay there, and its cargo folder is shared with other builds,
@@ -192,7 +192,7 @@ jobs:
           workspaces: |
             .
             scripts/e2e/disc-maker
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
@@ -269,7 +269,7 @@ jobs:
           WANTED: ${{ needs.plan.outputs.modules }}
         run: python3 scripts/e2e/merge-packages.py pkg --wanted "$WANTED" --disc-maker bin/e2e-disc-maker --bluray-maker bin/e2e-bluray-maker
       - run: chmod +x bin/* && sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm

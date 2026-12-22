@@ -162,6 +162,12 @@ fn merged(source: &Props, filter: &std::collections::BTreeMap<String, String>) -
     for (k, v) in filter {
         all.insert(k.clone(), serde_json::Value::String(v.clone()));
     }
+    // The page says which way the list runs (1 is descending); a source says whether its order is turned around.
+    if let Some(way) = filter.get("desc") {
+        let falls =
+            matches!(all.text("sort"), "added" | "played" | "released" | "newest" | "year" | "rating" | "quality");
+        all.insert("desc".into(), ((way == "1") != falls).into());
+    }
     all
 }
 
@@ -425,6 +431,10 @@ impl LibrarySources {
             tag: text("tag"),
             film_series: text("series"),
             service: text("service"),
+            audio: text("audio"),
+            subtitles: text("subtitle"),
+            audio_format: text("audioFormat"),
+            edition: text("edition"),
             reading: text("reading"),
             format: text("format"),
             content: text("content"),
@@ -438,7 +448,7 @@ impl LibrarySources {
                 _ => None,
             },
             sort: sort_of(all.text("sort")),
-            descending: all.flag("desc", false) || all.text("desc") == "1",
+            descending: all.flag("desc", false),
             seed: seed("daily", ask),
             offset: req.offset,
             limit: want(&req),
@@ -451,6 +461,18 @@ impl LibrarySources {
             };
             query.library = Some(id);
             query.kinds = kinds_for(kind);
+        }
+        // What the page's own source holds, then what the filter bar chose of it.
+        match all.text("kind") {
+            "video" => {
+                query.kinds = vec![ItemKind::Movie, ItemKind::Video];
+                query.on_disc = Some(wms_library::OnDisc::No);
+            }
+            "dvd" => query.on_disc = Some(wms_library::OnDisc::Dvd),
+            "bluray" => query.on_disc = Some(wms_library::OnDisc::Bluray),
+            "disc" => query.on_disc = Some(wms_library::OnDisc::Any),
+            "show" => query.kinds = vec![ItemKind::Show],
+            _ => {}
         }
         match all.text("titles") {
             "video" => query.kinds = vec![ItemKind::Movie, ItemKind::Video],
@@ -799,9 +821,10 @@ impl LibrarySources {
         let Some(id) = number(&req.source, "view") else { return Ok(ws::SourceResult::default()) };
         let views = self.core.saved_views(&ask.viewer).await.map_err(|e| ws::SourceError::Failed(e.to_string()))?;
         let Some(view) = views.into_iter().find(|v| v.id == id) else { return Ok(ws::SourceResult::default()) };
-        let mut source: Props = view.filter.into_iter().map(|(k, v)| (k, serde_json::Value::String(v))).collect();
+        // It keeps the words of the page it was saved from.
+        let mut source = Props::new();
         source.insert("library".into(), view.library.to_string().into());
-        self.browse(ask, ws::SourceRequest { source, ..req }).await
+        self.browse(ask, ws::SourceRequest { source, filter: view.filter.into_iter().collect(), ..req }).await
     }
 
     /// What had the most time: titles, shows or libraries, each saying how long.
@@ -1252,6 +1275,17 @@ fn clock(ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pages_way_is_the_way_the_list_runs() {
+        let source: Props = serde_json::from_value(serde_json::json!({"type": "browse", "sort": "released"})).unwrap();
+        let turned = |filter: &[(&str, &str)]| {
+            let filter = filter.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+            merged(&source, &filter).flag("desc", false)
+        };
+        assert!(!turned(&[]) && !turned(&[("desc", "1")]) && turned(&[("desc", "0")]), "a date starts with the latest");
+        assert!(!turned(&[("sort", "title"), ("desc", "0")]) && turned(&[("sort", "title"), ("desc", "1")]));
+    }
 
     #[test]
     fn a_shuffle_stays_for_its_hour_day_or_week() {

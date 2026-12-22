@@ -33,7 +33,6 @@ use axum::{
     routing,
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
-use std::sync::Arc;
 use tower_http::compression::{CompressionLayer, Predicate};
 use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};

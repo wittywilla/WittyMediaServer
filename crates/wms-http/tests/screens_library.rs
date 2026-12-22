@@ -1187,10 +1187,44 @@ async fn every_order_the_filter_bar_offers_is_followed() {
         assert_eq!(films(json!({"sort": sort, "desc": "1"})).await, turned, "{sort}, turned around");
     }
     assert_eq!(films(json!({"sort": "quality"})).await[2..], [kite, heron], "the biggest picture first");
+    // From the page's address, 1 is always descending: the latest first, but Z before A.
+    let from_page = async |sort: &str, desc: &str| {
+        let mut asked = request(json!({"type": "browse", "library": "1", "filterable": true}));
+        asked.filter = [("sort".to_owned(), sort.to_owned()), ("desc".to_owned(), desc.to_owned())].into();
+        let got = w.sources.items(&w.ask, asked).await.unwrap();
+        got.items.into_iter().map(|i| i.title).collect::<Vec<_>>()
+    };
+    assert_eq!(from_page("released", "1").await, [heron, pie, kite, lantern]);
+    assert_eq!(from_page("released", "0").await, [lantern, kite, pie, heron]);
+    assert_eq!(from_page("title", "0").await, [kite, pie, heron, lantern]);
+    assert_eq!(from_page("title", "1").await, [lantern, heron, pie, kite]);
     let shuffled = films(json!({"sort": "shuffle"})).await;
     assert_eq!(shuffled, films(json!({"sort": "shuffle"})).await, "a shuffle stays as it is while it is looked at");
     assert_eq!(shuffled.len(), 4);
     assert_eq!(films(json!({"service": "lamp"})).await, [kite], "what a streaming service has");
+    // What is in the files: the sound, the subtitles, the edition, the film series and discs.
+    let (id, disc) = (w.ids.kite, w.ids.heron);
+    w.server
+        .db
+        .write(move |tx| {
+            let facts = r#"{"audioLangs":["ja"],"subLangs":["de"],"audioFormat":"AC-3 5.1","edition":"Restored","series":"Kites"}"#;
+            tx.execute("UPDATE items SET extra = ?1 WHERE id = ?2", wms_db::rusqlite::params![facts, id])?;
+            let facts = r#"{"disc":{"format":"dvd","source":"image"}}"#;
+            tx.execute("UPDATE items SET extra = ?1 WHERE id = ?2", wms_db::rusqlite::params![facts, disc])?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    for (field, value) in
+        [("audio", "ja"), ("subtitle", "de"), ("audioFormat", "AC-3 5.1"), ("edition", "Restored"), ("series", "Kites")]
+    {
+        assert_eq!(films(json!({field: value})).await, [kite], "{field}");
+    }
+    assert_eq!(films(json!({"kind": "dvd"})).await, [heron]);
+    assert_eq!(films(json!({"kind": "video"})).await, [kite, pie, lantern]);
+    let offered: Vec<String> = ["audio", "subtitle", "audioFormat", "edition", "kind"].map(str::to_owned).into();
+    let facets = w.sources.facets(&w.ask, "1".into(), offered.clone()).await.unwrap();
+    assert_eq!(facets.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), offered);
     let books = ask_source(&w, &w.ask, json!({"type": "books", "library": "4", "sort": "creator"})).await;
     assert_eq!(books.items.len(), 2);
     // The bar offers the service because a title is on it.

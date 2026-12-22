@@ -15,10 +15,10 @@ same thing for tools:
 - [`sdui.schema.json`](sdui.schema.json): a JSON Schema of everything sent and
   accepted, written from the code;
 - `GET /api/v1/sdui/catalog`: the catalogue as data, for editors;
-- [`pkg/sdui/conformance`](../pkg/sdui/conformance/README.md): fixtures that
+- [`pkg/sdui/conformance`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/README.md): fixtures that
   pin the contract down case by case, for renderers' test suites.
 
-The Go library behind it is [`pkg/sdui`](../pkg/sdui/README.md): pure Go,
+The Go library behind it is [`pkg/sdui`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/README.md): pure Go,
 standard library only, no HTTP and no storage.
 
 **Settings is not part of this.** Every app keeps its own Settings, built by
@@ -128,7 +128,7 @@ A page as an administrator writes it:
 ```
 
 What an Apple TV is sent for it (abridged; the whole of this and fifty more
-are in [`pkg/sdui/conformance/fixtures`](../pkg/sdui/conformance/fixtures/index.json)):
+are in [`pkg/sdui/conformance/fixtures`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/fixtures/index.json)):
 
 ```json
 {
@@ -561,7 +561,7 @@ A Shelf, Grid or List with `empty: "message"` and nothing to show is drawn as an
 
 ### The conformance kit
 
-[`pkg/sdui/conformance/fixtures`](../pkg/sdui/conformance/fixtures/index.json) holds
+[`pkg/sdui/conformance/fixtures`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/fixtures/index.json) holds
 one JSON file per case: an authored page, a request, canned data, the
 document the server must send for them, and the *normalised layout* a
 renderer must make of that document (what is visible in what order, cards
@@ -569,7 +569,7 @@ per row, card sizes, columns, the picture each card asks for, text and line
 limits, labels, focus order and default). A renderer's test suite reads the
 files, builds its views from `expected.document`, describes them in the
 normalised shape and compares with `expected.layout`. The
-[README](../pkg/sdui/conformance/README.md) says how, for Swift, Kotlin and
+[README](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/README.md) says how, for Swift, Kotlin and
 TypeScript. A renderer conforms when every fixture passes.
 
 ## Navigation
@@ -1350,7 +1350,7 @@ and without `meta.generatedAt` and `meta.etag`; `ETag(doc)` is `W/"sha256-`
   fetches at sign-in and when the revision changes (the web app does). A table of
   them built into the app is only for offline tests, and a conformance test must
   check it against the catalogue the server serves (see the
-  [conformance kit](../pkg/sdui/conformance/README.md)), so a change to what a
+  [conformance kit](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/README.md)), so a change to what a
   style shows can't be missed.
 - `ui_config.json` has its own `version` (2).
 - The conformance kit has a `kit` number; a change to a fixture's expected

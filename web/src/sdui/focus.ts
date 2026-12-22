@@ -14,17 +14,44 @@ export type Dir = 'up' | 'down' | 'left' | 'right'
 // that stands alone (a spotlight, a title's header, a banner).
 // A schedule (TimeGrid) is one too: `times` says each member's row and when it starts and ends, since up and down keep to
 // the same time there.
-export type Stop = { id: string; kind: 'row' | 'grid' | 'single' | 'time'; members: string[]; columns: number; times?: { row: string; start: number; end: number }[]; from?: number }
+// A list a look draws in CSS columns (Compact's lists read down each column, then across) says so with `starts`: the
+// index of each column's first member, as drawn now. Up and down then stay in a column, left and right go across.
+export type Stop = { id: string; kind: 'row' | 'grid' | 'single' | 'time'; members: string[]; columns: number; times?: { row: string; start: number; end: number }[]; from?: number; starts?: number[] }
 
 export type FocusMap = { stops: Stop[]; stopOf: Record<string, number>; start: string }
 
 const SIDEWAYS = new Set(['Shelf', 'Tabs'])
 
+// columnsDrawn: where each column of a list starts, when the page draws that list in CSS columns (its style sheet's
+// `columns`, which the document knows nothing of): read from the page itself, since the count follows the window's
+// width. undefined: one column, or not drawn (a test, a page not on screen).
+export function columnsDrawn(members: string[]): number[] | undefined {
+  if (typeof document === 'undefined' || typeof CSS === 'undefined' || members.length < 2) return undefined
+  const at = (id: string) => document.querySelector<HTMLElement>(`[data-sdui-focus="${CSS.escape(id)}"]`)
+  const first = at(members[0])
+  let box: HTMLElement | null = first?.parentElement ?? null
+  for (let up = 0; box && up < 4; up++, box = box.parentElement) {
+    const style = getComputedStyle(box)
+    if (style.columnCount !== 'auto' || style.columnWidth !== 'auto') break
+  }
+  if (!first || !box || box.matches('.sdui, body')) return undefined
+  const style = getComputedStyle(box)
+  if (style.columnCount === 'auto' && style.columnWidth === 'auto') return undefined
+  const starts = [0]
+  let edge = first.getBoundingClientRect().left
+  members.forEach((id, k) => {
+    const x = k ? at(id)?.getBoundingClientRect().left : undefined
+    if (x !== undefined && Math.abs(x - edge) > 1) { starts.push(k); edge = x }
+  })
+  return starts.length > 1 ? starts : undefined
+}
+
 // focusMap: the page's stops in order. `columns` says how many columns a grid is drawn
 // with now, which the page knows and the document only suggests.
 // `lines` says, for a Credits section, which of its parts share a line as drawn (creditLines); without it each part
 // is a line of its own.
-export function focusMap(root: Node, columns: (gridId: string, sent: number) => number = (_id, sent) => sent, lines: (sectionId: string) => string[][] | undefined = () => undefined): FocusMap {
+// `flows` says where the columns of a list drawn in CSS columns start (columnsDrawn reads the page).
+export function focusMap(root: Node, columns: (gridId: string, sent: number) => number = (_id, sent) => sent, lines: (sectionId: string) => string[][] | undefined = () => undefined, flows: (members: string[]) => number[] | undefined = columnsDrawn): FocusMap {
   // Document order is reading order, and is what `focus.order` numbers; cards that arrived
   // later joined their group at the end, where the document has them.
   const focusable: { node: Node }[] = []
@@ -71,6 +98,11 @@ export function focusMap(root: Node, columns: (gridId: string, sent: number) => 
     stops[at].members.push(node.id)
     if (node.type === 'TimeSlot') stops[at].times?.push({ row: rowOf.get(node.id) || '', start: node.props?.start || 0, end: node.props?.end || 0 })
   }
+  for (const s of stops) {
+    if (s.kind !== 'grid' || s.columns !== 1 || holders.get(s.id)?.type !== 'List') continue
+    const starts = flows(s.members)
+    if (starts && starts.length > 1) s.starts = starts
+  }
   return { stops, stopOf, start: start || focusable[0]?.node.id || '' }
 }
 
@@ -107,6 +139,19 @@ export function next(map: FocusMap, from: string, dir: Dir, left: Record<string,
     let best = -1, far = Infinity
     times.forEach((x, k) => { if (x.row !== row) return; const d = when < x.start ? x.start - when : when >= x.end ? when - x.end + 1 : 0; if (d < far) { far = d; best = k } })
     return stop.members[best] ?? null
+  }
+  if (stop.kind === 'grid' && stop.starts) {
+    // Drawn in columns that read downwards: up and down keep to the column and leave the list at its ends; left and
+    // right go to the same line of the next column, or that column's last line where it is shorter.
+    const starts = stop.starts, n = stop.members.length
+    let c = starts.length - 1
+    while (c > 0 && starts[c] > i) c--
+    const end = (k: number) => (starts[k + 1] ?? n) - 1
+    const line = i - starts[c]
+    if (dir === 'up') return line > 0 ? stop.members[i - 1] : enter(at - 1)
+    if (dir === 'down') return i < end(c) ? stop.members[i + 1] : enter(at + 1)
+    const to = c + (dir === 'right' ? 1 : -1)
+    return to >= 0 && to < starts.length ? stop.members[Math.min(starts[to] + line, end(to))] : null
   }
   if (stop.kind === 'grid') {
     const cols = stop.columns

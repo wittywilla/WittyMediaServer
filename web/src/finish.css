@@ -135,16 +135,20 @@ html[data-focus-style="ring-lift"] :is(.card, .sdui-item):focus-visible .poster 
 @keyframes finish-fade { from { opacity: 0; } }
 
 /* ---- what a look is known by (canvas All_<look>), for what the data tables cannot say ---- */
-/* Rail: title-on-art cards, the one under focus carrying the accent bar. */
-html[data-card-set="plate"] .card { display: grid; }
-html[data-card-set="plate"] .card > .poster, html[data-card-set="plate"] .card > .title { grid-area: 1 / 1; }
-html[data-card-set="plate"] .card > .sub { display: none; }
-html[data-card-set="plate"] .card > .title { align-self: end; margin: 0; padding: var(--space-xl) var(--space-s) var(--space-s); z-index: 1; color: var(--on-image); background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--picture-bg) 78%, transparent)); border-radius: 0 0 var(--r-md) var(--r-md); font-size: var(--text-sm); text-shadow: 0 1px 2px var(--picture-bg); }
-html[data-card-set="plate"] .card:is(:hover, :focus-visible) > .title { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
-/* Big picture: huge type, huge tiles, the strongest focus. */
-html[data-experience="bigpicture"] { font-size: 125%; /* design-ok: the look's own type scale, the same as the ten-foot rule in styles.css */ --focus-width: 4px; --focus-offset: 4px; }
-
-html[data-experience="bigpicture"] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline-color: var(--focus); }
+/* Plates (Rail; a card the server marks sdui-plate): the name is on the picture, and the one under the pointer or focus
+   carries the accent. ONE rule for it (two older ones disagreed: one placed the name absolutely a line above the foot
+   for a second line no plate shows, the other as a grid cell that could not shorten a long name). The card is a grid of
+   one cell; the name lies on the picture's foot over a scrim and holds two lines at most (its box is 2lh high, with a
+   clear border below as the foot's padding: a grid item cannot be a line-clamp box); no second line. */
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) { display: grid; position: relative; }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > :is(.poster, .title) { grid-area: 1 / 1; }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .sub { display: none; }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .title { position: static; align-self: end; z-index: 1; box-sizing: content-box; max-block-size: 2lh; overflow: hidden; margin: 0; padding: var(--space-xl) var(--space-s) 0; border-block-end: var(--sp-2) solid transparent; color: var(--on-image); background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--picture-bg) 78%, transparent)); border-radius: 0 0 var(--r-md) var(--r-md); text-shadow: 0 1px 2px var(--picture-bg); }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster):is(:hover, :focus-visible) > .title { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
+html[data-card-set="plate"] .card > .title { font-size: var(--text-sm); }
+.card.sdui-plate .poster::after { display: none; }
+/* Big picture: huge type, huge tiles, the strongest focus. Its type scale and focus ring are in looks/bigpicture.css (not on
+   a television, which has its own scale: the rule that stood here would have replaced it there). */
 html[data-card-set="tile"] .card > .title { font-size: var(--role-title-size); font-weight: 700; }
 /* Classic Satellite: brushed-silver bevelled bars with dark words and an orange highlight. */
 

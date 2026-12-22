@@ -124,11 +124,11 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 530 | 48 | 63 | 0 | 194 |  |
-| `internal/library` | 143 | library | 118 | 6 | 8 | 0 | 13 |  |
+| `internal/server` | 164 | core | 521 | 52 | 68 | 0 | 194 |  |
+| `internal/library` | 143 | library | 113 | 11 | 8 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
-| `internal/server` | 54 | library | 231 | 3 | 4 | 0 | 233 |  |
+| `internal/server` | 54 | library | 222 | 7 | 9 | 0 | 233 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
@@ -143,7 +143,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 0 |  |
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
-| `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |
+| `internal/db` | 17 | core | 3 | 1 | 9 | 0 | 6 |  |
 | `internal/backup` | 16 | system | 0 | 1 | 19 | 0 | 0 |  |
 | `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/uninstall` | 16 | system | 2 | 2 | 10 | 0 | 22 |  |
@@ -163,7 +163,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/lyrics` | 7 | library | 14 | 0 | 0 | 0 | 0 |  |
 | `internal/metafolder` | 7 | library | 8 | 0 | 0 | 0 | 0 |  |
 | `internal/playback` | 7 | library | 30 | 0 | 0 | 0 | 0 |  |
-| `internal/mediatypes` | 6 | library | 5 | 0 | 1 | 0 | 0 |  |
+| `internal/mediatypes` | 6 | library | 3 | 2 | 1 | 0 | 0 |  |
 | `internal/appcontrol` | 5 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `internal/datahome` | 5 | system | 0 | 0 | 8 | 0 | 0 | **yes** |
 | `internal/instance` | 5 | system | 2 | 0 | 5 | 0 | 0 |  |

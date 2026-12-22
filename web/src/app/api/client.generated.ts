@@ -1348,6 +1348,45 @@ export interface FolderPlace {
   path: string
 }
 
+export interface Reading {
+  /** The file's ending, such as epub, pdf or cbz. */
+  format: string
+  title: string
+  /** The id of the module that reads it. */
+  module: string
+  /** A comic's or a PDF's pages. */
+  pages?: number
+  /** The chapters in reading order, as getReaderChapter takes them. */
+  spine?: string[]
+  /** The table of contents. */
+  toc?: ReaderEntry[]
+  /** The words of each chapter. */
+  words?: number[]
+  author?: string
+  language?: string
+}
+
+export interface ReaderEntry {
+  /** Indented by two spaces for each level. */
+  title: string
+  /** A chapter's path, with # and a place in it when the book names one. */
+  href: string
+}
+
+export interface ReaderHits {
+  hits: ReaderHit[]
+}
+
+export interface ReaderHit {
+  /** Which of the spine. */
+  chapter: number
+  snippet: string
+  /** The words as the book has them. */
+  quote: string
+  /** What comes just before them. */
+  prefix: string
+}
+
 export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'extra' | 'photo' | 'book' | 'comic' | (string & {})
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
@@ -3179,6 +3218,12 @@ export const LIMITS = {
   SaveRequest: {
     note: { maxLength: 500 },
   },
+  Reading: {
+    pages: { minimum: 0 },
+  },
+  ReaderHit: {
+    chapter: { minimum: 0 },
+  },
   Progress: {
     positionMs: { minimum: 0 },
   },
@@ -3597,6 +3642,16 @@ export interface GetItemMotionQuery {
   a: string
   exp: string
   sig: string
+}
+
+/** What `getReaderChapter` can be asked. */
+export interface GetReaderChapterQuery {
+  path: string
+}
+
+/** What `searchReader` can be asked. */
+export interface SearchReaderQuery {
+  q: string
 }
 
 /** What `searchItems` can be asked. */
@@ -4301,6 +4356,32 @@ export const setWatched = (http: Http, itemId: string, options?: Options): Promi
 
 /** Mark a title not watched. For a show, a season, an artist or an album, every title in it. */
 export const clearWatched = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/watched`, undefined, options)
+
+/** What a reader needs to open a book or a comic. */
+export const getReader = (http: Http, itemId: string, options?: Options): Promise<Reading> => http.json('GET', `/items/${segment(itemId)}/reader`, undefined, options)
+
+/**
+ * One page of a comic, as a picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getReaderPagePath = (itemId: string, n: string): string => `/items/${segment(itemId)}/reader/pages/${segment(n)}`
+
+/** One page of a comic, as a picture. */
+export const getReaderPage = (http: Http, itemId: string, n: string, options?: Options): Promise<Response> => http.raw('GET', getReaderPagePath(itemId, n), undefined, options)
+
+/**
+ * A chapter of a book, or a picture or font the chapter names.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getReaderChapterPath = (itemId: string, query: GetReaderChapterQuery): string => `/items/${segment(itemId)}/reader/chapter${search(query)}`
+
+/** A chapter of a book, or a picture or font the chapter names. */
+export const getReaderChapter = (http: Http, itemId: string, query: GetReaderChapterQuery, options?: Options): Promise<Response> => http.raw('GET', getReaderChapterPath(itemId, query), undefined, options)
+
+/** Find words in a book. */
+export const searchReader = (http: Http, itemId: string, query: SearchReaderQuery, options?: Options): Promise<ReaderHits> => http.json('GET', `/items/${segment(itemId)}/reader/search${search(query)}`, undefined, options)
 
 /** Find titles by words from their name or their people, while typing. The last word may be a start. */
 export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)

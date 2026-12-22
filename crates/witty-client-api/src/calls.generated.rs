@@ -598,6 +598,30 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "watched"])?, None::<&()>).await
     }
 
+    /// What a reader needs to open a book or a comic.
+    pub async fn get_reader(&self, item_id: &str) -> Result<Reading, Error> {
+        self.send(Method::GET, path(&["items", item_id, "reader"])?, None::<&()>).await
+    }
+
+    /// One page of a comic, as a picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_reader_page_path(&self, item_id: &str, n: &str) -> Result<String, Error> {
+        path(&["items", item_id, "reader", "pages", n])
+    }
+
+    /// A chapter of a book, or a picture or font the chapter names.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_reader_chapter_path(&self, item_id: &str, query: &GetReaderChapterQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "reader", "chapter"])?, query)
+    }
+
+    /// Find words in a book.
+    pub async fn search_reader(&self, item_id: &str, query: &SearchReaderQuery) -> Result<ReaderHits, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "reader", "search"])?, query)?, None::<&()>).await
+    }
+
     /// Find titles by words from their name or their people, while typing. The last word may be a start.
     pub async fn search_items(&self, query: &SearchItemsQuery) -> Result<ItemPage, Error> {
         self.send(Method::GET, with_query(path(&["search"])?, query)?, None::<&()>).await

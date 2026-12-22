@@ -10,6 +10,9 @@
 //! passed on, acting for them.
 
 mod host;
+mod reader;
+
+pub use reader::{BookAnswer, BookReader};
 
 use axum::{
     body::Body,

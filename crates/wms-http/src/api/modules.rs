@@ -33,7 +33,7 @@ impl ModulesApi for App {
 }
 
 impl App {
-    fn running_modules(&self) -> Result<&modules::Modules, Problem> {
+    pub(super) fn running_modules(&self) -> Result<&modules::Modules, Problem> {
         self.modules.as_ref().ok_or_else(|| {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "modules_off", "Modules aren't running on this server")
         })
@@ -113,7 +113,7 @@ impl App {
 }
 
 /// Who a module is told it acts for.
-fn person(v: &Viewer) -> modules::Person {
+pub(super) fn person(v: &Viewer) -> modules::Person {
     let limited = !v.account.role.is_adult();
     modules::Person {
         id: v.account.id,
@@ -165,7 +165,7 @@ fn trouble(e: modules::Error) -> Problem {
 }
 
 /// A module host's problem, as this server says one.
-fn said(p: modules::ModuleProblem) -> Problem {
+pub(super) fn said(p: modules::ModuleProblem) -> Problem {
     let status = StatusCode::from_u16(p.status).unwrap_or(StatusCode::BAD_GATEWAY);
     let problem = Problem::new(status, &p.code, &p.title);
     if p.detail.is_empty() { problem } else { problem.detail(p.detail) }

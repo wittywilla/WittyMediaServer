@@ -36,6 +36,7 @@ pub struct Server {
     pub data: std::path::PathBuf,
     /// The server's database.
     pub db: Db,
+    modules: wms_modules::Modules,
     _folder: TempDir,
 }
 
@@ -111,6 +112,7 @@ struct Opts {
     updater: Option<wms_update::Updater>,
     diag: bool,
     offline_look: Option<std::time::Duration>,
+    module_command: Option<Vec<std::ffi::OsString>>,
 }
 
 impl Server {
@@ -180,6 +182,16 @@ impl Server {
         Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
     }
 
+    /// With modules that run `command` instead of their own programs, for a test that is the module.
+    pub async fn start_running_modules(command: Vec<std::ffi::OsString>) -> Server {
+        Server::start_opts(Opts { scanning: true, module_command: Some(command), ..Opts::default() }).await
+    }
+
+    /// The server's module host.
+    pub fn modules(&self) -> wms_modules::Modules {
+        self.modules.clone()
+    }
+
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
@@ -187,10 +199,13 @@ impl Server {
     }
 
     async fn start_opts(opts: Opts) -> Server {
-        let Opts { setup_from_home, fake, scanning, fetch, tools, idle, updater, diag: with_diag, offline_look } = opts;
+        let Opts { setup_from_home, fake, scanning, fetch, tools, idle, updater, diag: with_diag, offline_look, module_command } =
+            opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
+        let modules =
+            wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command).await.unwrap();
+        let kept = modules.clone();
         let core = Core::new(db.clone()).await.unwrap();
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -250,7 +265,7 @@ impl Server {
         }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, app, core, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, modules: kept, app, core, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     /// The image cache the server keeps pictures in.

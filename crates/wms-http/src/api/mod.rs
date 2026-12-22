@@ -32,6 +32,7 @@ mod music;
 mod name;
 mod offline;
 mod playback;
+mod reader;
 mod queue;
 pub use playback::StartedDisc;
 pub(crate) use playback::{address, protected};

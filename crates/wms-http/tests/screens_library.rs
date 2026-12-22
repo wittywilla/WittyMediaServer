@@ -197,6 +197,14 @@ async fn seed(server: &Server) -> Seeded {
                  VALUES (?1, ?2, 'file', 'cast', '', '', 'The Night Watcher', 0)",
                 wms_db::rusqlite::params![heron, person],
             )?;
+            tx.execute("INSERT INTO people (name, key, sort_name) VALUES ('Otto Reed', 'otto reed', 'Reed, Otto'), ('Ada Finch', 'ada finch', 'Finch, Ada')", [])?;
+            // Otto is in both episodes of the first season, Ada in one of each.
+            for (episode, guest, position) in [(0, 2, 0), (0, 1, 1), (1, 1, 0), (2, 2, 0)] {
+                tx.execute(
+                    "INSERT INTO credits (item_id, person_id, source, role, position) VALUES (?1, ?2, 'file', 'guest', ?3)",
+                    [episodes[episode], person + guest, position],
+                )?;
+            }
             tx.execute(
                 "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'beside', '/x.jpg'), (?1, 'backdrop', 'beside', '/y.jpg')",
                 [lantern],
@@ -350,6 +358,10 @@ async fn every_source_type_gives_the_titles_it_names() {
         (json!({"type": "continuePlaying"}), vec![]),
         (json!({"type": "credits", "item": lantern}), vec!["Mira Vale", "Mira Vale"]),
         (json!({"type": "credits", "item": lantern, "part": "directing"}), vec!["Mira Vale"]),
+        (json!({"type": "credits", "show": show, "season": "1", "part": "guests"}), vec!["Otto Reed", "Ada Finch"]),
+        (json!({"type": "credits", "show": show, "season": "2"}), vec!["Ada Finch"]),
+        (json!({"type": "browse", "library": "1", "titles": "disc"}), vec![]),
+        (json!({"type": "browse", "library": "1", "service": "example"}), vec![]),
         (json!({"type": "filmography", "person": w.ids.person}), vec!["Night Heron", "Paper Lantern"]),
         (json!({"type": "filmography", "person": w.ids.person, "part": "directing"}), vec!["Paper Lantern"]),
         (json!({"type": "episodes", "show": show}), vec!["First Light", "Second Light"]),
@@ -963,6 +975,7 @@ async fn title_pages_are_made_for_their_kind() {
         page(json!({"item": id(w.ids.episodes[1])})).await,
         [
             "header DetailHeader \"Second Light\"",
+            "credits Credits \"Cast and crew\" person: Otto Reed",
             "season Shelf \"More from this season\" episode: 1. First Light, 2. Second Light"
         ]
     );
@@ -1144,6 +1157,7 @@ async fn every_order_the_filter_bar_offers_is_followed() {
             for (id, extra) in [(heron, r#"{"width":720,"height":480}"#), (kite, r#"{"width":1920,"height":1080}"#)] {
                 tx.execute("UPDATE items SET extra = ?1 WHERE id = ?2", wms_db::rusqlite::params![extra, id])?;
             }
+            tx.execute("INSERT INTO describe_kv (key, value) VALUES ('listingsOn', '1')", [])?;
             tx.execute(
                 "INSERT INTO item_listings (item_id, service, name, offer, checked_at) VALUES (?1, 'lamp', 'Lamp Plus', 'flatrate', 0)",
                 [kite],

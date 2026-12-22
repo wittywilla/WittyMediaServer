@@ -196,6 +196,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["libraries", library_id, "for-you"])?, query)?, None::<&()>).await
     }
 
+    /// One title to watch once this one has ended.
+    pub async fn get_watch_next(&self, item_id: &str) -> Result<WatchNext, Error> {
+        self.send(Method::GET, path(&["items", item_id, "watch-next"])?, None::<&()>).await
+    }
+
     /// Like or dislike a title, or clear it. Guests can't.
     pub async fn set_reaction(&self, item_id: &str, body: &Reaction) -> Result<Reaction, Error> {
         self.send(Method::PUT, path(&["items", item_id, "reaction"])?, Some(body)).await
@@ -298,6 +303,40 @@ impl<T: Transport> Client<T> {
     /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
     pub async fn restore_reset_copy(&self, body: &BackupUndo) -> Result<Restarting, Error> {
         self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
+    }
+
+    /// Films, shows and videos by any of the filters getBrowseFilters lists.
+    pub async fn browse_titles(&self, query: &BrowseTitlesQuery) -> Result<BrowsePage, Error> {
+        self.send(Method::GET, with_query(path(&["browse"])?, query)?, None::<&()>).await
+    }
+
+    /// Every value of every filter, with how many titles have it.
+    pub async fn get_browse_filters(&self, query: &GetBrowseFiltersQuery) -> Result<BrowseFilters, Error> {
+        self.send(Method::GET, with_query(path(&["browse", "filters"])?, query)?, None::<&()>).await
+    }
+
+    /// What a library's page is made of.
+    pub async fn get_browse_shelves(&self, query: &GetBrowseShelvesQuery) -> Result<BrowseShelves, Error> {
+        self.send(Method::GET, with_query(path(&["browse", "shelves"])?, query)?, None::<&()>).await
+    }
+
+    /// The studios, or the networks, of what this account may see, with their logos.
+    pub async fn list_brands(&self, query: &ListBrandsQuery) -> Result<BrandList, Error> {
+        self.send(Method::GET, with_query(path(&["browse", "brands"])?, query)?, None::<&()>).await
+    }
+
+    /// Rename, hide, fold together, picture and order a library's categories.
+    pub async fn arrange_categories(
+        &self,
+        library_id: &str,
+        body: &CategoryArrangement,
+    ) -> Result<CategoryList, Error> {
+        self.send(Method::PUT, path(&["libraries", library_id, "categories"])?, Some(body)).await
+    }
+
+    /// Forget every change to a library's categories.
+    pub async fn reset_categories(&self, library_id: &str) -> Result<CategoryList, Error> {
+        self.send(Method::DELETE, path(&["libraries", library_id, "categories"])?, None::<&()>).await
     }
 
     /// The collections this account can see, its own and the shared ones, Watch later first.
@@ -417,6 +456,31 @@ impl<T: Transport> Client<T> {
     /// Follow a creator, or stop following. Guests can't.
     pub async fn subscribe_to_creator(&self, creator_id: &str, body: &SubscribeInput) -> Result<Subscription, Error> {
         self.send(Method::PUT, path(&["creators", creator_id, "subscribe"])?, Some(body)).await
+    }
+
+    /// The short videos, channel videos and music videos this account may see.
+    pub async fn list_videos(&self, query: &ListVideosQuery) -> Result<VideoPage, Error> {
+        self.send(Method::GET, with_query(path(&["videos"])?, query)?, None::<&()>).await
+    }
+
+    /// The thirty tags most of a library's videos have, the most used first.
+    pub async fn list_video_tags(&self, query: &ListVideoTagsQuery) -> Result<VideoTags, Error> {
+        self.send(Method::GET, with_query(path(&["videos", "tags"])?, query)?, None::<&()>).await
+    }
+
+    /// One creator's video, with who made it and how it did.
+    pub async fn get_video(&self, item_id: &str) -> Result<Video, Error> {
+        self.send(Method::GET, path(&["videos", item_id])?, None::<&()>).await
+    }
+
+    /// Change what a creator's video has on top of a title. What is left out stays, and a scan keeps what was changed.
+    pub async fn edit_video(&self, item_id: &str, body: &VideoChange) -> Result<Video, Error> {
+        self.send(Method::PUT, path(&["videos", item_id])?, Some(body)).await
+    }
+
+    /// What to watch after a video.
+    pub async fn list_related_videos(&self, item_id: &str, query: &ListRelatedVideosQuery) -> Result<VideoPage, Error> {
+        self.send(Method::GET, with_query(path(&["videos", item_id, "related"])?, query)?, None::<&()>).await
     }
 
     /// The log settings, files and crash reports, and what is being recorded.
@@ -706,6 +770,13 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["search"])?, query)?, None::<&()>).await
     }
 
+    /// The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_item_file_path(&self, item_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "file"])
+    }
+
     /// The libraries this account may open.
     pub async fn list_libraries(&self) -> Result<LibraryList, Error> {
         self.send(Method::GET, path(&["libraries"])?, None::<&()>).await
@@ -729,6 +800,106 @@ impl<T: Transport> Client<T> {
     /// Remove a library from the server. Its files stay where they are.
     pub async fn delete_library(&self, library_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["libraries", library_id])?, None::<&()>).await
+    }
+
+    /// What converting a library's files can do on this server.
+    pub async fn get_conversion_options(&self) -> Result<ConversionOptions, Error> {
+        self.send(Method::GET, path(&["libtranscode", "options"])?, None::<&()>).await
+    }
+
+    /// How conversions run on this server.
+    pub async fn get_conversion_settings(&self) -> Result<ConversionSettings, Error> {
+        self.send(Method::GET, path(&["libtranscode", "settings"])?, None::<&()>).await
+    }
+
+    /// Change how conversions run on this server.
+    pub async fn set_conversion_settings(&self, body: &ConversionSettingsChange) -> Result<ConversionSettings, Error> {
+        self.send(Method::PUT, path(&["libtranscode", "settings"])?, Some(body)).await
+    }
+
+    /// The libraries that hold video files to convert, with what each one's files should become.
+    pub async fn list_conversion_libraries(&self) -> Result<ConversionLibraries, Error> {
+        self.send(Method::GET, path(&["libtranscode", "libraries"])?, None::<&()>).await
+    }
+
+    /// Say what a library's files should become.
+    pub async fn set_conversion_rule(
+        &self,
+        library_id: &str,
+        body: &ConversionRule,
+    ) -> Result<ConversionLibrary, Error> {
+        self.send(Method::PUT, path(&["libtranscode", "libraries", library_id])?, Some(body)).await
+    }
+
+    /// A library's titles with a file, to choose one from.
+    pub async fn list_conversion_items(
+        &self,
+        library_id: &str,
+        query: &ListConversionItemsQuery,
+    ) -> Result<ConversionItems, Error> {
+        self.send(
+            Method::GET,
+            with_query(path(&["libtranscode", "libraries", library_id, "items"])?, query)?,
+            None::<&()>,
+        )
+        .await
+    }
+
+    /// What converting would do to one title, without changing anything.
+    pub async fn preview_conversion(&self, library_id: &str, body: &ConversionTry) -> Result<ConversionPreview, Error> {
+        self.send(Method::POST, path(&["libtranscode", "libraries", library_id, "preview"])?, Some(body)).await
+    }
+
+    /// Convert twenty seconds from the middle of a title and measure it.
+    pub async fn sample_conversion(&self, library_id: &str, body: &ConversionTry) -> Result<ConversionSample, Error> {
+        self.send(Method::POST, path(&["libtranscode", "libraries", library_id, "sample"])?, Some(body)).await
+    }
+
+    /// Convert a library's files, or only look at what would happen.
+    pub async fn start_conversion(&self, library_id: &str, body: &ConversionStart) -> Result<ConversionStarted, Error> {
+        self.send(Method::POST, path(&["libtranscode", "libraries", library_id, "runs"])?, Some(body)).await
+    }
+
+    /// The 30 newest conversions.
+    pub async fn list_conversion_runs(&self, query: &ListConversionRunsQuery) -> Result<ConversionRuns, Error> {
+        self.send(Method::GET, with_query(path(&["libtranscode", "runs"])?, query)?, None::<&()>).await
+    }
+
+    /// One conversion.
+    pub async fn get_conversion_run(&self, run_id: &str) -> Result<ConversionRun, Error> {
+        self.send(Method::GET, path(&["libtranscode", "runs", run_id])?, None::<&()>).await
+    }
+
+    /// The files of a conversion: those being worked on first, then those that failed.
+    pub async fn list_conversion_files(
+        &self,
+        run_id: &str,
+        query: &ListConversionFilesQuery,
+    ) -> Result<ConversionFiles, Error> {
+        self.send(Method::GET, with_query(path(&["libtranscode", "runs", run_id, "files"])?, query)?, None::<&()>).await
+    }
+
+    /// The originals that were kept, and the converted copies that wait beside theirs.
+    pub async fn list_conversion_leftovers(
+        &self,
+        query: &ListConversionLeftoversQuery,
+    ) -> Result<ConversionLeftovers, Error> {
+        self.send(Method::GET, with_query(path(&["libtranscode", "leftovers"])?, query)?, None::<&()>).await
+    }
+
+    /// Put the original of a converted file back.
+    pub async fn undo_conversion(&self, file_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["libtranscode", "files", file_id, "undo"])?, None::<&()>).await
+    }
+
+    /// Use the converted copy in place of the original it lies beside.
+    pub async fn use_converted_copy(&self, file_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["libtranscode", "files", file_id, "use-copy"])?, None::<&()>).await
+    }
+
+    /// Delete the original a conversion kept, or the copy that waits beside its original.
+    pub async fn delete_conversion_leftover(&self, file_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["libtranscode", "files", file_id, "leftover"])?, None::<&()>).await
     }
 
     /// Whether streaming listings are on, for which region, and which services list titles here.
@@ -1483,6 +1654,23 @@ impl<T: Transport> Client<T> {
     /// Renumber some of a show's files; the numbers are locked so a scan keeps them.
     pub async fn remap_episodes(&self, target: &str, id: &str, body: &EpisodeRemap) -> Result<RemapResult, Error> {
         self.send(Method::PUT, path(&["meta", target, id, "episodes"])?, Some(body)).await
+    }
+
+    /// Choose a metadata source's entry for several titles at once.
+    pub async fn accept_matches(&self, body: &MatchChoices) -> Result<MatchesAccepted, Error> {
+        self.send(Method::POST, path(&["match", "accept"])?, Some(body)).await
+    }
+
+    /// Where each picture from Wikimedia Commons came from, with its licence and its author, for the titles this account may see.
+    pub async fn get_artwork_credits(&self) -> Result<ArtworkCredits, Error> {
+        self.send(Method::GET, path(&["artwork", "credits"])?, None::<&()>).await
+    }
+
+    /// A picture before it is chosen, as the artwork picker shows it.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn preview_artwork_path(&self, query: &PreviewArtworkQuery) -> Result<String, Error> {
+        with_query(path(&["artwork", "preview"])?, query)
     }
 
     /// The titles that need a match decision, the least sure first, with the counts for each tab.

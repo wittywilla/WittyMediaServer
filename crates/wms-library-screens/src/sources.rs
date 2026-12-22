@@ -423,10 +423,10 @@ impl LibrarySources {
             studio: text("studio"),
             network: text("network"),
             tag: text("tag"),
+            film_series: text("series"),
             service: text("service"),
             reading: text("reading"),
             format: text("format"),
-            series: text("series"),
             content: text("content"),
             resolution: text("resolution"),
             year: number(&all, "year"),
@@ -455,7 +455,10 @@ impl LibrarySources {
         match all.text("titles") {
             "video" => query.kinds = vec![ItemKind::Movie, ItemKind::Video],
             "show" => query.kinds = vec![ItemKind::Show],
-            "disc" => query.kinds = vec![ItemKind::Movie],
+            "disc" => {
+                query.kinds = vec![ItemKind::Movie, ItemKind::Video];
+                query.on_disc = Some(wms_library::OnDisc::Any);
+            }
             _ => {}
         }
         if query.kinds.is_empty() {
@@ -494,14 +497,21 @@ impl LibrarySources {
 
     async fn genres(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let Some(library) = number(&req.source, "library") else { return Ok(ws::SourceResult::default()) };
-        let genres = self.library.genres(&ask.viewer, library).await.map_err(failed)?;
-        let all = genres
+        let categories = self.library.categories(&ask.viewer, library, false).await.map_err(failed)?;
+        let all = categories
             .into_iter()
             .map(|g| ws::Item {
-                id: format!("genre-{g}"),
+                id: format!("genre-{}", g.name),
                 kind: "genre".into(),
-                route: format!("/library/{library}?genre={}", encode(&g)),
-                title: g,
+                route: format!("/library/{library}?genre={}", encode(&g.name)),
+                count: g.count,
+                images: g
+                    .pictures
+                    .first()
+                    .map(|p| ("backdrop".to_owned(), format!("/api/v2/pictures/{p}")))
+                    .into_iter()
+                    .collect(),
+                title: g.name,
                 ..ws::Item::default()
             })
             .collect();
@@ -626,7 +636,12 @@ impl LibrarySources {
             return Ok(ws::SourceResult::default());
         };
         let part = req.source.text_or("part", "all");
-        let credits = self.library.credits(&ask.viewer, id).await.map_err(failed)?;
+        let season = req.source.text("season");
+        let credits = match season.parse().ok().filter(|_| title_id(&req.source, "item").is_none()) {
+            Some(season) => self.library.season_credits(&ask.viewer, id, season).await,
+            None => self.library.credits(&ask.viewer, id).await,
+        }
+        .map_err(failed)?;
         let mut seen = BTreeSet::new();
         let mut all = Vec::new();
         for c in credits.into_iter().filter(|c| wms_library::credit_in_part(c, part)) {

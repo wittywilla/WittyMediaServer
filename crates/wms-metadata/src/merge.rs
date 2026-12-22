@@ -321,6 +321,17 @@ impl TitleState {
                 self.meta.locks.insert(f.clone());
             }
         }
+        // An intro ends after it starts; one that ends at 0 is none.
+        if changes.contains_key("introStart") || changes.contains_key("introEnd") {
+            let at = |f: &str| self.field(f).parse::<f64>().ok();
+            match (at("introStart"), at("introEnd")) {
+                (_, Some(0.0)) => self.set_field("introEnd", "")?,
+                (Some(start), Some(end)) if start >= end => {
+                    return Err(FieldError("an intro has to end after it starts".to_string()));
+                }
+                _ => {}
+            }
+        }
         // A new title files under its new name, unless someone has said otherwise.
         if !changes.contains_key("sortTitle")
             && changes.get("title").is_some_and(|t| !t.is_empty())

@@ -1226,7 +1226,7 @@ async fn a_title_a_module_plays_is_not_played_here() {
         .db
         .write(move |tx| {
             tx.execute(
-                "UPDATE items SET identified_by = 'wittydvd', play_route = '/api/modules/wittydvd/discs/1/play' WHERE id = ?1",
+                "UPDATE items SET identified_by = 'wittydvd', play_route = '/play/disc/wittydvd/1?mode=title' WHERE id = ?1",
                 [id],
             )?;
             Ok::<_, wms_library::Error>(())
@@ -1237,7 +1237,7 @@ async fn a_title_a_module_plays_is_not_played_here() {
     let (status, played) =
         post(&server, &format!("/api/v2/items/{id}/playback"), token, &json!({ "device": device })).await;
     assert_eq!(status, 201, "{played}");
-    assert_eq!(played["route"], "/api/modules/wittydvd/discs/1/play");
+    assert_eq!(played["route"], "/play/disc/wittydvd/1?mode=title");
     assert_eq!(played["kind"], "film");
     // Nothing was started here, so there is nothing at the playback's addresses.
     let (status, ..) =

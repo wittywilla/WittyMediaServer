@@ -204,9 +204,9 @@ impl LibrarySources {
         let Ok(id) = library.parse::<i64>() else { return Ok(Vec::new()) };
         let kinds = self.shown(ask).library_kinds().await;
         let Some(kind) = kinds.get(&id) else { return Ok(Vec::new()) };
-        let found = self.library.facets(&ask.viewer, id).await.map_err(failed)?;
-        let list = |values: &[String], most: usize| -> Vec<ws::EnumOption> {
-            values.iter().take(most).map(|v| option(v, v)).collect()
+        let found = self.library.facets(&ask.viewer, Some(id)).await.map_err(failed)?;
+        let list = |values: &[wms_library::Facet], most: usize| -> Vec<ws::EnumOption> {
+            values.iter().take(most).map(|v| option(&v.value, &v.label)).collect()
         };
         let mut out = Vec::new();
         for field in &fields {
@@ -214,19 +214,14 @@ impl LibrarySources {
                 |label: &str, options: Vec<ws::EnumOption>| Facet { id: field.clone(), label: label.into(), options };
             match field.as_str() {
                 "genre" => out.push(facet("Genre", list(&found.genres, 60))),
-                "decade" => out.push(facet(
-                    "Decade",
-                    found.decades.iter().take(20).map(|d| option(&d.to_string(), &format!("{d}s"))).collect(),
-                )),
-                "year" => out.push(facet(
-                    "Year",
-                    found.years.iter().take(80).map(|y| option(&y.to_string(), &y.to_string())).collect(),
-                )),
+                "decade" => out.push(facet("Decade", list(&found.decades, 20))),
+                "year" => out.push(facet("Year", list(&found.years, 80))),
                 "content" => out.push(facet("Rating", list(&found.contents, 30))),
                 "resolution" => out.push(facet("Resolution", list(&found.resolutions, 8))),
                 "studio" => out.push(facet("Studio", list(&found.studios, 60))),
                 "network" => out.push(facet("Network", list(&found.networks, 60))),
                 "tag" => out.push(facet("Tag", list(&found.tags, 60))),
+                "service" => out.push(facet("Streaming on", list(&found.services, 60))),
                 "reading" if kind.word() == "books" => out.push(facet(
                     "Reading",
                     vec![option("reading", "Reading"), option("finished", "Finished"), option("unread", "Not started")],
@@ -236,10 +231,6 @@ impl LibrarySources {
                         "Format",
                         vec![option("epub", "Books"), option("pdf", "PDFs"), option("cbz", "Comics")],
                     ));
-                }
-                "service" => {
-                    let services = self.library.listed_services(Some(id)).await.map_err(failed)?;
-                    out.push(facet("Streaming on", services.iter().map(|s| option(&s.key, &s.name)).collect()));
                 }
                 "minRating" => out.push(min_rating.clone()),
                 "watched" => out.push(facet("Watched", vec![option("no", "Unwatched"), option("yes", "Watched")])),

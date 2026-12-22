@@ -1297,6 +1297,42 @@
         }
       }
     },
+    "/items/{itemId}/watch-next": {
+      "get": {
+        "operationId": "getWatchNext",
+        "tags": [
+          "activity"
+        ],
+        "summary": "One title to watch once this one has ended.",
+        "description": "After a film, another of its library this account hasn't watched; after an episode, another show with something left to watch, and the episode to start it with. Nothing when there is none.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The title.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchNext"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/reaction": {
       "put": {
         "operationId": "setReaction",
@@ -1922,6 +1958,457 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Restarting"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/browse": {
+      "get": {
+        "operationId": "browseTitles",
+        "tags": [
+          "browse"
+        ],
+        "summary": "Films, shows and videos by any of the filters getBrowseFilters lists.",
+        "description": "A show is found by what any of its episodes has. With no library, every library the account may see is looked in.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Words from the title or the people in it."
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "A category's name: every spelling of the genre it stands for is found."
+          },
+          {
+            "name": "studio",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "decade",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            },
+            "description": "Its first year, such as 1990."
+          },
+          {
+            "name": "content",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "description": "A certificate, such as PG."
+          },
+          {
+            "name": "minRating",
+            "in": "query",
+            "schema": {
+              "type": "number"
+            },
+            "description": "A score out of 10"
+          },
+          {
+            "name": "resolution",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 8
+            },
+            "description": "The size of the picture: 4k, 1080p, 720p or sd."
+          },
+          {
+            "name": "audio",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 12
+            },
+            "description": "A language spoken, by its code."
+          },
+          {
+            "name": "subtitles",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 12
+            },
+            "description": "A language of subtitles, in the file or beside it."
+          },
+          {
+            "name": "audioFormat",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Such as AC-3 5.1."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "edition",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "The film series it belongs to."
+          },
+          {
+            "name": "titles",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/BrowseTitles"
+            }
+          },
+          {
+            "name": "disc",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/BrowseDisc"
+            },
+            "description": "Only discs that hold this."
+          },
+          {
+            "name": "watched",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Finished by this account, or not. A show is finished when every episode is."
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "description": "A streaming service that lists it, by its key. Nothing is found while listings are off."
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Someone in it, or in one of its episodes."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/BrowseOrder"
+            }
+          },
+          {
+            "name": "reverse",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "The other way round."
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "What a shuffle follows: the same seed gives the same order, so each page goes on from the last."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "description": "120 when left out."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowsePage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/browse/filters": {
+      "get": {
+        "operationId": "getBrowseFilters",
+        "tags": [
+          "browse"
+        ],
+        "summary": "Every value of every filter, with how many titles have it.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Every library when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowseFilters"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/browse/shelves": {
+      "get": {
+        "operationId": "getBrowseShelves",
+        "tags": [
+          "browse"
+        ],
+        "summary": "What a library's page is made of.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Every library when left out."
+          },
+          {
+            "name": "hidden",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Hidden categories too, for an administrator. It does nothing for anyone else."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The shelves.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowseShelves"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/browse/brands": {
+      "get": {
+        "operationId": "listBrands",
+        "tags": [
+          "browse"
+        ],
+        "summary": "The studios, or the networks, of what this account may see, with their logos.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BrandKind"
+            }
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Every library when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Those with the most titles first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/{libraryId}/categories": {
+      "put": {
+        "operationId": "arrangeCategories",
+        "tags": [
+          "browse"
+        ],
+        "summary": "Rename, hide, fold together, picture and order a library's categories.",
+        "description": "What the titles say of their genres stays. All the changes are made, or none.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryArrangement"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The categories as they are now, the hidden ones too.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetCategories",
+        "tags": [
+          "browse"
+        ],
+        "summary": "Forget every change to a library's categories.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The categories as the genres make them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryList"
                 }
               }
             }
@@ -2758,6 +3245,313 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/videos": {
+      "get": {
+        "operationId": "listVideos",
+        "tags": [
+          "creators"
+        ],
+        "summary": "The short videos, channel videos and music videos this account may see.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library. It must hold creators' videos."
+          },
+          {
+            "name": "creator",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this creator."
+          },
+          {
+            "name": "playlist",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Only this playlist. Empty for those in none."
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "description": "Only from this place."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Words in the title, the description, the tags or the creator's name."
+          },
+          {
+            "name": "vertical",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only upright (true) or only wide (false) videos."
+          },
+          {
+            "name": "long",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only of 20 minutes or more (true) or only shorter (false)."
+          },
+          {
+            "name": "subscribed",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only of creators this account follows."
+          },
+          {
+            "name": "liked",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only those this account liked."
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only those this account played, the last first."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/VideoOrder"
+            },
+            "description": "latest when left out."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "description": "40 when left out."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/videos/tags": {
+      "get": {
+        "operationId": "listVideoTags",
+        "tags": [
+          "creators"
+        ],
+        "summary": "The thirty tags most of a library's videos have, the most used first.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tags.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoTags"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/videos/{itemId}": {
+      "get": {
+        "operationId": "getVideo",
+        "tags": [
+          "creators"
+        ],
+        "summary": "One creator's video, with who made it and how it did.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The video.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Video"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "editVideo",
+        "tags": [
+          "creators"
+        ],
+        "summary": "Change what a creator's video has on top of a title. What is left out stays, and a scan keeps what was changed.",
+        "description": "Its title, description, genres and rating are edited like any other title's.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Video"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/videos/{itemId}/related": {
+      "get": {
+        "operationId": "listRelatedVideos",
+        "tags": [
+          "creators"
+        ],
+        "summary": "What to watch after a video.",
+        "description": "The rest of its playlist, then videos that share its tags, then its creator's, then what is played most.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 60
+            },
+            "description": "20 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The videos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoPage"
                 }
               }
             }
@@ -4756,6 +5550,39 @@
         }
       }
     },
+    "/items/{itemId}/file": {
+      "get": {
+        "operationId": "getItemFile",
+        "tags": [
+          "items"
+        ],
+        "summary": "The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.",
+        "description": "Its type goes by what the title is and the file's name, never by what its bytes look like. A video counts against the account's screen time.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, or the part asked for (206) when the request has a Range.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/libraries": {
       "get": {
         "operationId": "listLibraries",
@@ -4911,6 +5738,597 @@
         "responses": {
           "204": {
             "description": "Removed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/options": {
+      "get": {
+        "operationId": "getConversionOptions",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "What converting a library's files can do on this server.",
+        "description": "The ready-made recipes, the ways of writing the new file, and what this machine's FFmpeg can make.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The choices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionOptions"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/settings": {
+      "get": {
+        "operationId": "getConversionSettings",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "How conversions run on this server.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setConversionSettings",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "Change how conversions run on this server.",
+        "description": "What is left out stays as it is. Converting can only be turned on once its warning is acknowledged. A conversion that is going follows the new settings.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversionSettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/libraries": {
+      "get": {
+        "operationId": "listConversionLibraries",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "The libraries that hold video files to convert, with what each one's files should become.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The libraries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionLibraries"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/libraries/{libraryId}": {
+      "put": {
+        "operationId": "setConversionRule",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "Say what a library's files should become.",
+        "description": "Starting to replace originals deletes people's files, so it needs a session confirmed with the password (confirmMe).",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversionRule"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The library as it stands now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionLibrary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/libraries/{libraryId}/items": {
+      "get": {
+        "operationId": "listConversionItems",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "A library's titles with a file, to choose one from.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Only titles with this in their name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The first 100 of them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionItems"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/libraries/{libraryId}/preview": {
+      "post": {
+        "operationId": "previewConversion",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "What converting would do to one title, without changing anything.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversionTry"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was decided for each of its files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/libraries/{libraryId}/sample": {
+      "post": {
+        "operationId": "sampleConversion",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "Convert twenty seconds from the middle of a title and measure it.",
+        "description": "The sample goes to the server's own cache and is deleted again. 409, with the reason, when nothing would be converted or it could not be.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversionTry"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What it measured.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionSample"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/libraries/{libraryId}/runs": {
+      "post": {
+        "operationId": "startConversion",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "Convert a library's files, or only look at what would happen.",
+        "description": "Runs as a task. A dry run changes nothing and can try a recipe that isn't saved. A real one does what is saved: 409 when nothing was saved, while the library is being converted already, or when something keeps it from being converted.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversionStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/runs": {
+      "get": {
+        "operationId": "listConversionRuns",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "The 30 newest conversions.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library's."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The runs, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionRuns"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/runs/{runId}": {
+      "get": {
+        "operationId": "getConversionRun",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "One conversion.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionRun"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/runs/{runId}/files": {
+      "get": {
+        "operationId": "listConversionFiles",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "The files of a conversion: those being worked on first, then those that failed.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ConversionFileState"
+            },
+            "description": "Only files in this state."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "description": "100 when left out."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionFiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/leftovers": {
+      "get": {
+        "operationId": "listConversionLeftovers",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "The originals that were kept, and the converted copies that wait beside theirs.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library's."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The newest 200, and the bytes of all of them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionLeftovers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/files/{fileId}/undo": {
+      "post": {
+        "operationId": "undoConversion",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "Put the original of a converted file back.",
+        "description": "With the other parts of a split film. 409, with the reason, while it is played or when the original isn't there. Automatic conversion leaves the file alone from then on.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It is back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/files/{fileId}/use-copy": {
+      "post": {
+        "operationId": "useConvertedCopy",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "Use the converted copy in place of the original it lies beside.",
+        "description": "The original is kept, so this can be undone.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The copy is the library's file now."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libtranscode/files/{fileId}/leftover": {
+      "delete": {
+        "operationId": "deleteConversionLeftover",
+        "tags": [
+          "conversions"
+        ],
+        "summary": "Delete the original a conversion kept, or the copy that waits beside its original.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -9896,6 +11314,104 @@
         }
       }
     },
+    "/match/accept": {
+      "post": {
+        "operationId": "acceptMatches",
+        "tags": [
+          "meta"
+        ],
+        "summary": "Choose a metadata source's entry for several titles at once.",
+        "description": "Each title is done on its own, so one that fails doesn't stop the rest, and each can be undone.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchChoices"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchesAccepted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/artwork/credits": {
+      "get": {
+        "operationId": "getArtworkCredits",
+        "tags": [
+          "meta"
+        ],
+        "summary": "Where each picture from Wikimedia Commons came from, with its licence and its author, for the titles this account may see.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The credits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkCredits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/artwork/preview": {
+      "get": {
+        "operationId": "previewArtwork",
+        "tags": [
+          "meta"
+        ],
+        "summary": "A picture before it is chosen, as the artwork picker shows it.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "src",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "description": "A web address, a picture the server keeps (cache:) or a file in one of the libraries, as listTitleArtwork gives it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {},
+              "image/gif": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/match/queue": {
       "get": {
         "operationId": "getMatchQueue",
@@ -12378,7 +13894,7 @@
           "screens"
         ],
         "summary": "A picture, no bigger than asked for.",
-        "description": "It keeps its shape and fits inside w and h, which are in real pixels and clamped to 16 up to 3840. With only one of them the other follows the picture's shape. With neither, the picture comes at the size it is stored, but no wider than 3840. The server has a few fixed widths (160, 320, 480, 640, 1280, 1920 and 2560) and answers with the next one up from what fits, so it can keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures gives it, or chapter-N after it (12-chapter-3) for a still of the title's chapter N, as PlaybackChapter.picture gives it: one frame at the chapter's thumbnailMs, made the first time it is asked for and kept. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title the person may not see, or one with no such picture.",
+        "description": "It keeps its shape and fits inside w and h, which are in real pixels and clamped to 16 up to 3840. With only one of them the other follows the picture's shape. With neither, the picture comes at the size it is stored, but no wider than 3840. The server has a few fixed widths (160, 320, 480, 640, 1280, 1920 and 2560) and answers with the next one up from what fits, so it can keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures gives it, or chapter-N after it (12-chapter-3) for a still of the title's chapter N, as PlaybackChapter.picture gives it: one frame at the chapter's thumbnailMs, made the first time it is asked for and kept. scene-N (12-scene-95) is a frame of the video at that second, or at its end when it is shorter. season-N (7-season-2) is a season's poster, or the show's when the season has none. A show with no picture shows a frame of its first episode, and a title with no backdrop its poster. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title the person may not see, or one with no such picture.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -12407,6 +13923,14 @@
               "format": "int32"
             },
             "description": "The tallest it may be, in real pixels. Clamped to 16..3840."
+          },
+          {
+            "name": "strict",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only the season's own poster: 404 instead of the show's."
           }
         ],
         "responses": {
@@ -14425,6 +15949,17 @@
           }
         }
       },
+      "WatchNext": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "show": {
+            "$ref": "#/components/schemas/Item"
+          }
+        }
+      },
       "ForYouCard": {
         "type": "object",
         "required": [
@@ -15302,6 +16837,416 @@
           }
         }
       },
+      "BrowseTitles": {
+        "type": "string",
+        "description": "video is a film or video that is not a disc; dvd, bluray and disc (any) are discs; show is a series.",
+        "enum": [
+          "video",
+          "dvd",
+          "bluray",
+          "disc",
+          "show"
+        ]
+      },
+      "BrowseDisc": {
+        "type": "string",
+        "enum": [
+          "movie",
+          "tv",
+          "music"
+        ]
+      },
+      "BrowseOrder": {
+        "type": "string",
+        "description": "title is by name. added, newest, rating and quality (the size of the picture) put the most first.",
+        "enum": [
+          "title",
+          "added",
+          "newest",
+          "oldest",
+          "rating",
+          "quality",
+          "shuffle"
+        ]
+      },
+      "BrandKind": {
+        "type": "string",
+        "enum": [
+          "studio",
+          "network"
+        ]
+      },
+      "BrowsePage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BrowseValue": {
+        "type": "object",
+        "required": [
+          "value",
+          "label",
+          "count"
+        ],
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "What the filter takes."
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many titles have it. A show counts once."
+          }
+        }
+      },
+      "BrowseFilters": {
+        "type": "object",
+        "required": [
+          "genres",
+          "studios",
+          "networks",
+          "decades",
+          "years",
+          "content",
+          "resolutions",
+          "audio",
+          "subtitles",
+          "audioFormats",
+          "tags",
+          "editions",
+          "series",
+          "titles",
+          "services"
+        ],
+        "properties": {
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "studios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "decades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "resolutions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "audio": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "audioFormats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "editions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            },
+            "description": "Film series with at least two films here."
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            }
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            },
+            "description": "Empty while listings are off."
+          }
+        }
+      },
+      "Category": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "count",
+          "hidden",
+          "position",
+          "merged",
+          "pictures"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "What a change names it by."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the genre filter takes."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its place, from 1, or 0 when it was never placed."
+          },
+          "merged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys of the categories folded into it."
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Pictures to draw it with, for getPicture, the best first."
+          }
+        }
+      },
+      "CategoryList": {
+        "type": "object",
+        "required": [
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          }
+        }
+      },
+      "CategoryChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Empty gives its own name back."
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "mergeInto": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "The key of the category to fold it into. Empty takes it out again."
+          },
+          "pictureItem": {
+            "type": "string",
+            "description": "The title of this library whose picture it shows. Empty for the best scored."
+          }
+        }
+      },
+      "CategoryArrangement": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/CategoryChange"
+            }
+          },
+          "order": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "description": "Keys, first to last."
+          }
+        }
+      },
+      "ShelfCollection": {
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The collection. Left out for a film series: browse by its name."
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "picture": {
+            "type": "string",
+            "description": "For getPicture."
+          }
+        }
+      },
+      "Brand": {
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "logo": {
+            "$ref": "#/components/schemas/Logo"
+          }
+        }
+      },
+      "BrandList": {
+        "type": "object",
+        "required": [
+          "brands"
+        ],
+        "properties": {
+          "brands": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Brand"
+            }
+          }
+        }
+      },
+      "BrowseShelves": {
+        "type": "object",
+        "required": [
+          "categories",
+          "studios",
+          "networks",
+          "collections",
+          "services"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          },
+          "studios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Brand"
+            }
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Brand"
+            }
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShelfCollection"
+            },
+            "description": "Film series, then collections with something from the library."
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowseValue"
+            },
+            "description": "Empty while listings are off."
+          }
+        }
+      },
       "CollectionKind": {
         "type": "string",
         "enum": [
@@ -15758,6 +17703,199 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2000
+          }
+        }
+      },
+      "VideoOrder": {
+        "type": "string",
+        "enum": [
+          "latest",
+          "oldest",
+          "popular",
+          "title",
+          "creator"
+        ]
+      },
+      "VideoDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "Video": {
+        "type": "object",
+        "required": [
+          "item",
+          "creatorId",
+          "creator",
+          "hasAvatar",
+          "vertical",
+          "views",
+          "origViews",
+          "likes",
+          "origLikes",
+          "comments",
+          "reaction"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "creatorId": {
+            "type": "string"
+          },
+          "creator": {
+            "type": "string"
+          },
+          "hasAvatar": {
+            "type": "boolean",
+            "description": "Whether the creator has a picture."
+          },
+          "platform": {
+            "type": "string",
+            "description": "Where it came from."
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "Its page there."
+          },
+          "uploadDate": {
+            "type": "string",
+            "description": "The day it was first shown, such as 2024-05-31."
+          },
+          "playlist": {
+            "type": "string"
+          },
+          "vertical": {
+            "type": "boolean",
+            "description": "It is taller than it is wide."
+          },
+          "views": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Plays on this server."
+          },
+          "origViews": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Plays where it came from, when it was archived."
+          },
+          "likes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Likes on this server."
+          },
+          "origLikes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "comments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reaction": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What this account said: 1 liked, -1 disliked, 0 neither."
+          },
+          "custom": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoDetail"
+            },
+            "description": "Free details."
+          }
+        }
+      },
+      "VideoPage": {
+        "type": "object",
+        "required": [
+          "videos",
+          "more"
+        ],
+        "properties": {
+          "videos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Video"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "VideoTags": {
+        "type": "object",
+        "required": [
+          "tags"
+        ],
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "VideoChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "platform": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "sourceUrl": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "A web address starting with http:// or https://, or empty."
+          },
+          "uploadDate": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "Such as 2024-05-31, or empty."
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Forty are kept."
+          },
+          "playlist": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "creator": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Who made it, by name. One the library doesn't know yet is added."
+          },
+          "custom": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/VideoDetail"
+            },
+            "description": "Free details, all of them."
           }
         }
       },
@@ -18402,6 +20540,1247 @@
           }
         }
       },
+      "ConversionCodec": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "h264",
+          "hevc",
+          "av1"
+        ]
+      },
+      "ConversionSpeed": {
+        "type": "string",
+        "enum": [
+          "faster",
+          "balanced",
+          "slower"
+        ]
+      },
+      "ConversionHdr": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "tonemap",
+          "refuse"
+        ],
+        "description": "HDR pictures: tonemap makes them ordinary, refuse leaves the file alone."
+      },
+      "ConversionDolbyVision": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "base"
+        ],
+        "description": "Dolby Vision: keep leaves the picture untouched, base converts from the layer other players show."
+      },
+      "ConversionThreeD": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "flatten",
+          "refuse"
+        ],
+        "description": "3D pictures: flatten keeps one eye, refuse leaves the file alone."
+      },
+      "ConversionKeepDrop": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "drop"
+        ]
+      },
+      "ConversionAudioCodec": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "aac",
+          "ac3",
+          "eac3",
+          "opus"
+        ]
+      },
+      "ConversionKeepConvert": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "convert"
+        ]
+      },
+      "ConversionTracks": {
+        "type": "string",
+        "enum": [
+          "all",
+          "languages",
+          "none"
+        ],
+        "description": "Which tracks stay: all, the languages listed, or (subtitles only) none."
+      },
+      "ConversionForced": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "drop",
+          "burn",
+          "burn-images"
+        ],
+        "description": "Forced subtitles. burn draws them into the picture, burn-images only those stored as pictures."
+      },
+      "ConversionImages": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "drop",
+          "export"
+        ],
+        "description": "Subtitles stored as pictures. export writes them to a file beside the video when the new file can't hold them."
+      },
+      "ConversionText": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "srt"
+        ],
+        "description": "Text subtitles: srt makes them plain."
+      },
+      "ConversionSidecars": {
+        "type": "string",
+        "enum": [
+          "leave",
+          "embed"
+        ],
+        "description": "Subtitle files beside the video."
+      },
+      "ConversionPresetId": {
+        "type": "string",
+        "enum": [
+          "compatible",
+          "save-space",
+          "best-quality",
+          "custom"
+        ],
+        "description": "The ready-made recipe it started from; custom once anything differs from it."
+      },
+      "ConversionContainer": {
+        "type": "string",
+        "enum": [
+          "mkv",
+          "mp4",
+          "keep"
+        ]
+      },
+      "ConversionRunState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "done",
+          "failed",
+          "cancelled",
+          "interrupted"
+        ]
+      },
+      "ConversionOutput": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "replace",
+          "beside"
+        ],
+        "description": "keep: the new file takes the place, the old one moves to a hidden folder beside it. replace: the old one is deleted once the new one is checked. beside: the old one stays in use, the new one is written next to it."
+      },
+      "ConversionVideo": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What becomes of the picture.",
+        "properties": {
+          "codec": {
+            "$ref": "#/components/schemas/ConversionCodec"
+          },
+          "accept": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "description": "Codecs left as they are."
+          },
+          "quality": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 36,
+            "description": "Constant quality, 14 to 36: 18 looks like the source, 23 is good, 28 is small. Without a codec to convert to it says nothing."
+          },
+          "speed": {
+            "$ref": "#/components/schemas/ConversionSpeed"
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "Taller pictures are scaled down; 0 keeps the size."
+          },
+          "hdr": {
+            "$ref": "#/components/schemas/ConversionHdr"
+          },
+          "dolbyVision": {
+            "$ref": "#/components/schemas/ConversionDolbyVision"
+          },
+          "eightBit": {
+            "type": "boolean"
+          },
+          "deinterlace": {
+            "type": "boolean"
+          },
+          "constantRate": {
+            "type": "boolean"
+          },
+          "threeD": {
+            "$ref": "#/components/schemas/ConversionThreeD"
+          },
+          "extraVideo": {
+            "$ref": "#/components/schemas/ConversionKeepDrop"
+          },
+          "minSavingPercent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 90,
+            "description": "The new file must be this much smaller, or the old one stays."
+          },
+          "skipBelowKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 200000,
+            "description": "1080p pictures below this rate are left alone, scaled for other sizes."
+          }
+        }
+      },
+      "ConversionAudio": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Which sound tracks stay, in what order and form.",
+        "properties": {
+          "keep": {
+            "$ref": "#/components/schemas/ConversionTracks"
+          },
+          "languages": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 35
+            },
+            "description": "In the order wanted."
+          },
+          "keepOriginal": {
+            "type": "boolean",
+            "description": "Keep the language it was made in."
+          },
+          "untagged": {
+            "$ref": "#/components/schemas/ConversionKeepDrop"
+          },
+          "untaggedAs": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "Label tracks with no language as this one."
+          },
+          "commentary": {
+            "$ref": "#/components/schemas/ConversionKeepDrop"
+          },
+          "description": {
+            "$ref": "#/components/schemas/ConversionKeepDrop"
+          },
+          "default": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "The language that plays first; empty keeps what the file says."
+          },
+          "codec": {
+            "$ref": "#/components/schemas/ConversionAudioCodec"
+          },
+          "accept": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "description": "Codecs left as they are."
+          },
+          "lossless": {
+            "$ref": "#/components/schemas/ConversionKeepConvert"
+          },
+          "objects": {
+            "$ref": "#/components/schemas/ConversionKeepConvert"
+          },
+          "maxChannels": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 8,
+            "description": "2, 6 or 8; 0 keeps them."
+          },
+          "addStereo": {
+            "type": "boolean"
+          },
+          "stereoFirst": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConversionSubtitles": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Which subtitles stay, and how.",
+        "properties": {
+          "keep": {
+            "$ref": "#/components/schemas/ConversionTracks"
+          },
+          "languages": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 35
+            }
+          },
+          "forced": {
+            "$ref": "#/components/schemas/ConversionForced"
+          },
+          "sdh": {
+            "$ref": "#/components/schemas/ConversionKeepDrop"
+          },
+          "untagged": {
+            "$ref": "#/components/schemas/ConversionKeepDrop"
+          },
+          "images": {
+            "$ref": "#/components/schemas/ConversionImages"
+          },
+          "text": {
+            "$ref": "#/components/schemas/ConversionText"
+          },
+          "sidecars": {
+            "$ref": "#/components/schemas/ConversionSidecars"
+          }
+        }
+      },
+      "ConversionPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A recipe. An answer has all of it. In a request, what is left out is as in the preset it names, or as saved for the library when it names none.",
+        "properties": {
+          "preset": {
+            "$ref": "#/components/schemas/ConversionPresetId"
+          },
+          "container": {
+            "$ref": "#/components/schemas/ConversionContainer"
+          },
+          "video": {
+            "$ref": "#/components/schemas/ConversionVideo"
+          },
+          "audio": {
+            "$ref": "#/components/schemas/ConversionAudio"
+          },
+          "subtitles": {
+            "$ref": "#/components/schemas/ConversionSubtitles"
+          }
+        }
+      },
+      "ConversionPreset": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "summary",
+          "details",
+          "cost",
+          "policy"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cost": {
+            "type": "string",
+            "description": "What it asks of the machine."
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ConversionPolicy"
+          }
+        }
+      },
+      "ConversionCapabilities": {
+        "type": "object",
+        "required": [
+          "h264",
+          "hevc",
+          "av1",
+          "opus",
+          "toneMap",
+          "burnText",
+          "hardware",
+          "cores"
+        ],
+        "properties": {
+          "h264": {
+            "type": "boolean"
+          },
+          "hevc": {
+            "type": "boolean"
+          },
+          "av1": {
+            "type": "boolean"
+          },
+          "opus": {
+            "type": "boolean"
+          },
+          "toneMap": {
+            "type": "boolean",
+            "description": "HDR can become an ordinary picture."
+          },
+          "burnText": {
+            "type": "boolean",
+            "description": "Text subtitles can be drawn into the picture."
+          },
+          "hardware": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of hardware encoder that work here."
+          },
+          "cores": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ConversionOptions": {
+        "type": "object",
+        "required": [
+          "presets",
+          "outputs",
+          "saveMetadata",
+          "capabilities"
+        ],
+        "properties": {
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionPreset"
+            }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionOutput"
+            }
+          },
+          "saveMetadata": {
+            "type": "boolean",
+            "description": "The server may write beside the media."
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/ConversionCapabilities"
+          }
+        }
+      },
+      "ConversionSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "acknowledged",
+          "maxJobs",
+          "threads",
+          "lowPriority",
+          "pauseWhileStreaming",
+          "hoursOn",
+          "hoursFrom",
+          "hoursTo",
+          "useHardware",
+          "minFreeGb",
+          "settleSeconds"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "description": "The warning about streaming was read."
+          },
+          "maxJobs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files at the same time."
+          },
+          "threads": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0 is half of the processor's cores."
+          },
+          "lowPriority": {
+            "type": "boolean"
+          },
+          "pauseWhileStreaming": {
+            "type": "boolean"
+          },
+          "hoursOn": {
+            "type": "boolean",
+            "description": "Only between hoursFrom and hoursTo, on the server's clock."
+          },
+          "hoursFrom": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "hoursTo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "useHardware": {
+            "type": "boolean"
+          },
+          "minFreeGb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The room to leave on a drive."
+          },
+          "settleSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A new file is left alone until it hasn't changed for this long."
+          }
+        }
+      },
+      "ConversionSettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "acknowledged": {
+            "type": "boolean"
+          },
+          "maxJobs": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "threads": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 256
+          },
+          "lowPriority": {
+            "type": "boolean"
+          },
+          "pauseWhileStreaming": {
+            "type": "boolean"
+          },
+          "hoursOn": {
+            "type": "boolean"
+          },
+          "hoursFrom": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 23
+          },
+          "hoursTo": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 23
+          },
+          "useHardware": {
+            "type": "boolean"
+          },
+          "minFreeGb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "settleSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 10,
+            "maximum": 86400
+          }
+        }
+      },
+      "ConversionLibrary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "items",
+          "readOnly",
+          "policy",
+          "output",
+          "allowWrites",
+          "auto",
+          "saved"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Titles with a file."
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ConversionPolicy"
+          },
+          "output": {
+            "$ref": "#/components/schemas/ConversionOutput"
+          },
+          "allowWrites": {
+            "type": "boolean",
+            "description": "Files may be written here even though the server keeps metadata out of media folders."
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "New files are converted by themselves after a scan."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "Someone saved this; else it is only where to start from."
+          },
+          "blocked": {
+            "type": "string",
+            "description": "Why nothing can be converted here now."
+          }
+        }
+      },
+      "ConversionLibraries": {
+        "type": "object",
+        "required": [
+          "libraries"
+        ],
+        "properties": {
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionLibrary"
+            }
+          }
+        }
+      },
+      "ConversionRule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "policy",
+          "output",
+          "allowWrites",
+          "readOnly",
+          "auto"
+        ],
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/ConversionPolicy"
+          },
+          "output": {
+            "$ref": "#/components/schemas/ConversionOutput"
+          },
+          "allowWrites": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "Nothing is ever written into the library's folders."
+          },
+          "auto": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConversionItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      },
+      "ConversionItems": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionItem"
+            }
+          }
+        }
+      },
+      "ConversionTry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item"
+        ],
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ConversionPolicy"
+          }
+        }
+      },
+      "ConversionStep": {
+        "type": "object",
+        "required": [
+          "kind",
+          "action",
+          "from"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "video, cover, audio, subtitle, attachment, data or file."
+          },
+          "action": {
+            "type": "string",
+            "description": "keep, convert, drop, add, burn, export, embed or leave."
+          },
+          "from": {
+            "type": "string",
+            "description": "The track as it is."
+          },
+          "to": {
+            "type": "string",
+            "description": "What it becomes."
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      },
+      "ConversionPlan": {
+        "type": "object",
+        "required": [
+          "verdict",
+          "reason",
+          "steps",
+          "warnings",
+          "notes",
+          "estBytes",
+          "estSeconds"
+        ],
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "description": "convert, remux (only tidied), skip (fine as it is) or refuse (left alone)."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "container": {
+            "type": "string"
+          },
+          "encoder": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionStep"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What won't survive."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "estBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estSeconds": {
+            "type": "number"
+          }
+        }
+      },
+      "ConversionPreviewPart": {
+        "type": "object",
+        "required": [
+          "path",
+          "bytes",
+          "seconds",
+          "plan"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ConversionPlan"
+          }
+        }
+      },
+      "ConversionPreview": {
+        "type": "object",
+        "required": [
+          "item",
+          "title",
+          "parts"
+        ],
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionPreviewPart"
+            }
+          }
+        }
+      },
+      "ConversionSample": {
+        "type": "object",
+        "required": [
+          "seconds",
+          "took",
+          "speed",
+          "bytes",
+          "estFileBytes",
+          "estFileSeconds"
+        ],
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "description": "How much was tried."
+          },
+          "took": {
+            "type": "number",
+            "description": "How many seconds that took."
+          },
+          "speed": {
+            "type": "number",
+            "description": "Seconds converted in a second."
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What that much came to."
+          },
+          "estFileBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The whole file at that rate."
+          },
+          "estFileSeconds": {
+            "type": "number"
+          }
+        }
+      },
+      "ConversionStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dry"
+        ],
+        "properties": {
+          "dry": {
+            "type": "boolean",
+            "description": "Look and plan, change nothing."
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "type": "string"
+            },
+            "description": "Only these titles; the whole library when left out or empty."
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ConversionPolicy"
+          },
+          "output": {
+            "$ref": "#/components/schemas/ConversionOutput"
+          }
+        }
+      },
+      "ConversionStarted": {
+        "type": "object",
+        "required": [
+          "run",
+          "task"
+        ],
+        "properties": {
+          "run": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          }
+        }
+      },
+      "ConversionDrive": {
+        "type": "object",
+        "required": [
+          "folder",
+          "needs",
+          "enough"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "free": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "needs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enough": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConversionSummary": {
+        "type": "object",
+        "description": "What a run came to. A dry run's has the estimates and the room it would need.",
+        "required": [
+          "files",
+          "convert",
+          "remux",
+          "skip",
+          "refuse",
+          "done",
+          "failed",
+          "notWorth",
+          "postponed",
+          "changed",
+          "bytesBefore",
+          "bytesAfter",
+          "estBytes",
+          "estSeconds",
+          "needsBytes",
+          "drives"
+        ],
+        "properties": {
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "convert": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remux": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skip": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refuse": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notWorth": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Came out no smaller."
+          },
+          "postponed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Being played."
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytesBefore": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytesAfter": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estSeconds": {
+            "type": "number"
+          },
+          "needsBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionDrive"
+            }
+          }
+        }
+      },
+      "ConversionRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "library",
+          "dry",
+          "auto",
+          "policy",
+          "output",
+          "state",
+          "createdAt",
+          "summary",
+          "words"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "library": {
+            "type": "string"
+          },
+          "dry": {
+            "type": "boolean"
+          },
+          "auto": {
+            "type": "boolean",
+            "description": "A scan started it."
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ConversionPolicy"
+          },
+          "output": {
+            "$ref": "#/components/schemas/ConversionOutput"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ConversionRunState"
+          },
+          "by": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ConversionSummary"
+          },
+          "words": {
+            "type": "string",
+            "description": "The summary in a sentence."
+          }
+        }
+      },
+      "ConversionRuns": {
+        "type": "object",
+        "required": [
+          "runs"
+        ],
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionRun"
+            }
+          }
+        }
+      },
+      "ConversionFileState": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "pending",
+          "running",
+          "done",
+          "skipped",
+          "refused",
+          "failed",
+          "changed",
+          "notworth",
+          "postponed",
+          "undone"
+        ]
+      },
+      "ConversionFile": {
+        "type": "object",
+        "required": [
+          "id",
+          "run",
+          "item",
+          "part",
+          "path",
+          "state",
+          "message",
+          "bytesBefore",
+          "bytesAfter"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "item": {
+            "type": "string"
+          },
+          "part": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "path": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ConversionFileState"
+          },
+          "message": {
+            "type": "string"
+          },
+          "bytesBefore": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytesAfter": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "madePath": {
+            "type": "string",
+            "description": "The new file."
+          },
+          "keptPath": {
+            "type": "string",
+            "description": "Where the original is kept."
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ConversionPlan"
+          }
+        }
+      },
+      "ConversionFiles": {
+        "type": "object",
+        "required": [
+          "files",
+          "total"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionFile"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ConversionLeftovers": {
+        "type": "object",
+        "required": [
+          "files",
+          "totalBytes"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionFile"
+            }
+          },
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "MetaProblem": {
         "type": "object",
         "required": [
@@ -19352,6 +22731,11 @@
           "accepted": {
             "type": "string",
             "description": "The version of the statements the owner accepted, empty for none."
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they were accepted."
           },
           "statements": {
             "type": "array",
@@ -21318,6 +24702,134 @@
             "description": "When given, only these fields are filled.",
             "items": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "TitleMatchChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "id",
+          "source",
+          "sourceId"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "maxLength": 10,
+            "description": "item or show."
+          },
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "sourceId": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "MatchChoices": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/TitleMatchChoice"
+            }
+          }
+        }
+      },
+      "MatchesAccepted": {
+        "type": "object",
+        "required": [
+          "done",
+          "batches",
+          "failed"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One for each title that was done, as undoMetaBatch takes it."
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The titles that weren't, and why."
+          }
+        }
+      },
+      "ArtworkCredit": {
+        "type": "object",
+        "required": [
+          "target",
+          "id",
+          "title",
+          "kind",
+          "page",
+          "license"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "item or show."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "poster, backdrop, banner or logo."
+          },
+          "page": {
+            "type": "string",
+            "description": "The file's page."
+          },
+          "license": {
+            "type": "string"
+          },
+          "licenseUrl": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string",
+            "description": "The author."
+          }
+        }
+      },
+      "ArtworkCredits": {
+        "type": "object",
+        "required": [
+          "pictures"
+        ],
+        "properties": {
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkCredit"
             }
           }
         }
@@ -23381,7 +26893,7 @@
           },
           "route": {
             "type": "string",
-            "description": "Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used."
+            "description": "Set when a module plays this title (a disc, with its menus): the page of the app that plays it, such as /play/disc/{module}/{item}, with a query when the disc has settings of its own. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used."
           },
           "reasons": {
             "type": "array",

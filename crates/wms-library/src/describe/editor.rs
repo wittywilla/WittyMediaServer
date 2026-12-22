@@ -166,6 +166,21 @@ pub struct ArtChoices {
     pub warnings: Vec<String>,
 }
 
+/// A picture from Wikimedia Commons a title uses, and what its licence asks to be said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtCredit {
+    /// The title.
+    pub item: i64,
+    /// Its name.
+    pub title: String,
+    /// Whether it is a show.
+    pub show: bool,
+    /// `poster`, `backdrop`, `banner` or `logo`.
+    pub kind: String,
+    /// The file, its licence and its author.
+    pub picture: wms_metadata::wikidata::CommonsPicture,
+}
+
 /// Which services list a title.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TitleListings {
@@ -750,6 +765,36 @@ impl Library {
             }
         }
         Ok(ArtChoices { candidates: out, warnings })
+    }
+
+    /// Where each picture from Wikimedia Commons came from, for the titles the viewer may see.
+    pub async fn art_credits(&self, viewer: &wms_core::Viewer) -> Result<Vec<ArtCredit>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let (limits_sql, args) = crate::items::limits(&viewer);
+                let sql = format!(
+                    "SELECT i.id, i.title, i.kind = 'show', a.key, a.value
+                     FROM {}, json_each(i.extra, '$.artCredits') a
+                     WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) ORDER BY i.sort_title, i.id, a.key",
+                    crate::items::FROM
+                );
+                type Row = (i64, String, bool, String, String);
+                let rows: Vec<Row> = c
+                    .prepare(&sql)?
+                    .query_map(wms_db::rusqlite::params_from_iter(&args), |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                    })?
+                    .collect::<Result<_, _>>()?;
+                Ok(rows
+                    .into_iter()
+                    .filter_map(|(item, title, show, kind, said)| {
+                        let picture = serde_json::from_str(&said).ok()?;
+                        Some(ArtCredit { item, title, show, kind, picture })
+                    })
+                    .collect())
+            })
+            .await
     }
 
     /// Which services list a title.

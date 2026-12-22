@@ -226,7 +226,7 @@ paths:
         keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture
         already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures
         gives it, or chapter-N after it (12-chapter-3) for a still of the title's chapter N, as PlaybackChapter.picture gives it: one frame at the
-        chapter's thumbnailMs, made the first time it is asked for and kept. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent
+        chapter's thumbnailMs, made the first time it is asked for and kept. scene-N (12-scene-95) is a frame of the video at that second, or at its end when it is shorter. season-N (7-season-2) is a season's poster, or the show's when the season has none. A show with no picture shows a frame of its first episode, and a title with no backdrop its poster. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent
         sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title
         the person may not see, or one with no such picture.
       x-witty-auth: user
@@ -235,6 +235,7 @@ paths:
         - { name: pictureId, in: path, required: true, schema: { type: string } }
         - { name: w, in: query, schema: { type: integer, format: int32 }, description: 'The widest it may be, in real pixels. Clamped to 16..3840.' }
         - { name: h, in: query, schema: { type: integer, format: int32 }, description: 'The tallest it may be, in real pixels. Clamped to 16..3840.' }
+        - { name: strict, in: query, schema: { type: boolean }, description: 'Only the season''s own poster: 404 instead of the show''s.' }
       responses:
         '200':
           description: The picture.

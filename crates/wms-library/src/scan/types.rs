@@ -221,8 +221,11 @@ pub struct ScanConfig {
     pub ended: Ended,
     /// Finishes conversions a crash left half done, before the first scan after start (LIB2-119).
     pub convert: Option<Arc<Engine>>,
-    /// The modules that scan kinds of library.
+    /// The modules that scan kinds of library, or take files in those the server scans itself.
     pub modules: Option<Arc<dyn ScanModules>>,
+    /// How long a module that is offered files may say nothing before the server scans the rest itself. Less than
+    /// `stuck_after`, so that a module never ends such a scan.
+    pub module_patience: Duration,
     /// Nothing moving for this long ends a scan as stuck (LIB-004).
     pub stuck_after: Duration,
     /// How often to look.
@@ -264,6 +267,7 @@ impl Default for ScanConfig {
             ended: Arc::new(|_, _| {}),
             convert: None,
             modules: None,
+            module_patience: Duration::from_secs(120),
             stuck_after: STUCK_AFTER,
             stuck_check: Duration::from_secs(15),
             lookahead: default_lookahead(),

@@ -19,7 +19,7 @@ fn entries(list: Vec<lib::ReviewEntry>) -> Vec<ReviewEntry> {
     list.into_iter().map(entry).collect()
 }
 
-fn count(n: Option<i32>, default: u32, most: u32) -> u32 {
+pub(super) fn count(n: Option<i32>, default: u32, most: u32) -> u32 {
     n.and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0).unwrap_or(default).min(most)
 }
 
@@ -133,6 +133,21 @@ impl ActivityApi for App {
             .map(|(item, reason)| ForYouCard { item, reason: (!reason.is_empty()).then_some(reason) })
             .collect();
         Ok(ForYouPage { cards, more: feed.more }.into())
+    }
+
+    async fn get_watch_next(&self, caller: Caller, item_id: String) -> Outcome<WatchNext> {
+        let viewer = caller.viewer()?;
+        let found = self.library.watch_after(viewer, number(&item_id)?).await.map_err(library_problem)?;
+        let Some(found) = found else { return Ok(WatchNext { item: None, show: None }.into()) };
+        if found.kind != lib::ItemKind::Show {
+            return Ok(WatchNext { item: self.shown(&caller, vec![found]).await?.pop(), show: None }.into());
+        }
+        let episode = self.library.next_episode(viewer, found.id).await.map_err(library_problem)?;
+        Ok(WatchNext {
+            item: self.shown(&caller, episode.into_iter().collect()).await?.pop(),
+            show: self.shown(&caller, vec![found]).await?.pop(),
+        }
+        .into())
     }
 
     async fn set_reaction(&self, caller: Caller, item_id: String, body: Reaction) -> Outcome<Reaction> {

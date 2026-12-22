@@ -53,11 +53,11 @@ This page is the index. The rows are on one page per area, listed under "The are
 <!-- parity-counts -->
 | Area | Rows | done | partial | todo | dropped | Beyond Go |
 |---|---:|---:|---:|---:|---:|---:|
-| [HTTP routes, part 1](parity/routes-1.md) | 186 | 58 | 8 | 120 | 0 | 0 |
-| [HTTP routes, part 2](parity/routes-2.md) | 184 | 59 | 15 | 110 | 0 | 0 |
-| [HTTP routes, part 3](parity/routes-3.md) | 204 | 42 | 2 | 160 | 0 | 0 |
-| [HTTP routes, part 4](parity/routes-4.md) | 278 | 52 | 23 | 203 | 0 | 0 |
-| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 106 | 26 | 145 | 3 | 0 |
+| [HTTP routes, part 1](parity/routes-1.md) | 186 | 68 | 9 | 109 | 0 | 0 |
+| [HTTP routes, part 2](parity/routes-2.md) | 184 | 76 | 15 | 93 | 0 | 0 |
+| [HTTP routes, part 3](parity/routes-3.md) | 204 | 43 | 6 | 155 | 0 | 0 |
+| [HTTP routes, part 4](parity/routes-4.md) | 278 | 64 | 23 | 191 | 0 | 0 |
+| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 108 | 26 | 143 | 3 | 0 |
 | [Library, background jobs and playing](parity/library.md) | 294 | 223 | 4 | 67 | 0 | 1 (1 done) |
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 145 | 0 | 9 | 0 | 0 |
 | [Web app pages](parity/web.md) | 668 | 7 | 31 | 630 | 0 | 0 |
@@ -69,7 +69,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| **All** | **5,192** | **2,348** | **480** | **2,355** | **9** | **3 (1 done)** |
+| **All** | **5,192** | **2,390** | **485** | **2,308** | **9** | **3 (1 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

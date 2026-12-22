@@ -25,6 +25,15 @@ pub struct ModuleInfo {
     pub hashes: Vec<super::hashes::HashKind>,
 }
 
+/// A module that wants to be offered files of a kind of library the server scans itself.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Claimer {
+    /// The module, which is on.
+    pub module: ModuleInfo,
+    /// The name endings its manifest lists, in lower case and without the dot. No other file is offered.
+    pub endings: Vec<String>,
+}
+
 /// The most files of one folder in one call, when the module takes folders.
 pub const MAX_FOLDER_BATCH: usize = 512;
 
@@ -89,6 +98,9 @@ pub struct ModuleItem {
     pub version_label: String,
     /// Pictures beside the first file, which the server takes in as the item's own.
     pub artwork: ModuleArtwork,
+    /// The module's word for the group that made these files one item. A scan of part of a library finds the rest of
+    /// the group by it.
+    pub group: Option<String>,
 }
 
 /// A boxed future, so the trait can be held as a trait object.
@@ -107,6 +119,10 @@ pub trait ScanNotes: Send + Sync {
 pub trait ScanModules: Send + Sync {
     /// The module whose manifest says it scans this kind of library, if an installed one does.
     fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>>;
+    /// The modules to offer files of a kind of library the server scans itself, in the order to ask them.
+    fn claimers<'a>(&'a self, _kind: &'a str) -> Boxed<'a, Result<Vec<Claimer>, String>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     /// Says what a batch of files are. `folder` is where they are, relative to the library's folder, empty for the
     /// folder itself; with a module that takes folders every batch is one folder's files, at most
     /// [`MAX_FOLDER_BATCH`], and one call is one call to the module. With `done`, no files: the last call, which

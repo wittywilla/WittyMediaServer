@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Libraries of a kind a module scans (LIB-001): the scanner's questions, put to the module host.
+//! Libraries of a kind a module scans (LIB-001), and files modules take in those the server scans itself: the
+//! scanner's questions, put to the module host.
 //!
 //! Module API 7 asks about one file at a time (`scanIdentify`) and takes no hashes or pictures, so a batch of files is
 //! as many calls, a few of them at once, and what the module claimed is kept until the scan asks for the items.
@@ -15,8 +16,8 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use wms_core::Core;
-use wms_library::{Boxed, ModuleFile, ModuleInfo, ModuleItem, ScanModules, ScanNotes};
-use wms_modules::{Identified, Identify, Modules, Unidentified};
+use wms_library::{Boxed, Claimer, ModuleFile, ModuleInfo, ModuleItem, ScanModules, ScanNotes};
+use wms_modules::{Folders, Identified, Identify, Modules, Unidentified};
 
 /// How many files a module is asked about at once.
 const AT_ONCE: usize = 8;
@@ -60,10 +61,10 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Where a file is, relative to the library's folder it is in, with `/` between the parts.
-fn relative(folders: &[PathBuf], path: &Path) -> Option<String> {
-    let rel = folders.iter().find_map(|f| path.strip_prefix(f).ok())?;
-    Some(rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/"))
+/// The library's folder a file is in, and where it is in it, with `/` between the parts.
+fn relative<'a>(folders: &'a [PathBuf], path: &Path) -> Option<(&'a Path, String)> {
+    let (folder, rel) = folders.iter().find_map(|f| Some((f.as_path(), path.strip_prefix(f).ok()?)))?;
+    Some((folder, rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")))
 }
 
 /// What went wrong, for the owner.
@@ -103,6 +104,18 @@ impl ScanModules for ModuleScans {
         })
     }
 
+    fn claimers<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Vec<Claimer>, String>> {
+        Box::pin(async move {
+            let Some(modules) = self.modules.get() else { return Ok(Vec::new()) };
+            let found = modules.claims(kind).await.map_err(|e| e.to_string())?;
+            let claimer = |c: wms_modules::ScanClaims| Claimer {
+                module: ModuleInfo { id: c.by.id, name: c.by.name, on: true, batch: false, hashes: Vec::new() },
+                endings: c.endings,
+            };
+            Ok(found.into_iter().map(claimer).collect())
+        })
+    }
+
     fn identify<'a>(
         &'a self,
         module: &'a str,
@@ -119,21 +132,24 @@ impl ScanModules for ModuleScans {
                 return Ok(items(std::mem::take(&mut *lock(&scan.claims)), scan.kind));
             }
             let call = |file: &ModuleFile| {
+                let (from, path) = relative(&scan.folders, &file.path).unwrap_or((Path::new(""), String::new()));
+                let at = Folders { from, all: &scan.folders };
                 let ask = Identify {
                     library: library.to_string(),
                     kind: scan.kind.to_owned(),
-                    path: relative(&scan.folders, &file.path).unwrap_or_default(),
+                    path,
                     size: i64::try_from(file.size).ok(),
                     // A time the file system doesn't have is 0.
                     modified: (file.mtime > 0).then(|| jiff::Timestamp::from_second(file.mtime).ok()).flatten(),
                     // None is worked out yet for a module that asks for them.
                     hashes: None,
                 };
-                async move { modules.identify(module, &ask, ANSWER_TIME).await }
+                async move { modules.identify(module, &ask, at, ANSWER_TIME).await }
             };
             let answers = ask(files, &scan.silent, heard, call).await?;
             let claimed = answers.into_iter().filter(|(_, said)| said.claim).map(|(file, said)| {
-                let folder = file.path.parent().and_then(|p| relative(&scan.folders, p)).unwrap_or_default();
+                let folder =
+                    file.path.parent().and_then(|p| relative(&scan.folders, p)).map_or_else(String::new, |(_, p)| p);
                 Claim { file, folder, said }
             });
             lock(&scan.claims).extend(claimed);
@@ -143,6 +159,9 @@ impl ScanModules for ModuleScans {
 
     fn ended(&self, library: i64) {
         lock(&self.scans).remove(&library);
+        if let Some(modules) = self.modules.get() {
+            modules.scan_ended(&library.to_string());
+        }
     }
 }
 
@@ -226,8 +245,8 @@ fn items(mut claims: Vec<Claim>, library_kind: &str) -> Vec<ModuleItem> {
             }
             continue;
         }
-        if let Some(g) = group {
-            groups.insert(g, out.len());
+        if let Some(g) = &group {
+            groups.insert(g.clone(), out.len());
         }
         let container = file.path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
         out.push(ModuleItem {
@@ -239,6 +258,7 @@ fn items(mut claims: Vec<Claim>, library_kind: &str) -> Vec<ModuleItem> {
             container,
             members: members.collect(),
             files: vec![file.path],
+            group,
             ..ModuleItem::default()
         });
     }

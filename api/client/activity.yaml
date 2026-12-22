@@ -110,6 +110,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ForYouPage' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/watch-next:
+    get:
+      operationId: getWatchNext
+      tags: [activity]
+      summary: One title to watch once this one has ended.
+      description: >-
+        After a film, another of its library this account hasn't watched; after an episode, another show with something
+        left to watch, and the episode to start it with. Nothing when there is none.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The title.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchNext' }
+        default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/reaction:
     put:
       operationId: setReaction
@@ -236,6 +254,11 @@ components:
       required: [totals]
       properties:
         totals: { type: array, items: { $ref: '#/components/schemas/WatchTotal' } }
+    WatchNext:
+      type: object
+      properties:
+        item: { $ref: '#/components/schemas/Item' }
+        show: { $ref: '#/components/schemas/Item' }
     ForYouCard:
       type: object
       required: [item]

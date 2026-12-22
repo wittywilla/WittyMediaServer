@@ -28,7 +28,7 @@ use super::estimate::SAMPLE_SECONDS;
 use super::plan::{Action, Plan, PlanOptions, StepKind, Verdict, decide};
 use super::policy::{Output, Policy, Settings};
 use super::source::{Sidecar, Source};
-use super::state::{FileState, RunState, Summary};
+use super::state::{DriveRoom, FileState, RunState, Summary};
 use super::swap::{self, Journal, Record, SwapMode};
 use super::verify::verify;
 use crate::hls::filters::tone_map_chain;
@@ -191,6 +191,12 @@ pub struct RunReport {
 /// What a sample encode measured.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sample {
+    /// Seconds of film that were tried.
+    pub seconds: f64,
+    /// Seconds that took.
+    pub took: f64,
+    /// What that much came to, bytes.
+    pub bytes: i64,
     /// Seconds of film encoded per second of work.
     pub speed: f64,
     /// The size the whole file would come to, bytes.
@@ -216,6 +222,8 @@ pub struct Engine {
     selector: Option<HardwareSelector>,
     hooks: Arc<dyn Hooks>,
     settings: RwLock<Settings>,
+    /// The H.264 hardware encoders that work and the owner chose, when no `selector` says.
+    chosen: RwLock<Vec<String>>,
     filters: OnceCell<NameList>,
     hw_tests: Mutex<HashMap<String, bool>>,
     active: Mutex<HashSet<PathBuf>>,
@@ -269,6 +277,7 @@ impl Engine {
             selector,
             hooks,
             settings: RwLock::new(settings),
+            chosen: RwLock::default(),
             filters: OnceCell::new(),
             hw_tests: Mutex::new(HashMap::new()),
             active: Mutex::new(HashSet::new()),
@@ -284,6 +293,12 @@ impl Engine {
     /// Takes new settings; a running job sees them at its next look.
     pub fn set_settings(&self, s: Settings) {
         *self.settings.write().unwrap_or_else(PoisonError::into_inner) = s;
+    }
+
+    /// The H.264 hardware encoders that work here and the owner chose, in the owner's order. Files kept for good are made
+    /// in software unless some are chosen: hardware is for speed.
+    pub fn set_hardware(&self, encoders: Vec<String>) {
+        *self.chosen.write().unwrap_or_else(PoisonError::into_inner) = encoders;
     }
 
     /// FFmpeg's tools.
@@ -316,12 +331,16 @@ impl Engine {
     /// The hardware encoders that are present, shown to work by the Transcoding page's tests, and, for H.265 and AV1, by a
     /// short test encode here, kept for next time.
     async fn working_hardware(&self) -> Vec<String> {
-        let Some(sel) = &self.selector else { return Vec::new() };
-        let (status, _) = sel.hardware_status();
+        let working: Vec<String> = match &self.selector {
+            Some(sel) => {
+                sel.hardware_status().0.iter().filter(|s| s.working).map(|s| s.encoder.name.to_string()).collect()
+            }
+            None => self.chosen.read().unwrap_or_else(PoisonError::into_inner).clone(),
+        };
         let mut out = Vec::new();
-        for st in status.iter().filter(|s| s.working) {
-            let family = hardware_family(st.encoder.name).to_string();
-            out.push(st.encoder.name.to_string());
+        for encoder in working {
+            let family = hardware_family(&encoder).to_string();
+            out.push(encoder);
             for codec in ["hevc", "av1"] {
                 let name = format!("{codec}_{family}");
                 if self.tools.has_encoder(&name) && self.encoder_works(&name, codec, &family).await {
@@ -436,6 +455,17 @@ impl Engine {
     /// Runs a request: each file in turn, `max_jobs` at a time (LIB2-111). Files that were being played are tried again
     /// once at the end, and stay postponed if they still are (LIB2-116).
     pub async fn run(self: &Arc<Self>, req: RunRequest, ctl: RunControl) -> RunReport {
+        self.run_telling(req, ctl, |_, _| {}).await
+    }
+
+    /// As [`Engine::run`], telling what came of each file as it comes: its place in the request, and the outcome. A
+    /// postponed file is told again when its second try ends.
+    pub async fn run_telling(
+        self: &Arc<Self>,
+        req: RunRequest,
+        ctl: RunControl,
+        told: impl Fn(usize, &FileOutcome) + Send + Sync,
+    ) -> RunReport {
         let env = Arc::new(self.env(req.sidecars).await);
         let jobs = if req.dry { 4 } else { self.settings().max_jobs.max(1) as usize };
         let mut outcomes: Vec<Option<FileOutcome>> = vec![None; req.files.len()];
@@ -455,7 +485,10 @@ impl Engine {
                 let Some(done) = set.join_next().await else { break };
                 running -= 1;
                 match done {
-                    Ok((i, o)) => outcomes[i] = Some(o),
+                    Ok((i, o)) => {
+                        told(i, &o);
+                        outcomes[i] = Some(o);
+                    }
                     Err(e) => tracing::warn!("a conversion task ended badly: {e}"),
                 }
             }
@@ -473,6 +506,10 @@ impl Engine {
             let o = o.unwrap_or_else(|| FileOutcome::new(&req.files[i], FileState::Pending, "Not started."));
             add_outcome(&mut summary, &o);
             files.push(o);
+        }
+        if req.dry {
+            let hooks = self.hooks.clone();
+            fill_room(&mut summary, &files, req.output, self.settings().floor_bytes(), |d| hooks.free_bytes(d));
         }
         let state = if ctl.is_cancelled() { RunState::Cancelled } else { RunState::Done };
         let words = summary.words(req.dry);
@@ -812,7 +849,9 @@ impl Engine {
 
     // ---------------------------------------------------------------- samples
 
-    /// Encodes twenty seconds from the middle of a file to see what the whole would take and weigh (LIB2-105).
+    /// Encodes twenty seconds from the middle of a file to see what the whole would take and weigh (LIB2-105). What it
+    /// writes goes to `work`, a folder of the server's own, and is gone when this returns: nothing is written beside the
+    /// video.
     ///
     /// # Errors
     /// What stopped it.
@@ -821,6 +860,7 @@ impl Engine {
         path: &Path,
         policy: &Policy,
         sidecars: bool,
+        work: &Path,
         ctl: &RunControl,
     ) -> Result<Sample, Error> {
         let env = self.env(sidecars).await;
@@ -829,8 +869,7 @@ impl Engine {
             return Err(Error::failed("Nothing would be converted for this file, so there is nothing to try."));
         }
         let inputs = Inputs::check(&plan, path, Some(&info)).map_err(|r| Error::Refused(r.message().into()))?;
-        let work = swap::work_dir(path);
-        tokio::fs::create_dir_all(&work).await?;
+        tokio::fs::create_dir_all(work).await?;
         let id = work_id(path);
         let temp = work.join(format!("{id}.sample.{}", plan.ext));
         // Exports and covers are the whole file's business: a sample is the picture and sound.
@@ -846,12 +885,19 @@ impl Engine {
         let result = self.run_ffmpeg(&args, SAMPLE_SECONDS.min(src.duration), ctl, path).await;
         let took = started.elapsed().as_secs_f64().max(0.001);
         let size = std::fs::metadata(&temp).map(|m| m.len() as f64).unwrap_or(0.0);
-        cleanup_work(&work, &format!("{id}.sample"));
-        let _ = std::fs::remove_dir(&work);
+        cleanup_work(work, &format!("{id}.sample"));
+        let _ = std::fs::remove_dir(work);
         result?;
         let seconds = SAMPLE_SECONDS.min(src.duration).max(1.0);
         let speed = seconds / took;
-        Ok(Sample { speed, est_bytes: (size / seconds * src.duration) as i64, est_sec: src.duration / speed })
+        Ok(Sample {
+            seconds,
+            took,
+            bytes: size as i64,
+            speed,
+            est_bytes: (size / seconds * src.duration) as i64,
+            est_sec: src.duration / speed,
+        })
     }
 
     // ---------------------------------------------------------------- after
@@ -917,6 +963,54 @@ fn mtime_secs(m: &std::fs::Metadata) -> i64 {
 }
 
 /// Removes the work files of one job (and the folder if nothing else is in it).
+/// Which drive a folder is on, and what to call it: the highest folder that is still on it.
+fn drive_of(dir: &Path) -> (String, String) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let Ok(m) = std::fs::metadata(dir) {
+            let dev = m.dev();
+            let top = dir
+                .ancestors()
+                .take_while(|p| std::fs::metadata(p).is_ok_and(|m| m.dev() == dev))
+                .last()
+                .unwrap_or(dir);
+            return (dev.to_string(), top.to_string_lossy().into_owned());
+        }
+    }
+    // Elsewhere the drive is the first part of the path.
+    let top = dir.components().next().map_or(dir, |c| Path::new(c.as_os_str()));
+    let name = if cfg!(windows) { top } else { dir }.to_string_lossy().into_owned();
+    (name.clone(), name)
+}
+
+/// Adds up the room a run needs on each drive against what is free there (LIB2-106). Kept originals and copies add up;
+/// when the original goes at once, only the largest file needs room.
+fn fill_room(
+    summary: &mut Summary,
+    files: &[FileOutcome],
+    output: Output,
+    floor: u64,
+    free: impl Fn(&Path) -> Option<u64>,
+) {
+    let mut drives: std::collections::BTreeMap<String, DriveRoom> = std::collections::BTreeMap::new();
+    let mut known: HashMap<PathBuf, (String, String)> = HashMap::new();
+    for f in files {
+        let Some(plan) = f.plan.as_ref().filter(|p| p.does_work()) else { continue };
+        let dir = f.path.parent().unwrap_or_else(|| Path::new("."));
+        let (key, name) = known.entry(dir.to_path_buf()).or_insert_with(|| drive_of(dir)).clone();
+        let est = u64::try_from(plan.est_bytes.max(f.size_before / 4)).unwrap_or(0);
+        let d =
+            drives.entry(key).or_insert_with(|| DriveRoom { folder: name, free: free(dir), needs: 0, enough: true });
+        d.needs = if output == Output::Replace { d.needs.max(est) } else { d.needs.saturating_add(est) };
+    }
+    for mut d in drives.into_values() {
+        d.enough = d.free.is_none_or(|f| f >= d.needs.saturating_add(floor));
+        summary.needs_bytes = summary.needs_bytes.saturating_add(d.needs);
+        summary.drives.push(d);
+    }
+}
+
 fn cleanup_work(work: &Path, id: &str) {
     if let Ok(entries) = std::fs::read_dir(work) {
         for e in entries.flatten() {
@@ -1445,9 +1539,11 @@ mod tests {
         let eng = Arc::new(Engine::with_timing(tools, None, world(), settings(), quick()));
         let mut req = request(&path, Output::Keep);
         req.policy.video.skip_below_kbps = 0;
-        let s = eng.sample(&path, &req.policy, true, &RunControl::new()).await.unwrap();
+        let work = dir.path().join("cache");
+        let s = eng.sample(&path, &req.policy, true, &work, &RunControl::new()).await.unwrap();
         assert!(s.speed > 0.0 && s.est_bytes > 0 && s.est_sec > 0.0, "{s:?}");
-        assert!(!swap::work_dir(&path).exists());
+        assert!(s.seconds > 0.0 && s.took > 0.0 && s.bytes > 0, "{s:?}");
+        assert!(!swap::work_dir(&path).exists() && !work.exists());
     }
 
     /// Copy-protected files are refused with the guard's sentence (LIB2-107).

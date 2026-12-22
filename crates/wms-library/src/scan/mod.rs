@@ -9,6 +9,8 @@
 
 mod books;
 mod by_module;
+mod claims;
+pub(crate) mod creators;
 mod disc;
 mod hashes;
 mod health;
@@ -32,7 +34,8 @@ pub use health::{HealthGuard, OneAtATime};
 pub use hooks::{NoHooks, ScanHooks};
 pub use job::{ScanNow, Scanner};
 pub use modules::{
-    Boxed, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo, ModuleItem, ScanModules, ScanNotes, own_scan,
+    Boxed, Claimer, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo, ModuleItem, ScanModules, ScanNotes,
+    own_scan,
 };
 pub use schedule::{RESCAN_EVERY, rescan_due};
 pub use types::{Ending, Phase, Problem, Progress, STUCK_AFTER, ScanConfig, ScanMode, Scope, Started, State, Status};

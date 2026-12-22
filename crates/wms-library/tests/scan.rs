@@ -2360,3 +2360,250 @@ async fn an_audiobook_is_a_book_of_chapters_by_its_author() {
     let chapters = w.rows("SELECT title, number FROM items WHERE kind = 'track' ORDER BY number").await;
     assert_eq!(chapters, vec![vec!["Chapter One", "1"], vec!["Chapter Two", "2"]]);
 }
+
+/// The start of a DVD's image: enough for the server's own scan to know it for one.
+fn dvd_image(path: &Path) {
+    let mut image = vec![0u8; 0x8000];
+    image.extend_from_slice(b"\x01CD001\x01");
+    image.extend_from_slice(&[0; 3000]);
+    image.extend_from_slice(b"VIDEO_TS");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, image).unwrap();
+}
+
+/// How a module that takes disc images behaves.
+#[derive(Clone, Copy, PartialEq)]
+enum Taking {
+    /// Claims each image, as one item for those of one name before " Disc".
+    Claims,
+    /// Can't say what a "Torn" image is.
+    FailsOnOne,
+    /// Never answers.
+    Hangs,
+    /// Stops being there once it is asked.
+    Dies,
+}
+
+/// A module that takes `.iso` files in film libraries, and writes down what it was offered.
+struct Images(Taking, Mutex<Vec<ModuleFile>>, Mutex<Vec<String>>);
+
+impl Images {
+    fn new(how: Taking) -> Arc<Images> {
+        Arc::new(Images(how, Mutex::default(), Mutex::default()))
+    }
+}
+
+impl ScanModules for Images {
+    fn scan_module<'a>(&'a self, _kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn claimers<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Vec<wms_library::Claimer>, String>> {
+        let module =
+            ModuleInfo { id: "images".into(), name: "The image module".into(), on: true, ..ModuleInfo::default() };
+        let found = (kind == "movies").then(|| wms_library::Claimer { module, endings: vec!["iso".into()] });
+        Box::pin(async move { Ok(found.into_iter().collect()) })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        _folder: &'a str,
+        files: Vec<ModuleFile>,
+        done: bool,
+        heard: &'a dyn ScanNotes,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        Box::pin(async move {
+            match self.0 {
+                Taking::Hangs => return std::future::pending().await,
+                Taking::Dies => return Err("it is gone".into()),
+                Taking::Claims | Taking::FailsOnOne => {}
+            }
+            let name = |f: &ModuleFile| f.path.file_stem().unwrap().to_string_lossy().into_owned();
+            if !done {
+                self.2.lock().unwrap().extend(files.iter().map(name));
+                for f in files {
+                    if self.0 == Taking::FailsOnOne && (name(&f).starts_with("Torn") || name(&f).ends_with("cd2")) {
+                        heard.left(&f.path, "it is torn");
+                    } else {
+                        self.1.lock().unwrap().push(f);
+                    }
+                }
+                return Ok(Vec::new());
+            }
+            let mut items: Vec<ModuleItem> = Vec::new();
+            for f in std::mem::take(&mut *self.1.lock().unwrap()) {
+                let group = name(&f).split_once(" Disc").map(|(g, _)| g.to_owned());
+                if let Some(it) = items.iter_mut().find(|it| group.is_some() && it.group == group) {
+                    it.files.push(f.path);
+                    continue;
+                }
+                let title = group.clone().unwrap_or_default();
+                items.push(ModuleItem {
+                    kind: "dvd-iso".into(),
+                    title,
+                    group,
+                    container: "iso".into(),
+                    files: vec![f.path],
+                    size: f.size,
+                    mtime: f.mtime,
+                    ..ModuleItem::default()
+                });
+            }
+            Ok(items)
+        })
+    }
+}
+
+/// Each item there is: its title, year, kind, the module that has it, the module's word for it and its files' names.
+async fn taken(w: &World) -> Vec<String> {
+    let rows = w
+        .rows(
+            "SELECT i.title, coalesce(i.year, ''), i.kind, coalesce(i.identified_by, 'server'),
+                    coalesce(json_extract(i.extra, '$.moduleKind'), ''),
+                    (SELECT group_concat(p, '|') FROM (SELECT path AS p FROM media_files WHERE item_id = i.id AND missing = 0 ORDER BY part))
+             FROM items i WHERE i.missing = 0 ORDER BY i.title",
+        )
+        .await;
+    rows.into_iter()
+        .map(|mut r| {
+            let files: Vec<&str> = r[5].split('|').map(|p| p.rsplit(['/', '\\']).next().unwrap()).collect();
+            r[5] = files.join("+");
+            r.join(", ")
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_module_takes_the_images_in_a_film_library_and_leaves_the_films_to_the_server() {
+    let w = world().await;
+    let films = w.folder("films");
+    big(&films.join("Kite Flyers (2014).mkv"), MB6);
+    big(&films.join("notes.txt"), 10);
+    dvd_image(&films.join("Paper Lantern (2011).iso"));
+    let id = w.add(LibraryKind::Movies, &[&films]).await;
+    let alone = w.scanner(ScanConfig::default());
+    scan(&alone, id, ScanMode::Changes).await;
+    let by_the_server = [
+        "Kite Flyers, 2014, movie, server, , Kite Flyers (2014).mkv",
+        "Paper Lantern, 2011, movie, server, , Paper Lantern (2011).iso",
+    ];
+    assert_eq!(taken(&w).await, by_the_server);
+    let ids = w.rows("SELECT id FROM items ORDER BY id").await;
+
+    let module = Images::new(Taking::Claims);
+    let with = w.scanner(ScanConfig { modules: Some(module.clone()), ..ScanConfig::default() });
+    scan(&with, id, ScanMode::Changes).await;
+    let by_the_module = [by_the_server[0], "Paper Lantern, 2011, movie, images, dvd-iso, Paper Lantern (2011).iso"];
+    assert_eq!(taken(&w).await, by_the_module);
+    assert_eq!(*module.2.lock().unwrap(), ["Paper Lantern (2011)"], "only what its manifest's endings name is offered");
+    assert_eq!(w.rows("SELECT id FROM items ORDER BY id").await, ids, "the same titles, with what is known of them");
+    assert_eq!(
+        w.rows("SELECT json_extract(extra, '$.disc') FROM items WHERE title = 'Paper Lantern'").await[0][0],
+        "-"
+    );
+    assert!(with.status(id).problems.is_empty(), "{:?}", with.status(id).problems);
+
+    // As it was, a claim isn't described again.
+    let told = w.rec.described.lock().unwrap().len();
+    scan(&with, id, ScanMode::Changes).await;
+    assert_eq!(taken(&w).await, by_the_module);
+    assert_eq!(w.rec.described.lock().unwrap().len(), told);
+
+    // Without the module the server scans the image itself again, though the file hasn't changed.
+    scan(&alone, id, ScanMode::Changes).await;
+    assert_eq!(taken(&w).await, by_the_server);
+    assert_eq!(w.rows("SELECT id FROM items ORDER BY id").await, ids);
+    let left = "SELECT count(*) FROM items WHERE extra LIKE '%moduleGroup%' OR extra LIKE '%facets%'";
+    assert_eq!(w.rows(left).await[0][0], "0");
+    assert!(
+        w.rows("SELECT json_extract(extra, '$.disc') FROM items WHERE title = 'Paper Lantern'").await[0][0]
+            .contains("dvd")
+    );
+
+    // What has gone is gone, whoever had it.
+    scan(&with, id, ScanMode::Changes).await;
+    std::fs::remove_file(films.join("Paper Lantern (2011).iso")).unwrap();
+    scan(&with, id, ScanMode::Changes).await;
+    assert_eq!(taken(&w).await, by_the_server[..1]);
+}
+
+#[tokio::test]
+async fn a_module_in_trouble_leaves_the_images_to_the_server_and_the_scan_finishes() {
+    for how in [Taking::FailsOnOne, Taking::Hangs, Taking::Dies] {
+        let w = world().await;
+        let films = w.folder("films");
+        big(&films.join("Kite Flyers (2014).mkv"), MB6);
+        dvd_image(&films.join("Paper Lantern (2011).iso"));
+        dvd_image(&films.join("Torn Map (2012).iso"));
+        let id = w.add(LibraryKind::Movies, &[&films]).await;
+        let s = w.scanner(ScanConfig {
+            modules: Some(Images::new(how)),
+            module_patience: Duration::from_millis(200),
+            stuck_after: Duration::from_secs(5),
+            stuck_check: Duration::from_millis(50),
+            ..ScanConfig::default()
+        });
+        scan(&s, id, ScanMode::Changes).await;
+        let (lantern, said) = match how {
+            Taking::FailsOnOne => {
+                ("images, dvd-iso", "couldn't say what this file is, so the server scanned it itself: it is torn")
+            }
+            Taking::Hangs => ("server, ", "it said nothing for"),
+            _ => ("server, ", "it is gone"),
+        };
+        let expected = [
+            "Kite Flyers, 2014, movie, server, , Kite Flyers (2014).mkv".to_owned(),
+            format!("Paper Lantern, 2011, movie, {lantern}, Paper Lantern (2011).iso"),
+            "Torn Map, 2012, movie, server, , Torn Map (2012).iso".to_owned(),
+        ];
+        assert_eq!(taken(&w).await, expected);
+        let status = s.status(id);
+        assert!(status.problems.iter().any(|p| p.message.contains(said)), "{:?}", status.problems);
+        assert!(!status.result.unwrap().contains("stuck"));
+    }
+}
+
+#[tokio::test]
+async fn a_scan_of_one_folder_keeps_the_rest_of_a_modules_group() {
+    let w = world().await;
+    let films = w.folder("films");
+    big(&films.join("Kite Flyers (2014).mkv"), MB6);
+    // Two titles of their own, until a module says they are one.
+    dvd_image(&films.join("one/Quiet Quay Disc 1.iso"));
+    dvd_image(&films.join("two/Quiet Quay Disc 2.iso"));
+    let id = w.add(LibraryKind::Movies, &[&films]).await;
+    scan(&w.scanner(ScanConfig::default()), id, ScanMode::Changes).await;
+    let s = w.scanner(ScanConfig { modules: Some(Images::new(Taking::Claims)), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let film = "Kite Flyers, 2014, movie, server, , Kite Flyers (2014).mkv";
+    let quay = |files: &str| format!("Quiet Quay, , movie, images, dvd-iso, {files}");
+    assert_eq!(taken(&w).await, [film.to_owned(), quay("Quiet Quay Disc 1.iso+Quiet Quay Disc 2.iso")]);
+
+    dvd_image(&films.join("three/Quiet Quay Disc 3.iso"));
+    let part = |name: &str| vec![wms_library::Scope::Tree(films.join(name))];
+    assert_eq!(s.start_in(id, part("three")).await.unwrap(), Started::Started);
+    wait(&s, id).await;
+    let all = quay("Quiet Quay Disc 1.iso+Quiet Quay Disc 2.iso+Quiet Quay Disc 3.iso");
+    assert_eq!(taken(&w).await, [film.to_owned(), all]);
+}
+
+#[tokio::test]
+async fn a_film_a_module_takes_only_part_of_stays_what_the_rest_is() {
+    let w = world().await;
+    let films = w.folder("films");
+    dvd_image(&films.join("Two Rivers (2010) cd1.iso"));
+    dvd_image(&films.join("Two Rivers (2010) cd2.iso"));
+    let id = w.add(LibraryKind::Movies, &[&films]).await;
+    scan(&w.scanner(ScanConfig::default()), id, ScanMode::Changes).await;
+    let whole = ["Two Rivers, 2010, movie, server, , Two Rivers (2010) cd1.iso+Two Rivers (2010) cd2.iso"];
+    assert_eq!(taken(&w).await, whole);
+    let s = w.scanner(ScanConfig { modules: Some(Images::new(Taking::FailsOnOne)), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let mut now = taken(&w).await;
+    now.sort();
+    assert_eq!(now.len(), 2, "{now:?}");
+    assert!(now.iter().any(|i| i.contains("images, dvd-iso") && i.ends_with(", Two Rivers (2010) cd1.iso")), "{now:?}");
+    assert!(now.iter().any(|i| i.contains("server, ") && i.ends_with(", Two Rivers (2010) cd2.iso")), "{now:?}");
+    scan(&w.scanner(ScanConfig::default()), id, ScanMode::Changes).await;
+    assert_eq!(taken(&w).await, whole);
+}

@@ -21,6 +21,7 @@ pub(crate) mod admin;
 pub(crate) mod after_update;
 mod agents;
 pub(crate) mod backup;
+mod bookmarks;
 mod browse;
 mod canvas;
 mod checks;

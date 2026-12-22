@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, io::Write, path::Path};
 use support::{IntoSecret, PASSWORD, Server};
 use witty::{Answer, Cx, Module, Problem};
 use witty_api::module::{CommandRequest, SourceAnswer, SourceRequest};
-use witty_client_api::types::{NewAccount, Role};
+use witty_client_api::types::{AgeLimit, LimitFeature, Limits, NewAccount, Role};
 
 const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
@@ -57,13 +57,40 @@ async fn child() {
         let (item, n) = (q.item.unwrap_or_default(), q.params.get("n").cloned().unwrap_or_default());
         Ok(Answer::message(format!("{who} on {} pressed {item} {n}", q.screen), "success"))
     }
-    let _ = Module::new().source("rows", rows).source("kept", kept).command("add", add).run().await;
+    /// Titles of every sort, one of them not an item at all. The module doesn't ask what the person may see.
+    async fn mixed(_: Cx, _: SourceRequest) -> Result<SourceAnswer, Problem> {
+        let items = [
+            json!({"id": "a", "kind": "game", "title": "Marble Run"}),
+            json!({"id": "b", "kind": "movie", "title": "Quiet Harbour", "contentRating": "PG"}),
+            json!({"id": "c", "kind": "movie", "title": "Loud Harbour", "contentRating": "R"}),
+            json!({"id": "d", "kind": "person", "title": "Mira Vale"}),
+            json!({"id": 5, "title": ["not a title"]}),
+        ];
+        let items = items.iter().map(|i| i.as_object().unwrap().clone().into_iter().collect()).collect();
+        Ok(SourceAnswer { items, total: Some(5), ..Default::default() })
+    }
+    async fn slow(_: Cx, _: SourceRequest) -> Result<SourceAnswer, Problem> {
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        Ok(SourceAnswer::default())
+    }
+    async fn broken(_: Cx, _: SourceRequest) -> Result<SourceAnswer, Problem> {
+        Err(Problem::new(500, "ECHO1", "Broken", "at line 7 of a file"))
+    }
+    async fn asks(_: Cx, _: SourceRequest) -> Result<SourceAnswer, Problem> {
+        Err(Problem::new(409, "ECHO2", "Not signed in", "Sign in to Echo first."))
+    }
+    let module = Module::new().source("rows", rows).source("kept", kept).source("mixed", mixed).command("add", add);
+    let _ = module.source("slow", slow).source("broken", broken).source("asks", asks).run().await;
 }
 
 /// The module's package at a version, signed with the same key each time.
 fn package(dir: &Path, version: &str, step: u32) -> std::path::PathBuf {
+    package_about(dir, version, step, &["system"])
+}
+
+fn package_about(dir: &Path, version: &str, step: u32, about: &[&str]) -> std::path::PathBuf {
     let manifest = json!({"id": "echo", "name": "Echo", "version": version, "publisher": "someone", "license": "MIT",
-        "status": "stable", "summary": "Says hello.", "api": "7", "server": ">=0.10.0-alpha", "routes": "api.json",
+        "status": "stable", "summary": "Says hello.", "api": "7", "server": ">=0.10.0-alpha", "routes": "api.json", "categories": about,
         "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}}, "permissions": [],
         "settings": "settings.json", "ui": {"documents": ["screens.json"]},
         "extends": {"setup": [{"id": "first", "label": "Echoes", "run": {"page": "echo-setup"}, "version": step,
@@ -80,16 +107,24 @@ fn package(dir: &Path, version: &str, step: u32) -> std::path::PathBuf {
         |id: &str, source: Value| json!({"id": id, "component": "List", "props": {"title": id}, "source": source});
     let screens = json!({"sdui": witty_screens::VERSION, "module": "echo",
         "sources": [{"type": "echo.rows", "label": "Rows", "yields": ["view"], "cardStyle": "tile", "paged": true},
-            {"type": "echo.kept", "label": "Kept", "yields": ["view"], "cardStyle": "tile"}],
+            {"type": "echo.kept", "label": "Kept", "yields": ["view"], "cardStyle": "tile"},
+            {"type": "echo.broken", "label": "Broken", "yields": ["view"], "cardStyle": "tile"},
+            {"type": "echo.mixed", "label": "Mixed", "yields": ["game", "movie", "person"], "cardStyle": "tile"}],
         "commands": [{"op": "echo:add", "label": "Add"}],
         "navigation": [{"id": "echo", "label": "Echoes", "icon": "tv", "type": "page", "page": "echo",
-            "placement": {"web": "primary"}}],
+            "placement": {"web": "primary"}},
+            {"id": "echo-games", "label": "Echo games", "icon": "game", "type": "page", "page": "echo-games",
+            "when": {"can": "games"}, "placement": {"web": "primary"}}],
         "pages": [
             {"id": "echo", "kind": "custom", "title": "Echoes", "sections": [
                 list("rows", json!({"type": "echo.rows", "word": "hi"})), list("kept", json!({"type": "echo.kept"})),
                 button("add", "echo:add", json!({"n": 4})),
                 save("server", "echo", "server", json!({"port": 81})),
                 save("mine", "echo", "profile", json!({"theme": "dark"}))]},
+            {"id": "echo-mixed", "kind": "custom", "title": "Mixed", "sections": [
+                list("broken", json!({"type": "echo.broken"})), list("mixed", json!({"type": "echo.mixed"}))]},
+            {"id": "echo-games", "kind": "custom", "title": "Games", "sections": [
+                list("games", json!({"type": "echo.mixed"}))]},
             {"id": "echo-setup", "kind": "custom", "title": "Set up", "sections": [
                 button("finish", "setup.done", json!({"module": "echo", "step": "first"}))]}]});
     let api = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {}});
@@ -270,4 +305,79 @@ async fn a_modules_setup_step_is_on_home_until_it_is_done_or_put_off() {
     let (status, answer) = owner.press("echo-setup", "setup.done", step).await;
     assert_eq!((status, &answer["go"]), (200, &json!("/")), "{answer}");
     assert!(!owner.page("home").await.1.to_string().contains(notice));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_profiles_limits_hold_for_what_a_module_shows() {
+    let (server, _dir) = started().await;
+    let sam = App::of(&server, "sam").await;
+    // With no limits: everything but what isn't an item, though another section of the page failed.
+    let (status, page) = sam.page("echo-mixed").await;
+    let text = page.to_string();
+    assert_eq!(status, 200, "{text}");
+    for title in ["Marble Run", "Quiet Harbour", "Loud Harbour", "Mira Vale"] {
+        assert!(text.contains(title), "{title}: {text}");
+    }
+    assert!(text.contains(r#""state":"error""#) && !text.contains("line 7"), "{text}");
+    assert_eq!(sam.page("echo-games").await.0, 200);
+
+    // Signed in again as the owner, who turns games off for Sam and lets them see what a twelve-year-old may.
+    let owner = server.sign_in("owner").await;
+    let id = owner.list_accounts().await.unwrap().accounts.into_iter().find(|a| a.name == "sam").unwrap().id;
+    let limits = Limits {
+        off: Some(vec![LimitFeature::Games]),
+        ages: Some(AgeLimit { age: 12, unrated: false }),
+        ..Limits::default()
+    };
+    owner.set_limits(&id, &limits).await.unwrap();
+    let (_, page) = sam.page("echo-mixed").await;
+    let text = page.to_string();
+    assert!(text.contains("Quiet Harbour") && text.contains("Mira Vale"), "{text}");
+    assert!(!text.contains("Marble Run") && !text.contains("Loud Harbour"), "{text}");
+
+    // The page its entry keeps for people who may play games isn't in the menu, and its address says why.
+    let (_, menu) = sam.ask("/api/v2/menu", WEB).await;
+    assert!(menu.to_string().contains("Echoes") && !menu.to_string().contains("Echo games"), "{menu}");
+    let (status, refused) = sam.page("echo-games").await;
+    assert_eq!((status, &refused["code"]), (403, &json!("feature_off")), "{refused}");
+    assert_eq!(refused["detail"], "Games are turned off for this profile.");
+}
+
+/// A module that is all about games says so in its manifest and nowhere else.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_games_module_is_gone_for_whoever_may_not_play_games() {
+    let (server, dir) = started().await;
+    server.modules.install(&package_about(dir.path(), "1.1.0", 1, &["games"])).await.unwrap();
+    let sam = App::of(&server, "sam").await;
+    assert_eq!(sam.page("echo").await.0, 200);
+    let owner = server.sign_in("owner").await;
+    let id = owner.list_accounts().await.unwrap().accounts.into_iter().find(|a| a.name == "sam").unwrap().id;
+    let no_games = Limits { off: Some(vec![LimitFeature::Games]), ..Limits::default() };
+    owner.set_limits(&id, &no_games).await.unwrap();
+    let (status, refused) = sam.page("echo").await;
+    assert_eq!((status, &refused["code"]), (403, &json!("feature_off")), "{refused}");
+    let (_, menu) = sam.ask("/api/v2/menu", WEB).await;
+    assert!(!menu.to_string().contains("Echo"), "{menu}");
+    owner.set_limits(&id, &Limits::default()).await.unwrap();
+    assert_eq!(sam.page("echo").await.0, 200, "back at once");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_that_is_off_slow_or_broken_is_said_in_plain_words() {
+    let (server, _dir) = started().await;
+    let who = wms_modules::Asker {
+        person: witty_api::module::Person { id: 1, name: "sam".into(), ..Default::default() },
+        session: 1,
+        locale: String::new(),
+    };
+    let ask = async |name: &str| {
+        server.modules.source("echo", name, &who, BTreeMap::new(), (0, 5)).await.unwrap_err().to_string()
+    };
+    assert_eq!(ask("broken").await, "Echo couldn't show this. An administrator can look at its log.");
+    assert_eq!(ask("asks").await, "Sign in to Echo first.");
+    let start = std::time::Instant::now();
+    assert_eq!(ask("slow").await, "Echo is taking too long to answer. Try again in a moment.");
+    assert!(start.elapsed().as_secs() < 15, "{:?}", start.elapsed());
+    server.modules.set("echo", false, vec![]).await.unwrap();
+    assert_eq!(ask("rows").await, "This module is turned off.");
 }

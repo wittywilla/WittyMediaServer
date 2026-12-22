@@ -384,6 +384,21 @@ impl Limits {
             && !named(&self.blocked_tags, title.tags)
     }
 
+    /// Whether something a module shows may be seen. It is in no library and has no entry of the server's, so what
+    /// counts is its kind, the age it is fit for and its genres. The module filters what it knows better itself, by
+    /// asking the host; this holds for one that didn't.
+    pub fn allows_brought(&self, kind: MediaKind, age: Option<u8>, genres: &[&str]) -> bool {
+        let named = |list: &[String]| list.iter().any(|w| genres.iter().any(|g| g.to_lowercase() == w.to_lowercase()));
+        // Not a title (a person, a channel, a button): none of these are about it.
+        if kind == MediaKind::Other {
+            return true;
+        }
+        (kind != MediaKind::Game || self.can(Feature::Games))
+            && self.ages_for(kind).is_none_or(|limit| limit.allows(age))
+            && self.only_genres.as_ref().is_none_or(|only| genres.is_empty() || named(only))
+            && !named(&self.blocked_genres)
+    }
+
     /// The same as [`Limits::allows`], as an SQL condition for a list.
     pub fn clause(&self, at: &Columns<'_>) -> Clause {
         let mut args = Vec::new();
@@ -575,6 +590,24 @@ mod tests {
         assert!(!no_games.allows(&Facts { kind: MediaKind::Game, ..FILM }));
         let tagged = Limits { blocked_tags: vec!["scary".into()], ..Limits::default() };
         assert!(!tagged.allows(&Facts { tags: &["Scary"], ..FILM }));
+    }
+
+    #[test]
+    fn what_a_module_shows_is_held_to_the_limits_too() {
+        let none = Limits::default();
+        let no_games = Limits { off: BTreeSet::from([Feature::Games]), ..Limits::default() };
+        assert!(
+            none.allows_brought(MediaKind::Game, None, &[]) && !no_games.allows_brought(MediaKind::Game, None, &[])
+        );
+        assert!(no_games.allows_brought(MediaKind::Film, Some(18), &[]), "only games are off");
+        let twelve = Limits { ages: Some(AgeLimit { age: 12, unrated: false }), ..Limits::default() };
+        assert!(twelve.allows_brought(MediaKind::Film, Some(12), &[]));
+        assert!(!twelve.allows_brought(MediaKind::Film, Some(13), &[]));
+        assert!(!twelve.allows_brought(MediaKind::Film, None, &[]), "no rating counts as in the libraries");
+        assert!(twelve.allows_brought(MediaKind::Other, None, &[]), "a person or a channel isn't a title");
+        let calm = Limits { blocked_genres: vec!["horror".into()], ..Limits::default() };
+        assert!(!calm.allows_brought(MediaKind::Film, None, &["Horror"]));
+        assert!(calm.allows_brought(MediaKind::Film, None, &["Comedy"]));
     }
 
     #[test]

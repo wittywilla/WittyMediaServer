@@ -18,6 +18,8 @@ pub(crate) struct Bridge<'a> {
     pub ask: &'a Ask,
     pub sources: &'a HashMap<&'static str, Arc<dyn Source>>,
     pub modules: Option<&'a dyn Modules>,
+    /// The modules this person is kept from: a section one of them put on another page stays empty.
+    pub off: Vec<String>,
     pub titles: Option<&'a dyn Titles>,
     pub libraries: &'a [Library],
 }
@@ -33,6 +35,9 @@ impl ws::Resolver for Bridge<'_> {
         let Some(source) = self.sources.get(kind) else {
             // `<module>.<name>` is a module's; the server's own areas registered theirs.
             let (module, name) = kind.split_once('.').ok_or_else(|| not_served(kind))?;
+            if self.off.iter().any(|m| m == module) {
+                return Ok(ws::SourceResult::default());
+            }
             let modules = self.modules.ok_or_else(|| not_served(kind))?;
             return self.handle.block_on(modules.items(self.ask, module, name, req.clone()));
         };

@@ -568,7 +568,7 @@ impl Screens {
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String), Error> {
         let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
         let ui = self.ui().await?;
-        let nav = modules::with_entries(nav, &ui);
+        let nav = modules::with_entries(nav, &ui, &ask);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
         let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
@@ -638,7 +638,11 @@ impl Screens {
         let inner = self.0.clone();
         let handle = tokio::runtime::Handle::current();
         let job = tokio::task::spawn_blocking(move || {
+            // A module this person is kept from is, to them, not there.
+            let (off, on): (Vec<String>, Vec<String>) =
+                setup.ui.on.iter().cloned().partition(|m| setup.ui.module_off(m, &ask.viewer.limits).is_some());
             let bridge = Bridge {
+                off,
                 handle,
                 ask: &ask,
                 sources: &inner.sources,
@@ -652,7 +656,7 @@ impl Screens {
                 ctx.params.insert("tab".into(), tab.clone());
             }
             ctx.vars = setup.vars;
-            ctx.modules = setup.ui.on.clone();
+            ctx.modules = on;
             ctx.ui = Some(&setup.ui.set);
             ctx.personal = setup.personal;
             ctx.resolver = Some(&bridge);
@@ -751,6 +755,9 @@ impl Screens {
             _ => all().find(|p| p.id == id),
         };
         let page = page.ok_or(Error::NotFound)?;
+        if let Some(feature) = Self::kept_from(ask, &ui, &page.id) {
+            return Err(Error::Core(wms_core::Error::FeatureOff(feature)));
+        }
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
         // An administrator's own page is left as they made it.
         let page = if source == "builtin" { ui.with_inserts(page.clone()) } else { page.clone() };

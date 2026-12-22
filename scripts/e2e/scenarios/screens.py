@@ -3,6 +3,9 @@
 """Pages the server draws (SDUI) as the apps ask for them: Home, the main menu, a library and a title page, the
 commands a page offers, a person's own arrangement, and the pages modules add. Every app draws what these answer,
 so each step goes through the API exactly as an app does."""
+import json
+import zipfile
+
 from harness.api import Pending
 from harness.scenario import scenario
 
@@ -49,6 +52,32 @@ def texts(doc):
             yield from texts(v)
     elif isinstance(doc, str):
         yield doc
+
+
+def nodes(n):
+    """Every section and part of a drawn page."""
+    if isinstance(n, dict):
+        yield n
+        for child in n.get("children") or []:
+            yield from nodes(child)
+
+
+def module_screens(t, mods):
+    """What each installed module's package brings to the pages: its screens files joined into one, by module."""
+    p, out = t.ctx.packages or {"built": []}, {}
+    for b in p["built"]:
+        if b["id"] not in mods:
+            continue
+        with zipfile.ZipFile(p["folder"] / b["file"]) as z:
+            names = (mods[b["id"]][1].get("ui") or {}).get("documents") or ["screens.json"]
+            joined = {"pages": [], "navigation": []}
+            for name in names:
+                if name in z.namelist():
+                    ui = json.loads(z.read(name))
+                    for key in joined:
+                        joined[key] += ui.get(key) or []
+            out[b["id"]] = joined
+    return out
 
 
 def entries(m):
@@ -170,19 +199,54 @@ def screens(t):
         for_everyone = c.raw("DELETE", "/screens/home/personal?for=everyone")
         assert for_everyone.status == 403, f"a person who isn't an administrator reset Home for everyone: {for_everyone!r}"
 
-    @t.step(["SDK-026", "SDK-073"], "the pages modules add are in the menu and drawn through the server", owner="sdk")
+    @t.step(["SDK-026", "SDK-073"], "every page the real modules add is drawn, and its menu entries are there", owner="sdk")
     def _():
         mods = t.shared.get("modules")
         t.need(mods, "no module is installed")
-        with_pages = {mid for mid, (_, man, _) in mods.items() if man.get("pages") or man.get("sdui")}
-        t.need(with_pages, "no installed module adds pages")
-        m = seen.get("menus", {}).get("web")
-        t.need(m, "the menu wasn't drawn")
-        theirs = [e for e in entries(m) if any(mid in str(e.get("screen", "")) for mid in with_pages)]
-        t.need(theirs, f"the menu lists no page of {sorted(with_pages)} yet (module pages in WittyScreens: RS5f)")
-        problems = []
-        for e in theirs:
-            a = page(t.wants("adult"), e["screen"])
-            if a.status != 200:
-                problems.append(f"{e['screen']}: {a!r}")
+        brought = module_screens(t, mods)
+        t.need(any(ui.get("pages") for ui in brought.values()), "no installed module adds pages")
+        c, problems = t.wants("adult"), []
+        a = menu(c)
+        assert a.status == 200, f"the menu: {a!r}"
+        listed = {e.get("id") for e in entries(a.json)}
+        for mid, ui in brought.items():
+            for e in ui.get("navigation", []):
+                # One with a condition is there for some people and devices only.
+                if not e.get("when") and e.get("placement", {}).get("web") != "hidden" and e["id"] not in listed:
+                    problems.append(f"{mid}: its menu entry {e['id']} isn't in the menu")
+            for p in ui.get("pages", []):
+                # A page for a kind of library or title is drawn for one of those, under "library" or "detail".
+                if p.get("kind") in ("library", "detail"):
+                    continue
+                a = page(c, p["id"])
+                if a.status != 200:
+                    problems.append(f"{mid}: its page {p['id']}: {a!r}")
+                    continue
+                failed = [n.get("id") for n in nodes(a.json.get("root")) if n.get("state") == "error"]
+                if failed:
+                    problems.append(f"{mid}: on its page {p['id']}, these sections didn't answer: {failed}")
+        assert not problems, "\n".join(problems)
+
+    @t.step(["PLAY-677"], "with games off, the real games modules are gone for that person", owner="core")
+    def _():
+        mods = t.shared.get("modules")
+        t.need(mods, "no module is installed")
+        brought = module_screens(t, mods)
+        games = {mid for mid, ui in brought.items() if mods[mid][1].get("categories") == ["games"] and ui["pages"]}
+        t.need(games, "no installed module is about games")
+        c = t.wants("adult")
+        me = c.get("/me").json["id"]
+        before = t.admin.get(f"/accounts/{me}/limits").json
+        t.admin.put(f"/accounts/{me}/limits", {"off": ["games"]})
+        try:
+            listed = {e.get("id") for e in entries(menu(c).json)}
+            problems = [f"{mid}: {e['id']} is still in the menu" for mid in games
+                        for e in brought[mid]["navigation"] if e["id"] in listed]
+            for mid in games:
+                for p in brought[mid]["pages"]:
+                    a = page(c, p["id"])
+                    if p.get("kind") not in ("library", "detail") and (a.status, a.code) != (403, "feature_off"):
+                        problems.append(f"{mid}: its page {p['id']} answered {a!r}")
+        finally:
+            t.admin.put(f"/accounts/{me}/limits", before)
         assert not problems, "\n".join(problems)

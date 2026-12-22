@@ -21,7 +21,7 @@ mod source;
 mod stream;
 
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use wms_media::MediaInfo;
 
@@ -163,6 +163,70 @@ pub fn check_stream(locator: &str, head: &[u8], info: Option<&MediaInfo>) -> Res
 /// [`Refused`] when the disc's video is scrambled, or it has AACS and nothing shows it clear.
 pub fn check_disc(path: &Path) -> Result<Checked, Refused> {
     if path.is_dir() { disc::check_folder(path) } else { disc::check_image(path) }.map(|()| Checked::new(path))
+}
+
+/// A stretch of a file: `length` bytes from `offset`. A disc module names its streams this way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Range {
+    /// The file.
+    pub file: PathBuf,
+    /// Where the stretch starts, in bytes.
+    pub offset: u64,
+    /// How long it is, in bytes.
+    pub length: u64,
+}
+
+/// The most stretches [`check_ranges`] looks at: the first, the last and others spread between, so a long list costs
+/// no more than a few reads.
+const MOST_SAMPLED: usize = 8;
+
+/// Looks at the stretches of files a list for FFmpeg reads, before FFmpeg does: the packs of each are checked as a
+/// stream of its own. `list` is what FFmpeg will be given, and passes only when the stretches do.
+///
+/// # Errors
+/// [`Refused`] (as a disc) when a stretch carries a mark of encryption.
+pub fn check_ranges(list: &Path, ranges: &[Range]) -> Result<Checked, Refused> {
+    let n = ranges.len();
+    let picked: Vec<usize> = if n <= MOST_SAMPLED {
+        (0..n).collect()
+    } else {
+        let mut v: Vec<usize> = (0..MOST_SAMPLED).map(|i| i * (n - 1) / (MOST_SAMPLED - 1)).collect();
+        v.dedup();
+        v
+    };
+    for r in picked.into_iter().filter_map(|i| ranges.get(i)) {
+        let Some(file) = FileSource::open(&r.file) else { continue };
+        let m2ts = r
+            .file
+            .extension()
+            .and_then(OsStr::to_str)
+            .is_some_and(|e| e.eq_ignore_ascii_case("m2ts") || e.eq_ignore_ascii_case("mts"));
+        let w = Window { src: &file, offset: r.offset, length: r.length.min(file.size().saturating_sub(r.offset)) };
+        head_check(&w, m2ts).map_err(|e| Refused::disc(e.mark))?;
+    }
+    Ok(Checked::new(list))
+}
+
+/// A stretch of a file, read as if it were the whole of it.
+struct Window<'a> {
+    src: &'a FileSource,
+    offset: u64,
+    length: u64,
+}
+
+impl Source for Window<'_> {
+    fn size(&self) -> u64 {
+        self.length
+    }
+
+    fn read_at(&self, off: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.length.saturating_sub(off);
+        let n = usize::try_from(left).unwrap_or(usize::MAX).min(buf.len());
+        if n == 0 {
+            return Ok(0);
+        }
+        self.src.read_at(self.offset + off, &mut buf[..n])
+    }
 }
 
 /// What the probe already says.

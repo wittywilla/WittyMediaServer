@@ -1323,6 +1323,7 @@ async fn a_module_plan_runs_as_a_playback_of_the_sign_in() {
         ..Default::default()
     };
     choose(&owner, change).await;
+    let media = wms_play::disc::Media { video: 0x100, ..media };
     server.app.start_disc_plan(&viewer, &media, &listed, 0.0).await.unwrap();
     let command = last_command(&server);
     for wanted in ["min(ih,120)", "-crf 29", "-maxrate 572k", "-b:a 128k"] {

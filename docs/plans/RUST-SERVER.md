@@ -325,7 +325,8 @@ Memory is measured and limited by the supervisor on every system.
 What a program may do:
 
 - **Read** its package, its data and the system's own files, not people's. **Write** its data folder, its folder for temporary files and the folder of its socket. Nothing it can write can be run.
-- **Start** only the programs it listed. `tool:` ones let it start what is installed on the system.
+- **Use** the folders an administrator picked in its settings, with `files.read` or `files.write`, and no others. It can't pick them itself, and its programs start again when they change.
+- **Start** only the programs it listed, and native files the server checked for it (`native.run`). `tool:` ones let it start what is installed on the system.
 - **Reach** nothing without `network`. With hosts listed, only its way out, which refuses other hosts. With `any`, or `network.listen.lan`, any address, taking calls only on the ports it listed. A module that lists no UDP ports can use any, since receiving a broadcast takes the sender's port.
 - **Talk** to the server's socket, and no other program's.
 - `chmod` by path is refused on Linux, as Landlock can't say whose files it reaches. A module sets the mode as it makes a file.

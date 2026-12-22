@@ -126,7 +126,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 |---|---:|---|---:|---:|---:|---:|---:|---|
 | `internal/server` | 164 | core | 484 | 50 | 107 | 0 | 194 |  |
 | `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
-| `internal/modules` | 85 | core | 5 | 9 | 36 | 0 | 4 |  |
+| `internal/modules` | 85 | core | 4 | 9 | 37 | 0 | 4 |  |
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 241 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |

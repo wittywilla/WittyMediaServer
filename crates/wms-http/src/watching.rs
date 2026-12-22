@@ -215,8 +215,8 @@ impl Watching {
         stream
     }
 
-    /// A song fetched by its title's address, whose pieces belong together. `shown` says what it is, the first time.
-    pub(crate) fn song(&self, account: i64, item: i64, file: &Path) -> (Arc<Stream>, bool) {
+    /// A song or a film fetched by its title's address, whose pieces belong together. `shown` says what it is, the first time.
+    pub(crate) fn title(&self, account: i64, item: i64, file: &Path) -> (Arc<Stream>, bool) {
         let gone: Vec<Arc<Stream>>;
         let found = {
             let mut songs = self.songs.lock().unwrap_or_else(PoisonError::into_inner);

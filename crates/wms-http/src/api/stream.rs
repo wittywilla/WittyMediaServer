@@ -38,7 +38,7 @@ impl App {
         let file = files.first().ok_or_else(Problem::not_found)?;
         // Counted, and refused when the account's time is up.
         let playing = self.core.start_playing(viewer).await.map_err(problem)?;
-        let (stream, new) = self.playbacks.watching.song(viewer.account.id, item.id, &file.path);
+        let (stream, new) = self.playbacks.watching.title(viewer.account.id, item.id, &file.path);
         if new {
             stream.show(self.stream_facts(&caller, viewer, item.id, item.runtime_ms).await);
         }
@@ -61,12 +61,8 @@ impl App {
     pub(super) async fn title_file(&self, caller: Caller, item_id: String) -> Result<Response, Problem> {
         use lib::ItemKind as K;
         let viewer = caller.viewer()?;
-        let file = self
-            .library
-            .item_file(viewer, number(&item_id)?)
-            .await
-            .map_err(library_problem)?
-            .ok_or_else(Problem::not_found)?;
+        let id = number(&item_id)?;
+        let file = self.library.item_file(viewer, id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
         let path = std::path::PathBuf::from(&file.path);
         let video = matches!(file.kind, K::Movie | K::Video | K::Episode);
         // Only a file: a disc that is a folder has none of its own to send.
@@ -76,7 +72,17 @@ impl App {
         // Watching counts, and is refused when the account's time is up. Reading a book here doesn't.
         let playing = if video { Some(self.core.start_playing(viewer).await.map_err(problem)?) } else { None };
         let mime = if video { super::playback::video_type(&path) } else { book_type(&path) };
-        let hold = ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None };
+        let counting = if video {
+            let (stream, new) = self.playbacks.watching.title(viewer.account.id, id, &path);
+            if new {
+                let runtime = self.library.item(viewer, id).await.map_err(library_problem)?.runtime_ms;
+                stream.show(self.stream_facts(&caller, viewer, id, runtime).await);
+            }
+            Some(Counting::new(&stream))
+        } else {
+            None
+        };
+        let hold = ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None, counting };
         let mut answer = ranged::serve(&path, mime, caller.range(), playing, Some(hold)).await?;
         let headers = answer.headers_mut();
         headers.insert(http::header::X_CONTENT_TYPE_OPTIONS, http::HeaderValue::from_static("nosniff"));

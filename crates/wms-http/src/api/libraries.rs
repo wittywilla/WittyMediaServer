@@ -38,7 +38,7 @@ impl App {
         new.try_for_each(|(i, f)| self.admin_path(caller, f, &format!("/folders/{i}")))
     }
 
-    async fn counted(&self, viewer: &core::Viewer, l: core::Library) -> Result<Library, Problem> {
+    async fn with_titles(&self, viewer: &core::Viewer, l: core::Library) -> Result<Library, Problem> {
         let counts = self.library.title_counts(viewer).await.map_err(library_problem)?;
         let titles = counts.get(&l.id).copied().unwrap_or(0);
         Ok(library(l, titles))
@@ -74,13 +74,13 @@ impl LibrariesApi for App {
         };
         let library_now = self.core.add_library_folders(add).await.map_err(problem)?;
         self.scan_after_change(library_now.id).await;
-        Ok(self.counted(caller.viewer()?, library_now).await?.into())
+        Ok(self.with_titles(caller.viewer()?, library_now).await?.into())
     }
 
     async fn get_library(&self, caller: Caller, library_id: String) -> Outcome<Library> {
         let viewer = caller.viewer()?;
         let found = self.core.library(viewer, number(&library_id)?).await.map_err(problem)?;
-        Ok(self.counted(viewer, found).await?.into())
+        Ok(self.with_titles(viewer, found).await?.into())
     }
 
     async fn update_library(&self, caller: Caller, library_id: String, body: LibraryInput) -> Outcome<Library> {
@@ -90,7 +90,7 @@ impl LibrariesApi for App {
         let changed = changed.map_err(problem)?;
         // Folders may have been added.
         self.scan_after_change(changed.id).await;
-        Ok(self.counted(caller.viewer()?, changed).await?.into())
+        Ok(self.with_titles(caller.viewer()?, changed).await?.into())
     }
 
     async fn delete_library(&self, _: Caller, library_id: String) -> Outcome<()> {

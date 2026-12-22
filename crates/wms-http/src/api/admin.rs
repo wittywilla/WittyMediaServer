@@ -250,10 +250,8 @@ impl App {
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
             Read::Activity(id) => value(self.get_activity(c, id, GetActivityQuery::default()).await),
             Read::Genres => {
-                let mut genres = std::collections::BTreeSet::new();
-                for l in self.core.libraries(viewer).await.map_err(problem)? {
-                    genres.extend(self.library.genres(viewer, l.id).await.map_err(library_problem)?);
-                }
+                let found = self.library.facets(viewer, None).await.map_err(library_problem)?;
+                let genres: std::collections::BTreeSet<String> = found.genres.into_iter().map(|g| g.value).collect();
                 Ok(json!(genres))
             }
             Read::Collections => value(self.list_collections(c).await),

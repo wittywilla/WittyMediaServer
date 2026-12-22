@@ -739,11 +739,12 @@ async fn the_artwork_choices_ask_every_source_that_has_the_title() {
         .json("/search/movie", serde_json::json!({"results": []}))
         .json("/tv/21", show)
         .json("/search/shows", maze_search)
-        .json("/shows/5", maze_show);
+        .json("/shows/5", maze_show)
+        .bytes("/m2.jpg", png());
     let server = Server::start_describing_with_maze(fetch).await;
     let owner = server.sign_in("owner").await;
     let root = tempfile::tempdir().unwrap();
-    let (_, show) = show_library(&owner, root.path()).await;
+    let (library, show) = show_library(&owner, root.path()).await;
     keyed(&owner).await;
     owner
         .match_title(
@@ -759,6 +760,20 @@ async fn the_artwork_choices_ask_every_source_that_has_the_title() {
     assert!(from("tmdb-tv") >= 2, "{choices:?}");
     assert_eq!(from("tvmaze"), 1, "{choices:?}");
     assert!(choices.candidates.iter().any(|c| c.url == "https://images.invalid/maze-poster.jpg"));
+
+    // The one that is chosen is kept here, and neither a refresh nor a full scan puts another in its place.
+    let offered = choices.candidates.iter().find(|c| c.url.ends_with("/m2.jpg")).unwrap().url.clone();
+    let chosen = owner.edit_title("show", &show, &set("poster", &offered)).await.unwrap().editor;
+    let poster = field(&chosen, "poster").value.clone();
+    assert!(poster.starts_with("cache:") && field(&chosen, "poster").locked, "{poster}");
+    let refreshed = owner.refresh_title("show", &show, &RefreshInput { fields: None }).await.unwrap().editor;
+    assert_eq!(field(&refreshed, "poster").value, poster);
+    scan(&owner, &library).await;
+    let after = owner.get_title_editor("show", &show).await.unwrap();
+    assert_eq!(field(&after, "poster").value, poster);
+    let choices =
+        owner.list_title_artwork("show", &show, &ListTitleArtworkQuery { kind: ArtKind::Poster }).await.unwrap();
+    assert!(choices.candidates.iter().any(|c| c.url == poster && c.selected), "{choices:?}");
 }
 
 fn count(queue: &MatchQueue, state: &str) -> i32 {

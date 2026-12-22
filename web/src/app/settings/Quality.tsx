@@ -14,10 +14,11 @@ import { LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 
 // The size and data rate videos play at: for the account, which every device and app follows, and for this browser alone.
-function Choice({ label, value, auto, custom, onChange }: { label: string; value: string; auto: string; custom?: StreamingChoice; onChange: (v: string) => void }) {
+function Choice({ label, value, auto, custom, here, onChange }: { label: string; value: string; auto: string; custom?: StreamingChoice; here?: boolean; onChange: (v: string) => void }) {
   const options = qualityOptions(auto)
-  // Limits set by another app that aren't one of these: shown as they are, and kept until something else is chosen.
-  if (value === 'custom' && custom) options.push({ value, label: t('{quality} (set in another app)', { quality: limitWords(custom) }) })
+  // Limits that aren't one of these (set by another app, or a title's own size picked in the player on this device):
+  // shown as they are, and kept until something else is chosen.
+  if (value === 'custom' && custom) options.push({ value, label: here ? t('{quality} (picked in the player)', { quality: limitWords(custom) }) : t('{quality} (set in another app)', { quality: limitWords(custom) }) })
   return <Select aria-label={label} value={value} options={options} onChange={(e) => onChange(e.target.value)} />
 }
 
@@ -49,7 +50,7 @@ export function Quality() {
     forgetStreaming()
     mine.reload()
   }
-  const keep = (where: Where, entry: string) => { setDeviceChoice(where, entry); setDevice({ ...device, [where]: entry }) }
+  const keep = (where: Where, entry: string) => { if (entry === 'custom') return; setDeviceChoice(where, entry); setDevice({ ...device, [where]: entry }) }
   const auto = t('Auto (recommended)'), follow = t('Follow my account')
   return (
     <>
@@ -64,10 +65,10 @@ export function Quality() {
       </Section>
       <Section title={t('This device')} desc={t('Saved in this browser only.')}>
         <Row label={t('At home')}>
-          <Choice label={t('Video quality on this device at home')} value={device.home} auto={follow} onChange={(v) => keep('home', v)} />
+          <Choice label={t('Video quality on this device at home')} value={entryOf(choiceOf(device.home))} custom={choiceOf(device.home)} here auto={follow} onChange={(v) => keep('home', v)} />
         </Row>
         <Row label={t('Away from home')}>
-          <Choice label={t('Video quality on this device away from home')} value={device.away} auto={follow} onChange={(v) => keep('away', v)} />
+          <Choice label={t('Video quality on this device away from home')} value={entryOf(choiceOf(device.away))} custom={choiceOf(device.away)} here auto={follow} onChange={(v) => keep('away', v)} />
         </Row>
       </Section>
       <Section title={t('Limits')} desc={t('What the server allows. Your choices never go above these.')}>

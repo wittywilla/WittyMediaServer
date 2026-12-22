@@ -211,13 +211,44 @@
     "covered-by": "WittyDisc: DELETE /sessions/{sid} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: another_person_holding_the_session_id_gets_404_and_closes_nothing, crates/witty-disc-routes/tests/http.rs",
     "differs": "one close route serves DVD and Blu-ray sessions alike, with no 'bd' id prefix"
   },
+  "route DELETE /api/hls/{}": {
+    "covered-by": "stopPlayback DELETE /api/v2/playbacks/{playbackId} + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops"
+  },
   "route DELETE /api/items/{}/progress": {
     "covered-by": "clearWatched DELETE /api/v2/items/{itemId}/watched + crates/wms-http/tests/library.rs: a_show_is_marked_watched_with_everything_in_it",
     "differs": "clears what was watched and where you got to"
   },
+  "route DELETE /api/karaoke/separator": {
+    "planned": "karaoke: removing the separator",
+    "by": "RT1-182"
+  },
+  "route DELETE /api/libtranscode/files/{}/leftover": {
+    "planned": "library conversion: deleting a kept original",
+    "by": "RT2-016"
+  },
+  "route DELETE /api/media/{}/canvas": {
+    "planned": "canvas: removing an uploaded canvas (deleteCanvas removes one made here)",
+    "by": "RT2-106"
+  },
+  "route DELETE /api/media/{}/canvas/loop": {
+    "planned": "canvas: clearing the loop points",
+    "by": "RT2-111"
+  },
+  "route DELETE /api/media/{}/stems/{}": {
+    "planned": "karaoke: removing an uploaded part",
+    "by": "RT2-119"
+  },
   "route DELETE /api/meta/{}/{}/link": {
     "covered-by": "detachItem DELETE /api/v2/items/{itemId}/link + crates/wms-http/tests/scan.rs: copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists",
     "differs": "on the item"
+  },
+  "route DELETE /api/music/lyrics-cache": {
+    "planned": "library: clearing the looked-up lyrics",
+    "by": "RT3-037"
+  },
+  "route DELETE /api/music/lyrics/{}": {
+    "planned": "library: forgetting a song's lyrics",
+    "by": "RT3-036"
   },
   "route DELETE /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.unsubscribe + tests::a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes",
@@ -346,6 +377,10 @@
     "planned": "library: word look-up for the readers",
     "by": "RT1-113"
   },
+  "route GET /api/discover/where-to-watch": {
+    "planned": "library: where to watch a title by its service id, not only one in the library",
+    "by": "RT1-114"
+  },
   "route GET /api/dvd/{}": {
     "covered-by": "WittyDisc: GET /sessions/{sid} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: get_session_answers_the_presentation_then_delete_ends_it, crates/witty-disc-routes/tests/http.rs",
     "differs": "the session route is mounted by each disc module under its own host path, and a session id held by someone else answers 404"
@@ -396,6 +431,21 @@
   "route GET /api/guide/search": {
     "covered-by": "WittyTV module route GET /m/wittytv/guide/search + SDUI page the_search_page + crates/wittytv-guide/src/tests/api_test.rs::guide_search_is_checked"
   },
+  "route GET /api/hls/{}/master.m3u8": {
+    "covered-by": "getPlaybackMaster GET /api/v2/playbacks/{playbackId}/master.m3u8 + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops + crates/wms-http/tests/playback.rs: a_robust_stream_offers_a_ladder_of_steps"
+  },
+  "route GET /api/hls/{}/playlist.m3u8": {
+    "covered-by": "getPlaybackPlaylist GET /api/v2/playbacks/{playbackId}/playlist.m3u8 + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops"
+  },
+  "route GET /api/hls/{}/seg/{}": {
+    "covered-by": "getPlaybackSegment GET /api/v2/playbacks/{playbackId}/segments/{segment} + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops"
+  },
+  "route GET /api/hls/{}/subs/{}": {
+    "covered-by": "getPlaybackSubtitles GET /api/v2/playbacks/{playbackId}/subtitles/{file} + crates/wms-http/tests/playback.rs: subtitles_are_burned_in_when_asked_for_and_listed_when_the_device_reads_them"
+  },
+  "route GET /api/hls/{}/work": {
+    "covered-by": "getPlaybackWork GET /api/v2/playbacks/{playbackId}/work + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops"
+  },
   "route GET /api/home": {
     "covered-by": "renderScreen POST /api/v2/screens/home (sources continueWatching, nextUp, recentlyAdded; crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: the_pages_are_filled_from_the_library + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
     "differs": "the home page is drawn by the server; saved views as rows come with the views entries"
@@ -444,6 +494,10 @@
     "planned": "readers: one page as a picture",
     "by": "RT1-166"
   },
+  "route GET /api/items/{}/play": {
+    "covered-by": "startPlayback POST /api/v2/items/{itemId}/playback (length, sound and subtitle tracks, chapters) + crates/wms-http/tests/playback.rs: songs_and_films_say_how_they_play",
+    "differs": "one call starts playing and says what there is"
+  },
   "route GET /api/items/{}/poster": {
     "covered-by": "getPicture GET /api/v2/pictures/{pictureId} with the id the title tells + crates/wms-http/tests/pictures.rs: a_picture_comes_by_the_id_the_title_tells + crates/wms-http/tests/pictures.rs: a_title_the_viewer_may_not_see_has_no_picture_for_them",
     "differs": "one picture route for every kind of picture"
@@ -459,6 +513,54 @@
   "route GET /api/items/{}/search": {
     "planned": "readers: searching the words of a book",
     "by": "RT1-177"
+  },
+  "route GET /api/items/{}/subtitles/{}": {
+    "covered-by": "the subtitle track addresses that startPlayback gives (GET /api/v2/playbacks/{playbackId}/subtitles/{file}) + crates/wms-http/tests/playback.rs: songs_and_films_say_how_they_play + crates/wms-http/tests/playback.rs: subtitles_are_burned_in_when_asked_for_and_listed_when_the_device_reads_them",
+    "differs": "asked for through a playback"
+  },
+  "route GET /api/karaoke/separator": {
+    "planned": "karaoke: the separator's state",
+    "by": "RT1-183"
+  },
+  "route GET /api/karaoke/status": {
+    "planned": "karaoke: separator, automatic separation and cache use",
+    "by": "RT1-185"
+  },
+  "route GET /api/libtranscode/leftovers": {
+    "planned": "library conversion: the originals kept",
+    "by": "RT2-019"
+  },
+  "route GET /api/libtranscode/libraries": {
+    "planned": "library conversion: the libraries and their rules",
+    "by": "RT2-020"
+  },
+  "route GET /api/libtranscode/libraries/{}/items": {
+    "planned": "library conversion: searching a library's files",
+    "by": "RT2-022"
+  },
+  "route GET /api/libtranscode/options": {
+    "planned": "library conversion: the choices offered",
+    "by": "RT2-029"
+  },
+  "route GET /api/libtranscode/runs": {
+    "planned": "library conversion: recent runs",
+    "by": "RT2-026"
+  },
+  "route GET /api/libtranscode/runs/{}": {
+    "planned": "library conversion: one run",
+    "by": "RT2-027"
+  },
+  "route GET /api/libtranscode/runs/{}/files": {
+    "planned": "library conversion: the files of a run",
+    "by": "RT2-028"
+  },
+  "route GET /api/libtranscode/settings": {
+    "planned": "library conversion: reading its settings",
+    "by": "RT2-030"
+  },
+  "route GET /api/libtranscode/tdarr": {
+    "covered-by": "getTranscodeManager GET /api/v2/libtranscode/manager + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "named for what it is"
   },
   "route GET /api/logos": {
     "covered-by": "listLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
@@ -488,6 +590,34 @@
     "planned": "library: which formats and codecs the server plays",
     "by": "RT2-105"
   },
+  "route GET /api/media/{}/canvas": {
+    "planned": "canvas: loop points, a canvas beside the media and the limits, beyond getCanvas",
+    "by": "RT2-107"
+  },
+  "route GET /api/media/{}/canvas/file": {
+    "planned": "canvas: the canvas video, including one beside the media and the away-from-home limit",
+    "by": "RT2-109"
+  },
+  "route GET /api/media/{}/karaoke": {
+    "planned": "karaoke: the state for a song",
+    "by": "RT2-114"
+  },
+  "route GET /api/media/{}/markers": {
+    "covered-by": "the segments that startPlayback gives (field segments) + crates/wms-http/tests/playback.rs: a_title_says_its_intro_and_credits_and_offers_the_next_at_the_credits",
+    "differs": "markers come with the playback"
+  },
+  "route GET /api/media/{}/stems": {
+    "planned": "karaoke: the separated parts of a song",
+    "by": "RT2-118"
+  },
+  "route GET /api/media/{}/stems/{}": {
+    "planned": "karaoke: playing one part",
+    "by": "RT2-120"
+  },
+  "route GET /api/media/{}/where-to-watch": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source watchOptions (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: where_to_watch_has_a_row_for_each_way_with_a_link_when_there_is_one",
+    "differs": "a page source instead of a route"
+  },
   "route GET /api/meta/show/{}/episodes": {
     "covered-by": "getEpisodeMap GET /api/v2/meta/{target}/{id}/episodes with target show + crates/wms-http/tests/meta.rs: a_shows_episodes_are_listed_and_renumbered",
     "differs": "the target is a path parameter"
@@ -495,6 +625,58 @@
   "route GET /api/meta/{}/{}/attached": {
     "covered-by": "getItem GET /api/v2/items/{itemId}, field attached + crates/wms-http/tests/scan.rs: copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists",
     "differs": "part of the title itself"
+  },
+  "route GET /api/music/albums": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source albums, and listItems GET /api/v2/items with kind album + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
+  },
+  "route GET /api/music/artist": {
+    "planned": "library: an artist's page with most-played songs and what is known online",
+    "by": "RT3-028"
+  },
+  "route GET /api/music/artist-photo": {
+    "planned": "library: an artist's picture",
+    "by": "RT3-029"
+  },
+  "route GET /api/music/artists": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source artists, and listItems GET /api/v2/items with kind artist + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
+  },
+  "route GET /api/music/extras/{}": {
+    "planned": "library: the extra files kept beside a song",
+    "by": "RT3-030"
+  },
+  "route GET /api/music/extras/{}/file": {
+    "planned": "library: opening an extra file beside a song",
+    "by": "RT3-031"
+  },
+  "route GET /api/music/home": {
+    "planned": "library: the shelves of a music library's front page",
+    "by": "RT3-026"
+  },
+  "route GET /api/music/likes": {
+    "planned": "library: the songs this person liked",
+    "by": "RT3-027"
+  },
+  "route GET /api/music/loudness/{}": {
+    "planned": "library: a song's loudness for levelling",
+    "by": "RT3-032"
+  },
+  "route GET /api/music/lyrics/{}": {
+    "covered-by": "getItemLyrics GET /api/v2/items/{itemId}/lyrics + crates/wms-http/tests/lyrics.rs: a_song_has_the_words_of_the_file_beside_it",
+    "differs": "saved lyrics and the person's own timing offset are their own entries"
+  },
+  "route GET /api/music/radio/{}": {
+    "planned": "library: songs like a given song",
+    "by": "RT3-033"
+  },
+  "route GET /api/music/songs": {
+    "planned": "library: every song with its views, sorts and filters",
+    "by": "RT3-025"
+  },
+  "route GET /api/music/tracks": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source tracks (one album's songs or an artist's) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
   },
   "route GET /api/people": {
     "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source search, in people (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
@@ -507,6 +689,30 @@
   "route GET /api/people/{}/photo": {
     "covered-by": "getPicture GET /api/v2/pictures/person-{id} + crates/wms-http/tests/pictures.rs: a_persons_photo_is_fetched_once_and_served_by_their_number",
     "differs": "one picture route for every kind of picture"
+  },
+  "route GET /api/photos/ai": {
+    "planned": "photos: the report on local picture recognition",
+    "by": "RT3-089"
+  },
+  "route GET /api/photos/folders": {
+    "planned": "photos: folders with their counts",
+    "by": "RT3-087"
+  },
+  "route GET /api/photos/list": {
+    "planned": "photos: the photo list with its filters, in pages",
+    "by": "RT3-086"
+  },
+  "route GET /api/photos/map": {
+    "planned": "photos: locations as map clusters",
+    "by": "RT3-088"
+  },
+  "route GET /api/photos/months": {
+    "planned": "photos: counts by month for the timeline",
+    "by": "RT3-085"
+  },
+  "route GET /api/photos/{}": {
+    "planned": "photos: one photo's details and favourite",
+    "by": "RT3-090"
   },
   "route GET /api/podcasts": {
     "covered-by": "WittyRadio source of shows (GET /podcasts, person-filtered) + tests::a_show_whose_episodes_a_person_cannot_see_stays_out_of_sight",
@@ -772,9 +978,45 @@
     "covered-by": "saveProgress PUT /api/v2/items/{itemId}/progress and setWatched POST /api/v2/items/{itemId}/watched + crates/wms-http/tests/library.rs: where_you_got_to_is_kept_for_you_alone + crates/wms-http/tests/library.rs: a_show_is_marked_watched_with_everything_in_it",
     "differs": "watched is its own route; a disc title's place is kept by the disc module"
   },
+  "route POST /api/items/{}/stream-token": {
+    "covered-by": "the playback address startPlayback gives, which stands for the sign-in + crates/wms-http/tests/playback.rs: a_playback_address_only_fetches_and_dies_with_its_sign_in",
+    "differs": "no separate token"
+  },
+  "route POST /api/karaoke/separator/install": {
+    "planned": "karaoke: installing the separator",
+    "by": "RT1-184"
+  },
   "route POST /api/libraries/{}/upload": {
     "planned": "library: uploading into a photo or short library",
     "by": "RT2-015"
+  },
+  "route POST /api/libtranscode/files/{}/undo": {
+    "planned": "library conversion: putting the original back",
+    "by": "RT2-017"
+  },
+  "route POST /api/libtranscode/files/{}/use-copy": {
+    "planned": "library conversion: keeping the converted copy",
+    "by": "RT2-018"
+  },
+  "route POST /api/libtranscode/libraries/{}/preview": {
+    "planned": "library conversion: previewing one file",
+    "by": "RT2-023"
+  },
+  "route POST /api/libtranscode/libraries/{}/runs": {
+    "planned": "library conversion: starting a run",
+    "by": "RT2-025"
+  },
+  "route POST /api/libtranscode/libraries/{}/sample": {
+    "planned": "library conversion: converting a short sample",
+    "by": "RT2-024"
+  },
+  "route POST /api/libtranscode/tdarr/send": {
+    "covered-by": "sendToTranscodeManager POST /api/v2/libtranscode/manager/send + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",
+    "differs": "named for what it is"
+  },
+  "route POST /api/libtranscode/tdarr/test": {
+    "covered-by": "testTranscodeManager POST /api/v2/libtranscode/manager/test + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "named for what it is"
   },
   "route POST /api/logos/lookup": {
     "covered-by": "lookupLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
@@ -784,6 +1026,14 @@
     "planned": "library: accepting matches for several titles at once",
     "by": "RT2-072"
   },
+  "route POST /api/media/{}/canvas/generate": {
+    "covered-by": "makeCanvas POST /api/v2/items/{itemId}/canvas + crates/wms-http/tests/playback.rs: a_canvas_is_cut_from_the_video_loops_and_goes_with_its_title + crates/wms-http/tests/playback.rs: a_canvas_task_reports_progress_and_can_be_cancelled",
+    "differs": "a task instead of a media job"
+  },
+  "route POST /api/media/{}/karaoke/prepare": {
+    "planned": "karaoke: making a karaoke version",
+    "by": "RT2-115"
+  },
   "route POST /api/meta/{}/{}/link": {
     "covered-by": "attachItem PUT /api/v2/items/{itemId}/link + crates/wms-http/tests/scan.rs: copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists",
     "differs": "on the item"
@@ -791,6 +1041,10 @@
   "route POST /api/metadata/test": {
     "planned": "library: testing a metadata service key",
     "by": "RT2-155"
+  },
+  "route POST /api/music/lyrics/{}/search": {
+    "planned": "library: searching the lyrics services",
+    "by": "RT3-039"
   },
   "route POST /api/podcasts": {
     "covered-by": "WittyRadio command wittyradio:feed.subscribe + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
@@ -858,6 +1112,10 @@
   "route PUT /api/channels/{}/logo": {
     "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header"
   },
+  "route PUT /api/hls/{}/rate": {
+    "covered-by": "setPlaybackRate PUT /api/v2/playbacks/{playbackId}/rate + crates/wms-http/tests/playback.rs: a_converted_film_plays_in_pieces_and_stops",
+    "differs": "the rate is in per cent"
+  },
   "route PUT /api/items/{}": {
     "covered-by": "editTitle PUT /api/v2/meta/{target}/{id} (fields and locks), with refreshTitle and the art routes + crates/wms-http/tests/meta.rs: fields_are_edited_locked_reverted_and_left_alone + crates/wms-http/tests/meta.rs: the_sources_are_searched_previewed_and_suggested",
     "differs": "the title editor; DVD play mode and insert effect are the disc module's"
@@ -865,6 +1123,18 @@
   "route PUT /api/libraries/{}/main": {
     "planned": "library: whether a commercials library shows on the main page",
     "by": "RT2-009"
+  },
+  "route PUT /api/libtranscode/libraries/{}": {
+    "planned": "library conversion: saving a library's recipe",
+    "by": "RT2-021"
+  },
+  "route PUT /api/libtranscode/settings": {
+    "planned": "library conversion: changing its settings",
+    "by": "RT2-031"
+  },
+  "route PUT /api/libtranscode/tdarr": {
+    "covered-by": "setTranscodeManager PUT /api/v2/libtranscode/manager + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "named for what it is"
   },
   "route PUT /api/logos/consent": {
     "covered-by": "setLogoConsent (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs consent_gates_downloads_and_counts_are_for_administrators",
@@ -878,9 +1148,37 @@
     "covered-by": "uploadLogo (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
     "differs": "same path under /api/v2; lands with PR #1149"
   },
+  "route PUT /api/media/{}/canvas": {
+    "planned": "canvas: uploading a canvas",
+    "by": "RT2-108"
+  },
+  "route PUT /api/media/{}/canvas/loop": {
+    "planned": "canvas: setting the loop points",
+    "by": "RT2-112"
+  },
+  "route PUT /api/media/{}/canvas/source": {
+    "planned": "canvas: uploading a video to cut a canvas from",
+    "by": "RT2-113"
+  },
+  "route PUT /api/media/{}/markers": {
+    "planned": "library: saving or resetting a video's skip markers",
+    "by": "RT2-117"
+  },
+  "route PUT /api/media/{}/stems/{}": {
+    "planned": "karaoke: uploading a part",
+    "by": "RT2-121"
+  },
   "route PUT /api/meta/show/{}/episodes": {
     "covered-by": "remapEpisodes PUT /api/v2/meta/{target}/{id}/episodes with target show + crates/wms-http/tests/meta.rs: a_shows_episodes_are_listed_and_renumbered",
     "differs": "answers how many files changed"
+  },
+  "route PUT /api/music/lyrics/{}": {
+    "planned": "library: an administrator saving a song's lyrics",
+    "by": "RT3-035"
+  },
+  "route PUT /api/music/lyrics/{}/offset": {
+    "planned": "library: a person's own lyrics timing offset",
+    "by": "RT3-038"
   },
   "route PUT /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.update + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
@@ -978,6 +1276,82 @@
   "setting insertSound": {
     "covered-by": "WittyCD: the insertSound preference decides whether the disc view plays the insert sound (crates/wittycd/src/routes.rs) + WittyCD: insert_sound_follows_the_setting, crates/wittycd/src/tests/api.rs",
     "differs": "A module preference read for each disc view instead of a server setting; in WittyCD #45 (f3f869f)."
+  },
+  "setting libtranscode.settings": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.acknowledged": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.enabled": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.hoursFrom": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.hoursOn": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.hoursTo": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.lowPriority": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.maxJobs": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.minFreeGb": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.pauseWhileStreaming": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.settleSeconds": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.threads": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.settings.useHardware": {
+    "planned": "library conversion: the engine's settings",
+    "by": "SET-180"
+  },
+  "setting libtranscode.tdarr": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field enabled, url, keySet and mappings + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarr.enabled": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field enabled + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarr.keySet": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field keySet + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarr.mappings": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field mappings + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address + crates/wms-http/tests/transcode_manager.rs: files_are_sent_in_the_managers_terms_and_only_an_administrator_may",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarr.url": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field url + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "typed settings of the transcode manager"
+  },
+  "setting libtranscode.tdarrKey": {
+    "covered-by": "TranscodeManager settings (getTranscodeManager and setTranscodeManager /api/v2/libtranscode/manager), field (the key, kept apart and never sent back) + crates/wms-http/tests/transcode_manager.rs: the_key_is_kept_apart_never_sent_back_and_stays_with_its_address",
+    "differs": "typed settings of the transcode manager"
   },
   "setting menuLanguage": {
     "covered-by": "WittyDVD: the menuLanguage preference, seeded into the player's menu language register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",

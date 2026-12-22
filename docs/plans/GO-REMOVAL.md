@@ -107,16 +107,16 @@ the parity pages.
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
 | core | 395 | 17 | 60 | 0 | 44 | 274 |
-| library | 291 | 26 | 92 | 40 | 0 | 133 |
+| library | 291 | 53 | 92 | 108 | 0 | 38 |
 | system | 530 | 10 | 176 | 1 | 0 | 343 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **244** | **328** | **41** | **79** | **807** |
+| **All** | **1499** | **271** | **328** | **109** | **79** | **712** |
 
-By kind: route 383 unmatched of 749, setting 183 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 14 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 307 unmatched of 749, setting 164 unmatched of 245, flag 109 unmatched of 233, env 52 unmatched of 68, hostcall 18 unmatched of 134, job 14 unmatched of 16, event 48 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -127,7 +127,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/server` | 164 | core | 464 | 46 | 131 | 0 | 190 |  |
 | `internal/library` | 152 | library | 16 | 5 | 111 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
-| `internal/server` | 56 | library | 180 | 5 | 53 | 0 | 97 |  |
+| `internal/server` | 56 | library | 180 | 5 | 53 | 0 | 21 |  |
 | `internal/server` | 56 | system | 112 | 24 | 43 | 0 | 159 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 113 | 5 | 4 | 0 | 56 |  |
@@ -138,7 +138,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/ffmpeg` | 29 | library | 6 | 2 | 27 | 0 | 0 |  |
 | `internal/hls` | 28 | library | 8 | 0 | 30 | 0 | 0 |  |
 | `internal/diagnose` | 26 | system | 0 | 4 | 11 | 0 | 1 |  |
-| `internal/libtranscode` | 22 | library | 2 | 0 | 32 | 0 | 21 |  |
+| `internal/libtranscode` | 22 | library | 2 | 0 | 32 | 0 | 2 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
 | `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 0 |  |
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |

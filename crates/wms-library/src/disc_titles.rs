@@ -235,6 +235,9 @@ mod tests {
     #[test]
     fn a_titles_address_keeps_the_rest_of_the_discs() {
         assert_eq!(title_route("/play/disc/m/1", 3, 0), "/play/disc/m/1?ttn=3");
-        assert_eq!(title_route("/play/disc/m/1?mode=title&fx=off&ttn=2&t=9", 4, 61_500), "/play/disc/m/1?fx=off&ttn=4&t=61");
+        assert_eq!(
+            title_route("/play/disc/m/1?mode=title&fx=off&ttn=2&t=9", 4, 61_500),
+            "/play/disc/m/1?fx=off&ttn=4&t=61"
+        );
     }
 }

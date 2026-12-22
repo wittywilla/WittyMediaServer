@@ -372,6 +372,8 @@ pub(crate) struct Inner {
     transcoding: OnceLock<Transcoding>,
     /// What makes live streams, with that FFmpeg.
     live: OnceLock<wms_live::Engine>,
+    /// The administrator's "low power" setting.
+    low_power: Arc<std::sync::atomic::AtomicBool>,
     /// This, for what outlives a call.
     me: std::sync::Weak<Inner>,
     /// The library, once the server gives it.
@@ -608,6 +610,7 @@ impl Modules {
             turned: tokio::sync::watch::Sender::new(()),
             transcoding: OnceLock::new(),
             live: OnceLock::new(),
+            low_power: Arc::default(),
             me: me.clone(),
             library: OnceLock::new(),
             catalogue: OnceLock::new(),
@@ -1233,12 +1236,30 @@ impl Modules {
             tools: t.tools.clone(),
             root: cfg.root.clone(),
             selector: cfg.selector.clone(),
-            small: cfg.small_machine.clone(),
+            small: {
+                let (low, small) = (self.0.low_power.clone(), cfg.small_machine.clone());
+                Arc::new(move || low.load(Ordering::Relaxed) || small())
+            },
             most: MOST_LIVE,
             idle: LIVE_IDLE,
         };
         let _ = self.0.live.set(wms_live::Engine::new(live));
         self.0.transcoding.set(t).map_err(|_| Error::Invalid("transcoding was given already".into()))
+    }
+
+    /// The administrator's "low power" setting: while it is on, live streams are made as on a small computer. Running
+    /// ones change over at once.
+    pub fn set_low_power(&self, on: bool) {
+        if self.0.low_power.swap(on, Ordering::Relaxed) != on
+            && let Some(live) = self.0.live.get()
+        {
+            live.retune();
+        }
+    }
+
+    /// What a module's stream is called now, and whether it is a live one: for the list of what is being watched.
+    pub fn stream_shown(&self, session: &str) -> Option<(String, bool)> {
+        self.0.stream_shown(session)
     }
 
     /// Lets modules read the library, for `getItem` and for transcoding its items. Given once.

@@ -12,9 +12,15 @@ export const isHls = (p: Pick<Playback, 'mimeType'>) => /mpegurl/i.test(p.mimeTy
  * the server has started nothing. `page` is the page when it is one of this app's; null is a route this app can't open.
  * undefined: an ordinary answer. A route beside an address is only information.
  */
-export function playedElsewhere(p: Pick<Playback, 'url'> & { route?: string }): string | null | undefined {
+export function playedElsewhere(p: Pick<Playback, 'url'> & { route?: string; positionMs?: number }): string | null | undefined {
   if (p.url || !p.route) return undefined
-  return /^\/play\/disc\/[\w.-]+\/[^/?#\\]+(\?[^#]*)?$/.test(p.route) ? p.route : null
+  if (!/^\/play\/disc\/[\w.-]+\/[^/?#\\]+(\?[^#]*)?$/.test(p.route)) return null
+  // Where the person got to goes along as t=, for the disc's page to resume its film there. A route that names a title
+  // of its own starts as it says.
+  const at = Math.floor((p.positionMs ?? 0) / 1000)
+  const q = new URLSearchParams(p.route.split('?')[1])
+  if (at <= 0 || q.has('t') || q.has('ttn')) return p.route
+  return `${p.route}${p.route.includes('?') ? '&' : '?'}t=${at}`
 }
 
 /** Kinds with no picture to show: the player shows the title and its cover. The contract has `track` (music) today;

@@ -75,3 +75,11 @@ test('a disc is played by its module’s page; a route beside an address is only
     assert.equal(playedElsewhere({ url: '', route }), null, route)
   }
 })
+
+test('a disc resumes where the person got to, unless its page names a title or there is no place', () => {
+  const at = (route, positionMs) => playedElsewhere({ url: '', route, positionMs })
+  assert.equal(at('/play/disc/wittydvd/1', 90_500), '/play/disc/wittydvd/1?t=90')
+  assert.equal(at('/play/disc/wittydvd/1?mode=menu', 90_000), '/play/disc/wittydvd/1?mode=menu&t=90')
+  assert.equal(at('/play/disc/wittydvd/1?mode=menu', 0), '/play/disc/wittydvd/1?mode=menu')
+  assert.equal(at('/play/disc/wittydvd/1?ttn=3', 90_000), '/play/disc/wittydvd/1?ttn=3')
+})

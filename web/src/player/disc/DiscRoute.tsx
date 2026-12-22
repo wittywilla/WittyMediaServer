@@ -7,6 +7,8 @@
 import { useEffect, useMemo } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { t } from '../../i18n'
+import { saveProgress } from '../../app/api/client.generated'
+import { progressOf } from '../../app/player/media'
 import { usePlayerHostActions } from '../../app/player/PlayerHost'
 import { useSession } from '../../app/session'
 import ViewSettings from '../ViewSettings'
@@ -44,9 +46,11 @@ export default function DiscRoute() {
       kind: 'disc', id: `${module}/${item}`, route: pathname, to: pathname + search,
       render: ({ docked, dock, expand, close }) => (
         <DiscPlayer http={http} base={base} item={item} mini={docked} onMinimize={dock} onExpand={expand} onClose={close}
-          start={q.start} insert={q.insert} prefs={prefs} memory={memory}
+          start={q.start} resumeSec={q.resumeSec} insert={q.insert} prefs={prefs} memory={memory}
           onPrefs={(c) => view.update(viewChangeOf(c), view.scope)}
           onMemory={(m: DiscMemory) => rememberDisc(key, m)}
+          // Kept as a film played from a file is, by the same call and the same rule for what counts as watched.
+          onProgress={(p) => { void saveProgress(http, item, progressOf(p.positionSec, p.durationSec)).catch(() => {}) }}
           angle={q.angle} parental={q.parental} audioLanguage={q.audioLanguage} subtitleLanguage={q.subtitleLanguage} audioStream={q.audioStream} subtitleStream={q.subtitleStream}
           settings={(closeSettings) => (
             <ViewSettings prefs={view.prefs} scope={view.scope} isDisc show3D onClose={closeSettings}

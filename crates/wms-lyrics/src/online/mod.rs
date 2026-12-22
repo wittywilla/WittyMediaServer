@@ -318,9 +318,7 @@ impl Online {
         let mut failed = None;
         for asker in askers(settings) {
             let found = match &asker {
-                Asker::Lrclib { base, provider } => {
-                    lrclib::search(self.fetch(&asker), base, *provider, q, words).await
-                }
+                Asker::Lrclib { base, provider } => lrclib::search(self.fetch(&asker), base, *provider, q, words).await,
                 Asker::Musixmatch { key } => musixmatch::search(self.fetch(&asker), key.expose(), q).await,
             };
             match found {
@@ -335,12 +333,7 @@ impl Online {
     }
 
     /// One result of a search again, by its provider and id. `None` when that provider isn't on.
-    pub async fn by_id(
-        &self,
-        settings: &Settings,
-        provider: Provider,
-        id: &str,
-    ) -> Result<Option<Found>, OnlineError> {
+    pub async fn by_id(&self, settings: &Settings, provider: Provider, id: &str) -> Result<Option<Found>, OnlineError> {
         let Some(asker) = askers(settings).into_iter().find(|a| a.provider() == provider) else { return Ok(None) };
         let found = match &asker {
             Asker::Lrclib { base, provider } => lrclib::by_id(self.fetch(&asker), base, *provider, id).await?,

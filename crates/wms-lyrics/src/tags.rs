@@ -114,7 +114,8 @@ fn from_sylt(s: &SynchronisedLyrics) -> Doc {
 
 /// Whether a tag of this name (lower case) holds lyrics.
 fn is_lyrics_tag(name: &str) -> bool {
-    matches!(name, "lyrics" | "unsyncedlyrics" | "unsynced lyrics" | "uslt" | "wm/lyrics") || name.starts_with("lyrics-")
+    matches!(name, "lyrics" | "unsyncedlyrics" | "unsynced lyrics" | "uslt" | "wm/lyrics")
+        || name.starts_with("lyrics-")
 }
 
 /// The lyrics tag ffprobe finds in the file or in its sound stream.

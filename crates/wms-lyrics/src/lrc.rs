@@ -314,7 +314,8 @@ mod tests {
 
     #[test]
     fn what_is_written_reads_back_the_same() {
-        let d = parse("[00:01.00]<00:01.00>a <00:01.45>bell\n[00:02.123]and \u{e9}t\u{e9}\n[100:00.00]late\n[00:03.00]");
+        let d =
+            parse("[00:01.00]<00:01.00>a <00:01.45>bell\n[00:02.123]and \u{e9}t\u{e9}\n[100:00.00]late\n[00:03.00]");
         assert_eq!(parse(&format(&d)), d);
         let plain = parse("one\ntwo");
         assert_eq!(parse(&format(&plain)), plain);

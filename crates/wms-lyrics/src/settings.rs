@@ -91,7 +91,13 @@ mod tests {
 
     #[test]
     fn mirror_addresses() {
-        for good in ["", "https://lyrics.example", "http://192.168.1.20:3300/lrclib/", "http://localhost:3300", "http://[fd00::2]/"] {
+        for good in [
+            "",
+            "https://lyrics.example",
+            "http://192.168.1.20:3300/lrclib/",
+            "http://localhost:3300",
+            "http://[fd00::2]/",
+        ] {
             assert!(check_mirror(good).is_ok(), "{good}");
         }
         for bad in [

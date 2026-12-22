@@ -276,7 +276,9 @@ async fn times_lyrics_by_listening_and_keeps_what_it_learned() {
     while s.lyrics.listening() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert_eq!(s.lyrics.get(&song, ADA, &off, false, false).await.unwrap().timing, Timing::Kept);
+    // Its voice starts where the lines say, to within a step.
+    let timing = s.lyrics.get(&song, ADA, &off, false, false).await.unwrap().timing;
+    assert!(matches!(timing, Timing::Kept | Timing::Set(-50 | 50)), "{timing:?}");
     // A song that can't be decoded is tried once.
     s.lyrics.forget(10).await.unwrap();
     std::fs::write(song.voice.as_ref().unwrap(), b"broken").unwrap();

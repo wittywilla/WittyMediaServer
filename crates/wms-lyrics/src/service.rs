@@ -238,9 +238,8 @@ impl Lyrics {
     ) -> Result<(), Error> {
         let mut kept = store::kept(&self.db, Table::Cache, song.id).await?;
         let due = |k: &Option<Kept>| {
-            k.as_ref().is_none_or(|k| {
-                again || (k.provider.is_none() && store::now() - k.at > NOT_FOUND_FOR.as_secs() as i64)
-            })
+            k.as_ref()
+                .is_none_or(|k| again || (k.provider.is_none() && store::now() - k.at > NOT_FOUND_FOR.as_secs() as i64))
         };
         if fetch && out.online && due(&kept) {
             match self.ask(song, settings, again).await {
@@ -319,7 +318,12 @@ impl Lyrics {
             match listen::curve_of(&ffmpeg, &sound).await {
                 Ok(curve) => {
                     let heard = listen::best_offset(curve.points(), &starts);
-                    tracing::info!(item = job.0, offset_ms = heard.offset_ms, sure = heard.sure, "lyrics timed by listening");
+                    tracing::info!(
+                        item = job.0,
+                        offset_ms = heard.offset_ms,
+                        sure = heard.sure,
+                        "lyrics timed by listening"
+                    );
                     let saved = store::save_timing(
                         &this.db,
                         job.0,
@@ -372,11 +376,8 @@ impl Lyrics {
         provider: Provider,
         id: &str,
     ) -> Result<(), Error> {
-        let found = self
-            .online
-            .by_id(settings, provider, id)
-            .await?
-            .ok_or(Error::Off("that source isn't turned on"))?;
+        let found =
+            self.online.by_id(settings, provider, id).await?.ok_or(Error::Off("that source isn't turned on"))?;
         if found.text().trim().is_empty() && !found.instrumental {
             return Err(Error::Invalid("there are no words in that"));
         }

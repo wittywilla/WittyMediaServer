@@ -9,7 +9,12 @@ use wms_metadata::{FetchError, FixtureFetch, Secret};
 use super::*;
 
 fn song() -> Query {
-    Query { artist: "The Invented".into(), title: "Paper Lantern".into(), album: "Nowhere".into(), duration_ms: Some(180_000) }
+    Query {
+        artist: "The Invented".into(),
+        title: "Paper Lantern".into(),
+        album: "Nowhere".into(),
+        duration_ms: Some(180_000),
+    }
 }
 
 fn on() -> Settings {
@@ -38,7 +43,8 @@ fn mxm(status: i64, body: serde_json::Value) -> serde_json::Value {
 #[tokio::test]
 async fn nothing_is_asked_while_off() {
     let (o, public, home) = online(FixtureFetch::new(), FixtureFetch::new());
-    let mut s = Settings { mirror: "http://192.168.1.2".into(), musixmatch_key: Secret::new("k"), ..Settings::default() };
+    let mut s =
+        Settings { mirror: "http://192.168.1.2".into(), musixmatch_key: Secret::new("k"), ..Settings::default() };
     assert_eq!(o.lookup(&s, &song(), true).await, Ok(None));
     assert_eq!(o.search(&s, &song(), "words").await, Ok(vec![]));
     assert_eq!(o.by_id(&s, Provider::Lrclib, "1").await, Ok(None));
@@ -50,7 +56,8 @@ async fn nothing_is_asked_while_off() {
 
 #[tokio::test]
 async fn only_title_artist_album_and_length_are_sent() {
-    let (o, public, _) = online(FixtureFetch::new().json("/api/get?", record(7, 180.0, "[00:01]x", "x")), FixtureFetch::new());
+    let (o, public, _) =
+        online(FixtureFetch::new().json("/api/get?", record(7, 180.0, "[00:01]x", "x")), FixtureFetch::new());
     let found = o.lookup(&on(), &song(), false).await.unwrap().unwrap();
     assert_eq!((found.provider, found.id.as_str(), found.text()), (Provider::Lrclib, "7", "[00:01]x"));
     let sent = public.requests();
@@ -72,18 +79,21 @@ async fn falls_back_on_a_search_and_takes_the_best_length_and_timing() {
         record(4, 181.0, "[00:01]timed, one second off", ""),
         record(5, 180.0, "", ""),
     ]);
-    let (o, ..) = online(FixtureFetch::new().status("/api/get?", 404, "{}").json("/api/search?", rows), FixtureFetch::new());
+    let (o, ..) =
+        online(FixtureFetch::new().status("/api/get?", 404, "{}").json("/api/search?", rows), FixtureFetch::new());
     assert_eq!(o.lookup(&on(), &song(), false).await.unwrap().unwrap().id, "4");
     // Words without times only when nothing timed fits.
     let rows = json!([record(2, 182.0, "", "words"), record(1, 240.0, "[00:01]no", "")]);
-    let (o, ..) = online(FixtureFetch::new().status("/api/get?", 404, "{}").json("/api/search?", rows), FixtureFetch::new());
+    let (o, ..) =
+        online(FixtureFetch::new().status("/api/get?", 404, "{}").json("/api/search?", rows), FixtureFetch::new());
     assert_eq!(o.lookup(&on(), &song(), false).await.unwrap().unwrap().id, "2");
 }
 
 #[tokio::test]
 async fn nothing_that_fits_is_nothing() {
     let rows = json!([record(1, 190.0, "[00:01]x", ""), record(2, 170.0, "", "y")]);
-    let (o, ..) = online(FixtureFetch::new().status("/api/get?", 404, "{}").json("/api/search?", rows), FixtureFetch::new());
+    let (o, ..) =
+        online(FixtureFetch::new().status("/api/get?", 404, "{}").json("/api/search?", rows), FixtureFetch::new());
     assert_eq!(o.lookup(&on(), &song(), false).await, Ok(None));
 }
 

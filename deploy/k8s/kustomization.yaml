@@ -10,4 +10,4 @@ resources:
   - ingress.yaml
 images:
   - name: ghcr.io/wittywilla/wittymediaserver
-    newTag: latest
+    newTag: alpha

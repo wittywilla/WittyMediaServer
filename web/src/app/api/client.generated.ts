@@ -1442,6 +1442,13 @@ export interface Track {
   url?: string
 }
 
+export interface PlayerSettingsInput {
+  /** WittyScreens' PlayerLook. Its schema belongs to WittyScreens. */
+  player?: Record<string, unknown>
+  /** WittyScreens' MusicLook. Its schema belongs to WittyScreens. */
+  music?: Record<string, unknown>
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -1588,7 +1595,11 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  episodeLayout: EpisodeLayout
 }
+
+/** How a show's episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile's own view of the page comes first. */
+export type EpisodeLayout = 'cards' | 'list' | (string & {})
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
 export type SignInScreen = 'profiles' | 'names' | (string & {})
@@ -1618,6 +1629,7 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  episodeLayout?: EpisodeLayout
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -1651,6 +1663,15 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+export interface EpisodeLayoutChoice {
+  layout: EpisodeLayout
+}
+
+export interface ShowEpisodeLayout {
+  own?: EpisodeLayout
+  serverDefault: EpisodeLayout
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -1770,6 +1791,66 @@ export interface UpdateStatus {
   /** For docker: the image to pull. */
   image?: string
   beforeUpdate?: BeforeUpdate
+}
+
+/** What a view filters and sorts by: the parameters WittyScreens' FilterBar sends. One that is left out or empty means any. */
+export interface ViewFilter {
+  genre?: string
+  /** Such as 1980. */
+  decade?: string
+  year?: string
+  /** An age certificate. */
+  content?: string
+  resolution?: string
+  /** yes or no. */
+  watched?: string
+  studio?: string
+  network?: string
+  tag?: string
+  service?: string
+  /** reading, finished or unread. */
+  reading?: string
+  /** epub, pdf or cbz. */
+  format?: string
+  /** The lowest score, 1 to 10. */
+  minRating?: string
+  /** title, added, released, creator, year, rating or shuffle. */
+  sort?: string
+  /** 1 for descending, 0 for ascending. */
+  desc?: string
+}
+
+export interface SavedView {
+  id: string
+  libraryId: string
+  name: string
+  filter: ViewFilter
+  /** Whether it is a row on Home. */
+  pinned: boolean
+  /** Its place among the views, from 0. */
+  position: number
+  /** The library page it opens, with the filter as parameters. */
+  link: string
+}
+
+export interface SavedViewList {
+  views: SavedView[]
+}
+
+export interface SavedViewInput {
+  name: string
+  libraryId: string
+  filter: ViewFilter
+  pinned?: boolean
+}
+
+export interface SavedViewChange {
+  name?: string
+  libraryId?: string
+  filter?: ViewFilter
+  pinned?: boolean
+  /** Its new place, from 0. Past the end is the end. */
+  position?: number
 }
 
 export const LIMITS = {
@@ -2027,6 +2108,30 @@ export const LIMITS = {
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
+  },
+  ViewFilter: {
+    genre: { maxLength: 100 },
+    decade: { maxLength: 4 },
+    year: { maxLength: 4 },
+    content: { maxLength: 100 },
+    resolution: { maxLength: 100 },
+    watched: { maxLength: 3 },
+    studio: { maxLength: 100 },
+    network: { maxLength: 100 },
+    tag: { maxLength: 100 },
+    service: { maxLength: 100 },
+    reading: { maxLength: 8 },
+    format: { maxLength: 4 },
+    minRating: { maxLength: 2 },
+    sort: { maxLength: 8 },
+    desc: { maxLength: 1 },
+  },
+  SavedViewInput: {
+    name: { minLength: 1, maxLength: 60 },
+  },
+  SavedViewChange: {
+    name: { minLength: 1, maxLength: 60 },
+    position: { minimum: 0, maximum: 1000 },
   },
 } as const
 
@@ -2742,6 +2847,22 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
 
+/**
+ * This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPlayerSettingsPath = (): string => '/me/player-settings'
+
+/** This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed. */
+export const getPlayerSettings = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getPlayerSettingsPath(), undefined, options)
+
+/** Replace this account's player and music settings, checked with the witty-screens crate. A guest keeps none. */
+export const setPlayerSettings = (http: Http, body: PlayerSettingsInput, options?: Options): Promise<void> => http.none('PUT', '/me/player-settings', body, options)
+
+/** Put this account's player and music settings back to the defaults. Sends the event me. */
+export const resetPlayerSettings = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/player-settings', undefined, options)
+
 /** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
@@ -2863,6 +2984,15 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
 
+/** How one show's episodes are listed, and the server's usual way. */
+export const getShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<ShowEpisodeLayout> => http.json('GET', `/shows/${segment(showId)}/episode-layout`, undefined, options)
+
+/** Choose how one show's episodes are listed. A profile's own view of the page still comes first. Sends the event server. */
+export const setShowEpisodeLayout = (http: Http, showId: string, body: EpisodeLayoutChoice, options?: Options): Promise<void> => http.none('PUT', `/shows/${segment(showId)}/episode-layout`, body, options)
+
+/** Leave one show's layout to the server's setting again. Sends the event server. */
+export const resetShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<void> => http.none('DELETE', `/shows/${segment(showId)}/episode-layout`, undefined, options)
+
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)
 
@@ -2896,3 +3026,15 @@ export const getUpdateInstallerPath = (): string => '/update/installer'
 
 /** The checked installer, as a file to save on the device in use. 404 until it has been downloaded and checked. */
 export const getUpdateInstaller = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getUpdateInstallerPath(), undefined, options)
+
+/** This account's saved views, in its order. Only views of libraries it may open. */
+export const listSavedViews = (http: Http, options?: Options): Promise<SavedViewList> => http.json('GET', '/views', undefined, options)
+
+/** Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me. */
+export const saveView = (http: Http, body: SavedViewInput, options?: Options): Promise<SavedView> => http.json('POST', '/views', body, options)
+
+/** Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me. */
+export const changeSavedView = (http: Http, viewId: string, body: SavedViewChange, options?: Options): Promise<SavedView> => http.json('PATCH', `/views/${segment(viewId)}`, body, options)
+
+/** Delete one of this account's views. Sends the event me. */
+export const deleteSavedView = (http: Http, viewId: string, options?: Options): Promise<void> => http.none('DELETE', `/views/${segment(viewId)}`, undefined, options)

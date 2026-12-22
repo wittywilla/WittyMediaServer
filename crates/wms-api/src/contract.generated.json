@@ -4045,6 +4045,75 @@
         }
       }
     },
+    "/me/player-settings": {
+      "get": {
+        "operationId": "getPlayerSettings",
+        "tags": [
+          "player"
+        ],
+        "summary": "This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setPlayerSettings",
+        "tags": [
+          "player"
+        ],
+        "summary": "Replace this account's player and music settings, checked with the witty-screens crate. A guest keeps none.",
+        "description": "What is left out is the default. Sends the event me.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetPlayerSettings",
+        "tags": [
+          "player"
+        ],
+        "summary": "Put this account's player and music settings back to the defaults. Sends the event me.",
+        "x-witty-auth": "user",
+        "responses": {
+          "204": {
+            "description": "Put back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/screens/{screenId}": {
       "post": {
         "operationId": "renderScreen",
@@ -5026,6 +5095,103 @@
         }
       }
     },
+    "/shows/{showId}/episode-layout": {
+      "get": {
+        "operationId": "getShowEpisodeLayout",
+        "tags": [
+          "shows"
+        ],
+        "summary": "How one show's episodes are listed, and the server's usual way.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The choice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowEpisodeLayout"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setShowEpisodeLayout",
+        "tags": [
+          "shows"
+        ],
+        "summary": "Choose how one show's episodes are listed. A profile's own view of the page still comes first. Sends the event server.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpisodeLayoutChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Chosen."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetShowEpisodeLayout",
+        "tags": [
+          "shows"
+        ],
+        "summary": "Leave one show's layout to the server's setting again. Sends the event server.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "showId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Put back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/tasks": {
       "get": {
         "operationId": "listTasks",
@@ -5265,6 +5431,135 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/views": {
+      "get": {
+        "operationId": "listSavedViews",
+        "tags": [
+          "views"
+        ],
+        "summary": "This account's saved views, in its order. Only views of libraries it may open.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The views.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveView",
+        "tags": [
+          "views"
+        ],
+        "summary": "Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/views/{viewId}": {
+      "patch": {
+        "operationId": "changeSavedView",
+        "tags": [
+          "views"
+        ],
+        "summary": "Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "viewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The view, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSavedView",
+        "tags": [
+          "views"
+        ],
+        "summary": "Delete one of this account's views. Sends the event me.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "viewId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -10022,6 +10317,20 @@
           }
         }
       },
+      "PlayerSettingsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "player": {
+            "type": "object",
+            "description": "WittyScreens' PlayerLook. Its schema belongs to WittyScreens."
+          },
+          "music": {
+            "type": "object",
+            "description": "WittyScreens' MusicLook. Its schema belongs to WittyScreens."
+          }
+        }
+      },
       "CommandRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -10428,7 +10737,8 @@
           "hwEncoders",
           "remoteControl",
           "remoteStreaming",
-          "syncplayCreate"
+          "syncplayCreate",
+          "episodeLayout"
         ],
         "properties": {
           "serverName": {
@@ -10487,8 +10797,19 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "episodeLayout": {
+            "$ref": "#/components/schemas/EpisodeLayout"
           }
         }
+      },
+      "EpisodeLayout": {
+        "type": "string",
+        "description": "How a show's episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile's own view of the page comes first.",
+        "enum": [
+          "cards",
+          "list"
+        ]
       },
       "SignInScreen": {
         "type": "string",
@@ -10576,6 +10897,9 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "episodeLayout": {
+            "$ref": "#/components/schemas/EpisodeLayout"
           }
         }
       },
@@ -10687,6 +11011,32 @@
             "type": "string",
             "maxLength": 8,
             "description": "For text: one or two characters."
+          }
+        }
+      },
+      "EpisodeLayoutChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "layout"
+        ],
+        "properties": {
+          "layout": {
+            "$ref": "#/components/schemas/EpisodeLayout"
+          }
+        }
+      },
+      "ShowEpisodeLayout": {
+        "type": "object",
+        "required": [
+          "serverDefault"
+        ],
+        "properties": {
+          "own": {
+            "$ref": "#/components/schemas/EpisodeLayout"
+          },
+          "serverDefault": {
+            "$ref": "#/components/schemas/EpisodeLayout"
           }
         }
       },
@@ -11034,6 +11384,186 @@
           },
           "beforeUpdate": {
             "$ref": "#/components/schemas/BeforeUpdate"
+          }
+        }
+      },
+      "ViewFilter": {
+        "type": "object",
+        "description": "What a view filters and sorts by: the parameters WittyScreens' FilterBar sends. One that is left out or empty means any.",
+        "additionalProperties": false,
+        "properties": {
+          "genre": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "decade": {
+            "type": "string",
+            "maxLength": 4,
+            "description": "Such as 1980."
+          },
+          "year": {
+            "type": "string",
+            "maxLength": 4
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "An age certificate."
+          },
+          "resolution": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "watched": {
+            "type": "string",
+            "maxLength": 3,
+            "description": "yes or no."
+          },
+          "studio": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "network": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "tag": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "service": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "reading": {
+            "type": "string",
+            "maxLength": 8,
+            "description": "reading, finished or unread."
+          },
+          "format": {
+            "type": "string",
+            "maxLength": 4,
+            "description": "epub, pdf or cbz."
+          },
+          "minRating": {
+            "type": "string",
+            "maxLength": 2,
+            "description": "The lowest score, 1 to 10."
+          },
+          "sort": {
+            "type": "string",
+            "maxLength": 8,
+            "description": "title, added, released, creator, year, rating or shuffle."
+          },
+          "desc": {
+            "type": "string",
+            "maxLength": 1,
+            "description": "1 for descending, 0 for ascending."
+          }
+        }
+      },
+      "SavedView": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryId",
+          "name",
+          "filter",
+          "pinned",
+          "position",
+          "link"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/ViewFilter"
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Whether it is a row on Home."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the views, from 0."
+          },
+          "link": {
+            "type": "string",
+            "description": "The library page it opens, with the filter as parameters."
+          }
+        }
+      },
+      "SavedViewList": {
+        "type": "object",
+        "required": [
+          "views"
+        ],
+        "properties": {
+          "views": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedView"
+            }
+          }
+        }
+      },
+      "SavedViewInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "libraryId",
+          "filter"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/ViewFilter"
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SavedViewChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/ViewFilter"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Its new place, from 0. Past the end is the end."
           }
         }
       }

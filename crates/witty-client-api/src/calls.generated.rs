@@ -631,6 +631,23 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["playbacks", playback_id])?, None::<&()>).await
     }
 
+    /// This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_player_settings_path(&self) -> Result<String, Error> {
+        path(&["me", "player-settings"])
+    }
+
+    /// Replace this account's player and music settings, checked with the witty-screens crate. A guest keeps none.
+    pub async fn set_player_settings(&self, body: &PlayerSettingsInput) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["me", "player-settings"])?, Some(body)).await
+    }
+
+    /// Put this account's player and music settings back to the defaults. Sends the event me.
+    pub async fn reset_player_settings(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["me", "player-settings"])?, None::<&()>).await
+    }
+
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
     pub async fn render_screen(&self, screen_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["screens", screen_id])?, Some(body)).await
@@ -768,6 +785,21 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// How one show's episodes are listed, and the server's usual way.
+    pub async fn get_show_episode_layout(&self, show_id: &str) -> Result<ShowEpisodeLayout, Error> {
+        self.send(Method::GET, path(&["shows", show_id, "episode-layout"])?, None::<&()>).await
+    }
+
+    /// Choose how one show's episodes are listed. A profile's own view of the page still comes first. Sends the event server.
+    pub async fn set_show_episode_layout(&self, show_id: &str, body: &EpisodeLayoutChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["shows", show_id, "episode-layout"])?, Some(body)).await
+    }
+
+    /// Leave one show's layout to the server's setting again. Sends the event server.
+    pub async fn reset_show_episode_layout(&self, show_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["shows", show_id, "episode-layout"])?, None::<&()>).await
+    }
+
     /// The work the server is doing and has done lately, the newest first.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await
@@ -813,5 +845,25 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_update_installer_path(&self) -> Result<String, Error> {
         path(&["update", "installer"])
+    }
+
+    /// This account's saved views, in its order. Only views of libraries it may open.
+    pub async fn list_saved_views(&self) -> Result<SavedViewList, Error> {
+        self.send(Method::GET, path(&["views"])?, None::<&()>).await
+    }
+
+    /// Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me.
+    pub async fn save_view(&self, body: &SavedViewInput) -> Result<SavedView, Error> {
+        self.send(Method::POST, path(&["views"])?, Some(body)).await
+    }
+
+    /// Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me.
+    pub async fn change_saved_view(&self, view_id: &str, body: &SavedViewChange) -> Result<SavedView, Error> {
+        self.send(Method::PATCH, path(&["views", view_id])?, Some(body)).await
+    }
+
+    /// Delete one of this account's views. Sends the event me.
+    pub async fn delete_saved_view(&self, view_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["views", view_id])?, None::<&()>).await
     }
 }

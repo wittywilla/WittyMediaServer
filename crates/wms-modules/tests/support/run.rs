@@ -72,6 +72,10 @@ impl wms_modules::Server for House {
         Box::pin(async move { answer })
     }
 
+    fn ratings_allowed(&self, _: i64, r: Vec<witty_api::host::RatingValue>) -> wms_modules::Answer<'_, Vec<bool>> {
+        Box::pin(async move { Ok(vec![true; r.len()]) })
+    }
+
     fn playing(&self) -> usize {
         3
     }

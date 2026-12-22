@@ -7,7 +7,7 @@
 
 use axum::{
     body::{Body, to_bytes},
-    http::Request,
+    http::{HeaderMap, Request},
 };
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path, time::Duration};
@@ -23,13 +23,14 @@ use witty::{
 };
 use witty_api::{
     host::{
-        EmitEvent, FeatureSource, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, LiveWindow,
-        Notification, PersonSettings, PlayoutEntry, Progress, PutStoreParams, SettingsPut, Slate, SlateNext, StorePut,
-        StreamSource, TranscodeLimits, TranscodeOutput, TranscodeOutputFormat, TranscodeRequest,
+        AllowedRequest, EmitEvent, FeatureSource, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ItemPage,
+        ItemWatched, ListItemsParams, ListStoreParams, LiveWindow, Notification, PersonSettings, PlayoutEntry,
+        Progress, PutStoreParams, SettingsPut, Slate, SlateNext, StorePut, StreamSource, TranscodeLimits,
+        TranscodeOutput, TranscodeOutputFormat, TranscodeRequest,
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
+use wms_modules::{Answer, Error, Found, ItemsAsk, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
@@ -408,12 +409,46 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
 struct Shelf(BTreeMap<String, Found>);
 
 impl Library for Shelf {
-    fn item<'a>(
-        &'a self,
-        id: &'a str,
-        _: Option<&'a Person>,
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Option<Found>, witty_api::Problem>> + Send + 'a>> {
+    fn item<'a>(&'a self, id: &'a str, _: Option<&'a Person>) -> Answer<'a, Option<Found>> {
         Box::pin(async move { Ok(self.0.get(id).cloned()) })
+    }
+
+    /// Everything in the order of the ids, `cursor` being how many went before. Sam (2) may see films alone.
+    fn items<'a>(&'a self, ask: &'a ItemsAsk, person: Option<&'a Person>) -> Answer<'a, ItemPage> {
+        Box::pin(async move {
+            let may = |i: &&Item| person.is_none_or(|p| p.id != 2 || i.id.starts_with("film"));
+            let all: Vec<&Item> = match &ask.ids {
+                Some(ids) => ids.iter().filter_map(|id| self.0.get(id)).map(|f| &f.item).filter(may).collect(),
+                None => self.0.values().map(|f| &f.item).filter(may).collect(),
+            };
+            let from = ask.cursor.as_deref().map_or(0, |c| c.parse().unwrap());
+            let items: Vec<Item> = all.iter().skip(from).take(ask.limit).map(|i| (*i).clone()).collect();
+            let next = (from + items.len() < all.len()).then(|| (from + items.len()).to_string());
+            Ok(ItemPage { items, next })
+        })
+    }
+
+    /// Ada (1) has watched every film to its end.
+    fn watched<'a>(&'a self, items: &'a [String], people: &'a [i64]) -> Answer<'a, Vec<Vec<ItemWatched>>> {
+        let one = |item: &String, person: i64| ItemWatched {
+            person,
+            done: person == 1 && item.starts_with("film"),
+            ..Default::default()
+        };
+        let all = items.iter().map(|i| people.iter().map(|p| one(i, *p)).collect()).collect();
+        Box::pin(async move { Ok(all) })
+    }
+
+    fn allowed<'a>(&'a self, items: &'a [String], person: &'a Person) -> Answer<'a, Vec<bool>> {
+        let all = items.iter().map(|i| self.0.contains_key(i) && (person.id != 2 || i.starts_with("film")));
+        let all = all.collect();
+        Box::pin(async move { Ok(all) })
+    }
+
+    /// A picture's id is its item's; it lies beside the item's file.
+    fn picture<'a>(&'a self, id: &'a str) -> Answer<'a, Option<std::path::PathBuf>> {
+        let file = self.0.get(id).map(|f| f.places[0].path.with_extension("jpg"));
+        Box::pin(async move { Ok(file) })
     }
 }
 
@@ -433,6 +468,74 @@ fn found(id: &str, holder: Option<&str>, file: &Path, path: &str) -> Found {
         holder: holder.map(Into::into),
         places: vec![Place { path: file.to_owned(), offset: 0 }],
     }
+}
+
+/// Modules read the library a page at a time, as the person they act for may see it, and learn what people have watched
+/// only with leave to.
+#[tokio::test(flavor = "multi_thread")]
+async fn modules_read_items_what_was_watched_and_pictures() {
+    let dir = tempfile::tempdir().unwrap();
+    let (m, _, tv, media) = discs(dir.path(), None).await;
+    m.set_server(std::sync::Arc::new(House::default())).unwrap();
+    let asks = ["library.read", "users.read", "history.read"].map(|c| (c, false));
+    m.install(&package(dir.path(), &manifest("guide", &asks, json!({})), &[])).await.unwrap();
+    m.set("guide", true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+    let guide = m.host_client("guide", None).unwrap();
+    let ids = |p: &ItemPage| p.items.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+    let ask = ListItemsParams::default;
+
+    // Pages, with the detail only when it's asked for.
+    let first = guide.list_items(&ListItemsParams { limit: Some(1), ..ask() }).await.unwrap();
+    assert_eq!((ids(&first), &first.items[0].detail), (vec![DISC.to_owned()], &None));
+    let q = ListItemsParams { limit: Some(1), cursor: first.next, detail: Some(true), ..ask() };
+    let last = guide.list_items(&q).await.unwrap();
+    assert_eq!((ids(&last), last.next.clone()), (vec!["film-1".to_owned()], None));
+    assert_eq!(last.items[0].detail.as_ref().unwrap().runtime, Some(12.0));
+    let q = ListItemsParams { ids: Some(format!("film-1,gone,{DISC}")), ..ask() };
+    assert_eq!(ids(&guide.list_items(&q).await.unwrap()), ["film-1", DISC], "in the order asked");
+    assert!(guide.list_items(&ListItemsParams { ids: Some(",".into()), ..ask() }).await.unwrap().items.is_empty());
+    let sam = Person { id: 2, name: "sam".into(), ..Default::default() };
+    let as_sam = m.host_client("guide", Some(sam)).unwrap();
+    assert_eq!(ids(&as_sam.list_items(&ask()).await.unwrap()), ["film-1"], "as the person may see it");
+
+    // What people have watched.
+    let q = ListItemsParams { watched_by: Some("2,1".into()), ..ask() };
+    let page = guide.list_items(&q).await.unwrap();
+    let done = |i: &Item| i.watched.iter().map(|w| (w.person, w.done)).collect::<Vec<_>>();
+    assert_eq!(page.items.iter().map(done).collect::<Vec<_>>(), [[(2, false), (1, false)], [(2, false), (1, true)]]);
+    assert_eq!(tv.list_items(&q).await.unwrap_err().code, "WM2003", "tv has no leave to know");
+    let one = GetItemParams { detail: None, watched_by: Some("1".into()) };
+    assert_eq!(done(&guide.get_item("film-1", &one).await.unwrap()), [(1, true)]);
+    assert_eq!(tv.get_item("film-1", &one).await.unwrap_err().code, "WM2003");
+    for (people, status) in [("9", 404), ("ada", 400), (&*vec!["1"; 51].join(","), 400)] {
+        let q = ListItemsParams { watched_by: Some(people.into()), ..ask() };
+        assert_eq!(guide.list_items(&q).await.unwrap_err().status, status, "{people}");
+    }
+
+    // What a person's limits allow.
+    let b = |person| AllowedRequest { person, items: vec![DISC.into(), "film-1".into(), "gone".into()] };
+    assert_eq!(guide.items_allowed(&b(1)).await.unwrap().allowed, [true, true, false]);
+    assert_eq!(guide.items_allowed(&b(2)).await.unwrap().allowed, [false, true, false]);
+    assert_eq!(guide.items_allowed(&b(9)).await.unwrap_err().status, 404);
+
+    // Pictures, and nothing that isn't one.
+    let get = async |id: &str, tag: Option<&str>| {
+        let mut h = HeaderMap::new();
+        if let Some(t) = tag {
+            h.insert("if-none-match", t.parse().unwrap());
+        }
+        guide.get_picture(id, h).await
+    };
+    assert_eq!(get("film-1", None).await.unwrap_err().status, 404, "no file yet");
+    std::fs::write(media.join("film.jpg"), b"<svg/>").unwrap();
+    assert_eq!(get("film-1", None).await.unwrap_err().status, 404, "not a picture");
+    std::fs::write(media.join("film.jpg"), [0xff, 0xd8, 0xff, 0xe0, 1, 2]).unwrap();
+    let r = get("film-1", None).await.unwrap();
+    assert_eq!((r.status().as_u16(), r.headers()["content-type"].to_str().unwrap()), (200, "image/jpeg"));
+    let tag = r.headers()["etag"].to_str().unwrap().to_owned();
+    assert_eq!(get("film-1", Some(&tag)).await.unwrap().status().as_u16(), 304);
+    assert_eq!(get("gone", None).await.unwrap_err().status, 404);
+    m.stop().await;
 }
 
 /// FFmpeg, when this machine has it: the tests that run it say so and stop without it.

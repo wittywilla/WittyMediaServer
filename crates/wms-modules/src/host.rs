@@ -17,11 +17,12 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        ActivityPut, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall, GetItemParams, Grant,
-        Grants, HostApi, HostInfo, Item, Libraries, ListAuditParams, ListStoreParams, NativeFile, NativePath,
-        Notification, OpenSocketParams, PersonSettings, PlayingNow, Progress, PutStoreParams, RouteTicket, Secret,
-        ServerInfo, Settings, SettingsPut, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
-        TranscodeLimits, TranscodeRequest, TranscodeStream, Users, WakePut,
+        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
+        GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ItemPage, Libraries, ListAuditParams, ListItemsParams,
+        ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings, PlayingNow, Progress,
+        PutStoreParams, RatingsAllowed, RatingsAllowedRequest, RouteTicket, Secret, ServerInfo, Settings, SettingsPut,
+        StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest,
+        TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -307,10 +308,27 @@ impl HostApi for Api {
     }
 
     async fn get_item(&self, c: Call, id: String, q: GetItemParams) -> Result<Item, Problem> {
-        if q.watched_by.is_some() {
-            return Err(Problem::not_answered("getItem with watchedBy"));
-        }
-        self.inner()?.get_item(&c, &id, q.detail == Some(true)).await
+        let inner = self.inner()?;
+        let people = inner.watchers(&c, q.watched_by).await?;
+        let mut item = inner.get_item(&c, &id, q.detail == Some(true)).await?;
+        inner.add_watched(std::slice::from_mut(&mut item), &people).await?;
+        Ok(item)
+    }
+
+    async fn list_items(&self, c: Call, q: ListItemsParams) -> Result<ItemPage, Problem> {
+        self.inner()?.list_items(&c, q).await
+    }
+
+    async fn items_allowed(&self, _: Call, b: AllowedRequest) -> Result<Allowed, Problem> {
+        self.inner()?.items_allowed(b).await
+    }
+
+    async fn ratings_allowed(&self, _: Call, b: RatingsAllowedRequest) -> Result<RatingsAllowed, Problem> {
+        self.inner()?.ratings_allowed(b).await
+    }
+
+    async fn get_picture(&self, _: Call, headers: HeaderMap, id: String) -> Result<Response, Problem> {
+        self.inner()?.get_picture(&headers, &id).await
     }
 
     async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {

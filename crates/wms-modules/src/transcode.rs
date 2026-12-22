@@ -13,7 +13,7 @@
 //!
 //! A session is the module's: only it may end it, and it ends when the module stops.
 
-use crate::{Inner, Running, host::Call};
+use crate::{Answer, Inner, ItemsAsk, Running, host::Call};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -27,8 +27,8 @@ use tokio::sync::watch;
 use witty_api::{
     Problem,
     host::{
-        DiscMedia, DiscTitle, Item, ItemDisc, ItemDiscFormat, PlayoutEntry, TranscodeOutputFormat, TranscodeRequest,
-        TranscodeRequestProfile, TranscodeStream,
+        DiscMedia, DiscTitle, Item, ItemDisc, ItemDiscFormat, ItemPage, ItemWatched, PlayoutEntry,
+        TranscodeOutputFormat, TranscodeRequest, TranscodeRequestProfile, TranscodeStream,
     },
     module::Person,
 };
@@ -57,19 +57,20 @@ pub const PLAYLIST: &str = "index.m3u8";
 pub trait Library: Send + Sync + 'static {
     /// The item `id` with its detail, as `person` may see it (nobody: as the module itself may), and where its files
     /// are. None when there is no such item they may see.
-    fn item<'a>(
-        &'a self,
-        id: &'a str,
-        person: Option<&'a Person>,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<Found>, Problem>> + Send + 'a>>;
+    fn item<'a>(&'a self, id: &'a str, person: Option<&'a Person>) -> Answer<'a, Option<Found>>;
+
+    /// A page of items as `person` may see them (nobody: as the module itself may), by title.
+    fn items<'a>(&'a self, ask: &'a ItemsAsk, person: Option<&'a Person>) -> Answer<'a, ItemPage>;
+
+    /// What each of these people has watched of each item: one list for each item, in the order asked, with one entry
+    /// for each person, in theirs. An item nobody has is one nobody has watched.
+    fn watched<'a>(&'a self, items: &'a [String], people: &'a [i64]) -> Answer<'a, Vec<Vec<ItemWatched>>>;
+
+    /// Whether `person`'s limits allow each item, in the order asked. One that isn't there isn't allowed.
+    fn allowed<'a>(&'a self, items: &'a [String], person: &'a Person) -> Answer<'a, Vec<bool>>;
 
     /// The file of a picture the host keeps, by the id it has in an item's pictures. None when there is no such one.
-    fn picture<'a>(
-        &'a self,
-        _id: &'a str,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, Problem>> + Send + 'a>> {
-        Box::pin(async { Ok(None) })
-    }
+    fn picture<'a>(&'a self, id: &'a str) -> Answer<'a, Option<PathBuf>>;
 }
 
 /// An item of the library, and where its files are.

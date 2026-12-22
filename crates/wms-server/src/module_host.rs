@@ -6,11 +6,11 @@
 use std::{net::SocketAddr, sync::Arc};
 
 use wms_config::Config;
-use wms_core::{Core, Happened, Limits, Showing};
+use wms_core::{Core, Happened, Limits, MediaKind, Showing, ratings::age_for};
 use wms_diag::pace::{MachineClass, Pace};
 use wms_modules::{
     Answer, ModuleProblem, Modules, Person, Server, Transcoding,
-    host_api::{ActivityPut, Library, ServerInfo, User},
+    host_api::{ActivityPut, Library, RatingValue, ServerInfo, User},
 };
 use wms_play::hls;
 
@@ -83,6 +83,13 @@ impl Server for ForModules {
         })
     }
 
+    fn ratings_allowed(&self, person: i64, ratings: Vec<RatingValue>) -> Answer<'_, Vec<bool>> {
+        Box::pin(async move {
+            let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            Ok(ratings.iter().map(|r| rating_allowed(&limits, r)).collect())
+        })
+    }
+
     fn playing(&self) -> usize {
         self.core.playing_now()
     }
@@ -90,6 +97,17 @@ impl Server for ForModules {
     fn activity(&self, module: &str, key: &str, now: Option<ActivityPut>) {
         self.core.show_task(&format!("module.{module}.{key}"), now.map(showing));
     }
+}
+
+/// Whether limits allow a rating. A television rating is held to the limit for episodes, a film's to the one for films,
+/// and a plain age to the one for everything. A rating nobody knows counts as none.
+fn rating_allowed(limits: &Limits, r: &RatingValue) -> bool {
+    let kind = match r.system.as_str() {
+        "us-tv" => MediaKind::Tv,
+        "mpaa" => MediaKind::Film,
+        _ => MediaKind::Other,
+    };
+    limits.ages_for(kind).is_none_or(|l| l.allows(age_for(&r.value, Some("US"))))
 }
 
 /// What a module shows on the Tasks page, as the core shows it.
@@ -166,7 +184,10 @@ mod tests {
         web::{Json, Router, get},
     };
     use wms_core::{LibraryDraft, LibraryKind, Origin, Role};
-    use wms_modules::{Watcher, host_api::TranscodeRequest};
+    use wms_modules::{
+        Watcher,
+        host_api::{RatingsAllowedRequest, TranscodeRequest},
+    };
 
     /// Not a test: the module of the test below, which starts this program again as it.
     #[tokio::test]
@@ -246,6 +267,31 @@ mod tests {
             seen["users"],
             json!([{"id": ada.account.id, "name": "Ada", "admin": true}, {"id": kim.id, "name": "Kim", "admin": false, "avatar": "star:red"}])
         );
+        // What a programme's rating means for each of them.
+        let mut limits = core.limits(&ada, kim.id).await.unwrap();
+        limits.ages = Some(wms_core::AgeLimit { age: 10, unrated: false });
+        limits.kinds.film = Some(wms_core::AgeLimit { age: 13, unrated: true });
+        core.set_limits(&ada, kim.id, limits).await.unwrap();
+        let rating = |system: &str, value: &str| RatingValue { system: system.into(), value: value.into() };
+        let ratings = [
+            ("us-tv", "TV-PG"),
+            ("us-tv", "TV-14"),
+            ("us-tv", ""),
+            ("mpaa", "PG-13"),
+            ("mpaa", "R"),
+            ("age", "10"),
+            ("age", "12"),
+        ];
+        let body = RatingsAllowedRequest { person: kim.id, ratings: ratings.map(|(s, v)| rating(s, v)).to_vec() };
+        let h = m.host_client("about", None).unwrap();
+        let said = h.ratings_allowed(&body).await.unwrap().allowed;
+        assert_eq!(said, [true, false, false, true, false, true, false]);
+        let said = h.ratings_allowed(&RatingsAllowedRequest { person: ada.account.id, ..body.clone() }).await.unwrap();
+        assert_eq!(said.allowed, [true; 7], "no limits");
+        assert_eq!(h.ratings_allowed(&RatingsAllowedRequest { person: 99, ..body }).await.unwrap_err().status, 404);
+        let odd = RatingsAllowedRequest { person: kim.id, ratings: vec![rating("stars", "5")] };
+        assert_eq!(h.ratings_allowed(&odd).await.unwrap_err().status, 400);
+
         let as_kim = Person { id: kim.id, name: "Kim".into(), ..Default::default() };
         let seen = ask(&m, &as_kim).await;
         assert_eq!(seen["libraries"].as_array().unwrap().len(), 1, "only what Kim may open");

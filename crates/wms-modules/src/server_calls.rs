@@ -8,7 +8,7 @@ use crate::Inner;
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use witty_api::{
     Problem,
-    host::{ActivityPut, Library, ServerInfo, User},
+    host::{ActivityPut, Library, RatingValue, ServerInfo, User},
     module::Person,
 };
 
@@ -28,6 +28,10 @@ pub trait Server: Send + Sync + 'static {
 
     /// Someone with an account, as a module is told of them; not there (404) when nobody has it.
     fn person(&self, id: i64) -> Answer<'_, Person>;
+
+    /// Whether the limits of the person with this account allow each rating, in the order asked; not there (404) when
+    /// nobody has the account. The systems are `us-tv`, `mpaa` and `age`.
+    fn ratings_allowed(&self, person: i64, ratings: Vec<RatingValue>) -> Answer<'_, Vec<bool>>;
 
     /// How many play something now.
     fn playing(&self) -> usize;

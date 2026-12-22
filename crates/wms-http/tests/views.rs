@@ -396,7 +396,9 @@ async fn an_open_view_hears_that_limits_changed_and_opens_again() {
 async fn a_child_has_no_view_of_a_disc_module_and_no_grown_ups_address_opens_for_them() {
     let (server, owner, ada) = start().await;
     let file = server.data.join("echo.wmod");
-    pack(&file, &module("echo", json!({"version": "1.0.1", "categories": ["discs"]})));
+    let extends = json!({"menus": [{"id": "open", "label": "Echo", "menu": "add", "run": {"view": "player"}}]});
+    let more = json!({"version": "1.0.1", "categories": ["discs"], "extends": extends});
+    pack(&file, &module("echo", more));
     server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
     let tot =
         NewAccount { name: "tot".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
@@ -406,6 +408,9 @@ async fn a_child_has_no_view_of_a_disc_module_and_no_grown_ups_address_opens_for
 
     assert!(tot.list_views().await.unwrap().modules.is_empty());
     assert_eq!(ada.list_views().await.unwrap().modules.len(), 1);
+    // Nor an entry in a menu that opens one.
+    assert!(tot.list_module_menus().await.unwrap().menus.is_empty());
+    assert_eq!(ada.list_module_menus().await.unwrap().menus.len(), 1);
     assert_eq!(code(sign(&tot, ViewSignKind::Files, None).await), "not_found");
     assert_eq!(code(sign(&tot, ViewSignKind::Media, Some("/clips/1")).await), "not_found");
 

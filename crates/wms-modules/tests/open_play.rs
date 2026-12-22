@@ -116,7 +116,7 @@ async fn started(dir: &Path) -> (Modules, Arc<House>) {
     m.set_server(house.clone()).unwrap();
     m.set_library(Arc::new(Shelf)).unwrap();
     let more = json!({"extends": {"players": [{"mediaKinds": ["radio"], "open": true}]}});
-    m.install(&package(dir, &manifest("radio", &[], more), &[("api.json", routes())]), &wms_modules::Actor::default())
+    m.install_trusted(&package(dir, &manifest("radio", &[], more), &[("api.json", routes())]), &wms_modules::Actor::default())
         .await
         .unwrap();
     m.set("radio", true, vec![], &wms_modules::Actor::default()).await.unwrap();

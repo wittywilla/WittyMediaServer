@@ -1134,7 +1134,7 @@ pub(crate) struct Route {
 }
 
 /// Whichever module answers a route.
-struct Provider {
+pub(crate) struct Provider {
     module: String,
     running: Arc<crate::Running>,
     process: String,

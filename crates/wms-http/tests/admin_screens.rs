@@ -25,7 +25,7 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// Every page, by its id.
-const PAGES: [&str; 10] = [
+const PAGES: [&str; 11] = [
     "admin/settings",
     "admin/settings/general",
     "admin/settings/people",
@@ -34,6 +34,7 @@ const PAGES: [&str; 10] = [
     "admin/logs",
     "admin/health",
     "admin/update",
+    "admin/data",
     "admin/connect",
     "admin/notifications",
 ];
@@ -166,7 +167,7 @@ async fn nobody_but_an_administrator_has_these_pages() {
 async fn a_server_without_an_area_says_so() {
     let (server, app) = Server::start_admin(false, false).await;
     let token = owner_token(&server).await;
-    for id in ["admin/logs", "admin/health", "admin/update", "admin/connect", "admin/notifications"] {
+    for id in ["admin/logs", "admin/health", "admin/update", "admin/data", "admin/connect", "admin/notifications"] {
         let (status, body) = page(&server, &token, id).await;
         assert_eq!(status, StatusCode::OK, "{id}: {body}");
         assert!(body.contains("available on this server"), "{id} says it isn't on this server: {body}");

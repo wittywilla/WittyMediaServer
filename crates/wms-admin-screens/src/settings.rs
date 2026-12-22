@@ -72,6 +72,7 @@ fn index() -> Page {
     server.push(go("update", "Updates", "Look for a new release and install it", "admin/update", "download"));
     let care = vec![
         go("backup", "Backup", "Back up and restore the server's data", "admin/backup", "history"),
+        go("data", "Data folder", "Where the server keeps its data, and moving it", "admin/data", "folder"),
         go("logs", "Logs", "What the server has been doing, and crash reports", "admin/logs", "list"),
         go("health", "Health", "How the server and its drives are doing", "admin/health", "chart"),
     ];

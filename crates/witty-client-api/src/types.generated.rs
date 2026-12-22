@@ -9573,6 +9573,48 @@ impl Validate for Health {
     }
 }
 
+/// `AboutModule`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AboutModule {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `version`
+    pub version: String,
+    /// What it does, in a sentence.
+    pub summary: String,
+}
+
+impl Validate for AboutModule {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `About`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct About {
+    /// The server's version.
+    pub version: String,
+    /// The modules turned on.
+    pub modules: Vec<AboutModule>,
+}
+
+impl Validate for About {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `IdentityChallenge`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IdentityChallenge {

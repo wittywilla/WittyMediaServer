@@ -130,6 +130,11 @@ async fn a_folder_set_where_the_server_starts_stays_there() {
     assert!(!now.movable && now.why.unwrap().contains("--data") && now.options.is_empty());
     assert_eq!(code(owner.move_data(&custom(&root.path().join("new"))).await), "conflict");
 
+    // About says which version this is, to anyone signed in.
+    let about = owner.get_about().await.unwrap();
+    assert!(about.version.starts_with("0.") && about.modules.is_empty());
+    assert_eq!(code(server.client().get_about().await), "signed_out");
+
     // Only an administrator, and a server that wasn't told where its data is says so.
     let bare = Server::start().await;
     let owner = bare.owner().await;

@@ -2618,6 +2618,21 @@ export interface Health {
   instance: string
 }
 
+export interface AboutModule {
+  id: string
+  name: string
+  version: string
+  /** What it does, in a sentence. */
+  summary: string
+}
+
+export interface About {
+  /** The server's version. */
+  version: string
+  /** The modules turned on. */
+  modules: AboutModule[]
+}
+
 export interface IdentityChallenge {
   /** Base64 of 16 to 64 random bytes the app chose. */
   nonce: string
@@ -4420,6 +4435,9 @@ export const getContractPath = (): string => '/openapi.json'
 
 /** This contract, as one OpenAPI 3.1 document. */
 export const getContract = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getContractPath(), undefined, options)
+
+/** The server's version and the modules in use, for an app's About screen. */
+export const getAbout = (http: Http, options?: Options): Promise<About> => http.json('GET', '/about', undefined, options)
 
 /**
  * Live updates for the signed-in device, as server-sent events.

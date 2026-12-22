@@ -35,6 +35,20 @@ impl ServerApi for App {
         Ok(info.into())
     }
 
+    async fn get_about(&self, _: Caller) -> Outcome<About> {
+        let installed = match &self.modules {
+            Some(modules) => modules.list().await.map_err(|e| wms_api::Problem::internal(&e))?,
+            None => Vec::new(),
+        };
+        let modules = installed.into_iter().filter(|m| m.enabled).map(|m| AboutModule {
+            id: m.id,
+            name: m.name,
+            version: m.version,
+            summary: m.summary,
+        });
+        Ok(About { version: env!("CARGO_PKG_VERSION").into(), modules: modules.collect() }.into())
+    }
+
     async fn prove_identity(&self, caller: Caller, body: IdentityChallenge) -> Outcome<IdentityProof> {
         if !self.asks.allow(caller.origin.address) {
             return Err(wms_api::Problem::new(

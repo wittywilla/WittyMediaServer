@@ -962,6 +962,11 @@ impl<T: Transport> Client<T> {
         path(&["openapi.json"])
     }
 
+    /// The server's version and the modules in use, for an app's About screen.
+    pub async fn get_about(&self) -> Result<About, Error> {
+        self.send(Method::GET, path(&["about"])?, None::<&()>).await
+    }
+
     /// Live updates for the signed-in device, as server-sent events.
     ///
     /// This only makes the address, for the app to open with its own reader.

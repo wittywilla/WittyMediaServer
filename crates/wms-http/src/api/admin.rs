@@ -21,8 +21,8 @@ use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
-    AccountsApi, BackupApi, LibrariesApi, LogsApi, NotificationsApi, P2pApi, RemoteApi, SettingsApi, SystemApi,
-    UpdateApi,
+    AccountsApi, BackupApi, DataLocationApi, LibrariesApi, LogsApi, NotificationsApi, P2pApi, RemoteApi, SettingsApi,
+    SystemApi, UpdateApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -216,6 +216,7 @@ impl App {
             Read::System => value(self.get_system(c).await),
             Read::MetricsNow => value(self.get_metrics_now(c, GetMetricsNowQuery::default()).await),
             Read::Update => value(self.get_update(c).await),
+            Read::DataLocation => value(self.get_data_location(c).await),
             Read::Remote => value(self.get_remote(c).await),
             Read::P2pSettings => value(self.get_p2p_settings(c).await),
             Read::P2pDevices => value(self.list_p2p_devices(c, ListP2pDevicesQuery::default()).await),
@@ -301,6 +302,24 @@ impl App {
                     _ => return Err(Problem::not_found().detail("There's no such command.")),
                 };
                 Ok(done("Done."))
+            }
+            "admin.data.move" => {
+                let choice = form.text("choice").unwrap_or_else(|| "custom".into());
+                let moved = self.move_data(c, body(json!({"choice": choice, "path": form.typed("path")}))?).await?;
+                Ok(match moved.into_value().restarting {
+                    true => {
+                        noted("The server is restarting to move the data. This page comes back when it's done.", "info")
+                    }
+                    false => done("The data stays where it is."),
+                })
+            }
+            "admin.data.cancel" => {
+                self.cancel_data_move(c).await?;
+                Ok(done("The move was taken back."))
+            }
+            "admin.data.deleteOld" => {
+                self.delete_old_data(c).await?;
+                Ok(done("The old copy was deleted."))
             }
             op if op.starts_with("admin.remote.") => self.remote_command(c, op, &form).await,
             op if op.starts_with("admin.p2p.") => self.p2p_command(c, op, request, &form).await,

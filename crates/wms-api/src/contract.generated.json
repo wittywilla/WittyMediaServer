@@ -5826,6 +5826,31 @@
         }
       }
     },
+    "/about": {
+      "get": {
+        "operationId": "getAbout",
+        "tags": [
+          "server"
+        ],
+        "summary": "The server's version and the modules in use, for an app's About screen.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "What this server is made of.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/events": {
       "get": {
         "operationId": "streamEvents",
@@ -15046,6 +15071,50 @@
           "instance": {
             "type": "string",
             "description": "Made fresh at every start. It says nothing about the server."
+          }
+        }
+      },
+      "AboutModule": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "summary"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "description": "What it does, in a sentence."
+          }
+        }
+      },
+      "About": {
+        "type": "object",
+        "required": [
+          "version",
+          "modules"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The server's version."
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AboutModule"
+            },
+            "description": "The modules turned on."
           }
         }
       },

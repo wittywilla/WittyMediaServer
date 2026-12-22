@@ -36,6 +36,8 @@ pub enum Read {
     MetricsNow,
     /// Updates.
     Update,
+    /// Where the server keeps its data.
+    DataLocation,
     /// Remote access.
     Remote,
     /// Private connections: the settings.

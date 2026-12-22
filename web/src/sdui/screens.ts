@@ -714,7 +714,7 @@ export interface DockProps {
 
 /** A line of key hints ("OK Select", "Menu Options") in glyphs matched to the input in use: a keyboard's key caps, a game pad's buttons, a remote's. Hidden when only touch or a mouse is in use. Normally the last thing in a Dock. */
 export interface KeyLegendProps {
-  /** Which actions are shown, in order. The glyphs come from the input table in web/src/tokens.json for the device in use. */
+  /** Which actions are shown, in order. The glyphs come from the input table in themes/tokens.json for the device in use. */
   actions?: ('select' | 'back' | 'options' | 'search' | 'tabs' | 'page' | 'top' | 'dock' | 'help')[];
   /** Keys */
   entries?: LegendKey[];

@@ -3876,9 +3876,8 @@
           "p2p"
         ],
         "summary": "Connect to this server the way an app away from home would, from a second node made for the test.",
-        "description": "Needs the connection helper's self test, which the helper doesn't have yet.",
+        "description": "The helper makes a second node of its own and connects to this server from it, the way an app away from home would. The node's key is let in for the test only. Takes up to a minute and a half. Needs private connections to be on.",
         "x-witty-auth": "admin",
-        "x-witty-status": "planned",
         "responses": {
           "200": {
             "description": "The steps and how many failed.",
@@ -3939,9 +3938,8 @@
           "p2p"
         ],
         "summary": "Ask one relay, a WittyRelay or a public one, what it allows, before it is added.",
-        "description": "Needs the connection helper's relay check, which the helper doesn't have yet.",
+        "description": "The helper asks the relay from a node of its own, which registers nothing there, and says what the relay allows. Needs private connections to be on.",
         "x-witty-auth": "admin",
-        "x-witty-status": "planned",
         "requestBody": {
           "required": true,
           "content": {
@@ -11638,6 +11636,14 @@
           "startedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "relayService": {
+            "type": "boolean",
+            "description": "This server lends its connection to others as a relay now."
+          },
+          "relayOffer": {
+            "type": "string",
+            "description": "What it allows others as a relay, in words, while it lends."
           }
         }
       },

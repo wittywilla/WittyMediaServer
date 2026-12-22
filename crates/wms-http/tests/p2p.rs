@@ -193,11 +193,105 @@ async fn only_administrators_reach_the_owners_pages() {
     assert_eq!(code(out.create_p2p_invite(&mine()).await), "signed_out");
 }
 
+/// Feeds the service what the helper would answer to the first command `pick` likes, once the request has reached it.
+async fn answer_when<T>(
+    server: &Server,
+    pick: impl Fn(&wms_p2p::control::Command) -> Option<T>,
+    answer: impl FnOnce(T) -> wms_p2p::control::Event,
+) {
+    let helper = server.helper.as_ref().unwrap();
+    for _ in 0..1000 {
+        if let Some(found) = helper.commands().iter().find_map(&pick) {
+            server.p2p.as_ref().unwrap().event(answer(found)).await;
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    panic!("the request never reached the helper");
+}
+
 #[tokio::test]
-async fn what_the_helper_cannot_do_yet_is_planned() {
-    let (_server, owner) = running().await;
-    assert_eq!(code(owner.test_p2p().await), "planned");
-    assert_eq!(code(owner.check_p2p_relay(&P2pRelayCheck { addr: "x".into() }).await), "planned");
+async fn the_connection_test_and_relay_check_need_an_administrator_and_peer_to_peer_on() {
+    let server = Server::start_p2p().await;
+    let owner = server.owner().await;
+    account(&owner, "ada", Role::Adult).await;
+    let ada = server.sign_in("ada").await;
+    let ask = P2pRelayCheck { addr: "/ip4/203.0.113.7/tcp/4001/p2p/x".into() };
+    assert_eq!(code(ada.test_p2p().await), "forbidden");
+    assert_eq!(code(ada.check_p2p_relay(&ask).await), "forbidden");
+    assert_eq!(code(owner.test_p2p().await), "p2p_off");
+    assert_eq!(code(owner.check_p2p_relay(&ask).await), "p2p_off");
+    assert!(server.helper.as_ref().unwrap().seen().is_empty());
+}
+
+#[tokio::test]
+async fn the_connection_test_gives_the_helpers_steps() {
+    use wms_p2p::control::{Command, Event, TestStep, Tested};
+    let (server, owner) = running().await;
+    let steps = vec![
+        TestStep { name: "Finding this server".into(), state: "ok".into(), detail: "Found.".into() },
+        TestStep { name: "Opening a stream".into(), state: "fail".into(), detail: "No answer.".into() },
+        TestStep { name: "Speed".into(), state: "warn".into(), detail: "Slow.".into() },
+    ];
+    let feed = answer_when(
+        &server,
+        |c| if let Command::Test(ask) = c { Some(ask.reference) } else { None },
+        |reference| Event::Tested(Tested { reference, steps }),
+    );
+    let (result, ()) = tokio::join!(owner.test_p2p(), feed);
+    let result = result.unwrap();
+    assert_eq!(result.failed, 1);
+    assert_eq!(result.steps.len(), 3);
+    assert_eq!(
+        result.steps.iter().map(|s| s.state).collect::<Vec<_>>(),
+        [P2pTestState::Ok, P2pTestState::Fail, P2pTestState::Warn]
+    );
+    assert_eq!(result.steps[1].name, "Opening a stream");
+    assert!(result.verdict.is_some());
+}
+
+#[tokio::test]
+async fn the_relay_check_says_what_the_relay_allows_or_why_not() {
+    use wms_p2p::control::{Command, Event, RelayChecked};
+    let (server, owner) = running().await;
+    let ask = P2pRelayCheck { addr: "/ip4/203.0.113.7/tcp/4001/p2p/x".into() };
+    let feed = answer_when(
+        &server,
+        |c| if let Command::RelayCheck(a) = c { Some(a.reference) } else { None },
+        |reference| {
+            Event::RelayChecked(RelayChecked {
+                reference,
+                ok: true,
+                error: String::new(),
+                allows: "A film at 720 lines.".into(),
+            })
+        },
+    );
+    let (result, ()) = tokio::join!(owner.check_p2p_relay(&ask), feed);
+    let result = result.unwrap();
+    assert!(result.ok && result.error.is_none());
+    assert_eq!(result.allows.as_deref(), Some("A film at 720 lines."));
+    // A relay that said no.
+    let feed = answer_when(
+        &server,
+        |c| match c {
+            Command::RelayCheck(a) if a.reference > 1 => Some(a.reference),
+            _ => None,
+        },
+        |reference| {
+            Event::RelayChecked(RelayChecked {
+                reference,
+                ok: false,
+                error: "It didn't answer.".into(),
+                allows: String::new(),
+            })
+        },
+    );
+    let (result, ()) = tokio::join!(owner.check_p2p_relay(&ask), feed);
+    let result = result.unwrap();
+    assert!(!result.ok && result.allows.is_none());
+    assert_eq!(result.error.as_deref(), Some("It didn't answer."));
+    assert_eq!(code(owner.check_p2p_relay(&P2pRelayCheck { addr: " ".into() }).await), "invalid");
 }
 
 #[tokio::test]

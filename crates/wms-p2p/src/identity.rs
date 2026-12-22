@@ -134,12 +134,18 @@ pub fn enrol_id(secret: &str) -> String {
     enrol_seed(secret).id()
 }
 
-/// The key a waiting code has of its own, made from its lookup key (never from the code).
-pub fn join_enrol_id(find: &[u8]) -> String {
+/// The key a waiting code has of its own, made from its lookup key (never from the code). While the code waits the
+/// server lists it with its own relays, so a device that has never met the server can come through them to show it.
+pub fn join_enrol_seed(find: &[u8]) -> Seed {
     let mut sum = Sha256::new();
     sum.update(b"wittymedia relay join v1\n");
     sum.update(find);
-    Seed(sum.finalize().into()).id()
+    Seed(sum.finalize().into())
+}
+
+/// The ID of [`join_enrol_seed`].
+pub fn join_enrol_id(find: &[u8]) -> String {
+    join_enrol_seed(find).id()
 }
 
 /// What a device signs with its own key: that this enrol key, for this server, may put it on the list. A signature made

@@ -731,7 +731,7 @@ pub static OPERATIONS: &[Operation] = &[
         max_body: None,
     },
     Operation { id: "checkP2p", method: "POST", path: "/p2p/check", auth: Auth::Admin, planned: false, max_body: None },
-    Operation { id: "testP2p", method: "POST", path: "/p2p/test", auth: Auth::Admin, planned: true, max_body: None },
+    Operation { id: "testP2p", method: "POST", path: "/p2p/test", auth: Auth::Admin, planned: false, max_body: None },
     Operation {
         id: "rotateP2p",
         method: "POST",
@@ -745,7 +745,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "POST",
         path: "/p2p/relay-check",
         auth: Auth::Admin,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -1598,10 +1598,7 @@ pub trait P2pApi: Host {
     /// Check whether a device away from home can reach this server, one thing at a time.
     fn check_p2p(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pCheckResult>> + Send;
     /// Connect to this server the way an app away from home would, from a second node made for the test.
-    fn test_p2p(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pTestResult>> + Send {
-        let _ = (ctx,);
-        async { Err(rt::Problem::planned("testP2p")) }
-    }
+    fn test_p2p(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<P2pTestResult>> + Send;
     /// Give the server a new connection key, and so a new ID.
     fn rotate_p2p(&self, ctx: Self::Ctx, body: Confirmation) -> impl Future<Output = Outcome<P2pSettingsView>> + Send;
     /// Ask one relay, a WittyRelay or a public one, what it allows, before it is added.
@@ -1609,10 +1606,7 @@ pub trait P2pApi: Host {
         &self,
         ctx: Self::Ctx,
         body: P2pRelayCheck,
-    ) -> impl Future<Output = Outcome<P2pRelayCheckResult>> + Send {
-        let _ = (ctx, body);
-        async { Err(rt::Problem::planned("checkP2pRelay")) }
-    }
+    ) -> impl Future<Output = Outcome<P2pRelayCheckResult>> + Send;
     /// The tries devices made at connecting from away, the newest first, with the step where each failed.
     fn list_p2p_attempts(
         &self,

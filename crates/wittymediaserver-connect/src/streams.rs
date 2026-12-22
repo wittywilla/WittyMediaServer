@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What the server does with a stream a device opens: carries its HTTP to the server's listener, or takes its invite or
+//! its code.
+
+use std::time::Duration;
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use futures::io::AsyncWriteExt;
+use libp2p::{PeerId, Stream};
+use subtle::ConstantTimeEq;
+use tokio::{
+    io::AsyncWriteExt as _,
+    net::TcpStream,
+    time::{Instant, timeout},
+};
+use tokio_util::compat::FuturesAsyncReadCompatExt;
+use wms_p2p::control::{Attempt, EnrolAnswer, EnrolEvent};
+
+use crate::{
+    forward,
+    frame::{SMALL, read_message, write_message},
+    shared::{Ctx, StreamGuard},
+    wire::{EnrolRequest, EnrolResponse, JoinAnswer, JoinChallenge, JoinHello, NONCE_LEN, join_proof},
+};
+
+const BAD_REQUEST: &[u8] = b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+const BAD_GATEWAY: &[u8] = b"HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+
+/// Serves one device's HTTP stream.
+pub async fn serve_http(ctx: Ctx, peer: PeerId, stream: Stream) {
+    let shared = &ctx.shared;
+    let listed = shared.listed(&peer);
+    if !shared.may_connect(&peer) {
+        shared.count(|c| c.refused_not_listed += 1);
+        shared.attempt(Attempt {
+            device: peer.to_string(),
+            kind: "connect".into(),
+            step: "sign-in".into(),
+            code: "not-listed".into(),
+            reason: "This device isn't on the server's list.".into(),
+            ..Attempt::default()
+        });
+        return;
+    }
+    let Some(_place) = StreamGuard::take(shared, peer) else {
+        shared.count(|c| c.refused_too_many += 1);
+        return;
+    };
+    let (path, _) = ctx.handle.status.path_of(&peer).unwrap_or(("direct", None));
+    shared.note_path(&peer, path, listed);
+    if path == "relayed" {
+        shared.count(|c| c.streams_relayed += 1);
+    } else {
+        shared.count(|c| c.streams_direct += 1);
+    }
+    let mut device = stream.compat();
+    let (head, rest) = match timeout(forward::HEAD_WAIT, forward::read_head(&mut device)).await {
+        Ok(Ok(got)) => got,
+        Ok(Err(Ok(_))) => {
+            let _ = device.write_all(BAD_REQUEST).await;
+            return;
+        }
+        _ => return,
+    };
+    let Ok(head) = forward::rewrite_head(&head, &shared.secret, &peer.to_string(), path) else {
+        let _ = device.write_all(BAD_REQUEST).await;
+        return;
+    };
+    let port = shared.live(|l| l.http_port);
+    let Ok(mut server) = TcpStream::connect(("127.0.0.1", port)).await else {
+        let _ = device.write_all(BAD_GATEWAY).await;
+        return;
+    };
+    if let Ok((_, down)) = forward::pipe(&mut device, &mut server, &head, &rest).await
+        && path == "relayed"
+    {
+        shared.count(|c| c.relayed_bytes_sent += down);
+    }
+}
+
+/// The most an answer waits for the owner's relays to hear of a new device: an answer the device stops waiting for is
+/// worth less than one a moment late.
+const RELAY_WAIT: Duration = Duration::from_secs(7);
+
+async fn answer_enrol(stream: &mut Stream, ctx: &Ctx, got: Option<EnrolAnswer>, deadline: Instant) {
+    let response = match got {
+        Some(a) if a.ok => {
+            let addrs = if a.addrs.is_empty() {
+                ctx.handle.status.addrs().iter().map(ToString::to_string).collect()
+            } else {
+                a.addrs
+            };
+            // The server sent the list with the device on it before its answer: the relays hear of it before the
+            // device does, so its next connection, with its own key, gets through them at once.
+            let left = deadline.saturating_duration_since(Instant::now()).min(RELAY_WAIT);
+            let relay_ready = ctx.shared.register_now(left).await;
+            EnrolResponse { ok: true, server_name: a.server_name, addrs, relay_ready, ..EnrolResponse::default() }
+        }
+        Some(a) => EnrolResponse::no(&a.reason, &a.error),
+        None => EnrolResponse::no("refused", "The server couldn't answer just now. Try again."),
+    };
+    let _ = write_message(stream, &response, SMALL).await;
+}
+
+/// Takes a device's invite.
+pub async fn serve_enrol(ctx: Ctx, peer: PeerId, mut stream: Stream) {
+    let wait = Duration::from_secs(ctx.shared.live(|l| l.limits.enrol_secs));
+    let deadline = Instant::now() + wait.saturating_sub(Duration::from_secs(1));
+    let _ = timeout(wait, enrol_talk(&ctx, peer, &mut stream, deadline)).await;
+    let _ = stream.close().await;
+}
+
+async fn enrol_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Instant) {
+    let (shared, id) = (&ctx.shared, peer.to_string());
+    let from = ctx.handle.status.address_of(&peer);
+    let windows = shared.live(|l| l.windows.clone());
+    if !windows.allow(&id, &from) {
+        shared.count(|c| c.enrols_refused += 1);
+        let _ = write_message(
+            stream,
+            &EnrolResponse::no("too-many-tries", "Too many tries. Wait a minute and try again."),
+            SMALL,
+        )
+        .await;
+        return;
+    }
+    shared.count(|c| c.enrols += 1);
+    let request = match read_message::<_, EnrolRequest>(stream, SMALL).await {
+        Ok(r) if r.v == 1 => r,
+        _ => {
+            let _ = write_message(
+                stream,
+                &EnrolResponse::no("wrong", "That isn't an invite this server understands."),
+                SMALL,
+            )
+            .await;
+            return;
+        }
+    };
+    let event = EnrolEvent {
+        kind: "invite".into(),
+        id,
+        secret: request.secret,
+        name: request.name,
+        platform: request.platform,
+        device: request.device,
+        device_sig: request.device_sig,
+        from,
+        ..EnrolEvent::default()
+    };
+    let got = shared.ask_server(event, Duration::from_secs(10)).await;
+    answer_enrol(stream, ctx, got, deadline).await;
+}
+
+/// Takes a device's code.
+pub async fn serve_join(ctx: Ctx, peer: PeerId, mut stream: Stream) {
+    let wait = Duration::from_secs(ctx.shared.live(|l| l.limits.join_secs));
+    let deadline = Instant::now() + wait.saturating_sub(Duration::from_secs(1));
+    let _ = timeout(wait, join_talk(&ctx, peer, &mut stream, deadline)).await;
+    let _ = stream.close().await;
+}
+
+fn refuse(reason: &str, words: &str) -> JoinChallenge {
+    JoinChallenge { reason: reason.into(), error: words.into(), ..JoinChallenge::default() }
+}
+
+async fn join_talk(ctx: &Ctx, peer: PeerId, stream: &mut Stream, deadline: Instant) {
+    let (shared, id) = (&ctx.shared, peer.to_string());
+    let from = ctx.handle.status.address_of(&peer);
+    // The same counts as invites: a stranger gets no more tries by asking another way.
+    let windows = shared.live(|l| l.windows.clone());
+    if !windows.allow(&id, &from) {
+        let _ = write_message(stream, &refuse("too-many-tries", "Too many tries. Wait a minute and try again."), SMALL)
+            .await;
+        return;
+    }
+    let not_a_code = refuse("wrong", "That isn't a code this server understands.");
+    let hello = match read_message::<_, JoinHello>(stream, SMALL).await {
+        Ok(h) if h.v == 1 => h,
+        _ => {
+            let _ = write_message(stream, &not_a_code, SMALL).await;
+            return;
+        }
+    };
+    let device_nonce = STANDARD.decode(&hello.nonce).unwrap_or_default();
+    if device_nonce.len() != NONCE_LEN {
+        let _ = write_message(stream, &not_a_code, SMALL).await;
+        return;
+    }
+    let at = crate::shared::now();
+    let proof_key = shared.live(|l| {
+        l.joins.iter().find(|j| j.find == hello.find && j.expires_at > at).and_then(|j| wms_p2p::codes::unhex(&j.proof))
+    });
+    let Some(proof_key) = proof_key else {
+        let _ = write_message(stream, &refuse("wrong", "No such code is waiting on this server."), SMALL).await;
+        return;
+    };
+    let mut server_nonce = [0_u8; NONCE_LEN];
+    if getrandom::fill(&mut server_nonce).is_err() {
+        let _ = write_message(stream, &refuse("refused", "The server couldn't answer."), SMALL).await;
+        return;
+    }
+    let me = ctx.handle.peer_id;
+    let challenge = JoinChallenge {
+        ok: true,
+        nonce: STANDARD.encode(server_nonce),
+        proof: STANDARD.encode(join_proof(&proof_key, "server", &device_nonce, &server_nonce, &me, &peer)),
+        ..JoinChallenge::default()
+    };
+    if write_message(stream, &challenge, SMALL).await.is_err() {
+        return;
+    }
+    let Ok(answer) = read_message::<_, JoinAnswer>(stream, SMALL).await else { return };
+    let got = STANDARD.decode(&answer.proof).unwrap_or_default();
+    let want = join_proof(&proof_key, "device", &device_nonce, &server_nonce, &me, &peer);
+    let proved = !want.is_empty() && bool::from(got.as_slice().ct_eq(want.as_slice()));
+    let event = EnrolEvent {
+        kind: "code".into(),
+        id,
+        find: hello.find,
+        proved,
+        name: hello.name,
+        platform: hello.platform,
+        device: hello.device,
+        device_sig: hello.device_sig,
+        from,
+        ..EnrolEvent::default()
+    };
+    let got = shared.ask_server(event, Duration::from_secs(10)).await;
+    answer_enrol(stream, ctx, got, deadline).await;
+}

@@ -27,6 +27,12 @@ pub enum Command {
     NetworkChanged,
     /// Report the addresses now, in an `addrs` event.
     Addrs,
+    /// Run the connection test: a second node made for the purpose connects to this server the way an app away from home
+    /// would. The answer is a `tested` event.
+    Test(Ask),
+    /// Ask one relay what it allows, from a node made for the purpose, before the owner adds it. The answer is a
+    /// `relayChecked` event.
+    RelayCheck(RelayAsk),
     /// Stop. The helper also stops when its input closes.
     Quit,
 }
@@ -49,6 +55,10 @@ pub enum Event {
     Attempt(Attempt),
     /// What the node has done since it started.
     Counters(Counters),
+    /// The answer to a `test` command.
+    Tested(Tested),
+    /// The answer to a `relayCheck` command.
+    RelayChecked(RelayChecked),
 }
 
 /// What the helper is to be. All of it is rebuilt from the database, so a helper that starts again gets it afresh.
@@ -172,6 +182,62 @@ impl Limits {
     };
 }
 
+/// A question to the helper that has an answer of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ask {
+    /// A number the answer repeats.
+    #[serde(rename = "ref")]
+    pub reference: u64,
+}
+
+/// A request to look at one relay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayAsk {
+    /// A number the answer repeats.
+    #[serde(rename = "ref")]
+    pub reference: u64,
+    /// The relay's address, as the owner pasted it: ending in `/p2p/` and its ID, or the same with `wittyrelay://` before it.
+    pub addr: String,
+}
+
+/// One step of the connection test.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TestStep {
+    /// What the step is, in words.
+    pub name: String,
+    /// `ok`, `warn` or `fail`.
+    pub state: String,
+    /// What happened, in words.
+    pub detail: String,
+}
+
+/// How the connection test went.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tested {
+    /// The `ref` of the `test` command.
+    #[serde(rename = "ref")]
+    pub reference: u64,
+    /// The steps, in order.
+    pub steps: Vec<TestStep>,
+}
+
+/// What one relay said.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RelayChecked {
+    /// The `ref` of the `relayCheck` command.
+    #[serde(rename = "ref")]
+    pub reference: u64,
+    /// The relay answered, and says what it allows.
+    pub ok: bool,
+    /// Why not, in words.
+    pub error: String,
+    /// What it allows, in words.
+    pub allows: String,
+}
+
 /// How a device that showed an invite or a code is answered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -245,6 +311,10 @@ pub struct State {
     pub mapping: Mapping,
     /// The devices connected now.
     pub devices: Vec<Connected>,
+    /// This server tells others it is a relay they may use: it lends its connection, and other computers can reach it.
+    pub relay_service: bool,
+    /// What it allows others as a relay, in words, when it lends.
+    pub offer: String,
 }
 
 /// A relay holding a place.
@@ -449,6 +519,12 @@ mod tests {
         assert_eq!(round(Command::NetworkChanged), r#"{"type":"networkChanged"}"#);
         assert_eq!(round(Command::Addrs), r#"{"type":"addrs"}"#);
         assert_eq!(round(Command::Quit), r#"{"type":"quit"}"#);
+        assert_eq!(round(Command::Test(Ask { reference: 4 })), r#"{"type":"test","ref":4}"#);
+        let line = round(Command::RelayCheck(RelayAsk {
+            reference: 5,
+            addr: "/dns4/r.example/udp/4001/quic-v1/p2p/x".into(),
+        }));
+        assert!(line.starts_with(r#"{"type":"relayCheck","ref":5,"addr":"#), "{line}");
     }
 
     #[test]
@@ -465,6 +541,8 @@ mod tests {
             own_relays: vec![OwnRelayState { addr: "a".into(), state: "ok".into(), error: String::new() }],
             mapping: Mapping { on: true, protocol: "UPnP".into(), pinholes: 1, ..Mapping::default() },
             devices: vec![Connected { id: "d".into(), path: "direct".into(), limited: false }],
+            relay_service: true,
+            offer: "Up to 4 Mbit/s.".into(),
             ..State::default()
         })));
         round(Event::Addrs(Addrs { addrs: vec!["/ip6/2001:db8::1/udp/24000/quic-v1".into()] }));
@@ -487,6 +565,16 @@ mod tests {
             ..Attempt::default()
         }));
         round(Event::Counters(Counters { streams_direct: 4, relayed_bytes_sent: 1 << 40, ..Counters::default() }));
+        round(Event::Tested(Tested {
+            reference: 4,
+            steps: vec![TestStep { name: "Finding this server".into(), state: "ok".into(), detail: "Found.".into() }],
+        }));
+        round(Event::RelayChecked(RelayChecked {
+            reference: 5,
+            ok: true,
+            error: String::new(),
+            allows: "Up to 4 Mbit/s per connection.".into(),
+        }));
     }
 
     #[test]

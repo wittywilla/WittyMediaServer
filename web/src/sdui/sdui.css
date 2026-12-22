@@ -167,7 +167,6 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
   .sdui-detail-beside > .sdui-action:not(.sdui-action-more) { flex: 1 1 0; }
   .sdui-detail-beside .sdui-action-label { overflow-wrap: anywhere; }
 }
-}
 /* Seasons, episodes, tracks. */
 /* The bar above a show's episodes: seasons as underlined tabs on a hairline (one season: its name as a
    heading), and the Cards / Playlist switch at the far end. */

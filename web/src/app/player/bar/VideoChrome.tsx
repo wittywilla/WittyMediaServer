@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// The video player's controls on a computer, as one piece for the player to draw over the picture: the top line, the
+// timeline, the bar, and the small menus the bar opens (speed, More, Quality, Scenes). It keeps only which menu is
+// open; everything that plays, seeks or chooses is the player's, given here as state and handlers.
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
+import { t } from '../../../i18n'
+import { IconBolt, IconInfo, IconMini, IconSettings, IconTag } from '../../../icons'
+import type { Where } from '../quality'
+import { MoreMenu, SpeedMenu, type MorePick, type MoreRow, type MoreSwitch } from './MoreMenu'
+import { PlayerBar, type BarMenu } from './PlayerBar'
+import { PlayerTop } from './PlayerTop'
+import { QualityMenu } from './QualityMenu'
+import { ScenePanel } from './ScenePanel'
+import { ShortcutHelp } from './ShortcutHelp'
+import { Timeline, type Mark } from './Timeline'
+import type { QualityRow } from './words'
+import './bar.css'
+
+export type ChromeHandle = { open: (m: BarMenu | 'help') => void; menuOpen: () => boolean }
+
+export type ChromeProps = {
+  /** Shown, or hidden after a while of playing. A menu that is open keeps them shown. */
+  shown: boolean
+  // ---- the top
+  title: string; sub: string[]
+  onBack: () => void; party?: ReactNode; topExtra?: ReactNode
+  onPlayOn?: () => void; onNextEpisode?: () => void; onMini?: () => void
+  // ---- the timeline
+  now: number; duration: number; buffered: number; marks: Mark[]
+  seekBar: boolean; chapterMarks: boolean
+  /** A party member who may not seek, play or pause. */
+  locked?: boolean; lockedNote?: string
+  framePicture?: string; onAim?: (seconds: number | null) => void
+  onSeek: (seconds: number) => void
+  scenePicture?: (i: number) => string | undefined
+  // ---- the bar
+  paused: boolean; onToggle: () => void; onSeekBy: (seconds: number) => void
+  muted: boolean; volume: number; onMute: () => void; onVolume: (v: number) => void
+  onPrev?: () => void; onNext?: () => void
+  onAudio?: () => void; onSubtitles?: () => void
+  quality?: { chip: string; rows: QualityRow[]; where: Where; pick: (value: string) => void; advanced?: () => void }
+  speed?: { now: number; all: number[]; pick: (x: number) => void }
+  remoteOn?: boolean; onRemote?: () => void
+  fullscreen: boolean; onFullscreen: () => void
+  barExtra?: ReactNode
+  // ---- More
+  onViewSettings?: () => void; onPlayInfo?: () => void
+  onPip?: () => void
+  onBookmarks?: () => void
+  switches?: MoreSwitch[]; picks?: MorePick[]; modules?: MoreRow[]
+}
+
+export const VideoChrome = forwardRef<ChromeHandle, ChromeProps>(function VideoChrome(p, handle) {
+  const [pop, setPop] = useState<BarMenu | null>(null)
+  const [help, setHelp] = useState(false)
+  const root = useRef<HTMLDivElement | null>(null)
+  useImperativeHandle(handle, () => ({
+    open: (m) => { if (m === 'help') setHelp((h) => !h); else if (m !== 'quality' || p.quality) setPop((was) => (was === m ? null : m)) },
+    menuOpen: () => pop !== null || help,
+  }), [pop, help, p.quality])
+  // A menu closed by a key hands the focus back to the button that opened it.
+  const close = (refocus: boolean) => {
+    const opener = pop ? root.current?.querySelector<HTMLElement>(`[data-menu="${pop}"]`) : null
+    setPop(null)
+    if (refocus) opener?.focus({ preventScroll: true })
+  }
+  const then = (f?: () => void) => () => { setPop(null); f?.() }
+  const current = Math.max(0, p.marks.filter((m) => m.start <= p.now + 0.5).length - 1)
+  const rows: MoreRow[] = [
+    ...(p.onViewSettings ? [{ key: 'view', icon: <IconSettings />, label: t('Viewing settings'), run: then(p.onViewSettings) }] : []),
+    ...(p.onPlayInfo ? [{ key: 'info', icon: <IconInfo />, label: t('How this is playing'), run: then(p.onPlayInfo) }] : []),
+    ...(p.onPip ? [{ key: 'pip', icon: <IconMini />, label: t('Picture in picture'), run: then(p.onPip) }] : []),
+    { key: 'keys', icon: <span className="pb-kbd">?</span>, label: t('Keyboard shortcuts'), run: then(() => setHelp(true)) },
+    ...(p.onBookmarks ? [{ key: 'marks', icon: <IconTag />, label: t('Bookmarks'), run: then(p.onBookmarks) }] : []),
+  ]
+  const visible = p.shown || pop !== null
+  // Hidden, nothing in it can hold the focus: the picture takes it, so the player's keys go on working.
+  useEffect(() => {
+    if (!visible && (document.activeElement === document.body || root.current?.contains(document.activeElement))) root.current?.closest<HTMLElement>('.ap')?.focus({ preventScroll: true })
+  }, [visible])
+  return (
+    <div ref={root} className={'pb' + (visible ? '' : ' pb-hidden')} inert={!visible}>
+      <PlayerTop title={p.title} sub={p.sub} onBack={p.onBack} party={p.party} extra={p.topExtra} onPlayOn={p.onPlayOn} onNextEpisode={p.onNextEpisode} onMini={p.onMini} />
+      <div className="pb-bottom">
+        {p.seekBar && <Timeline now={p.now} duration={p.duration} buffered={p.buffered} marks={p.marks} showMarks={p.chapterMarks} disabled={p.locked}
+          picture={p.framePicture} onAim={p.onAim} onSeek={p.onSeek} />}
+        <PlayerBar now={p.now} duration={p.duration} paused={p.paused} muted={p.muted} volume={p.volume} onMute={p.onMute} onVolume={p.onVolume}
+          onToggle={p.onToggle} onBack={() => p.onSeekBy(-10)} onForward={() => p.onSeekBy(30)} canForward={p.duration <= 0 || p.now < p.duration - 1} locked={p.locked}
+          onPrev={p.onPrev} onNext={p.onNext} onAudio={p.onAudio} onSubtitles={p.onSubtitles}
+          quality={p.quality?.chip} speed={p.speed?.now} chapters={p.marks.length > 1} remoteOn={p.remoteOn} onRemote={p.onRemote}
+          open={pop} onMenu={(m) => setPop(pop === m ? null : m)} fullscreen={p.fullscreen} onFullscreen={p.onFullscreen} extra={p.barExtra} />
+        {p.locked && p.lockedNote && <p className="pb-note">{p.lockedNote}</p>}
+        {pop === 'speed' && p.speed && <SpeedMenu speeds={p.speed.all} now={p.speed.now} onPick={(x) => { p.speed!.pick(x); close(true) }} onClose={close} />}
+        {pop === 'quality' && p.quality && <QualityMenu rows={p.quality.rows} where={p.quality.where} onPick={(v) => { p.quality!.pick(v); close(true) }} onAdvanced={p.quality.advanced && then(p.quality.advanced)} onClose={close} />}
+        {pop === 'more' && <MoreMenu rows={rows} switches={p.switches} picks={p.picks} modules={p.modules?.map((m) => ({ ...m, icon: m.icon ?? <IconBolt />, run: then(m.run) }))} onClose={close} />}
+        {pop === 'chapters' && <ScenePanel marks={p.marks} current={current} picture={p.scenePicture} onPick={(s) => { p.onSeek(s); close(true) }} onClose={close} />}
+      </div>
+      {help && <ShortcutHelp remote={!!p.onRemote} onClose={() => { setHelp(false); root.current?.closest<HTMLElement>('.ap')?.focus({ preventScroll: true }) }} />}
+    </div>
+  )
+})

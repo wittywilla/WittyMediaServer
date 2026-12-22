@@ -25,7 +25,9 @@ function finish(): Plugin {
     name: 'finish',
     apply: 'build',
     configResolved(config) { out = path.resolve(config.root, config.build.outDir) },
-    closeBundle() {
+    closeBundle(failed) {
+      // A build that failed closes its bundle too: an error from here would hide the one that stopped it.
+      if (failed || !existsSync(path.join(out, 'index.html'))) return
       for (const name of PUBLIC) cpSync(path.join(here, 'public', name), path.join(out, name), { recursive: true })
       // This runs once for each bundle the build closes (a worklet makes a second): by then the assets may already be
       // their compressed copies, which count.

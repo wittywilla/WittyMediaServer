@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use wms_sandbox::{Launcher, Layers, Network, Policy};
+use wms_sandbox::{Files, Launcher, Layers, Network, Policy};
 
 struct Place {
     dir: tempfile::TempDir,
@@ -35,8 +35,10 @@ impl Place {
         self.dir.path().join(p)
     }
 
+    /// A test skips what this system lacks, so every part is waived here.
     fn policy(&self) -> Policy {
-        Policy { read: vec![self.at("package")], write: vec![self.at("data")], ..Policy::default() }
+        let waived = Layers::NAMES.map(Into::into).into();
+        Policy { read: vec![self.at("package")], write: vec![self.at("data")], waived, ..Policy::default() }
     }
 
     /// Whether the program could, in the box.
@@ -154,6 +156,26 @@ async fn it_has_the_network_it_was_granted() {
     }
 }
 
+#[tokio::test]
+async fn listening_at_home_opens_no_other_way_out() {
+    let p = Place::new();
+    let l = layers(&p).await;
+    if !l.network || !l.ports {
+        return;
+    }
+    let (proxy, other) = (TcpListener::bind("127.0.0.1:0").unwrap(), TcpListener::bind("127.0.0.1:0").unwrap());
+    let (a, b) = (proxy.local_addr().unwrap().port(), other.local_addr().unwrap().port());
+    let free = || UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (udp, udp2) = (free(), free());
+    let network = Network::Listen { proxy: Some(a), tcp: vec![], udp: vec![(udp, udp)] };
+    let policy = Policy { network, ..p.policy() };
+    assert!(p.may(&policy, &["connect", &a.to_string()]) && !p.may(&policy, &["connect", &b.to_string()]));
+    assert!(p.may(&policy, &["packets", &udp.to_string()]) && !p.may(&policy, &["listen", "0"]));
+    if l.packets {
+        assert!(!p.may(&policy, &["packets", &udp2.to_string()]));
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn it_answers_only_on_the_ports_it_was_granted() {
@@ -175,9 +197,8 @@ async fn it_answers_only_on_the_ports_it_was_granted() {
     let policy = Policy { network: granted, ..p.policy() };
     assert!(p.may(&policy, &["listen", &tcp.to_string()]) && !p.may(&policy, &["listen", &tcp2.to_string()]));
     assert!(p.may(&policy, &["packets", &udp.to_string()]) && p.may(&policy, &["packets", "0"]));
-    if l.sockets {
-        // Landlock learnt this last, after sockets.
-        eprintln!("another port for packets: {}", p.may(&policy, &["packets", &udp2.to_string()]));
+    if l.packets {
+        assert!(!p.may(&policy, &["packets", &udp2.to_string()]));
     }
 }
 
@@ -195,7 +216,18 @@ async fn it_reaches_the_server_and_no_other_program() {
     assert!(p.may(&policy, &["reach", s(&host)]));
     assert!(p.may(&policy, &["answer", s(&p.at("data/own.sock"))]));
     if l.sockets {
-        assert!(!p.may(&policy, &["reach", s(&other)]) && p.can(&["reach", s(&other)]));
+        let ports = vec![(9, 9)];
+        for network in [
+            Network::None,
+            Network::Proxy(9),
+            Network::Listen { proxy: Some(9), tcp: ports.clone(), udp: ports },
+            Network::Open { tcp: vec![], udp: vec![] },
+        ] {
+            let policy = Policy { network, ..policy.clone() };
+            assert!(p.may(&policy, &["reach", s(&host)]), "{policy:?}");
+            assert!(!p.may(&policy, &["reach", s(&other)]), "{policy:?}");
+        }
+        assert!(p.can(&["reach", s(&other)]));
     }
     if l.others {
         let me = std::process::id().to_string();
@@ -213,4 +245,37 @@ fn a_box_that_cant_be_read_starts_nothing() {
         .unwrap();
     assert_eq!(o.status.code(), Some(126));
     assert!(!p.at("data/x").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn nothing_starts_without_a_part_that_wasnt_waived() {
+    let p = Place::new();
+    let l = layers(&p).await;
+    let policy = Policy { waived: vec![], ..p.policy() };
+    let program = p.at("package/main");
+    let made = p.at("data/x");
+    let command = Launcher::new(env!("CARGO_BIN_EXE_wms-sandbox-probe").into())
+        .wrap(&policy, vec![s(&program).into(), "write".into(), s(&made).into()]);
+    let o = Command::new(&command[0]).args(&command[1..]).output().unwrap();
+    let whole = l.lacking(&[]).is_empty();
+    assert_eq!((o.status.code(), made.exists()), if whole { (Some(0), true) } else { (Some(126), false) });
+}
+
+#[test]
+fn a_program_whose_files_were_changed_isnt_started() {
+    let p = Place::new();
+    let main = p.at("package/main");
+    let list = format!("{}  main\n", wms_sandbox::digest(&std::fs::read(&main).unwrap()));
+    std::fs::create_dir(p.at("package/META-INF")).unwrap();
+    std::fs::write(p.at("package").join(wms_sandbox::DIGESTS), &list).unwrap();
+    let files = Files { package: p.at("package"), list: wms_sandbox::digest(list.as_bytes()), native: None };
+    let policy = Policy { files: Some(files), ..p.policy() };
+    assert!(p.may(&policy, &["true"]));
+    let mut bytes = std::fs::read(&main).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    std::fs::write(&main, bytes).unwrap();
+    let command = p.launcher.wrap(&policy, vec![s(&main).into(), "true".into()]);
+    let o = Command::new(&command[0]).args(&command[1..]).output().unwrap();
+    assert_eq!(o.status.code(), Some(wms_sandbox::DAMAGED));
 }

@@ -129,6 +129,23 @@
 .dp-remote.remote-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-sticky) + 2); display: grid; gap: var(--sp-3); padding: 10px 16px max(12px, env(safe-area-inset-bottom)); background: var(--bg-2); border-top: 1px solid var(--line-strong); max-height: 60%; overflow: auto; }
 .dp-remote.remote-sheet.docked { position: fixed; inset: auto 20px 20px auto; width: min(420px, calc(100vw - 40px)); max-height: calc(100vh - 40px); border: 1px solid var(--line-strong); border-radius: var(--r-md); z-index: var(--z-popover); box-shadow: 0 8px 30px rgb(0 0 0 / .5); }
 @media (max-width: 700px) { .dp-remote.remote-sheet.docked { inset: auto 8px 80px 8px; width: auto; } }
+/* The floating remote of a computer (RemoteFloat): placed by bar/useFloatPlace.ts, as see-through as --float-alpha says. */
+.dp-remote.remote-float { z-index: calc(var(--z-sticky) + 2); display: grid; gap: var(--sp-2); inline-size: 13rem; max-block-size: calc(100% - var(--sp-2)); overflow: auto; padding: var(--sp-2) var(--sp-3) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: rgb(var(--bg-rgb) / var(--float-alpha, .92)); box-shadow: 0 8px 30px rgb(0 0 0 / .5); touch-action: none; user-select: none; scrollbar-width: none; }
+.remote-float .remote-head { display: flex; align-items: center; gap: var(--sp-1); cursor: grab; border-radius: var(--r-md); touch-action: none; }
+.remote-float .remote-head:active { cursor: grabbing; }
+.remote-float .remote-head:focus-visible { outline: 2px solid var(--on); outline-offset: 2px; }
+.remote-float .remote-brand { flex: 1; min-inline-size: 0; font-size: var(--text-2xs); letter-spacing: .9px; text-transform: uppercase; color: var(--fg-3); font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-float .remote-row { display: grid; gap: var(--sp-2); }
+.remote-float .remote-row.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.remote-float .remote-row.r3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.remote-float .remote-row.r4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dp-remote.remote-float .rk { min-inline-size: 0; block-size: 2.25rem; min-block-size: 0; padding: 0 var(--sp-1); font-size: var(--text-xs); }
+.dp-remote.remote-float .remote-head .rk.round { inline-size: 2rem; block-size: 2rem; }
+.dp-remote.remote-float .remote-colours .rk.colour { block-size: 1.5rem; min-block-size: 0; min-inline-size: 0; }
+.dp-remote.remote-float .remote-dpad .rk.d { block-size: 42px; padding: 0; }
+/* In the video player the sheet and the strip sit as they do in the disc player. */
+.ap .dp-remote.remote-sheet { z-index: calc(var(--z-sticky) + 4); }
+.ap .dp-remote.remote-strip { display: contents; }
 .dp.remote-up .dp-stage { bottom: var(--remote-space, 0); }
 .dp.remote-up .dp-top { z-index: calc(var(--z-sticky) + 3); }
 .sheet-head { display: flex; align-items: center; gap: 8px; }

@@ -31,14 +31,21 @@ export function useFloatPlace(key: string) {
     if (keep) { try { localStorage.setItem(key, JSON.stringify(g)) } catch { /* for this visit only */ } }
   }, [key])
   const clamp = useCallback((g: Place): Place => {
-    const r = el.current, parent = r?.offsetParent as HTMLElement | null
-    return r && parent ? clampPlace(g, { W: parent.clientWidth, H: parent.clientHeight, w: r.offsetWidth, h: r.offsetHeight }, document.dir === 'rtl') : g
+    // offsetParent is null while the player is hidden or is itself fixed in place: the parent it was put in is the box then.
+    const r = el.current, parent = (r?.offsetParent ?? r?.parentElement) as HTMLElement | null
+    // Nothing is measured yet (not laid out): leave the place alone, and measure again when the sizes come.
+    if (!r || !parent || !parent.clientWidth || !parent.clientHeight || !r.offsetWidth) return g
+    return clampPlace(g, { W: parent.clientWidth, H: parent.clientHeight, w: r.offsetWidth, h: r.offsetHeight }, document.dir === 'rtl')
   }, [])
   useLayoutEffect(() => {
-    const fix = () => setState((g) => clamp(g))
+    const same = (a: Place, b: Place) => a.x === b.x && a.y === b.y && a.alpha === b.alpha
+    const fix = () => setState((g) => { const n = clamp(g); return same(g, n) ? g : n })
     fix()
     window.addEventListener('resize', fix)
-    return () => window.removeEventListener('resize', fix)
+    // The player and the panel change size without the window doing so (full screen, a page of keys): keep it inside then too.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fix)
+    if (el.current) { ro?.observe(el.current); if (el.current.parentElement) ro?.observe(el.current.parentElement) }
+    return () => { window.removeEventListener('resize', fix); ro?.disconnect() }
   }, [clamp])
   /** On the header: a press that isn't on one of its buttons drags the panel. */
   const startDrag = (e: ReactPointer) => {
@@ -62,6 +69,8 @@ export function useFloatPlace(key: string) {
   }
   const cycleAlpha = () => set({ ...place, alpha: ALPHAS[(ALPHAS.indexOf(place.alpha) + 1) % ALPHAS.length] })
   // Physical left and top on purpose: a place someone dragged it to is a place on the screen, whatever the language.
-  const style = { position: 'absolute', left: place.x ?? undefined, top: place.y ?? undefined, visibility: place.x === null ? 'hidden' : undefined, '--float-alpha': place.alpha } as CSSProperties
+  // Until it is measured it sits at the default spot by the stylesheet's own rules, in view, never hidden.
+  const at: CSSProperties = place.x === null || place.y === null ? { insetInlineEnd: FAR, bottom: ABOVE_BAR } : { left: place.x, top: place.y }
+  const style = { position: 'absolute', ...at, '--float-alpha': place.alpha } as CSSProperties
   return { el, style, startDrag, moveKey, cycleAlpha, alpha: place.alpha }
 }

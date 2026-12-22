@@ -129,7 +129,7 @@ impl Catalogue for Folders {
 
 /// Installs a module and turns it on, agreeing to all it asks for.
 async fn on(m: &Modules, dir: &Path, manifest: &Value) -> HostClient {
-    m.install(&package(dir, manifest, &[]), &wms_modules::Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir, manifest, &[]), &wms_modules::Actor::default()).await.unwrap();
     let id = manifest["id"].as_str().unwrap();
     let asks = manifest["permissions"].as_array().unwrap();
     let all = asks.iter().map(|p| p["capability"].as_str().unwrap().to_owned()).collect();

@@ -214,8 +214,9 @@ async fn install(server: &Server, id: &str, name: &str) {
     let key = dir.path().join("key");
     std::fs::write(&key, private).unwrap();
     witty_engine::pack::sign(&file, Path::new(&key)).unwrap();
-    let modules = Modules::open(server.db.clone(), &server.data, VERSION).await.unwrap();
-    modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    let boxed = wms_modules::Setup { layers: Some(wms_modules::Layers::ALL), ..Default::default() };
+    let modules = Modules::open_with(server.db.clone(), &server.data, VERSION, boxed).await.unwrap();
+    modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
     modules.set(id, true, vec![], &wms_modules::Actor::default()).await.unwrap();
     modules.stop().await;
 }

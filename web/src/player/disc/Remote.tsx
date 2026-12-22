@@ -3,9 +3,12 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t, tk, tx } from '../../i18n'
-import { IconClose, IconDown, IconEject, IconFf, IconLeft, IconNext, IconPause, IconPlay, IconPrev, IconRew, IconRight, IconStop, IconUp } from '../../icons'
-import { COLOUR_KEYS, keyLabel, kindLabel, type RemoteForm, type RemoteKey } from '../remoteKeys'
+import { IconClose, IconContrast, IconDown, IconEject, IconFf, IconLeft, IconNext, IconPause, IconPlay, IconPrev, IconRew, IconRight, IconStop, IconUp } from '../../icons'
+import { COLOUR_KEYS, keyLabel, kindLabel, remoteLabel, type RemoteForm, type RemoteKey } from '../remoteKeys'
+import { useFloatPlace } from '../../app/player/bar/useFloatPlace'
 import { isBack } from './hooks'
+// The remote's own styles: it draws in the disc player and in the video player alike (everything is under .dp-remote).
+import './disc.css'
 
 // The on-screen remote of a disc player, as a sheet (on a phone, a television, over the mini player) or as a strip above
 // or below the timeline. Which keys work for what is playing is in ../remoteKeys.ts.
@@ -68,7 +71,7 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, docke
   }, [])
   useLayoutEffect(() => {
     const el = own.current
-    const player = el?.closest<HTMLElement>('.dp')
+    const player = el?.closest<HTMLElement>('.dp, .ap')
     if (!el || !player || docked) return
     const set = () => player.style.setProperty('--remote-space', `${Math.round(el.getBoundingClientRect().height)}px`)
     set()
@@ -77,7 +80,7 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, docke
     ro.observe(el)
     return () => { ro.disconnect(); player.classList.remove('remote-up'); player.style.removeProperty('--remote-space') }
   }, [docked])
-  const name = form.startsWith('dvd') ? 'DVD' : form.startsWith('bluray') ? 'Blu-ray' : t('Video')
+  const name = form === 'video' ? remoteLabel(form) : form.startsWith('dvd') ? 'DVD' : 'Blu-ray'
   const sheet = (
     <KeyCtx.Provider value={{ enabled, press, pressed }}>
       <div ref={own} className={'dp-remote remote-sheet' + (docked ? ' docked' : '')} role="dialog" aria-label={t('{name} remote', { name })}
@@ -134,6 +137,71 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, docke
   )
   // Docked, it sits over the page: the mini player is too small to hold it.
   return docked ? createPortal(sheet, document.body) : sheet
+}
+
+/** The remote as a floating panel inside the player, on a computer: dragged by its header (or moved with the arrow keys
+ * while the header has the focus), kept where it was put, as see-through as the viewer chose. Not modal: the player's
+ * own keys go on working, and Escape closes it. */
+export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note }: Omit<Props, 'label'> & { form?: RemoteForm }) {
+  const [pressed, setPressed] = useState<RemoteKey | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const press = (k: RemoteKey) => { setPressed(k); clearTimeout(timer.current); timer.current = setTimeout(() => setPressed(null), 140); onKey(k) }
+  const float = useFloatPlace('wms.remote.geom')
+  const name = remoteLabel(form)
+  return (
+    <KeyCtx.Provider value={{ enabled, press, pressed }}>
+      <div ref={float.el} className="dp-remote remote-float" style={float.style} role="dialog" aria-label={t('{name} remote', { name })}
+        onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => { if (isBack(e.nativeEvent) || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}>
+        {/* The header is the handle: a press on it drags, and with the focus on it the arrows move the remote. */}
+        <div className="remote-head" tabIndex={0} role="group" aria-label={t('{name} remote', { name })} onPointerDown={float.startDrag} onKeyDown={float.moveKey}>
+          <Key k="eject" cls="round red" title={ejectTip(form)}><IconEject size={16} /></Key>
+          <span className="remote-brand">{name}</span>
+          <button type="button" className="rk round ghost" title={t('See-through')} aria-label={t('Change how see-through the remote is')} onClick={(e) => { e.stopPropagation(); float.cycleAlpha() }}><IconContrast size={14} /></button>
+          <button type="button" className="rk round ghost" title={t('Close the remote')} aria-label={t('Close the remote')} onClick={(e) => { e.stopPropagation(); onClose() }}><IconClose size={14} /></button>
+        </div>
+        {note && <div className="remote-note" role="note">{tx(note)}</div>}
+        <div className="remote-row r2">
+          <Key k="topmenu" cls="pill" title={t('Top menu (disc title menu)')}>{tx(keyLabel('topmenu', tk('TOP MENU')))}</Key>
+          <Key k="menu" cls="pill" title={t("Menu (the root menu, or a Blu-ray's pop-up menu)")}>{tx(keyLabel('menu', tk('MENU')))}</Key>
+        </div>
+        <div className="remote-dpad">
+          <Key k="up" cls="d up" title={t('Up')}><IconUp /></Key>
+          <Key k="left" cls="d left" title={t('Left')}><IconLeft /></Key>
+          <Key k="enter" cls="d enter" title={t('Enter')}>OK</Key>
+          <Key k="right" cls="d right" title={t('Right')}><IconRight /></Key>
+          <Key k="down" cls="d down" title={t('Down')}><IconDown /></Key>
+        </div>
+        <div className="remote-row r2">
+          <Key k="return" cls="pill" title={t('Return (go back)')}>{tx(keyLabel('return', tk('RETURN')))}</Key>
+          <Key k="angle" cls="pill" title={t('Video version (camera angle)')}>{tx(keyLabel('angle', tk('ANGLE')))}</Key>
+        </div>
+        <div className="remote-row r2">
+          <Key k="audio" cls="pill" title={t('Audio & language')}>{tx(keyLabel('audio', tk('AUDIO')))}</Key>
+          <Key k="subtitle" cls="pill" title={t('Subtitles')}>{tx(keyLabel('subtitle', tk('SUBTITLE')))}</Key>
+        </div>
+        <div className="remote-row r4">
+          <Key k="prev" title={t('Previous chapter')}><IconPrev size={16} /></Key>
+          <Key k="rew" title={t('Rewind 10 s')}><IconRew size={16} /></Key>
+          <Key k="ff" title={t('Forward 30 s')}><IconFf size={16} /></Key>
+          <Key k="next" title={t('Next chapter')}><IconNext size={16} /></Key>
+        </div>
+        <div className="remote-row r3">
+          <Key k="stop" title={t('Stop')}><IconStop size={14} /></Key>
+          <Key k="play" cls="accent" title={t('Play')}><IconPlay size={16} /></Key>
+          <Key k="pause" title={t('Pause')}><IconPause size={16} /></Key>
+        </div>
+        <Colours />
+        <div className="remote-row r3 remote-digits">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => <Key key={d} k={`digit${d}` as RemoteKey} title={t('Button / chapter {n}', { n: d })}>{d}</Key>)}
+          <span />
+          <Key k="digit0" title={t('Button / chapter {n}', { n: 0 })}>0</Key>
+          <span />
+        </div>
+      </div>
+    </KeyCtx.Provider>
+  )
 }
 
 /** The same remote laid out as one strip above (or below) the timeline, for viewers who prefer it out of the picture. */

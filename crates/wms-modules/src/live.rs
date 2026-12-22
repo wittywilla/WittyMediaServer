@@ -156,8 +156,17 @@ impl Inner {
             Some(to) => self.record(c, origin, to, asked),
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
-                let made =
-                    self.show(c, origin, window, shape, b.low_power == Some(true), channel, (title, shown), asked, place)?;
+                let made = self.show(
+                    c,
+                    origin,
+                    window,
+                    shape,
+                    b.low_power == Some(true),
+                    channel,
+                    (title, shown),
+                    asked,
+                    place,
+                )?;
                 if let (Some(broke), Some(id), Some(me)) = (broke, &made.session, self.me.upgrade()) {
                     me.watch_broken(id.clone(), broke);
                 }
@@ -411,7 +420,7 @@ impl Inner {
             || route.len() > 512
             || route.contains(['?', '#', '\\'])
             || route.chars().any(|c| c.is_control() || c.is_whitespace())
-            || route.split('/').any(|s| s.to_ascii_lowercase().replace("%2e", ".") == "..");
+            || crate::routes::climbs(route);
         if bad {
             return Err(mismatch(
                 "feature.route starts with / and is at most 512 characters, with no query and no .. segment",

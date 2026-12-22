@@ -31,7 +31,6 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use url::Url;
 
-use crate::picture::{self, Pictures};
 use crate::addr::Reach;
 use crate::error::GateError;
 use crate::guard::{SCRAMBLED_REASON, head_is_scrambled};
@@ -39,6 +38,7 @@ use crate::hls::{
     HlsAttr, hls_key_protection, keeps_tag, looks_like_hls, looks_like_manifest, parse_hls_attrs, strip_bom,
 };
 use crate::names::{Address, Kind, Names};
+use crate::picture::{self, Pictures};
 use crate::upstream::{Body, NetClient, Upstream, UpstreamError, UpstreamRequest};
 
 /// More than any real live playlist.

@@ -58,6 +58,7 @@ mod me_extra;
 mod menu_extras;
 mod meta;
 mod metafolder;
+mod module_box;
 mod module_export;
 mod module_menus;
 pub(crate) mod module_pages;

@@ -117,8 +117,8 @@ export function installShortcuts() {
     const a = shortcut(e, typingIn(e.target as Element | null))
     if (!a) return
     // Search and help are wanted even from the page behind nothing; with a dialog or the player open the keys are
-    // theirs, except Ctrl+K and ?.
-    if (document.querySelector(BUSY) && a !== 'help') return
+    // theirs, except Ctrl+K and ?; the player's bar (.pb) has a list of its own keys, and ? opens that one.
+    if (document.querySelector(BUSY) && (a !== 'help' || document.querySelector('.pb'))) return
     if (a === 'back' && !(e.target as Element | null)?.closest?.('[data-nav-zone="dock"]')) return
     if (runAction(a, e)) { e.preventDefault(); e.stopImmediatePropagation() }
   }, true)

@@ -8,6 +8,13 @@ import type { ItemKind, Playback, Track } from '../api/client.generated'
 export const isHls = (p: Pick<Playback, 'mimeType'>) => /mpegurl/i.test(p.mimeType)
 
 /**
+ * Whether the browser's own HLS can be given a list that still grows. Apple's can (told by AirPlay, which only its
+ * player has). The one in Chromium says it plays HLS, but on a growing list it names nowhere to seek to and stops with
+ * DEMUXER_ERROR_COULD_NOT_PARSE as soon as playbackRate changes: there hls.js plays it.
+ */
+export const ownHlsWhole = () => typeof window !== 'undefined' && 'WebKitPlaybackTargetAvailabilityEvent' in window
+
+/**
  * A title a module plays (a disc, with its menus) is answered with that module's page in place of an address to play:
  * the server has started nothing. `page` is the page when it is one of this app's; null is a route this app can't open.
  * undefined: an ordinary answer. A route beside an address is only information.

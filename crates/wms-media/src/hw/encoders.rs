@@ -113,7 +113,7 @@ pub fn plan_for(name: &str, p: &Profile<'_>, devices: &Devices) -> EncoderPlan {
                 "-rc",
                 "vbr",
                 "-cq",
-                &(crf + 2).to_string(),
+                &(crf + 2).min(51).to_string(),
                 "-b:v",
                 "0",
             ]);
@@ -121,7 +121,7 @@ pub fn plan_for(name: &str, p: &Profile<'_>, devices: &Devices) -> EncoderPlan {
         "h264_qsv" => {
             plan.pix_fmt = "nv12".into();
             plan.input_args = devices.device_args("qsv");
-            plan.args = strs(&["-preset", qsv_preset(p.preset), "-global_quality", &(crf + 2).to_string()]);
+            plan.args = strs(&["-preset", qsv_preset(p.preset), "-global_quality", &(crf + 2).min(51).to_string()]);
         }
         "h264_videotoolbox" => {
             if p.video_toolbox_quality {
@@ -139,16 +139,16 @@ pub fn plan_for(name: &str, p: &Profile<'_>, devices: &Devices) -> EncoderPlan {
                 "-rc",
                 "cqp",
                 "-qp_i",
-                &(crf + 1).to_string(),
+                &(crf + 1).min(51).to_string(),
                 "-qp_p",
-                &(crf + 3).to_string(),
+                &(crf + 3).min(51).to_string(),
             ]);
         }
         "h264_vaapi" => {
             plan.pix_fmt = "nv12".into();
             plan.input_args = devices.device_args("vaapi");
             plan.upload = Some("hwupload".into());
-            plan.args = strs(&["-qp", &(crf + 2).to_string()]);
+            plan.args = strs(&["-qp", &(crf + 2).min(51).to_string()]);
         }
         "libx264" => {
             let preset = if p.preset.is_empty() { "veryfast" } else { p.preset };

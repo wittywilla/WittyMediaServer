@@ -13,14 +13,14 @@ use wms_api::{Outcome, Problem, server::PlaybackApi};
 use wms_library as lib;
 use wms_media::{MediaInfo, StreamInfo};
 use wms_play::{
-    hls::{Burn, HdrRange, HlsError, Input, LadderEntry, Meaning, Rendition, Spec, Variant},
+    hls::{Burn, HdrRange, HlsError, Input, LadderEntry, Meaning, Quality, Rendition, Spec, Variant},
     plan::{self, Method, PlanRequest, ResumeKind, SavedProgress, StreamMode, SubtitleDelivery, SubtitleWish},
 };
 
 use super::{ranged, stream::sound_type, *};
 use crate::{
     App, Caller,
-    play::{DISC_SEGMENT_SEC, DiscRun, Engine, Entry, How, Source, Stopper, Subtitle, new_id},
+    play::{DISC_SEGMENT_SEC, DiscRun, Engine, Entry, How, PlayRules, Source, Stopper, Subtitle, new_id},
 };
 
 const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
@@ -298,6 +298,7 @@ impl App {
         kind: PlaybackKind,
         playing: wms_core::Playing,
         id: String,
+        (max_height, quality): (u32, Quality),
     ) -> Outcome<Playback> {
         let engine = self.engine()?;
         let folder = if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("VIDEO_TS")) {
@@ -349,12 +350,13 @@ impl App {
             video: 0xE0,
             audio_first: true,
             duration_sec: seconds,
+            max_height: i64::from(max_height),
             ..wms_play::disc::Media::default()
         };
         let listed: Vec<wms_play::disc::ListedFile> =
             files.iter().map(|f| wms_play::disc::ListedFile { name: f.1.clone(), path: f.2.clone() }).collect();
         let from_seg = (start_ms.max(0) as f64 / 1000.0 / DISC_SEGMENT_SEC).floor() as u32;
-        self.launch_disc(account, login, playing, &media, &listed, from_seg, path, &id).await?;
+        self.launch_disc(account, login, playing, &media, &listed, from_seg, path, &id, quality).await?;
         Ok(Playback {
             id: id.clone(),
             kind,
@@ -397,10 +399,12 @@ impl App {
         from_seg: u32,
         shown: &Path,
         id: &str,
+        quality: Quality,
     ) -> Result<(), Problem> {
         let engine = self.engine()?;
         let work = engine.dir.join(format!("dvd-{}", id.trim_start_matches("v-")));
-        let running = engine.disc.start(media, listed, &work, from_seg).await.map_err(disc_problem)?;
+        let running =
+            engine.disc.with_quality(quality).start(media, listed, &work, from_seg).await.map_err(disc_problem)?;
         let run = Arc::new(DiscRun::new(work, running));
         let stopper: Stopper = {
             let run = run.clone();
@@ -1000,7 +1004,12 @@ impl App {
         let id = new_id()?;
         let from_seg = (start_sec.max(0.0) / DISC_SEGMENT_SEC).floor() as u32;
         let shown = listed.first().map(|f| f.path.clone()).unwrap_or_default();
-        self.launch_disc(viewer.account.id, viewer.session, playing, media, listed, from_seg, &shown, &id).await?;
+        // Where the viewer is isn't known here, so only the limits for everyone hold.
+        let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?);
+        let (height, quality) = rules.for_disc(false, u32::try_from(media.max_height).unwrap_or(0));
+        let media = wms_play::disc::Media { max_height: i64::from(height), ..media.clone() };
+        let (login, account) = (viewer.session, viewer.account.id);
+        self.launch_disc(account, login, playing, &media, listed, from_seg, &shown, &id, quality).await?;
         let url = address(&id, "master.m3u8");
         Ok(StartedDisc { id, url })
     }
@@ -1098,10 +1107,13 @@ impl App {
             .into());
         }
 
+        let settings = self.core.settings().await.map_err(problem)?;
+        let rules = PlayRules::of(&settings);
         if file.path.is_dir() {
+            let disc = rules.for_disc(!caller.origin.home, 0);
             let start = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime));
             return self
-                .start_disc(viewer.account.id, viewer.session, &file.path, runtime, start, kind, playing, id)
+                .start_disc(viewer.account.id, viewer.session, &file.path, runtime, start, kind, playing, id, disc)
                 .await;
         }
         let info = self.info_of(file).await?;
@@ -1110,7 +1122,6 @@ impl App {
         })?;
         // Whatever a client says is held to a sane range first (LIB2-013).
         let device = device.cleaned();
-        let rules = self.play_rules();
         // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
@@ -1156,7 +1167,9 @@ impl App {
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             allow_direct: rules.allow_direct,
-            server_stream_mode: rules.stream_mode,
+            server_stream_mode: Some(rules.stream_mode),
+            mp3_sound: rules.mp3_sound,
+            audio_kbps: rules.audio_kbps,
             flatten_3d: body.flatten3d.unwrap_or(false),
             keep_styling: body.keep_styling.unwrap_or(false),
         };
@@ -1287,7 +1300,8 @@ impl App {
                 HdrRange::Pq
             };
             let mut spec = Spec::from_plan(&id, input, duration_ms as f64 / 1000.0, &chosen, hdr);
-            let settings = self.core.settings().await.map_err(problem)?;
+            rules.apply(&mut spec);
+            engine.selector.set_paths_off(&settings.playback.gpu_paths_off);
             spec.quality.hw = allowed_hardware(&settings.hw_encoders, &engine.hardware);
             spec.item_id = item.id;
             if let Some(v) = info.video() {
@@ -1365,7 +1379,12 @@ impl App {
                         Some(most) if capped => r.height.min(most),
                         _ => r.height,
                     });
-                    step.video_bitrate = Some(format!("{}k", r.kbps.saturating_sub(LADDER_AUDIO_KBPS).max(100)));
+                    step.video_bitrate = Some(rules.video_rate(r.kbps.saturating_sub(LADDER_AUDIO_KBPS).max(100)));
+                    // The sound keeps to the share left for it.
+                    let sound = step.quality.audio_rate.as_deref().map_or(0, wms_media::hw::parse_rate);
+                    if sound == 0 || sound > i64::from(LADDER_AUDIO_KBPS) * 1000 {
+                        step.quality.audio_rate = Some(format!("{LADDER_AUDIO_KBPS}k"));
+                    }
                     step.quality.capped = true;
                     let height = step.max_height.unwrap_or(r.height);
                     let height = if src_h > 0 { height.min(src_h) } else { height };

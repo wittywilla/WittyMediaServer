@@ -21,6 +21,7 @@ use wms_media::{Child, MediaInfo, Tools};
 
 use super::media::{DiscError, ListedFile, Media, Resolved};
 use super::plan::{Settings, hls_args, pipe_input, still_args};
+use crate::hls::Quality;
 
 /// How much of the start of the guarded stream is looked at to decide how to convert it (tone mapping, the size).
 pub const PROBE_BYTES: usize = 2 << 20;
@@ -105,6 +106,12 @@ impl Runner {
     #[must_use]
     pub fn new(tools: Arc<Tools>, settings: Settings) -> Runner {
         Runner { tools, settings }
+    }
+
+    /// The same runner, converting with this quality.
+    #[must_use]
+    pub fn with_quality(&self, quality: Quality) -> Runner {
+        Runner { tools: self.tools.clone(), settings: Settings { quality, ..self.settings.clone() } }
     }
 
     /// Opens the title from `from_seg`'s time, probes the head of it, and looks at the first bytes.

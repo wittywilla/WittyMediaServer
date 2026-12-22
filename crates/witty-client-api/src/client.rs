@@ -72,6 +72,7 @@ impl<T: Transport> Client<T> {
     }
 
     /// Sends bytes as they are, with what they are, and reads a JSON answer.
+    #[allow(dead_code, reason = "for a contract operation that takes bytes and answers with JSON")]
     pub(crate) async fn upload<A: DeserializeOwned>(
         &self,
         method: Method,

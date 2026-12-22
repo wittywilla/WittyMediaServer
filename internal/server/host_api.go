@@ -98,12 +98,6 @@ func (s *Server) HostAPI() http.Handler {
 	h("GET "+b+"/audit", s.hostAuditLog)
 	h("GET "+b+"/setup", s.hostSetupState)
 	h("POST "+b+"/setup/{id}", s.hostSetupDone)
-	h("GET "+b+"/discs/libbluray", s.hostLibbluray)
-	h("GET "+b+"/discs/{id}", s.hostDiscGet)
-	h("POST "+b+"/discs/{id}/rank", s.hostDiscRank)
-	h("PUT "+b+"/discs/{id}/choice", s.hostDiscChoose)
-	h("GET "+b+"/cds/{id}/matches", s.hostCDMatches)
-	h("PUT "+b+"/cds/{id}/release", s.hostCDRelease)
 	h("POST "+b+"/tv/guide/{source}", s.hostTVGuide)
 	h("DELETE "+b+"/tv/guide/{source}", s.hostTVGuideDrop)
 	h("GET "+b+"/tv/guide/ids", s.hostTVGuideIDs)
@@ -257,7 +251,7 @@ func (s *Server) hostItems(w http.ResponseWriter, r *http.Request, module string
 		}
 		iq := library.ItemQuery{LibraryID: l.ID, Kind: q.Get("kind"), Search: q.Get("search"), Console: q.Get("facet.console"),
 			Sort: sort, Desc: q.Get("desc") == "1", MinRating: minRating, Genre: q.Get("genre"), IDs: ids,
-			Access: a, Brief: true, NoTotal: true, Limit: offset + limit}
+			Access: a, NoTotal: true, Limit: offset + limit}
 		items, _, err := s.Store.Items(r.Context(), iq)
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})

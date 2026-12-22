@@ -36,9 +36,6 @@ func (s *Scanner) nfoCredits(ctx context.Context, t *Title) []CreditIn {
 	case t.Item != nil:
 		it := t.Item
 		dir, base := filepath.Dir(it.Path), strings.TrimSuffix(filepath.Base(it.Path), filepath.Ext(it.Path))
-		if it.Kind == "dvd-folder" || it.Kind == "bluray-folder" {
-			dir, base = it.Path, discFolderName(it.Path)
-		}
 		return filmNFOPeople(filmNFOs(it.Path, dir, base))
 	case t.Show != nil:
 		applyShowNFO(&show, filepath.Join(t.Show.Path, "tvshow.nfo"))

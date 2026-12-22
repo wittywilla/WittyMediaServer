@@ -697,3 +697,9 @@ Covers the whole WittyPlay repository (modules/WittyPlay): the module manifest a
 - The web app's Couch mode, TV screens and in-app handoff (InAppHandoff in register.tsx) were described from their routes and comments; their full behaviour was not read.
 - The probe subcommands and wittyplay-check flags were read from their flag and command definitions; what each subcommand does in detail (for example sweep, soak, chaos) is described from its name and file, not read fully.
 - Several sdui rows use the description text from sdui.json as the feature; those texts were written by the module and checked only for naming, not reread for accuracy.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `PLAY-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

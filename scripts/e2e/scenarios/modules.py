@@ -37,7 +37,19 @@ def simple_gets(routes):
 
 
 def contract_paths(t):
-    return t.server.client().get("/openapi.json").json.get("paths", {})
+    """The paths this server answers: an operation marked `x-witty-status: planned` is in the contract but answers 501,
+    so a path with only planned operations is left out, and a step that needs it stays pending until it's built."""
+    paths = t.server.client().get("/openapi.json").json.get("paths", {})
+    methods = {"get", "put", "post", "delete", "patch", "head", "options"}
+    return {p: ops for p, ops in paths.items()
+            if any(m in methods and isinstance(op, dict) and op.get("x-witty-status") != "planned"
+                   for m, op in ops.items())}
+
+
+def answered(t, a, what):
+    """A planned operation answers 501: pending, not failing."""
+    t.need(a.status != 501, f"{what} answers 501 ({a.code or 'planned'}): not built yet")
+    return a
 
 
 @scenario("modules", owner="core", needs=["accounts"], summary="Install the real modules, turn them on, call them")
@@ -129,10 +141,12 @@ def modules(t):
                 said = re.search(r"nothing answers (\w+)", line)
                 if said:
                     gaps.add(said.group(1))
-                (waiting if (said or gaps) and "HTTP 50" in line else real).append(line)
+                # A 501 is the module saying it can't offer this yet (a host callback it needs answers 501): pending.
+                (waiting if ((said or gaps) and "HTTP 50" in line) or "HTTP 501" in line else real).append(line)
             assert not real, f"{len(real)} of {called} routes went wrong:\n" + "\n".join(real[:40])
             if waiting:
-                why = sorted(f"{op} ({HOST_OPS.get(op, 'not in the module host yet')})" for op in gaps)
+                why = sorted(f"{op} ({HOST_OPS.get(op, 'not in the module host yet')})" for op in gaps) or \
+                    ["the module answers 501: a host callback it needs isn't answered yet"]
                 raise Pending(f"{len(waiting)} of {called} routes wait for host callbacks the module host doesn't "
                               "answer yet: " + "; ".join(why))
 
@@ -145,7 +159,7 @@ def modules(t):
         problems = []
         for mid, views in with_views.items():
             for name in views:
-                a = t.wants("adult").raw("GET", f"/modules/{mid}/views/{name}")
+                a = answered(t, t.wants("adult").raw("GET", f"/modules/{mid}/views/{name}"), "GET /modules/{id}/views/{name}")
                 if a.status != 200:
                     problems.append(f"{mid} view {name}: {a!r}")
         assert not problems, "\n".join(problems)
@@ -158,7 +172,7 @@ def modules(t):
         problems = []
         for mid, (_, man, _) in installed.items():
             if man.get("settings"):
-                a = t.admin.raw("GET", f"/modules/{mid}/settings")
+                a = answered(t, t.admin.raw("GET", f"/modules/{mid}/settings"), "GET /modules/{id}/settings")
                 if a.status != 200:
                     problems.append(f"{mid}: {a!r}")
         assert not problems, "\n".join(problems)

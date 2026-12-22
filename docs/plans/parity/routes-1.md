@@ -208,3 +208,9 @@ Covers the 184 route lines in routes-part-00 (from `/api/...` through `/api/lega
 - Show progress routes (RT1-171, 173): the bodies of `handleShowWatched` were not read line by line; the rows state the visible behaviour only.
 - Parental controls: per-profile features gate comments (RT1-155, 156, 086, 087) and original downloads (RT1-165); screen-time limits apply to playing routes (`timePlay`, e.g. RT1-042, 160, 178, 179) and progress ticks (RT1-168, 172, 181). Content filtering by age and library is applied per handler through library access and is not restated in each row.
 - Connection and pairing rows (RT1-010 to 015, 088 to 093, 089, 090) depend on the p2p and pairing packages for the exact codes and lock-out timings; those values were not restated.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `RT1-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

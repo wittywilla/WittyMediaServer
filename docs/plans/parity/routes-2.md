@@ -203,3 +203,9 @@ Covers the 184 route lines in routes-part-01: the route registrations in interna
 - Where-to-watch and platform listings (RT2-039, RT2-040, RT2-122, RT2-141) depend on the watch lookup and its region data; the platform list itself was not enumerated.
 - Library type list (RT2-004) and the libtranscode policy fields (RT2-021, RT2-025) are summarised: the policy's audio, subtitle and video option values were read from the policy code, and the full set of values is in internal/libtranscode/policy.go.
 - Go test column: matched by literal path in the `*_test.go` files. Routes whose tests build the path with a format string or a variable show `none`, so `none` does not prove no test exists.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `RT2-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

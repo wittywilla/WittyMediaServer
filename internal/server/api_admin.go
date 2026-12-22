@@ -32,18 +32,18 @@ import (
 // uiLanguagePattern: the language of the app's own pages, "de" or "pt-PT".
 var uiLanguagePattern = regexp.MustCompile(`^[a-z]{2}(-[A-Z]{2})?$`)
 
-var settingKeys = []string{"tmdbKey", "tvdbKey", "tvdbPin", "guideKey", "maxHeight", "menuLanguage", "audioLanguage", "subtitleLanguage", "uiLanguage",
-	"serverName", "audioCodec", "lowPower", "bdjEnabled", "dvdRegion", "blurayRegion", "dvdParental", "blurayAge", "discCountry", "saveMetadata", "saveWittyinfo", "dvdStart", "insertFx", "episodeView",
+var settingKeys = []string{"tmdbKey", "tvdbKey", "tvdbPin", "guideKey", "maxHeight", "audioLanguage", "subtitleLanguage", "uiLanguage",
+	"serverName", "audioCodec", "lowPower", "saveMetadata", "saveWittyinfo", "episodeView",
 	"hwEncoders", "gpuPathsOff", "directPlay", "qualityMode", "qualityProfile", "x264Preset", "crf", "maxBitrate", "audioBitrate",
 	"ffmpegVideoArgs", "ffmpegOutputArgs", "timeZone", "theme", "brandName", "brandColouring", "brandSpans", "brandMark", "maxSpeed",
-	"loginStyle", "profilesRemote", "setupDone", "kidsManagedBy", "insertSound", "tvmaze", "wikidata", "musicbrainz", "animeIn", "animeTitles",
+	"loginStyle", "profilesRemote", "setupDone", "kidsManagedBy", "tvmaze", "wikidata", "musicbrainz", "animeIn", "animeTitles",
 	"libraryGrouping", "updateCheck", "moduleUpdateCheck", "moduleAutoInstall", "uploads", "uploadMaxMb", "uploadAccountMb", "shareLinks", "lanDiscovery", "radioDirectory", "radioChecks",
-	"legalOwnerNotice", "legalOwnerContact", "noPoster", "pairRequirePin", settingSecondOpinion, "ratingCountry"}
+	"legalOwnerNotice", "legalOwnerContact", "noPoster", "pairRequirePin", "ratingCountry"}
 
 // settingDefaults are returned when a key has never been saved.
-var settingDefaults = map[string]string{"saveMetadata": "1", "saveWittyinfo": "1", "brandMark": brandname.DefaultMark, "noPoster": library.NoPosterFrame, "dvdStart": "menu", "insertFx": "1", "episodeView": "cards",
+var settingDefaults = map[string]string{"saveMetadata": "1", "saveWittyinfo": "1", "brandMark": brandname.DefaultMark, "noPoster": library.NoPosterFrame, "episodeView": "cards",
 	"theme": "default", "brandColouring": brandname.Auto, "directPlay": "1", "hwEncoders": "auto", "qualityMode": "easy", "qualityProfile": "balanced", "x264Preset": "veryfast", "crf": "21", "maxSpeed": "4",
-	"loginStyle": "profiles", "profilesRemote": "0", "kidsManagedBy": "adults", "insertSound": "1", "tvmaze": "1", "wikidata": "1", "musicbrainz": "1", "animeIn": "both", "animeTitles": "english",
+	"loginStyle": "profiles", "profilesRemote": "0", "kidsManagedBy": "adults", "tvmaze": "1", "wikidata": "1", "musicbrainz": "1", "animeIn": "both", "animeTitles": "english",
 	// libraryGrouping: another folder of a kind joins that kind's library
 	// ("combine"), or becomes a library of its own ("separate").
 	"libraryGrouping": "combine",
@@ -357,27 +357,25 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 	}
 	lanUrls, lanGuess, localOnly := s.homeAddresses(r)
 	writeJSON(w, 200, map[string]any{
-		"lanUrls":     lanUrls,
-		"lanGuess":    lanGuess,  // the home-network address, even while it only listens on this computer
-		"localOnly":   localOnly, // listens on this computer only
-		"version":     s.Version,
-		"go":          runtime.Version(),
-		"os":          runtime.GOOS,
-		"arch":        runtime.GOARCH,
-		"hostname":    host,
-		"dataDir":     s.Cfg.DataDir,
-		"ffmpeg":      s.Tools.FFmpeg,
-		"ffmpegInfo":  s.Tools.Version,
-		"encoders":    encoders,
-		"hardware":    hwList,
-		"hwTested":    hwDone,
-		"gpuPaths":    s.Tools.GPUPaths(),
-		"gpuInUse":    s.gpuInUse(r),
-		"gpus":        ffmpeg.GPUs(),
-		"graphics":    s.Tools.GraphicsStatus(),
-		"container":   ffmpeg.InContainer(),
-		"dvdSessions": s.DVD.Count(),
-		"blurays":     s.BD.Count(),
+		"lanUrls":    lanUrls,
+		"lanGuess":   lanGuess,  // the home-network address, even while it only listens on this computer
+		"localOnly":  localOnly, // listens on this computer only
+		"version":    s.Version,
+		"go":         runtime.Version(),
+		"os":         runtime.GOOS,
+		"arch":       runtime.GOARCH,
+		"hostname":   host,
+		"dataDir":    s.Cfg.DataDir,
+		"ffmpeg":     s.Tools.FFmpeg,
+		"ffmpegInfo": s.Tools.Version,
+		"encoders":   encoders,
+		"hardware":   hwList,
+		"hwTested":   hwDone,
+		"gpuPaths":   s.Tools.GPUPaths(),
+		"gpuInUse":   s.gpuInUse(r),
+		"gpus":       ffmpeg.GPUs(),
+		"graphics":   s.Tools.GraphicsStatus(),
+		"container":  ffmpeg.InContainer(),
 		// Windows only: whether Smart App Control is on, in words.
 		"smartAppControl": appcontrol.Words(appcontrol.State()),
 	})

@@ -97,7 +97,7 @@ type ConvertCounts struct {
 }
 
 // convertKinds are the items a .wittyinfo is for.
-const convertKinds = `('video', 'dvd-folder', 'dvd-iso', 'bluray-folder', 'bluray-iso')`
+const convertKinds = `('video')`
 
 func (s *Store) convertItemIDs(ctx context.Context, libs []int64) ([]int64, error) {
 	return s.idsIn(ctx, `SELECT id FROM items WHERE kind IN `+convertKinds+` AND library_id = ? ORDER BY id`, libs)
@@ -148,9 +148,6 @@ func (s *Store) besideItem(ctx context.Context, it *Item, subtitles bool) beside
 		return out
 	}
 	dir, base := filepath.Dir(it.Path), strings.TrimSuffix(filepath.Base(it.Path), filepath.Ext(it.Path))
-	if it.Kind == "dvd-folder" || it.Kind == "bluray-folder" {
-		dir, base = it.Path, filepath.Base(it.Path)
-	}
 	lib, _ := s.Library(ctx, it.LibraryID)
 	if it.ShowID != nil {
 		if p := filepath.Join(dir, base+".nfo"); nfoUsable(lib, p) && fileThere(p) {

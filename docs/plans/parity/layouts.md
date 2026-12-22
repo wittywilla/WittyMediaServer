@@ -254,3 +254,9 @@ Covers `internal/layout`, `internal/themes`, `internal/sduistore`, `internal/bra
 - `pkg/sdui/catalog_data.go` line numbers in the prop enumerations (LAY-118 to LAY-132) come from one scan of enumerated values; the exact prop names are in that file's `pEnum` calls.
 - The default `brandMark` setting is `image` (api_admin.go:44), while the parser treats an empty value as `letter`. I recorded the default as the setting's own default (image).
 - The radio and podcast pages (web/src/pages/RadioLibrary.tsx, web/src/pages/Podcasts.tsx) switch between tabs such as Search, Stream address and Playlist. Those tabs add items rather than change how a list looks, so I did not list them as views. Their owner (module or server) is unconfirmed.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `LAY-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

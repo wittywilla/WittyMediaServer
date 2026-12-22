@@ -406,3 +406,9 @@ Covers server-go internal/channels (incl. madelogo), livetv, tuner (incl. mpegts
 - Whether the built-in MIDI software synthesiser (internal/midi) should be a module of its own.
 - Some Go source lines were taken from file outlines and may be off by a few lines; they were checked against the source for the symbol names but not every line was opened.
 - Several Go source cells point to test-free functions (Test column "none") where a test may exist under another name; check when a Rust owner is assigned.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `BIM-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

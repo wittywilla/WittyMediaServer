@@ -161,8 +161,6 @@ func (rv *sduiResolver) item(it *library.Item) sdui.Item {
 		}
 	case it.Kind == "photo":
 		out.Kind = "photo"
-	case strings.HasPrefix(it.Kind, "dvd") || strings.HasPrefix(it.Kind, "bluray") || it.Kind == library.CDKind:
-		out.Kind, playable = "disc", true
 	case it.ShowID != nil:
 		out.Kind, out.ShowTitle, out.ShowID, playable = "episode", it.ShowTitle, itoa(*it.ShowID), true
 		if it.Season != nil {
@@ -344,7 +342,7 @@ func (rv *sduiResolver) libraryRows(l *library.Library, sortBy string, desc bool
 		res.Total = -1
 		return res
 	}
-	items, _, err := s.Store.Items(rv.ctx, library.ItemQuery{LibraryID: l.ID, Sort: sortBy, Desc: desc, Limit: limit, Offset: req.Offset, Access: rv.acc, NoTotal: true, Brief: true, Search: search})
+	items, _, err := s.Store.Items(rv.ctx, library.ItemQuery{LibraryID: l.ID, Sort: sortBy, Desc: desc, Limit: limit, Offset: req.Offset, Access: rv.acc, NoTotal: true, Search: search})
 	if err != nil {
 		return sdui.SourceResult{}
 	}
@@ -578,7 +576,7 @@ func (rv *sduiResolver) Items(req sdui.SourceRequest) (sdui.SourceResult, error)
 			}
 			return page(all, req), nil
 		}
-		items, _, err := s.Store.Items(rv.ctx, library.ItemQuery{Sort: "added", Desc: true, Limit: req.Limit + 1, Offset: req.Offset, Access: rv.acc, NoTotal: true, Brief: true, NoEpisodes: true, NoGallery: true, Watchable: true})
+		items, _, err := s.Store.Items(rv.ctx, library.ItemQuery{Sort: "added", Desc: true, Limit: req.Limit + 1, Offset: req.Offset, Access: rv.acc, NoTotal: true, NoEpisodes: true, NoGallery: true, Watchable: true})
 		if err != nil {
 			return sdui.SourceResult{}, err
 		}
@@ -624,7 +622,7 @@ func (rv *sduiResolver) Items(req sdui.SourceRequest) (sdui.SourceResult, error)
 		}
 		return page(all, req), nil
 	case "featured":
-		q := library.ItemQuery{Sort: "added", Desc: true, Limit: 40, NoEpisodes: true, NoGallery: true, HasArt: true, Access: rv.acc, NoTotal: true, Brief: true}
+		q := library.ItemQuery{Sort: "added", Desc: true, Limit: 40, NoEpisodes: true, NoGallery: true, HasArt: true, Access: rv.acc, NoTotal: true}
 		if lib != nil {
 			q.LibraryID = lib.ID
 		}
@@ -759,7 +757,7 @@ func (rv *sduiResolver) Items(req sdui.SourceRequest) (sdui.SourceResult, error)
 			return sdui.SourceResult{}, nil
 		}
 		album, artist := src.Str("album"), src.Str("artist")
-		q := library.ItemQuery{LibraryID: lib.ID, Kind: "audio", Sort: "track", Access: rv.acc, Brief: true, Album: &album, NoTotal: true}
+		q := library.ItemQuery{LibraryID: lib.ID, Kind: "audio", Sort: "track", Access: rv.acc, Album: &album, NoTotal: true}
 		if artist != "" {
 			q.AlbumArtist = &artist
 		}
@@ -886,7 +884,7 @@ func (rv *sduiResolver) episodes(src sdui.Source, req sdui.SourceRequest) (sdui.
 	if err != nil {
 		return sdui.SourceResult{}, nil
 	}
-	eps, _, err := s.Store.Items(rv.ctx, library.ItemQuery{ShowID: sh.ID, Access: rv.acc, Limit: 3000, NoTotal: true, Brief: true})
+	eps, _, err := s.Store.Items(rv.ctx, library.ItemQuery{ShowID: sh.ID, Access: rv.acc, Limit: 3000, NoTotal: true})
 	if err != nil {
 		return sdui.SourceResult{}, err
 	}
@@ -1125,7 +1123,7 @@ func (rv *sduiResolver) Subject() (*sdui.Item, error) {
 		// Play starts the next episode to watch, or the first.
 		if next, _ := s.Store.NextUpItems(rv.ctx, rv.u.ID, []int64{sh.ID}, rv.acc, 1); len(next) > 0 {
 			it.NextID = itoa(next[0].ID)
-		} else if first, _, _ := s.Store.Items(rv.ctx, library.ItemQuery{ShowID: sh.ID, Access: rv.acc, Limit: 1, NoTotal: true, Brief: true}); len(first) > 0 {
+		} else if first, _, _ := s.Store.Items(rv.ctx, library.ItemQuery{ShowID: sh.ID, Access: rv.acc, Limit: 1, NoTotal: true}); len(first) > 0 {
 			it.NextID = itoa(first[0].ID)
 		}
 		if it.NextID != "" {
@@ -1375,7 +1373,7 @@ func (s *Server) recentlyPlayedGames(rv *sduiResolver, limit int) []playedGame {
 	for _, e := range played {
 		ids = append(ids, e.ItemID)
 	}
-	items, _, err := s.Store.Items(rv.ctx, library.ItemQuery{IDs: ids, Kind: "game", Access: rv.acc, Limit: len(ids), Brief: true, NoTotal: true})
+	items, _, err := s.Store.Items(rv.ctx, library.ItemQuery{IDs: ids, Kind: "game", Access: rv.acc, Limit: len(ids), NoTotal: true})
 	if err != nil {
 		return nil
 	}

@@ -156,7 +156,10 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
         );
         let mut q = c.prepare(&sql)?;
         let rows = q.query_map(params_from_iter(chunk.iter()), |r| {
-            Ok((r.get::<_, String>(0)?, Known { size: r.get(2)?, modified: r.get(3)?, read_at: r.get(4)?, taken: r.get(5)? }))
+            Ok((
+                r.get::<_, String>(0)?,
+                Known { size: r.get(2)?, modified: r.get(3)?, read_at: r.get(4)?, taken: r.get(5)? },
+            ))
         })?;
         for row in rows {
             let (path, k) = row?;
@@ -169,7 +172,11 @@ pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, 
 /// Whether a known file may be left as it is: same size and time, read before, and, in a full rescan, read since it
 /// began (LIB-002).
 pub(crate) fn unchanged(k: &Known, size: u64, mtime_ns: i64, run: &Run) -> bool {
-    !k.taken && k.size == size as i64 && k.modified == mtime_ns && k.read_at > 0 && (!run.full() || k.read_at >= run.since)
+    !k.taken
+        && k.size == size as i64
+        && k.modified == mtime_ns
+        && k.read_at > 0
+        && (!run.full() || k.read_at >= run.since)
 }
 
 /// Says a folder's unchanged files were seen, and brings back any that had gone.

@@ -318,7 +318,10 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
     // The one it failed on is told, and stays with the server.
     let said: Vec<_> = status.problems.iter().map(|p| (p.path.clone().unwrap_or_default(), &p.message)).collect();
     assert_eq!(said.len(), 1, "{status:?}");
-    assert!(said[0].0.ends_with("Torn Map (2013).iso") && said[0].1.contains("the server scanned it itself"), "{said:?}");
+    assert!(
+        said[0].0.ends_with("Torn Map (2013).iso") && said[0].1.contains("the server scanned it itself"),
+        "{said:?}"
+    );
 
     // Off again, the image is the server's again.
     server.modules.set("discs", false, vec![]).await.unwrap();

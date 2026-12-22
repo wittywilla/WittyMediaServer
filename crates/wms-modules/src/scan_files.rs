@@ -105,10 +105,8 @@ impl ScanFiles {
         }
         sent.count += 1;
         let dir = folder.split('/').filter(|p| !p.is_empty()).fold(at.from.to_owned(), |dir, part| dir.join(part));
-        let folder = sent
-            .folders
-            .entry(folder.to_owned())
-            .or_insert_with(|| Folder { dir: dir.clone(), files: HashMap::new() });
+        let folder =
+            sent.folders.entry(folder.to_owned()).or_insert_with(|| Folder { dir: dir.clone(), files: HashMap::new() });
         if folder.dir != dir {
             // The same folder in another of the library's folders: the module can only mean the last one.
             *folder = Folder { dir, files: HashMap::new() };
@@ -123,7 +121,8 @@ impl ScanFiles {
         let sent = held.get(&(module.to_owned(), library.to_owned()))?;
         let beside = sent.folders.get(folder)?;
         let own = beside.files.get(name).is_some_and(fresh);
-        let plain = !matches!(name, "" | "." | "..") && !name.contains(['\\', '\0']) && !(cfg!(windows) && name.contains(':'));
+        let plain =
+            !matches!(name, "" | "." | "..") && !name.contains(['\\', '\0']) && !(cfg!(windows) && name.contains(':'));
         if !own && !(plain && beside.files.values().any(fresh)) {
             return None;
         }

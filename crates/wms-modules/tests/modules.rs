@@ -22,13 +22,14 @@ use witty::{
 use witty_api::{
     host::{
         EmitEvent, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, Notification,
-        PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SettingsPut, StorePut, TranscodeRequest,
+        PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SettingsPut, StorePut,
+        TranscodeRequest,
     },
     module::{Event, JobRun, Person},
 };
 use wms_modules::{
-    Error, Folders, Found, Identified, Identify, JobRunWhy, Library, Modules, Place, ScanClaims, ScannedBy, Served, Transcoding,
-    Unidentified, Watcher,
+    Error, Folders, Found, Identified, Identify, JobRunWhy, Library, Modules, Place, ScanClaims, ScannedBy, Served,
+    Transcoding, Unidentified, Watcher,
 };
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
@@ -814,12 +815,9 @@ async fn a_module_reads_only_the_files_a_running_scan_asked_it_about_and_those_b
     }
     let long: Vec<u8> = (0..(3 << 20)).map(|i| (i % 251) as u8).collect();
     std::fs::write(films.join("long.rom"), &long).unwrap();
-    for (name, bytes) in [
-        ("a/disc.rom", "SHEET"),
-        ("a/Disc.BIN", "DATA0123"),
-        ("a/deeper/x.bin", "DEEP"),
-        ("b/never.rom", "NEVER"),
-    ] {
+    for (name, bytes) in
+        [("a/disc.rom", "SHEET"), ("a/Disc.BIN", "DATA0123"), ("a/deeper/x.bin", "DEEP"), ("b/never.rom", "NEVER")]
+    {
         std::fs::write(films.join(name), bytes).unwrap();
     }
     std::fs::write(dir.path().join("secret.txt"), "SECRET").unwrap();

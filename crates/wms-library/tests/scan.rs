@@ -2512,7 +2512,10 @@ async fn a_module_takes_the_images_in_a_film_library_and_leaves_the_films_to_the
     assert_eq!(w.rows("SELECT id FROM items ORDER BY id").await, ids);
     let left = "SELECT count(*) FROM items WHERE extra LIKE '%moduleGroup%' OR extra LIKE '%facets%'";
     assert_eq!(w.rows(left).await[0][0], "0");
-    assert!(w.rows("SELECT json_extract(extra, '$.disc') FROM items WHERE title = 'Paper Lantern'").await[0][0].contains("dvd"));
+    assert!(
+        w.rows("SELECT json_extract(extra, '$.disc') FROM items WHERE title = 'Paper Lantern'").await[0][0]
+            .contains("dvd")
+    );
 
     // What has gone is gone, whoever had it.
     scan(&with, id, ScanMode::Changes).await;
@@ -2539,7 +2542,9 @@ async fn a_module_in_trouble_leaves_the_images_to_the_server_and_the_scan_finish
         });
         scan(&s, id, ScanMode::Changes).await;
         let (lantern, said) = match how {
-            Taking::FailsOnOne => ("images, dvd-iso", "couldn't say what this file is, so the server scanned it itself: it is torn"),
+            Taking::FailsOnOne => {
+                ("images, dvd-iso", "couldn't say what this file is, so the server scanned it itself: it is torn")
+            }
             Taking::Hangs => ("server, ", "it said nothing for"),
             _ => ("server, ", "it is gone"),
         };
@@ -2572,7 +2577,7 @@ async fn a_scan_of_one_folder_keeps_the_rest_of_a_modules_group() {
     assert_eq!(taken(&w).await, [film.to_owned(), quay("Quiet Quay Disc 1.iso+Quiet Quay Disc 2.iso")]);
 
     dvd_image(&films.join("three/Quiet Quay Disc 3.iso"));
-    let part = |name: &str| vec![wms_library::Scope::Folder(films.join(name))];
+    let part = |name: &str| vec![wms_library::Scope::Tree(films.join(name))];
     assert_eq!(s.start_in(id, part("three")).await.unwrap(), Started::Started);
     wait(&s, id).await;
     let all = quay("Quiet Quay Disc 1.iso+Quiet Quay Disc 2.iso+Quiet Quay Disc 3.iso");

@@ -146,7 +146,8 @@ impl ScanModules for ModuleScans {
             };
             let answers = ask(files, &scan.silent, heard, call).await?;
             let claimed = answers.into_iter().filter(|(_, said)| said.claim).map(|(file, said)| {
-                let folder = file.path.parent().and_then(|p| relative(&scan.folders, p)).map_or_else(String::new, |(_, p)| p);
+                let folder =
+                    file.path.parent().and_then(|p| relative(&scan.folders, p)).map_or_else(String::new, |(_, p)| p);
                 Claim { file, folder, said }
             });
             lock(&scan.claims).extend(claimed);

@@ -22,8 +22,8 @@ use witty_api::{
     Problem,
     host::{
         EmitEvent, GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ListStoreParams, Notification,
-        PersonSettings, Progress, PutStoreParams, ReadScanFileParams, Secret, Settings, SettingsPut, StoreList, StorePut, StoreValue,
-        Token, TranscodeRequest, TranscodeStream,
+        PersonSettings, Progress, PutStoreParams, ReadScanFileParams, Secret, Settings, SettingsPut, StoreList,
+        StorePut, StoreValue, Token, TranscodeRequest, TranscodeStream,
     },
 };
 use witty_hostkit::token::{self, Claims};

@@ -149,7 +149,10 @@ async fn ask(
         let notes = Notes { r, module: &m.name, left: &left, heard: &heard };
         let asked = modules.identify(&m.id, library, &folder, batch, false, &notes);
         if let Err(e) = Box::pin(r.raced(patiently(asked, &heard, most))).await? {
-            r.problem("", &format!("{} stopped saying what files are, so the server scanned the rest itself: {e}", m.name));
+            r.problem(
+                "",
+                &format!("{} stopped saying what files are, so the server scanned the rest itself: {e}", m.name),
+            );
             break;
         }
     }

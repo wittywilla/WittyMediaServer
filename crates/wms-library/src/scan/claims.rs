@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use wms_scan::names::rules::root_for;
-use wms_scan::names::{LibraryKind, ParseOptions, ScanProfile, parse_path_with};
+use wms_scan::names::{FileClass, LibraryKind, ParseOptions, ScanProfile, classify, parse_path_with};
 use wms_scan::sidecars::pictures::FolderPictures;
 use wms_scan::walk::FileEntry;
 
@@ -73,12 +73,15 @@ async fn patiently<T>(
 
 /// How the server's own scan calls a disc or a file of a library of this kind. A claimed file's item is called the
 /// same, so that it stays the same item, with all that is known of it, when its module comes or goes.
-fn item_kind(kind: LibraryKind) -> &'static str {
+fn item_kind(kind: LibraryKind, first: &Path) -> &'static str {
     match kind.info().profile {
         _ if kind.is_episodic() => "video",
         ScanProfile::Video | ScanProfile::Clips | ScanProfile::Creator => "movie",
         ScanProfile::Audio => "track",
-        ScanProfile::Books | ScanProfile::Photos | ScanProfile::None => "video",
+        ScanProfile::Books => super::books::kind_of(first),
+        ScanProfile::Photos if classify(&first.to_string_lossy()) == FileClass::Video => "video",
+        ScanProfile::Photos => "photo",
+        ScanProfile::None => "video",
     }
 }
 
@@ -242,7 +245,7 @@ async fn save(r: &mut Runner, c: &Claimer, mut items: Vec<ModuleItem>) -> R<Vec<
 /// The item of a claim: the module's word and title for it, and what the server's own scan would read from its name
 /// and find beside it.
 fn draft(r: &Runner, it: &Ready, pictures: Option<&FolderPictures>) -> Draft {
-    let mut d = by_module::draft(it, item_kind(r.kind));
+    let mut d = by_module::draft(it, item_kind(r.kind, &it.item.files[0]));
     let first = &it.item.files[0];
     let opts = ParseOptions { rules: Some(&r.rules), roots: &r.roots, ..ParseOptions::default() };
     let name = parse_path_with(r.kind, &root_for(&r.roots, first), first, &opts);

@@ -93,9 +93,12 @@ fn file_stem(name: &str) -> &str {
 /// Whether `path` is the only video or disc file in its folder.
 pub fn sole_media(dir: &Path, path: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    // By name, not by whole path: the path given may spell its separators or letters otherwise than the listing
+    // does (a Windows path with a `/` in it), and it is the folder's own entry that is looked for.
+    let own = path.file_name().map(|n| n.to_string_lossy().to_lowercase());
     for e in entries.flatten() {
         if e.file_type().is_ok_and(|t| t.is_dir())
-            || e.path().to_string_lossy().eq_ignore_ascii_case(&path.to_string_lossy())
+            || own.as_deref().is_some_and(|n| e.file_name().to_string_lossy().to_lowercase() == n)
         {
             continue;
         }
@@ -620,6 +623,16 @@ pub fn write_beside(path: &Path, data: &[u8], roots: &[PathBuf]) -> Result<(), W
         return Err(WriteError::Outside(p.to_string_lossy().into_owned()));
     }
     let dir = p.parent().ok_or_else(|| WriteError::Outside(p.to_string_lossy().into_owned()))?;
+    // Where the folder really is, now: a folder swapped for a link out of the library is not written into, and neither
+    // is a file swapped for a link (the write would land where the link leads).
+    let outside = || WriteError::Outside(p.to_string_lossy().into_owned());
+    let real = dir.canonicalize()?;
+    if !roots.iter().any(|r| r.canonicalize().is_ok_and(|r| real.starts_with(r))) {
+        return Err(outside());
+    }
+    if std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(outside());
+    }
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp = dir.join(format!(".wms-{}-{name}.tmp", std::process::id()));
     std::fs::write(&tmp, data)?;
@@ -651,6 +664,27 @@ pub fn write_nfo(path: &Path, xml: &str, roots: &[PathBuf]) -> Result<bool, Writ
 mod tests {
     use super::*;
     use crate::sidecars::nfo::{Nfo, NfoKind};
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_or_file_swapped_for_a_link_out_of_the_library_is_not_written() {
+        let root = tempfile::tempdir().unwrap();
+        let away = tempfile::tempdir().unwrap();
+        let roots = vec![root.path().to_path_buf()];
+        // A folder of the library that was swapped for a link to somewhere else.
+        std::os::unix::fs::symlink(away.path(), root.path().join("Film (2001)")).unwrap();
+        let there = root.path().join("Film (2001)").join("poster.jpg");
+        assert!(matches!(write_beside(&there, b"x", &roots), Err(WriteError::Outside(_))));
+        assert!(!away.path().join("poster.jpg").exists());
+        // A file that was swapped for a link: what it leads to is left alone.
+        std::fs::write(away.path().join("theirs.nfo"), "theirs").unwrap();
+        std::os::unix::fs::symlink(away.path().join("theirs.nfo"), root.path().join("Film.nfo")).unwrap();
+        assert!(matches!(write_beside(&root.path().join("Film.nfo"), b"ours", &roots), Err(WriteError::Outside(_))));
+        assert_eq!(std::fs::read_to_string(away.path().join("theirs.nfo")).unwrap(), "theirs");
+        // A plain file inside is written.
+        write_beside(&root.path().join("Other.nfo"), b"ok", &roots).unwrap();
+        assert_eq!(std::fs::read_to_string(root.path().join("Other.nfo")).unwrap(), "ok");
+    }
 
     #[test]
     fn layout_follows_the_common_names() {

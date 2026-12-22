@@ -27,7 +27,7 @@ static EPISODE_TITLE: LazyLock<Regex> =
 
 impl Sources {
     async fn anilist_query(&self, q: &str, vars: Value) -> Result<Value> {
-        self.gates.anilist.pass(self.cfg.pacing.anilist).await;
+        self.kept.gates.anilist.pass(self.cfg.pacing.anilist).await;
         let body = json!({"query": q, "variables": vars}).to_string();
         let req = Request::post_json(self.cfg.urls.anilist.clone(), body)
             .header("Accept", "application/json")

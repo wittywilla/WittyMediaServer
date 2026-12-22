@@ -40,6 +40,12 @@ pub struct WalkOptions {
     /// Also report files the kind doesn't want (NFOs, subtitles, pictures), as class `Other`
     /// and so on, for a caller that reads sidecars. Samples and ignored names stay out.
     pub include_unwanted: bool,
+    /// Also report playlist files (M3U, PLS, XSPF, ASX...) as class `Other`, whatever their size, in a library of
+    /// sound (LIB-080).
+    pub playlists: bool,
+    /// Report only the files whose names end in one of these (lower case, without the dot), whatever the kind wants,
+    /// for a module that takes them. Samples and ignored names stay out, and so does what is inside a disc folder.
+    pub endings: Vec<String>,
 }
 
 impl WalkOptions {
@@ -51,8 +57,16 @@ impl WalkOptions {
             roots: Vec::new(),
             max_depth: DEFAULT_MAX_DEPTH,
             include_unwanted: false,
+            playlists: false,
+            endings: Vec::new(),
         }
     }
+}
+
+/// Whether a name ends in one of these endings (lower case, without the dot).
+pub fn has_ending(name: &str, endings: &[String]) -> bool {
+    let name = name.to_lowercase();
+    endings.iter().any(|e| name.strip_suffix(e.as_str()).is_some_and(|stem| stem.len() > 1 && stem.ends_with('.')))
 }
 
 /// A file the walk found.
@@ -132,6 +146,16 @@ impl Walker {
             },
             |i| matches!(i, WalkItem::Disc(_)),
         )
+    }
+
+    /// Reads the next folder and gives what it holds, which may be nothing; `None` once all are read. For a caller
+    /// that has to know the walk goes on while nothing is found.
+    pub fn next_folder(&mut self) -> Option<Vec<WalkItem>> {
+        if self.pending.is_empty() {
+            return None;
+        }
+        self.step();
+        Some(self.out.drain(..).collect())
     }
 
     fn leads_inside(&self, path: &Path) -> Option<fs::Metadata> {
@@ -235,6 +259,12 @@ impl Walker {
             if matches!(info.profile, ScanProfile::Creator | ScanProfile::Photos) && name.starts_with('.') {
                 continue;
             }
+            let asked = &self.opts.endings;
+            if !asked.is_empty()
+                && (!has_ending(&name, asked) || (info.skip_samples && crate::names::kinds::is_sample_name(&name)))
+            {
+                continue;
+            }
             let md = if ft.is_symlink() {
                 // Never a link to a folder, and a link to a file only when it stays in the library.
                 match self.leads_inside(&path) {
@@ -256,6 +286,14 @@ impl Walker {
             };
             let stamp = FileStamp::of(&md);
             let class = classify(&name);
+            if !self.opts.endings.is_empty() {
+                self.out.push_back(WalkItem::File(FileEntry { path, class, stamp }));
+                continue;
+            }
+            if self.opts.playlists && crate::music::playlist_format(&name).is_some() {
+                self.out.push_back(WalkItem::File(FileEntry { path, class: FileClass::Other, stamp }));
+                continue;
+            }
             if !self.wanted(&name, class, stamp.size) {
                 if self.opts.include_unwanted && !matches!(class, FileClass::Unnamed) {
                     self.out.push_back(WalkItem::File(FileEntry { path, class, stamp }));

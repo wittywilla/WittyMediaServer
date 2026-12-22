@@ -17,7 +17,7 @@ WittyVideo, WittyChannels, WittyShorts, WittyAudio and WittyPodcasts are part of
 | 0.8.0-alpha | Right-click menus; library customisation; watch together |
 | Later | Skip intro and credits shared across episodes by audio fingerprint (thumbnails and intro detection get tasks of their own first); trailers and extras from the person's own folders; HDR to SDR tone mapping on more hardware encoders (today hardware encoders only for 8-bit) |
 
-Library transcoding (our own FFmpeg engine, optional Tdarr connection): automatic runs exist. Later: worker nodes of our own stay out (a 0.6.0 decision); better reporting of what each run saved.
+Library transcoding (our own FFmpeg engine, optional the transcode manager connection): automatic runs exist. Later: worker nodes of our own stay out (a 0.6.0 decision); better reporting of what each run saved.
 
 ## WittyChannels
 

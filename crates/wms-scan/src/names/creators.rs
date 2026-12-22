@@ -12,6 +12,9 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
 static BRACKET_ID: LazyLock<Regex> = LazyLock::new(|| fixed(r"\s*\[[A-Za-z0-9_-]{6,}\]$"));
+static DAY: LazyLock<Regex> = LazyLock::new(|| fixed(r"^(\d{4})-?(\d{2})-?(\d{2})"));
+static DAY_INSIDE: LazyLock<Regex> =
+    LazyLock::new(|| fixed(r"(?:^|\D)((?:19|20)\d{2}[-_.]?(?:0[1-9]|1[0-2])[-_.]?(?:0[1-9]|[12]\d|3[01]))(?:\D|$)"));
 static ARTIST_TITLE: LazyLock<Regex> = LazyLock::new(|| fixed(r"^(.+?)\s+[-\u{2013}\u{2014}]\s+(.+)$"));
 
 /// Where a creator's video sits.
@@ -58,6 +61,33 @@ pub fn music_video_names(file_name: &str) -> Option<(String, String)> {
     Some((m.get(1)?.as_str().trim().to_string(), m.get(2)?.as_str().trim().to_string()))
 }
 
+/// A day as a video's source writes it, "20240531" or "2024-05-31" with or without a time, as `YYYY-MM-DD`. `None` when
+/// it isn't a day.
+pub fn upload_date(text: &str) -> Option<String> {
+    let m = DAY.captures(text.trim())?;
+    let (year, month, day) = (m.get(1)?.as_str(), m.get(2)?.as_str(), m.get(3)?.as_str());
+    let within = |part: &str, most: u32| part.parse::<u32>().is_ok_and(|n| (1..=most).contains(&n));
+    (within(month, 12) && within(day, 31)).then(|| format!("{year}-{month}-{day}"))
+}
+
+/// The day in a file's name, as `YYYY-MM-DD`.
+pub fn date_in_name(stem: &str) -> Option<String> {
+    let found = DAY_INSIDE.captures(stem)?.get(1)?.as_str();
+    upload_date(&found.chars().filter(char::is_ascii_digit).collect::<String>())
+}
+
+/// Where a video came from, by the name people know it by: an archiver writes "SiteTab" or "Site:playlist" for "Site",
+/// and "generic" when it doesn't know.
+pub fn platform_name(archiver: &str) -> String {
+    let name = archiver.split(':').next().unwrap_or("").trim();
+    if name.eq_ignore_ascii_case("generic") {
+        return String::new();
+    }
+    let short = name.strip_suffix("Tab").unwrap_or(name);
+    let short = short.strip_suffix("Video").unwrap_or(short);
+    if short.is_empty() { name.to_owned() } else { short.to_owned() }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -87,6 +117,19 @@ mod tests {
         assert_eq!(clean_title("a_day_out"), "a day out");
         assert_eq!(clean_title("A Day Out"), "A Day Out");
         assert_eq!(clean_title("[abcdef12]"), "[abcdef12]", "an id alone has nothing else to be called");
+    }
+
+    #[test]
+    fn days_and_places_are_read_as_archivers_write_them() {
+        assert_eq!(upload_date("20240531").as_deref(), Some("2024-05-31"));
+        assert_eq!(upload_date("2024-05-31T10:00:00Z").as_deref(), Some("2024-05-31"));
+        assert!(["", "2024", "2024-00-10", "2024-13-10", "soon"].iter().all(|t| upload_date(t).is_none()));
+        assert_eq!(date_in_name("clip 2023-07-04 evening").as_deref(), Some("2023-07-04"));
+        assert_eq!(date_in_name("VID_20230704_101500").as_deref(), Some("2023-07-04"));
+        assert_eq!(date_in_name("part 123456789012"), None);
+        assert_eq!(platform_name("ExampleTab"), "Example");
+        assert_eq!(platform_name("example:playlist"), "example");
+        assert_eq!((platform_name("generic"), platform_name("Video")), (String::new(), "Video".into()));
     }
 
     #[test]

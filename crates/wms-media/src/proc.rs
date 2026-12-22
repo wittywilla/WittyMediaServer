@@ -19,6 +19,25 @@ use crate::error::{MediaError, Result};
 use crate::redact::redact_args;
 use crate::tail::Tail;
 
+/// Writes a program (a shell script) that is ready to run, for stand-ins in tests.
+///
+/// A child of this process writes it, so this process never holds the file open for writing. Otherwise a test in
+/// another thread that forks at that moment carries the write handle into its child, and running the script fails
+/// with "Text file busy" on Linux.
+#[cfg(unix)]
+pub fn write_program(path: &Path, script: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let written = child.stdin.take().map_or(Ok(()), |mut stdin| stdin.write_all(script.as_bytes()));
+    let status = child.wait()?;
+    written?;
+    if status.success() { Ok(()) } else { Err(std::io::Error::other(format!("writing {} failed", path.display()))) }
+}
+
 /// The nice value for background jobs (Unix). The same as 0.9 gave a conversion.
 pub const LOW_NICE: i32 = 15;
 /// BELOW_NORMAL_PRIORITY_CLASS (Windows).
@@ -93,7 +112,7 @@ fn program_name(program: &Path) -> String {
     name.strip_suffix(".exe").map(str::to_owned).unwrap_or(name)
 }
 
-/// Builds the command: no stdin, piped output, killed when dropped, never a window on Windows.
+/// Builds the command: stdin closed unless the caller says otherwise, piped output, killed when dropped, never a window on Windows.
 fn command(program: &Path, args: &[OsString], low: bool) -> Command {
     #[cfg(target_os = "linux")]
     if let Some(wrapped) = child_shim::wrap(program, args, low) {
@@ -105,7 +124,7 @@ fn command(program: &Path, args: &[OsString], low: bool) -> Command {
 }
 
 fn finish(mut cmd: Command, low: bool) -> Command {
-    cmd.stdin(Stdio::null()).kill_on_drop(true);
+    cmd.kill_on_drop(true);
     #[cfg(windows)]
     {
         let mut flags = CREATE_NO_WINDOW;
@@ -140,8 +159,21 @@ impl Child {
     /// Starts a program with no window of its own, at low priority when `low` is set. The caller pipes what it wants
     /// through [`Child::inner_mut`]; the program is killed when this is dropped.
     pub fn spawn(program: &Path, args: &[OsString], low: bool, stdout: Stdio, stderr: Stdio) -> Result<Child> {
+        Child::spawn_with_stdin(program, args, low, Stdio::null(), stdout, stderr)
+    }
+
+    /// As [`Child::spawn`], with the program's standard input given: a pipe that the caller writes through
+    /// [`Child::inner_mut`] (`stdin.take()`), for bytes that must not be passed to the program as a path.
+    pub fn spawn_with_stdin(
+        program: &Path,
+        args: &[OsString],
+        low: bool,
+        stdin: Stdio,
+        stdout: Stdio,
+        stderr: Stdio,
+    ) -> Result<Child> {
         let mut cmd = command(program, args, low);
-        cmd.stdout(stdout).stderr(stderr);
+        cmd.stdin(stdin).stdout(stdout).stderr(stderr);
         let inner = cmd.spawn().map_err(|source| MediaError::Io { program: program_name(program), source })?;
         if low {
             lower_priority(inner.id());
@@ -210,7 +242,7 @@ impl Child {
 
 async fn read_limited<R: AsyncRead + Unpin>(mut r: R, limit: usize) -> std::io::Result<(Vec<u8>, bool)> {
     let mut out = Vec::new();
-    let mut buf = [0u8; 16 << 10];
+    let mut buf = vec![0u8; 16 << 10];
     loop {
         let n = r.read(&mut buf).await?;
         if n == 0 {
@@ -224,7 +256,7 @@ async fn read_limited<R: AsyncRead + Unpin>(mut r: R, limit: usize) -> std::io::
 }
 
 async fn read_tail<R: AsyncRead + Unpin>(mut r: R, mut tail: Tail) -> Tail {
-    let mut buf = [0u8; 16 << 10];
+    let mut buf = vec![0u8; 16 << 10];
     while let Ok(n) = r.read(&mut buf).await {
         if n == 0 {
             break;

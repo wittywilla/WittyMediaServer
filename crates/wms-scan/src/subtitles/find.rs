@@ -394,6 +394,31 @@ mod tests {
     }
 
     #[test]
+    fn every_label_word_marks_its_kind() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let root = dir.path();
+        write(root, "Film.mkv", b"x");
+        for n in ["Film.foreign.srt", "Film.hi.srt", "Film.cc.srt", "Film.hearing.srt"] {
+            write(root, n, b"x");
+        }
+        let got = by_name(root, "Film.mkv");
+        assert!(got["Film.foreign.srt"].forced && !got["Film.foreign.srt"].sdh);
+        for n in ["Film.hi.srt", "Film.cc.srt", "Film.hearing.srt"] {
+            assert!(got[n].sdh && !got[n].forced && got[n].language.is_empty(), "{n}");
+        }
+    }
+
+    #[test]
+    fn every_subtitle_folder_name_is_looked_in() {
+        for folder in ["subs", "Subtitles", "sub", "SUBTITLE"] {
+            let dir = tempfile::tempdir().expect("tmp");
+            write(dir.path(), "Film.mkv", b"x");
+            write(dir.path(), &format!("{folder}/Film.fr.srt"), b"x");
+            assert_eq!(by_name(dir.path(), "Film.mkv").len(), 1, "{folder}");
+        }
+    }
+
+    #[test]
     fn every_listed_type_is_known() {
         for n in [
             "a.srt", "a.ass", "a.ssa", "a.vtt", "a.sub", "a.idx", "a.sup", "a.pgs", "a.sbv", "a.ttml", "a.dfxp",

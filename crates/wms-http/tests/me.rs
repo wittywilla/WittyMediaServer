@@ -226,7 +226,7 @@ async fn extra_time_is_1_to_240_minutes_and_not_for_administrators() {
     assert_eq!(child.ask_for_extra_time(&with_pin(240, PIN)).await.unwrap().extra_seconds, 14_460);
 }
 
-fn choice(mode: StreamingMode) -> StreamingChoice {
+fn choice(mode: StreamingChoiceMode) -> StreamingChoice {
     StreamingChoice {
         mode,
         max_height: None,
@@ -242,8 +242,8 @@ async fn streaming_choices_for_home_and_away() {
     let server = Server::start().await;
     let owner = server.owner().await;
     let first = owner.get_my_streaming().await.unwrap();
-    assert_eq!(first.prefs.home, Some(choice(StreamingMode::Auto)));
-    assert_eq!((first.choice.mode, first.away), (StreamingMode::Auto, false));
+    assert_eq!(first.prefs.home, Some(choice(StreamingChoiceMode::Auto)));
+    assert_eq!((first.choice.mode, first.away), (StreamingChoiceMode::Auto, false));
     assert!(first.away_limits.max_height.is_none() && first.away_limits.max_kbps.is_none());
 
     let limits = StreamingChoice {
@@ -252,15 +252,15 @@ async fn streaming_choices_for_home_and_away() {
         video_codec: Some(StreamingCodec::H264),
         audio_kbps: Some(128),
         audio_channels: Some(2),
-        ..choice(StreamingMode::Limits)
+        ..choice(StreamingChoiceMode::Limits)
     };
-    let prefs = StreamingPrefs { home: Some(choice(StreamingMode::Original)), away: Some(limits.clone()) };
+    let prefs = StreamingPrefs { home: Some(choice(StreamingChoiceMode::Original)), away: Some(limits.clone()) };
     assert_eq!(owner.set_my_streaming(&prefs).await.unwrap(), prefs);
     let home = owner.get_my_streaming().await.unwrap();
-    assert_eq!((home.prefs.clone(), home.choice.mode), (prefs.clone(), StreamingMode::Original));
+    assert_eq!((home.prefs.clone(), home.choice.mode), (prefs.clone(), StreamingChoiceMode::Original));
 
     // Away from home the owner's limits hold whatever was chosen.
-    server.set_setting("remoteAccess", r#"{"maxHeight":480,"maxBitrate":"2M"}"#).await;
+    server.set_setting("remoteAccess", r#"{"maxHeight":480,"maxBitrate":"2M","method":"proxy"}"#).await;
     let away = server.away().with_token(server.token("owner").await);
     let seen = away.get_my_streaming().await.unwrap();
     assert!(seen.away);
@@ -268,14 +268,34 @@ async fn streaming_choices_for_home_and_away() {
     assert_eq!((seen.away_limits.max_height, seen.away_limits.max_kbps), (Some(480), Some(2000)));
     assert_eq!(seen.prefs, prefs, "what was chosen stays");
 
+    // The owner's playback settings are the same limits, kept once: a change leaves the other remote access choices.
+    let kept = owner.get_settings().await.unwrap().playback;
+    assert_eq!((kept.remote_max_height, kept.remote_max_kbps), (480, 2000));
+    let playback = PlaybackSettingsChange { remote_max_kbps: Some(1500), ..Default::default() };
+    let change = SettingsChange { playback: Some(playback), ..Default::default() };
+    assert_eq!(owner.change_settings(&change).await.unwrap().playback.remote_max_kbps, 1500);
+    let seen = away.get_my_streaming().await.unwrap();
+    assert_eq!((seen.away_limits.max_height, seen.away_limits.max_kbps), (Some(480), Some(1500)));
+    let row = server.db.read(|c| {
+        c.query_row("SELECT value FROM settings WHERE key = 'remoteAccess'", [], |r| r.get::<_, String>(0))
+            .map_err(wms_db::Error::from)
+    });
+    let row: serde_json::Value = serde_json::from_str(&row.await.unwrap()).unwrap();
+    assert_eq!(row, serde_json::json!({ "maxHeight": 480, "maxBitrate": "1500k", "method": "proxy" }));
+    let row = server.db.read(|c| {
+        c.query_row("SELECT value FROM settings WHERE key = 'playback'", [], |r| r.get::<_, String>(0))
+            .map_err(wms_db::Error::from)
+    });
+    assert!(!row.await.unwrap().contains("remoteMax"), "kept once");
+
     // Left out is auto. Values that aren't offered are refused.
     let empty = StreamingPrefs { home: None, away: None };
-    assert_eq!(owner.set_my_streaming(&empty).await.unwrap().away, Some(choice(StreamingMode::Auto)));
+    assert_eq!(owner.set_my_streaming(&empty).await.unwrap().away, Some(choice(StreamingChoiceMode::Auto)));
     for wrong in [
-        choice(StreamingMode::Limits),
-        StreamingChoice { audio_kbps: Some(100), ..choice(StreamingMode::Limits) },
-        StreamingChoice { max_height: Some(100), ..choice(StreamingMode::Limits) },
-        StreamingChoice { max_height: Some(720), ..choice(StreamingMode::Auto) },
+        choice(StreamingChoiceMode::Limits),
+        StreamingChoice { audio_kbps: Some(100), ..choice(StreamingChoiceMode::Limits) },
+        StreamingChoice { max_height: Some(100), ..choice(StreamingChoiceMode::Limits) },
+        StreamingChoice { max_height: Some(720), ..choice(StreamingChoiceMode::Auto) },
     ] {
         let prefs = StreamingPrefs { home: Some(wrong), away: None };
         assert_eq!(code(owner.set_my_streaming(&prefs).await), "invalid");
@@ -284,7 +304,7 @@ async fn streaming_choices_for_home_and_away() {
     // Each account has its own, and they go with the account.
     let kid = add(&owner, "kid", Role::Kids).await;
     let child = server.sign_in("kid").await;
-    assert_eq!(child.get_my_streaming().await.unwrap().prefs.home, Some(choice(StreamingMode::Auto)));
+    assert_eq!(child.get_my_streaming().await.unwrap().prefs.home, Some(choice(StreamingChoiceMode::Auto)));
     child.set_my_streaming(&prefs).await.unwrap();
     let key = format!("streaming.{}", kid.id);
     assert_eq!(rows(&server, key.clone()).await, 1);

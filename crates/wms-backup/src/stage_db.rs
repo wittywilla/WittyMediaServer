@@ -408,9 +408,8 @@ pub(crate) fn sanitize_rows(c: &Connection, protected: bool, f: &Folders, said: 
             )?;
         }
     }
-    if !protected && names(c, "table", "main")?.iter().any(|t| t == "notify_channels") {
-        // Making a backup with no password leaves a webhook out, so one in the file was put there afterwards.
-        c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
+    if !protected {
+        sanitize_unproven(c, said)?;
     }
     if !protected && names(c, "table", "main")?.iter().any(|t| t == "module_settings") {
         // The same for a module's secrets.
@@ -420,6 +419,38 @@ pub(crate) fn sanitize_rows(c: &Connection, protected: bool, f: &Folders, said: 
     clean_text(c, "accounts", "name", 200)?;
     clean_text(c, "accounts", "display_name", 200)?;
     sanitize_accounts(c, protected)?;
+    Ok(())
+}
+
+/// What isn't taken from a backup with no password, as nothing proves who wrote it: addresses this server would call,
+/// and rules that replace files by themselves.
+fn sanitize_unproven(c: &Connection, said: &mut Said) -> Result<(), Error> {
+    let tables = names(c, "table", "main")?;
+    let has = |table: &str| tables.iter().any(|t| t == table);
+    if has("notify_channels") {
+        // Making a backup with no password leaves a webhook out, so one in the file was put there afterwards.
+        c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
+    }
+    if has("convert_manager") && c.execute("DELETE FROM convert_manager", [])? > 0 {
+        said.dropped.push(
+            "The connection to the transcode manager, since this backup has no password to prove its address is yours."
+                .into(),
+        );
+    }
+    if has("convert_config") {
+        c.execute("DELETE FROM convert_config WHERE NOT json_valid(json)", [])?;
+        let off = c.execute(
+            "UPDATE convert_config SET json = json_set(json, '$.auto', json('false'), '$.allowWrites', json('false'))
+             WHERE key LIKE 'rule:%' AND (json_extract(json, '$.auto') OR json_extract(json, '$.allowWrites'))",
+            [],
+        )?;
+        if off > 0 {
+            said.dropped.push(
+                "Libraries that convert new files by themselves, which you turn on again if you want them, since this backup has no password to prove they're yours."
+                    .into(),
+            );
+        }
+    }
     Ok(())
 }
 

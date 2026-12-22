@@ -524,12 +524,10 @@ fn the_engine_is_set_up_for_the_machine() {
 #[cfg(unix)]
 #[tokio::test]
 async fn the_start_up_tests_run_once_and_are_kept() {
-    use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("ran");
     let fake = dir.path().join("ffmpeg");
-    std::fs::write(&fake, format!("#!/bin/sh\necho \"$*\" >> '{}'\nexit 0\n", log.display())).unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    wms_media::proc::write_program(&fake, &format!("#!/bin/sh\necho \"$*\" >> '{}'\nexit 0\n", log.display())).unwrap();
     let sel = HardwareSelector::new(["libx264", "h264_nvenc", "h264_qsv"].map(String::from).into());
     assert!(!sel.hardware_status().1, "not done before the tests");
     let nvidia = wms_media::hw::GpuDevice {

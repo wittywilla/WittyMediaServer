@@ -580,12 +580,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
 
 [[package]]
-name = "byteorder"
-version = "1.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
-
-[[package]]
 name = "byteorder-lite"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -665,17 +659,6 @@ dependencies = [
  "chacha20",
  "cipher",
  "poly1305",
-]
-
-[[package]]
-name = "chardetng"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13de944a44b5064ee5d3a5ceccc49a41bfec50f2580e66f82e87703acdb88b53"
-dependencies = [
- "cfg-if",
- "encoding_rs",
- "memchr",
 ]
 
 [[package]]
@@ -1746,17 +1729,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "id3"
-version = "1.17.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44febd8f23d10b940f3d1e90bc197696e5b2f585fff76083129f98b114cf1f08"
-dependencies = [
- "bitflags 2.13.2",
- "byteorder",
- "flate2",
-]
-
-[[package]]
 name = "idna"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2247,6 +2219,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2266,12 +2248,6 @@ name = "micromap"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a86d3146ed3995b5913c414f6664344b9617457320782e64f0bb44afd49d74"
-
-[[package]]
-name = "midly"
-version = "0.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "207d755f4cb882d20c4da58d707ca9130a0c9bc5061f657a4f299b8e36362b7a"
 
 [[package]]
 name = "mimalloc"
@@ -2437,6 +2413,26 @@ dependencies = [
  "objc2-core-services",
  "walkdir",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "notify"
+version = "9.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e881f5cf1b314c98756a76a7e169f7108228ab74654c749b1c7bcf9127ce257f"
+dependencies = [
+ "bitflags 2.13.2",
+ "inotify",
+ "kqueue",
+ "libc",
+ "log",
+ "mio",
+ "notify-types",
+ "objc2-core-foundation",
+ "objc2-core-services",
+ "walkdir",
+ "windows-sys 0.101.0",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -5298,7 +5294,7 @@ dependencies = [
  "axum",
  "clap",
  "jiff",
- "notify",
+ "notify 8.2.2",
  "regex-lite",
  "schemars",
  "serde",
@@ -5331,6 +5327,7 @@ name = "wms-api"
 version = "0.10.0-alpha"
 dependencies = [
  "axum",
+ "bytes",
  "http",
  "http-body-util",
  "serde",
@@ -5467,14 +5464,17 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "futures-util",
+ "getrandom 0.4.4",
  "http",
  "http-body-util",
  "hyper",
  "hyper-util",
+ "image",
  "jiff",
  "jsonschema",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "socket2",
  "tempfile",
  "tokio",
@@ -5482,7 +5482,9 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "witty",
  "witty-client-api",
+ "witty-engine",
  "witty-screens",
  "wms-api",
  "wms-backup",
@@ -5490,15 +5492,21 @@ dependencies = [
  "wms-core",
  "wms-db",
  "wms-diag",
+ "wms-guard",
+ "wms-library",
+ "wms-library-screens",
  "wms-log",
  "wms-media",
  "wms-metadata",
  "wms-modules",
  "wms-net",
+ "wms-pictures",
  "wms-play",
+ "wms-scan",
  "wms-screens",
  "wms-update",
  "wms-web",
+ "zip",
 ]
 
 [[package]]
@@ -5521,34 +5529,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "wms-karaoke"
-version = "0.10.0-alpha"
-dependencies = [
- "flate2",
- "http",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tar",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "wms-config",
- "wms-media",
- "wms-net",
- "wms-scan",
- "zip",
-]
-
-[[package]]
 name = "wms-library"
 version = "0.10.0-alpha"
 dependencies = [
+ "crc32fast",
  "image",
+ "jiff",
+ "md-5",
+ "notify 9.0.1",
+ "regex-lite",
  "rusqlite",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
+ "sha1 0.11.0",
+ "sha2 0.11.3",
+ "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -5561,6 +5557,21 @@ dependencies = [
  "wms-pictures",
  "wms-play",
  "wms-scan",
+ "zip",
+]
+
+[[package]]
+name = "wms-library-screens"
+version = "0.10.0-alpha"
+dependencies = [
+ "jiff",
+ "serde_json",
+ "tracing",
+ "witty-screens",
+ "wms-core",
+ "wms-library",
+ "wms-play",
+ "wms-screens",
 ]
 
 [[package]]
@@ -5577,28 +5588,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "zip",
-]
-
-[[package]]
-name = "wms-lyrics"
-version = "0.10.0-alpha"
-dependencies = [
- "chardetng",
- "encoding_rs",
- "id3",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "url",
- "wms-core",
- "wms-db",
- "wms-library",
- "wms-media",
- "wms-metadata",
 ]
 
 [[package]]
@@ -5628,14 +5617,6 @@ dependencies = [
  "tracing",
  "url",
  "wms-net",
-]
-
-[[package]]
-name = "wms-midi"
-version = "0.10.0-alpha"
-dependencies = [
- "midly",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5746,7 +5727,6 @@ dependencies = [
  "tracing",
  "wms-guard",
  "wms-media",
- "wms-net",
 ]
 
 [[package]]
@@ -5922,6 +5902,12 @@ name = "xkeysym"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
+
+[[package]]
+name = "xxhash-rust"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
 name = "yasna"

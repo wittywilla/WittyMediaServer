@@ -25,7 +25,7 @@ pub use logs::{
     Summary,
 };
 pub use stats::{Catalog, DriveReport, HistoryView, MetricsWatch, RANGES, Section, SeriesView, StreamSlot};
-pub use system::{SystemFacts, home_urls};
+pub use system::{SystemFacts, home_address, home_urls};
 pub use upkeep::Upkeep;
 pub use wms_log::sanitize::Known;
 

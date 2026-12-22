@@ -25,6 +25,7 @@ use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
+pub use api::module_person;
 pub use network::Network;
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 

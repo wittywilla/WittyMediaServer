@@ -238,6 +238,11 @@ impl Core {
         Ok(library)
     }
 
+    /// Tells the apps to ask for a library again: what it holds changed.
+    pub fn library_changed(&self, id: i64) {
+        self.tell(Change::Libraries(id));
+    }
+
     /// Takes a library off the server. Its files stay.
     pub async fn delete_library(&self, id: i64) -> Result<(), Error> {
         let write = self.inner.db.write(move |tx| {

@@ -25,7 +25,6 @@ pub fn fts_query(typed: &str) -> Option<String> {
 }
 
 /// Puts a title into the search index again, from what the database says now.
-#[allow(dead_code, reason = "called by scans")]
 pub(crate) fn index(c: &Connection, item: i64) -> Result<(), rusqlite::Error> {
     c.execute("DELETE FROM items_search WHERE rowid = ?1", [item])?;
     let row = c.query_row(

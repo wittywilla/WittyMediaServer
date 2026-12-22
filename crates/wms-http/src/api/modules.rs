@@ -14,7 +14,7 @@ use std::io::Write;
 use tempfile::NamedTempFile;
 use witty_client_api::types::*;
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
-use wms_core::{KindAges, Viewer};
+use wms_core::{Account, KindAges, Limits, Role, Viewer};
 use wms_modules as modules;
 
 use crate::{App, Caller};
@@ -162,7 +162,7 @@ impl App {
                 return self.signed_route(&id, &format!("/{path}{query}"), &ticket, parts, body).await;
             }
             let caller = self.caller(&parts, Auth::Public).await?;
-            let person = caller.viewer.as_ref().map(person);
+            let person = caller.viewer.as_ref().map(acting);
             let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;
             let mut request = Request::from_parts(parts, body);
@@ -221,18 +221,23 @@ pub(super) async fn receive(modules: &modules::Modules, mut body: Body) -> Resul
     Ok(file)
 }
 
+/// Whoever asks, as a module is told of them.
+pub(super) fn acting(v: &Viewer) -> modules::Person {
+    person(&v.account, &v.limits)
+}
+
 /// Who a module is told it acts for.
-pub(super) fn person(v: &Viewer) -> modules::Person {
-    let limited = !v.account.role.is_adult();
+pub fn person(account: &Account, limits: &Limits) -> modules::Person {
+    let limited = !account.role.is_adult();
     modules::Person {
-        id: v.account.id,
-        name: v.account.display_name.clone().unwrap_or_else(|| v.account.name.clone()),
-        admin: v.is_admin(),
-        profile: limited.then(|| v.account.role.word().to_owned()),
+        id: account.id,
+        name: account.shown_name().to_owned(),
+        admin: account.role == Role::Admin,
+        profile: limited.then(|| account.role.word().to_owned()),
         // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
         // features aren't the module's to see.
         limits: Vec::new(),
-        limited: v.limits.ages.is_some() || v.limits.kinds != KindAges::default() || !v.limits.off.is_empty(),
+        limited: limits.ages.is_some() || limits.kinds != KindAges::default() || !limits.off.is_empty(),
     }
 }
 

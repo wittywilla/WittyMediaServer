@@ -7,8 +7,11 @@ use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Account, Core, Error, Limits, Role, Settings, accounts, accounts::name_key, events::Change, now, settings, token,
-    two_factor,
+    Account, Core, Error, Limits, Role, Settings, accounts,
+    accounts::name_key,
+    events::Change,
+    happened::{Happened, end_sessions},
+    now, settings, token, two_factor,
 };
 
 /// How long a session lasts without being used.
@@ -110,7 +113,6 @@ pub(crate) fn issue(c: &Connection, account: Account, device: &str) -> Result<Si
          VALUES (?1, ?2, ?3, ?4, ?4, ?5)",
         params![account.id, hash(&token), device, now, now + LIFETIME],
     )?;
-    c.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now])?;
     Ok(SignedIn { token, account })
 }
 
@@ -209,12 +211,8 @@ impl Core {
         }
         let signed_in = self.sign_in(name, password, code, device, origin).await?;
         let session = viewer.session;
-        let write = self.inner.db.write(move |tx| {
-            tx.execute("DELETE FROM sessions WHERE id = ?1", [session])?;
-            Ok::<(), Error>(())
-        });
-        write.await?;
-        self.session_ended(session);
+        let write = self.inner.db.write(move |tx| end_sessions(tx, "id = ?1", [session]));
+        self.sessions_ended(&write.await?);
         tracing::info!(from = viewer.account.id, to = signed_in.account.id, "a device switched account");
         Ok(signed_in)
     }
@@ -241,6 +239,15 @@ impl Core {
     /// Who a token belongs to, if it's still good.
     pub async fn viewer(&self, token: &str) -> Result<Option<Viewer>, Error> {
         self.find_viewer("s.token_hash = ?1", hash(token)).await
+    }
+
+    /// Whether an account is signed in anywhere.
+    pub async fn is_signed_in(&self, account: i64) -> Result<bool, Error> {
+        let read = self.inner.db.read(move |c| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM sessions WHERE account_id = ?1 AND expires_at > ?2)";
+            Ok::<_, Error>(c.prepare_cached(sql)?.query_row([account, now()], |r| r.get(0))?)
+        });
+        read.await
     }
 
     /// Who's using a session, as things are now, if it's still good.
@@ -307,13 +314,10 @@ impl Core {
         }
         let account = viewer.account.id;
         let write = self.inner.db.write(move |tx| {
-            match tx.execute("DELETE FROM sessions WHERE id = ?1 AND account_id = ?2", [session, account])? {
-                0 => Err(Error::NotFound),
-                _ => Ok(()),
-            }
+            let ended = end_sessions(tx, "id = ?1 AND account_id = ?2", [session, account])?;
+            if ended.is_empty() { Err(Error::NotFound) } else { Ok(ended) }
         });
-        write.await?;
-        self.session_ended(session);
+        self.sessions_ended(&write.await?);
         Ok(())
     }
 
@@ -343,10 +347,9 @@ impl Core {
             if tx.execute(sql, params![hash, account, stored])? == 0 {
                 return Err(Error::WrongPassword);
             }
-            tx.execute("DELETE FROM sessions WHERE account_id = ?1 AND id <> ?2", [account, session])?;
-            Ok(())
+            end_sessions(tx, "account_id = ?1 AND id <> ?2", [account, session])
         });
-        write.await?;
+        self.sessions_ended(&write.await?);
         tracing::info!(account, "a password was changed");
         self.account_changed(account);
         Ok(())
@@ -369,10 +372,9 @@ impl Core {
             if tx.execute("UPDATE accounts SET password_hash = ?1 WHERE id = ?2", params![hash, id])? == 0 {
                 return Err(Error::NotFound);
             }
-            tx.execute("DELETE FROM sessions WHERE account_id = ?1", [id])?;
-            Ok(())
+            end_sessions(tx, "account_id = ?1", [id])
         });
-        write.await?;
+        self.sessions_ended(&write.await?);
         tracing::info!(account = id, by = viewer.account.id, "a password was reset");
         self.account_changed(id);
         Ok(())
@@ -384,9 +386,6 @@ impl Core {
         self.inner.pairings.forget(account);
         self.tell(Change::Me(account));
         self.inner.hub.check_account(account);
-    }
-
-    fn session_ended(&self, session: i64) {
-        self.inner.hub.check_session(session);
+        self.happened(Happened::AccountChanged(account));
     }
 }

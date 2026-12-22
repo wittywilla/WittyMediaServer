@@ -14,18 +14,34 @@
 //! `<data>/module-events/<id>`, and are delivered at least once and in order.
 //!
 //! Modules transcode through the library's HLS engine once the server gives it ([`Modules::set_transcoding`]), and
-//! read the library through what the server gives with [`Modules::set_library`].
+//! read the library through what the server gives with [`Modules::set_library`]. What they ask about the server itself
+//! comes from what is given with [`Modules::set_server`].
 //!
 //! Modules come from stores (`stores.rs`) or a file, and the manager (`manage.rs`) installs, updates and removes them.
+//! Which of those that are on run is settled in one place (`registry.rs`).
 
+mod activities;
+mod audit;
 mod data;
 mod events;
+mod features;
 mod fetch;
+mod folders;
 mod host;
+mod library_calls;
+mod lifecycle;
 mod manage;
+mod native;
+mod plays;
+mod registry;
+mod routes;
+mod server_calls;
+mod stats;
 mod stores;
+mod system_libraries;
 mod transcode;
 mod views;
+mod wakes;
 
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Report, Risk, Run as UpdateRun, Step,
@@ -48,22 +64,28 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError, RwLock},
     time::{Duration, Instant},
 };
-use tokio::task::JoinHandle;
+use tokio::{sync::Notify, task::JoinHandle};
 use witty_api::{Operation, Problem, host as api, module::RequestContext, socket};
 use witty_hostkit::{
     egress::{Allowed, Egress},
     outbox::{Limits, Outbox},
     process::{Asked, Config, Policy, Process},
-    routes::{self, Routes},
-    socket::Sockets,
+    routes::{self as calls, Routes},
+    socket::{Limits as SocketLimits, Sockets},
     token::{self, Claims, Signer},
 };
 use witty_manifest::Manifest;
 use wms_db::Db;
 
+pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use library_calls::{Catalogue, ItemsAsked};
+pub use plays::{MOST_PLAYS, NowPlaying, Play};
+pub use server_calls::{Answer, Server};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
+pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
+pub use witty_api::host as host_api;
 pub use witty_api::module::{JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
@@ -74,6 +96,10 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0002_module_data.sql"),
     include_str!("../migrations/0003_manager.sql"),
     include_str!("../migrations/0004_person_store.sql"),
+    include_str!("../migrations/0005_module_wakes.sql"),
+    include_str!("../migrations/0006_module_notes.sql"),
+    include_str!("../migrations/0007_module_libraries.sql"),
+    include_str!("../migrations/0008_module_told.sql"),
 ];
 
 /// The modules' area of the database.
@@ -172,6 +198,8 @@ pub(crate) struct Inner {
     root: PathBuf,
     /// Where each module keeps its own data: `<id>`.
     data: PathBuf,
+    /// Where the native files each module may run are kept: `<id>`.
+    native: PathBuf,
     /// Where the events waiting for each module's processes are kept: `<id>/<process>.jsonl`.
     events: PathBuf,
     /// Where what modules tell people goes.
@@ -181,10 +209,21 @@ pub(crate) struct Inner {
     /// The server's version, which packages say they run on.
     version: String,
     signer: Arc<Signer>,
+    /// The modules that are on but held back, and why.
+    held: std::sync::Mutex<BTreeMap<String, String>>,
+    /// Held while modules are started and stopped.
+    settling: tokio::sync::Mutex<()>,
     /// The Host API's socket.
     host: String,
     running: RwLock<BTreeMap<String, Arc<Running>>>,
-    serving: std::sync::Mutex<Option<JoinHandle<()>>>,
+    /// What answers the Host API, and what fires wakes.
+    serving: std::sync::Mutex<Vec<JoinHandle<()>>>,
+    /// Rings when a wake is set, or a module starts whose wakes may be due.
+    bell: Arc<Notify>,
+    /// What modules show on the Tasks page.
+    activities: Mutex<activities::Shown>,
+    /// What modules play for people.
+    plays: Mutex<plays::Plays>,
     /// The folder the sockets are in, which goes with the modules.
     run: tempfile::TempDir,
     /// The program every process runs, in place of its package's, for tests.
@@ -193,6 +232,14 @@ pub(crate) struct Inner {
     transcoding: OnceLock<Transcoding>,
     /// The library, once the server gives it.
     library: OnceLock<Arc<dyn Library>>,
+    /// The library as modules list and change it, once the server gives it.
+    catalogue: OnceLock<Arc<dyn Catalogue>>,
+    /// The libraries being removed by the module that holds them, which isn't told of it.
+    removing: Mutex<HashMap<String, String>>,
+    /// The files scans sent modules in the last minutes.
+    sent: Mutex<library_calls::SentFiles>,
+    /// The server, once it gives itself.
+    server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
     transcodes: Mutex<HashMap<String, transcode::Owned>>,
     /// The app session each token made for a person's request was made in, and when, so what a module starts for
@@ -210,7 +257,7 @@ pub(crate) struct Inner {
     /// When every store was last looked at.
     looked: tokio::sync::Mutex<Option<Instant>>,
     /// Packages sent, waiting for their sender to decide.
-    held: Mutex<Vec<manage::Held>>,
+    uploads: Mutex<Vec<manage::Held>>,
     /// When browsers said each module's page failed, administrators' apart.
     reports: Mutex<HashMap<(String, bool), Vec<Instant>>>,
     /// Whether nothing waits before it's done again, for tests.
@@ -235,9 +282,11 @@ struct Running {
     grants: Vec<String>,
     /// The events waiting for each process that subscribes to some, and what delivers them.
     outboxes: BTreeMap<String, Outbox>,
-    delivering: Vec<JoinHandle<()>>,
-    /// The sockets views have open to it.
+    /// The native files it may run, when it may run any.
+    native: Option<Arc<native::Native>>,
+    /// The sockets between its processes, and those views and apps have open to it.
     sockets: Sockets,
+    delivering: Vec<JoinHandle<()>>,
     _egress: Option<Egress>,
 }
 
@@ -321,13 +370,19 @@ impl Modules {
             db,
             root,
             data,
+            native: folder.join("module-native"),
             events: folder.join("module-events"),
             runs: Mutex::default(),
             version: version.into(),
             signer: signer.clone(),
+            held: Default::default(),
+            settling: Default::default(),
             host: host.clone(),
             running: RwLock::default(),
             serving: std::sync::Mutex::default(),
+            bell: Arc::default(),
+            activities: Mutex::default(),
+            plays: Mutex::default(),
             run,
             eager: command.is_some(),
             command,
@@ -336,10 +391,14 @@ impl Modules {
             fetcher: fetch::Fetcher::new(version)?,
             changing: tokio::sync::Mutex::default(),
             looked: tokio::sync::Mutex::default(),
-            held: Mutex::default(),
+            uploads: Mutex::default(),
             reports: Mutex::default(),
             transcoding: OnceLock::new(),
             library: OnceLock::new(),
+            catalogue: OnceLock::new(),
+            removing: Mutex::default(),
+            sent: Mutex::default(),
+            server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
             discs: Mutex::default(),
@@ -365,34 +424,28 @@ impl Modules {
                 tracing::error!(%error, "the Host API stopped");
             }
         });
-        *m.0.serving.lock().unwrap_or_else(PoisonError::into_inner) = Some(serving);
+        *m.0.serving.lock().unwrap_or_else(PoisonError::into_inner) = vec![serving];
+        // A move of a module's data that was cut off can take a while, and the server doesn't wait for it.
+        let mut moving = BTreeSet::new();
         for row in m.0.db.read(|c| rows(c, None)).await?.into_iter().filter(|r| r.enabled) {
             if m.has_to_move(&row).await {
-                // A move that was cut off can take a while, and the server doesn't wait for it.
-                let later = m.clone();
-                tokio::spawn(async move {
-                    let _one = later.0.changing.lock().await;
-                    later.launch_or_say(&row).await;
-                });
-            } else {
-                m.launch_or_say(&row).await;
+                moving.insert(row.id);
             }
         }
+        m.settle_but(&moving).await?;
+        if !moving.is_empty() {
+            let later = m.clone();
+            tokio::spawn(async move {
+                let _one = later.0.changing.lock().await;
+                if let Err(error) = later.settle().await {
+                    tracing::error!(%error, "the modules whose data has to move couldn't be started");
+                }
+            });
+        }
+        // Once the modules are on, so that wakes missed while the server was off find theirs.
+        let timer = tokio::spawn(wakes::timer(Arc::downgrade(&m.0), m.0.bell.clone()));
+        m.0.serving.lock().unwrap_or_else(PoisonError::into_inner).push(timer);
         Ok(m)
-    }
-
-    /// Runs a module that is on when the server starts. One that can't run stays on, and says why in the log.
-    async fn launch_or_say(&self, row: &Row) {
-        let start = async {
-            let now = self.manifest(&row.id, &row.version)?;
-            if !self.runs_here(&now, &self.accepted(&row.id).await?) {
-                return Err(Error::Invalid(format!("version {} isn't made for this server", row.version)));
-            }
-            self.launch(row).await
-        };
-        if let Err(error) = start.await {
-            tracing::warn!(module = row.id, %error, "a module that is on couldn't start");
-        }
     }
 
     /// Stops every module and the Host API.
@@ -401,10 +454,8 @@ impl Modules {
         for (id, r) in all {
             self.0.halt(&id, &r).await;
         }
-        let serving = self.0.serving.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(s) = serving {
-            s.abort();
-        }
+        let serving = std::mem::take(&mut *self.0.serving.lock().unwrap_or_else(PoisonError::into_inner));
+        serving.iter().for_each(JoinHandle::abort);
     }
 
     /// A folder on the same disk as the installed modules, for a package on its way in.
@@ -435,6 +486,7 @@ impl Modules {
         };
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(&r.id).cloned();
         let state = running.and_then(|m| m.main().map(|p| (p.state(), p.why())));
+        let state = state.or_else(|| self.held(&r.id).map(|why| (State::Stopped, why)));
         Some(Installed {
             id: r.id,
             version: r.version,
@@ -481,6 +533,11 @@ impl Modules {
                 self.not_needed(id).await?;
             }
         }
+        if enabled {
+            self.check_offers(&self.manifest(id, &was.version)?, &grants)?;
+        } else {
+            self.turning_off(id).await?;
+        }
         let (row, saved) = (id.to_owned(), serde_json::to_string(&grants).unwrap_or_else(|_| "[]".into()));
         let (by, what, agreed) = (by.clone(), if enabled { "turned-on" } else { "turned-off" }, grants.join(", "));
         self.0
@@ -495,8 +552,17 @@ impl Modules {
             .await?;
         // Tokens it had are no good now: what it may do changed.
         self.halt(id).await;
-        if enabled {
-            self.launch(&Row { id: id.into(), version: was.version, enabled, grants }).await?;
+        // This one, and those that were waiting for what it offers or can't do without it.
+        if let Some(e) = self.settle().await?.remove(id) {
+            // One that can't start or set itself up stays off.
+            let (row, why) = (id.to_owned(), e.to_string());
+            let off = move |tx: &rusqlite::Transaction<'_>| {
+                tx.execute("UPDATE modules SET enabled = 0 WHERE id = ?1", [&row])?;
+                manage::note(tx, &row, "turned-off", None, &Actor::default(), Some(&why))
+            };
+            self.0.db.write(off).await?;
+            self.settle().await?;
+            return Err(e);
         }
         self.get(id).await
     }
@@ -548,6 +614,14 @@ impl Modules {
                 outboxes.insert(name.to_owned(), o);
             }
         }
+        let native = native::Native::open(
+            &manifest,
+            &dir,
+            self.0.native.join(&row.id),
+            data.clone(),
+            row.grants.iter().any(|g| g == "native.run"),
+        )?;
+        let native = native.map(Arc::new);
         let platform = platform();
         let mut processes = BTreeMap::new();
         for (name, p) in &manifest.processes {
@@ -559,6 +633,9 @@ impl Modules {
             }
             if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
                 env.extend(e.env());
+            }
+            if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
+                env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
             }
             let mut program = dir.join("bin").join(&platform).join(p.program(name));
             if cfg!(windows) {
@@ -590,6 +667,13 @@ impl Modules {
                     if let Some(o) = waiting.as_ref().filter(|_| state == State::Running) {
                         o.nudge();
                     }
+                    if !matches!(state, State::Starting | State::Running)
+                        && let Some(inner) = inner.upgrade()
+                    {
+                        inner.end_plays(&module2, &process2);
+                        let crashed = matches!(state, State::Waiting | State::Disabled).then_some(why.as_str());
+                        inner.end_activities(&module2, &process2, crashed);
+                    }
                     if state == State::Disabled {
                         Modules::gave_up(&inner, module2.clone(), version.clone(), why);
                     }
@@ -605,8 +689,9 @@ impl Modules {
             processes,
             grants: row.grants.clone(),
             outboxes,
+            native,
             delivering: Vec::new(),
-            sockets: Sockets::default(),
+            sockets: Sockets::new(SocketLimits::default()),
             _egress: egress,
         })
     }
@@ -619,6 +704,7 @@ impl Modules {
         };
         now.delivering = now.outboxes.iter().map(deliver).collect();
         self.0.running.write().unwrap_or_else(PoisonError::into_inner).insert(row.id.clone(), Arc::new(now));
+        self.0.bell.notify_one();
         self.0.say(Changed::Module(row.id.clone()));
     }
 
@@ -728,15 +814,22 @@ impl Modules {
         let none = || Problem::new(404, "WM3007", "There is no such operation", format!("{id} has no routes"));
         let routes = m.routes.as_ref().ok_or_else(none)?;
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket="));
-        let good = |op: &witty_doc::Op| {
-            let claims = ticket.and_then(|t| self.0.signer.verify(t).ok());
-            signed || claims.is_some_and(|c| c.module == id && c.capabilities == [format!("ticket:{}", op.id)])
+        let given = ticket.and_then(|t| self.0.ticket(id, t, r.uri().path()));
+        let good = |_: &witty_doc::Op| signed || given.is_some();
+        let op = routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
+        let r = calls::limit(op, r)?;
+        // A ticket made for a person acts for them, as they are now, when nobody signed in.
+        let person = match (person, given.flatten()) {
+            (None, Some(p)) => Some(self.0.server().await?.person(p.id).await?),
+            (person, _) => person,
         };
-        routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
-        let main = m.manifest.main().unwrap_or("main").to_owned();
-        let p = m.processes.get(&main).ok_or_else(off)?;
-        let asked = asked(&self.0, id, &m, person, session, &main, ROUTE_TIME);
-        routes::forward(p.acquire().await?, &asked, r).await
+        let name = match calls::process(op) {
+            "" => m.manifest.main().unwrap_or("main"),
+            named => named,
+        };
+        let p = m.processes.get(name).ok_or_else(off)?;
+        let asked = asked(&self.0, id, &m, person, session, name, ROUTE_TIME);
+        calls::forward(p.acquire().await?, &asked, r).await
     }
 }
 
@@ -805,6 +898,11 @@ impl Modules {
         self.0.library.set(l).map_err(|_| Error::Invalid("the library was given already".into()))
     }
 
+    /// Answers what modules ask about the server: its libraries, its people, and what and where it is. Given once.
+    pub fn set_server(&self, s: Arc<dyn Server>) -> Result<(), Error> {
+        self.0.server.set(s).map_err(|_| Error::Invalid("the server was given already".into()))
+    }
+
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
     /// ([`PLAYLIST`]) or what the playlist names, for `who`. A stream is served only to the app session of the person
     /// whose request made the module start it, or, when nobody's did, only to the host itself: anyone else is told it
@@ -814,9 +912,10 @@ impl Modules {
     }
 
     /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and
-    /// their addresses stop working.
+    /// their addresses stop working, and what modules play for it ends too.
     pub async fn session_ended(&self, session: i64) {
         self.0.tokens.lock().unwrap_or_else(PoisonError::into_inner).retain(|_, (s, _)| *s != session);
+        self.0.end_plays_of(session);
         self.0.end_bound(session).await;
     }
 

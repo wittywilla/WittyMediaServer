@@ -476,7 +476,8 @@ async fn a_scan_asks_the_owners_own_agents() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(told.as_deref(), Some("From the club's list."));
+    let page = owner.list_items(&query).await.unwrap();
+    assert_eq!(told.as_deref(), Some("From the club's list."), "{page:?}");
 }
 
 #[tokio::test]
@@ -512,7 +513,9 @@ async fn listings_are_turned_on_once_accepted_and_asked_for_in_the_background() 
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(services.iter().map(|s| (s.name.as_str(), s.titles)).collect::<Vec<_>>(), [("Lantern Plus", 1)]);
+    let page = owner.list_items(&ListItemsQuery::default()).await.unwrap();
+    let seen: Vec<_> = services.iter().map(|s| (s.name.as_str(), s.titles)).collect();
+    assert_eq!(seen, [("Lantern Plus", 1)], "{page:?}");
     // What was accepted stays accepted: another region, or off, asks for nothing more.
     let there = ListingChoice { enabled: true, region: "NL".into(), accepted: None };
     let moved = owner.set_listings(&there).await.unwrap();
@@ -973,7 +976,8 @@ async fn new_episodes_are_told_to_who_may_open_the_show_and_failed_scans_to_admi
     add("S01E02");
     again().await;
     let sam = told(&server, "Sam", Episodes).await;
-    assert_eq!(sam.len(), 1, "{sam:?}");
+    let scan = owner.get_scan(&library).await.unwrap();
+    assert_eq!(sam.len(), 1, "{sam:?} {scan:?}");
     assert_eq!(sam[0].0, "New episode of Moon Garden");
     assert!(sam[0].1.starts_with("S1 E2") && sam[0].2.starts_with("/show/"), "{sam:?}");
     assert_eq!(told(&server, "owner", Episodes).await.len(), 1);

@@ -261,6 +261,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 pub const NEVER_TABLES: &[&str] = &[
     "sessions",
     "tasks",
+    "task_began",
     "convert_runs",
     "migrations",
     "sqlite_sequence",

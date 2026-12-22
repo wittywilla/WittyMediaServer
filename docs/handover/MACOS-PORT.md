@@ -155,7 +155,7 @@ These come from the owner, over many chats. The Mac chat's memory holds them in 
 - **The server's module path is lowercase**, `github.com/wittywilla/wittymediaserver`; the repository is `wittywilla/WittyMediaServer`. The default branch is `master` here and `main` in every other repository.
 - **`go.work` is made by `node scripts/dev-modules.mjs`**: never run `go work use`. Outside it, `GOWORK=off`.
 - **Tests that read the API docs skip without real modules** (`WMS_TEST_CATALOG`, made by `scripts/make-test-catalog.sh`). Count SKIP lines before calling a run green; `-v` shows them.
-- **FFmpeg differs by build.** CI's Linux job uses Ubuntu's FFmpeg 8; releases bundle 9.0.2 (`scripts/ffmpeg.lock`); Homebrew's is whatever is current. A test that passes on one can fail on another: #134 has a case.
+- **FFmpeg differs by build.** CI's Linux job uses Ubuntu's FFmpeg 8; releases bundle 9.1 (`scripts/ffmpeg.lock`); Homebrew's is whatever is current. A test that passes on one can fail on another: #134 has a case.
 - **Game speed tests mislead** on a busy machine: a fresh unsigned program may stall on its first launch, other work starves a low-priority runner, and the server log's `gameFps` beside `fps` tells the game from the encoder.
 - **The test catalogue's key is throwaway**, trusted only by builds tagged `updatetest`.
 - **Release signing key** (`WMS_SIGNING_KEY`) is a GitHub secret for the release workflow; it has nothing to do with Apple's signing.

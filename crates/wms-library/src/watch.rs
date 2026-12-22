@@ -597,9 +597,9 @@ fn on_network_share(path: &Path) -> bool {
         Some(Component::Prefix(p)) => match p.kind() {
             Prefix::UNC(..) | Prefix::VerbatimUNC(..) => true,
             Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
-                let disks = sysinfo::Disks::new_with_refreshed_list();
+                let disks = sysinfo::Disks::new_with_refreshed_list().ok();
                 let root = format!("{}:\\", char::from(letter).to_ascii_uppercase());
-                !disks.list().iter().any(|d| d.mount_point().to_string_lossy().eq_ignore_ascii_case(&root))
+                !disks.iter().flatten().any(|d| d.mount_point().to_string_lossy().eq_ignore_ascii_case(&root))
             }
             _ => false,
         },

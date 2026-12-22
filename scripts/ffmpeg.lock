@@ -2,20 +2,22 @@
 # match stops that platform's package, and a cached file is checked again each time.
 #
 # Moving to a newer FFmpeg is one deliberate change here:
-#   BtbN: pick a dated tag from github.com/BtbN/FFmpeg-Builds/releases; each has a checksums.sha256.
+#   BtbN: pick a month's last tag from github.com/BtbN/FFmpeg-Builds/releases (the other days' are deleted after
+#          two weeks); each has a checksums.sha256.
 #   macOS: follow https://ffmpeg.martin-riedl.de/redirect/latest/macos/<arch>/release/ffmpeg.zip to its
 #          dated address; a .sha256 sits beside each file.
 #   32-bit Linux: johnvansickle.com keeps only its newest release under this name, and no signature,
-#          so its hash here fails when it publishes a new one. Download it, compare with its .md5, hash it.
+#          so its hash here fails when it publishes a new one. Download it, compare with its .md5, hash it. Still 7.0.2:
+#          nobody publishes a newer 32-bit build.
 #
 # name  sha256  address
-win64 693f3e224bc184b40524a62ca47526cfebaf2504414021b92fe75f677ad868b9 https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-gpl-9.0.zip
-winarm64 8b3c394762f26716ccef03ac1b7ac76430759080e1255aa9bc01d74db590bcb5 https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-winarm64-gpl-9.0.zip
-linux64 73e29a56974ae5a651133a04584c7483b21afe941e17dc91d79814a758b608d3 https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-gpl-9.0.tar.xz
-linuxarm64 6cad88ae5bcec356cfc5d7979a036cc4007128201928a0cf243df3db483276cc https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-linuxarm64-gpl-9.0.tar.xz
+win64 9eed0a1d7afe36f2ecb44c03104a545c62ef87cc017f7d862ea18bffe0204a14 https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip
+winarm64 aacf1a4bb73a3da118361d0a7e02dc9a3ebbd805b9218994b1a1cfad2579b73f https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-winarm64-gpl-9.1.zip
+linux64 1baa4ab43583a6c9882e7c7e61ed3bf16f8f09254c9a4265d616c30fe1fdf173 https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1.tar.xz
+linuxarm64 4d1269102e02fc809d6564c8c914b955e8210c7cda4a0ae6abaa8601a6388c0f https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linuxarm64-gpl-9.1.tar.xz
 linux-armhf 7d41f558cb1f3395b313f8ceabed78b3731c79a0962abf405ebb5cd393e93991 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-armhf-static.tar.xz
 linux-i686 d8f700bd46b4d43aee157a4924cd3aeaeaa09ce62d64bcc1c0824e69859a51ec https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-i686-static.tar.xz
-mac-amd64-ffmpeg 7c6b4125b191cbf773832dc51f424cf2b6bb7da43007d1e066f95909e47cacd4 https://ffmpeg.martin-riedl.de/download/macos/amd64/1789931006_9.0.2/ffmpeg.zip
-mac-amd64-ffprobe 2322438ed2f6319a691291b247d09c69dcaa3a982460d1f269a7e1af335cfdfd https://ffmpeg.martin-riedl.de/download/macos/amd64/1789931006_9.0.2/ffprobe.zip
-mac-arm64-ffmpeg c8ed4c4e6978a03c485edbfe4e0a5dc2380f8a30bba5150531b31b094492d924 https://ffmpeg.martin-riedl.de/download/macos/arm64/1789931890_9.0.2/ffmpeg.zip
-mac-arm64-ffprobe fcbe839537485eaee7a7a8bc5cbc0f90d53617e80943e8a5b2e31cb851197ea6 https://ffmpeg.martin-riedl.de/download/macos/arm64/1789931890_9.0.2/ffprobe.zip
+mac-amd64-ffmpeg 35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffmpeg.zip
+mac-amd64-ffprobe 41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffprobe.zip
+mac-arm64-ffmpeg 1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1 https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip
+mac-arm64-ffprobe 6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip

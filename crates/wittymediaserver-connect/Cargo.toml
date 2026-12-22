@@ -33,12 +33,12 @@ libp2p-stream.workspace = true
 rand = "0.10"
 # IPv6 pinholes: the same UPnP library libp2p's port mapping uses, asked for the router's IPv6 firewall service, which
 # libp2p doesn't ask for; its HTTP client for the router's description, and the parts it is read with.
-igd-next = { version = "0.17", features = ["aio_tokio"] }
+igd-next = { version = "0.18", features = ["aio_tokio"] }
 hyper-util = { workspace = true, features = ["client-legacy"] }
 http-body-util.workspace = true
 bytes.workspace = true
-xmltree = "0.10"
-if-addrs = "0.15"
+xmltree = "0.12"
+if-addrs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

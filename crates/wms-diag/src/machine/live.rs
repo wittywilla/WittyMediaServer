@@ -241,9 +241,10 @@ struct Previous {
 
 /// Takes readings of the machine and remembers the last one so speeds can be worked out.
 pub struct Reader {
-    sys: sysinfo::System,
-    nets: sysinfo::Networks,
-    disks: sysinfo::Disks,
+    // None of these where the system can't be asked: the reading then says nothing of them.
+    sys: Option<sysinfo::System>,
+    nets: Option<sysinfo::Networks>,
+    disks: Option<sysinfo::Disks>,
     pid: Option<sysinfo::Pid>,
     started: Instant,
     cores: usize,
@@ -260,9 +261,9 @@ impl Reader {
     /// A reader. Its first reading has no speeds, as there is nothing to compare with.
     pub fn new() -> Self {
         Self {
-            sys: sysinfo::System::new(),
-            nets: sysinfo::Networks::new(),
-            disks: sysinfo::Disks::new(),
+            sys: sysinfo::System::new().ok(),
+            nets: sysinfo::Networks::new().ok(),
+            disks: sysinfo::Disks::new().ok(),
             pid: sysinfo::get_current_pid().ok(),
             started: Instant::now(),
             cores: std::thread::available_parallelism().map_or(1, usize::from),
@@ -286,56 +287,62 @@ impl Reader {
 
     fn collect(&mut self, full: bool) -> Raw {
         let mut raw = Raw::default();
-        self.sys.refresh_cpu_usage();
-        let cpus = self.sys.cpus();
-        if !cpus.is_empty() {
-            raw.cpu =
-                Some((f64::from(self.sys.global_cpu_usage()), cpus.iter().map(|c| f64::from(c.cpu_usage())).collect()));
-        }
-        self.sys.refresh_memory();
-        let (total, avail) = (self.sys.total_memory(), self.sys.available_memory());
-        if total > 0 {
-            raw.memory = Some(MemoryView {
-                total,
-                used: total.saturating_sub(avail),
-                available: avail,
-                swap_total: self.sys.total_swap(),
-                swap_used: self.sys.total_swap().saturating_sub(self.sys.free_swap()),
-            });
-        }
-        self.nets.refresh(true);
-        for (name, d) in &self.nets {
-            if is_loopback(name) {
-                continue;
+        if let Some(sys) = &mut self.sys {
+            sys.refresh_cpu_usage();
+            let cpus = sys.cpus();
+            if !cpus.is_empty() {
+                raw.cpu =
+                    Some((f64::from(sys.global_cpu_usage()), cpus.iter().map(|c| f64::from(c.usage())).collect()));
             }
-            let (up, speed_mbps) = link_state(name);
-            raw.net.push(NetCounters {
-                name: name.clone(),
-                rx_bytes: d.total_received(),
-                tx_bytes: d.total_transmitted(),
-                rx_errs: d.total_errors_on_received(),
-                tx_errs: d.total_errors_on_transmitted(),
-                up,
-                speed_mbps,
-            });
+            sys.refresh_memory();
+            let (total, avail) = (sys.total_memory(), sys.available_memory());
+            if total > 0 {
+                raw.memory = Some(MemoryView {
+                    total,
+                    used: total.saturating_sub(avail),
+                    available: avail,
+                    swap_total: sys.total_swap(),
+                    swap_used: sys.total_swap().saturating_sub(sys.free_swap()),
+                });
+            }
+        }
+        if let Some(nets) = &mut self.nets {
+            nets.refresh(true);
+            for (name, d) in &*nets {
+                let name = name.to_string_lossy();
+                if is_loopback(&name) {
+                    continue;
+                }
+                let (up, speed_mbps) = link_state(&name);
+                raw.net.push(NetCounters {
+                    name: name.into_owned(),
+                    rx_bytes: d.total_received(),
+                    tx_bytes: d.total_transmitted(),
+                    rx_errs: d.total_errors_on_received(),
+                    tx_errs: d.total_errors_on_transmitted(),
+                    up,
+                    speed_mbps,
+                });
+            }
         }
         raw.net.sort_by(|a, b| a.name.cmp(&b.name));
-        raw.disks = disk_counters(&mut self.disks);
-        if let Some(pid) = self.pid {
-            self.sys.refresh_processes_specifics(
+        raw.disks = disk_counters(self.disks.as_mut());
+        if let (Some(pid), Some(sys)) = (self.pid, &mut self.sys) {
+            sys.refresh_processes_specifics(
                 sysinfo::ProcessesToUpdate::Some(&[pid]),
                 true,
                 sysinfo::ProcessRefreshKind::nothing().with_cpu().with_memory(),
             );
-            if let Some(p) = self.sys.process(pid) {
+            if let Some(p) = sys.process(pid) {
                 let (threads, handles) = own_threads_and_handles();
                 raw.process = Some((p.accumulated_cpu_time(), p.memory(), threads, handles));
             }
         }
         if full {
-            let comps = sysinfo::Components::new_with_refreshed_list();
+            let comps = sysinfo::Components::new_with_refreshed_list().ok();
             raw.temps = comps
                 .iter()
+                .flatten()
                 .filter_map(|c| {
                     c.temperature().map(|t| Temp { name: c.label().trim().to_string(), celsius: f64::from(t) })
                 })
@@ -448,7 +455,7 @@ fn own_threads_and_handles() -> (usize, usize) {
     (threads, handles)
 }
 
-fn disk_counters(disks: &mut sysinfo::Disks) -> Vec<DiskCounters> {
+fn disk_counters(disks: Option<&mut sysinfo::Disks>) -> Vec<DiskCounters> {
     if cfg!(target_os = "linux")
         && let Ok(text) = std::fs::read_to_string("/proc/diskstats")
     {
@@ -456,9 +463,10 @@ fn disk_counters(disks: &mut sysinfo::Disks) -> Vec<DiskCounters> {
             std::path::Path::new(&format!("/sys/class/block/{name}/partition")).exists()
         });
     }
+    let Some(disks) = disks else { return Vec::new() };
     disks.refresh_specifics(true, sysinfo::DiskRefreshKind::nothing().with_io_usage());
     let mut seen: HashMap<String, DiskCounters> = HashMap::new();
-    for d in disks.list() {
+    for d in &*disks {
         let name = d.name().to_string_lossy().trim_start_matches("/dev/").to_string();
         if name.is_empty() {
             continue;
@@ -537,10 +545,11 @@ pub fn skip_volume(fs_type: &str, mount: &str) -> bool {
 }
 
 fn volumes() -> Vec<VolumeView> {
-    let disks = sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage());
+    let disks =
+        sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage()).ok();
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for d in disks.list() {
+    for d in disks.iter().flatten() {
         let fs_type = d.file_system().to_string_lossy().to_lowercase();
         let mount = d.mount_point().to_string_lossy().into_owned();
         if d.total_space() == 0 || skip_volume(&fs_type, &mount) {

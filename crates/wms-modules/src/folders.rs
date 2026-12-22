@@ -63,7 +63,7 @@ fn whole_number(n: u64) -> i64 {
 
 /// The drives, and the folders people keep things in.
 fn places() -> Places {
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok();
     let drive = |d: &sysinfo::Disk| Drive {
         path: d.mount_point().to_string_lossy().into_owned(),
         label: d.name().to_string_lossy().into_owned(),
@@ -71,7 +71,7 @@ fn places() -> Places {
         total: whole_number(d.total_space()),
     };
     // An empty card reader has no room at all.
-    let mut drives: Vec<Drive> = disks.list().iter().filter(|d| d.total_space() > 0).map(drive).collect();
+    let mut drives: Vec<Drive> = disks.iter().flatten().filter(|d| d.total_space() > 0).map(drive).collect();
     drives.sort_by(|a, b| a.path.cmp(&b.path));
     drives.dedup_by(|a, b| a.path == b.path);
     let mut folders = Vec::new();
@@ -254,11 +254,11 @@ fn folder(q: &ListFolderParams, here: &Here) -> Result<Folder, Problem> {
 /// The bytes free and in all on the volume a folder is on, or will be on once it's made.
 fn space(folder: &Path) -> Option<FolderSpace> {
     let real = folder.ancestors().find_map(|a| a.canonicalize().ok())?;
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     // Windows writes real paths in its long form, and its mount points without.
     let plain = |p: &Path| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\"));
     let real = plain(&real);
-    let on = disks.list().iter().filter(|d| real.starts_with(plain(d.mount_point())));
+    let on = disks.iter().filter(|d| real.starts_with(plain(d.mount_point())));
     let d = on.max_by_key(|d| d.mount_point().as_os_str().len())?;
     Some(FolderSpace { free: whole_number(d.available_space()), total: whole_number(d.total_space()) })
 }

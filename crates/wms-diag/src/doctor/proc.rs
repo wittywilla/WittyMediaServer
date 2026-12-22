@@ -36,7 +36,7 @@ pub struct OwnedProcess {
 
 /// Every program running that this account can see, except this one.
 pub(super) fn list_processes() -> Vec<ProcInfo> {
-    let mut sys = System::new();
+    let Ok(mut sys) = System::new() else { return Vec::new() };
     let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always).with_cmd(UpdateKind::Always);
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
     let me = std::process::id();
@@ -53,7 +53,7 @@ pub(super) fn list_processes() -> Vec<ProcInfo> {
 
 /// Ends a process, if it is still the program it was. Answers whether it was ended.
 pub(super) fn end_process(pid: u32, exe: &str) -> bool {
-    let mut sys = System::new();
+    let Ok(mut sys) = System::new() else { return false };
     let kind = ProcessRefreshKind::nothing().with_exe(UpdateKind::Always);
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
     sys.processes()

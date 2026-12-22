@@ -130,6 +130,7 @@ mod tests {
         let (first, code) = ("a long password", Some(core.setup_code()));
         let ada = core.create_first_account("Ada", first.into(), "PC".into(), code, origin).await.expect("set up");
         let ada = core.viewer(&ada.token).await.expect("read").expect("signed in");
+        core.finish_first_run("0.10.0").await.expect("set up");
         let again = async |name: &str, password: &str| {
             let s = core.sign_in(name, Some(password.into()), None, "TV".into(), origin).await.expect("signed in");
             core.viewer(&s.token).await.expect("read").expect("signed in").session

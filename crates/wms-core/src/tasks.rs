@@ -908,6 +908,7 @@ mod tests {
             .expect("owner");
         let admin = core.viewer(&owner.token).await.expect("viewer").expect("signed in");
         core.create_account(&admin, "Little", crate::Role::Kids, None, None).await.expect("kid");
+        core.finish_first_run("0.10.0").await.expect("set up");
         let signed = core.sign_in("Little", None, None, "test".into(), HERE).await.expect("signed in");
         (admin, core.viewer(&signed.token).await.expect("viewer").expect("kid"))
     }

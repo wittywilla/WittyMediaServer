@@ -7,6 +7,11 @@
 
 use std::io::Write;
 
+/// The setting with the version that last served everyone: what an update is measured from.
+pub const LAST_RUN_VERSION: &str = "lastRunVersion";
+/// The setting with the version updated from, while administrators have something to choose.
+pub const POST_UPDATE_FROM: &str = "postUpdateFrom";
+
 /// What a module needs a choice about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Situation {

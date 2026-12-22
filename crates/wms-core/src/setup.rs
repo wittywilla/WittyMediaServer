@@ -100,6 +100,7 @@ impl Core {
             if !accounts::none(tx)? {
                 return Err(DONE);
             }
+            crate::first_run::begun(tx)?;
             let account = new.insert(tx)?;
             sessions::issue(tx, account, &device, Some(&origin))
         });

@@ -217,6 +217,8 @@ pub struct Caller {
     languages: Option<String>,
     /// Whether the request came over the encrypted port.
     secure: bool,
+    /// The server's address as the request named it, such as `http://media-box.lan:9797`.
+    site: Option<String>,
 }
 
 impl Caller {
@@ -734,6 +736,7 @@ impl Host for App {
             agent,
             languages,
             secure,
+            site: api::site(&request.headers),
         })
     }
 }

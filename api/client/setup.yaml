@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# First-run setup and a module's own setup steps. Making the first account is in accounts.yaml.
+paths:
+  /setup:
+    get:
+      operationId: getFirstRun
+      tags: [setup]
+      summary: Where first-run setup is.
+      x-witty-auth: public
+      responses:
+        '200':
+          description: Where it is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FirstRun' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: saveFirstRun
+      tags: [setup]
+      summary: Save the step first-run setup is on, and the steps done.
+      description: >-
+        Before the first account it is for whoever may make that account: at the server's own computer, or with the
+        setup code in the X-Setup-Code header. After it, administrators only. 409 once setup is finished.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FirstRunSave' }
+      responses:
+        '200':
+          description: Where it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FirstRun' }
+        default: { $ref: '#/components/responses/Problem' }
+  /setup/finish:
+    post:
+      operationId: finishFirstRun
+      tags: [setup]
+      summary: Finish first-run setup. Once finished, asking again changes nothing.
+      description: >-
+        Until then only administrators can sign in, and no device can ask to be let in with a code: both answer 503
+        with the code setup_unfinished. getFirstRun gives the address to finish at.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: Where it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FirstRun' }
+        default: { $ref: '#/components/responses/Problem' }
+  /setup/module-steps:
+    get:
+      operationId: listModuleSteps
+      tags: [setup]
+      summary: The setup steps the installed modules declare, and what became of each.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The steps.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleStepList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /setup/module-steps/{moduleId}/{stepId}:
+    put:
+      operationId: setModuleStep
+      tags: [setup]
+      summary: Put a module's setup step off, or record it as done. 404 for a step no installed module declares.
+      x-witty-auth: admin
+      parameters:
+        - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+        - { name: stepId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModuleStepChange' }
+      responses:
+        '204': { description: 'Saved.' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    SetupStep:
+      type: string
+      description: A step of first-run setup.
+      enum: [welcome, account, modules, media, look, ready]
+    FirstRun:
+      type: object
+      required: [complete, steps, step, done]
+      properties:
+        complete: { type: boolean }
+        steps: { type: array, items: { $ref: '#/components/schemas/SetupStep' }, description: 'Every step, in order.' }
+        step: { $ref: '#/components/schemas/SetupStep' }
+        done: { type: array, items: { $ref: '#/components/schemas/SetupStep' }, description: 'The steps done, in order.' }
+        url: { type: string, description: 'The address of the setup page, on the name the request was sent to.' }
+    FirstRunSave:
+      type: object
+      additionalProperties: false
+      required: [step, done]
+      properties:
+        step: { $ref: '#/components/schemas/SetupStep' }
+        done: { type: array, maxItems: 12, items: { $ref: '#/components/schemas/SetupStep' } }
+    ModuleStepState:
+      type: string
+      description: >-
+        waiting: nothing was decided, or the step changed since. later: put off. done: gone through.
+      enum: [waiting, later, done]
+    ModuleStepOutcome:
+      type: string
+      enum: [later, done]
+    ModuleStepChange:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: { $ref: '#/components/schemas/ModuleStepOutcome' }
+    ModuleStep:
+      type: object
+      required: [module, moduleName, step, label, version, state]
+      properties:
+        module: { type: string }
+        moduleName: { type: string }
+        step: { type: string }
+        label: { type: string }
+        later: { type: string, description: 'Where to find the step once it is put off, in the module''s words.' }
+        version: { type: integer, format: int32, description: 'A step with a new version is waiting again.' }
+        state: { $ref: '#/components/schemas/ModuleStepState' }
+    ModuleStepList:
+      type: object
+      required: [steps]
+      properties:
+        steps: { type: array, items: { $ref: '#/components/schemas/ModuleStep' } }

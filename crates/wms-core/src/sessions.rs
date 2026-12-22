@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Account, Core, Error, Limits, Role, Settings, Turn, accounts, accounts::name_key, events::Change,
+    Account, Core, Error, Limits, Role, Settings, Turn, accounts, accounts::name_key, events::Change, first_run,
     happened::end_sessions, now, settings, token, two_factor,
 };
 
@@ -315,6 +315,9 @@ impl Core {
             let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND password_hash = ?2)";
             if !tx.query_row(sql, params![account.id, stored], |r| r.get::<_, bool>(0))? {
                 return Err(Error::WrongPassword);
+            }
+            if account.role != Role::Admin && !first_run::complete(tx)? {
+                return Err(Error::SetupUnfinished);
             }
             if two_factor::is_on(tx, account.id)? {
                 let code = code.ok_or(Error::CodeNeeded)?;

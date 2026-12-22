@@ -10,6 +10,7 @@ mod arrangements;
 mod consent;
 mod episodes;
 mod events;
+mod first_run;
 mod guessing;
 mod happened;
 mod libraries;
@@ -52,6 +53,7 @@ pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
 pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use episodes::EpisodeLayout;
 pub use events::{Change, Events, ServerWatch};
+pub use first_run::{FirstRun, SetupStep, StepOutcome};
 pub use happened::Happened;
 pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
@@ -129,6 +131,9 @@ pub enum Error {
     /// It clashes with how things are.
     #[error("{0}")]
     Conflict(&'static str),
+    /// First-run setup isn't finished, so only its administrator gets in.
+    #[error("This server isn't set up yet. Its owner finishes setup in a web browser first.")]
+    SetupUnfinished,
     /// A value can't be used.
     #[error("{message}")]
     Invalid {

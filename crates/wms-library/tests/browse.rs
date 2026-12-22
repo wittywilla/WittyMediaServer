@@ -60,6 +60,7 @@ async fn world() -> World {
     let signed =
         core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
     let admin = core.viewer(&signed.token).await.unwrap().unwrap();
+    core.finish_first_run("0.10.0").await.unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
     let music = dir.path().join("music");
     std::fs::create_dir_all(&music).unwrap();

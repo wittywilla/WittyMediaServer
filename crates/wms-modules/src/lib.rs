@@ -14,26 +14,43 @@
 //! `<data>/module-events/<id>`, and are delivered at least once and in order.
 //!
 //! Modules transcode through the library's HLS engine once the server gives it ([`Modules::set_transcoding`]), and
-//! read the library through what the server gives with [`Modules::set_library`].
+//! read the library through what the server gives with [`Modules::set_library`]. What they ask about the server itself
+//! comes from what is given with [`Modules::set_server`].
 //!
 //! Modules come from stores (`stores.rs`) or a file, and the manager (`manage.rs`) installs, updates and removes them.
+//! Which of those that are on run is settled in one place (`registry.rs`).
 
+mod activities;
 mod after_update;
+mod audit;
+mod boxed;
 mod data;
 mod events;
+mod features;
 mod fetch;
+mod folders;
 mod host;
 mod jobs;
+mod library_calls;
+mod lifecycle;
 mod manage;
+mod native;
+mod plays;
+mod registry;
+mod routes;
 mod said;
 mod scan;
 mod scan_files;
+mod server_calls;
 mod setup_steps;
+mod stats;
 mod stores;
+mod system_libraries;
 mod transcode;
 mod ui;
 mod uploads;
 mod views;
+mod wakes;
 
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
 pub use jobs::ModuleJob;
@@ -62,30 +79,38 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tokio::task::JoinHandle;
+use tokio::{sync::Notify, task::JoinHandle};
 use witty_api::{Operation, Problem, host as api, module::RequestContext, socket};
 use witty_hostkit::{
     egress::{Allowed, Egress},
     outbox::{Limits, Outbox},
     process::{Asked, Config, Policy, Process},
-    routes::{self, Routes},
-    socket::Sockets,
+    routes::{self as calls, Routes},
+    socket::{Limits as SocketLimits, Sockets},
     token::{self, Claims, Signer},
 };
 use witty_manifest::Manifest;
 use wms_db::Db;
+use wms_sandbox::Layers;
 
+pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
 pub use setup_steps::DeclaredStep;
+pub use library_calls::{Catalogue, ItemsAsked};
+pub use plays::{MOST_PLAYS, NowPlaying, Play};
+pub use server_calls::{Answer, Server};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use ui::{Asker, Brought, Found as SourceFound};
 pub use uploads::{UploadMeta, UploadReader};
+pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
+pub use witty_api::host as host_api;
 pub use witty_api::module::CommandRequest as ModuleCommand;
 pub use witty_api::module::{CheckResult, Identified, Identify, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
+pub use wms_sandbox::{Launcher, run_if_asked};
 
 /// The area of the database this crate keeps its tables in.
 pub const AREA: &str = "modules";
@@ -95,6 +120,10 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0003_manager.sql"),
     include_str!("../migrations/0004_person_store.sql"),
     include_str!("../migrations/0005_channels.sql"),
+    include_str!("../migrations/0006_module_wakes.sql"),
+    include_str!("../migrations/0007_module_notes.sql"),
+    include_str!("../migrations/0008_module_libraries.sql"),
+    include_str!("../migrations/0009_module_told.sql"),
 ];
 
 /// The modules' area of the database.
@@ -230,6 +259,24 @@ pub struct Installed {
     pub state: Option<(State, String)>,
 }
 
+/// How the modules are run.
+#[derive(Debug, Clone, Default)]
+pub struct Setup {
+    /// Puts every module's programs in their box.
+    pub launcher: Option<Launcher>,
+    /// Only modules this project's own store vouches for may be added or run, whatever an administrator chooses.
+    pub only_official: bool,
+    /// A module by someone else than the maker this server knows is neither offered, nor installed, nor started.
+    pub no_forks: bool,
+    /// Modules only change on disk, as the server isn't running: none is started.
+    pub still: bool,
+    /// The server's own tools a module may ask to start, by name, such as its FFmpeg.
+    pub tools: BTreeMap<String, PathBuf>,
+    /// Every process runs this in place of its package's program: for tests, which run themselves as the module.
+    #[doc(hidden)]
+    pub command: Option<Vec<String>>,
+}
+
 /// The modules. Clones are the same ones.
 #[derive(Clone)]
 pub struct Modules(Arc<Inner>);
@@ -240,6 +287,8 @@ pub(crate) struct Inner {
     root: PathBuf,
     /// Where each module keeps its own data: `<id>`.
     data: PathBuf,
+    /// Where the native files each module may run are kept: `<id>`.
+    native: PathBuf,
     /// Where the events waiting for each module's processes are kept: `<id>/<process>.jsonl`.
     events: PathBuf,
     /// Where what modules tell people goes.
@@ -251,20 +300,47 @@ pub(crate) struct Inner {
     /// The server's version, which packages say they run on.
     version: String,
     signer: Arc<Signer>,
+    /// The modules that are on but held back, and why.
+    held: std::sync::Mutex<BTreeMap<String, String>>,
+    /// Held while modules are started and stopped.
+    settling: tokio::sync::Mutex<()>,
     /// The Host API's socket.
     host: String,
     running: RwLock<BTreeMap<String, Arc<Running>>>,
     /// Goes up whenever a module starts or stops.
     generation: AtomicU64,
-    serving: std::sync::Mutex<Option<JoinHandle<()>>>,
+    /// What answers the Host API, and what fires wakes.
+    serving: std::sync::Mutex<Vec<JoinHandle<()>>>,
+    /// Rings when a wake is set, or a module starts whose wakes may be due.
+    bell: Arc<Notify>,
+    /// What modules show on the Tasks page.
+    activities: Mutex<activities::Shown>,
+    /// What modules play for people.
+    plays: Mutex<plays::Plays>,
     /// The folder the sockets are in, which goes with the modules.
     run: tempfile::TempDir,
     /// The program every process runs, in place of its package's, for tests.
     command: Option<Vec<String>>,
+    /// Puts every process in its box. `None` starts them as they are: on a system with no box, and in tests.
+    launcher: Option<Launcher>,
+    /// The server's own tools a module may ask to start, by name.
+    tools: BTreeMap<String, PathBuf>,
+    /// Only this project's own modules are used.
+    only_official: bool,
+    /// Which parts of the box this system has, once somebody asked.
+    layers: tokio::sync::OnceCell<Layers>,
+    /// Where each process keeps temporary files: `<id>-<process>`. Emptied when the server starts.
+    temporary: PathBuf,
     /// FFmpeg and the HLS engine, once the server gives them.
     transcoding: OnceLock<Transcoding>,
     /// The library, once the server gives it.
     library: OnceLock<Arc<dyn Library>>,
+    /// The library as modules list and change it, once the server gives it.
+    catalogue: OnceLock<Arc<dyn Catalogue>>,
+    /// The libraries being removed by the module that holds them, which isn't told of it.
+    removing: Mutex<HashMap<String, String>>,
+    /// The server, once it gives itself.
+    server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
     transcodes: Mutex<HashMap<String, transcode::Owned>>,
     /// The app session each token made for a person's request was made in, and when, so what a module starts for
@@ -284,7 +360,7 @@ pub(crate) struct Inner {
     /// When every store was last looked at.
     looked: tokio::sync::Mutex<Option<Instant>>,
     /// Packages sent, waiting for their sender to decide.
-    held: Mutex<Vec<manage::Held>>,
+    packages: Mutex<Vec<manage::Held>>,
     /// When browsers said each module's page failed, administrators' apart.
     reports: Mutex<HashMap<(String, bool), Vec<Instant>>>,
     /// Told when a module was turned on or off.
@@ -300,14 +376,6 @@ pub(crate) struct Inner {
     /// Whether modules only change on disk, as the server isn't running.
     still: bool,
     /// Whether a module by someone else than the maker this server knows is kept out.
-    no_forks: bool,
-}
-
-/// How the modules are opened.
-#[derive(Default)]
-struct How {
-    command: Option<Vec<String>>,
-    still: bool,
     no_forks: bool,
 }
 
@@ -334,11 +402,13 @@ struct Running {
     grants: Vec<String>,
     /// The events waiting for each process that subscribes to some, and what delivers them.
     outboxes: BTreeMap<String, Outbox>,
-    delivering: Vec<JoinHandle<()>>,
-    /// The sockets views have open to it.
+    /// The native files it may run, when it may run any.
+    native: Option<Arc<native::Native>>,
+    /// The sockets between its processes, and those views and apps have open to it.
     sockets: Sockets,
     /// When it was turned on, or the server started with it on.
     since: Timestamp,
+    delivering: Vec<JoinHandle<()>>,
     _egress: Option<Egress>,
 }
 
@@ -406,18 +476,18 @@ impl Modules {
     /// Opens the modules in the data folder, and starts those that are on. One that can't start is logged and left
     /// off, so the server still starts.
     pub async fn open(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
-        Self::open_with(db, folder, version, How::default()).await
+        Self::open_with(db, folder, version, Setup::default()).await
     }
 
     /// The same, on a computer whose owner allows no fork: a module by someone else than the maker this server knows
     /// is neither offered, nor installed, nor started.
     pub async fn open_without_forks(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
-        Self::open_with(db, folder, version, How { no_forks: true, ..How::default() }).await
+        Self::open_with(db, folder, version, Setup { no_forks: true, ..Setup::default() }).await
     }
 
     /// Opens the modules while no server runs, to install, update and remove them. None of them is started.
     pub async fn open_still(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
-        Self::open_with(db, folder, version, How { still: true, ..How::default() }).await
+        Self::open_with(db, folder, version, Setup { still: true, ..Setup::default() }).await
     }
 
     /// The same, with every process running `command` in place of its package's program: for tests, which run
@@ -430,16 +500,22 @@ impl Modules {
         command: Option<Vec<String>>,
         no_forks: bool,
     ) -> Result<Modules, Error> {
-        Self::open_with(db, folder, version, How { command, no_forks, still: false }).await
+        Self::open_with(db, folder, version, Setup { command, no_forks, ..Setup::default() }).await
     }
 
-    async fn open_with(db: Db, folder: &Path, version: &str, how: How) -> Result<Modules, Error> {
-        let How { command, still, no_forks } = how;
+    /// The same, set up as the server is.
+    pub async fn open_with(db: Db, folder: &Path, version: &str, setup: Setup) -> Result<Modules, Error> {
+        let Setup { launcher, only_official, no_forks, still, command, tools } = setup;
         db.area(wms_notify::area()).await?;
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
         std::fs::create_dir_all(&root)?;
-        std::fs::create_dir_all(&data)?;
+        // What modules keep there may be private, such as a key.
+        let data = boxed::own(data)?;
+        let temporary = folder.join("module-tmp");
+        if temporary.exists() {
+            stores::gone(&temporary)?;
+        }
         // What an install that was cut off left behind.
         for entry in std::fs::read_dir(&root)?.flatten() {
             if entry.file_name().to_string_lossy().starts_with(".in-") {
@@ -456,30 +532,44 @@ impl Modules {
             db,
             root,
             data,
+            native: folder.join("module-native"),
             events: folder.join("module-events"),
             runs: Mutex::default(),
             scan_files: scan_files::ScanFiles::default(),
             version: version.into(),
             signer: signer.clone(),
+            held: Default::default(),
+            settling: Default::default(),
             host: host.clone(),
             running: RwLock::default(),
             generation: AtomicU64::new(1),
             serving: std::sync::Mutex::default(),
+            bell: Arc::default(),
+            activities: Mutex::default(),
+            plays: Mutex::default(),
             run,
             eager: command.is_some(),
             command,
             still,
             no_forks,
+            launcher,
+            tools,
+            only_official,
+            layers: tokio::sync::OnceCell::new(),
+            temporary,
             stores: folder.join("module-stores"),
             before: folder.join("module-data-before"),
             fetcher: fetch::Fetcher::new(version)?,
             changing: tokio::sync::Mutex::default(),
             looked: tokio::sync::Mutex::default(),
-            held: Mutex::default(),
+            packages: Mutex::default(),
             reports: Mutex::default(),
             turned: tokio::sync::watch::Sender::new(()),
             transcoding: OnceLock::new(),
             library: OnceLock::new(),
+            catalogue: OnceLock::new(),
+            removing: Mutex::default(),
+            server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
             discs: Mutex::default(),
@@ -510,34 +600,28 @@ impl Modules {
                 tracing::error!(%error, "the Host API stopped");
             }
         });
-        *m.0.serving.lock().unwrap_or_else(PoisonError::into_inner) = Some(serving);
+        *m.0.serving.lock().unwrap_or_else(PoisonError::into_inner) = vec![serving];
+        // A move of a module's data that was cut off can take a while, and the server doesn't wait for it.
+        let mut moving = BTreeSet::new();
         for row in m.0.db.read(|c| rows(c, None)).await?.into_iter().filter(|r| r.enabled) {
             if m.has_to_move(&row).await {
-                // A move that was cut off can take a while, and the server doesn't wait for it.
-                let later = m.clone();
-                tokio::spawn(async move {
-                    let _one = later.0.changing.lock().await;
-                    later.launch_or_say(&row).await;
-                });
-            } else {
-                m.launch_or_say(&row).await;
+                moving.insert(row.id);
             }
         }
+        m.settle_but(&moving).await?;
+        if !moving.is_empty() {
+            let later = m.clone();
+            tokio::spawn(async move {
+                let _one = later.0.changing.lock().await;
+                if let Err(error) = later.settle().await {
+                    tracing::error!(%error, "the modules whose data has to move couldn't be started");
+                }
+            });
+        }
+        // Once the modules are on, so that wakes missed while the server was off find theirs.
+        let timer = tokio::spawn(wakes::timer(Arc::downgrade(&m.0), m.0.bell.clone()));
+        m.0.serving.lock().unwrap_or_else(PoisonError::into_inner).push(timer);
         Ok(m)
-    }
-
-    /// Runs a module that is on when the server starts. One that can't run stays on, and says why in the log.
-    async fn launch_or_say(&self, row: &Row) {
-        let start = async {
-            let now = self.manifest(&row.id, &row.version)?;
-            if !self.runs_here(&now, &self.accepted(&row.id).await?) {
-                return Err(Error::Invalid(format!("version {} isn't made for this server", row.version)));
-            }
-            self.launch(row).await
-        };
-        if let Err(error) = start.await {
-            tracing::warn!(module = row.id, %error, "a module that is on couldn't start");
-        }
     }
 
     /// Stops every module and the Host API.
@@ -546,10 +630,8 @@ impl Modules {
         for (id, r) in all {
             self.0.halt(&id, &r).await;
         }
-        let serving = self.0.serving.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(s) = serving {
-            s.abort();
-        }
+        let serving = std::mem::take(&mut *self.0.serving.lock().unwrap_or_else(PoisonError::into_inner));
+        serving.iter().for_each(JoinHandle::abort);
     }
 
     /// A folder on the same disk as the installed modules, for a package on its way in.
@@ -580,6 +662,7 @@ impl Modules {
         };
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(&r.id).cloned();
         let state = running.and_then(|m| m.main().map(|p| (p.state(), p.why())));
+        let state = state.or_else(|| self.held(&r.id).map(|why| (State::Stopped, why)));
         Some(Installed {
             id: r.id,
             version: r.version,
@@ -616,6 +699,7 @@ impl Modules {
         let manifest = self.manifest(id, &was.version)?;
         if enabled {
             may_run(id, &was.asks, &grants)?;
+            self.may_stay(id).await?;
             if !self.runs_here(&manifest, &self.accepted(id).await?) {
                 let words = format!("{} {} isn't made for this server. Update it first.", was.name, was.version);
                 return Err(Error::Invalid(words));
@@ -625,6 +709,11 @@ impl Modules {
             if was.enabled {
                 self.not_needed(id).await?;
             }
+        }
+        if enabled {
+            self.check_offers(&self.manifest(id, &was.version)?, &grants)?;
+        } else {
+            self.turning_off(id).await?;
         }
         let (row, saved) = (id.to_owned(), serde_json::to_string(&grants).unwrap_or_else(|_| "[]".into()));
         let (by, what, agreed) = (by.clone(), if enabled { "turned-on" } else { "turned-off" }, grants.join(", "));
@@ -640,14 +729,23 @@ impl Modules {
             .await?;
         // Tokens it had are no good now: what it may do changed.
         self.halt(id).await;
-        if enabled {
-            self.launch(&Row { id: id.into(), version: was.version, enabled, grants }).await?;
+        // This one, and those that were waiting for what it offers or can't do without it.
+        if let Some(e) = self.settle().await?.remove(id) {
+            // One that can't start or set itself up stays off.
+            let (row, why) = (id.to_owned(), e.to_string());
+            let off = move |tx: &rusqlite::Transaction<'_>| {
+                tx.execute("UPDATE modules SET enabled = 0 WHERE id = ?1", [&row])?;
+                manage::note(tx, &row, "turned-off", None, &Actor::default(), Some(&why))
+            };
+            self.0.db.write(off).await?;
+            self.settle().await?;
+            return Err(e);
         }
         self.get(id).await
     }
 
     /// Makes everything a module that is on runs with, without starting it.
-    fn build(&self, row: &Row) -> Result<Running, Error> {
+    fn build(&self, row: &Row, folders: &folders::Picked) -> Result<Running, Error> {
         let dir = self.0.root.join(&row.id).join(&row.version);
         let manifest = self.manifest(&row.id, &row.version)?;
         if self.0.running.read().unwrap_or_else(PoisonError::into_inner).contains_key(&row.id) {
@@ -693,6 +791,14 @@ impl Modules {
                 outboxes.insert(name.to_owned(), o);
             }
         }
+        let native = native::Native::open(
+            &manifest,
+            &dir,
+            self.0.native.join(&row.id),
+            data.clone(),
+            row.grants.iter().any(|g| g == "native.run"),
+        )?;
+        let native = native.map(Arc::new);
         let platform = platform();
         let mut processes = BTreeMap::new();
         for (name, p) in &manifest.processes {
@@ -705,9 +811,34 @@ impl Modules {
             if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
                 env.extend(e.env());
             }
+            if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
+                env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
+            }
             let mut program = dir.join("bin").join(&platform).join(p.program(name));
             if cfg!(windows) {
                 program.set_extension("exe");
+            }
+            // Each has a folder of its own for its socket, so it can't take the place of another's.
+            let sockets = if cfg!(unix) { self.0.run.path().join(&row.id) } else { self.0.run.path().to_owned() };
+            std::fs::create_dir_all(&sockets)?;
+            let temporary = boxed::own(self.0.temporary.join(format!("{}-{name}", row.id)))?;
+            for variable in ["TMPDIR", "TEMP", "TMP"] {
+                env.push((variable.to_owned(), temporary.to_string_lossy().into_owned()));
+            }
+            let mut command = self.0.command.clone().unwrap_or_else(|| vec![program.to_string_lossy().into_owned()]);
+            if let Some(l) = &self.0.launcher {
+                let given = boxed::Given {
+                    package: &dir,
+                    data: capabilities.iter().any(|c| c == "data").then_some(data.as_path()),
+                    temporary: &temporary,
+                    sockets: &sockets,
+                    host: &self.0.host,
+                    way_out: egress.as_ref().and_then(|e| boxed::port(&e.env())),
+                    folders,
+                    native: native.as_ref().map(|n| n.dir()),
+                    tools: &self.0.tools,
+                };
+                command = l.wrap(&boxed::policy(&manifest, &capabilities, &platform, &given), command);
             }
             let claims = Claims { module: row.id.clone(), process: name.clone(), person: None, capabilities };
             let signer = self.0.signer.clone();
@@ -718,10 +849,14 @@ impl Modules {
             let c = Config {
                 module: row.id.clone(),
                 name: name.clone(),
-                command: self.0.command.clone().unwrap_or_else(|| vec![program.to_string_lossy().into_owned()]),
+                command,
                 dir: dir.clone(),
                 env,
-                socket: socket::address(self.0.run.path(), &format!("{}-{name}", row.id)),
+                socket: if cfg!(unix) {
+                    socket::address(&sockets, name)
+                } else {
+                    socket::address(&sockets, &format!("{}-{name}", row.id))
+                },
                 host: self.0.host.clone(),
                 always: p.run == "always",
                 // A process that runs only with an optional permission never starts while it isn't granted.
@@ -734,6 +869,13 @@ impl Modules {
                     // What waited for it to run can go now.
                     if let Some(o) = waiting.as_ref().filter(|_| state == State::Running) {
                         o.nudge();
+                    }
+                    if !matches!(state, State::Starting | State::Running)
+                        && let Some(inner) = inner.upgrade()
+                    {
+                        inner.end_plays(&module2, &process2);
+                        let crashed = matches!(state, State::Waiting | State::Disabled).then_some(why.as_str());
+                        inner.end_activities(&module2, &process2, crashed);
                     }
                     if state == State::Disabled {
                         Modules::gave_up(&inner, module2.clone(), version.clone(), why);
@@ -750,8 +892,9 @@ impl Modules {
             processes,
             grants: row.grants.clone(),
             outboxes,
+            native,
             delivering: Vec::new(),
-            sockets: Sockets::default(),
+            sockets: Sockets::new(SocketLimits::default()),
             since: jobs::this_second(),
             _egress: egress,
         })
@@ -760,12 +903,17 @@ impl Modules {
     /// Starts what was built, and lets others reach it.
     fn go(&self, row: &Row, mut now: Running) {
         now.processes.values().for_each(Process::start);
+        if self.0.launcher.is_some() && !self.0.layers.initialized() {
+            let m = self.clone();
+            tokio::spawn(async move { m.unprotected().await });
+        }
         let deliver = |(name, o): (&String, &Outbox)| {
             tokio::spawn(events::deliver(Arc::downgrade(&self.0), row.id.clone(), name.clone(), o.clone()))
         };
         now.delivering = now.outboxes.iter().map(deliver).collect();
         self.0.running.write().unwrap_or_else(PoisonError::into_inner).insert(row.id.clone(), Arc::new(now));
         self.0.generation.fetch_add(1, Ordering::AcqRel);
+        self.0.bell.notify_one();
         self.0.say(Changed::Module(row.id.clone()));
         self.0.turned.send_replace(());
     }
@@ -779,6 +927,23 @@ impl Modules {
             data::Failed::Db(e) => e,
             data::Failed::Said(p) => Error::Invalid(p.detail),
         })
+    }
+
+    /// What a module could still do on this system that it shouldn't, in plain words. Empty when the box around them
+    /// is whole. It is tried out once, when somebody first asks.
+    pub async fn unprotected(&self) -> Vec<&'static str> {
+        let layers = self.0.layers.get_or_init(|| async {
+            let layers = match &self.0.launcher {
+                Some(l) => l.check().await,
+                None => Layers::default(),
+            };
+            let missing = layers.missing();
+            if !missing.is_empty() {
+                tracing::warn!(could = missing.join("; "), "modules aren't fully boxed in on this system");
+            }
+            layers
+        });
+        layers.await.missing()
     }
 
     /// Runs one of a module's jobs and waits for it. `report` hears how far the run has got, from 0 to 1, and what it
@@ -905,15 +1070,22 @@ impl Modules {
         let none = || Problem::new(404, "WM3007", "There is no such operation", format!("{id} has no routes"));
         let routes = m.routes.as_ref().ok_or_else(none)?;
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket="));
-        let good = |op: &witty_doc::Op| {
-            let claims = ticket.and_then(|t| self.0.signer.verify(t).ok());
-            signed || claims.is_some_and(|c| c.module == id && c.capabilities == [format!("ticket:{}", op.id)])
+        let given = ticket.and_then(|t| self.0.ticket(id, t, r.uri().path()));
+        let good = |_: &witty_doc::Op| signed || given.is_some();
+        let op = routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
+        let r = calls::limit(op, r)?;
+        // A ticket made for a person acts for them, as they are now, when nobody signed in.
+        let person = match (person, given.flatten()) {
+            (None, Some(p)) => Some(self.0.server().await?.person(p.id).await?),
+            (person, _) => person,
         };
-        routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
-        let main = m.manifest.main().unwrap_or("main").to_owned();
-        let p = m.processes.get(&main).ok_or_else(off)?;
-        let asked = asked(&self.0, id, &m, person, session, &main, ROUTE_TIME);
-        routes::forward(p.acquire().await?, &asked, r).await
+        let name = match calls::process(op) {
+            "" => m.manifest.main().unwrap_or("main"),
+            named => named,
+        };
+        let p = m.processes.get(name).ok_or_else(off)?;
+        let asked = asked(&self.0, id, &m, person, session, name, ROUTE_TIME);
+        calls::forward(p.acquire().await?, &asked, r).await
     }
 }
 
@@ -983,6 +1155,11 @@ impl Modules {
         self.0.library.set(l).map_err(|_| Error::Invalid("the library was given already".into()))
     }
 
+    /// Answers what modules ask about the server: its libraries, its people, and what and where it is. Given once.
+    pub fn set_server(&self, s: Arc<dyn Server>) -> Result<(), Error> {
+        self.0.server.set(s).map_err(|_| Error::Invalid("the server was given already".into()))
+    }
+
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with
     /// ([`PLAYLIST`]) or what the playlist names, for `who`. A stream is served only to the app session of the person
     /// whose request made the module start it, or, when nobody's did, only to the host itself: anyone else is told it
@@ -992,9 +1169,10 @@ impl Modules {
     }
 
     /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and
-    /// their addresses stop working.
+    /// their addresses stop working, and what modules play for it ends too.
     pub async fn session_ended(&self, session: i64) {
         self.0.tokens.lock().unwrap_or_else(PoisonError::into_inner).retain(|_, (s, _)| *s != session);
+        self.0.end_plays_of(session);
         self.0.end_bound(session).await;
     }
 

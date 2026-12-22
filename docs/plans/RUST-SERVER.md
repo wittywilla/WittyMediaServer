@@ -311,23 +311,34 @@ Asked for by the module rewrites, for RS5:
 
 ### The sandbox on each system
 
-The same policy is used for modules, FFmpeg and any other child process. A small launcher (the server's own program, started in a special mode) applies the limits to itself and then becomes the target. It has one thread at that point, so a limit can't miss one.
+`wms-sandbox` puts every program of a module in a box. The server starts itself in a special mode (`__module-sandbox`), applies the limits to itself and then becomes the module's program, so whatever the module starts is in the box too. It has one thread at that point, so a limit can't miss one. The limits come from what the manifest asks for and an administrator granted (`wms-modules`, `boxed.rs`).
 
-| System | Files | Network | Programs and system calls | Resources |
+| System | Files | Network | Programs, and other programs | Built |
 |---|---|---|---|---|
-| **Linux** | Landlock | An empty network namespace, or Landlock's port rules where namespaces are off (some containers) | seccomp | cgroups v2, else rlimits |
-| **macOS** | Seatbelt profile | Seatbelt | Seatbelt | rlimits, and a watchdog for memory |
-| **Windows** | AppContainer and folder permissions | AppContainer without the network capability | A Job object allowing no child processes | Job object |
-| **FreeBSD** | Capsicum | Capsicum | Capsicum | rctl where it's on, else rlimits |
+| **Linux** | Landlock | seccomp refuses sockets; Landlock's port rules leave only the module's way out | Landlock for what it starts, signals and sockets; seccomp for the rest | Yes |
+| **macOS** | Seatbelt | Seatbelt | Seatbelt | Yes |
+| **Windows** | AppContainer and folder permissions | AppContainer without the network capability, and a named pipe to the way out | The supervisor's Job object, which also limits memory | Only the Job object. The rest is on WittyModule's branch `sandbox/windows` |
+| **FreeBSD** | None | None | A limit on starting programs | That much |
 
-Four limits worth knowing:
+Memory is measured and limited by the supervisor on every system.
 
-- **The egress proxy needs more than an open port.** Landlock's network rules name a port and not an address, so a module allowed the proxy's port could reach that port on any computer. An AppContainer can't reach the same computer's ports at all unless an administrator allows it. So on Linux the proxy has to be handed into an empty network namespace, and on Windows it has to be a named pipe. Only macOS can allow one port on this computer alone.
-- **FreeBSD:** Capsicum needs a program's help, as nothing can be opened by name once it's on. The Rust SDK can do that for modules: it opens the module's folders first and then locks itself in. 0.9 has no real sandbox there. FFmpeg gets its files as open handles.
-- **macOS:** one sandbox can't start another, so a module that starts programs needs the server to start them for it.
+What a program may do:
+
+- **Read** its package, its data and the system's own files, not people's. **Write** its data folder, its folder for temporary files and the folder of its socket. Nothing it can write can be run.
+- **Use** the folders an administrator picked in its settings, with `files.read` or `files.write`, and no others. It can't pick them itself, and its programs start again when they change.
+- **Start** only the programs it listed, and native files the server checked for it (`native.run`). `tool:` ones let it start what is installed on the system.
+- **Reach** nothing without `network`. With hosts listed, only its way out, which refuses other hosts. With `any`, or `network.listen.lan`, any address, taking calls only on the ports it listed. A module that lists no UDP ports can use any, since receiving a broadcast takes the sender's port.
+- **Talk** to the server's socket, and no other program's.
+- `chmod` by path is refused on Linux, as Landlock can't say whose files it reaches. A module sets the mode as it makes a file.
+
+Limits worth knowing:
+
+- Landlock names a port and not an address, so a module allowed its way out's port could reach that port on another computer. Only macOS can allow it on this computer alone.
+- An older kernel lacks parts: ports before 6.7, signals before 6.12, other programs' sockets before ABI 9. `Launcher::check` tries the box out, the server logs what is missing, and `GET /modules` says it (`unprotected`).
+- macOS can't start one sandbox inside another, so a module there can't box in what it starts itself.
 - **Windows has Unix sockets, but Tokio doesn't support them there,** so the module contract's transport is a named pipe on Windows.
 
-Where a system lacks a layer, Settings says which, and the server doesn't claim more than it can do.
+FFmpeg isn't in a box yet.
 
 ## Security
 

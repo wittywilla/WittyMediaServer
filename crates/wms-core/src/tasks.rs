@@ -13,7 +13,7 @@ use std::{
 use tokio::sync::watch;
 use wms_db::rusqlite::{OptionalExtension, Row, params};
 
-use crate::{Core, Error, Role, Viewer, events::Change, now, settings};
+use crate::{Core, Error, Role, Viewer, events::Change, happened::end_sessions, now, settings};
 
 /// How many tasks the list of what goes on now and went on lately has.
 const RECENT: i64 = 200;
@@ -249,6 +249,27 @@ async fn held<T>(work: impl Future<Output = T>, mut order: watch::Receiver<Order
 #[derive(Debug, Default)]
 pub(crate) struct Tasks {
     running: Mutex<HashMap<Slot, Running>>,
+    /// What others show here while they do it, by kind.
+    shown: Mutex<Shown>,
+}
+
+/// Work that isn't the core's own, which it only shows. Its records aren't kept, so they are numbered below 0, where
+/// no kept task is.
+#[derive(Debug, Default)]
+struct Shown {
+    last: i64,
+    all: HashMap<String, (Task, Instant)>,
+}
+
+/// Work that isn't the core's own, as it's shown among the tasks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Showing {
+    /// What is being done, in plain words.
+    pub title: String,
+    /// How far it is, when that's known.
+    pub percent: Option<u8>,
+    /// What it's doing right now.
+    pub detail: Option<String>,
 }
 
 /// `task` is `None` while its record is being made.
@@ -265,6 +286,10 @@ struct Running {
 impl Tasks {
     fn with<T>(&self, work: impl FnOnce(&mut HashMap<Slot, Running>) -> T) -> T {
         work(&mut self.running.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn shown(&self) -> std::sync::MutexGuard<'_, Shown> {
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn stop(&self) {
@@ -535,7 +560,74 @@ impl Core {
         }
     }
 
-    /// What's running, and what was lately, the newest first, as this viewer may see it.
+    /// Shows some work that isn't the core's own among the running tasks, or says that it ended. `kind` is what tells
+    /// it apart, such as `module.<id>.<key>`. It isn't kept: once it has ended it's gone.
+    pub fn show_task(&self, kind: &str, now_doing: Option<Showing>) {
+        let news = {
+            let mut guard = self.inner.tasks.shown();
+            let shown = &mut *guard;
+            match (now_doing, shown.all.get_mut(kind)) {
+                (Some(s), Some((task, told))) => {
+                    (task.title, task.percent, task.detail) = (s.title, s.percent.map(|p| p.min(100)), s.detail);
+                    let due = told.elapsed() >= NEWS;
+                    if due {
+                        *told = Instant::now();
+                    }
+                    due.then(|| task.clone())
+                }
+                (Some(s), None) => {
+                    shown.last -= 1;
+                    let task = Task {
+                        id: shown.last,
+                        kind: kind.to_owned(),
+                        title: s.title,
+                        state: TaskState::Running,
+                        percent: s.percent.map(|p| p.min(100)),
+                        detail: s.detail,
+                        started_at: now(),
+                        ended_at: None,
+                        done: None,
+                        total: None,
+                        unit: None,
+                        by: None,
+                        library: None,
+                        // What a module does can name what someone else's is.
+                        admin_only: true,
+                        can_pause: false,
+                        can_retry: false,
+                    };
+                    shown.all.insert(kind.to_owned(), (task.clone(), Instant::now()));
+                    Some(task)
+                }
+                (None, _) => shown.all.remove(kind).map(|(task, _)| Task {
+                    state: TaskState::Done,
+                    ended_at: Some(now()),
+                    ..task
+                }),
+            }
+        };
+        if let Some(task) = news {
+            self.tell(Change::Task(Box::new(task)));
+        }
+    }
+
+    /// Ends work that is shown, which broke off: unlike what ended well, it's kept, with why, so that someone can find
+    /// out. Only the last time is, for each kind.
+    pub async fn shown_task_failed(&self, kind: &str, why: String) -> Result<(), Error> {
+        let Some((task, _)) = self.inner.tasks.shown().all.remove(kind) else { return Ok(()) };
+        let ended = Task { state: TaskState::Failed, detail: Some(why), ended_at: Some(now()), ..task };
+        self.tell(Change::Task(Box::new(ended.clone())));
+        let write = self.inner.db.write(move |tx| {
+            tx.execute("DELETE FROM tasks WHERE kind = ?1 AND state = 'failed'", [&ended.kind])?;
+            let sql = "INSERT INTO tasks (kind, title, state, detail, started_at, ended_at)
+                       VALUES (?1, ?2, 'failed', ?3, ?4, ?5)";
+            tx.execute(sql, params![ended.kind, ended.title, ended.detail, ended.started_at, ended.ended_at])?;
+            trim(tx)
+        });
+        write.await
+    }
+
+    /// What's running, and what was lately, the newest first, as this viewer may see it; before them what others show.
     pub async fn tasks(&self, viewer: &Viewer) -> Result<Vec<Task>, Error> {
         self.may_see_tasks(viewer).await?;
         let read = self.inner.db.read(|c| {
@@ -546,7 +638,11 @@ impl Core {
         let mut tasks = read.await?;
         tasks.retain(|task| task.is_for(viewer));
         tasks.iter_mut().for_each(|task| self.as_it_is(task));
-        Ok(tasks.into_iter().map(|task| task.seen_by(viewer)).collect())
+        let mut all: Vec<Task> = self.inner.tasks.shown().all.values().map(|(task, _)| task.clone()).collect();
+        all.retain(|task| task.is_for(viewer));
+        all.sort_unstable_by_key(|task| task.id);
+        all.append(&mut tasks);
+        Ok(all.into_iter().map(|task| task.seen_by(viewer)).collect())
     }
 
     /// Finished tasks, the newest first, as this viewer may see them, and whether there are more.
@@ -640,6 +736,10 @@ impl Core {
     }
 
     async fn find_task(&self, id: i64) -> Result<Task, Error> {
+        if id < 0 {
+            let shown = self.inner.tasks.shown();
+            return shown.all.values().find(|(t, _)| t.id == id).map(|(t, _)| t.clone()).ok_or(Error::NotFound);
+        }
         let read = self.inner.db.read(move |c| {
             let sql = format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1");
             c.query_row(&sql, [id], read).optional()?.ok_or(Error::NotFound)
@@ -662,6 +762,9 @@ impl Core {
     /// Asks a task to stop at its next safe place.
     pub async fn cancel_task(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
         self.find_task(id).await?;
+        if id < 0 {
+            return Err(Error::Conflict("The server only shows this. Whatever does it has to stop it."));
+        }
         let asked = self.inner.tasks.with(|running| {
             let running = running.values().find(|r| r.task.as_ref().is_some_and(|t| t.id == id));
             running.map(|r| r.order.send_replace(Order::Stop)).is_some()
@@ -737,13 +840,15 @@ impl Core {
                     let of = core.clone();
                     let write = core.inner.db.write(move |tx| {
                         crate::activity::prune(tx, &of)?;
-                        let gone = tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now()])?;
+                        let gone = end_sessions(tx, "expires_at <= ?1", [now()])?;
                         trim(tx)?;
                         // Keeps the facts SQLite plans its queries with up to date. It only looks where it has to.
                         tx.execute_batch("PRAGMA optimize")?;
                         Ok::<_, Error>(gone)
                     });
-                    Ok(match write.await? {
+                    let gone = write.await?;
+                    core.sessions_ended(&gone);
+                    Ok(match gone.len() {
                         0 => "There was nothing to clear out.".into(),
                         1 => "Cleared out 1 sign-in that had run out.".into(),
                         n => format!("Cleared out {n} sign-ins that had run out."),
@@ -833,6 +938,27 @@ mod tests {
         core.cancel_task(&owner(&core).await, task.id).await.expect("asked");
         assert_eq!(ended(&core, task.id).await.state, TaskState::Cancelled);
         assert!(matches!(core.cancel_task(&owner(&core).await, task.id).await, Err(Error::Conflict(_))));
+    }
+
+    #[tokio::test]
+    async fn work_that_is_only_shown_is_there_while_it_lasts() {
+        let (_folder, core) = core().await;
+        let ada = owner(&core).await;
+        let kept = core.start_task(TaskSpec::new("test", "Test"), |_| async { Ok("Done.".into()) }).await.expect("started");
+        ended(&core, kept.id).await;
+        let show = |title: &str, percent| Showing { title: title.into(), percent, detail: None };
+        core.show_task("module.tv.one", Some(show("Recording", None)));
+        core.show_task("module.tv.two", Some(show("Tuning", None)));
+        core.show_task("module.tv.one", Some(show("Recording", Some(250))));
+        let all = core.tasks(&ada).await.expect("tasks");
+        assert_eq!(all.iter().map(|t| t.kind.as_str()).collect::<Vec<_>>(), ["module.tv.two", "module.tv.one", "test"]);
+        assert_eq!((all[1].percent, all[1].state), (Some(100), TaskState::Running));
+        assert_eq!(core.task(&ada, all[1].id).await.expect("task"), all[1]);
+        assert!(matches!(core.cancel_task(&ada, all[1].id).await, Err(Error::Conflict(_))), "it isn't the core's to stop");
+        core.show_task("module.tv.one", None);
+        core.show_task("module.tv.one", None);
+        assert!(matches!(core.task(&ada, all[1].id).await, Err(Error::NotFound)));
+        assert_eq!(core.tasks(&ada).await.expect("tasks").len(), 2);
     }
 
     #[tokio::test]
@@ -1135,5 +1261,24 @@ mod tests {
         assert!(matches!(core.forget_task(one.id).await, Err(Error::NotFound)));
         core.clear_task_history(&admin).await.expect("cleared");
         assert!(all().await.expect("history").0.is_empty());
+    }
+
+    #[tokio::test]
+    async fn shown_work_that_broke_off_is_kept_once_with_why() {
+        let (_folder, core) = core().await;
+        let ada = owner(&core).await;
+        let kind = "module.tv.recording";
+        core.shown_task_failed(kind, "nothing was shown".into()).await.expect("fine");
+        assert!(core.tasks(&ada).await.expect("tasks").is_empty());
+        for why in ["it crashed", "it crashed again"] {
+            core.show_task(kind, Some(Showing { title: "Recording".into(), percent: Some(40), detail: None }));
+            core.shown_task_failed(kind, why.into()).await.expect("kept");
+        }
+        let all = core.tasks(&ada).await.expect("tasks");
+        assert_eq!(all.len(), 1, "only the last time, and it isn't shown as running");
+        let t = &all[0];
+        assert_eq!((t.kind.as_str(), t.title.as_str(), t.state), (kind, "Recording", TaskState::Failed));
+        assert_eq!(t.detail.as_deref(), Some("it crashed again"));
+        assert!(t.id > 0 && t.ended_at.is_some());
     }
 }

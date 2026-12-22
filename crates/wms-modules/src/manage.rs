@@ -848,6 +848,14 @@ impl Modules {
         self.0.root.join(id).join(version)
     }
 
+    /// Refuses an installed module whose maker isn't allowed here any more.
+    pub(crate) async fn may_stay(&self, id: &str) -> Result<(), Error> {
+        match self.kept(id).await? {
+            Some(k) => self.vouched(id, &k.signed_by).await,
+            None => Ok(()),
+        }
+    }
+
     async fn kept(&self, id: &str) -> Result<Option<Kept>, Error> {
         let id = id.to_owned();
         self.0.db.read(move |c| kept(c, &id)).await
@@ -1057,6 +1065,7 @@ impl Modules {
         let same = before.as_ref().is_some_and(|b| b.version == version);
         if same {
             // The same version again, for a file that was damaged or is being worked on. Its files are in use.
+            self.quiesce(&id).await;
             self.halt(&id).await;
         }
         std::fs::create_dir_all(self.0.root.join(&id))?;
@@ -1130,15 +1139,15 @@ impl Modules {
         }
         let came = m.version.clone();
         self.run_version(&id, &came, Some(before.version.clone())).await?;
-        if let Err(error) = self.start_if_on(&id).await {
-            // It can't even start: the one before runs again.
-            self.make_way(&id, &came, &error.to_string()).await?;
-            return Err(Error::Invalid(format!(
-                "{} {came} couldn't start, so {} runs again: {error}",
-                m.name, before.version
-            )));
-        }
-        self.get(&id).await
+        self.start_or_back(&before, &came).await
+    }
+
+    /// Runs the version `came` that just took over, or the one from before when it can't start or set itself up.
+    async fn start_or_back(&self, before: &Installed, came: &str) -> Result<Installed, Error> {
+        let Err(error) = self.start_if_on(&before.id).await else { return self.get(&before.id).await };
+        self.make_way(&before.id, came, &error.to_string()).await?;
+        let (name, was) = (&before.name, &before.version);
+        Err(Error::Invalid(format!("{name} {came} couldn't start, so {was} runs again: {error}")))
     }
 
     /// Stops a module, and makes another version, whose files are here, the one that runs next. Its data is kept with
@@ -1146,6 +1155,7 @@ impl Modules {
     async fn run_version(&self, id: &str, to: &str, previous: Option<String>) -> Result<(), Error> {
         let from = self.get(id).await?.version;
         let (old, new) = (self.manifest(id, &from)?, self.manifest(id, to)?);
+        self.quiesce(id).await;
         self.halt(id).await;
         let (data, copies) = (self.0.data.join(id), self.0.before.join(id));
         let (format, moving) = self.shape(id).await?.unwrap_or((data_format(&old), false));
@@ -1262,7 +1272,8 @@ impl Modules {
         {
             return Err(Error::Invalid(Refusal::Fork.words().into()));
         }
-        let now = self.build(row)?;
+        let folders = self.picked(row).await?;
+        let now = self.build(row, &folders)?;
         if let Err(e) = self.move_data(row, &now).await {
             now.stop().await;
             self.0.signer.revoke(&row.id);
@@ -1303,13 +1314,16 @@ impl Modules {
         self.0.signer.revoke(id);
     }
 
-    async fn start_if_on(&self, id: &str) -> Result<(), Error> {
+    /// Runs a module that was stopped for a change, if it's still on, and whatever else can run or no longer can
+    /// after that change. An error is why this one couldn't start.
+    pub(crate) async fn start_if_on(&self, id: &str) -> Result<(), Error> {
         let asked = id.to_owned();
         let row = self.0.db.read(move |c| rows(c, Some(&asked))).await?.pop();
-        match row {
-            Some(r) if r.enabled => self.launch(&r).await,
-            _ => Ok(()),
+        if row.is_some_and(|r| !r.enabled) {
+            // The change turned it off. It doesn't run, so this only keeps that for when it's on again.
+            self.turning_off(id).await?;
         }
+        self.settle().await?.remove(id).map_or(Ok(()), Err)
     }
 
     /// Whether a package signed by `by` is a fork that is kept out: the maker this project's own store names comes
@@ -1334,6 +1348,7 @@ impl Modules {
             Ok((checked, platforms, file))
         };
         let ((m, by), platforms, file) = blocking(work).await?;
+        self.vouched(&m.id, &by).await?;
         if let Some(r) = api_refusal(&m.api)
             .or((!platforms.is_empty() && !platforms.contains(&platform())).then_some(Refusal::NoBuild))
         {
@@ -1391,7 +1406,7 @@ impl Modules {
             summary: m.summary,
             warnings,
         };
-        let mut held = self.0.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.0.packages.lock().unwrap_or_else(PoisonError::into_inner);
         held.retain(|h| h.at.elapsed() < UPLOAD_WAIT);
         if held.len() >= MOST_UPLOADS {
             held.remove(0);
@@ -1401,7 +1416,7 @@ impl Modules {
     }
 
     fn take(&self, token: &str) -> Result<Held, Error> {
-        let mut held = self.0.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.0.packages.lock().unwrap_or_else(PoisonError::into_inner);
         held.retain(|h| h.at.elapsed() < UPLOAD_WAIT);
         let at = held.iter().position(|h| h.upload.token == token);
         at.map(|i| held.remove(i)).ok_or_else(|| Error::NotFound("an upload with that token".into()))
@@ -1418,7 +1433,7 @@ impl Modules {
         let left: Vec<_> = held.upload.warnings.iter().filter(|w| !accept.contains(&w.risk)).cloned().collect();
         if !left.is_empty() {
             // Still there for the next try.
-            self.0.held.lock().unwrap_or_else(PoisonError::into_inner).push(held);
+            self.0.packages.lock().unwrap_or_else(PoisonError::into_inner).push(held);
             return Err(Error::Risky(left));
         }
         let accepted: BTreeSet<Risk> = held.upload.warnings.iter().map(|w| w.risk).collect();
@@ -1435,6 +1450,7 @@ impl Modules {
         let _one = self.0.changing.lock().await;
         let staged = self.stage(file.to_owned(), None, &accepted, None).await?;
         let (id, version) = (&staged.0.manifest.id, &staged.0.manifest.version);
+        self.vouched(id, &staged.0.by).await?;
         if let Some(k) = self.kept(id).await? {
             if k.signed_by != staged.0.by && !accepted.contains(&Risk::Key) {
                 return Err(Error::Package("it's signed by someone else than the one this server has, or had".into()));
@@ -1487,6 +1503,7 @@ impl Modules {
             return self.go_back(id, by).await;
         }
         let _one = self.0.changing.lock().await;
+        self.turning_off(id).await?;
         self.halt(id).await;
         let (row, by) = (id.to_owned(), by.clone());
         let write = self.0.db.write(move |tx| {
@@ -1494,6 +1511,7 @@ impl Modules {
             note(tx, &row, "taken-back", None, &by, None)
         });
         write.await?;
+        self.settle().await?;
         self.get(id).await
     }
 
@@ -1531,15 +1549,15 @@ impl Modules {
         let (row, saved) = (id.to_owned(), serde_json::to_string(&grants).unwrap_or_else(|_| "[]".into()));
         let (by, came) = (by.clone(), to.clone());
         // Stopped first, so that the version from before never runs with what was agreed to for this one.
+        self.quiesce(id).await;
         self.halt(id).await;
         let write = self.0.db.write(move |tx| {
             tx.execute("UPDATE modules SET grants = ?2 WHERE id = ?1", params![row, saved])?;
             note(tx, &row, "agreed", Some(&came), &by, Some(&grants.join(", ")))
         });
         write.await?;
-        self.run_version(id, &to, Some(was.version)).await?;
-        self.start_if_on(id).await?;
-        self.get(id).await
+        self.run_version(id, &to, Some(was.version.clone())).await?;
+        self.start_or_back(&was, &to).await
     }
 
     /// Lets a waiting update go. It's offered again when the module is updated.
@@ -1625,7 +1643,11 @@ impl Modules {
 
     async fn remove_now(&self, id: &str, keep_data: bool, by: &Actor) -> Result<(), Error> {
         let was = self.get(id).await?;
+        self.being_removed(id, !keep_data).await?;
         self.halt(id).await;
+        if !keep_data {
+            self.drop_libraries(id).await?;
+        }
         let (row, by) = (id.to_owned(), by.clone());
         let write = self.0.db.write(move |tx| {
             if keep_data {
@@ -1635,6 +1657,7 @@ impl Modules {
                      pinned = 0, auto_update = 0, accepted = '[]' WHERE id = ?1",
                     [&row],
                 )?;
+                tx.execute("DELETE FROM module_wakes WHERE module = ?1", [&row])?;
             } else {
                 // What it kept through the Host API goes with it (ON DELETE CASCADE).
                 tx.execute("DELETE FROM modules WHERE id = ?1", [&row])?;
@@ -1646,6 +1669,9 @@ impl Modules {
         cleared(self.0.root.join(id)).await?;
         cleared(self.0.before.join(id)).await?;
         cleared(self.0.events.join(id)).await?;
+        cleared(self.0.native.join(id)).await?;
+        // Those that needed what it offered are held back now.
+        self.settle().await?;
         if keep_data {
             return Ok(());
         }
@@ -1811,7 +1837,9 @@ impl Modules {
                 why = e.reason,
                 "a module was taken back as unsafe, and is off now"
             );
+            // It isn't told first, as nothing of it may run any more.
             self.halt(&m.id).await;
+            self.turning_off(&m.id).await?;
             let name = isolate(&m.name);
             let body = format!("Version {} was taken back as unsafe: {}", m.version, isolate(&e.reason));
             let about = format!("module-unsafe:{}@{}", m.id, m.version);
@@ -1821,6 +1849,7 @@ impl Modules {
             });
             write.await?;
             self.tell(format!("{name} was turned off"), body, &about).await;
+            self.settle().await?;
         }
         Ok(())
     }

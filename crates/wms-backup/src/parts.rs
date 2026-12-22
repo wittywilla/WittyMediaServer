@@ -245,6 +245,13 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // What each module keeps through the Host API: its own keys and values go with the modules; its settings (secrets
     // among them) with the settings, and what each person set for themselves with the accounts.
     ("module_store", MODULES),
+    // The libraries each module made and holds: with the libraries.
+    ("module_libraries", LIBRARY),
+    // When each module asked to be woken, and what it noted down about who did what.
+    ("module_wakes", MODULES),
+    // What each module was told of its own life: with the version it's about.
+    ("module_told", MODULES),
+    ("module_notes", MODULES),
     ("module_settings", SETTINGS),
     ("module_person_settings", USERS),
     ("module_person_store", USERS),

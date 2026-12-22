@@ -4168,6 +4168,8 @@ export interface Module {
 
 export interface ModuleList {
   modules: Module[]
+  /** What a module could still do on this system that it was not allowed, in plain words, because the system lacks a part of the box modules run in. Empty when it has all of it. */
+  unprotected: string[]
 }
 
 export interface ModuleChange {

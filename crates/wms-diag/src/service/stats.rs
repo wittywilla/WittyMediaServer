@@ -298,6 +298,59 @@ impl Diag {
         tokio::task::spawn_blocking(move || inner.stats.gpu.read()).await.unwrap_or_default()
     }
 
+    /// Whether someone may see statistics at all, by the owner's setting. An administrator always may, and is the only
+    /// one who sees the whole machine.
+    pub async fn may_see(&self, admin: bool, adult: bool) -> bool {
+        admin
+            || match self.stats_viewers().await.as_str() {
+                "everyone" => true,
+                "adults" => adult,
+                _ => false,
+            }
+    }
+
+    /// One reading of the sections in `asked` (all when it's empty), as the apps and the modules are given it: what
+    /// isn't there is left out. Without `full` it's only what is no one's in particular. `name` is the server's, for
+    /// whoever sees the whole machine.
+    pub async fn now(&self, full: bool, asked: &[&str], name: Option<String>) -> serde_json::Value {
+        use serde_json::{Value, json};
+        let want = |id: &str| (full || id == "server") && (asked.is_empty() || asked.contains(&id));
+        let mut out = serde_json::Map::new();
+        let mut time = jiff::Timestamp::now().as_second();
+        let mut put = |on: bool, key: &str, v: Value| {
+            if on && !v.is_null() {
+                out.insert(key.into(), v);
+            }
+        };
+        put(
+            want("server"),
+            "server",
+            json!({
+                "name": name.filter(|n| full && !n.is_empty()),
+                "version": env!("CARGO_PKG_VERSION"),
+                "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH,
+                "uptimeSec": self.uptime_secs(),
+            }),
+        );
+        if ["cpu", "temperature", "memory", "disks", "diskio", "network", "process"].iter().any(|s| want(s)) {
+            let s = self.reading().await;
+            time = s.time.max(time);
+            put(want("cpu") || want("temperature"), "cpu", json!(s.cpu));
+            put(want("memory"), "memory", json!(s.memory));
+            put(want("disks") || want("diskio"), "disks", json!(s.disks));
+            put(want("disks") || want("diskio"), "volumes", json!(s.volumes));
+            put(want("network"), "net", json!(s.net));
+            put(want("process"), "process", json!(s.process));
+        }
+        if want("gpu") {
+            let gpus = self.gpus().await;
+            put(!gpus.is_empty(), "gpu", json!(gpus));
+        }
+        out.insert("time".into(), json!(time));
+        Value::Object(out)
+    }
+
     /// What can be shown. `full` is whether the whole machine may be.
     pub async fn catalog(&self, full: bool) -> Catalog {
         let mut sections = vec![

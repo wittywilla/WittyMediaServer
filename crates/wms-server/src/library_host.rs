@@ -1,0 +1,484 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The library, as modules read and change it through the Host API: the module host asks here once it knows the
+//! module may.
+
+use std::{
+    collections::{BTreeMap, HashSet},
+    future::Future,
+    path::{Path, PathBuf},
+    pin::Pin,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+use jiff::Timestamp;
+use wms_core::{Core, LibraryDraft, LibraryKind, Limits};
+use wms_library::{Asked, Edit, Entry, Told, Watched};
+use wms_modules::{
+    Answer, Catalogue, Found, ItemsAsked, ModuleProblem, Person, Place,
+    host_api::{
+        Item, ItemDetail, ItemDetailSource, ItemFile, ItemMarkers, ItemPatch, ItemPictures, ItemShow, ItemWatched,
+        Library, LibraryEntry, MarkerFrom, MarkerSpan,
+    },
+};
+
+use crate::module_host::{problem, unread};
+
+/// The most files told of one disc folder.
+const MOST_FILES: usize = 5000;
+
+/// The library for modules.
+pub struct Shelves {
+    core: Core,
+    library: wms_library::Library,
+    /// Where the pictures modules give are kept.
+    pictures: PathBuf,
+    /// Makes the names of new pictures differ.
+    made: AtomicU64,
+}
+
+/// A library's or an item's number. What isn't one names nothing.
+fn number(id: &str) -> Option<i64> {
+    id.parse().ok().filter(|n| *n > 0)
+}
+
+fn missing(what: &str, id: &str) -> ModuleProblem {
+    ModuleProblem::new(404, "WM4001", "It isn't there", format!("there is no {what} {id:?}"))
+}
+
+/// What the library says, about the item or library named.
+fn of(what: &'static str, id: &str) -> impl FnOnce(wms_library::Error) -> ModuleProblem {
+    let id = id.to_owned();
+    move |e| match e {
+        wms_library::Error::NotFound => missing(what, &id),
+        wms_library::Error::Invalid { message, .. } => ModuleProblem::mismatch(message),
+        other => unread(other),
+    }
+}
+
+fn time(seconds: i64) -> Option<Timestamp> {
+    Timestamp::from_second(seconds).ok()
+}
+
+#[allow(clippy::cast_precision_loss, reason = "a title is far shorter than 2^52 milliseconds")]
+fn seconds(ms: i64) -> f64 {
+    ms as f64 / 1000.0
+}
+
+/// The media type of a file, for the few a module asks by; the rest are bytes.
+fn mime(name: &str) -> Option<String> {
+    let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
+    let word = match ext.as_str() {
+        "mkv" => "video/x-matroska",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "avi" => "video/x-msvideo",
+        "ts" | "m2ts" => "video/mp2t",
+        "mp3" => "audio/mpeg",
+        "flac" => "audio/flac",
+        "m4a" | "m4b" => "audio/mp4",
+        "ogg" | "opus" => "audio/ogg",
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "pdf" => "application/pdf",
+        "epub" => "application/epub+zip",
+        "cbz" => "application/vnd.comicbook+zip",
+        "iso" => "application/x-iso9660-image",
+        _ => return None,
+    };
+    Some(word.into())
+}
+
+/// The files in a disc's folder, by their path in it, in order. Links aren't followed: one could lead out of it.
+fn inside(folder: &Path) -> Vec<(String, PathBuf, i64)> {
+    let (mut found, mut left) = (Vec::new(), vec![(String::new(), folder.to_owned())]);
+    while let Some((at, dir)) = left.pop() {
+        let Ok(files) = std::fs::read_dir(&dir) else { continue };
+        for f in files.flatten() {
+            let (Ok(kind), Some(name)) = (f.file_type(), f.file_name().to_str().map(str::to_owned)) else { continue };
+            let path = if at.is_empty() { name } else { format!("{at}/{name}") };
+            if kind.is_dir() && path.matches('/').count() < 8 {
+                left.push((path, f.path()));
+            } else if kind.is_file() && found.len() < MOST_FILES {
+                let size = f.metadata().map_or(0, |m| i64::try_from(m.len()).unwrap_or(i64::MAX));
+                found.push((path, f.path(), size));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Whether what the scan found may be a disc's folder: the disk is only asked about what isn't plainly a file.
+fn may_be_folder(path: &Path) -> bool {
+    let plain = |e: &std::ffi::OsStr| {
+        e.to_str().is_some_and(|e| (2..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric()))
+            && !e.to_string_lossy().chars().all(|c| c.is_ascii_digit())
+    };
+    !path.extension().is_some_and(plain)
+}
+
+/// An item's files as a module is told of them, where each is, and what the item is on disk. Asks the disk, so it
+/// runs where waiting is allowed.
+fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetailSource>) {
+    let (mut told, mut places, mut source) = (Vec::new(), Vec::new(), None);
+    let mut add = |path: String, at: PathBuf, size: i64| {
+        let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+        let index = i64::try_from(told.len()).unwrap_or(i64::MAX);
+        told.push(ItemFile { index, mime: mime(&name), name, path, size });
+        places.push(Place { path: at, offset: 0 });
+    };
+    for (path, size) in of {
+        let at = PathBuf::from(&path);
+        if may_be_folder(&at) && at.is_dir() {
+            source = Some(ItemDetailSource::DiscFolder);
+            inside(&at).into_iter().for_each(|(path, at, size)| add(path, at, size));
+            continue;
+        }
+        let name = at.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let image = at.extension().is_some_and(|e| ["iso", "img"].iter().any(|i| e.eq_ignore_ascii_case(i)));
+        source = Some(if image { ItemDetailSource::DiscImage } else { ItemDetailSource::File });
+        add(name, at, size);
+    }
+    (told, places, source)
+}
+
+/// What the module host is told of an item, without what the disk has to be asked for.
+fn item(t: &Told) -> Item {
+    let id = t.id.to_string();
+    let picture = |roles: &[&str], kind: &str| {
+        roles.iter().any(|r| t.pictures.iter().any(|p| p == r)).then(|| format!("{id}-{kind}"))
+    };
+    let pictures = ItemPictures {
+        poster: picture(&["poster", "cover"], "poster"),
+        backdrop: picture(&["backdrop"], "backdrop"),
+        logo: picture(&["logo"], "logo"),
+        thumbnail: picture(&["thumbnail"], "thumbnail"),
+    };
+    Item {
+        library: t.library.to_string(),
+        kind: t.kind.clone(),
+        title: t.title.clone(),
+        year: t.year,
+        added: time(t.added_at),
+        pictures: (pictures != ItemPictures::default()).then_some(pictures),
+        parent: t.parent.map(|p| p.to_string()),
+        fields: t.fields.clone(),
+        tags: t.tags.clone(),
+        updated_at: time(t.updated_at),
+        play_route: t.play_route.clone(),
+        id,
+        ..Item::default()
+    }
+}
+
+impl Shelves {
+    /// The library over the server's own. The pictures modules give are kept in `pictures`.
+    pub fn new(core: Core, library: wms_library::Library, pictures: PathBuf) -> Shelves {
+        Shelves { core, library, pictures, made: AtomicU64::new(0) }
+    }
+
+    async fn limits(&self, person: Option<i64>) -> Result<Option<Limits>, ModuleProblem> {
+        match person {
+            None => Ok(None),
+            Some(p) => Ok(Some(self.core.account_for_server(p).await.map_err(problem)?.1)),
+        }
+    }
+
+    /// What is known about a title. `show` is the show it's of, when it's of one.
+    async fn detail(&self, t: &Told, show: Option<&Told>) -> Result<ItemDetail, ModuleProblem> {
+        let (intro, credits) = self.library.intro_and_credits(t.id).await.map_err(unread)?;
+        let markers = ItemMarkers {
+            intro: intro.map(|(from, to)| MarkerSpan { from: seconds(from), to: seconds(to) }),
+            credits: credits.map(|from| MarkerFrom { from: seconds(from) }),
+        };
+        let episode = t.kind == "episode";
+        let show = show.map(|s| ItemShow {
+            id: s.id.to_string(),
+            title: s.title.clone(),
+            sort_title: Some(s.sort_title.clone()),
+            network: s.network.clone(),
+            genres: s.genres.clone(),
+            rating: s.certificate.clone(),
+            collections: vec![],
+            providers: s.ids.clone(),
+        });
+        Ok(ItemDetail {
+            genres: t.genres.clone(),
+            network: t.network.clone().or_else(|| show.as_ref().and_then(|s| s.network.clone())),
+            studio: t.studio.clone(),
+            aired: t.released.clone(),
+            year: t.year,
+            certificate: t.certificate.clone(),
+            min_age: t.min_age,
+            score: t.rating,
+            runtime: t.runtime_ms.map(seconds),
+            show,
+            season: if episode { t.season } else { t.number.filter(|_| t.kind == "season") },
+            episode: t.number.filter(|_| episode),
+            episode_end: t.number_end.filter(|e| episode && Some(*e) != t.number),
+            special: (episode && t.season.is_some()).then_some(t.season == Some(0)),
+            sort_title: Some(t.sort_title.clone()),
+            missing: Some(t.missing),
+            markers: (markers != ItemMarkers::default()).then_some(markers),
+            providers: t.ids.clone(),
+            ..ItemDetail::default()
+        })
+    }
+
+    /// The items for these titles, each with where its files are.
+    async fn items_of(&self, all: Vec<Told>, detail: bool) -> Result<Vec<(Item, Vec<Place>)>, ModuleProblem> {
+        let shows = if detail {
+            let ids: Vec<i64> = all.iter().filter_map(|t| t.show.filter(|s| *s != t.id)).collect();
+            let limit = ids.len();
+            // Whoever may see an episode may see its show: limits look at both.
+            let asked = Asked { ids: Some(ids), limit, ..Asked::default() };
+            if limit > 0 { self.library.told(asked).await.map_err(unread)? } else { vec![] }
+        } else {
+            vec![]
+        };
+        let shows: BTreeMap<i64, &Told> = shows.iter().map(|s| (s.id, s)).collect();
+        let on_disk: Vec<_> = all.iter().map(|t| t.files.clone()).collect();
+        let on_disk = tokio::task::spawn_blocking(move || on_disk.into_iter().map(files).collect::<Vec<_>>())
+            .await
+            .map_err(|e| ModuleProblem::new(500, "WM3004", "Something went wrong inside", e.to_string()))?;
+        let mut out = Vec::with_capacity(all.len());
+        for (t, (files, places, source)) in all.iter().zip(on_disk) {
+            let mut item = item(t);
+            item.files = files;
+            if detail {
+                let show = t.show.and_then(|s| shows.get(&s).copied());
+                item.detail = Some(ItemDetail { source, ..self.detail(t, show).await? });
+            }
+            out.push((item, places));
+        }
+        Ok(out)
+    }
+
+    /// Takes the files of pictures away that no item has any more.
+    async fn forget(&self, locations: Vec<String>) {
+        let ours: Vec<PathBuf> =
+            locations.into_iter().map(PathBuf::from).filter(|p| p.starts_with(&self.pictures)).collect();
+        for path in ours {
+            if let Err(error) = tokio::fs::remove_file(&path).await
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                tracing::warn!(path = %path.display(), %error, "a module's old picture couldn't be removed");
+            }
+        }
+    }
+
+    fn told_library(l: &wms_core::Library) -> Library {
+        Library { id: l.id.to_string(), name: l.name.clone(), kind: l.kind.word().into() }
+    }
+}
+
+impl wms_modules::Library for Shelves {
+    fn item<'a>(
+        &'a self,
+        id: &'a str,
+        person: Option<&'a Person>,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<Found>, ModuleProblem>> + Send + 'a>> {
+        Box::pin(async move {
+            let Some(number) = number(id) else { return Ok(None) };
+            let limits = self.limits(person.map(|p| p.id)).await?;
+            let asked = Asked { limits, ids: Some(vec![number]), limit: 1, ..Asked::default() };
+            let all = self.library.told(asked).await.map_err(unread)?;
+            let identified_by = all.first().and_then(|t| t.identified_by.clone());
+            let found = self.items_of(all, true).await?.pop();
+            // Who holds its library, the module host knows itself.
+            Ok(found.map(|(item, places)| Found { item, places, identified_by, holder: None }))
+        })
+    }
+}
+
+impl Catalogue for Shelves {
+    fn items(&self, q: ItemsAsked) -> Answer<'_, Vec<Item>> {
+        Box::pin(async move {
+            let library = match q.library.as_deref().map(number) {
+                Some(None) => return Ok(vec![]),
+                l => l.flatten(),
+            };
+            let asked = Asked {
+                limits: self.limits(q.person).await?,
+                library,
+                kind: q.kind,
+                words: q.words,
+                ids: q.ids.map(|ids| ids.iter().filter_map(|i| number(i)).collect()),
+                after: q.after.as_deref().and_then(number),
+                limit: q.limit,
+            };
+            let all = self.library.told(asked).await.map_err(unread)?;
+            Ok(self.items_of(all, q.detail).await?.into_iter().map(|(item, _)| item).collect())
+        })
+    }
+
+    fn watched(&self, items: Vec<String>, people: Vec<i64>) -> Answer<'_, Vec<Vec<ItemWatched>>> {
+        Box::pin(async move {
+            let ids = items.iter().map(|i| number(i).unwrap_or(-1)).collect();
+            let all = self.library.watched(ids, people.clone()).await.map_err(unread)?;
+            let one = |(person, w): (&i64, Watched)| ItemWatched {
+                person: *person,
+                done: w.done,
+                position: (w.position_ms > 0).then(|| seconds(w.position_ms)),
+                at: w.at.and_then(time),
+            };
+            Ok(all.into_iter().map(|w| people.iter().zip(w).map(one).collect()).collect())
+        })
+    }
+
+    fn set_watched(&self, person: i64, item: String, position: Option<f64>, done: Option<bool>) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let id = number(&item).ok_or_else(|| missing("item", &item))?;
+            #[allow(clippy::cast_possible_truncation, reason = "the module host holds it to a billion seconds")]
+            let position = position.map(|p| (p * 1000.0) as i64);
+            self.library.set_watched(person, id, position, done).await.map_err(of("item", &item))
+        })
+    }
+
+    fn change_item(&self, id: String, change: ItemPatch) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let n = number(&id).ok_or_else(|| missing("item", &id))?;
+            let edit = Edit { title: change.title, year: change.year, fields: change.fields };
+            self.library.edit_item(n, edit).await.map_err(of("item", &id))
+        })
+    }
+
+    fn set_play_route(&self, id: String, route: Option<String>) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let n = number(&id).ok_or_else(|| missing("item", &id))?;
+            self.library.set_play_route(n, route).await.map_err(of("item", &id))
+        })
+    }
+
+    fn delete_item(&self, id: String) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let n = number(&id).ok_or_else(|| missing("item", &id))?;
+            self.library.take_out(n).await.map_err(of("item", &id))
+        })
+    }
+
+    fn picture(&self, item: String, kind: String) -> Answer<'_, Option<PathBuf>> {
+        Box::pin(async move {
+            let Some(n) = number(&item) else { return Ok(None) };
+            let mut found = self.library.picture_at(n, kind.clone()).await.map_err(unread)?;
+            if found.is_none() && kind == "poster" {
+                // An album's poster is its cover.
+                found = self.library.picture_at(n, "cover".into()).await.map_err(unread)?;
+            }
+            Ok(found.map(PathBuf::from).filter(|p| p.is_absolute()))
+        })
+    }
+
+    fn set_picture(
+        &self,
+        item: String,
+        kind: String,
+        picture: Option<(&'static str, axum::body::Bytes)>,
+    ) -> Answer<'_, bool> {
+        Box::pin(async move {
+            let n = number(&item).ok_or_else(|| missing("item", &item))?;
+            let location = match picture {
+                None => None,
+                Some((extension, bytes)) => {
+                    // A name of its own, so nobody is shown an old picture under a new one's address.
+                    let (at, turn) = (Timestamp::now().as_microsecond(), self.made.fetch_add(1, Ordering::Relaxed));
+                    let path = self.pictures.join(format!("{n}-{kind}-{at}-{turn}.{extension}"));
+                    let write = async {
+                        tokio::fs::create_dir_all(&self.pictures).await?;
+                        tokio::fs::write(&path, &bytes).await
+                    };
+                    write.await.map_err(|error| {
+                        tracing::error!(path = %path.display(), %error, "a module's picture couldn't be kept");
+                        ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the picture couldn't be kept")
+                    })?;
+                    Some(path.to_string_lossy().into_owned())
+                }
+            };
+            let set = self.library.set_module_picture(n, kind, location.clone()).await;
+            if set.is_err() {
+                self.forget(location.into_iter().collect()).await;
+            }
+            let before = set.map_err(of("item", &item))?;
+            let had = before.is_some();
+            self.forget(before.into_iter().collect()).await;
+            Ok(had)
+        })
+    }
+
+    fn create_library(&self, name: String, kind: String) -> Answer<'_, Library> {
+        Box::pin(async move {
+            let kind = LibraryKind::from_word(&kind)
+                .ok_or_else(|| ModuleProblem::mismatch(format!("this server has no libraries of the kind {kind}")))?;
+            let draft = LibraryDraft { name, kind, folders: vec![] };
+            Ok(Shelves::told_library(&self.core.create_library(draft).await.map_err(problem)?))
+        })
+    }
+
+    fn rename_library(&self, id: String, name: String) -> Answer<'_, Library> {
+        Box::pin(async move {
+            let n = number(&id).ok_or_else(|| missing("library", &id))?;
+            let now = self.core.library_for_server(n).await.map_err(problem)?;
+            let draft = LibraryDraft { name, kind: now.kind, folders: now.folders };
+            Ok(Shelves::told_library(&self.core.update_library(n, draft).await.map_err(problem)?))
+        })
+    }
+
+    fn delete_library(&self, id: String) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let n = number(&id).ok_or_else(|| missing("library", &id))?;
+            let pictures = self.library.module_pictures(n).await.map_err(unread)?;
+            // Its items first, so they leave the search index too.
+            self.library.put_entries(n, vec![]).await.map_err(of("library", &id))?;
+            self.core.delete_library(n).await.map_err(problem)?;
+            self.forget(pictures).await;
+            Ok(())
+        })
+    }
+
+    fn put_items(&self, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>> {
+        Box::pin(async move {
+            let n = number(&library).ok_or_else(|| missing("library", &library))?;
+            let one =
+                |e: LibraryEntry| Entry { path: e.path, kind: e.kind, title: e.title, tags: e.tags, fields: e.fields };
+            let before = self.library.module_pictures(n).await.map_err(unread)?;
+            let entries = entries.into_iter().map(one).collect();
+            let ids = self.library.put_entries(n, entries).await.map_err(of("library", &library))?;
+            if !before.is_empty() {
+                // Those of the items that went.
+                let kept: HashSet<String> =
+                    self.library.module_pictures(n).await.map_err(unread)?.into_iter().collect();
+                self.forget(before.into_iter().filter(|p| !kept.contains(p)).collect()).await;
+            }
+            Ok(ids.iter().map(i64::to_string).collect())
+        })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_disc_folder_is_told_by_what_is_in_it_and_a_file_by_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let disc = dir.path().join("Sample disc");
+        std::fs::create_dir_all(disc.join("BDMV/STREAM")).unwrap();
+        std::fs::write(disc.join("BDMV/STREAM/00001.m2ts"), b"12345").unwrap();
+        std::fs::write(disc.join("BDMV/index.bdmv"), b"1").unwrap();
+        let (told, places, source) = files(vec![(disc.to_string_lossy().into_owned(), 0)]);
+        let paths: Vec<_> = told.iter().map(|f| (f.index, f.path.as_str(), f.size)).collect();
+        assert_eq!(paths, [(0, "BDMV/STREAM/00001.m2ts", 5), (1, "BDMV/index.bdmv", 1)]);
+        assert_eq!(places[0].path, disc.join("BDMV/STREAM/00001.m2ts"));
+        assert_eq!(source, Some(ItemDetailSource::DiscFolder));
+
+        let (told, _, source) = files(vec![("/srv/films/Sample.mkv".into(), 9)]);
+        assert_eq!((told[0].path.as_str(), told[0].name.as_str(), told[0].size), ("Sample.mkv", "Sample.mkv", 9));
+        assert_eq!(source, Some(ItemDetailSource::File));
+        assert_eq!(files(vec![("/srv/discs/Sample.ISO".into(), 9)]).2, Some(ItemDetailSource::DiscImage));
+        assert!(may_be_folder(Path::new("/srv/A film (2001) vol. 2")) && !may_be_folder(Path::new("/srv/a.mkv")));
+    }
+}

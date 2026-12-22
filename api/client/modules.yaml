@@ -233,9 +233,15 @@ components:
         why: { type: string, description: 'Why it is in that state, when that says more.' }
     ModuleList:
       type: object
-      required: [modules]
+      required: [modules, unprotected]
       properties:
         modules: { type: array, items: { $ref: '#/components/schemas/Module' } }
+        unprotected:
+          type: array
+          description: >-
+            What a module could still do on this system that it was not allowed, in plain words, because the system
+            lacks a part of the box modules run in. Empty when it has all of it.
+          items: { type: string }
     ModuleChange:
       type: object
       additionalProperties: false

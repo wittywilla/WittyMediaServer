@@ -131,7 +131,7 @@ fn read_map(c: &Connection, sql: &str, p: impl rusqlite::Params) -> Result<BTree
     Ok(out)
 }
 
-fn server_kept(c: &Connection, module: &str) -> Result<BTreeMap<String, Value>, Failed> {
+pub(crate) fn server_kept(c: &Connection, module: &str) -> Result<BTreeMap<String, Value>, Failed> {
     read_map(c, "SELECT key, value FROM module_settings WHERE module = ?1", [module])
 }
 

@@ -5,7 +5,9 @@ use std::fmt;
 
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{Core, Error, Limits, Settings, Viewer, clean_name_within, events::Change, now};
+use crate::{
+    Core, Error, Limits, Settings, Viewer, clean_name_within, events::Change, happened::end_sessions, limits, now,
+};
 
 /// The longest name an account signs in with, in characters.
 pub const MAX_ACCOUNT_NAME: usize = 40;
@@ -102,6 +104,11 @@ pub(crate) fn check_picture(picture: Option<String>, field: &str) -> Result<Opti
 }
 
 impl Account {
+    /// What to call them.
+    pub fn shown_name(&self) -> &str {
+        self.display_name.as_deref().unwrap_or(&self.name)
+    }
+
     /// The columns [`Account::read`] takes.
     pub(crate) const COLUMNS: &str = "a.id, a.name, a.role, a.created_at, a.display_name, a.picture, a.password_hash <> '', a.totp_on <> 0, a.show_username <> 0";
 
@@ -303,6 +310,28 @@ impl Core {
         read.await
     }
 
+    /// Every account, by name, for the server's own work, such as answering a module that may know who is here. Never
+    /// answer a person with it: what a person asks goes through [`Core::accounts`].
+    pub async fn accounts_for_server(&self) -> Result<Vec<Account>, Error> {
+        let read = self.inner.db.read(|c| {
+            let sql = format!("SELECT {} FROM accounts a ORDER BY a.name_key", Account::COLUMNS);
+            let accounts = c.prepare_cached(&sql)?.query_map([], Account::read)?.collect::<Result<_, _>>()?;
+            Ok::<_, Error>(accounts)
+        });
+        read.await
+    }
+
+    /// One account and its limits, as they are now, for the server's own work on that person's behalf.
+    pub async fn account_for_server(&self, id: i64) -> Result<(Account, Limits), Error> {
+        let read = self.inner.db.read(move |c| {
+            let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", Account::COLUMNS);
+            let account = c.query_row(&sql, [id], Account::read).optional()?.ok_or(Error::NotFound)?;
+            let limits = limits::read(c, &account)?;
+            Ok::<_, Error>((account, limits))
+        });
+        read.await
+    }
+
     /// Adds an account, of a kind this person looks after. Kids and guests may have no password: they sign in with a
     /// tap at home.
     pub async fn create_account(
@@ -498,13 +527,15 @@ impl Core {
             if account.role == Role::Admin {
                 asking.confirmed()?;
             }
+            let ended = end_sessions(tx, "account_id = ?1", [id])?;
             tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
             crate::prefs::forget(tx, id)?;
-            Ok(())
+            Ok(ended)
         });
-        write.await?;
+        let ended = write.await?;
         tracing::info!(account = id, by, "an account was deleted");
         self.account_changed(id);
+        self.sessions_ended(&ended);
         self.tell(Change::Accounts);
         self.happened(crate::Happened::AccountDeleted(id));
         Ok(())

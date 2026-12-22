@@ -21,7 +21,7 @@ use wms_core::Viewer;
 use wms_modules::{self as modules, Pass, Use};
 
 use super::{
-    modules::{person, said, trouble},
+    modules::{acting, said, trouble},
     problem,
 };
 use crate::{App, Caller};
@@ -92,7 +92,7 @@ fn whose(v: &Viewer, scope: ModuleSettingsScope) -> Result<Option<i64>, Problem>
 impl App {
     pub(super) async fn views(&self, caller: &Caller) -> Outcome<ViewList> {
         let viewer = caller.viewer()?;
-        let mut all = self.running_modules()?.views(&person(viewer)).await.map_err(trouble)?;
+        let mut all = self.running_modules()?.views(&acting(viewer)).await.map_err(trouble)?;
         all.retain(|m| !wms_screens::kept_from_module(viewer, &m.manifest.categories));
         Ok(ViewList { modules: all.into_iter().map(module_views).collect() }.into())
     }
@@ -116,7 +116,7 @@ impl App {
                 return Err(Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_pictures", title).detail(words));
             }
         };
-        let made = self.modules_for(v, module)?.sign_view(module, view, v.session, &person(v), &what).map_err(said)?;
+        let made = self.modules_for(v, module)?.sign_view(module, view, v.session, &acting(v), &what).map_err(said)?;
         let url = Secret::new(format!("{BASE_PATH}/modules/{module}{}", made.path));
         Ok(SignedAddress { url, expires_at: made.expires.to_string() }.into())
     }
@@ -207,7 +207,7 @@ impl App {
             parts.uri = target.parse::<Uri>().map_err(|_| Problem::not_found())?;
             let request = Request::from_parts(parts, body);
             let mut answer =
-                modules.signed_request(module, person(&viewer), pass.session, request).await.map_err(said)?;
+                modules.signed_request(module, acting(&viewer), pass.session, request).await.map_err(said)?;
             super::modules::only_data(answer.headers_mut());
             open_to_frames(answer.headers_mut());
             return Ok(answer);
@@ -216,7 +216,7 @@ impl App {
             Ok(upgrade) => upgrade,
             Err(why) => return Ok(why.into_response()),
         };
-        let opened = modules.open_socket(module, person(&viewer), &pass, ticket).await.map_err(said)?;
+        let opened = modules.open_socket(module, acting(&viewer), &pass, ticket).await.map_err(said)?;
         let (core, session) = (self.core.clone(), pass.session);
         let upgrade = witty_hostkit::socket::hold(upgrade, &witty_hostkit::socket::Limits::default());
         Ok(upgrade.on_upgrade(move |socket| async move {

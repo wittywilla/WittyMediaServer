@@ -54,7 +54,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
-pub use api::StartedDisc;
+pub use api::{StartedDisc, module_person};
 pub use folders::{FolderPicker, Picked};
 pub use host_media::{
     Backoff, FileOptions, FileSource, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
@@ -494,6 +494,13 @@ impl App {
                 }
             });
         }
+    }
+
+    /// FFmpeg and the sessions that convert, once [`App::enable_playback`] was given them. Modules convert with the
+    /// same ones, so that one limit holds for everything and nobody clears another's folder.
+    #[must_use]
+    pub fn converter(&self) -> Option<(wms_media::Tools, wms_play::hls::Sessions)> {
+        self.engine.get().map(|e| (e.tools.clone(), e.sessions.clone()))
     }
 
     /// Told when a title starts or stops playing (not for live streams or recordings). The server announces them to

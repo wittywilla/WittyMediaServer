@@ -20,7 +20,7 @@ use wms_screens::{
 use crate::{
     App, Caller,
     api::{
-        modules::{person, said, trouble},
+        modules::{acting, said, trouble},
         problem,
     },
 };
@@ -29,7 +29,7 @@ use crate::{
 pub(crate) struct ModulePages(pub Modules, pub Core);
 
 fn asker(viewer: &Viewer, locale: &str) -> Asker {
-    Asker { person: person(viewer), session: viewer.session, locale: locale.into() }
+    Asker { person: acting(viewer), session: viewer.session, locale: locale.into() }
 }
 
 impl wms_screens::Modules for ModulePages {

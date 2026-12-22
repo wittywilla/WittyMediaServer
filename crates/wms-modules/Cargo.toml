@@ -14,12 +14,14 @@ workspace = true
 [dependencies]
 axum.workspace = true
 base64.workspace = true
+futures-util.workspace = true
 jiff.workspace = true
 rusqlite.workspace = true
 semver = "1"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+sysinfo.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -40,6 +42,14 @@ wms-media.workspace = true
 wms-notify.workspace = true
 wms-words.workspace = true
 wms-play.workspace = true
+wms-sandbox.workspace = true
+
+# Puts the tests' modules in the box, as the server does for real ones. It isn't part of the server.
+[[bin]]
+name = "wms-modules-launcher"
+path = "src/bin/launcher.rs"
+test = false
+doc = false
 
 [dev-dependencies]
 wms-core.workspace = true

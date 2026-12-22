@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use tempfile::{NamedTempFile, TempDir};
 use witty_hostkit::catalog;
 use wms_modules::{
-    Actor, AfterUpdate, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, Situation, StepState, Store, Wanted,
+    Actor, AfterUpdate, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, Setup, Situation, StepState, Store, Wanted,
 };
 
 /// The server the modules run on.
@@ -32,7 +32,20 @@ async fn child() {
         return;
     }
     assert!(!Path::new("crash").exists(), "this version doesn't work");
-    let m = witty::Module::new().routes(witty::web::Router::new()).migrate(|_, to| async move {
+    let later = Path::new("crash-later").exists();
+    assert!(!later || !witty::data().unwrap().join("upgraded").exists(), "this version worked only once");
+    let upgraded = move |_, _| async move {
+        if later {
+            std::fs::write(witty::data().unwrap().join("upgraded"), "").unwrap();
+            // Once the server has heard that it's ready.
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_millis(300));
+                std::process::exit(1);
+            });
+        }
+        Ok(())
+    };
+    let m = witty::Module::new().routes(witty::web::Router::new()).upgrade(upgraded).migrate(|_, to| async move {
         let notes = witty::data().unwrap().join("notes/a.txt");
         let was = std::fs::read_to_string(&notes).unwrap();
         std::fs::write(&notes, "half").unwrap();
@@ -211,6 +224,11 @@ fn by() -> Actor {
     Actor(Some("Ada".into()))
 }
 
+/// Every module of these tests runs in its box, as it would on the server.
+fn launcher() -> Option<wms_modules::Launcher> {
+    cfg!(unix).then(|| wms_modules::Launcher::new(env!("CARGO_BIN_EXE_wms-modules-launcher").into()))
+}
+
 async fn open(db: &wms_db::Db, data: &Path, version: &str) -> Modules {
     open_as(db, data, version, false).await
 }
@@ -218,7 +236,8 @@ async fn open(db: &wms_db::Db, data: &Path, version: &str) -> Modules {
 async fn open_as(db: &wms_db::Db, data: &Path, version: &str, no_forks: bool) -> Modules {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    Modules::open_running(db.clone(), data, version, Some(command), no_forks).await.unwrap()
+    let setup = Setup { launcher: launcher(), command: Some(command), no_forks, ..Setup::default() };
+    Modules::open_with(db.clone(), data, version, setup).await.unwrap()
 }
 
 impl Server {
@@ -439,10 +458,25 @@ async fn versions_that_were_taken_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_version_that_keeps_failing_makes_way() {
+async fn a_version_that_cant_start_makes_way_at_once() {
     let s = Server::with(&[made("one", "1.0.0")]).await;
     s.install_on("one").await;
     s.shop.offer(&[made("one", "1.1.0").file("crash", "yes"), made("one", "1.0.0")]);
+    s.m.check().await.unwrap();
+    let why = s.install(want("one")).await.unwrap_err().to_string();
+    assert!(why.contains("ONE 1.1.0 couldn't start, so 1.0.0 runs again"), "{why}");
+    let now = s.m.get("one").await.unwrap();
+    assert_eq!((now.version.as_str(), now.enabled), ("1.0.0", true));
+    assert_eq!(s.managed("one").await.failed[0].0, "1.1.0");
+    assert_eq!(s.happened("one").await, ["installed", "turned-on", "updated", "failed", "went-back"]);
+    s.m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_version_that_keeps_failing_makes_way() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    s.shop.offer(&[made("one", "1.1.0").file("crash-later", "yes"), made("one", "1.0.0")]);
     s.m.check().await.unwrap();
     s.install(want("one")).await.unwrap();
     let ann = administrator(&s.db).await;
@@ -973,5 +1007,30 @@ async fn modules_follow_the_settings_for_looking_and_installing() {
 
     let m = open(&s.db, s.data.path(), "0.11.0").await;
     assert!(m.waits_for_a_version().await.unwrap(), "it isn't made for this server, and nothing newer is");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_runs_the_computer_can_keep_others_modules_out() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    s.m.stop().await;
+
+    let setup =
+        Setup { only_official: true, launcher: launcher(), command: Some(vec!["none".into()]), ..Setup::default() };
+    let m = Modules::open_with(s.db.clone(), s.data.path(), SERVER, setup).await.unwrap();
+    let refused = |e: Error| assert!(e.to_string().contains("only this project's own modules"), "{e}");
+    // It is still there, for when that changes, and doesn't run.
+    assert_eq!(m.get("one").await.unwrap().state, None);
+    refused(m.set("one", true, vec!["data".into()], &by()).await.unwrap_err());
+    refused(m.add_store(new_store(&s.shop), by()).await.unwrap_err());
+    refused(m.preview_store(&s.shop.url(), true).await.unwrap_err());
+    m.set_store(&s.store, false, by()).await.unwrap();
+    refused(m.set_store(&s.store, true, by()).await.unwrap_err());
+    assert!(m.offers().await.unwrap().is_empty());
+    let file = tempfile::NamedTempFile::new().unwrap();
+    made("two", "1.0.0").pack(file.path(), &s.shop.maker);
+    refused(m.install(file.path(), &by()).await.unwrap_err());
+    refused(m.hold(file).await.unwrap_err());
     m.stop().await;
 }

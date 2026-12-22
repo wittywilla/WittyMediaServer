@@ -6,6 +6,8 @@
 use std::{net::SocketAddr, process::ExitCode};
 
 mod commands;
+mod library_host;
+mod module_host;
 #[cfg(windows)]
 mod service;
 
@@ -59,6 +61,8 @@ impl Error {
 static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
+    // First: this program may have been started to put a module's in its box.
+    wms_modules::run_if_asked();
     wms_media::child_shim::run_if_asked();
     // Removing the program, and securing the service's folder, are done before anything else is read or opened.
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -187,13 +191,15 @@ async fn start(
     let diag = commands::diag::start(&config, &db, kept).await;
     let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
-    let version = env!("CARGO_PKG_VERSION");
-    let modules = if config.started.no_module_forks {
-        wms_modules::Modules::open_without_forks(db.clone(), &config.data_dir, version).await
-    } else {
-        wms_modules::Modules::open(db.clone(), &config.data_dir, version).await
+    let setup = wms_modules::Setup {
+        launcher: wms_modules::Launcher::here()?,
+        only_official: config.only_official_modules,
+        no_forks: config.started.no_module_forks,
+        tools: module_host::locate(&config).paths().map(|(name, at)| (name.to_owned(), at)).collect(),
+        ..Default::default()
     };
-    let modules = match modules {
+    let opened = wms_modules::Modules::open_with(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION"), setup).await;
+    let modules = match opened {
         Ok(m) => Some(m),
         Err(error) => {
             tracing::error!(%error, "modules can't run");
@@ -210,11 +216,7 @@ async fn start(
         None => None,
     };
     if let Some(m) = &modules {
-        let m = m.clone();
-        core.listen(move |h| {
-            let (kind, data) = module_event(h);
-            m.publish(kind, data);
-        });
+        module_host::listen(&core, m);
     }
     // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
     let (helper_events, mut from_helper) = tokio::sync::mpsc::unbounded_channel();
@@ -242,6 +244,14 @@ async fn start(
     }
     .map_err(listen)?;
     let address = listener.local_addr()?;
+    if let Some(m) = &modules {
+        let pictures = config.data_dir.join("module-pictures");
+        let shelves = std::sync::Arc::new(library_host::Shelves::new(core.clone(), library.clone(), pictures));
+        let taken = m.set_library(shelves.clone()).and_then(|()| m.set_catalogue(shelves));
+        taken.map_err(|e| std::io::Error::other(e.to_string()))?;
+        let server = module_host::server(core.clone(), library.clone(), address, config.public_url.clone(), diag.clone());
+        m.set_server(server).map_err(|e| std::io::Error::other(e.to_string()))?;
+    }
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
     if let Some(by) = config.started.by() {
         tracing::info!(by = by.describe(), "started");
@@ -370,8 +380,7 @@ async fn start(
     scan.give_notes(notify.notes().clone());
     let happens = library.events();
     // One place says where FFmpeg is, for what it plays and for converting.
-    let mut find = ffmpeg(config.ffmpeg.as_deref());
-    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
+    let find = module_host::locate(&config);
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
         .backup(backups)
@@ -408,12 +417,18 @@ async fn start(
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.
     let converting = tokio::spawn({
-        let app = app.clone();
+        let (app, modules) = (app.clone(), modules.clone());
         let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);
         async move {
             match wms_media::Tools::locate(find).await {
-                Ok(tools) => app
-                    .enable_playback(wms_http::Playback::new(tools, transcode_dir, max_transcodes).with_all_hardware()),
+                Ok(tools) => {
+                    app.enable_playback(
+                        wms_http::Playback::new(tools, transcode_dir, max_transcodes).with_all_hardware(),
+                    );
+                    if let Some(m) = &modules {
+                        module_host::transcoding(m, &app);
+                    }
+                }
                 Err(error) => tracing::warn!(
                     %error,
                     "FFmpeg wasn't found, so video that a device can't play as it is can't be converted"
@@ -506,18 +521,6 @@ async fn tray_stop(watch: bool, recorder: wms_instance::RunRecorder) -> wms_inst
     match heard.await {
         Ok(reason) => reason,
         Err(_) => std::future::pending().await,
-    }
-}
-
-/// What the modules hear of something that happened in the core, as Module API 7's event and its data.
-fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
-    use wms_core::Happened;
-    match h {
-        Happened::AccountDeleted(id) => ("user.deleted", serde_json::json!({ "user": id })),
-        Happened::LibraryRemoved { id, kind } => {
-            ("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }))
-        }
-        Happened::Playing(n) => ("activity.changed", serde_json::json!({ "playing": n })),
     }
 }
 

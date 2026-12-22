@@ -93,7 +93,10 @@ fn pack(to: &Path, files: &[(String, Vec<u8>)]) {
     }
     z.finish().unwrap();
     let key = to.with_extension("key");
-    std::fs::write(&key, witty_engine::pack::keygen().0).unwrap();
+    // A newer version has to come from the same publisher.
+    if !key.exists() {
+        std::fs::write(&key, witty_engine::pack::keygen().0).unwrap();
+    }
     witty_engine::pack::sign(to, &key).unwrap();
 }
 
@@ -186,6 +189,21 @@ async fn a_view_is_listed_and_its_files_load_without_a_session() {
     owner.set_module("echo", &ModuleChange { enabled: false, grants: vec![] }).await.unwrap();
     assert_eq!(get(&server, &kept).await.0, StatusCode::NOT_FOUND);
     assert!(owner.list_views().await.unwrap().modules.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_view_that_was_open_before_an_update_loads_the_version_in_use() {
+    let (server, _owner, ada) = start().await;
+    let url = sign(&ada, ViewSignKind::Files, None).await.unwrap();
+    assert_eq!(get(&server, &format!("{url}app.js")).await.2, "export {}");
+
+    let mut files = module("echo", json!({"version": "1.0.1"}));
+    files.iter_mut().find(|(n, _)| n == "web/app.js").unwrap().1 = b"export const newer = 1".to_vec();
+    let file = server.data.join("echo.wmod");
+    pack(&file, &files);
+    server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    let (status, _, body) = get(&server, &format!("{url}app.js")).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "export const newer = 1"), "the address it has still works");
 }
 
 #[tokio::test(flavor = "multi_thread")]

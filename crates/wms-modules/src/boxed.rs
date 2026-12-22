@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What the box around a module's program lets it do, from what its manifest asks for and an administrator granted.
+
+use crate::{folders::Picked, native::on_path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+use witty_manifest::Manifest;
+use wms_sandbox::{Network, Policy};
+
+/// The folders and addresses one program is given.
+pub(crate) struct Given<'a> {
+    /// The installed version.
+    pub(crate) package: &'a Path,
+    /// Its data folder, when it has one.
+    pub(crate) data: Option<&'a Path>,
+    /// Its folder for temporary files.
+    pub(crate) temporary: &'a Path,
+    /// The folder its socket is in.
+    pub(crate) sockets: &'a Path,
+    /// The address of the Host API.
+    pub(crate) host: &'a str,
+    /// The port of its way out, when it has one.
+    pub(crate) way_out: Option<u16>,
+    /// The folders an administrator picked in its settings.
+    pub(crate) folders: &'a Picked,
+    /// The folder of the native files that were checked for it.
+    pub(crate) native: Option<&'a Path>,
+    /// The server's own tools, by name.
+    pub(crate) tools: &'a BTreeMap<String, PathBuf>,
+}
+
+/// The limits of a program that was granted `capabilities`.
+pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, given: &Given<'_>) -> Policy {
+    let granted = |c: &str| m.permission(c).filter(|_| capabilities.iter().any(|x| x == c));
+    let mut p = Policy {
+        read: vec![given.package.to_owned()],
+        write: vec![given.temporary.to_owned(), given.sockets.to_owned()],
+        sockets: vec![given.host.into()],
+        ..Policy::default()
+    };
+    p.write.extend(given.data.map(Path::to_owned));
+    if let Some(asked) = granted("programs") {
+        for name in &asked.programs {
+            if let Some(tool) = name.strip_prefix("tool:") {
+                p.tools = true;
+                // Where `listTools` says it is, which may be none of the system's folders.
+                p.run.extend(given.tools.get(tool).cloned().or_else(|| on_path(tool)));
+            } else {
+                // By its path in the package, or its name among the package's programs for this system.
+                let places = [given.package.join(name), given.package.join("bin").join(platform).join(name)];
+                p.run.extend(places.into_iter().filter(|f| f.is_file()));
+            }
+        }
+    }
+    if granted("native.run").is_some() {
+        p.run.extend(given.native.map(Path::to_owned));
+    }
+    if granted("files.read").is_some() {
+        p.read.extend_from_slice(&given.folders.read);
+    }
+    if granted("files.write").is_some() {
+        p.write.extend_from_slice(&given.folders.write);
+    }
+    if let Some(asked) = granted("devices") {
+        p.devices.clone_from(&asked.devices);
+    }
+    let (network, lan) = (granted("network"), granted("network.listen.lan"));
+    p.network = match (network, lan, given.way_out) {
+        (Some(n), None, Some(port)) if !n.any => Network::Proxy(port),
+        (None, None, _) => Network::None,
+        _ => {
+            let ranges = |protocol: &str| {
+                let all = network.into_iter().chain(lan).flat_map(|a| &a.ports);
+                let port = |n: u32| u16::try_from(n).ok();
+                all.filter(|r| r.protocol == protocol).filter_map(|r| Some((port(r.from)?, port(r.to)?))).collect()
+            };
+            Network::Open { tcp: ranges("tcp"), udp: ranges("udp") }
+        }
+    };
+    p
+}
+
+/// The port of a proxy's address, `http://name:secret@127.0.0.1:port`.
+pub(crate) fn port(env: &[(String, String)]) -> Option<u16> {
+    env.first()?.1.trim_end_matches('/').rsplit(':').next()?.parse().ok()
+}
+
+/// Makes a folder that only this account opens.
+pub(crate) fn own(folder: PathBuf) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(&folder)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(folder)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn limits(permissions: Value, granted: &[&str], way_out: Option<u16>) -> Policy {
+        let m: Manifest = serde_json::from_value(json!({
+            "id":"echo","name":"Echo","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",
+            "summary":"Says hello.","api":"7","server":">=0.10.0-alpha",
+            "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},"permissions":permissions
+        }))
+        .unwrap();
+        let granted: Vec<String> = granted.iter().map(ToString::to_string).collect();
+        let given = Given {
+            package: Path::new("/m/echo"),
+            data: None,
+            temporary: Path::new("/t"),
+            sockets: Path::new("/s"),
+            host: "/run/host.sock",
+            way_out,
+            folders: &Picked { read: vec!["/films".into()], write: vec!["/recordings".into()] },
+            native: Some(Path::new("/n")),
+            tools: &BTreeMap::from([("ffmpeg".to_owned(), PathBuf::from("/server/ffmpeg"))]),
+        };
+        policy(&m, &granted, "linux-x64", &given)
+    }
+
+    #[test]
+    fn nothing_granted_is_nothing_allowed() {
+        let asks = json!([
+            {"capability":"network","why":"It asks others.","any":true},
+            {"capability":"programs","why":"It converts.","programs":["tool:ffmpeg"]},
+            {"capability":"devices","why":"It tunes in.","devices":["tuner"]}
+        ]);
+        let p = limits(asks.clone(), &[], None);
+        assert_eq!((p.network.clone(), p.programs(), p.devices.len()), (Network::None, false, 0));
+        assert_eq!(p.sockets, [PathBuf::from("/run/host.sock")]);
+        let p = limits(asks, &["network", "programs", "devices"], Some(4000));
+        assert_eq!(p.network, Network::Open { tcp: vec![], udp: vec![] });
+        assert!(p.tools && p.devices == ["tuner"]);
+    }
+
+    #[test]
+    fn picked_folders_native_files_and_the_servers_tools_are_each_asked_for() {
+        let asks = json!([
+            {"capability":"programs","why":"It converts.","programs":["tool:ffmpeg"]},
+            {"capability":"native.run","why":"It plays."},
+            {"capability":"files.read","why":"It reads."},
+            {"capability":"files.write","why":"It records."}
+        ]);
+        let has = |all: &[PathBuf], one: &str| all.iter().any(|p| p == Path::new(one));
+        let none = limits(asks.clone(), &[], None);
+        assert!(none.run.is_empty() && !has(&none.read, "/films") && !has(&none.write, "/recordings"));
+        let p = limits(asks.clone(), &["files.read"], None);
+        assert!(has(&p.read, "/films") && !has(&p.write, "/films") && !has(&p.write, "/recordings"));
+        let p = limits(asks, &["programs", "native.run", "files.write"], None);
+        assert!(has(&p.run, "/server/ffmpeg") && has(&p.run, "/n") && has(&p.write, "/recordings"));
+        assert!(!has(&p.read, "/films"));
+    }
+
+    #[test]
+    fn a_module_with_listed_hosts_goes_through_its_way_out() {
+        let asks = json!([
+            {"capability":"network","why":"It asks others.","hosts":["example.com"]},
+            {"capability":"network.listen.lan","why":"It streams at home.",
+             "ports":[{"protocol":"udp","from":47998,"to":48000,"why":"Video and sound."}]}
+        ]);
+        assert_eq!(limits(asks.clone(), &["network"], Some(4000)).network, Network::Proxy(4000));
+        let both = limits(asks, &["network", "network.listen.lan"], Some(4000));
+        assert_eq!(both.network, Network::Open { tcp: vec![], udp: vec![(47998, 48000)] });
+        let env = vec![("HTTPS_PROXY".to_owned(), "http://m:s3cret@127.0.0.1:4123".to_owned())];
+        assert_eq!(port(&env), Some(4123));
+    }
+}

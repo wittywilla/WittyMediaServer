@@ -359,8 +359,8 @@ impl Server {
         let turn = tools.is_some().then(Turn::take);
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules =
-            wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command, false);
+        let setup = wms_modules::Setup { command: module_command, ..Default::default() };
+        let modules = wms_modules::Modules::open_with(db.clone(), folder.path(), "0.10.0-alpha", setup);
         let modules = modules.await.unwrap();
         let after = wms_modules::AfterUpdate::look(modules.clone()).await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();

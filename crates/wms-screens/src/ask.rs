@@ -100,6 +100,8 @@ pub(crate) fn context<'a>(ask: &Ask, settings: &Settings, libraries: &[Library])
         can_personalise: wms_core::may_arrange(&ask.viewer),
         base_path: "/api/v2".into(),
         source: "builtin".into(),
+        // Pages say which frame they are drawn in, and the menu draws that frame: both from the same look.
+        experience: look(),
         ..ws::RenderContext::default()
     }
 }

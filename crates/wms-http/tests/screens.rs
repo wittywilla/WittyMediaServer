@@ -71,6 +71,15 @@ async fn the_menu_always_has_settings_and_fits_the_device() {
         let items = menu["items"].as_array().unwrap();
         assert!(items.iter().any(|e| e["screen"] == "settings"), "{body}");
         assert!(!body.contains("/api/v1/"), "no old routes: {body}");
+        // A page says which frame it is drawn in, and it is the menu's own: apps draw the menu only round such a page.
+        let (_, _, body) = server.json("/api/v2/screens/home", &auth, device).await;
+        let home: Value = serde_json::from_str(&body).unwrap();
+        let (page, menu) = (&home["layout"]["shell"], &menu["shell"]);
+        assert!(page["nav"].is_string(), "the page has no frame: {}", home["layout"]);
+        assert_eq!(
+            [&page["experience"], &page["nav"], &page["size"]],
+            [&menu["experience"], &menu["nav"], &menu["size"]]
+        );
     }
 }
 

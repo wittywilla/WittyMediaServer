@@ -233,8 +233,6 @@ impl Screens {
         let job = tokio::task::spawn_blocking(move || {
             let catalogue = ws::catalogue::catalogue();
             let mut ctx = ask::context(&ask, &settings, &libraries);
-            let look = ask::look();
-            ctx.experience = look;
             ctx.personal = personal;
             let menu_libraries: Vec<ws::MenuLibrary> = libraries
                 .iter()
@@ -247,7 +245,7 @@ impl Screens {
                 .collect();
             let mut menu =
                 ws::render_navigation(&catalogue.stock_navigation, &ws::catalogue::stock_page, &menu_libraries, &ctx);
-            if let Some(look) = look {
+            if let Some(look) = ctx.experience {
                 menu.shell = Some(ws::shell_for(look, &ask.form_factor));
             }
             // Personal changes to the menu go through the API's own route.

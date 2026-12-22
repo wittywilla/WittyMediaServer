@@ -90,11 +90,7 @@ impl Search {
         } else {
             vec![name.to_owned()]
         };
-        self.dirs
-            .iter()
-            .filter(|d| d.is_absolute())
-            .flat_map(|d| names.iter().map(|n| d.join(n)))
-            .find(|p| runnable(p))
+        self.dirs.iter().filter(|d| d.is_absolute()).flat_map(|d| names.iter().map(|n| d.join(n))).find(|p| runnable(p))
     }
 }
 

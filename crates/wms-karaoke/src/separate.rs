@@ -73,7 +73,14 @@ impl Separation<'_> {
         let env = Env { set: found.env.clone(), remove: Vec::new(), path_first: self.path_first() };
         let mut percent = Percent::default();
         let progress = self.progress;
-        let job = Run { program: found.command.program(), args: &args, env: &env, cwd: work, low: true, timeout: self.timeout };
+        let job = Run {
+            program: found.command.program(),
+            args: &args,
+            env: &env,
+            cwd: work,
+            low: true,
+            timeout: self.timeout,
+        };
         run::run(job, &mut |bytes| percent.read(bytes, &mut |p| progress(p))).await.map_err(|e| (false, e))
     }
 

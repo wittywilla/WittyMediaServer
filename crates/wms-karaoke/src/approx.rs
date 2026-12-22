@@ -27,8 +27,22 @@ const FILTER: &str = "[0:a:0]aformat=channel_layouts=stereo,asplit=3[a][b][f];\
     [side][bass]amix=inputs=2:normalize=0[out]";
 
 /// How each of the two files is encoded.
-const ENCODE: [&str; 14] =
-    ["-vn", "-sn", "-dn", "-map_metadata", "-1", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-f", "mp4", "-y"];
+const ENCODE: [&str; 14] = [
+    "-vn",
+    "-sn",
+    "-dn",
+    "-map_metadata",
+    "-1",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-movflags",
+    "+faststart",
+    "-f",
+    "mp4",
+    "-y",
+];
 
 /// Makes the pair for `song` in `dir`.
 pub async fn make(tools: &Tools, song: &Path, dir: &Path) -> Result<()> {

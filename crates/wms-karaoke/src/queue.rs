@@ -121,15 +121,23 @@ mod tests {
         let (tx, mut ran) = mpsc::unbounded_channel();
         let (open, gate) = oneshot::channel::<()>();
         let t = tx.clone();
-        assert_eq!(q.push("first".into(), false, async move {
-            let _ = gate.await;
-            let _ = t.send("first".to_owned());
-        }), Pushed::Queued);
+        assert_eq!(
+            q.push("first".into(), false, async move {
+                let _ = gate.await;
+                let _ = t.send("first".to_owned());
+            }),
+            Pushed::Queued
+        );
         tokio::time::sleep(Duration::from_millis(20)).await;
         for i in 0..MAX_WAITING {
             let (t, key) = (tx.clone(), format!("real{i}"));
             let quick = i == MAX_WAITING - 1;
-            assert_eq!(q.push(key.clone(), quick, async move { let _ = t.send(key); }), Pushed::Queued);
+            assert_eq!(
+                q.push(key.clone(), quick, async move {
+                    let _ = t.send(key);
+                }),
+                Pushed::Queued
+            );
         }
         assert_eq!(q.push("first".into(), false, async {}), Pushed::Already);
         assert_eq!(q.push("real3".into(), false, async {}), Pushed::Already);
@@ -146,7 +154,9 @@ mod tests {
         // A job that panics doesn't stop the ones after it.
         q.push("bad".into(), false, async { panic!("on purpose") });
         let t = tx.clone();
-        q.push("after".into(), false, async move { let _ = t.send("after".into()); });
+        q.push("after".into(), false, async move {
+            let _ = t.send("after".into());
+        });
         assert_eq!(ran.recv().await.unwrap(), "after");
     }
 }

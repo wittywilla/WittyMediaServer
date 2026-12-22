@@ -84,9 +84,9 @@ pub(crate) async fn run(job: Run<'_>, on_output: &mut (dyn FnMut(&[u8]) + Send))
         tokio::join!(pump(out, tx.clone()), pump(err, tx), drain);
         child.wait().await
     };
-    let status = tokio::time::timeout(job.timeout, work)
-        .await
-        .map_err(|_| Error::Separator(format!("{name} was stopped after {} s without finishing", job.timeout.as_secs())))??;
+    let status = tokio::time::timeout(job.timeout, work).await.map_err(|_| {
+        Error::Separator(format!("{name} was stopped after {} s without finishing", job.timeout.as_secs()))
+    })??;
     if status.success() {
         return Ok(());
     }

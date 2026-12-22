@@ -51,11 +51,7 @@ impl Downloader for Fake {
 async fn a_file_that_is_not_what_was_pinned_is_not_kept() {
     let tmp = tempfile::tempdir().unwrap();
     let to = tmp.path().join("sub/file");
-    let mut pin = Pinned {
-        name: "file".into(),
-        url: "https://example.invalid/file".into(),
-        sha256: "0".repeat(64),
-    };
+    let mut pin = Pinned { name: "file".into(), url: "https://example.invalid/file".into(), sha256: "0".repeat(64) };
     let fake = Fake { hang: false, asked: 0.into() };
     assert!(matches!(fetch_pinned(&fake, &pin, &to, 100, &|_, _| {}).await, Err(Error::Checksum(n)) if n == "file"));
     assert!(!to.exists());

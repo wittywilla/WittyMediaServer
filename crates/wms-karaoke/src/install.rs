@@ -123,7 +123,9 @@ pub fn installed(dir: &Path, choice: Option<Accel>) -> Option<Found> {
             .to_vec()
     } else {
         worker.extend(["--device".into(), accel.device().into()]);
-        [&py, "-m", "demucs", "-n", &model, "-d", accel.device(), "-o", "{output}", "{input}"].map(str::to_owned).to_vec()
+        [&py, "-m", "demucs", "-n", &model, "-d", accel.device(), "-o", "{output}", "{input}"]
+            .map(str::to_owned)
+            .to_vec()
     };
     Some(Found {
         name: "Demucs".into(),
@@ -166,9 +168,8 @@ pub fn supported_on(os: &str, arch: &str, musl: bool) -> std::result::Result<(),
 /// [`supported_on`] for this machine.
 pub fn supported() -> std::result::Result<(), String> {
     let musl = cfg!(target_os = "linux")
-        && std::fs::read_dir("/lib").is_ok_and(|rd| {
-            rd.filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().starts_with("ld-musl-"))
-        });
+        && std::fs::read_dir("/lib")
+            .is_ok_and(|rd| rd.filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().starts_with("ld-musl-")));
     supported_on(std::env::consts::OS, std::env::consts::ARCH, musl)
 }
 
@@ -415,10 +416,18 @@ impl Install<'_> {
         }
         if matches!(accel, Accel::Cuda | Accel::Rocm | Accel::Mps) {
             (self.step)("Checking the graphics card", 97);
-            let test = if accel == Accel::Mps { "torch.backends.mps.is_available()" } else { "torch.cuda.is_available()" };
+            let test =
+                if accel == Accel::Mps { "torch.backends.mps.is_available()" } else { "torch.cuda.is_available()" };
             let probe = format!("import torch,sys;sys.exit(0 if {test} else 1)");
-            if b.quietly("Checking the graphics card", &py, &args(&[&"-c", &probe]), Duration::from_secs(300)).await.is_err() {
-                tracing::warn!(cat = "extras", accel = accel.id(), "the card isn't usable from PyTorch here, so Demucs will use the processor");
+            if b.quietly("Checking the graphics card", &py, &args(&[&"-c", &probe]), Duration::from_secs(300))
+                .await
+                .is_err()
+            {
+                tracing::warn!(
+                    cat = "extras",
+                    accel = accel.id(),
+                    "the card isn't usable from PyTorch here, so Demucs will use the processor"
+                );
                 accel = Accel::Cpu;
             }
         }
@@ -477,7 +486,12 @@ mod tests {
         assert!(supported_on("linux", "x86_64", false).is_ok());
         assert!(supported_on("macos", "aarch64", false).is_ok());
         assert!(supported_on("windows", "x86_64", false).is_ok());
-        for (os, arch, musl) in [("linux", "x86_64", true), ("windows", "aarch64", false), ("freebsd", "x86_64", false), ("linux", "riscv64", false)] {
+        for (os, arch, musl) in [
+            ("linux", "x86_64", true),
+            ("windows", "aarch64", false),
+            ("freebsd", "x86_64", false),
+            ("linux", "riscv64", false),
+        ] {
             assert!(supported_on(os, arch, musl).unwrap_err().contains("by hand"), "{os} {arch}");
         }
     }

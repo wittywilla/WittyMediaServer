@@ -238,7 +238,9 @@ fn message(reason: &str) -> &'static str {
         "not-a-file" => "This isn't a file in a library, so there is nothing to make a karaoke version from.",
         "off" => "Making karaoke versions is turned off on this server.",
         "admin-only" => "On this server, an administrator makes karaoke versions. Ask them for this song.",
-        "mono" => "This song is mono, so the quick version has nothing to work with. A separator on the server can still do it.",
+        "mono" => {
+            "This song is mono, so the quick version has nothing to work with. A separator on the server can still do it."
+        }
         "no-ffmpeg" => "This server has neither FFmpeg nor a separator, so it can't make a karaoke version.",
         "busy" => "The server is busy just now. Try again in a little while.",
         "rate-limited" => "You've asked for a lot of karaoke versions in the last hour. Try again later.",
@@ -538,7 +540,9 @@ impl Karaoke {
         }
         let found = find::discover(&self.0.config.search).await;
         match &found {
-            Some(f) => tracing::info!(cat = "extras", name = %f.name, path = %f.command.program().display(), "a stem separator was found"),
+            Some(f) => {
+                tracing::info!(cat = "extras", name = %f.name, path = %f.command.program().display(), "a stem separator was found")
+            }
             None => tracing::debug!(cat = "extras", "no stem separator found"),
         }
         let mut notes = self.notes();
@@ -835,7 +839,7 @@ impl Karaoke {
         };
         let Ok(m) = tokio::fs::metadata(&path).await else { return Ok(None) };
         let mime = stem_mime(&path.to_string_lossy());
-        Ok(m.is_file().then(|| Stem { name: "full", size: m.len(), mime, path, source }))
+        Ok(m.is_file().then_some(Stem { name: "full", size: m.len(), mime, path, source }))
     }
 
     /// Starts an upload of one part.

@@ -43,7 +43,10 @@ async fn a_song_is_separated_after_the_quick_version() {
     assert!(!dir.join("approx").exists(), "real parts replace the quick pair");
     assert_eq!(std::fs::read_dir(rig.path().join("cache")).unwrap().count(), 0, "the working folder is gone");
     let status = rig.karaoke.status(false).await.unwrap();
-    assert_eq!((status.separator.source, status.separator.name.as_str(), status.songs), (Some(Origin::Config), "sh", 1));
+    assert_eq!(
+        (status.separator.source, status.separator.name.as_str(), status.songs),
+        (Some(Origin::Config), "sh", 1)
+    );
 }
 
 #[tokio::test]
@@ -122,11 +125,32 @@ async fn the_owners_stems_and_uploads_are_used() {
     assert_eq!((got.state, got.quality, got.mix), ("ready", "stems", "parts"), "{got:?}");
     // A multitrack file holds every part as its own track.
     let stem = rig.path().join("Compass.stem.mp4");
-    ffmpeg(&["-f", "lavfi", "-i", "sine=duration=1", "-f", "lavfi", "-i", "sine=duration=1", "-map", "0", "-map", "1", "-c:a", "aac"], &stem);
+    ffmpeg(
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=1",
+            "-map",
+            "0",
+            "-map",
+            "1",
+            "-c:a",
+            "aac",
+        ],
+        &stem,
+    );
     let list = rig.karaoke.stems(&song).await.unwrap();
     let got: Vec<_> = list.iter().map(|s| (s.name, s.source, s.mime)).collect();
     let beside = Source::Beside;
-    assert_eq!(got, [("vocals", beside, "audio/ogg"), ("instrumental", beside, "audio/flac"), ("multitrack", beside, "audio/mp4")]);
+    assert_eq!(
+        got,
+        [("vocals", beside, "audio/ogg"), ("instrumental", beside, "audio/flac"), ("multitrack", beside, "audio/mp4")]
+    );
     // The song against a real instrumental is the song's own file.
     assert_eq!(rig.karaoke.stem_file(&song, "full").await.unwrap().unwrap().path, song.path);
 
@@ -209,7 +233,10 @@ async fn a_separator_on_the_machine_is_found_best_first() {
     let brief = |f: Option<Found>| f.map(|f| (f.name, f.version, f.command.program().to_path_buf()));
     assert!(found().await.is_none());
     program(&b, "audio-separator", "echo 'audio-separator 0.30.1'");
-    assert_eq!(brief(found().await), Some(("audio-separator".into(), Some("0.30.1".into()), b.join("audio-separator"))));
+    assert_eq!(
+        brief(found().await),
+        Some(("audio-separator".into(), Some("0.30.1".into()), b.join("audio-separator")))
+    );
     program(&b, "spleeter", "echo 'spleeter 2.4.0'");
     assert_eq!(brief(found().await).unwrap().0, "Spleeter");
     // Demucs as a Python module, with no launcher anywhere.

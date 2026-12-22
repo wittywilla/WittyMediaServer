@@ -70,10 +70,20 @@ async fn install_and_separate_for_real() {
     let path = rig.path().join("Tone Mix.flac");
     ffmpeg(
         &[
-            "-f", "lavfi", "-i", "sine=frequency=110:beep_factor=4:sample_rate=44100:duration=30",
-            "-f", "lavfi", "-i", "sine=frequency=523:sample_rate=44100:duration=30",
-            "-f", "lavfi", "-i", "anoisesrc=amplitude=0.05:sample_rate=44100:duration=30",
-            "-filter_complex", "[0][1][2]amix=inputs=3:normalize=0,aformat=channel_layouts=stereo",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=110:beep_factor=4:sample_rate=44100:duration=30",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=523:sample_rate=44100:duration=30",
+            "-f",
+            "lavfi",
+            "-i",
+            "anoisesrc=amplitude=0.05:sample_rate=44100:duration=30",
+            "-filter_complex",
+            "[0][1][2]amix=inputs=3:normalize=0,aformat=channel_layouts=stereo",
         ],
         &path,
     );
@@ -91,7 +101,11 @@ async fn install_and_separate_for_real() {
         }
         let got = rig.karaoke.state(&song, admin, None).await.unwrap();
         assert_eq!((got.state, got.quality), ("ready", "stems"), "{got:?}");
-        println!("{what}: {:.1} s for 30 s of sound, peak {} MB", started.elapsed().as_secs_f64(), peak.load(Ordering::Relaxed));
+        println!(
+            "{what}: {:.1} s for 30 s of sound, peak {} MB",
+            started.elapsed().as_secs_f64(),
+            peak.load(Ordering::Relaxed)
+        );
         let parts = rig.karaoke.stems(&song).await.unwrap();
         let names: Vec<_> = parts.iter().map(|s| (s.name, s.mime, s.size)).collect();
         println!("{names:?}");

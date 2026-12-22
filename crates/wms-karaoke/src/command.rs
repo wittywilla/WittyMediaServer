@@ -116,7 +116,10 @@ mod tests {
 
     #[test]
     fn words_split_like_a_shell_and_nothing_else_happens() {
-        assert_eq!(split_words(r#"  a "b c" 'd "e"' f"g h"i "" $(x);y  "#), ["a", "b c", "d \"e\"", "fg hi", "", "$(x);y"]);
+        assert_eq!(
+            split_words(r#"  a "b c" 'd "e"' f"g h"i "" $(x);y  "#),
+            ["a", "b c", "d \"e\"", "fg hi", "", "$(x);y"]
+        );
         assert!(split_words(" \t\n").is_empty());
     }
 

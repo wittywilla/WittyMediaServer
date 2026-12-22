@@ -53,7 +53,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 <!-- parity-counts -->
 | Area | Rows | done | partial | todo | dropped | Beyond Go |
 |---|---:|---:|---:|---:|---:|---:|
-| [HTTP routes, part 1](parity/routes-1.md) | 186 | 58 | 8 | 120 | 0 | 0 |
+| [HTTP routes, part 1](parity/routes-1.md) | 186 | 62 | 8 | 116 | 0 | 0 |
 | [HTTP routes, part 2](parity/routes-2.md) | 184 | 59 | 15 | 110 | 0 | 0 |
 | [HTTP routes, part 3](parity/routes-3.md) | 204 | 10 | 2 | 192 | 0 | 0 |
 | [HTTP routes, part 4](parity/routes-4.md) | 278 | 45 | 23 | 210 | 0 | 0 |
@@ -69,7 +69,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| **All** | **5,192** | **2,196** | **474** | **2,517** | **5** | **3 (1 done)** |
+| **All** | **5,192** | **2,200** | **474** | **2,513** | **5** | **3 (1 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

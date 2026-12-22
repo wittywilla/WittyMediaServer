@@ -59,7 +59,7 @@ name its prefix.
 | `notify`, `resize`, `close`, `theme` | app | `close(result)` of a dialog goes to whoever opened it; for `folders` the app checks the shape, and the library form checks the paths again when it saves |
 | `on('back')`, `on('control')` | app | Asked, with up to a second for the answer |
 | `pickImage` | app, later | `null` (cancelled) until there are logos to search and upload (LAY-046) |
-| `reader.*` | app | `info`, `search` and `progress` use the person's session; `page`, `chapter` and `file` are signed addresses (server: not yet). Any other view answers WM4015 |
+| `reader.*` | app | `info`, `search` and `progress` use the person's session; `page`, `chapter` and `file` are signed addresses. Any other view answers WM4015 |
 
 ## Where this differs from the SDK
 
@@ -80,15 +80,19 @@ For the SDK session, so VIEWS.md and the bridge schema can follow:
 
 ## Later questions
 
-- **Readers, what the server still owes** (the app's half is in `bridge.ts`, `ViewFrame.tsx` and `catalog.ts`):
-  1. Join the module host of `reader-open` (books read through a module) with that of `routes2/view-host` (views,
-     signing). Both change how a module is installed, turned on and removed, and both add migrations numbered 0003 up.
-  2. `signViewAddress` gains the kinds `page` (`item`, `path` = the page number), `chapter` (`item`, `path` = the
-     chapter's path) and `file` (`item`): one address, one person, 10 minutes, access checked again when used, under
-     the module's own prefix. `file` answers Range with `Content-Range`: the app reads the book's size from it.
-  3. That prefix in `connect-src`, for views named in `extends.readers` only.
-  4. Check that the server's page for a book or comic offers Read as a `play` action: that is what opens the reader.
-  5. A browser check with the real reader modules.
+- **Readers, what is left.** The server's half is built: `GET /items/{id}/reader` with pages, chapter and search;
+  `signViewAddress` kinds `page`, `chapter` and `file` (`/modules/{id}/views/~book/{signed}`, ten minutes, access
+  looked at again on use); that folder in `connect-src` for reader views. Left:
+  1. `getItem`, `getProgress` and `saveProgress` are not on this line of the server (they come with `lib/routes`), and
+     the app uses them to open a book and to keep the place.
+  2. Check that the server's page for a book or comic offers Read as a `play` action: that is what opens the reader.
+  3. A browser check with the real reader modules.
+- **Joining `lib/routes`.** The reader calls came from `reader-calls` without it. This line has no library routes, so:
+  - access is `Library::item` (the person's limits), then `Library::file_paths`, added here for the book's files;
+    use lib/routes' `media_files` in its place;
+  - `Book` and `Comic` kinds, `ItemKind::readable`, and progress kept for them (from `reader-open`) were added to
+    `wms-library`; the scan that makes such items is lib/routes';
+  - `api/items.rs` holds only the four reader handlers, and `App::library` exists only for them: keep lib/routes'.
 - **A player's stream**: an address the app's own player can play an item from after the view closes, lasting while
   it is used, as a playback's does.
 - **Opening a reader**: the app makes the params from the item and `GET /items/{id}/reader`: `key` is the item's id,

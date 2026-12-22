@@ -240,9 +240,12 @@ impl Core {
 
     /// Takes a library off the server. Its files stay.
     pub async fn delete_library(&self, id: i64) -> Result<(), Error> {
-        let write = self.inner.db.write(move |tx| match tx.execute("DELETE FROM libraries WHERE id = ?1", [id])? {
-            0 => Err(Error::NotFound),
-            _ => Ok(()),
+        let write = self.inner.db.write(move |tx| {
+            if tx.execute("DELETE FROM libraries WHERE id = ?1", [id])? == 0 {
+                return Err(Error::NotFound);
+            }
+            tx.execute("DELETE FROM saved_views WHERE library_id = ?1", [id])?;
+            Ok(())
         });
         write.await?;
         self.tell(Change::Libraries(id));

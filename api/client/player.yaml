@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /me/player-settings:
+    get:
+      operationId: getPlayerSettings
+      tags: [player]
+      summary: This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.
+      x-witty-auth: user
+      x-witty-raw: true
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setPlayerSettings
+      tags: [player]
+      summary: Replace this account's player and music settings, checked with the witty-screens crate. A guest keeps none.
+      description: What is left out is the default. Sends the event me.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlayerSettingsInput' }
+      responses:
+        '204': { description: Saved. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetPlayerSettings
+      tags: [player]
+      summary: Put this account's player and music settings back to the defaults. Sends the event me.
+      x-witty-auth: user
+      responses:
+        '204': { description: Put back. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    PlayerSettingsInput:
+      type: object
+      additionalProperties: false
+      properties:
+        player: { type: object, description: 'WittyScreens'' PlayerLook. Its schema belongs to WittyScreens.' }
+        music: { type: object, description: 'WittyScreens'' MusicLook. Its schema belongs to WittyScreens.' }

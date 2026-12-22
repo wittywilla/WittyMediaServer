@@ -7,7 +7,7 @@ use witty_client_api::types::*;
 use wms_api::{Outcome, server::SettingsApi};
 use wms_core as core;
 
-use super::{name::*, *};
+use super::{name::*, shows::*, *};
 use crate::{App, Caller};
 
 fn settings(s: core::Settings) -> Settings {
@@ -37,6 +37,7 @@ fn settings(s: core::Settings) -> Settings {
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+        episode_layout: episode_layout(s.episode_layout),
     }
 }
 
@@ -75,6 +76,7 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            episode_layout: body.episode_layout.map(episode_layout_of),
         };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
     }

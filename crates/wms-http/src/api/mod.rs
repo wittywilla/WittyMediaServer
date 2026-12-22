@@ -20,11 +20,14 @@ mod looks;
 mod modules;
 mod name;
 mod playback;
+mod player_settings;
 mod screens;
 mod server;
 mod settings;
+mod shows;
 mod tasks;
 mod update;
+mod views;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

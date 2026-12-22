@@ -320,3 +320,22 @@ async fn working_out_a_theme_costs_next_to_nothing() {
     // A test build on a busy machine: far above what it takes, far below what unpacking for every request would.
     assert!(took[10].as_millis() < 150, "half of them took {:?} or more", took[10]);
 }
+
+#[tokio::test]
+async fn the_theme_setting_is_for_whoever_chose_no_theme() {
+    let server = Server::start().await;
+    let (owner, robin) = people(&server).await;
+    let set = async |theme: &str| {
+        let body = json!({"values": {"theme": theme}});
+        let (status, said) = owner.json("PATCH", "/settings", body).await;
+        assert_eq!(status, 200, "{said}");
+    };
+    set("paper").await;
+    assert_eq!(robin.get("/theme").await.1["id"], "paper");
+    assert_eq!(robin.wear("me", "midnight").await, 204);
+    assert_eq!(robin.get("/theme").await.1["id"], "midnight", "their own choice comes first");
+    assert_eq!(owner.wear("everyone", "cinema").await, 204);
+    assert_eq!(owner.get("/theme").await.1["id"], "cinema", "so does one chosen with a look for everyone");
+    set("").await;
+    assert_eq!(owner.get("/theme").await.1["id"], "cinema");
+}

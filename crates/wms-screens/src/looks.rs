@@ -101,7 +101,13 @@ impl Screens {
         let own_theme = needs_theme.is_none()
             && !chosen.theme.is_empty()
             && read_look(for_device(&looks, true, form_factor)) == chosen;
-        let theme = if chosen.theme.is_empty() { look.theme.clone() } else { chosen.theme };
+        // With no theme chosen, the server's `theme` setting comes before the look's own.
+        let theme = if chosen.theme.is_empty() {
+            let mut kept = core.stored(vec!["theme".into()]).await?;
+            kept.remove("theme").filter(|t| !t.is_empty()).unwrap_or_else(|| look.theme.clone())
+        } else {
+            chosen.theme
+        };
         let theme = needs_theme.map_or(theme, |r| r.value);
         let places = core.choices_in_use(viewer, Choice::Placements).await?;
         let server: ws::RegionPlacements = read_map_of(places.iter().find(|c| c.account.is_none() && c.key == look.id));

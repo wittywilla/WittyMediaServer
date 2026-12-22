@@ -107,7 +107,12 @@ impl Error {
 }
 
 /// The area's steps from no tables to the newest. A released step never changes.
-pub(crate) const STEPS: &[&str] = &[include_str!("../migrations/0001_p2p.sql")];
+const STEPS: &[&str] = &[include_str!("../migrations/0001_p2p.sql")];
+
+/// This crate's area of the database. A backup is only restored into a server that lists it.
+pub fn area() -> wms_db::Area {
+    wms_db::Area::new("p2p", STEPS)
+}
 
 /// Seconds since 1970.
 pub(crate) fn now() -> i64 {

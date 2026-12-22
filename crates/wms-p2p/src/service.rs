@@ -22,7 +22,7 @@ use wms_db::Db;
 use wms_db::rusqlite::params;
 
 use crate::{
-    Error, STEPS, codes,
+    Error, codes,
     control::{
         Ask, Attempt, Command, Counters, EnrolAnswer, EnrolEvent, Event, HelperSettings, Join, Limits, RelayAsk,
         RelayChecked, RelayKey, State, TestStep, Tested,
@@ -255,7 +255,7 @@ impl Service {
     /// The service over an open database. Brings the area's tables up to date and reads the device list. Nothing is
     /// started: [`Service::resume`] does that, when the owner has it on.
     pub async fn start(db: Db, helper: Arc<dyn Helper>) -> Result<Service, Error> {
-        db.steps("p2p", STEPS).await?;
+        db.area(crate::area()).await?;
         let listed = db.read(store::devices).await?;
         let minute = Duration::from_secs(60);
         let inner = Inner {

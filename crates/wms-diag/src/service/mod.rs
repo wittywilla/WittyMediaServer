@@ -123,11 +123,16 @@ pub(crate) struct Inner {
 
 const STEPS: &[&str] = &["CREATE TABLE log_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;"];
 
+/// This crate's area of the database. A backup is only restored into a server that lists it.
+pub fn area() -> wms_db::Area {
+    wms_db::Area::new("diag", STEPS)
+}
+
 impl Diag {
     /// Opens the area's table, loads the saved log settings and applies them to the running logger. The levels the
     /// `--log` flag fixed stay as they are. What was wrong with a saved setting is logged, and the rest still applies.
     pub async fn start(setup: Setup) -> Result<Diag, Error> {
-        setup.db.steps("diag", STEPS).await?;
+        setup.db.area(area()).await?;
         let stats = stats::Stats::new(setup.data_dir.join("statistics.json"));
         let inner = Inner {
             setup,

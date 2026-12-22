@@ -56,5 +56,7 @@ CREATE INDEX page_versions_page ON page_versions (page, id);
 CREATE TABLE page_heads (
   page      TEXT PRIMARY KEY,
   published INTEGER REFERENCES page_versions (id),
-  draft     INTEGER REFERENCES page_versions (id)
+  draft     INTEGER REFERENCES page_versions (id),
+  -- The version in use (0: the built-in page) when the draft was begun: what publishing it would write over.
+  draft_base INTEGER NOT NULL DEFAULT 0
 ) STRICT, WITHOUT ROWID;

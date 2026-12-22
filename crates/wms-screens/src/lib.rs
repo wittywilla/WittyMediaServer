@@ -34,7 +34,7 @@ use wms_core::{Core, Viewer};
 
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
-pub use store::{Stored, storable};
+pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};
 
@@ -428,8 +428,56 @@ impl Screens {
         if !wrong.is_empty() {
             return Err(Error::Invalid(wrong));
         }
+        if whose == wms_core::ArrangedFor::Me && !self.0.core.settings().await?.page_personalisation {
+            return Err(Error::Core(wms_core::Error::Conflict("Personalising pages is switched off on this server.")));
+        }
+        let allow = self.personal_kinds(page, form_factor).await?;
+        let wrong: Vec<(String, String)> = chosen(&personal)
+            .into_iter()
+            .filter(|(_, kind)| !allow.iter().any(|a| a == kind))
+            .map(|(field, _)| (format!("/personal/{field}"), "can't be changed here".into()))
+            .collect();
+        if !wrong.is_empty() {
+            return Err(Error::Invalid(wrong));
+        }
         let json = serde_json::to_string(&personal).map_err(|e| Error::Failed(e.to_string()))?;
         Ok(self.0.core.arrange(viewer, page, whose, form_factor, json).await?)
+    }
+
+    /// What a profile may change on a page (or the menu), in the catalogue's personalKinds. A page whose ID stands for
+    /// several (library, detail) allows what any of them does: each still draws only what it allows itself.
+    async fn personal_kinds(&self, page: &str, form_factor: &str) -> Result<Vec<String>, Error> {
+        let every = || ws::catalogue::catalogue().lists.personal_kinds.iter().map(|k| k.value.clone()).collect();
+        if page == MENU_PAGE {
+            let top = matches!(form_factor, "" | "tv").then_some("top");
+            return Ok(["reorder", "hide", "group", "overflow"].into_iter().chain(top).map(String::from).collect());
+        }
+        if self.0.pages.iter().any(|p| page.starts_with(p.prefix())) {
+            return Ok(every());
+        }
+        let kind = if matches!(page, "library" | "detail") { page } else { "" };
+        let mut pages = self.published(page, kind).await?;
+        let stock = &ws::catalogue::catalogue().stock_pages;
+        pages.extend(
+            stock
+                .iter()
+                .filter(|s| {
+                    (s.id == page || (!kind.is_empty() && s.kind == kind)) && !pages.iter().any(|p| p.id == s.id)
+                })
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
+        if pages.is_empty() {
+            return Err(Error::NotFound);
+        }
+        let mut allow: Vec<String> = Vec::new();
+        for p in pages.iter().filter(|p| p.kind != "livetv") {
+            match &p.personal {
+                None => return Ok(every()),
+                Some(policy) => allow.extend(policy.allow.iter().cloned()),
+            }
+        }
+        Ok(allow)
     }
 
     /// Whether the page (or the menu) last sent to this session offered the command. A button that wasn't shown
@@ -629,6 +677,25 @@ impl Screens {
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
         Ok((page.clone(), vars, source))
     }
+}
+
+/// The parts of an arrangement that change something, each as (its field, the personal kind it takes).
+fn chosen(p: &ws::Personal) -> Vec<(&'static str, &'static str)> {
+    [
+        ("order", "reorder", !p.order.is_empty()),
+        ("hidden", "hide", !p.hidden.is_empty()),
+        ("pinned", "pin", !p.pinned.is_empty()),
+        ("density", "density", !p.density.is_empty()),
+        ("cardSize", "cardSize", !p.card_size.is_empty()),
+        ("defaultTab", "defaultTab", !p.default_tab.is_empty()),
+        ("view", "view", !p.view.is_empty()),
+        ("top", "top", !p.top.is_empty()),
+        ("grouped", "group", p.grouped),
+        ("overflow", "overflow", !p.overflow.is_empty()),
+    ]
+    .into_iter()
+    .filter_map(|(field, kind, set)| set.then_some((field, kind)))
+    .collect()
 }
 
 fn number(s: Option<&String>) -> Result<i64, Error> {

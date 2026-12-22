@@ -8,29 +8,38 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
 use serde_json::Value;
 use witty_client_api::types::{
-    ImportedScreens, PresetApply, SavedVersion, ScreenBundle, ScreenDiff, ScreenRequest, ScreenSave, ScreenVersion,
-    ScreenVersionList, StoredScreen, StoredScreenHead, StoredScreenList,
+    ImportedScreens, PresetApply, PublishScreenDraftQuery, SavedVersion, ScreenBundle, ScreenCheck, ScreenDiff,
+    ScreenFindings, ScreenIssue, ScreenRequest, ScreenSave, ScreenSource, ScreenVersion, ScreenVersionList,
+    StoredScreen, StoredScreenHead, StoredScreenList,
 };
 use wms_api::server::EditorApi;
 use wms_api::{Outcome, Problem};
-use wms_screens::{MENU_PAGE, storable};
+use wms_screens::{MENU_PAGE, PageFrom, storable};
 
 use crate::api::screens::{ask, json_answer, screen_problem};
 use crate::{App, Caller};
 
 impl EditorApi for App {
     async fn list_stored_screens(&self, caller: Caller) -> Outcome<StoredScreenList> {
-        let heads = self.screens.stored_pages(caller.viewer()?).await.map_err(screen_problem)?;
-        let screens = heads
+        let listing = self.screens.page_list(caller.viewer()?).await.map_err(screen_problem)?;
+        let screens = listing
+            .pages
             .into_iter()
-            .map(|h| StoredScreenHead {
-                page: outward(&h.page).to_owned(),
-                published: h.published,
-                draft: h.draft,
-                saved_at: h.saved_at,
+            .map(|p| StoredScreenHead {
+                page: outward(&p.page).to_owned(),
+                title: p.title,
+                kind: p.kind,
+                source: match p.from {
+                    PageFrom::Builtin => ScreenSource::Builtin,
+                    PageFrom::Replaced => ScreenSource::Replaced,
+                    PageFrom::Custom => ScreenSource::Custom,
+                },
+                published: p.head.as_ref().and_then(|h| h.published),
+                draft: p.head.as_ref().and_then(|h| h.draft),
+                saved_at: p.head.as_ref().map(|h| h.saved_at),
             })
             .collect();
-        Ok(StoredScreenList { screens }.into())
+        Ok(StoredScreenList { screens, revision: listing.revision }.into())
     }
 
     async fn get_stored_screen(&self, caller: Caller, page_id: String) -> Outcome<StoredScreen> {
@@ -47,16 +56,30 @@ impl EditorApi for App {
             in_use: object(s.published.or(s.stock.clone())),
             draft_document: object(s.draft),
             built_in: object(s.stock),
+            revision: s.revision,
+            issues: s.issues.into_iter().map(finding).collect(),
+            draft_issues: s.draft_issues.into_iter().map(finding).collect(),
         }
         .into())
+    }
+
+    async fn check_screens(&self, caller: Caller, body: ScreenCheck) -> Outcome<ScreenFindings> {
+        let pages = body.pages.unwrap_or_default();
+        let found = self.screens.check_pages(caller.viewer()?, pages, body.menu).await.map_err(screen_problem)?;
+        Ok(ScreenFindings { issues: found.into_iter().map(finding).collect() }.into())
+    }
+
+    async fn get_screen_catalogue(&self, _: Caller) -> Outcome<Response> {
+        Ok(json_answer(witty_screens::catalogue::catalogue())?.into())
     }
 
     async fn save_stored_screen(&self, caller: Caller, page_id: String, body: ScreenSave) -> Outcome<SavedVersion> {
         let page = inward(&page_id)?;
         let note = body.note.unwrap_or_default();
+        let from = body.revision.unwrap_or_else(|| wms_core::NEVER_SAVED.to_owned());
         let version = self
             .screens
-            .save_page(caller.viewer()?, page, body.document, &note, body.publish)
+            .save_page(caller.viewer()?, page, body.document, &note, body.publish, Some(from))
             .await
             .map_err(screen_problem)?;
         Ok(SavedVersion { version }.into())
@@ -68,9 +91,15 @@ impl EditorApi for App {
         Ok(().into())
     }
 
-    async fn publish_screen_draft(&self, caller: Caller, page_id: String) -> Outcome<SavedVersion> {
+    async fn publish_screen_draft(
+        &self,
+        caller: Caller,
+        page_id: String,
+        query: PublishScreenDraftQuery,
+    ) -> Outcome<SavedVersion> {
         let page = inward(&page_id)?;
-        let version = self.screens.publish_draft(caller.viewer()?, page).await.map_err(screen_problem)?;
+        let over = query.overwrite.unwrap_or_default();
+        let version = self.screens.publish_draft(caller.viewer()?, page, over).await.map_err(screen_problem)?;
         Ok(SavedVersion { version }.into())
     }
 
@@ -147,8 +176,20 @@ impl EditorApi for App {
             .detail(format!("This server reads version {} only.", witty_screens::VERSION))
             .field("/sdui"));
         }
-        let ScreenBundle { pages, menu, publish, .. } = body;
-        let kept = self.screens.import_pages(caller.viewer()?, pages, menu, publish).await.map_err(screen_problem)?;
+        let ScreenBundle { pages, menu, publish, replace, revision, .. } = body;
+        let replacing = match (replace.unwrap_or_default(), revision) {
+            (false, _) => None,
+            (true, Some(revision)) => Some(revision),
+            (true, None) => {
+                return Err(Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "What was sent isn't right")
+                    .wrong("/revision", "Replacing everything needs the revision the list gave."));
+            }
+        };
+        let kept = self
+            .screens
+            .import_pages(caller.viewer()?, pages, menu, publish, replacing)
+            .await
+            .map_err(screen_problem)?;
         Ok(ImportedScreens { kept: i32::try_from(kept).unwrap_or(i32::MAX) }.into())
     }
 
@@ -168,6 +209,15 @@ impl EditorApi for App {
             .await
             .map_err(screen_problem)?;
         Ok(SavedVersion { version }.into())
+    }
+}
+
+fn finding(i: witty_screens::Issue) -> ScreenIssue {
+    ScreenIssue {
+        path: i.path,
+        severity: if i.severity == witty_screens::Severity::Error { "error" } else { "warning" }.into(),
+        message: i.message,
+        fix: Some(i.fix).filter(|f| !f.is_empty()),
     }
 }
 

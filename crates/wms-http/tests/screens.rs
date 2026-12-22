@@ -304,7 +304,7 @@ async fn a_section_pages_through_its_source_where_more_points() {
     let auth = [("authorization", token.as_str())];
     let page = serde_json::json!({
         "id": "new-things", "kind": "custom", "title": "New things",
-        "sections": [{"id": "all", "component": "Grid", "props": {"title": "Everything new"}, "source": {"type": "recentlyAdded"}}]
+        "sections": [{"id": "all", "component": "Shelf", "props": {"title": "Everything new"}, "source": {"type": "recentlyAdded"}}]
     });
     let save = serde_json::json!({"document": page, "publish": true}).to_string();
     let (status, _, said) = call(&server, "PUT", "/api/v2/admin/screens/new-things", &auth, &save).await;

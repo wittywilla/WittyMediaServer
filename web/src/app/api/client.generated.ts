@@ -1038,20 +1038,34 @@ export interface MetricsReport {
 
 export interface StoredScreenList {
   screens: StoredScreenHead[]
+  /** Changes when any page does; a whole replacement names it. */
+  revision: string
 }
 
 export interface StoredScreenHead {
   /** The page's ID, or menu. */
   page: string
+  title: string
+  /** The page's kind; empty for the menu. */
+  kind: string
+  source: ScreenSource
   /** The version in use; left out, the built-in one. */
   published?: number
   draft?: number
   /** When the newest version was saved, in Unix seconds. */
-  savedAt: number
+  savedAt?: number
 }
+
+/** Where the one in use comes from. builtin: it ships with the server. replaced: an administrator's in place of a built-in one. custom: an administrator's own. */
+export type ScreenSource = 'builtin' | 'replaced' | 'custom' | (string & {})
 
 export interface StoredScreen {
   page: string
+  /** What a save of it names as made from. */
+  revision: string
+  /** What the checker says of inUse. */
+  issues: ScreenIssue[]
+  draftIssues: ScreenIssue[]
   published?: number
   draft?: number
   /** What everyone is shown: the version in use, else the built-in one. */
@@ -1068,6 +1082,8 @@ export interface ScreenSave {
   publish: boolean
   /** A word about what changed, for the history. */
   note?: string
+  /** The revision the page was opened at. Left out only for a page never saved. */
+  revision?: string
 }
 
 export interface SavedVersion {
@@ -1099,6 +1115,28 @@ export interface ScreenBundle {
   pages: Record<string, unknown>[]
   menu?: Record<string, unknown>
   publish: boolean
+  /** Take the place of everything stored. */
+  replace?: boolean
+  /** The list's revision; needed with replace. */
+  revision?: string
+}
+
+export interface ScreenCheck {
+  pages?: Record<string, unknown>[]
+  menu?: Record<string, unknown>
+}
+
+export interface ScreenIssue {
+  /** A JSON Pointer to what's wrong. */
+  path: string
+  /** error or warning. */
+  severity: string
+  message: string
+  fix?: string
+}
+
+export interface ScreenFindings {
+  issues: ScreenIssue[]
 }
 
 export interface ImportedScreens {
@@ -1744,6 +1782,8 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  /** Whether profiles may arrange their pages and menu. Off, everyone sees them as authored. */
+  pagePersonalisation: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -1774,6 +1814,7 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  pagePersonalisation?: boolean
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -2055,12 +2096,17 @@ export const LIMITS = {
   },
   ScreenSave: {
     note: { maxLength: 200 },
+    revision: { maxLength: 64 },
   },
   ScreenDiff: {
     from: { minimum: 0 },
     to: { minimum: 0 },
   },
   ScreenBundle: {
+    pages: { maxItems: 200 },
+    revision: { maxLength: 64 },
+  },
+  ScreenCheck: {
     pages: { maxItems: 200 },
   },
   PresetApply: {
@@ -2271,6 +2317,11 @@ export interface GetMetricsReportQuery {
 export interface StreamMetricsQuery {
   /** Sections to include, separated by commas. */
   sections?: string
+}
+
+/** What `publishScreenDraft` can be asked. */
+export interface PublishScreenDraftQuery {
+  overwrite?: boolean
 }
 
 /** What `listFolder` can be asked. */
@@ -2701,7 +2752,7 @@ export const streamMetricsPath = (query?: StreamMetricsQuery): string => `/syste
 /** A reading every two seconds for as long as the connection stays open, as server-sent events. */
 export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: Options): Promise<Response> => http.raw('GET', streamMetricsPath(query), undefined, options)
 
-/** The pages, and the menu, administrators saved, and which of their versions are in use. */
+/** Every page there is, built-in ones included, and the menu, with where each comes from and which versions are in use. */
 export const listStoredScreens = (http: Http, options?: Options): Promise<StoredScreenList> => http.json('GET', '/admin/screens', undefined, options)
 
 /** A page (or, as menu, the main menu) as an editor opens it - the version in use, the draft and the built-in one. */
@@ -2714,7 +2765,7 @@ export const saveStoredScreen = (http: Http, pageId: string, body: ScreenSave, o
 export const resetStoredScreen = (http: Http, pageId: string, options?: Options): Promise<void> => http.none('DELETE', `/admin/screens/${segment(pageId)}`, undefined, options)
 
 /** Show everyone the draft. 404 when there is none. */
-export const publishScreenDraft = (http: Http, pageId: string, options?: Options): Promise<SavedVersion> => http.json('POST', `/admin/screens/${segment(pageId)}/publish`, undefined, options)
+export const publishScreenDraft = (http: Http, pageId: string, query?: PublishScreenDraftQuery, options?: Options): Promise<SavedVersion> => http.json('POST', `/admin/screens/${segment(pageId)}/publish${search(query)}`, undefined, options)
 
 /** Throw the draft away. It stays in the history. */
 export const dropScreenDraft = (http: Http, pageId: string, options?: Options): Promise<void> => http.none('DELETE', `/admin/screens/${segment(pageId)}/draft`, undefined, options)
@@ -2751,8 +2802,21 @@ export const exportScreensPath = (): string => '/admin/screen-bundle'
 /** Every page and the menu in use that administrators saved, as one document, {sdui, pages, menu}. */
 export const exportScreens = (http: Http, options?: Options): Promise<Response> => http.raw('GET', exportScreensPath(), undefined, options)
 
-/** Import an export. Every page and the menu is checked before any is kept; each is kept as a draft, or published. */
+/** Import an export. Every page and the menu is checked before any is kept; all are kept as drafts, or published. */
 export const importScreens = (http: Http, body: ScreenBundle, options?: Options): Promise<ImportedScreens> => http.json('POST', '/admin/screen-bundle', body, options)
+
+/** Check pages and a menu without keeping anything. The menu may name the pages sent with it. */
+export const checkScreens = (http: Http, body: ScreenCheck, options?: Options): Promise<ScreenFindings> => http.json('POST', '/admin/screen-check', body, options)
+
+/**
+ * WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getScreenCataloguePath = (): string => '/admin/screen-catalogue'
+
+/** WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors. */
+export const getScreenCatalogue = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getScreenCataloguePath(), undefined, options)
 
 /**
  * The ready-made pages and sections the editor offers, as the catalogue's presets.

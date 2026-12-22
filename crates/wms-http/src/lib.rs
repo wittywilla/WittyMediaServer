@@ -23,6 +23,7 @@ mod page_sources;
 mod pages;
 mod place;
 mod play;
+mod play_tasks;
 mod reach;
 mod scan;
 mod scan_modules;

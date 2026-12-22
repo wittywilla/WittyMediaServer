@@ -453,14 +453,14 @@ async fn pictures_are_credited_and_looked_at_before_they_are_chosen() {
         kind: LibraryKind::Movies,
         folders: vec![films.to_string_lossy().into_owned()],
     };
-    owner.create_library(&input).await.unwrap();
-    // Making a library scans it, and a scan marks titles without files as missing: let it end first.
-    for _ in 0..400 {
-        let status = owner.get_scan("1").await.unwrap();
-        if !status.scanning && status.result.is_some() {
+    let library = owner.create_library(&input).await.unwrap().id;
+    // The scan of the empty folder ends first: it would take what is added below for files that have gone.
+    for _ in 0..200 {
+        let scan = owner.get_scan(&library).await.unwrap();
+        if !scan.scanning && scan.result.is_some() {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     let open = add(&server, New { title: "Paper Lantern", ..NEW }).await;
     let dark = add(&server, New { title: "Night Heron", age: 18, ..NEW }).await;

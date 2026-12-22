@@ -65,7 +65,7 @@ components:
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, pairingPin, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, uiLanguage, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, playback, pagePersonalisation, episodeLayout]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, pairingPin, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, activityViewers, lanDiscovery, uiLanguage, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, playback, pagePersonalisation, episodeLayout]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -96,6 +96,7 @@ components:
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        activityViewers: { $ref: '#/components/schemas/ActivityViewers' }
         lanDiscovery: { type: boolean, description: 'Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.' }
         uiLanguage: { type: string, description: 'The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device''s own.' }
         ownerNotice: { type: string, description: 'What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none.' }
@@ -175,6 +176,10 @@ components:
       type: string
       description: 'Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.'
       enum: [everyone, adults, admins]
+    ActivityViewers:
+      type: string
+      description: 'Who may see what the server is doing: admins, adults (and administrators), or everyone. Only administrators pause, stop or start anything, and see what is for them alone. Anyone else sees the work on libraries they may open, and their own playbacks being converted.'
+      enum: [admins, adults, everyone]
     SettingsChange:
       type: object
       additionalProperties: false
@@ -203,6 +208,7 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        activityViewers: { $ref: '#/components/schemas/ActivityViewers' }
         lanDiscovery: { type: boolean }
         uiLanguage: { type: string, maxLength: 5, description: 'One of the languages the server speaks, or empty for each device''s own.' }
         ownerNotice: { type: string, maxLength: 4000, description: 'Empty takes it away.' }

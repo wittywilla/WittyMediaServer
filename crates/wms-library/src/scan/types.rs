@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use wms_media::Tools;
-use wms_play::convert::engine::Engine;
 
 use super::modules::ScanModules;
 
@@ -210,10 +209,6 @@ pub enum Started {
 /// Told when a scan ends: the library and how.
 pub type Ended = Arc<dyn Fn(i64, &Ending) + Send + Sync>;
 
-/// Told as a scan begins, before it does anything: the scanner, the library, how much is read again, and whether it
-/// keeps to part of the library.
-pub type Began = Arc<dyn Fn(&super::Scanner, i64, ScanMode, bool) + Send + Sync>;
-
 /// What a scan is told about the machine and the server around it.
 #[derive(Clone)]
 pub struct ScanConfig {
@@ -223,12 +218,8 @@ pub struct ScanConfig {
     pub busy: Arc<dyn Fn() -> bool + Send + Sync>,
     /// Told whenever a scan's progress changes.
     pub progress: Arc<dyn Fn(&Progress) + Send + Sync>,
-    /// Told when a scan begins.
-    pub began: Began,
     /// Told when a scan ends.
     pub ended: Ended,
-    /// Finishes conversions a crash left half done, before the first scan after start (LIB2-119).
-    pub convert: Option<Arc<Engine>>,
     /// The modules that scan kinds of library, or take files in those the server scans itself.
     pub modules: Option<Arc<dyn ScanModules>>,
     /// How long a module that is offered files may say nothing before the server scans the rest itself. Less than
@@ -272,9 +263,7 @@ impl Default for ScanConfig {
             tools: None,
             busy: Arc::new(|| false),
             progress: Arc::new(|_| {}),
-            began: Arc::new(|_, _, _, _| {}),
             ended: Arc::new(|_, _| {}),
-            convert: None,
             modules: None,
             module_patience: Duration::from_secs(120),
             stuck_after: STUCK_AFTER,

@@ -342,6 +342,9 @@ impl Drop for DiscRun {
     }
 }
 
+/// The numbers of the pieces of a live stream that come after a break.
+pub(crate) type Breaks = Arc<std::sync::Mutex<Vec<u32>>>;
+
 /// A live stream that is running: FFmpeg writing a short window of pieces, and what feeds it.
 #[derive(Debug)]
 pub(crate) struct LiveRun {
@@ -349,12 +352,18 @@ pub(crate) struct LiveRun {
     pub playlist: PathBuf,
     /// How far from the end a player is told to start, seconds.
     pub hold_back_sec: u32,
+    /// The first pieces of the runs of FFmpeg that followed another one.
+    pub breaks: Breaks,
     /// The tallest picture wanted; changing it starts FFmpeg again where it was.
     pub height: tokio::sync::watch::Sender<Option<u32>>,
     pub task: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl LiveRun {
+    pub(crate) fn breaks(&self) -> Vec<u32> {
+        self.breaks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
     pub(crate) async fn stop(&self) {
         if let Some(task) = self.task.lock().await.take() {
             // The task owns FFmpeg (killed when dropped) and the read of the source (released when dropped).
@@ -585,6 +594,13 @@ impl Entry {
         self
     }
 
+    /// Ends what converts it now. The rest goes when nobody holds it any more.
+    pub(crate) async fn stop(&self) {
+        if let Some(stop) = &self.stopper {
+            stop().await;
+        }
+    }
+
     /// Which step of the ladder a player asked for: the one it starts at when it said nothing.
     pub(crate) fn rung(&self, asked: Option<i32>) -> Option<usize> {
         let n = match asked {
@@ -727,6 +743,23 @@ impl Playbacks {
         }
         *used(&entry) = Instant::now();
         Ok(entry)
+    }
+
+    /// How long until the playback at this address has gone unused for too long. `None` when there is none, or it was let
+    /// go now for that.
+    pub(crate) fn left(&self, id: &str) -> Option<Duration> {
+        let mut map = self.map();
+        let entry = map.get(id)?;
+        let idle = entry.idle.unwrap_or(self.idle);
+        let left = if entry.keep { idle } else { idle.saturating_sub(used(entry).elapsed()) };
+        if left.is_zero() {
+            let gone = map.remove(id);
+            // Dropped outside the lock: that is what stops it.
+            drop(map);
+            drop(gone);
+            return None;
+        }
+        Some(left)
     }
 
     /// Ends every playback that a sign-in (session) started, and what converts them.

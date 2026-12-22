@@ -286,6 +286,21 @@ struct State {
     log_id: String,
 }
 
+/// How far a stream's conversion is, as its run tells it: for a list of what the server is doing.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct News {
+    /// The stream is made up to the end of this many segments, of [`Session::segment_count`].
+    pub ready: u32,
+    /// Seconds of film made in a second; 0 while that isn't known.
+    pub speed: f64,
+    /// What converts it, once FFmpeg was started: `libx264`, `h264_nvenc`, `copy`.
+    pub encoder: String,
+    /// FFmpeg is running; otherwise the stream rests, far enough ahead of its player, or is made to its end.
+    pub running: bool,
+    /// The stream was let go: nothing more is told.
+    pub over: bool,
+}
+
 /// The screen-time hook: asked at every segment read whether the viewer may still watch.
 pub type StillAllowed = Box<dyn FnMut() -> bool + Send>;
 
@@ -308,6 +323,7 @@ pub struct Session {
     /// How many times the stream went to a faster setting to keep up with its player.
     pace_step: AtomicU32,
     allowed: Mutex<Option<StillAllowed>>,
+    news: watch::Sender<News>,
 }
 
 fn level_from(n: u32) -> Level {
@@ -398,6 +414,12 @@ impl Session {
     /// Sets the screen-time hook: called at every segment read; false stops the session.
     pub fn set_still_allowed(&self, f: StillAllowed) {
         *lock(&self.allowed) = Some(f);
+    }
+
+    /// How far the conversion is, told each time a run starts, finishes a segment or ends. Nothing is looked at in
+    /// between, so listening costs nothing while the stream rests.
+    pub fn news(&self) -> watch::Receiver<News> {
+        self.news.subscribe()
     }
 
     fn touch(&self) {
@@ -950,11 +972,13 @@ impl Session {
         if let Some(j) = job {
             j.wait_gone(wait).await;
         }
+        self.news.send_modify(|n| n.over = true);
         let _ = tokio::fs::remove_dir_all(&self.dir).await;
     }
 
     fn end(&self) {
         self.st().ended = true;
+        self.news.send_modify(|n| n.over = true);
     }
 
     // --- FFmpeg -----------------------------------------------------------------------------------------------------
@@ -992,6 +1016,9 @@ impl Session {
         st.job = Some(job.clone());
         st.last_start = Some(Instant::now());
         st.cleaned = false;
+        self.news.send_modify(|n| {
+            *n = News { ready: from, encoder: job.encoder.clone(), running: true, over: st.ended, ..News::default() };
+        });
         mgr.cfg.selector.started(&job.encoder);
         mgr.sweep_wake.notify_one();
         tokio::spawn(run_job(self.clone(), mgr.clone(), job.clone(), child, cmdline, from));
@@ -1135,7 +1162,14 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
             job.last_seg.store(last, Ordering::Relaxed);
             job.progress.send_replace(last);
         }
+        let moved = i64::from(s.news.borrow().ready) != last + 1;
         s.check_pace(&job, Instant::now());
+        if moved {
+            s.news.send_modify(|n| {
+                n.ready = u32::try_from(last + 1).unwrap_or(0);
+                n.speed = lock(&job.meter).speed();
+            });
+        }
         // Far enough ahead of the viewer: rest (wake starts it again).
         if !s.spec.hold_last_frame && last - s.last_asked.load(Ordering::Relaxed) > i64::from(s.rest_ahead()) {
             tracing::debug!(target: "transcode", session = %s.log_session(), at = last, "resting: far ahead of the viewer");
@@ -1166,6 +1200,11 @@ async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: C
     }
     job.last_seg.store(last, Ordering::Relaxed);
     job.progress.send_replace(last);
+    // Before the run counts as gone, so that what the next one says comes after.
+    s.news.send_modify(|n| {
+        n.ready = u32::try_from(last + 1).unwrap_or(0);
+        n.running = false;
+    });
     job.done.send_replace(true);
     let stopped = job.stopped.load(Ordering::Relaxed);
     let said = job.said(1500);
@@ -1461,6 +1500,7 @@ impl Manager {
             rate: AtomicU64::new(rate),
             pace_step: AtomicU32::new(0),
             allowed: Mutex::new(None),
+            news: watch::channel(News::default()).0,
         });
         if growing {
             self.evict_growing(&mut map, self.cfg.max_growing.saturating_sub(1));

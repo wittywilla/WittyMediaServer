@@ -45,6 +45,7 @@ pub const MAX_OWNER_NOTICE: usize = 4000;
 /// The most characters of the owner's contact details.
 pub const MAX_OWNER_CONTACT: usize = 300;
 const EPISODE_LAYOUT: &str = "episode-layout";
+pub(crate) const ACTIVITY_VIEWERS: &str = "activityViewers";
 /// Whether folders join the library of their kind.
 pub(crate) const LIBRARY_GROUPING: &str = "libraryGrouping";
 /// The playback settings, as JSON.
@@ -110,6 +111,38 @@ pub enum SyncplayCreate {
     Admins,
 }
 
+/// Who may see what the server is doing, and only see it. Everyone but an administrator sees only what isn't for
+/// administrators, in the libraries they may open, and of what is one person's own only their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActivityViewers {
+    /// Administrators only.
+    Admins,
+    /// Adults and administrators.
+    Adults,
+    /// Every profile.
+    Everyone,
+}
+
+impl ActivityViewers {
+    /// The word it is kept as.
+    fn word(self) -> &'static str {
+        match self {
+            ActivityViewers::Admins => "admins",
+            ActivityViewers::Adults => "adults",
+            ActivityViewers::Everyone => "everyone",
+        }
+    }
+
+    /// Reads that word. Anything else is the usual choice.
+    pub(crate) fn of(word: Option<&str>) -> ActivityViewers {
+        match word {
+            Some("adults") => ActivityViewers::Adults,
+            Some("everyone") => ActivityViewers::Everyone,
+            _ => ActivityViewers::Admins,
+        }
+    }
+}
+
 /// The server's settings. What it must know before it opens the database is in its config file instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -170,6 +203,8 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Who may see what the server is doing.
+    pub activity_viewers: ActivityViewers,
     /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator
     /// arranged them for everyone; what a profile arranged is kept for when it's turned back on.
     pub page_personalisation: bool,
@@ -266,6 +301,8 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::activity_viewers`].
+    pub activity_viewers: Option<ActivityViewers>,
     /// See [`Settings::page_personalisation`].
     pub page_personalisation: Option<bool>,
     /// See [`Settings::episode_layout`].
@@ -360,6 +397,7 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            activity_viewers: ActivityViewers::of(get(c, ACTIVITY_VIEWERS)?.as_deref()),
             // On unless it says 0, as finding the server reads it.
             lan_discovery: get(c, LAN_DISCOVERY)?.is_none_or(|v| v.trim() != "0"),
             ui_language: get(c, UI_LANGUAGE)?.and_then(|v| wms_words::language_for(&v)).unwrap_or_default(),
@@ -635,6 +673,9 @@ impl Core {
                     SyncplayCreate::Admins => "admins",
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
+            }
+            if let Some(who) = change.activity_viewers {
+                set(tx, ACTIVITY_VIEWERS, who.word())?;
             }
             if let Some(on) = change.page_personalisation {
                 set(tx, PAGE_PERSONALISATION, yes(on))?;

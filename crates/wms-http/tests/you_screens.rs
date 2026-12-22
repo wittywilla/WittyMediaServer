@@ -854,7 +854,7 @@ async fn what_the_server_does_is_shown_to_those_the_settings_let_see_it() {
     owner.create_account(&kid).await.unwrap();
     let kid = format!("Bearer {}", server.token("kid").await.expose());
     let open = wms_core::TaskSpec { admin_only: false, ..wms_core::TaskSpec::new("open", "Tidying pictures") };
-    let hold = |mut progress: wms_core::Progress| async move {
+    let hold = |progress: wms_core::Progress| async move {
         progress.stopped().await;
         Err::<String, _>(wms_core::Unfinished::Cancelled)
     };

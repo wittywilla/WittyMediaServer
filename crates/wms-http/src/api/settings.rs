@@ -91,6 +91,11 @@ fn settings(
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+        activity_viewers: match s.activity_viewers {
+            core::ActivityViewers::Admins => ActivityViewers::Admins,
+            core::ActivityViewers::Adults => ActivityViewers::Adults,
+            core::ActivityViewers::Everyone => ActivityViewers::Everyone,
+        },
         lan_discovery: s.lan_discovery,
         ui_language: s.ui_language.into(),
         owner_notice: s.owner_notice,
@@ -194,6 +199,11 @@ impl SettingsApi for App {
             let text = def.check(value).map_err(|message| problem(core::Error::Invalid { field, message }))?;
             stored.push((def.key.to_owned(), text));
         }
+        let activity_viewers = body.activity_viewers.map(|s| match s {
+            ActivityViewers::Adults => core::ActivityViewers::Adults,
+            ActivityViewers::Everyone => core::ActivityViewers::Everyone,
+            ActivityViewers::Admins | ActivityViewers::Unknown => core::ActivityViewers::Admins,
+        });
         let change = core::SettingsChange {
             server_name: body.server_name,
             name_colouring: body.name_colouring,
@@ -226,6 +236,7 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            activity_viewers,
             lan_discovery: body.lan_discovery,
             ui_language: body.ui_language,
             owner_notice: body.owner_notice,

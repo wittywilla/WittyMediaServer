@@ -613,7 +613,7 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
     let (_, body) = page(&server, &token, "admin/tasks").await;
     assert!(body.contains("Nothing is running.") && body.contains("Housekeeping"), "{body}");
 
-    let work = |mut progress: wms_core::Progress| async move {
+    let work = |progress: wms_core::Progress| async move {
         progress.report(Some(40), "Shelf 4 of 10");
         progress.stopped().await;
         Err::<String, _>(wms_core::Unfinished::Cancelled)
@@ -652,7 +652,7 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
 async fn work_is_held_done_again_and_forgotten_from_the_pages_of_tasks() {
     let (server, _) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;
-    let work = |mut progress: wms_core::Progress| async move {
+    let work = |progress: wms_core::Progress| async move {
         progress.stopped().await;
         Err::<String, _>(wms_core::Unfinished::Cancelled)
     };

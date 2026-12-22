@@ -44,6 +44,14 @@ pub fn estimate_with(src: &Source, pl: &mut Plan, cores: usize) {
                 let (mut w, mut h) = (f64::from(v.width), f64::from(v.height));
                 if h > 0.0 {
                     for f in &st.filters {
+                        // The size all parts of a split film get.
+                        if let Some((pw, ph)) = f
+                            .strip_prefix("pad=")
+                            .and_then(|r| r.split_once(':'))
+                            .and_then(|(w, r)| Some((w.parse().ok()?, r.split(':').next()?.parse().ok()?)))
+                        {
+                            (w, h) = (pw, ph);
+                        }
                         if let Some(rest) = f.strip_prefix("scale=-2:") {
                             let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
                             if let Ok(nh) = digits.parse::<f64>()

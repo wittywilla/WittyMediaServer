@@ -63,3 +63,4 @@
 .rd-now { text-align: center; }
 /* The player in the corner stays reachable over a reader. */
 html:has(.rd-page) .ap-docked { z-index: calc(var(--z-fullscreen) + 1); }
+.rd-marks { display: grid; gap: var(--sp-2); overflow: auto; min-block-size: 0; }

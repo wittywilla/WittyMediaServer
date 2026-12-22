@@ -1,0 +1,13 @@
+{
+  "Picture {n} of {total}": "{n}. kép, összesen {total}",
+  "Note (optional)": "Megjegyzés (nem kötelező)",
+  "Add bookmark here": "Könyvjelző hozzáadása ide",
+  "Bookmark added": "Könyvjelző hozzáadva",
+  "No bookmarks yet.": "Még nincs könyvjelző.",
+  "Bookmark deleted": "Könyvjelző törölve",
+  "Pictures beside your files": "A fájljaid melletti képek",
+  "Choose posters and backgrounds from the files beside each title again.": "Plakátok és hátterek újbóli kiválasztása az egyes címek melletti fájlokból.",
+  "Check pictures": "Képek ellenőrzése",
+  "Check the pictures of {name}": "A(z) {name} képeinek ellenőrzése",
+  "Checking the pictures. Tasks shows how it’s going.": "A képek ellenőrzése folyik. A Feladatok mutatja, hol tart."
+}

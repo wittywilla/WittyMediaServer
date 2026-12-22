@@ -995,7 +995,12 @@ impl Runner {
             return Ok(());
         } else if !super::modules::own_scan(self.word) {
             // Never walked by the server: what it would make of a game's file is a video.
-            self.problem("", &format!("No installed module scans {} libraries, so nothing here can tell what these files are. Install a module that scans {}, then scan again. The library's items are kept as they are.", self.word, self.word));
+            // What the library has says which module scanned it before.
+            let was = match self.read(move |c| store::made_by(c, library)).await? {
+                Some(module) => format!("The module {module} scanned this one before. "),
+                None => String::new(),
+            };
+            self.problem("", &format!("No installed module scans {} libraries, so nothing here can tell what these files are. {was}Install a module that scans {}, then scan again. The library's items are kept as they are.", self.word, self.word));
             return Ok(());
         } else {
             Box::pin(super::claims::scan(self)).await?;

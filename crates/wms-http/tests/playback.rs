@@ -2143,6 +2143,11 @@ async fn the_owners_quality_settings_reach_ffmpeg() {
     assert_eq!(server.app.gpu_paths_off(), ["pipeline:cuda", "tonemap:libplacebo"]);
     command(PlaybackSettingsChange { gpu_paths_off: Some(Vec::new()), ..Default::default() }).await;
     assert!(server.app.gpu_paths_off().is_empty());
+
+    // Options that came into the database some other way are checked again, and left out.
+    server.set_setting("playback", r#"{"qualityMode":"expert","crf":24,"videoArgs":"-vf movie=other.mp4"}"#).await;
+    let line = command(PlaybackSettingsChange::default()).await;
+    assert!(line.contains("-preset veryfast -crf 24") && !line.contains("other.mp4"), "{line}");
 }
 
 #[tokio::test]

@@ -726,6 +726,35 @@ pub(crate) fn redact(path: &str) -> std::borrow::Cow<'_, str> {
 mod tests {
     use super::*;
 
+    /// A disc is converted without a plan, so the limits are worked out for it: the lower of the two away from home, and
+    /// over the owner's own options too.
+    #[test]
+    fn a_disc_is_held_to_the_limits() {
+        let mut rules = PlayRules {
+            allow_direct: true,
+            stream_mode: StreamMode::Standard,
+            limits: Limits { max_height: 480, max_kbps: 0 },
+            remote_limits: Limits { max_height: 360, max_kbps: 1000 },
+            mp3_sound: false,
+            audio_kbps: 256,
+            video_max_kbps: 0,
+            preset: "fast",
+            crf: 20,
+            video_args: Vec::new(),
+            output_args: Vec::new(),
+        };
+        let (height, quality) = rules.for_disc(false, 0);
+        assert_eq!((height, quality.max_rate, quality.audio_rate.as_deref()), (480, None, Some("256k")));
+        let (height, quality) = rules.for_disc(true, 720);
+        assert_eq!(
+            (height, quality.max_rate.as_deref(), quality.audio_rate.as_deref()),
+            (360, Some("872k"), Some("128k"))
+        );
+        assert_eq!(rules.for_disc(true, 240).0, 240, "a module may ask for less");
+        rules.video_args = vec!["-crf".into(), "18".into()];
+        assert_eq!(rules.for_disc(true, 0).1.video_args, ["-crf", "18", "-maxrate", "872k", "-bufsize", "1744k"]);
+    }
+
     /// A program that says it has two encoders, and starts nothing else: what the start-up tests of the graphics chip run.
     #[cfg(unix)]
     async fn fake_ffmpeg(dir: &std::path::Path) -> Tools {

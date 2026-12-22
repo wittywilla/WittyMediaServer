@@ -259,7 +259,8 @@ impl App {
             let modules = self.running_modules()?;
             modules.transcode_for(&stream, who).map_err(said)?;
             // Asked for every file, so a limit set while they watch holds from the next one.
-            if modules.channel_of(&stream).is_some_and(|c| !v.limits.allows_channels(c == modules::ChannelKind::Tuner)) {
+            if modules.channel_of(&stream).is_some_and(|c| !v.limits.allows_channels(c == modules::ChannelKind::Tuner))
+            {
                 return Err(super::problem(wms_core::Error::NotAllowed("These channels are turned off for you.")));
             }
             let no_store = (http::header::CACHE_CONTROL, "no-store");

@@ -59,13 +59,13 @@ pub enum Change {
 }
 
 impl Change {
-    fn is_for(&self, viewer: &Viewer, core: &Core) -> bool {
+    fn is_for(&self, viewer: &Viewer) -> bool {
         match self {
             Change::Resync | Change::Server => true,
             Change::Me(account) => *account == viewer.account.id,
             Change::Accounts => viewer.account.role.is_adult(),
             Change::Libraries(library) => viewer.limits.allows_library(*library),
-            Change::Task(_) => core.may_see_tasks(viewer),
+            Change::Task(_) => viewer.is_admin(),
             Change::Items { library } => viewer.limits.allows_library(*library),
             Change::Progress { account } => *account == viewer.account.id,
         }
@@ -268,12 +268,8 @@ impl Events {
                 return Ok(Some((self.core.inner.hub.id(self.last), Change::Resync)));
             }
             if let Some(sent) = self.waiting.pop_front() {
-                if sent.change.is_for(&self.viewer, &self.core) {
-                    let change = match sent.change.clone() {
-                        Change::Task(task) => Change::Task(task.seen_by(&self.viewer)),
-                        other => other,
-                    };
-                    return Ok(Some((self.core.inner.hub.id(sent.number), change)));
+                if sent.change.is_for(&self.viewer) {
+                    return Ok(Some((self.core.inner.hub.id(sent.number), sent.change.clone())));
                 }
                 continue;
             }

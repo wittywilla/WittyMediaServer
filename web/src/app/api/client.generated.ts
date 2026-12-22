@@ -3062,9 +3062,7 @@ export interface TaskStart {
 }
 
 /** interrupted means the server stopped before the task was finished. */
-export type TaskState = 'running' | 'paused' | 'done' | 'failed' | 'cancelled' | 'interrupted' | (string & {})
-
-export type TaskAction = 'cancel' | 'pause' | 'resume' | 'retry' | (string & {})
+export type TaskState = 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted' | (string & {})
 
 export interface Task {
   id: string
@@ -3079,8 +3077,6 @@ export interface Task {
   detail?: string
   startedAt: string
   endedAt?: string
-  /** What can be done with it now. */
-  actions?: TaskAction[]
 }
 
 export interface TaskList {
@@ -3757,18 +3753,6 @@ export interface CloseSyncRoomQuery {
 export interface StreamSyncRoomQuery {
   /** The caller's seat. */
   member: string
-}
-
-/** What `listTasks` can be asked. */
-export interface ListTasksQuery {
-  /** At most this many. 200 when it isn't said. */
-  limit?: number
-  /** Only tasks older than this one, by its id: the last of the page before. */
-  before?: string
-  /** Only this kind. */
-  kind?: string
-  /** Only tasks that are so. Running includes paused. */
-  state?: TaskState
 }
 
 const search = (query: object | undefined): string => {
@@ -4530,31 +4514,16 @@ export const reportSyncState = (http: Http, roomId: string, body: SyncReport, op
 export const pingSyncRoom = (http: Http, roomId: string, body: SyncPing, options?: Options): Promise<SyncPong> => http.json('POST', `/syncplay/rooms/${segment(roomId)}/ping`, body, options)
 
 /** The work the server is doing and has done lately, the newest first. */
-export const listTasks = (http: Http, query?: ListTasksQuery, options?: Options): Promise<TaskList> => http.json('GET', `/tasks${search(query)}`, undefined, options)
+export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)
 
 /** Do one of the server's regular jobs now. 409 when it's running already. */
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
-
-/** Forget every finished task. What is still running stays. */
-export const clearTaskHistory = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/tasks/history', undefined, options)
-
-/** Forget one finished task. 409 while it runs. */
-export const forgetTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('DELETE', `/tasks/${segment(taskId)}`, undefined, options)
 
 /** One task. */
 export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
-
-/** Hold a running task at its next safe place. 409 when it can't be. */
-export const pauseTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/pause`, undefined, options)
-
-/** Let a paused task go on. 409 when it isn't running. */
-export const resumeTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/resume`, undefined, options)
-
-/** Do a task again that failed, was cancelled or was interrupted. 409 when it can't be done again from here. */
-export const retryTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/retry`, undefined, options)
 
 /** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
 export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)

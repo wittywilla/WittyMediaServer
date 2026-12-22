@@ -1072,23 +1072,13 @@ impl<T: Transport> Client<T> {
     }
 
     /// The work the server is doing and has done lately, the newest first.
-    pub async fn list_tasks(&self, query: &ListTasksQuery) -> Result<TaskList, Error> {
-        self.send(Method::GET, with_query(path(&["tasks"])?, query)?, None::<&()>).await
+    pub async fn list_tasks(&self) -> Result<TaskList, Error> {
+        self.send(Method::GET, path(&["tasks"])?, None::<&()>).await
     }
 
     /// Do one of the server's regular jobs now. 409 when it's running already.
     pub async fn start_task(&self, body: &TaskStart) -> Result<Task, Error> {
         self.send(Method::POST, path(&["tasks"])?, Some(body)).await
-    }
-
-    /// Forget every finished task. What is still running stays.
-    pub async fn clear_task_history(&self) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["tasks", "history"])?, None::<&()>).await
-    }
-
-    /// Forget one finished task. 409 while it runs.
-    pub async fn forget_task(&self, task_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["tasks", task_id])?, None::<&()>).await
     }
 
     /// One task.
@@ -1099,21 +1089,6 @@ impl<T: Transport> Client<T> {
     /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
     pub async fn cancel_task(&self, task_id: &str) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
-    }
-
-    /// Hold a running task at its next safe place. 409 when it can't be.
-    pub async fn pause_task(&self, task_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::POST, path(&["tasks", task_id, "pause"])?, None::<&()>).await
-    }
-
-    /// Let a paused task go on. 409 when it isn't running.
-    pub async fn resume_task(&self, task_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::POST, path(&["tasks", task_id, "resume"])?, None::<&()>).await
-    }
-
-    /// Do a task again that failed, was cancelled or was interrupted. 409 when it can't be done again from here.
-    pub async fn retry_task(&self, task_id: &str) -> Result<Task, Error> {
-        self.send(Method::POST, path(&["tasks", task_id, "retry"])?, None::<&()>).await
     }
 
     /// Where the server's own update stands. What is installed, what is newer, and how an install is going.

@@ -27,7 +27,7 @@ const MOST_CALLS: usize = 50;
 /// A button a module adds to the page of every title it is for (`extends.actions` with `on: item`).
 #[derive(Debug, Clone, Default)]
 pub struct ItemOffer {
-    /// Its id, the module's and its own: `discs:settings`.
+    /// Its id, the module's and its own: `discs.settings`.
     pub id: String,
     /// What it says.
     pub label: String,
@@ -99,7 +99,7 @@ fn item_offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>) -> V
             return None;
         };
         Some(ItemOffer {
-            id: format!("{id}:{}", a.id),
+            id: format!("{id}.{}", a.id),
             label: a.label.clone(),
             admin: a.admin,
             media_kinds: a.media_kinds.clone(),
@@ -307,9 +307,9 @@ mod tests {
         assert_eq!(
             said,
             [
-                ("discs:names", "/views/discs/names", ""),
-                ("discs:forget", "", "discs:forget"),
-                ("discs:about", "/page/discs-about", "")
+                ("discs.names", "/views/discs/names", ""),
+                ("discs.forget", "", "discs:forget"),
+                ("discs.about", "/page/discs-about", "")
             ]
         );
         assert!(offers[0].admin && offers[0].media_kinds == ["dvd-iso"] && offers[2].library_kinds == ["discs"]);

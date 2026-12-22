@@ -13,7 +13,7 @@ use crate::{Ask, BoxFuture, Screens, SourceError, SourceRequest, SourceResult, S
 /// A button a module adds to the page of every title it is for (`extends.actions` with `on: item`).
 #[derive(Debug, Clone, Default)]
 pub struct ItemOffer {
-    /// Its id, the module's and its own: `discs:settings`.
+    /// Its id, the module's and its own: `discs.settings`.
     pub id: String,
     /// What it says.
     pub label: String,
@@ -237,12 +237,12 @@ mod tests {
         let offers = [
             ItemOffer {
                 media_kinds: vec!["dvd-iso".into()],
-                ..offer("discs:view", ws::Action::navigate("/views/discs/names"))
+                ..offer("discs.view", ws::Action::navigate("/views/discs/names"))
             },
-            ItemOffer { admin: true, ..offer("discs:forget", ws::Action::command("discs:forget", "")) },
+            ItemOffer { admin: true, ..offer("discs.forget", ws::Action::command("discs:forget", "")) },
             ItemOffer {
                 library_kinds: vec!["music".into()],
-                ..offer("songs:about", ws::Action::navigate("/page/songs"))
+                ..offer("songs.about", ws::Action::navigate("/page/songs"))
             },
         ];
         let film = |kinds: &[&str]| Subject {
@@ -258,11 +258,11 @@ mod tests {
         };
         let ids = |item: &ws::Item| item.actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
         let all = with_buttons(film(&["dvd-iso"]), &offers, true);
-        assert_eq!(ids(&all), ["own", "discs:view", "discs:forget"]);
+        assert_eq!(ids(&all), ["own", "discs.view", "discs.forget"]);
         let does = |at: usize| all.actions[at].action.clone().unwrap_or_default();
         assert_eq!(does(1).to, "/views/discs/names?item=7");
         assert_eq!((does(2).op.as_str(), does(2).item.as_str()), ("discs:forget", "7"));
-        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false)), ["own", "discs:view"]);
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false)), ["own", "discs.view"]);
         assert_eq!(ids(&with_buttons(film(&[]), &offers, false)), ["own"]);
     }
 }

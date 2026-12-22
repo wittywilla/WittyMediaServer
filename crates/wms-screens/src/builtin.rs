@@ -62,9 +62,34 @@ const NARROWING: [&str; 22] = [
     "search",
 ];
 
+/// The words of the music library's own tabs.
+const PLAYLISTS: &str = "Playlists";
+const MUSIC_VIDEOS: &str = "Music videos";
+const FIND_PLAYLIST: &str = "Find a playlist";
+const FIND_VIDEO: &str = "Find a music video";
+const NO_PLAYLISTS: &str = "No playlists with music from here yet.";
+const NO_VIDEOS: &str = "No music videos here.";
+const BY_ARTIST: &str = "Artist";
+const BY_ADDED: &str = "Date added";
+
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
-pub(crate) const WORDS: &[&str] =
-    &[ON_TV_NOW, LAST_PLAYED, PLATFORM, CARD_ROWS[0].1, CARD_ROWS[1].1, CARD_ROWS[2].1, CARD_ROWS[3].1];
+pub(crate) const WORDS: &[&str] = &[
+    ON_TV_NOW,
+    LAST_PLAYED,
+    PLATFORM,
+    CARD_ROWS[0].1,
+    CARD_ROWS[1].1,
+    CARD_ROWS[2].1,
+    CARD_ROWS[3].1,
+    PLAYLISTS,
+    MUSIC_VIDEOS,
+    FIND_PLAYLIST,
+    FIND_VIDEO,
+    NO_PLAYLISTS,
+    NO_VIDEOS,
+    BY_ARTIST,
+    BY_ADDED,
+];
 
 /// The data sources the server's own additions to the built-in pages name, declared as a module's screens file would.
 pub(crate) fn declaration() -> ws::ModuleUi {
@@ -88,7 +113,11 @@ pub(crate) fn declaration() -> ws::ModuleUi {
     ws::ModuleUi {
         sdui: ws::VERSION,
         module: crate::SERVER.into(),
-        sources: vec![source("libraryCards", "A library's groups", "genre", "tile", &["library", "part"])],
+        sources: vec![
+            source("libraryCards", "A library's groups", "genre", "tile", &["library", "part"]),
+            source("musicPlaylists", PLAYLISTS, "collection", "tile", &["library", "filterable"]),
+            source("musicVideos", MUSIC_VIDEOS, "video", "landscape", &["filterable"]),
+        ],
         ..ws::ModuleUi::default()
     }
 }
@@ -223,6 +252,58 @@ fn games_in_order(page: &mut ws::Page) {
     page.sections.insert(at, section("filters", "FilterBar", orders, Value::Null));
 }
 
+/// A box that searches the grid or list `target` in place.
+fn search_box(target: &str, placeholder: &str) -> ws::Section {
+    let props = json!({"placeholder": placeholder, "target": target});
+    section(&format!("{target}-find"), "SearchBox", props, Value::Null)
+}
+
+/// A tab of the music library with its parts.
+fn tab(id: &str, label: &str, icon: &str, children: Vec<ws::Section>) -> ws::Section {
+    ws::Section { children, ..section(id, "Tab", json!({"label": label, "icon": icon}), Value::Null) }
+}
+
+/// Adds the music library's tabs of playlists and music videos, each with a search of its own. The videos are those of
+/// the music-video libraries, and without one there is no tab.
+fn more_music(page: &mut ws::Page) {
+    let Some(views) = page.sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs") else { return };
+    if views.children.iter().any(|t| t.id == "playlists") {
+        return;
+    }
+    let grid = |id: &str, style: &str, empty: &str, source: Value| {
+        section(id, "Grid", json!({"cardStyle": style, "empty": "message", "emptyText": empty}), source)
+    };
+    let lists = json!({"type": "server.musicPlaylists", "library": "$library", "filterable": true});
+    views.children.push(tab(
+        "playlists",
+        PLAYLISTS,
+        "list",
+        vec![search_box("playlists-grid", FIND_PLAYLIST), grid("playlists-grid", "tile", NO_PLAYLISTS, lists)],
+    ));
+    let orders = json!({
+        "fields": [],
+        "sorts": [],
+        "ownSorts": [
+            {"value": "artist", "label": BY_ARTIST},
+            {"value": "added", "label": BY_ADDED, "descFirst": true},
+        ],
+        "target": "videos-grid",
+    });
+    let videos = json!({"type": "server.musicVideos", "filterable": true});
+    let mut tab = tab(
+        "music-videos",
+        MUSIC_VIDEOS,
+        "video",
+        vec![
+            search_box("videos-grid", FIND_VIDEO),
+            section("videos-filters", "FilterBar", orders, Value::Null),
+            grid("videos-grid", "landscape", NO_VIDEOS, videos),
+        ],
+    );
+    tab.when = serde_json::from_value(json!({"hasLibrary": "musicvideos"})).ok();
+    views.children.push(tab);
+}
+
 /// A built-in page, by its ID.
 pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
     ws::catalogue::stock_page(id).cloned().map(finished)
@@ -233,6 +314,7 @@ pub(crate) fn finished(mut page: ws::Page) -> ws::Page {
     match page.id.as_str() {
         "home" => greets(&mut page),
         "library-games" => games_in_order(&mut page),
+        "library-music" => more_music(&mut page),
         // A show can be sent to another device, as a film and an episode can: its next episode plays there.
         "detail-show" => {
             for header in page.sections.iter_mut().filter(|s| s.component == "DetailHeader") {
@@ -334,12 +416,11 @@ mod tests {
 
     #[test]
     fn the_pages_stay_ones_the_checker_takes() {
-        for id in ["home", "library-games", "detail-show", "search"] {
+        let ui = ws::ModuleSet::new(vec![declaration()]);
+        for id in ["home", "library-games", "library-music", "detail-show", "search"] {
             let page = stock_page(id).expect("a built-in page");
-            let wrong: Vec<_> = ws::validate_page(&page, &ws::ModuleSet::default())
-                .into_iter()
-                .filter(|i| i.severity == ws::Severity::Error)
-                .collect();
+            let wrong: Vec<_> =
+                ws::validate_page(&page, &ui).into_iter().filter(|i| i.severity == ws::Severity::Error).collect();
             assert!(wrong.is_empty(), "{id}: {wrong:?}");
         }
     }

@@ -57,6 +57,8 @@ pub(crate) const TYPES: &[&str] = &[
     "savedView",
     "statistics",
     "server.libraryCards",
+    "server.musicPlaylists",
+    "server.musicVideos",
 ];
 
 /// The groups a search's results come in, as (key, label, kinds, the kinds of library they are in, when it is not any).
@@ -238,6 +240,8 @@ impl LibrarySources {
             "savedView" => Box::pin(self.saved_view(ask, req)),
             "statistics" => Box::pin(self.statistics(ask, req)),
             "server.libraryCards" => Box::pin(self.library_cards(ask, req)),
+            "server.musicPlaylists" => Box::pin(self.music_playlists(ask, req)),
+            "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
             "creators" => Box::pin(self.creators(ask, req)),
             "comments" => Box::pin(self.comments(ask, req)),
             "markers" => Box::pin(self.markers(ask, req)),
@@ -616,6 +620,41 @@ impl LibrarySources {
             _ => Vec::new(),
         };
         Ok(cut(all, &req))
+    }
+
+    /// The lists with music of a library in them, by name, narrowed to those whose name has the words searched for.
+    async fn music_playlists(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let all = merged(&req.source, &req.filter);
+        let Some((library, _)) = self.library_of(ask, &all).await else { return Ok(ws::SourceResult::default()) };
+        let words = all.text("search").trim().to_lowercase();
+        let lists = self.library.music_playlists(&ask.viewer, library).await.map_err(failed)?;
+        let found =
+            lists.iter().filter(|c| c.name.to_lowercase().contains(&words)).map(collection_card).collect::<Vec<_>>();
+        Ok(cut(found, &req))
+    }
+
+    /// The videos of every music-video library the viewer has, by artist or newest first.
+    async fn music_videos(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let all = merged(&req.source, &req.filter);
+        let of_videos = wms_core::LibraryKind::MusicVideos;
+        let kinds = self.shown(ask).library_kinds().await;
+        let mut libraries: Vec<i64> = kinds.into_iter().filter(|(_, k)| *k == of_videos).map(|(id, _)| id).collect();
+        // With none named, a browse would look everywhere.
+        if libraries.is_empty() {
+            return Ok(ws::SourceResult::default());
+        }
+        libraries.sort_unstable();
+        let mut query = Browse {
+            libraries,
+            kinds: kinds_for(of_videos),
+            sort: sort_of(all.text_or("sort", "artist")),
+            descending: all.flag("desc", false),
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        query.search = Some(all.text("search").to_owned()).filter(|t| !t.is_empty());
+        self.browsed(ask, query, &req).await
     }
 
     async fn books(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {

@@ -33,6 +33,7 @@ mod lifecycle;
 mod manage;
 mod native;
 mod plays;
+mod reader;
 mod registry;
 mod routes;
 mod server_calls;
@@ -47,8 +48,9 @@ pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
 };
+pub use reader::{BookAnswer, BookReader};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
-pub use views::{Address, Changed, Pass, Sheet, Use, Views};
+pub use views::{Address, BOOKS, BookPart, Changed, Pass, Sheet, Use, Views};
 
 use axum::{
     body::Body,
@@ -267,6 +269,8 @@ pub(crate) struct Inner {
     /// The socket addresses that were used.
     used: views::Used,
     /// Who hears what changes about the modules.
+    /// A test's shorter life for addresses of books.
+    book_lasts: std::sync::OnceLock<std::time::Duration>,
     heard: OnceLock<Box<dyn Fn(Changed) + Send + Sync>>,
 }
 
@@ -404,6 +408,7 @@ impl Modules {
             discs: Mutex::default(),
             views: Signer::default(),
             used: views::Used::default(),
+            book_lasts: std::sync::OnceLock::new(),
             heard: OnceLock::new(),
         }));
         m.keep_official_store().await?;

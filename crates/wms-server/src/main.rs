@@ -203,6 +203,7 @@ async fn start(
     }
     .map_err(listen)?;
     let address = listener.local_addr()?;
+    let mut books = None;
     if let Some(m) = &modules {
         let library =
             wms_library::Library::start(db, core.clone()).await.map_err(|e| std::io::Error::other(e.to_string()))?;
@@ -210,6 +211,7 @@ async fn start(
         let shelves = std::sync::Arc::new(library_host::Shelves::new(core.clone(), library.clone(), pictures));
         let taken = m.set_library(shelves.clone()).and_then(|()| m.set_catalogue(shelves));
         taken.map_err(|e| std::io::Error::other(e.to_string()))?;
+        books = Some(library.clone());
         let server = module_host::server(core.clone(), library, address, config.public_url.clone(), diag.clone());
         m.set_server(server).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
@@ -293,6 +295,9 @@ async fn start(
         .ffmpeg(ffmpeg(config.ffmpeg.as_deref()));
     if let Some(m) = modules.clone() {
         app = app.modules(m);
+    }
+    if let Some(library) = books {
+        app = app.library(library);
     }
     if let Some(updater) = updater {
         app = app.updater(updater);

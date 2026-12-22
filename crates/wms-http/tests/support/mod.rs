@@ -174,9 +174,11 @@ impl Server {
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());
         let backups = wms_backup::Service::open(db.clone(), folders, "test", rules).await.unwrap();
+        let books = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         let mut app = App::new(core.clone(), "test".into(), network.clone())
             .setup_from_home(setup_from_home)
             .backup(backups)
+            .library(books)
             .modules(modules.clone());
         // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
         let (fetch, urls) = outside

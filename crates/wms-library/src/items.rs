@@ -34,11 +34,15 @@ pub enum ItemKind {
     Video,
     /// A bonus feature of a title.
     Extra,
+    /// A book.
+    Book,
+    /// A comic.
+    Comic,
 }
 
 impl ItemKind {
     /// Every kind.
-    pub const ALL: [ItemKind; 9] = [
+    pub const ALL: [ItemKind; 11] = [
         ItemKind::Movie,
         ItemKind::Show,
         ItemKind::Season,
@@ -48,6 +52,8 @@ impl ItemKind {
         ItemKind::Track,
         ItemKind::Video,
         ItemKind::Extra,
+        ItemKind::Book,
+        ItemKind::Comic,
     ];
 
     /// The word kept in the database.
@@ -62,6 +68,8 @@ impl ItemKind {
             ItemKind::Track => "track",
             ItemKind::Video => "video",
             ItemKind::Extra => "extra",
+            ItemKind::Book => "book",
+            ItemKind::Comic => "comic",
         }
     }
 
@@ -73,6 +81,11 @@ impl ItemKind {
     /// Whether it is sound, so the music age limit applies.
     pub fn is_music(self) -> bool {
         matches!(self, ItemKind::Artist | ItemKind::Album | ItemKind::Track)
+    }
+
+    /// Whether it is read, a page or a chapter at a time, and so keeps a place as what is played does.
+    pub fn readable(self) -> bool {
+        matches!(self, ItemKind::Book | ItemKind::Comic)
     }
 
     /// Whether it has a file of its own to play.
@@ -399,4 +412,19 @@ pub struct Size {
     pub bytes: i64,
     /// Titles whose files are gone.
     pub missing: i64,
+}
+
+impl Library {
+    /// The files of a title the viewer may see, its parts in order.
+    pub async fn file_paths(&self, viewer: &Viewer, id: i64) -> Result<Vec<std::path::PathBuf>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                get(c, &viewer, id)?;
+                let mut q = c.prepare_cached("SELECT path FROM media_files WHERE item_id = ?1 ORDER BY part")?;
+                let paths = q.query_map([id], |r| r.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+                Ok(paths.into_iter().map(Into::into).collect())
+            })
+            .await
+    }
 }

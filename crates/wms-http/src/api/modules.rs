@@ -39,7 +39,7 @@ impl ModulesApi for App {
         view_name: String,
         body: ViewSignRequest,
     ) -> Outcome<SignedAddress> {
-        self.sign_view(&caller, &module_id, &view_name, body)
+        self.sign_view(&caller, &module_id, &view_name, body).await
     }
 
     async fn list_module_storage(&self, caller: Caller, module_id: String) -> Outcome<StorageKeys> {
@@ -149,6 +149,9 @@ impl App {
             // As it was written: a name in a route may hold what only its written form keeps apart.
             let path = request.uri().path().strip_prefix("/modules/").and_then(|p| p.split_once('/'));
             let path = path.map(|(_, rest)| rest.to_owned()).ok_or_else(Problem::not_found)?;
+            if let Some(ticket) = path.strip_prefix("views/~book/") {
+                return self.book_address(&id, ticket, request).await;
+            }
             if let Some(rest) = path.strip_prefix("views/") {
                 return self.view_file(&id, rest, request).await;
             }

@@ -1172,7 +1172,46 @@ export interface FolderPlace {
   path: string
 }
 
-export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | (string & {})
+export interface Reading {
+  /** The file's ending, such as epub, pdf or cbz. */
+  format: string
+  title: string
+  /** The id of the module that reads it. */
+  module: string
+  /** A comic's or a PDF's pages. */
+  pages?: number
+  /** The chapters in reading order, as getReaderChapter takes them. */
+  spine?: string[]
+  /** The table of contents. */
+  toc?: ReaderEntry[]
+  /** The words of each chapter. */
+  words?: number[]
+  author?: string
+  language?: string
+}
+
+export interface ReaderEntry {
+  /** Indented by two spaces for each level. */
+  title: string
+  /** A chapter's path, with # and a place in it when the book names one. */
+  href: string
+}
+
+export interface ReaderHits {
+  hits: ReaderHit[]
+}
+
+export interface ReaderHit {
+  /** Which of the spine. */
+  chapter: number
+  snippet: string
+  /** The words as the book has them. */
+  quote: string
+  /** What comes just before them. */
+  prefix: string
+}
+
+export type ItemKind = 'movie' | 'show' | 'season' | 'episode' | 'artist' | 'album' | 'track' | 'video' | 'book' | 'comic' | (string & {})
 
 export type ItemSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | (string & {})
 
@@ -1455,17 +1494,17 @@ export interface ViewList {
   modules: ModuleViews[]
 }
 
-/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
-export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | (string & {})
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | 'page' | 'chapter' | 'file' | (string & {})
 
 /** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
 export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
 
 export interface ViewSignRequest {
   kind: ViewSignKind
-  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. */
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter's path. */
   path?: string
-  /** image: the item. */
+  /** image, page, chapter and file: the item. */
   item?: string
   picture?: ViewPicture
   /** image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion. */
@@ -2355,6 +2394,12 @@ export const LIMITS = {
   SaveRequest: {
     note: { maxLength: 500 },
   },
+  Reading: {
+    pages: { minimum: 0 },
+  },
+  ReaderHit: {
+    chapter: { minimum: 0 },
+  },
   Progress: {
     positionMs: { minimum: 0 },
   },
@@ -2634,6 +2679,16 @@ export interface ListItemsQuery {
   limit?: number
   /** The last page's nextCursor. */
   cursor?: string
+}
+
+/** What `getReaderChapter` can be asked. */
+export interface GetReaderChapterQuery {
+  path: string
+}
+
+/** What `searchReader` can be asked. */
+export interface SearchReaderQuery {
+  q: string
 }
 
 /** What `getModuleSettings` can be asked. */
@@ -2999,6 +3054,32 @@ export const getItem = (http: Http, itemId: string, options?: Options): Promise<
  * Not built yet.
  */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
+
+/** What a reader needs to open a book or a comic. */
+export const getReader = (http: Http, itemId: string, options?: Options): Promise<Reading> => http.json('GET', `/items/${segment(itemId)}/reader`, undefined, options)
+
+/**
+ * One page of a comic, as a picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getReaderPagePath = (itemId: string, n: string): string => `/items/${segment(itemId)}/reader/pages/${segment(n)}`
+
+/** One page of a comic, as a picture. */
+export const getReaderPage = (http: Http, itemId: string, n: string, options?: Options): Promise<Response> => http.raw('GET', getReaderPagePath(itemId, n), undefined, options)
+
+/**
+ * A chapter of a book, or a picture or font the chapter names.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getReaderChapterPath = (itemId: string, query: GetReaderChapterQuery): string => `/items/${segment(itemId)}/reader/chapter${search(query)}`
+
+/** A chapter of a book, or a picture or font the chapter names. */
+export const getReaderChapter = (http: Http, itemId: string, query: GetReaderChapterQuery, options?: Options): Promise<Response> => http.raw('GET', getReaderChapterPath(itemId, query), undefined, options)
+
+/** Find words in a book. */
+export const searchReader = (http: Http, itemId: string, query: SearchReaderQuery, options?: Options): Promise<ReaderHits> => http.json('GET', `/items/${segment(itemId)}/reader/search${search(query)}`, undefined, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)

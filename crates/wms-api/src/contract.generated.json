@@ -2661,6 +2661,178 @@
         }
       }
     },
+    "/items/{itemId}/reader": {
+      "get": {
+        "operationId": "getReader",
+        "tags": [
+          "items"
+        ],
+        "summary": "What a reader needs to open a book or a comic.",
+        "description": "Books and comics only. The module that reads the file's format answers for what the book has. 404 when the title isn't a book, or no installed module reads it, or the module is off; 422 when the book can't be read.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The book.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reading"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/reader/pages/{n}": {
+      "get": {
+        "operationId": "getReaderPage",
+        "tags": [
+          "items"
+        ],
+        "summary": "One page of a comic, as a picture.",
+        "description": "Pages count from 0. The answer has an ETag, and If-None-Match is answered 304. 404 for a page the book hasn't got; 409 for a book that has no page pictures.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page.",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "image/webp": {},
+              "image/gif": {},
+              "image/avif": {},
+              "image/bmp": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/reader/chapter": {
+      "get": {
+        "operationId": "getReaderChapter",
+        "tags": [
+          "items"
+        ],
+        "summary": "A chapter of a book, or a picture or font the chapter names.",
+        "description": "The path is one of Reading.spine, or what a chapter names. It is sent with a policy that sandboxes it and lets it load nothing from anywhere: a reader puts its text into its own page, and runs none of it. 409 for a book that has no chapters.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chapter, or the file.",
+            "content": {
+              "text/html": {},
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/reader/search": {
+      "get": {
+        "operationId": "searchReader",
+        "tags": [
+          "items"
+        ],
+        "summary": "Find words in a book.",
+        "description": "At most 200 places. A book whose words can't be searched has none.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the words are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderHits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/libraries": {
       "get": {
         "operationId": "listLibraries",
@@ -9332,6 +9504,121 @@
           }
         }
       },
+      "Reading": {
+        "type": "object",
+        "required": [
+          "format",
+          "title",
+          "module"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "description": "The file's ending, such as epub, pdf or cbz."
+          },
+          "title": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string",
+            "description": "The id of the module that reads it."
+          },
+          "pages": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "A comic's or a PDF's pages."
+          },
+          "spine": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The chapters in reading order, as getReaderChapter takes them."
+          },
+          "toc": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReaderEntry"
+            },
+            "description": "The table of contents."
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The words of each chapter."
+          },
+          "author": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          }
+        }
+      },
+      "ReaderEntry": {
+        "type": "object",
+        "required": [
+          "title",
+          "href"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Indented by two spaces for each level."
+          },
+          "href": {
+            "type": "string",
+            "description": "A chapter's path, with # and a place in it when the book names one."
+          }
+        }
+      },
+      "ReaderHits": {
+        "type": "object",
+        "required": [
+          "hits"
+        ],
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReaderHit"
+            }
+          }
+        }
+      },
+      "ReaderHit": {
+        "type": "object",
+        "required": [
+          "chapter",
+          "snippet",
+          "quote",
+          "prefix"
+        ],
+        "properties": {
+          "chapter": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "Which of the spine."
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string",
+            "description": "The words as the book has them."
+          },
+          "prefix": {
+            "type": "string",
+            "description": "What comes just before them."
+          }
+        }
+      },
       "ItemKind": {
         "type": "string",
         "enum": [
@@ -9342,7 +9629,9 @@
           "artist",
           "album",
           "track",
-          "video"
+          "video",
+          "book",
+          "comic"
         ]
       },
       "ItemSort": {
@@ -10252,12 +10541,15 @@
       },
       "ViewSignKind": {
         "type": "string",
-        "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture.",
+        "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range.",
         "enum": [
           "files",
           "socket",
           "media",
-          "image"
+          "image",
+          "page",
+          "chapter",
+          "file"
         ]
       },
       "ViewPicture": {
@@ -10285,13 +10577,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2048,
-            "description": "socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x."
+            "description": "socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. page: the page, from 0. chapter: the chapter's path."
           },
           "item": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "image: the item."
+            "description": "image, page, chapter and file: the item."
           },
           "picture": {
             "$ref": "#/components/schemas/ViewPicture"

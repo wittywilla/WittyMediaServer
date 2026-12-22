@@ -58,6 +58,9 @@ pub struct Views {
     pub operations: Vec<Op>,
 }
 
+/// Where addresses of books are, under a module's own routes. No view can be called this.
+pub const BOOKS: &str = "~book";
+
 /// What a view asks an address for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Use {
@@ -67,7 +70,28 @@ pub enum Use {
     Socket(String),
     /// Audio, video or a picture a route of the module answers.
     Media(String),
+    /// One part of one book, for a reader view. The server answers it, not the module.
+    Book {
+        /// The book.
+        item: i64,
+        /// Which part of it.
+        part: BookPart,
+    },
 }
+
+/// What of a book an address opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BookPart {
+    /// A page of a comic, from 0.
+    Page(u32),
+    /// A chapter, or what a chapter names, by its path in the book.
+    Chapter(String),
+    /// The file itself.
+    File,
+}
+
+/// How long an address for part of a book works.
+pub const BOOK: Duration = Duration::from_secs(600);
 
 /// A signed address, without what comes before the module's own routes (`/api/v2/modules/<id>`).
 #[derive(Debug, Clone)]
@@ -201,12 +225,25 @@ impl Modules {
         if !m.manifest.views.contains_key(view) {
             return Err(Problem::new(404, "WM4001", "It isn't there", format!("{id} has no view {view}")));
         }
+        let book;
         let (kind, target, lasts) = match what {
             Use::Files => ("files", "", FILES),
             Use::Socket(t) => ("socket", t.as_str(), socket::CONNECT),
             Use::Media(t) => ("media", t.as_str(), FILES),
+            Use::Book { item, part } => {
+                if !m.manifest.extends.readers.iter().any(|r| r.view == view) {
+                    return Err(refused("the view reads no books"));
+                }
+                let (kind, part) = match part {
+                    BookPart::Page(n) => ("page", n.to_string()),
+                    BookPart::Chapter(path) => ("chapter", path.clone()),
+                    BookPart::File => ("file", String::new()),
+                };
+                book = format!("{item}/{part}");
+                (kind, book.as_str(), BOOK)
+            }
         };
-        if *what != Use::Files {
+        if matches!(what, Use::Socket(_) | Use::Media(_)) {
             let path = target_fits(target)?;
             let none = || Problem::new(404, "WM3007", "There is no such operation", format!("GET {path}"));
             let op = m.routes.as_ref().ok_or_else(none)?.allow("GET", path, Some(person), |_| true)?;
@@ -216,11 +253,15 @@ impl Modules {
             }
         }
         let made = [kind, target, &session.to_string(), &witty_hostkit::secret()[..12]].map(str::to_owned);
+        let lasts = if matches!(what, Use::Book { .. }) { *self.0.book_lasts.get().unwrap_or(&lasts) } else { lasts };
         let claims = Claims { module: id.into(), process: view.into(), person: None, capabilities: made.into() };
         let (ticket, expires) = self.0.views.mint(claims, lasts);
         let path = match what {
             Use::Files => format!("/views/{view}/{ticket}/"),
-            _ => format!("{target}{}signed={ticket}", if target.contains('?') { '&' } else { '?' }),
+            Use::Socket(_) | Use::Media(_) => {
+                format!("{target}{}signed={ticket}", if target.contains('?') { '&' } else { '?' })
+            }
+            Use::Book { .. } => format!("/views/{BOOKS}/{ticket}"),
         };
         Ok(Address { path, expires })
     }
@@ -235,10 +276,39 @@ impl Modules {
         let what = match kind.as_str() {
             "files" => Use::Files,
             "socket" => Use::Socket(target.clone()),
-            _ => Use::Media(target.clone()),
+            "media" => Use::Media(target.clone()),
+            _ => {
+                let cant = || refused("it can't be read");
+                let (item, rest) = target.split_once('/').ok_or_else(cant)?;
+                let part = match kind.as_str() {
+                    "page" => BookPart::Page(rest.parse().map_err(|_| cant())?),
+                    "chapter" => BookPart::Chapter(rest.to_owned()),
+                    "file" => BookPart::File,
+                    _ => return Err(cant()),
+                };
+                Use::Book { item: item.parse().map_err(|_| cant())?, part }
+            }
         };
         let session = session.parse().map_err(|_| refused("it can't be read"))?;
         Ok(Pass { view: c.process, session, what })
+    }
+
+    /// Whether a view of a module that is on is a reader of books of this format.
+    pub fn reads_format(&self, id: &str, view: &str, format: &str) -> bool {
+        self.module_on(id).is_ok_and(|m| {
+            let mut entries = m.manifest.extends.readers.iter().filter(|r| r.view == view);
+            entries.any(|r| r.formats.iter().any(|f| f.trim_start_matches('.').eq_ignore_ascii_case(format)))
+        })
+    }
+
+    /// Whether a view is one of the module's readers.
+    pub fn is_reader(&self, id: &str, view: &str) -> bool {
+        self.module_on(id).is_ok_and(|m| m.manifest.extends.readers.iter().any(|r| r.view == view))
+    }
+
+    /// Changes how long addresses for books work, for a test that waits one out. The first one given stays.
+    pub fn book_addresses_last(&self, lasts: Duration) {
+        let _ = self.0.book_lasts.set(lasts);
     }
 
     /// The folder of a view's files, and the origins outside it may show pictures from.

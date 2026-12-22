@@ -67,6 +67,8 @@ pub struct App {
     metadata: Option<Providers>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
+    /// The library, for what a reader asks of it.
+    library: Option<wms_library::Library>,
 }
 
 /// What a handler is told about the caller.
@@ -118,7 +120,19 @@ impl App {
             media: media::Media::new(wms_media::Locate::from_env()),
             metadata: None,
             screens,
+            library: None,
         }
+    }
+
+    /// Lets books and comics be opened.
+    pub fn library(self, library: wms_library::Library) -> App {
+        App { library: Some(library), ..self }
+    }
+
+    pub(crate) fn books(&self) -> Result<&wms_library::Library, Problem> {
+        self.library.as_ref().ok_or_else(|| {
+            Problem::new(StatusCode::SERVICE_UNAVAILABLE, "library_off", "The library isn't running on this server")
+        })
     }
 
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.

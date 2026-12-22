@@ -21,6 +21,7 @@ mod modules;
 mod name;
 mod playback;
 mod providers;
+mod reader;
 mod screens;
 mod server;
 mod settings;

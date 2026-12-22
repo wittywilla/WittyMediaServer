@@ -6,7 +6,7 @@
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Error, Library, items};
+use crate::{Error, Library, items, items::ItemKind};
 
 /// Past this share of a title, it counts as watched (0.9's rule).
 pub const WATCHED_SHARE: f64 = 0.92;
@@ -63,7 +63,10 @@ pub struct ProgressInput {
 
 fn write(tx: &Connection, viewer: &Viewer, item_id: i64, input: ProgressInput, now: i64) -> Result<Progress, Error> {
     let item = items::get(tx, viewer, item_id)?;
-    if !item.kind.playable() {
+    // A book's or comic's place is the reader's own count (the chapter and how far into it, or the page, in
+    // thousandths), kept the same way.
+    let keeps_a_place = |kind: ItemKind| kind.playable() || kind.readable();
+    if !keeps_a_place(item.kind) {
         // A show or an album is marked by marking what it holds.
         let watched = input.watched.ok_or_else(|| Error::invalid("watched", "Only whole titles can be marked."))?;
         let mut children = vec![item.id];
@@ -76,7 +79,7 @@ fn write(tx: &Connection, viewer: &Viewer, item_id: i64, input: ProgressInput, n
         }
         for child in children.into_iter().skip(1) {
             let child_item = items::get(tx, viewer, child);
-            if matches!(child_item, Ok(ref c) if c.kind.playable()) {
+            if matches!(child_item, Ok(ref c) if keeps_a_place(c.kind)) {
                 write(tx, viewer, child, ProgressInput { position_ms: 0, watched: Some(watched) }, now)?;
             }
         }

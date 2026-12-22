@@ -93,6 +93,16 @@ static COMIC: LazyLock<Regex> = LazyLock::new(|| {
 static PAREN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s*[\[(][^\])]*[\])]").expect("a fixed pattern"));
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\((\d{4})\)").expect("a fixed pattern"));
 
+/// Whether a file is kept as a comic or as a book. A comic split into numbered volumes (`Name.cb7.001`) is a comic too.
+pub(super) fn kind_of(file: &Path) -> &'static str {
+    let ending = |p: &Path| p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let mut e = ending(file);
+    if !e.is_empty() && e.bytes().all(|b| b.is_ascii_digit()) {
+        e = file.file_stem().map(|s| ending(Path::new(s))).unwrap_or_default();
+    }
+    if matches!(e.as_str(), "cbz" | "cbr" | "cb7" | "cbt") { "comic" } else { "book" }
+}
+
 /// A comic's series, issue or volume number and year from its file name (LIB-092): "Paper Lanterns 145 (2023) (Digital)" is
 /// series "Paper Lanterns", number "145", year 2023.
 pub fn parse_comic_name(name: &str) -> (String, Option<String>, Option<i32>) {
@@ -423,7 +433,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         let (stem, ext) = name
             .rsplit_once('.')
             .map_or((name.clone(), String::new()), |(s, e)| (s.to_owned(), e.to_ascii_lowercase()));
-        let comic = matches!(ext.as_str(), "cbz" | "cbr" | "cb7" | "cbt");
+        let kind = kind_of(&c.path);
         let (series, number, year) = parse_comic_name(&stem);
         let mut title = if series.is_empty() { stem.clone() } else { series.clone() };
         let mut d_extra = serde_json::Map::new();
@@ -435,7 +445,7 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
                 title = stem.clone();
             }
         }
-        let mut d = Draft::new(if comic { "comic" } else { "book" }, c.key(), title);
+        let mut d = Draft::new(kind, c.key(), title);
         d.year = year.map(i64::from);
         d.describe = true;
         d.reidentify = true;
@@ -469,6 +479,21 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_comic_is_told_from_a_book() {
+        for (name, kind) in [
+            ("Lanterns 1.cbz", "comic"),
+            ("shelf/Lanterns 2.CBR", "comic"),
+            ("Lanterns 3.cb7.001", "comic"),
+            ("Lanterns.epub", "book"),
+            ("Lanterns.djvu", "book"),
+            ("Lanterns.7z.001", "book"),
+            ("Lanterns", "book"),
+        ] {
+            assert_eq!(super::kind_of(std::path::Path::new(name)), kind, "{name}");
+        }
+    }
 
     #[test]
     fn comic_names_are_read() {

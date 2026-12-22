@@ -261,3 +261,21 @@ async fn ffmpeg_takes_out_the_covers_the_server_cannot_read_itself() {
     let (status, width, shade) = poster(&server, token, "?w=150").await;
     assert!(status == StatusCode::OK && width == 160 && near(shade, 150), "{status} {width} {shade}");
 }
+
+/// Without FFmpeg a cover only it could take out isn't there, which is an answer like any other, and it isn't
+/// remembered: the cover is there once the file can be read.
+#[tokio::test]
+async fn without_ffmpeg_a_cover_only_it_can_read_is_not_found() {
+    let server = Server::start().await;
+    server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let music = shelf(&server).await;
+    let song = music.join("Tin Lantern/Harbour/03.mka");
+    std::fs::write(&song, [0x1A, 0x45, 0xDF, 0xA3, 0, 0, 0, 0]).unwrap();
+    embedded_cover(&server, &song).await;
+    assert_eq!(poster(&server, token, "").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(poster(&server, token, "?w=150").await.0, StatusCode::NOT_FOUND);
+    let notes = std::fs::read_dir(server.images().dir().join("song-covers")).map_or(0, Iterator::count);
+    assert_eq!(notes, 0, "it was noted as having no cover");
+}

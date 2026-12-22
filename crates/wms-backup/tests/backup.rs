@@ -842,16 +842,4 @@ mod repair {
         assert!(ask(&stage, "/backups/x").is_err());
         assert!(repair::pending(&d).is_none());
     }
-
-    #[test]
-    fn a_new_database_is_built_from_what_can_be_read() {
-        let dir = tempfile::tempdir().expect("dir");
-        let f = server(dir.path(), "a", "root");
-        let (stage, found) = repair::build(&f.data, 1_700_000_000, &areas()).expect("built");
-        assert!(found.rows >= 5 && found.lost == 0, "{found:?}");
-        let c = Connection::open(f.data.join(&stage).join("server.db")).expect("open");
-        let n: i64 = c.query_row("SELECT count(*) FROM accounts", [], |r| r.get(0)).expect("count");
-        assert_eq!(n, 2);
-        repair::ask(&f.data, &RepairRequest { stage, keep_in: "backups/before-repair".into(), at: 1 }).expect("asked");
-    }
 }

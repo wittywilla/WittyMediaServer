@@ -166,6 +166,22 @@ impl App {
         self.scan.keep_going()
     }
 
+    /// For tests: searches for suggested matches started after this wait until the returned gate is notified.
+    #[doc(hidden)]
+    pub fn hold_suggestions(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        if let Ok(mut held) = self.scan.suggest_gate.lock() {
+            *held = Some(Arc::clone(&gate));
+        }
+        gate
+    }
+
+    /// For tests: the scan job, so that a test can hold every scan back.
+    #[doc(hidden)]
+    pub fn scanner(&self) -> wms_library::Scanner {
+        self.scan.scanner.clone()
+    }
+
     /// Starts watching the libraries' folders, without the periodic scan: what [`App::keep_scanning`] starts too.
     pub fn start_watching(&self) {
         self.scan.start_watching();

@@ -376,7 +376,7 @@ pub(crate) fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
     Ok(query.query_row([key], |r| r.get(0)).optional()?)
 }
 
-fn set(c: &Connection, key: &str, value: &str) -> Result<(), Error> {
+pub(crate) fn set(c: &Connection, key: &str, value: &str) -> Result<(), Error> {
     let sql = "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2";
     c.execute(sql, params![key, value])?;
     Ok(())

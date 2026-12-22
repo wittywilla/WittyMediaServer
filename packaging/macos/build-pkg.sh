@@ -20,7 +20,9 @@ VERSION="${1:?version}"; STAGE="${2:?package folder}"; ARCH="${3:?arch}"; OUT="$
 [ -d "$STAGE/WittyMediaServer.app/Contents/Helpers" ] || { echo "$STAGE has no WittyMediaServer.app with its helpers." >&2; exit 1; }
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
-NUMERIC="$(printf '%s' "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
+# Numbers only: 0.10.0 for 0.10.0-alpha, and with that day's number 2026.12.22.1 for 2026.12.22-testing.1.
+NUMERIC="$(printf '%s' "$VERSION" | sed -E 's/^([0-9]{4}\.[0-9]+\.[0-9]+)-(testing|nightly)\.([0-9]+)$/\1.\3/; t
+  s/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
 
 chmod +x packaging/macos/scripts/*/*
 work="$(mktemp -d)"
@@ -43,6 +45,8 @@ pkgbuild --analyze --root "$root" "$work/components.plist" >/dev/null
 i=0
 while plutil -extract "$i" xml1 -o /dev/null "$work/components.plist" 2>/dev/null; do
   plutil -replace "$i.BundleIsRelocatable" -bool NO "$work/components.plist"
+  # A numbered release that comes after a build named by its date has a lower number, and is installed all the same.
+  plutil -replace "$i.BundleIsVersionChecked" -bool NO "$work/components.plist"
   i=$((i + 1))
 done
 [ "$i" -ge 2 ] || { echo "pkgbuild found $i apps to install, not 2" >&2; exit 1; }

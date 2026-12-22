@@ -8109,6 +8109,10 @@ export interface TranscodeManagerSent {
   message: string
 }
 
+export interface UpdateChannelChoice {
+  channel?: ModuleChannel
+}
+
 /** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
 export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed' | (string & {})
 
@@ -8180,6 +8184,9 @@ export interface BeforeUpdate {
 export interface UpdateStatus {
   /** The running version. */
   current: string
+  channel: ModuleChannel
+  /** Whether an administrator chose that channel. Until then it is the running version's own. */
+  channelChosen: boolean
   latest?: UpdateRelease
   /** Why the running version was taken back by the project's signed list. */
   withdrawn?: string
@@ -12400,6 +12407,9 @@ export const testTranscodeManager = (http: Http, body: TranscodeManagerTest, opt
 
 /** Send files of a library to the transcode manager, or ask it to look through the library. */
 export const sendToTranscodeManager = (http: Http, body: TranscodeManagerSend, options?: Options): Promise<TranscodeManagerSent> => http.json('POST', '/libtranscode/manager/send', body, options)
+
+/** Choose the channel the server's own updates come from, or without one the running version's own. Nothing is installed; the next check looks there. 409 while an update is being installed. */
+export const setUpdateChannel = (http: Http, body: UpdateChannelChoice, options?: Options): Promise<UpdateStatus> => http.json('PUT', '/update/channel', body, options)
 
 /** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
 export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)

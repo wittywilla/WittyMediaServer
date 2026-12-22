@@ -84,6 +84,7 @@ pub(crate) use playback::{address, protected};
 mod tasks;
 mod transcode_manager;
 mod update;
+mod update_channel;
 mod uploads;
 mod views;
 mod wittyinfo;

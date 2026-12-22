@@ -4434,6 +4434,14 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation {
+        id: "setUpdateChannel",
+        method: "PUT",
+        path: "/update/channel",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
     Operation { id: "getUpdate", method: "GET", path: "/update", auth: Auth::Admin, planned: false, max_body: None },
     Operation {
         id: "checkForUpdate",
@@ -7315,6 +7323,16 @@ pub trait TasksApi: Host {
     fn retry_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<Task>> + Send;
 }
 
+/// The `update-channel` operations.
+pub trait UpdateChannelApi: Host {
+    /// Choose the channel the server's own updates come from, or without one the running version's own. Nothing is installed; the next check looks there. 409 while an update is being installed.
+    fn set_update_channel(
+        &self,
+        ctx: Self::Ctx,
+        body: UpdateChannelChoice,
+    ) -> impl Future<Output = Outcome<UpdateStatus>> + Send;
+}
+
 /// The `update` operations.
 pub trait UpdateApi: Host {
     /// Where the server's own update stands. What is installed, what is newer, and how an install is going.
@@ -7381,6 +7399,7 @@ pub fn router<
         + StoreApi
         + SyncplayApi
         + TasksApi
+        + UpdateChannelApi
         + UpdateApi,
 >(
     host: S,
@@ -12041,34 +12060,41 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[596], &host, |host, ctx, call| {
-            drop(call);
             Ok(Box::pin(async move {
-                let reply = host.get_update(ctx).await?;
+                let body = call.body().await?;
+                let reply = host.set_update_channel(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[597], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.check_for_update(ctx).await?;
+                let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[598], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
+                let reply = host.check_for_update(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[599], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[599], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[600], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[600], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[601], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

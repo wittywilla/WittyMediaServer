@@ -386,12 +386,12 @@ fn risk(r: Risk) -> ModuleRisk {
     }
 }
 
-fn channel_in(c: ModuleChannel) -> Result<modules::Channel, Problem> {
+pub(super) fn channel_in(c: ModuleChannel) -> Result<modules::Channel, Problem> {
     let unknown = || Problem::new(StatusCode::BAD_REQUEST, "invalid", "There's no such channel");
     c.as_str().parse().map_err(|_| unknown())
 }
 
-fn channel_out(c: modules::Channel) -> ModuleChannel {
+pub(super) fn channel_out(c: modules::Channel) -> ModuleChannel {
     match c {
         modules::Channel::Nightly => ModuleChannel::Nightly,
         modules::Channel::Testing => ModuleChannel::Testing,

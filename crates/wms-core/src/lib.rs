@@ -34,6 +34,7 @@ mod stream;
 mod tasks;
 mod together;
 mod two_factor;
+mod update_channel;
 mod views;
 
 use std::{

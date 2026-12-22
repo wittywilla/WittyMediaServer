@@ -86,6 +86,19 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         "Save",
         vec![list("settings-rows", "", "server.updateSettings", json!({}), "")],
     ));
+    s.push(heading("channel-heading", "The server's channel"));
+    if u.channel.as_str() == "nightly" || u.channel.as_str() == "testing" {
+        let words = "Nightly and testing builds are made while work is going on, and can break.";
+        s.push(notice("channel-note", "warning", "Builds in progress", words));
+    }
+    s.push(form(
+        "channel",
+        "",
+        "admin.update.channel",
+        "channel",
+        "Save",
+        vec![list("channel-rows", "", "server.updateChannel", json!({}), "")],
+    ));
     document(ID, TITLE, "download", s)
 }
 
@@ -159,6 +172,21 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 switch("updateCheck", s.update_check),
             )]
             .into()
+        }
+        "server.updateChannel" => {
+            let u: UpdateStatus = get(backend, &ask.viewer, Read::Update).await?;
+            let options = [
+                ("", "The channel of the version it has"),
+                ("stable", "Stable"),
+                ("beta", "Beta"),
+                ("alpha", "Alpha"),
+                ("testing", "Testing"),
+                ("nightly", "Nightly"),
+            ];
+            let words = "Where new versions of the server come from. It is never taken back to an older version, so on a \
+                         steadier channel the next update may take a while. Modules have channels of their own.";
+            let now = if u.channel_chosen { word(&u.channel) } else { String::new() };
+            vec![with_control(item("channel", "New versions from", words), select("channel", &now, &options))].into()
         }
         _ => Vec::<Item>::new().into(),
     })

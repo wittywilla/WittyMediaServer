@@ -22951,6 +22951,41 @@
         }
       }
     },
+    "/update/channel": {
+      "put": {
+        "operationId": "setUpdateChannel",
+        "tags": [
+          "update-channel"
+        ],
+        "summary": "Choose the channel the server's own updates come from, or without one the running version's own. Nothing is installed; the next check looks there. 409 while an update is being installed.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChannelChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The status, on that channel. What an earlier check found on another one is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/update": {
       "get": {
         "operationId": "getUpdate",
@@ -48558,6 +48593,15 @@
           }
         }
       },
+      "UpdateChannelChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/ModuleChannel"
+          }
+        }
+      },
       "UpdatePhase": {
         "type": "string",
         "description": "Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error).",
@@ -48769,6 +48813,8 @@
         "type": "object",
         "required": [
           "current",
+          "channel",
+          "channelChosen",
           "phase",
           "done",
           "total",
@@ -48779,6 +48825,13 @@
           "current": {
             "type": "string",
             "description": "The running version."
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ModuleChannel"
+          },
+          "channelChosen": {
+            "type": "boolean",
+            "description": "Whether an administrator chose that channel. Until then it is the running version's own."
           },
           "latest": {
             "$ref": "#/components/schemas/UpdateRelease"

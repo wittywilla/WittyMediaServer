@@ -30785,6 +30785,24 @@ impl Validate for TranscodeManagerSent {
     }
 }
 
+/// `UpdateChannelChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateChannelChoice {
+    /// `channel`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<ModuleChannel>,
+}
+
+impl Validate for UpdateChannelChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.channel {
+            v.validate(&format!("{at}/channel"))?;
+        }
+        Ok(())
+    }
+}
+
 /// Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum UpdatePhase {
@@ -31067,6 +31085,11 @@ impl Validate for BeforeUpdate {
 pub struct UpdateStatus {
     /// The running version.
     pub current: String,
+    /// `channel`
+    pub channel: ModuleChannel,
+    /// Whether an administrator chose that channel. Until then it is the running version's own.
+    #[serde(rename = "channelChosen")]
+    pub channel_chosen: bool,
     /// `latest`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest: Option<UpdateRelease>,
@@ -31115,6 +31138,9 @@ pub struct UpdateStatus {
 
 impl Validate for UpdateStatus {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.channel;
+        v.validate(&format!("{at}/channel"))?;
+
         if let Some(v) = &self.latest {
             v.validate(&format!("{at}/latest"))?;
         }

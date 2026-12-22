@@ -3413,6 +3413,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libtranscode", "manager", "send"])?, Some(body)).await
     }
 
+    /// Choose the channel the server's own updates come from, or without one the running version's own. Nothing is installed; the next check looks there. 409 while an update is being installed.
+    pub async fn set_update_channel(&self, body: &UpdateChannelChoice) -> Result<UpdateStatus, Error> {
+        self.send(Method::PUT, path(&["update", "channel"])?, Some(body)).await
+    }
+
     /// Where the server's own update stands. What is installed, what is newer, and how an install is going.
     pub async fn get_update(&self) -> Result<UpdateStatus, Error> {
         self.send(Method::GET, path(&["update"])?, None::<&()>).await

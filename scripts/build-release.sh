@@ -69,9 +69,11 @@ if [ "$VERSION" != "$CARGO_VERSION" ]; then
   echo "   !! the programs say $CARGO_VERSION; the files are named $VERSION" >&2
 fi
 
-# Windows wants four numbers.
+# Windows wants four numbers. The last is the day's number of a build named by its date (2026.12.22-testing.1), else 0.
 NUMERIC_VERSION="$(printf '%s' "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
 case "$NUMERIC_VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) NUMERIC_VERSION=0.0.0 ;; esac
+DAYS_BUILD="$(printf '%s' "$VERSION" | sed -nE 's/^[0-9]{4}\.[0-9]+\.[0-9]+-(testing|nightly)\.([0-9]+)$/\2/p')"
+DAYS_BUILD="${DAYS_BUILD:-0}"
 ICON_ICO="$CACHE/brand/icon.ico"
 ICONS_DRAWN=""
 
@@ -110,7 +112,7 @@ triple() {
 # win_resource <name> <description> <file name>: the icon, description and version Task Manager and a
 # file's Properties show, compiled by the Windows SDK. Prints the file to give the linker.
 win_resource() {
-  local name="$1" desc="$2" file="$3" dir="$CACHE/rc" rc commas="${NUMERIC_VERSION//./,},0"
+  local name="$1" desc="$2" file="$3" dir="$CACHE/rc" rc commas="${NUMERIC_VERSION//./,},$DAYS_BUILD"
   rc="$(ls "/c/Program Files (x86)/Windows Kits/10/bin"/*/x64/rc.exe 2>/dev/null | sort -V | tail -n 1)"
   [ -n "$rc" ] || { echo "error: rc.exe (the Windows SDK) wasn't found" >&2; return 1; }
   mkdir -p "$dir"
@@ -128,7 +130,7 @@ BEGIN
       VALUE "CompanyName", "WittyWilla"
       VALUE "ProductName", "WittyMediaServer"
       VALUE "ProductVersion", "$VERSION"
-      VALUE "FileVersion", "$NUMERIC_VERSION.0"
+      VALUE "FileVersion", "$NUMERIC_VERSION.$DAYS_BUILD"
       VALUE "FileDescription", "$desc"
       VALUE "OriginalFilename", "$file"
       VALUE "LegalCopyright", "Copyright (C) 2026 WittyWilla and contributors"

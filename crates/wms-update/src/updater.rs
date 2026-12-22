@@ -58,6 +58,13 @@ pub enum Phase {
     Failed,
 }
 
+impl Phase {
+    /// Whether an install is going on.
+    pub fn working(self) -> bool {
+        !matches!(self, Phase::Idle | Phase::Failed)
+    }
+}
+
 /// How an administrator updates this copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]

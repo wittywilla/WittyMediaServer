@@ -81,7 +81,7 @@ const EYES = `window.see = (() => {
     text: () => (top().innerText || '').replace(/\\s+/g, ' '),
     // Whatever case the styles draw it in.
     has: (words) => (top().innerText || '').replace(/\\s+/g, ' ').toLowerCase().includes(words.toLowerCase()),
-    toast: (words) => document.body.innerText.replace(/\\s+/g, ' ').includes(words),
+    toast: (words) => [...document.querySelectorAll('.toast-text')].some((e) => e.innerText.replace(/\\s+/g, ' ').includes(words)),
     // By its whole name first, else by one line of what it shows (a tick's title, a profile's name under its picture).
     button: (words) => {
       const all = [...top().querySelectorAll('button, a, [role=switch], [role=checkbox]')].filter(shown)
@@ -102,6 +102,7 @@ async function person() {
   const page = await browser.open()
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: EYES })
   const q = JSON.stringify
+  let typed = ''
   const me = {
     page,
     go: async (path) => { await page.go(base + path) },
@@ -155,6 +156,7 @@ async function person() {
       throw new Error(`“${words}” was slowed down for too long`)
     },
     async type(label, text) {
+      typed = label
       await page.until(`window.see?.field(${q(label)})`, 40000, `the field “${label}”`)
       // A dialog or page that is just opening may take the focus in between: then it is typed again. A field may shorten
       // what it is given (a letter in a number), but never keeps what was there or loses all of it.
@@ -172,7 +174,8 @@ async function person() {
       await page.eval(`(() => { const f = window.see.field(${q(label)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(f, ${q(value)}); f.dispatchEvent(new Event('change', { bubbles: true })) })()`)
     },
     field: (label, what) => page.eval(`window.see.field(${q(label)})?.${what}`),
-    enter: () => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }).then(() => page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })),
+    // In the field typed in last: a page that has just opened may have given its heading the focus since.
+    enter: () => page.eval(`window.see.field(${q(typed)})?.focus()`).then(() => page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })).then(() => page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })),
     // Signed in as this name: the server knows them, and the app has drawn it.
     is: async (name) => {
       for (const until = Date.now() + 40000; ; await new Promise((d) => setTimeout(d, 150))) {
@@ -209,6 +212,7 @@ test('setup makes the first account, and says what is wrong beside each field', 
   await a.see('Let’s set up your server')
   await a.choose('Language of these pages', 'de')
   await a.page.until(`document.documentElement.lang === 'de' && !window.see.has('Let’s set up your server')`)
+  await a.page.until(`!!document.querySelector('select')`, 40000, 'the choice of language')
   await a.page.eval(`(() => { const s = document.querySelector('select'); s.value = 'en'; s.dispatchEvent(new Event('change', { bubbles: true })) })()`)
   await a.press('Get started')
   await a.press('Create account')
@@ -698,8 +702,9 @@ test('the guides are found, read and searched, signed in or not', async () => {
   if (!parts.open) await a.page.eval(`document.querySelector('.help-toc summary').click()`)
   await a.page.eval(`document.querySelector('.help-toc a').focus()`)
   // Down goes to the next link, or first scrolls towards one that is out of sight.
-  for (let i = 0; i < 40 && await a.page.eval(`document.activeElement === document.querySelector('.help-toc a')`); i++) { await a.page.key('ArrowDown'); await new Promise((d) => setTimeout(d, 150)) }
-  ok(await a.page.eval(`document.activeElement === document.querySelectorAll('.help-toc a')[1]`), 'the down arrow didn’t move to the next link')
+  const second = () => a.page.eval(`document.activeElement === document.querySelectorAll('.help-toc a')[1]`)
+  for (let i = 0; i < 40 && !await second(); i++) { await a.page.key('ArrowDown'); await new Promise((d) => setTimeout(d, 150)) }
+  ok(await second(), 'the down arrow didn’t move to the next link')
   ok(await a.page.eval(`!!document.querySelector('.help-next a')`), 'no next guide')
   await a.press('All guides')
   await a.type('Search help', 'password')
@@ -752,7 +757,7 @@ test('a device is connected from its QR code, and /away says how', async () => {
   same(await a.field('Code', 'value'), code, 'the code filled in')
   await a.tryAt('Find the device')
   await a.see('Is this the device?')
-  await a.tryAt('Refuse')
+  await a.press('Refuse')
   await a.told('was refused.')
   await a.go('/')
 })

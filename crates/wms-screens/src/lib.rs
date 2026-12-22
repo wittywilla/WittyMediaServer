@@ -32,7 +32,7 @@ use witty_screens as ws;
 use wms_core::{Core, Viewer};
 
 pub use ask::Ask;
-pub use looks::{InForce, LookChoice, Resolved, ThemeInfo};
+pub use looks::{InForce, LookChoice};
 pub use store::{Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};

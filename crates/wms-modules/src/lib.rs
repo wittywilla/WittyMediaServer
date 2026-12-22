@@ -1641,7 +1641,7 @@ fn both_may(p: &Person, capability: &str) -> bool {
 }
 
 /// A person as one module is told of them: of the modules' own parental switches that are off, only its own.
-fn told_to(id: &str, mut p: Person) -> Person {
+pub(crate) fn told_to(id: &str, mut p: Person) -> Person {
     p.limits.retain(|l| l.strip_prefix(id).is_some_and(|rest| rest.starts_with('.')));
     p
 }

@@ -9,6 +9,7 @@ mod events;
 mod files;
 mod folders;
 mod gate;
+mod linger;
 mod network;
 mod pages;
 mod place;
@@ -53,6 +54,8 @@ pub struct App {
     setup_from_home: bool,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// What waits for administrators after an update.
+    after_update: Option<wms_modules::AfterUpdate>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
@@ -61,6 +64,10 @@ pub struct App {
     backup: Option<wms_backup::Service>,
     /// Logs, crash reports, system facts and statistics, once the server has started them.
     diag: Option<wms_diag::service::Diag>,
+    /// The doctor, for the repair page.
+    repair: Option<wms_diag::doctor::Service>,
+    /// What a reset starts over, for the reset page.
+    reset: Option<wms_backup::reset::Folders>,
     /// Notifications. Without it their operations answer 503.
     notify: Option<wms_notify::Service>,
     /// Remote access. Without it its operations answer 503.
@@ -120,6 +127,11 @@ impl Caller {
     fn viewer(&self) -> Result<&Viewer, Problem> {
         self.viewer.as_ref().ok_or_else(Problem::signed_out)
     }
+
+    /// The words of the language the server is set to, or when it is set to none, of the one the device asks for.
+    fn words(&self, core: &Core) -> wms_words::Words {
+        wms_words::Words::of(wms_words::chosen(core.ui_language(), self.languages.as_deref().unwrap_or_default()))
+    }
 }
 
 /// Added to the requests that came over the encrypted port.
@@ -140,10 +152,13 @@ impl App {
             network,
             setup_from_home: false,
             modules: None,
+            after_update: None,
             screens,
             updater: None,
             backup: None,
             diag: None,
+            repair: None,
+            reset: None,
             diagnoser: None,
             notify: None,
             remote: None,
@@ -229,7 +244,28 @@ impl App {
 
     /// Adds private connections away from home. The service stays idle until the owner turns them on.
     pub fn p2p(self, service: wms_p2p::Service) -> App {
+        let core = self.core.clone();
+        service.signs_in_with(std::sync::Arc::new(move |account, by| match core.invite_listed_device(account, by) {
+            Ok(code) => Some(code),
+            Err(error) => {
+                tracing::warn!(%error, "a device was put on the list without a code to sign in with");
+                None
+            }
+        }));
         App { p2p: Some(service), ..self }
+    }
+
+    /// Keeps everyone but administrators out while something waits for them after an update.
+    pub fn after_update(self, after: wms_modules::AfterUpdate) -> App {
+        App { after_update: Some(after), ..self }
+    }
+
+    /// Whether only administrators can use the server.
+    pub(crate) async fn held_up(&self) -> bool {
+        match &self.after_update {
+            Some(after) => after.waits().await,
+            None => false,
+        }
     }
 
     /// Answers for WittyDiagnoser: storage checks, disc checks by the installed modules, and their reports.
@@ -241,6 +277,18 @@ impl App {
     /// Where a module reads the files sent for its commands, for the host route that serves them.
     pub fn module_uploads(&self) -> std::sync::Arc<dyn wms_modules::UploadReader> {
         std::sync::Arc::new(self.uploads.clone())
+    }
+
+    /// Lets the routes under `/repair` look at and fix this server.
+    pub fn repair(mut self, service: wms_diag::doctor::Service) -> App {
+        self.repair = Some(service);
+        self
+    }
+
+    /// Lets the routes under `/reset` start the server's data over.
+    pub fn reset(mut self, folders: wms_backup::reset::Folders) -> App {
+        self.reset = Some(folders);
+        self
     }
 
     /// Everything the server answers.
@@ -288,7 +336,11 @@ impl App {
             .layer(
                 CompressionLayer::new().compress_when(
                     tower_http::compression::DefaultPredicate::new()
-                        .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
+                        .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip"))
+                        // The speed test's zeros would shrink to nothing.
+                        .and(tower_http::compression::predicate::NotForContentType::const_new(
+                            "application/octet-stream",
+                        )),
                 ),
             );
         if let Some(remote) = remote {
@@ -350,6 +402,10 @@ impl Host for App {
         };
         if !allowed {
             return Err(Problem::forbidden());
+        }
+        let admin = viewer.as_ref().is_some_and(wms_core::Viewer::is_admin);
+        if operation.auth != Auth::Public && !admin && !api::after_update::always(operation) && self.held_up().await {
+            return Err(api::after_update::held_up());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let if_none_match =

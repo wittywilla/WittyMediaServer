@@ -261,22 +261,28 @@ fn a_damaged_database_is_rebuilt_and_the_old_file_kept() {
     assert!((2000..3001).contains(&n), "{n} rows saved");
     drop(c);
     assert!(fx.run(&["data"]).healthy());
-    assert!(last_repair(&fx.env.data).is_some_and(|r| r.ok));
+    assert!(wms_backup::repair::last(&fx.env.data).is_some_and(|r| r.ok));
 }
 
 #[test]
 fn recovery_in_a_server_waits_for_its_next_start() {
     let mut fx = fixture();
+    // Tables another part of the server keeps come through too.
+    let area = wms_db::Area::new("extra", &["CREATE TABLE extra_things (name TEXT);"]);
+    fx.sql("CREATE TABLE extra_things (name TEXT); INSERT INTO extra_things (name) VALUES ('kept')");
+    fx.env.areas = vec![area];
     fx.corrupt();
     fx.env.in_server = true;
     let r = fx.run(&["database"]);
     let res = fx.fix_all(&r);
     assert!(res[0].restart, "{res:?}");
-    assert!(pending_repair(&fx.env.data).is_some(), "nothing is waiting");
-    let applied = apply_repair(&fx.env.data).expect("a request");
+    assert!(wms_backup::repair::pending(&fx.env.data).is_some(), "nothing is waiting");
+    let applied = wms_backup::repair::apply(&fx.env.data).expect("a request");
     assert!(applied.ok, "{applied:?}");
     wms_db::Db::open(&fx.env.data).expect("opens");
-    assert!(pending_repair(&fx.env.data).is_none());
+    let kept: String = fx.conn().query_row("SELECT name FROM extra_things", [], |r| r.get(0)).expect("row");
+    assert_eq!(kept, "kept");
+    assert!(wms_backup::repair::pending(&fx.env.data).is_none());
 }
 
 #[test]
@@ -599,24 +605,39 @@ fn a_version_before_that_cant_read_the_data_isnt_gone_back_to() {
 }
 
 #[test]
+fn a_module_accepted_for_another_server_is_left_alone() {
+    let fx = fixture();
+    let folder = install(&fx, "later", "1.0.0", ">=0.10.5");
+    assert_eq!(fx.run(&["module-versions"]).issues.len(), 1, "nobody accepted it");
+    fx.sql("UPDATE modules SET accepted = '[\"server\"]'");
+    assert!(fx.run(&["module-versions"]).issues.is_empty(), "an administrator accepted that");
+    // Only that was accepted: a changed file is still found.
+    fs::write(folder.join("bin/helper"), "something else").expect("file");
+    let r = fx.run(&["module-versions"]);
+    assert!(fx.issue(&r, "module-versions:later:1.0.0").what.contains("bin/helper was changed"));
+}
+
+#[test]
 fn installs_that_stopped_partway_are_tidied() {
     let fx = fixture();
     let used = install(&fx, "wittydvd", "1.2.3", ">=0.10.0-alpha");
     let own = fx.env.modules_dir().join("wittydvd");
     let (staged, unused, fresh) = (own.join(".new-123"), own.join("1.0.0"), own.join(".new-456"));
     let package = fx.env.modules_dir().join("upload.tmp");
-    for d in [&staged, &unused, &fresh] {
+    let (work, working) = (fx.env.modules_dir().join(".in-123"), fx.env.modules_dir().join(".in-456"));
+    for d in [&staged, &unused, &fresh, &work, &working] {
         fs::create_dir(d).expect("dir");
     }
+    fs::write(work.join("witty.json"), "{}").expect("file");
     fs::write(&package, "x").expect("file");
-    for old in [&staged, &unused, &package, &used] {
+    for old in [&staged, &unused, &package, &used, &work] {
         make_old(old, Duration::from_secs(7200));
     }
     let r = fx.run(&["module-updates"]);
-    assert_eq!(fx.issue(&r, "module-updates").count, 3);
+    assert_eq!(fx.issue(&r, "module-updates").count, 4);
     fx.fix_all(&r);
-    assert!(!staged.exists() && !unused.exists() && !package.exists());
-    assert!(used.exists() && fresh.exists(), "one in use, and one that may still be going on");
+    assert!(!staged.exists() && !unused.exists() && !package.exists() && !work.exists());
+    assert!(used.exists() && fresh.exists() && working.exists(), "one in use, and one that may still be going on");
 }
 
 #[test]

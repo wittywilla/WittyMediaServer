@@ -222,6 +222,10 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("creator_subs", USERS),
     // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.
     ("modules", MODULES),
+    ("module_stores", MODULES),
+    ("module_audit", MODULES),
+    ("module_failed", MODULES),
+    ("module_kind_labels", MODULES),
     // What each module keeps through the Host API: its own keys and values go with the modules; its settings (secrets
     // among them) with the settings, and what each person set for themselves with the accounts.
     ("module_store", MODULES),
@@ -240,6 +244,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
+/// - the last update of every module, and the shape of the data modules keep: they go with files a backup leaves out.
 /// - notifications: what this machine had to say about itself, then.
 /// - peer-to-peer invites and codes: short-lived ways in, like sign-ins.
 pub const NEVER_TABLES: &[&str] = &[
@@ -256,6 +261,8 @@ pub const NEVER_TABLES: &[&str] = &[
     // Invites and codes waiting for a device: short-lived ways in, which a backup must never bring back.
     "p2p_invites",
     "p2p_joins",
+    "module_last_run",
+    "module_data_format",
 ];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {

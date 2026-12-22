@@ -9,6 +9,7 @@ mod account;
 pub mod areas;
 mod config;
 pub mod diag;
+pub mod features;
 mod gone;
 mod update;
 
@@ -99,6 +100,12 @@ pub enum Error {
     /// The port can't be used.
     #[error(transparent)]
     Port(#[from] wms_config::PortProblem),
+    /// The port couldn't be saved in the data folder.
+    #[error(transparent)]
+    InData(#[from] wms_config::InDataError),
+    /// `--in-data` with no folder named.
+    #[error("--in-data needs --data, the folder the server keeps its data in.")]
+    InDataNeedsData,
     /// A flag or variable sets the port, so the file can't.
     #[error("--listen or WITTY_LISTEN sets the port, and they outrank the config file. Change it there.")]
     PortSetElsewhere,
@@ -177,6 +184,10 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
         // Writes the starter file where the config would be found, so it needs no config.
         Some(Command::Config(ConfigCommand::Init { portable })) => {
             config::init(*portable)?;
+            return Ok(Outcome::Done);
+        }
+        Some(Command::Config(ConfigCommand::Port { port: Some(port), in_data: true })) => {
+            config::port_in_data(options.data_dir.as_deref(), *port)?;
             return Ok(Outcome::Done);
         }
         // They look at the data folder with the server stopped, so they take no claim on it.
@@ -303,12 +314,17 @@ fn finish(code: u8) -> Result<Outcome, Error> {
     }
 }
 
-/// Runs `doctor` on the terminal. No part of the server runs, so there is nothing for it to ask but the files.
+/// Runs `doctor` on the terminal. No part of the server runs, so there is nothing for it
+/// to ask but the files.
 fn doctor_code(args: wms_diag::doctor::DoctorArgs) -> u8 {
     let stdin = std::io::stdin();
     wms_diag::doctor::run_with(
         args,
-        wms_diag::doctor::Hooks::default(),
+        wms_diag::doctor::Hooks {
+            module_host: Some(std::sync::Arc::new(update::Reinstall)),
+            areas: areas(),
+            ..wms_diag::doctor::Hooks::default()
+        },
         &mut stdin.lock(),
         &mut std::io::stdout(),
         &mut std::io::stderr(),
@@ -409,8 +425,24 @@ pub fn backup_protected(config: &Config) -> Vec<std::path::PathBuf> {
     folders
 }
 
+/// Where the running server keeps things, for the repair page.
+pub fn doctor_settings(config: &Config, address: std::net::SocketAddr) -> wms_diag::doctor::Settings {
+    let mut s = wms_diag::doctor::Settings::new(config.data_dir.clone(), env!("CARGO_PKG_VERSION"));
+    s.cache.clone_from(&config.cache_dir);
+    s.images.clone_from(&config.metadata_dir);
+    s.transcode.clone_from(&config.transcode_dir);
+    s.log_dir.clone_from(&config.log_dir);
+    s.config_file = Some(config.file.clone());
+    s.program = std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+    s.listen = Some(address.to_string());
+    s.ffmpeg.clone_from(&config.ffmpeg);
+    s.ffprobe.clone_from(&config.ffprobe);
+    s.areas = areas();
+    s
+}
+
 /// What a reset starts over, and what it leaves alone.
-fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
+pub fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
     wms_backup::reset::Folders {
         data: config.data_dir.clone(),
         others: vec![config.cache_dir.clone(), config.transcode_dir.clone(), config.metadata_dir.clone()],

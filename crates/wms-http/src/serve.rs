@@ -24,7 +24,7 @@ use tokio::{
 };
 use tower::ServiceExt;
 
-use crate::Peer;
+use crate::{Peer, linger::Lingering};
 
 /// The most connections open at once when no limits are given. Past it, new ones wait to be accepted.
 pub const MAX_CONNECTIONS: usize = 512;
@@ -125,8 +125,8 @@ pub(crate) fn https_handler(router: Router) -> wms_remote::https::Handler {
                 request.extensions_mut().insert(crate::Secure);
                 request.map(Body::new)
             });
-            let connection =
-                http.serve_connection_with_upgrades(TokioIo::new(stream), TowerToHyperService::new(router));
+            let connection = http
+                .serve_connection_with_upgrades(TokioIo::new(Lingering::new(stream)), TowerToHyperService::new(router));
             let mut connection = pin!(connection);
             let ended = tokio::select! {
                 ended = connection.as_mut() => ended,
@@ -201,8 +201,9 @@ pub async fn serve(
             request.extensions_mut().insert(Peer(peer));
             request.map(Body::new)
         });
-        let connection =
-            http.serve_connection_with_upgrades(TokioIo::new(stream), TowerToHyperService::new(router)).into_owned();
+        let connection = http
+            .serve_connection_with_upgrades(TokioIo::new(Lingering::new(stream)), TowerToHyperService::new(router))
+            .into_owned();
         let mut told = closing.subscribe();
         tokio::spawn(async move {
             let (_place, _guard) = (place, guard);

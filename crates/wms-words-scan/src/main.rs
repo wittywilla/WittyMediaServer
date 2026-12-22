@@ -39,7 +39,7 @@ const LEFT_OUT: [(&str, &str); 14] = [
     ("wittymediaserver-uninstall/", "a program of its own, not the server"),
     ("wms-api/src/contract.generated.rs", "generated"),
     ("wms-contract/", "a tool for developers"),
-    ("wms-diag/src/doctor/", "the report for a bug, which whoever fixes it reads"),
+    ("wms-diag/src/doctor/cmd.rs", "said in a terminal"),
     ("wms-instance/", "said in a terminal or by the system, before the server runs"),
     ("wms-server/", "the command line"),
     ("wms-screens/src/words.rs", "the scanner asks it for its texts"),

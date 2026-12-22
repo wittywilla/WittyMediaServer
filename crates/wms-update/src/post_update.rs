@@ -1,34 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! After an update to a new minor version nobody can use the server until every module made for the older version
-//! is updated or removed. This is the part of that which lives with updating: what the server remembers between
-//! versions (SET-172), and `wittymediaserver setup --post-update` for an admin in a terminal (SYS-293, SET-258).
-//!
-//! The module host, a later crate, implements [`PostUpdateHost`]; this crate words the command and runs it in order.
+//! After an update to a new minor version only administrators can use the server until every module made for the older
+//! version has had a choice. This is `wittymediaserver setup --post-update`, for an admin in a terminal: its words, and
+//! the order things are done in. The program implements [`PostUpdateHost`] over the module manager, which keeps the rules.
 
 use std::io::Write;
-
-use crate::version::Version;
-
-/// The version that last finished starting up (or finished setup): what an update is measured from.
-pub const LAST_RUN_VERSION: &str = "lastRunVersion";
-/// The version updated from while post-update setup waits; empty when it doesn't.
-pub const POST_UPDATE_FROM: &str = "postUpdateFrom";
-/// The modules that needed a choice when setup was first opened, so finishing can say how many were updated and removed.
-pub const POST_UPDATE_MODULES: &str = "postUpdateModules";
-/// The modules an administrator chose to keep turned off for now, as a JSON list of ids.
-pub const POST_UPDATE_KEPT_OFF: &str = "postUpdateKeptOff";
-/// Prefix of the setting that is `1` once an administrator turned off What's new; the administrator's id follows.
-pub const WHATS_NEW_HIDDEN: &str = "whatsNewHidden.";
-
-/// Whether an update from `last` to `current` needs post-update setup: only a new minor does (0.9 to 0.10), never a
-/// patch or a step back. `None` for `last` means the server never wrote one: a fresh start has first run instead,
-/// so nothing waits.
-pub fn needs_post_update(last: Option<&str>, current: &str) -> bool {
-    let (Some(last), Some(current)) = (last.and_then(Version::parse), Version::parse(current)) else { return false };
-    last.minor() < current.minor()
-}
 
 /// What a module needs a choice about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,8 +16,6 @@ pub enum Situation {
     NotReady,
     /// Taken back by its publisher for a security problem.
     Withdrawn,
-    /// Refused: signature or publisher rules.
-    Refused,
     /// The catalogue can't be reached to know.
     Offline,
 }
@@ -79,8 +54,9 @@ pub trait PostUpdateHost {
     fn server_running(&self) -> bool;
     /// Where setup stands now.
     fn state(&mut self) -> Result<PostUpdateState, String>;
-    /// Installs the version made for this server, from the catalogue (goes online).
-    fn update_module(&mut self, id: &str) -> Result<(), String>;
+    /// Installs the version made for this server, from the catalogue (goes online). Answers whether it was on and is off
+    /// now, as it asks for more than was agreed to.
+    fn update_module(&mut self, id: &str) -> Result<bool, String>;
     /// Removes a module, keeping its settings and saved data. Returns what was kept waiting for it.
     fn remove_module(&mut self, id: &str) -> Result<Vec<String>, String>;
     /// Ends setup. Returns the modules still needing a choice, which stop it.
@@ -176,7 +152,6 @@ fn print_choices(out: &mut dyn Write, list: &[ModuleChoice]) {
             }
             (Situation::Withdrawn, None) => "withdrawn by its publisher for a security problem".to_owned(),
             (Situation::Offline, _) => "can't check for updates right now".to_owned(),
-            (Situation::Refused, _) => c.why.clone().unwrap_or_default(),
             (Situation::NotReady, _) => "no version for this server yet".to_owned(),
         };
         let _ = writeln!(out, "  {:<28} {:<10} {}", c.id, c.version, what);
@@ -244,8 +219,12 @@ pub fn setup_command(args: &[String], host: &mut dyn PostUpdateHost, out: &mut d
     for id in &a.updates {
         let _ = writeln!(out, "Updating {id} ...");
         match host.update_module(id) {
-            Ok(()) => {
+            Ok(off) => {
                 let _ = writeln!(out, "  Done.");
+                if off {
+                    let _ =
+                        writeln!(out, "  It asks for more than before, so it's off. Turn it on in Settings, Modules.");
+                }
             }
             Err(e) => {
                 let _ = writeln!(err, "  That didn't work: {e}");
@@ -286,10 +265,8 @@ pub fn setup_command(args: &[String], host: &mut dyn PostUpdateHost, out: &mut d
         let _ = writeln!(out, "{n} {} still {} a choice:", plural(n, "module", "modules"), plural(n, "needs", "need"));
         print_choices(out, &list);
     }
-    if !a.finish || !pending {
-        if pending && list.is_empty() {
-            let _ = writeln!(out, "Run it again with --finish to let everyone use the server.");
-        }
+    // Nothing is held up once no module needs a choice, asked for or not.
+    if !pending || !a.finish && !list.is_empty() {
         return i32::from(failed);
     }
     match host.finish() {
@@ -329,10 +306,10 @@ mod tests {
         fn state(&mut self) -> Result<PostUpdateState, String> {
             Ok(PostUpdateState { pending: self.pending, from: "0.9.4".into(), choices: self.modules.clone() })
         }
-        fn update_module(&mut self, id: &str) -> Result<(), String> {
+        fn update_module(&mut self, id: &str) -> Result<bool, String> {
             self.calls.push(format!("update {id}"));
             self.modules.retain(|m| m.id != id);
-            Ok(())
+            Ok(id == "asks-more")
         }
         fn remove_module(&mut self, id: &str) -> Result<Vec<String>, String> {
             self.calls.push(format!("remove {id}"));
@@ -381,8 +358,8 @@ mod tests {
         };
         let (code, out, _) = run(&mut host, &["--post-update", "--remove-all"]);
         assert_eq!(code, 0);
-        assert_eq!(host.calls, ["remove a", "remove b"]);
-        assert!(out.contains("Run it again with --finish"));
+        assert_eq!(host.calls, ["remove a", "remove b", "finish"], "nothing is held up when no module is left");
+        assert!(out.contains("Setup is finished"));
     }
 
     #[test]
@@ -415,12 +392,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_minor_waits_and_a_patch_does_not() {
-        assert!(needs_post_update(Some("0.9.4-alpha"), "0.10.0-alpha"));
-        assert!(!needs_post_update(Some("0.10.0"), "0.10.3"));
-        assert!(!needs_post_update(Some("0.10.3"), "0.9.4"));
-        assert!(!needs_post_update(None, "0.10.0"));
-        assert!(!needs_post_update(Some("0.9.0"), "dev"));
+    fn a_module_that_asks_for_more_is_said_to_be_off() {
+        let modules = vec![module("asks-more", Situation::NeedsUpdate), module("b", Situation::NotReady)];
+        let mut host = Fake { running: false, pending: true, modules, calls: vec![] };
+        let (code, out, _) = run(&mut host, &["--post-update", "--update", "asks-more"]);
+        assert_eq!((code, host.calls.len()), (0, 1), "one is left, so it isn't finished");
+        assert!(out.contains("so it's off") && out.contains("1 module still needs a choice"), "{out}");
     }
 
     #[test]

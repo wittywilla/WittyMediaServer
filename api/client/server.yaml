@@ -185,6 +185,7 @@ components:
         version: { type: string, description: The server's version. Only for someone signed in. }
         setupRequired: { type: boolean, description: True until the first account exists. }
         uiLanguage: { type: string, description: 'The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device''s own.' }
+        afterUpdate: { type: boolean, description: 'True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise.' }
     EventKind:
       type: string
       description: >-

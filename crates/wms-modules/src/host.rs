@@ -219,16 +219,8 @@ impl HostApi for Api {
             return Err(Problem::missing("title"));
         }
         // Nobody named is the administrators.
-        let to = if b.to.is_empty() {
-            let admins = |db: &rusqlite::Connection| -> Result<Vec<i64>, Failed> {
-                let mut q = db.prepare_cached("SELECT id FROM accounts WHERE role = 'admin'")?;
-                let ids = q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
-                Ok(ids)
-            };
-            inner.db.read(admins).await?
-        } else {
-            b.to
-        };
+        let to =
+            if b.to.is_empty() { inner.db.read(|c| Ok::<_, Failed>(crate::administrators(c)?)).await? } else { b.to };
         let mut note = wms_notify::Note::new(wms_notify::Kind::Messages, b.title);
         note.body = b.body.unwrap_or_default();
         // A page of the module's own.

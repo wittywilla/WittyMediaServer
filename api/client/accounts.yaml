@@ -604,6 +604,119 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PairingRequest' }
         default: { $ref: '#/components/responses/Problem' }
+  /pairings/invites:
+    post:
+      operationId: inviteDevice
+      tags: [accounts]
+      summary: Make a code that signs a device in once, to type on that device.
+      description: >-
+        It works for ten minutes, and ends with the session that made it. Another for the same account replaces it.
+        Signing a device in to an administrator's account takes a confirmed session (confirm_needed, then confirmMe).
+      x-witty-auth: adult
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewDeviceInvite' }
+      responses:
+        '201':
+          description: The code to type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceInvite' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/invites/{inviteId}:
+    get:
+      operationId: getDeviceInvite
+      tags: [accounts]
+      summary: Whether a code you made was used, and by which device. Ask every 3 seconds while you show it.
+      description: >-
+        For the session that made it. 404 once it has run out, was taken back or replaced, or the server restarted: stop
+        showing it.
+      x-witty-auth: adult
+      parameters:
+        - { name: inviteId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Where it stands.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceInviteState' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: cancelDeviceInvite
+      tags: [accounts]
+      summary: Take back a code you made. A device that used it stays signed in.
+      x-witty-auth: adult
+      parameters:
+        - { name: inviteId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: It works no longer. }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/challenge:
+    post:
+      operationId: challengeInvite
+      tags: [accounts]
+      summary: Ask a server to prove that it made the code typed on this device, without telling it the code.
+      description: >-
+        For an app that knows of more than one server: it asks each, and gives none of them the code. Tidy the code
+        first: letters and digits only, in capitals. Argon2id (version 0x13, 32768 KiB, 2 passes, 1 lane, salt
+        "wittymediaserver invite 1", 64 bytes) turns it into two keys, 32 bytes each: `find`, then the proof key, which
+        is never sent. A proof is HMAC-SHA256 under the proof key, over these parts, each after its length as four bytes,
+        the highest first: "wittymediaserver invite proof 1"; "server" or "device"; the device's nonce; the server's
+        nonce; and the server's id, which has to be the id the app knows this server by. Check the server's proof before
+        answering with answerInvite, within a minute. 404 means that this server didn't make the code.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteQuestion' }
+      responses:
+        '200':
+          description: The server's proof.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InviteChallenge' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/prove:
+    post:
+      operationId: answerInvite
+      tags: [accounts]
+      summary: Sign this device in by proving that it knows a code, after challengeInvite.
+      description: Three wrong proofs end the code. 429 with Retry-After after repeated wrong ones.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteProof' }
+      responses:
+        '201':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
+  /pairings/redeem:
+    post:
+      operationId: redeemInvite
+      tags: [accounts]
+      summary: Sign this device in with a code someone made for it.
+      description: 429 with Retry-After after repeated wrong codes.
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteCode' }
+      responses:
+        '201':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Problem' }
   /pairings/{pairingId}/answer:
     post:
       operationId: answerPairing
@@ -940,6 +1053,7 @@ components:
         id: { type: string }
         code: { type: string, description: The code to show the person. }
         secret: { type: string, format: password, description: 'Proves later that this device asked. Never show it.' }
+        pin: { type: string, description: 'Show it beside the code, when it''s there. It changes every 30 seconds: claimPairing gives the one for now.' }
         expiresAt: { type: string, format: date-time }
     PairingClaim:
       type: object
@@ -952,6 +1066,7 @@ components:
       required: [approved]
       properties:
         approved: { type: boolean }
+        pin: { type: string, description: 'The PIN to show now, while nobody has answered and the settings ask for one.' }
         signedIn: { $ref: '#/components/schemas/SignedIn' }
     PairingCode:
       type: object
@@ -961,12 +1076,13 @@ components:
         code: { type: string, minLength: 1, maxLength: 20 }
     PairingRequest:
       type: object
-      required: [id, device, platform, address, expiresAt]
+      required: [id, device, platform, address, pinNeeded, expiresAt]
       properties:
         id: { type: string }
         device: { type: string }
         platform: { type: string }
         address: { type: string, description: 'Where it''s asking from, so a stranger''s device stands out.' }
+        pinNeeded: { type: boolean, description: 'Approving it takes the PIN it shows.' }
         expiresAt: { type: string, format: date-time }
     PairingAnswer:
       type: object
@@ -974,8 +1090,60 @@ components:
       required: [code, approve]
       properties:
         code: { type: string, minLength: 1, maxLength: 20, description: 'The code again, so an id alone approves nothing.' }
+        pin: { type: string, maxLength: 12, description: 'The PIN the device shows now, to approve it when pinNeeded.' }
         approve: { type: boolean }
         accountId: { type: string, description: 'Sign it in to this kids or guest account instead, which the person asked looks after.' }
+    NewDeviceInvite:
+      type: object
+      additionalProperties: false
+      properties:
+        accountId: { type: string, description: 'Sign it in to this kids or guest account instead, which the person asked looks after.' }
+    DeviceInvite:
+      type: object
+      required: [id, code, expiresAt]
+      properties:
+        id: { type: string, description: 'To see whether it was used, and to take it back.' }
+        code: { type: string, description: The code to type on the device. }
+        expiresAt: { type: string, format: date-time }
+    DeviceInviteState:
+      type: object
+      required: [expiresAt]
+      properties:
+        usedBy: { type: string, description: 'The device that signed in with it, once one did.' }
+        expiresAt: { type: string, format: date-time }
+    InviteQuestion:
+      type: object
+      additionalProperties: false
+      required: [find, nonce]
+      properties:
+        find: { type: string, minLength: 64, maxLength: 64, description: 'The code''s first key, in hex.' }
+        nonce: { type: string, minLength: 64, maxLength: 64, description: '32 random bytes of the device''s, in hex.' }
+    InviteChallenge:
+      type: object
+      required: [serverId, nonce, proof]
+      properties:
+        serverId: { type: string, description: 'The id that is in the proof.' }
+        nonce: { type: string, description: 'The server''s 32 random bytes, in hex.' }
+        proof: { type: string, description: 'The server''s proof, in hex.' }
+    InviteProof:
+      type: object
+      additionalProperties: false
+      required: [find, nonce, serverNonce, proof, device, platform]
+      properties:
+        find: { type: string, minLength: 64, maxLength: 64, description: 'The code''s first key, in hex.' }
+        nonce: { type: string, minLength: 64, maxLength: 64, description: 'What the device sent to challengeInvite.' }
+        serverNonce: { type: string, minLength: 64, maxLength: 64, description: 'What the server answered.' }
+        proof: { type: string, minLength: 64, maxLength: 64, description: 'The device''s proof, in hex.' }
+        device: { type: string, minLength: 1, maxLength: 100 }
+        platform: { type: string, minLength: 1, maxLength: 40 }
+    InviteCode:
+      type: object
+      additionalProperties: false
+      required: [code, device, platform]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 20 }
+        device: { type: string, minLength: 1, maxLength: 100 }
+        platform: { type: string, minLength: 1, maxLength: 40 }
     AccountInput:
       type: object
       additionalProperties: false

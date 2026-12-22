@@ -17,7 +17,7 @@ use wms_api::server::{AccountsApi, ScreensApi};
 use wms_api::{Outcome, Problem};
 use wms_core::ArrangedFor;
 use wms_screens::{Ask, Error, MENU_PAGE, Rendered, words::answer_texts};
-use wms_words::{Words, chosen, counted};
+use wms_words::counted;
 
 use crate::api::problem;
 use crate::{App, Caller};
@@ -130,7 +130,7 @@ impl App {
     /// What a command answered, its words in the language of whoever ran it, and that language.
     fn said(&self, caller: &Caller, answer: Value) -> Result<(Vec<u8>, &'static str), Problem> {
         let mut answer: witty_screens::Answer = serde_json::from_value(answer).map_err(|e| Problem::internal(&e))?;
-        let words = Words::of(chosen(self.core.ui_language(), caller.languages.as_deref().unwrap_or_default()));
+        let words = caller.words(&self.core);
         answer_texts(&mut answer, &mut |s| words.put(s));
         Ok((serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?, words.language()))
     }

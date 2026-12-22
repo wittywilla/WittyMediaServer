@@ -216,9 +216,10 @@ components:
   schemas:
     ModuleAsk:
       type: object
-      required: [capability, why, optional]
+      required: [capability, means, why, optional]
       properties:
         capability: { type: string, description: 'Such as library.read.' }
+        means: { type: string, description: 'What it lets the module do, in plain words.' }
         why: { type: string, description: 'Why the module says it needs it.' }
         optional: { type: boolean, description: 'Whether the module works without it.' }
     ModuleState:

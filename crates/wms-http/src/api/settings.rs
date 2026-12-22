@@ -56,6 +56,7 @@ fn settings(s: core::Settings, table: Table, time_zone_now: String, time_zone_co
         adults_manage_kids: s.adults_manage_kids,
         sign_in_screen,
         profiles_away: s.profiles_away,
+        pairing_pin: s.pairing_pin,
         parents_pin_set: s.parents_pin_set,
         rating_country: s.rating_country.into(),
         update_check: s.update_check,
@@ -79,6 +80,18 @@ fn settings(s: core::Settings, table: Table, time_zone_now: String, time_zone_co
         time_zone_now,
         time_zone_computer,
         time_zone_restart: false,
+    }
+}
+
+fn rated_kind(kind: &str) -> RatedKind {
+    use core::ratings;
+    match kind {
+        ratings::KIND_FILM => RatedKind::Film,
+        ratings::KIND_TV => RatedKind::Tv,
+        ratings::KIND_GAME => RatedKind::Game,
+        ratings::KIND_MUSIC => RatedKind::Music,
+        ratings::KIND_BOOK => RatedKind::Book,
+        _ => RatedKind::Unknown,
     }
 }
 
@@ -121,6 +134,7 @@ impl SettingsApi for App {
             adults_manage_kids: body.adults_manage_kids,
             sign_in_screen,
             profiles_away: body.profiles_away,
+            pairing_pin: body.pairing_pin,
             parents_pin: body.parents_pin.map(text),
             rating_country: body.rating_country,
             update_check: body.update_check,
@@ -134,7 +148,29 @@ impl SettingsApi for App {
             owner_contact: body.owner_contact,
             stored,
         };
+        let zoned = body.values.iter().flatten().any(|(key, _)| key == "timeZone");
         self.core.change_settings(change).await.map_err(problem)?;
+        if let Some(backups) = self.backup.as_ref().filter(|_| zoned) {
+            backups.clock_changed();
+        }
         Ok(view(&self.core).await.map_err(problem)?.into())
+    }
+
+    async fn get_ratings(&self, _: Caller) -> Outcome<RatingGuide> {
+        use core::ratings;
+        let countries = ratings::RATING_COUNTRIES;
+        let systems = ratings::SYSTEMS.iter().map(|s| RatingSystem {
+            id: s.id.into(),
+            name: s.name.into(),
+            country: (!s.country.is_empty()).then(|| s.country.into()),
+            kinds: s.kinds.iter().map(|k| rated_kind(k)).collect(),
+            ratings: s.ratings.iter().map(|r| RatingStep { label: r.label.into(), age: r.age.into() }).collect(),
+        });
+        let guide = RatingGuide {
+            country: self.core.settings().await.map_err(problem)?.rating_country.into(),
+            countries: countries.iter().map(|c| RatingCountry { code: c.code.into(), name: c.name.into() }).collect(),
+            systems: systems.collect(),
+        };
+        Ok(guide.into())
     }
 }

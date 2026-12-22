@@ -3,15 +3,15 @@
 
 //! Updating: what the server does about it while it runs, and `setup --post-update` for after an update.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use wms_config::Config;
 use wms_core::Db;
-use wms_db::rusqlite::{self, OptionalExtension};
 use wms_instance::{StopReason, restart::Restarter, runlog::RunRecorder};
+use wms_modules::{Actor, AfterUpdate, Modules};
 use wms_update::{
     Fetcher, Updater,
-    post_update::{self, ModuleChoice, PostUpdateHost, PostUpdateState},
+    post_update::{self, ModuleChoice, PostUpdateHost, PostUpdateState, Situation},
 };
 
 /// What a running server keeps of updating.
@@ -55,42 +55,76 @@ impl Updating {
 
 /// `setup`: the command's words and exit code. The data folder is only opened when there is something to say about it.
 pub fn setup(config: &Config, args: &[String]) -> i32 {
-    let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            eprintln!("The system refused something the server needs: {error}");
-            return 1;
-        }
-    };
-    let mut host = Host { dir: config.data_dir.clone(), runtime, db: None };
+    let mut host = Host { dir: config.data_dir.clone(), opened: None };
     post_update::setup_command(args, &mut host, &mut std::io::stdout(), &mut std::io::stderr())
 }
 
-/// The data folder as `setup --post-update` works on it. No module host exists yet, so no module ever needs a choice;
-/// what is kept is the version the server last ran, and whether setup waits.
+/// The modules in a data folder no server runs on. Nothing is started.
+struct Still {
+    runtime: tokio::runtime::Runtime,
+    modules: Modules,
+}
+
+impl Still {
+    fn open(data: &Path) -> Result<Still, String> {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build();
+        let runtime = runtime.map_err(|error| format!("The system refused something this needs: {error}"))?;
+        let db = Db::open(data).map_err(|error| error.to_string())?;
+        let modules = runtime.block_on(Modules::open_still(db, data, env!("CARGO_PKG_VERSION")));
+        Ok(Still { modules: modules.map_err(|error| error.to_string())?, runtime })
+    }
+
+    fn renew(&self, id: &str) -> Result<wms_modules::Renewed, String> {
+        self.runtime.block_on(self.modules.renew(id, &Actor::default())).map_err(|error| error.to_string())
+    }
+}
+
+/// `doctor reinstall`.
+pub struct Reinstall;
+
+impl wms_diag::doctor::ModuleHost for Reinstall {
+    fn reinstall(&self, data: &Path, id: &str) -> Result<(), String> {
+        let now = Still::open(data)?.renew(id)?;
+        if now.off {
+            println!("{id} {} asks for more than before, so it's off. Turn it on in Settings, Modules.", now.version);
+        }
+        Ok(())
+    }
+}
+
+/// The data folder as `setup --post-update` works on it.
 struct Host {
     dir: PathBuf,
-    runtime: tokio::runtime::Runtime,
-    db: Option<Db>,
+    opened: Option<(Still, AfterUpdate)>,
 }
 
 impl Host {
-    fn db(&mut self) -> Result<Db, String> {
-        if self.db.is_none() {
-            self.db = Some(Db::open(&self.dir).map_err(|error| error.to_string())?);
+    fn open(&mut self) -> Result<&(Still, AfterUpdate), String> {
+        if self.opened.is_none() {
+            let still = Still::open(&self.dir)?;
+            let after = still.runtime.block_on(AfterUpdate::look(still.modules.clone()));
+            self.opened = Some((still, after.map_err(|error| error.to_string())?));
         }
-        self.db.clone().ok_or_else(|| "The database isn't open.".to_owned())
+        self.opened.as_ref().ok_or_else(|| "The modules aren't open.".to_owned())
     }
+}
 
-    fn get(&mut self, key: &'static str) -> Result<Option<String>, String> {
-        let db = self.db()?;
-        let read = db.read(move |c| {
-            c.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get::<_, String>(0))
-                .optional()
-                .map_err(wms_db::Error::from)
-        });
-        self.runtime.block_on(read).map_err(|error| error.to_string())
-    }
+/// The modules that still need a choice, as the command words them.
+fn left(standing: &wms_modules::Standing) -> Vec<ModuleChoice> {
+    let situation = |s| match s {
+        wms_modules::Situation::NeedsUpdate => Situation::NeedsUpdate,
+        wms_modules::Situation::NotReady => Situation::NotReady,
+        wms_modules::Situation::Withdrawn => Situation::Withdrawn,
+        wms_modules::Situation::Offline => Situation::Offline,
+    };
+    let choice = |c: &wms_modules::Choice| ModuleChoice {
+        id: c.id.clone(),
+        version: c.version.clone(),
+        situation: situation(c.situation),
+        offer: c.offer.clone().or_else(|| c.pending.clone()),
+        why: c.why.clone(),
+    };
+    standing.left().map(choice).collect()
 }
 
 impl PostUpdateHost for Host {
@@ -103,29 +137,32 @@ impl PostUpdateHost for Host {
     }
 
     fn state(&mut self) -> Result<PostUpdateState, String> {
-        let from = self.get(post_update::POST_UPDATE_FROM)?.unwrap_or_default();
-        let choices: Vec<ModuleChoice> = Vec::new();
-        Ok(PostUpdateState { pending: !from.is_empty(), from, choices })
+        let (still, after) = self.open()?;
+        let now = still.runtime.block_on(after.standing()).map_err(|error| error.to_string())?;
+        let choices = left(&now);
+        Ok(PostUpdateState { pending: now.from.is_some(), from: now.from.unwrap_or_default(), choices })
     }
 
-    fn update_module(&mut self, id: &str) -> Result<(), String> {
-        Err(format!("No module called {id} is installed."))
+    fn update_module(&mut self, id: &str) -> Result<bool, String> {
+        Ok(self.open()?.0.renew(id)?.off)
     }
 
     fn remove_module(&mut self, id: &str) -> Result<Vec<String>, String> {
-        Err(format!("No module called {id} is installed."))
+        let (still, after) = self.open()?;
+        let by = Actor::default();
+        let work = async {
+            // One that needs a choice goes even when a library needs it; any other as it would in Settings.
+            if after.standing().await?.choices.iter().any(|c| c.id == id) {
+                return after.remove(id, &by).await;
+            }
+            still.modules.remove(id, true, &by).await.map(|()| Vec::new())
+        };
+        still.runtime.block_on(work).map_err(|error| error.to_string())
     }
 
     fn finish(&mut self) -> Result<Vec<String>, String> {
-        let db = self.db()?;
-        let version = env!("CARGO_PKG_VERSION");
-        let write = db.write(move |tx| -> Result<(), wms_db::Error> {
-            let sql = "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2";
-            tx.execute(sql, rusqlite::params![post_update::LAST_RUN_VERSION, version])?;
-            tx.execute(sql, rusqlite::params![post_update::POST_UPDATE_FROM, ""])?;
-            Ok(())
-        });
-        self.runtime.block_on(write).map_err(|error| error.to_string())?;
-        Ok(Vec::new())
+        let (still, after) = self.open()?;
+        let now = still.runtime.block_on(after.finish(&Actor::default())).map_err(|error| error.to_string())?;
+        Ok(now.left().map(|c| c.id.clone()).collect())
     }
 }

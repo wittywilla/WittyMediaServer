@@ -168,6 +168,7 @@ async fn start(
     for area in commands::areas() {
         db.area(area).await.map_err(|e| std::io::Error::other(e.to_string()))?;
     }
+    wms_core::follow_time_zone(&db).await.map_err(|e| std::io::Error::other(e.to_string()))?;
     // Backups: the schedule sleeps until a backup is due, and does nothing at all when there is none.
     let backups = wms_backup::Service::open(
         db.clone(),
@@ -184,7 +185,13 @@ async fn start(
     let diag = commands::diag::start(&config, &db, kept).await;
     let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
-    let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
+    let version = env!("CARGO_PKG_VERSION");
+    let modules = if config.started.no_module_forks {
+        wms_modules::Modules::open_without_forks(db.clone(), &config.data_dir, version).await
+    } else {
+        wms_modules::Modules::open(db.clone(), &config.data_dir, version).await
+    };
+    let modules = match modules {
         Ok(m) => Some(m),
         Err(error) => {
             tracing::error!(%error, "modules can't run");
@@ -192,6 +199,14 @@ async fn start(
         }
     };
     let core = Core::new(db.clone()).await?;
+    // Without the modules there is nothing to choose about them, and nobody is kept out.
+    let choices = match modules.clone() {
+        Some(m) => wms_modules::AfterUpdate::look(m)
+            .await
+            .inspect_err(|error| tracing::error!(%error, "what waits after an update couldn't be read"))
+            .ok(),
+        None => None,
+    };
     if let Some(m) = &modules {
         let m = m.clone();
         core.listen(move |h| {
@@ -318,6 +333,14 @@ async fn start(
             core.stop();
         }
     };
+    // Asleep but for a look at the stores twice a day, and that only when modules are installed and looking is on.
+    let looking = modules.clone().map(|m| {
+        let core = core.clone();
+        tokio::spawn(async move { m.look_after(move || core.update_check_enabled()).await })
+    });
+    let live = commands::features::Live::new(modules.clone(), Some(p2p.clone()));
+    let doctor =
+        wms_diag::doctor::Service::of_server(commands::doctor_settings(&config, address), std::sync::Arc::new(live));
     let counted = core.clone();
     let mut app = App::new(core, instance, network)
         .setup_from_home(config.setup_from_home)
@@ -325,11 +348,16 @@ async fn start(
         .diagnoser(diagnoser)
         .data_place(wms_http::DataPlace::new(&config))
         .allow_network_paths(config.allow_network_paths)
-        .web_folder(config.dev.then(|| "web/dist-app".into()));
+        .web_folder(config.dev.then(|| "web/dist-app".into()))
+        .repair(doctor)
+        .reset(commands::reset_folders(&config));
     if let Some(m) = modules.clone() {
         // The files sent for modules' commands are read from the upload store.
         m.uploads(app.module_uploads());
         app = app.modules(m);
+    }
+    if let Some(after) = choices {
+        app = app.after_update(after);
     }
     if let Some(updater) = updater {
         app = app.updater(updater);
@@ -356,6 +384,9 @@ async fn start(
     jobs.abort();
     for task in together_tasks {
         task.abort();
+    }
+    if let Some(looking) = looking {
+        looking.abort();
     }
     if let Some(m) = modules {
         m.stop().await;

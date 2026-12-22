@@ -6,12 +6,14 @@
 
 use std::{collections::BTreeSet, fs, path::Path, time::Duration};
 
+use wms_words::counted;
+
 use super::{
-    Area, Check, DoctorEnv, FixContext, FixData, FixError, FixOption, Issue, Safety, Severity, count_of,
+    Area, Check, DoctorEnv, FixContext, FixData, FixError, FixOption, Issue, Safety, Severity,
     data::open_write,
     install::fix_processes,
     installed::{self, Wrong},
-    proc,
+    number, proc,
     safety::older_than,
 };
 
@@ -89,6 +91,9 @@ fn check_versions(env: &DoctorEnv) -> Vec<Issue> {
             }
             let key = in_use.then_some(m.signed_by.as_str());
             let Some(wrong) = installed::wrong_with(&folder, key, &env.version) else { continue };
+            if in_use && m.any_server && matches!(wrong, Wrong::Version(_)) {
+                continue; // an administrator was told, and wanted it
+            }
             let mut severity = if in_use { Severity::Problem } else { Severity::Info };
             let (title, mut what) = match wrong {
                 Wrong::Signature(why) => (
@@ -116,12 +121,15 @@ fn check_versions(env: &DoctorEnv) -> Vec<Issue> {
                 .fix("Takes this version out of use, and moves its files to the safety copy. The module goes back to the version before it, if there is one that works. Its settings and data stay. It's off until you turn it on in Settings, Module store, or install it again.")
                 .data(FixData::Version { id: id.clone(), version: ver.to_owned(), in_use });
             if in_use {
+                // Inside the server there is nothing to download a module with, so it isn't offered there.
+                let offered = !env.in_server || env.modules.is_some();
                 issue.options = vec![FixOption {
                     id: "reinstall".into(),
                     label: "Reinstall it".into(),
                     what: "Also downloads this module's newest compatible version from its publisher. Nothing is downloaded unless you choose this.".into(),
                     network: true,
                 }];
+                issue.options.retain(|_| offered);
                 issue.steps = vec![format!(
                     "To reinstall afterwards: wittymediaserver doctor reinstall {id}, or use the Modules page in Settings."
                 )];
@@ -210,6 +218,14 @@ fn check_work(env: &DoctorEnv) -> Vec<Issue> {
             }
             continue;
         }
+        if name.starts_with('.') {
+            // What an install unpacks into, before it's known which module it is.
+            if older_than(&entry.path(), WORK_AGE) {
+                found.push(entry.path());
+                names.push("an install that stopped partway".into());
+            }
+            continue;
+        }
         let used: BTreeSet<&str> = modules.iter().filter(|m| m.id == name).flat_map(|m| m.versions()).collect();
         for version in fs::read_dir(entry.path()).into_iter().flatten().flatten() {
             let v = version.file_name().to_string_lossy().into_owned();
@@ -231,10 +247,7 @@ fn check_work(env: &DoctorEnv) -> Vec<Issue> {
         Issue::new("module-updates", Severity::Warn, Safety::Safe, "A module update stopped partway")
             .count(found.len())
             .names(names)
-            .what(format!(
-                "{} from an install or update that didn't finish. The module itself carries on with the version it had.",
-                count_of(found.len(), "leftover", "leftovers")
-            ))
+            .what(counted("{count} leftover from an install or update that didn't finish. The module itself carries on with the version it had.", "{count} leftovers from an install or update that didn't finish. The module itself carries on with the version it had.", number(found.len())))
             .fix("Moves them to the safety copy. No version in use is touched, and the update can be tried again.")
             .data(FixData::Paths(found)),
     ]
@@ -245,7 +258,11 @@ fn fix_work(env: &DoctorEnv, issue: &Issue, ctx: &mut FixContext) -> Result<Stri
     for p in paths {
         ctx.remove(env, p)?;
     }
-    Ok(format!("{} moved to the safety copy.", count_of(paths.len(), "leftover was", "leftovers were")))
+    Ok(counted(
+        "{count} leftover was moved to the safety copy.",
+        "{count} leftovers were moved to the safety copy.",
+        number(paths.len()),
+    ))
 }
 
 // --------------------------------------------------------------- helpers with no server
@@ -266,10 +283,7 @@ fn check_helpers(env: &DoctorEnv) -> Vec<Issue> {
         Issue::new("module-helpers", Severity::Warn, Safety::Safe, "Module helpers are running with no server")
             .count(found.len())
             .names(names)
-            .what(format!(
-                "{} left from a server that stopped. They use memory, and can hold files open.",
-                count_of(found.len(), "helper is", "helpers are")
-            ))
+            .what(counted("{count} helper is left from a server that stopped. They use memory, and can hold files open.", "{count} helpers are left from a server that stopped. They use memory, and can hold files open.", number(found.len())))
             .fix("Ends them. Only programs running from this data folder's modules are touched, and each is checked again just before.")
             .data(FixData::Procs(found)),
     ]

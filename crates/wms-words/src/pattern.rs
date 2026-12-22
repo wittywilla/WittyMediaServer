@@ -88,10 +88,8 @@ fn take_apart<'p, 't>(
         let (mut end, known) = (0, found.len());
         rest = loop {
             let c = rest[end..].chars().next()?;
-            end += match rest[end..].find(PDI) {
-                Some(close) if c == FSI => close + PDI.len_utf8(),
-                _ => c.len_utf8(),
-            };
+            let whole = if c == FSI { rest[end..].find(PDI) } else { None };
+            end += whole.map_or(c.len_utf8(), |close| close + PDI.len_utf8());
             *steps += 1;
             found.push((name, &rest[..end]));
             match fits(fixed, &rest[end..], numbers, &mut found) {
@@ -139,50 +137,6 @@ fn a_name_may_be(value: &str, before: &str) -> bool {
     }
     let own: String = unmarked(value).collect();
     ![". ", "! ", "? "].iter().any(|end| own.contains(end)) && (before.is_empty() || !own.ends_with(ENDS))
-}
-
-fn fits<'p, 't>(
-    pieces: &[Piece<'p>],
-    text: &'t str,
-    numbers: &dyn Fn(&str) -> bool,
-    found: &mut Vec<(&'p str, &'t str)>,
-) -> bool {
-    let Some((first, rest)) = pieces.split_first() else { return text.is_empty() };
-    match first {
-        Piece::Words(words) => text.strip_prefix(words).is_some_and(|text| fits(rest, text, numbers, found)),
-        Piece::Name(name) if numbers(name) => {
-            let end = text.find(|c: char| !c.is_ascii_digit() && c != ',' && c != '.').unwrap_or(text.len());
-            if !text.starts_with(|c: char| c.is_ascii_digit()) {
-                return false;
-            }
-            found.push((name, &text[..end]));
-            let fine = fits(rest, &text[end..], numbers, found);
-            if !fine {
-                found.pop();
-            }
-            fine
-        }
-        // The last name takes all that's left, without trying every length first.
-        Piece::Name(name) if rest.is_empty() => {
-            found.push((name, text));
-            !text.is_empty()
-        }
-        Piece::Name(name) => {
-            let mut end = 0;
-            while let Some(c) = text[end..].chars().next() {
-                end += match text[end..].find(PDI) {
-                    Some(close) if c == FSI => close + PDI.len_utf8(),
-                    _ => c.len_utf8(),
-                };
-                found.push((name, &text[..end]));
-                if fits(rest, &text[end..], numbers, found) {
-                    return true;
-                }
-                found.pop();
-            }
-            false
-        }
-    }
 }
 
 /// The words of a text: its runs of letters and digits, outside what is [`crate::isolate`]d.
@@ -261,7 +215,9 @@ mod tests {
     fn a_hostile_text_is_looked_at_once() {
         let four = pieces("Can't {a} the {b} of the {c} in the {d} now.");
         let anything = |_: &str| false;
-        for text in ["Can't ".to_owned() + &"x the y of the z in the ".repeat(90), "Can't ".to_owned() + &" the ".repeat(400)] {
+        for text in
+            ["Can't ".to_owned() + &"x the y of the z in the ".repeat(90), "Can't ".to_owned() + &" the ".repeat(400)]
+        {
             let mut steps = 0;
             assert!(take_apart(&four, &text[..2000], &anything, &mut steps).is_none());
             assert!(steps <= 2000, "{steps} steps");

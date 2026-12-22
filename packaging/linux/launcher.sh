@@ -5,11 +5,11 @@
 #
 #   with nothing after it, on a desktop: the app with the tray icon, which starts the server
 #   with nothing after it, with no desktop: the server (wittymediaserver serve)
-#   with anything after it: the server's command line (version, config, reset-password, ...)
+#   with anything after it: the server's command line (version, config, reset-2fa, ...)
 #
 # Nothing is written beside the program: both are read-only. The library, accounts and settings
 # are where the server keeps them for an account, $XDG_DATA_HOME/wittymediaserver (in a Flatpak
-# that is ~/.var/app/<app id>/data/wittymediaserver), or wherever WMS_DATA_DIR says.
+# that is ~/.var/app/<app id>/data/wittymediaserver), or wherever WITTY_DATA_DIR says.
 HERE="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
 SERVER="$HERE/bin/wittymediaserver"
 
@@ -25,11 +25,11 @@ if [ "$1" != serve ]; then
   exec "$SERVER" "$@"
 fi
 
-# The server asks to be started again by ending with 75 (update.ExitRestart), after a reset or a
+# The server asks to be started again by ending with 75 (EXIT_RESTART), after a reset or a
 # changed port. It can't start its own next copy here: when this one ends, the AppImage is
 # unmounted and the Flatpak's sandbox closes, under the copy it started.
-WMS_SUPERVISED=1
-export WMS_SUPERVISED
+WITTY_SUPERVISED=1
+export WITTY_SUPERVISED
 while :; do
   "$SERVER" "$@"
   code=$?

@@ -25,7 +25,7 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// Every page, by its id.
-const PAGES: [&str; 19] = [
+const PAGES: [&str; 20] = [
     "admin/settings",
     "admin/settings/general",
     "admin/settings/people",
@@ -42,6 +42,7 @@ const PAGES: [&str; 19] = [
     "admin/logs",
     "admin/health",
     "admin/update",
+    "admin/after-update",
     "admin/data",
     "admin/connect",
     "admin/notifications",
@@ -300,6 +301,21 @@ async fn a_secret_never_reaches_a_page_and_left_empty_is_kept() {
     // An untouched secret keeps the one stored.
     assert_eq!(save("").await.0, StatusCode::OK);
     assert!(server.core.settings().await.unwrap().parents_pin_set);
+}
+
+#[tokio::test]
+async fn whether_devices_show_a_pin_is_chosen_beside_who_signs_in() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let (_, body) = page(&server, &token, "admin/settings/people").await;
+    let mut control = None;
+    find_control(&serde_json::from_str(&body).unwrap(), "pairingPin", &mut control);
+    assert!(control.is_some(), "{body}");
+    assert!(server.core.pairing_needs_pin());
+    let off = json!({"pairingPin": false});
+    let saved = command(&server, &token, "settings.save", "admin/settings/people", Some("people"), off).await;
+    assert_eq!(saved.0, StatusCode::OK);
+    assert!(!server.core.pairing_needs_pin());
 }
 
 /// The control named `name` anywhere in a rendered page.

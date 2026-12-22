@@ -24,9 +24,11 @@ tokio.workspace = true
 tracing.workspace = true
 witty-hostkit.workspace = true
 witty-manifest.workspace = true
+wms-backup.workspace = true
 wms-config.workspace = true
 wms-db.workspace = true
 wms-log.workspace = true
+wms-words.workspace = true
 
 [dev-dependencies]
 base64.workspace = true

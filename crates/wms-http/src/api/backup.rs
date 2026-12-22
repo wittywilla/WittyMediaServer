@@ -512,34 +512,6 @@ impl BackupApi for App {
         Ok(Restarting { restarting: true }.into())
     }
 
-    async fn reset_server(&self, caller: Caller, body: ResetRequest) -> Outcome<Restarting> {
-        let service = self.backups()?;
-        if body.confirm != "RESET" {
-            let message = "Type RESET to be sure.".to_owned();
-            return Err(problem(core::Error::Invalid { field: "/confirm".into(), message }));
-        }
-        caller.viewer()?.confirmed().map_err(problem)?;
-        // Someone's media or the program inside the data folder would be moved with it, so that stops the reset.
-        let folders = service.folders();
-        let libraries = backup::commands::library_folders(&folders.data);
-        let reset_folders = backup::reset::Folders {
-            data: folders.data.clone(),
-            others: vec![folders.images.clone()],
-            program: std::env::current_exe().ok(),
-            config: None,
-        };
-        let outside = backup::reset::check(&reset_folders, &libraries).map_err(|e| {
-            Problem::new(StatusCode::CONFLICT, "conflict", "This install can't be reset as it is set up")
-                .detail(e.to_string())
-        })?;
-        let mode = if body.delete == Some(true) { backup::reset::Mode::Delete } else { backup::reset::Mode::KeepCopy };
-        backup::reset::ask(&folders.data, backup::reset::Request::new(mode, outside))
-            .map_err(|e| Problem::internal(&e))?;
-        tracing::warn!(?mode, by = caller.viewer()?.account.id, "the server was asked to reset");
-        self.restart_soon(wms_instance::StopReason::RestartSetting, "resetting the server");
-        Ok(Restarting { restarting: true }.into())
-    }
-
     async fn restore_reset_copy(&self, caller: Caller, body: BackupUndo) -> Outcome<Restarting> {
         let service = self.backups()?;
         caller.viewer()?.confirmed().map_err(problem)?;
@@ -571,7 +543,14 @@ async fn file_answer(path: std::path::PathBuf, name: &str, range: Option<&str>) 
 /// Takes a backup's upload before the router does: the generated routes can only hand a handler a JSON body, and this
 /// one is a ZIP of any size, which is written to a file as it arrives.
 pub(crate) async fn upload_before_router(State(app): State<App>, request: Request, next: Next) -> Response {
-    if request.method() != Method::POST || !request.uri().path().ends_with("/backup/restore/upload") {
+    if request.method() != Method::POST {
+        return next.run(request).await;
+    }
+    let path = request.uri().path();
+    if path.ends_with("/store/uploads") {
+        return app.hold_module(request).await.unwrap_or_else(IntoResponse::into_response);
+    }
+    if !path.ends_with("/backup/restore/upload") {
         return next.run(request).await;
     }
     let (parts, body) = request.into_parts();

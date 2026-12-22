@@ -23,7 +23,7 @@ use witty_api::{
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
+use wms_modules::{Actor, Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
@@ -165,7 +165,7 @@ async fn open(dir: &Path) -> (wms_db::Db, Modules) {
     let db = wms_db::Db::open(&data).unwrap();
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();
+    let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command), false).await.unwrap();
     (db, m)
 }
 
@@ -200,7 +200,7 @@ async fn a_module_is_installed_turned_on_and_called() {
     let sam = Person { id: 2, name: "Sam".into(), ..Default::default() };
 
     let echo = manifest("echo", &[("library.read", false), ("notify", true)], json!({}));
-    let installed = m.install(&package(dir.path(), &echo, &[])).await.unwrap();
+    let installed = m.install(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
     assert_eq!((installed.id.as_str(), installed.version.as_str(), installed.enabled), ("echo", "1.0.0", false));
     assert_eq!(
         installed.asks.iter().map(|a| (a.capability.as_str(), a.optional)).collect::<Vec<_>>(),
@@ -208,12 +208,15 @@ async fn a_module_is_installed_turned_on_and_called() {
     );
     assert_eq!(call(&m, Some(&admin), "GET", "/hello").await, (404, json!({"code": "WM5004"})), "installed off");
 
-    assert!(matches!(m.set("echo", true, vec![]).await, Err(Error::Invalid(_))), "it can't run without library.read");
     assert!(
-        matches!(m.set("echo", true, vec!["users.read".into()]).await, Err(Error::Invalid(_))),
+        matches!(m.set("echo", true, vec![], &Actor::default()).await, Err(Error::Invalid(_))),
+        "it can't run without library.read"
+    );
+    assert!(
+        matches!(m.set("echo", true, vec!["users.read".into()], &Actor::default()).await, Err(Error::Invalid(_))),
         "it doesn't ask for that"
     );
-    let on = m.set("echo", true, vec!["library.read".into()]).await.unwrap();
+    let on = m.set("echo", true, vec!["library.read".into()], &Actor::default()).await.unwrap();
     assert!(on.enabled);
 
     let (status, hello) = call(&m, Some(&sam), "GET", "/hello").await;
@@ -226,7 +229,7 @@ async fn a_module_is_installed_turned_on_and_called() {
     assert_eq!(call(&m, Some(&admin), "POST", "/admin").await.0, 200);
     assert_eq!(call(&m, Some(&admin), "GET", "/not/there").await.0, 404);
 
-    assert!(!m.set("echo", false, vec!["library.read".into()]).await.unwrap().enabled);
+    assert!(!m.set("echo", false, vec!["library.read".into()], &Actor::default()).await.unwrap().enabled);
     assert_eq!(call(&m, Some(&admin), "GET", "/hello").await.0, 404, "turned off");
     assert_eq!(m.list().await.unwrap().len(), 1);
     m.stop().await;
@@ -297,10 +300,10 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
         json!({"events":{"subscribe":[{"type":"echo.said","wake":true},{"type":"library.item.added","wake":true}]}}),
     );
     let ear = package(dir.path(), &ear, &[]);
-    m.install(&echo).await.unwrap();
-    m.install(&ear).await.unwrap();
-    m.set("echo", true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
-    m.set("ear", true, vec!["store".into()]).await.unwrap();
+    m.install(&echo, &Actor::default()).await.unwrap();
+    m.install(&ear, &Actor::default()).await.unwrap();
+    m.set("echo", true, asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
+    m.set("ear", true, vec!["store".into()], &Actor::default()).await.unwrap();
     let module = m.host_client("echo", None).unwrap();
     let as_sam = m.host_client("echo", Some(sam.clone())).unwrap();
     let as_ada = m.host_client("echo", Some(ada.clone())).unwrap();
@@ -452,7 +455,7 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
         c.execute("DELETE FROM accounts WHERE id = 2", []).unwrap();
     }
     assert_eq!(count(dir.path(), &mine_of(2)), 0);
-    m.remove("echo", false).await.unwrap();
+    m.remove("echo", false, &Actor::default()).await.unwrap();
     for table in ["module_settings", "module_store", "module_person_settings"] {
         assert_eq!(count(dir.path(), &format!("SELECT count(*) FROM {table} WHERE module = 'echo'")), 0, "{table}");
     }
@@ -530,10 +533,10 @@ async fn discs(dir: &Path, tools: Option<&wms_media::Tools>) -> (Modules, HostCl
     );
     let tv_asks = [("transcode", false), ("library.read", false), ("data", false), ("store", false)];
     let tv = manifest("tv", &tv_asks, json!({"events": {"subscribe": [{"type": "transcode.ended", "wake": true}]}}));
-    m.install(&package(dir, &disc, &[("disc.playback.json", contract)])).await.unwrap();
-    m.install(&package(dir, &tv, &[])).await.unwrap();
-    m.set("disc", true, vec!["features.provide".into(), "store".into()]).await.unwrap();
-    m.set("tv", true, tv_asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+    m.install(&package(dir, &disc, &[("disc.playback.json", contract)]), &Actor::default()).await.unwrap();
+    m.install(&package(dir, &tv, &[]), &Actor::default()).await.unwrap();
+    m.set("disc", true, vec!["features.provide".into(), "store".into()], &Actor::default()).await.unwrap();
+    m.set("tv", true, tv_asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
 
     let media = dir.join("media");
     let vob = media.join("disc").join(VOB);
@@ -670,8 +673,8 @@ async fn a_disc_title_plays_its_range_in_one_session() {
 
     // Only the module that started it ends it, and hears that it ended.
     let echo = manifest("echo", &[("transcode", false)], json!({}));
-    m.install(&package(dir.path(), &echo, &[])).await.unwrap();
-    m.set("echo", true, vec!["transcode".into()]).await.unwrap();
+    m.install(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
+    m.set("echo", true, vec!["transcode".into()], &Actor::default()).await.unwrap();
     assert_eq!(code(m.host_client("echo", None).unwrap().end_transcode(&id).await), "WM4001");
     tv.end_transcode(&id).await.unwrap();
     assert!(m.transcode_spec(&id).is_none() && sessions.get(&id).is_none());
@@ -685,7 +688,7 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     // The other ends with the module.
     let other = other.session.unwrap();
     assert!(sessions.get(&other).is_some());
-    m.set("tv", false, vec![]).await.unwrap();
+    m.set("tv", false, vec![], &Actor::default()).await.unwrap();
     assert!(sessions.get(&other).is_none(), "gone with the module");
     m.stop().await;
 }

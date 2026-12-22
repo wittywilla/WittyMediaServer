@@ -193,6 +193,14 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
             ),
             with_control(
                 item(
+                    "pairingPin",
+                    "Devices show a PIN",
+                    "A device signing in shows one that keeps changing, and letting it in takes it",
+                ),
+                switch("pairingPin", s.pairing_pin),
+            ),
+            with_control(
+                item(
                     "parentsPin",
                     "Parents' PIN",
                     if s.parents_pin_set {

@@ -348,6 +348,8 @@ export interface Pairing {
   code: string
   /** Proves later that this device asked. Never show it. */
   secret: string
+  /** Show it beside the code, when it's there. It changes every 30 seconds: claimPairing gives the one for now. */
+  pin?: string
   expiresAt: string
 }
 
@@ -358,6 +360,8 @@ export interface PairingClaim {
 
 export interface PairingState {
   approved: boolean
+  /** The PIN to show now, while nobody has answered and the settings ask for one. */
+  pin?: string
   signedIn?: SignedIn
 }
 
@@ -371,15 +375,73 @@ export interface PairingRequest {
   platform: string
   /** Where it's asking from, so a stranger's device stands out. */
   address: string
+  /** Approving it takes the PIN it shows. */
+  pinNeeded: boolean
   expiresAt: string
 }
 
 export interface PairingAnswer {
   /** The code again, so an id alone approves nothing. */
   code: string
+  /** The PIN the device shows now, to approve it when pinNeeded. */
+  pin?: string
   approve: boolean
   /** Sign it in to this kids or guest account instead, which the person asked looks after. */
   accountId?: string
+}
+
+export interface NewDeviceInvite {
+  /** Sign it in to this kids or guest account instead, which the person asked looks after. */
+  accountId?: string
+}
+
+export interface DeviceInvite {
+  /** To see whether it was used, and to take it back. */
+  id: string
+  /** The code to type on the device. */
+  code: string
+  expiresAt: string
+}
+
+export interface DeviceInviteState {
+  /** The device that signed in with it, once one did. */
+  usedBy?: string
+  expiresAt: string
+}
+
+export interface InviteQuestion {
+  /** The code's first key, in hex. */
+  find: string
+  /** 32 random bytes of the device's, in hex. */
+  nonce: string
+}
+
+export interface InviteChallenge {
+  /** The id that is in the proof. */
+  serverId: string
+  /** The server's 32 random bytes, in hex. */
+  nonce: string
+  /** The server's proof, in hex. */
+  proof: string
+}
+
+export interface InviteProof {
+  /** The code's first key, in hex. */
+  find: string
+  /** What the device sent to challengeInvite. */
+  nonce: string
+  /** What the server answered. */
+  serverNonce: string
+  /** The device's proof, in hex. */
+  proof: string
+  device: string
+  platform: string
+}
+
+export interface InviteCode {
+  code: string
+  device: string
+  platform: string
 }
 
 export interface AccountInput {
@@ -490,6 +552,43 @@ export interface AgeLimit {
   age: number
   /** Whether titles with no rating are allowed. */
   unrated: boolean
+}
+
+export interface AfterUpdate {
+  /** Only administrators can use the server for now. */
+  waiting: boolean
+  /** The version updated from, while it waits. */
+  from?: string
+  /** The server's version. */
+  version: string
+  /** Every module that is on and doesn't run on this version. Later on there can be some without anyone being kept out. */
+  modules: UnfitModule[]
+  /** How many still need a choice. */
+  left: number
+}
+
+export interface UnfitModule {
+  id: string
+  name: string
+  /** The version installed. */
+  version: string
+  situation: UnfitSituation
+  /** The version to update to. */
+  offer?: string
+  /** A version that is here and waits, as it asks for more than was agreed to: agreeToUpdate. */
+  pending?: string
+  /** Why its makers took its version back, or why its store can't be reached. */
+  why?: string
+  /** An administrator keeps it off for now, so it doesn't count as left. */
+  keptOff: boolean
+}
+
+/** needs-update: there is a version for this server. not-ready: there is none yet. withdrawn: its makers took its version back. offline: its store can't be reached. */
+export type UnfitSituation = 'needs-update' | 'not-ready' | 'withdrawn' | 'offline' | (string & {})
+
+export interface RemovedModule {
+  /** The libraries that wait for it to be installed again, by name. */
+  waiting: string[]
 }
 
 export type BackupJobKind = 'create' | 'inspect' | 'restore' | (string & {})
@@ -702,13 +801,6 @@ export interface BackupUndo {
   copy: string
 }
 
-export interface ResetRequest {
-  /** The word RESET, typed to be sure. */
-  confirm: string
-  /** Keep no copy, and remove earlier copies too. Off by default. */
-  delete?: boolean
-}
-
 export interface Restarting {
   /** True when the server restarts itself to carry it out. */
   restarting: boolean
@@ -716,6 +808,36 @@ export interface Restarting {
 
 export interface Cancelled {
   cancelled: boolean
+}
+
+export interface PortCheckRequest {
+  port: number
+}
+
+export interface PortCheck {
+  /** Why the server couldn't answer there. Empty when it could. */
+  problems: string[]
+  /** Worth knowing, though it would work. */
+  warnings: string[]
+}
+
+export interface PlaybackProfiles {
+  profiles: BuiltInProfile[]
+  /** Largest first. */
+  qualities: PictureQuality[]
+}
+
+export interface BuiltInProfile {
+  id: string
+  name: string
+  device: PlaybackDevice
+}
+
+export interface PictureQuality {
+  name: string
+  height: number
+  /** Picture and sound together, at most. */
+  kbps: number
 }
 
 /** The Documents folder, the folder the program is installed in, or a folder of one's own. */
@@ -1536,6 +1658,8 @@ export interface LibraryInput {
 export interface ModuleAsk {
   /** Such as library.read. */
   capability: string
+  /** What it lets the module do, in plain words. */
+  means: string
   /** Why the module says it needs it. */
   why: string
   /** Whether the module works without it. */
@@ -2666,6 +2790,199 @@ export interface RemoteEnded {
   ended: number
 }
 
+export type RepairArea = 'data' | 'metadata' | 'modules' | 'install' | 'features' | (string & {})
+
+export type RepairSeverity = 'ok' | 'info' | 'warn' | 'problem' | (string & {})
+
+/** safe loses nothing. careful changes data after a safety copy. manual is for a person to do. */
+export type RepairSafety = 'safe' | 'careful' | 'manual' | (string & {})
+
+export type RepairDoing = 'check' | 'fix' | 'remap' | (string & {})
+
+export interface RepairRunning {
+  doing: RepairDoing
+  /** What it is looking at, in words. */
+  step: string
+  percent: number
+}
+
+export interface RepairCheckInfo {
+  id: string
+  area: RepairArea
+  /** A question in plain words. */
+  title: string
+}
+
+export interface RepairChecked {
+  id: string
+  area: RepairArea
+  title: string
+  found: number
+}
+
+export interface RepairOption {
+  id: string
+  label: string
+  what: string
+  /** It goes online. */
+  network: boolean
+}
+
+export interface RepairIssue {
+  /** The same trouble has the same key on the next check. */
+  key: string
+  check: string
+  area: RepairArea
+  severity: RepairSeverity
+  title: string
+  /** What was found. */
+  what: string
+  /** What the fix does, or what is wanted of the person. */
+  fix?: string
+  safety: RepairSafety
+  canFix: boolean
+  /** The check couldn't run. */
+  notChecked: boolean
+  /** The fix needs an answer; remap is the new place of a folder. */
+  input?: string
+  steps: string[]
+  details: string[]
+  names: string[]
+  count?: number
+  /** How many names and details were left out. */
+  more: number
+  options: RepairOption[]
+}
+
+export interface RepairReport {
+  at: string
+  tookMs: number
+  checks: RepairChecked[]
+  /** Worst first. */
+  issues: RepairIssue[]
+  problems: number
+  warnings: number
+  notes: number
+  fixable: number
+}
+
+export interface RepairFixResult {
+  key: string
+  title: string
+  ok: boolean
+  /** What was done. */
+  done?: string
+  error?: string
+  /** Where the safety copy is. */
+  copy?: string
+  /** It takes over at the next start. */
+  restart: boolean
+}
+
+export interface RepairOutcome {
+  ok: boolean
+  /** Where the old files are, in the data folder. */
+  kept?: string
+  error?: string
+  at: string
+}
+
+export interface RepairView {
+  /** The checks there are. */
+  available: RepairCheckInfo[]
+  running?: RepairRunning
+  report?: RepairReport
+  results: RepairFixResult[]
+  /** A rebuilt database waits for the next start. */
+  restartNeeded: boolean
+  lastRepair?: RepairOutcome
+  /** The safety copies kept in the backups folder, newest first. */
+  copies: string[]
+}
+
+export interface RepairCheckRequest {
+  /** Check ids or areas. Left out or empty, every check. */
+  only?: string[]
+}
+
+export interface RepairFixRequest {
+  keys?: string[]
+  /** Every fix that loses nothing too. */
+  allSafe?: boolean
+  /** Another way of fixing that the one issue named offers. */
+  option?: string
+}
+
+export interface RemapRequest {
+  from: string
+  to: string
+  /** False only shows what would change. */
+  apply: boolean
+}
+
+export interface RemapPlan {
+  from: string
+  to: string
+  /** Library folders that change. */
+  roots: number
+  /** Every value that would change. */
+  rows: number
+  checked: number
+  found: number
+  sample: string[]
+  notFound: string[]
+  canApply: boolean
+  why?: string
+  applied: boolean
+  /** Where the safety copy is. */
+  copy?: string
+}
+
+export type ResetMode = 'keep-copy' | 'delete' | 'restore' | (string & {})
+
+export interface ResetCopy {
+  name: string
+  at: string
+  bytes: number
+}
+
+export interface ResetWaiting {
+  mode: ResetMode
+  copy?: string
+  at: string
+}
+
+export interface ResetOutcome {
+  ok: boolean
+  mode: ResetMode
+  copy?: string
+  error?: string
+  notes: string[]
+  at: string
+}
+
+export interface ResetView {
+  dataDir: string
+  /** Folders set elsewhere. A reset moves what is in them into a folder of their own there, and deletes none of it. */
+  outside: string[]
+  /** Newest first. */
+  copies: ResetCopy[]
+  pending?: ResetWaiting
+  last?: ResetOutcome
+  canRestart: boolean
+  /** Whether confirming takes a code too. */
+  twoFactor: boolean
+  /** Why a reset can't run now. */
+  blocked?: string
+}
+
+export interface ResetAsk {
+  /** Must be exactly RESET. */
+  confirm: string
+  /** False keeps everything in a copy in the data folder. True deletes everything, earlier copies too. */
+  delete: boolean
+}
+
 export interface UploadMade {
   /** What the command is given as params.upload. */
   upload: string
@@ -2792,6 +3109,8 @@ export interface ServerInfo {
   setupRequired: boolean
   /** The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own. */
   uiLanguage: string
+  /** True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise. */
+  afterUpdate?: boolean
 }
 
 /** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
@@ -2844,6 +3163,8 @@ export interface Settings {
   signInScreen: SignInScreen
   /** Whether the sign-in screen shows profiles away from home too. There, every profile needs its password. */
   profilesAway: boolean
+  /** Whether a device that asks to be approved also shows a PIN that changes every 30 seconds, which approving it takes. */
+  pairingPin: boolean
   /** Whether there's a parents' PIN. The PIN itself is never shown. */
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
@@ -2876,6 +3197,38 @@ export interface Settings {
   timeZoneRestart: boolean
 }
 
+export interface RatingGuide {
+  /** The server's ratingCountry. */
+  country: string
+  /** What ratingCountry can be, by name. */
+  countries: RatingCountry[]
+  systems: RatingSystem[]
+}
+
+export interface RatingCountry {
+  code: string
+  /** In English. Apps can name the code in their own language. */
+  name: string
+}
+
+export interface RatingSystem {
+  id: string
+  name: string
+  /** Left out when more than one country uses it. */
+  country?: string
+  kinds: RatedKind[]
+  /** The youngest first. */
+  ratings: RatingStep[]
+}
+
+export type RatedKind = 'film' | 'tv' | 'game' | 'music' | 'book' | (string & {})
+
+export interface RatingStep {
+  label: string
+  /** The youngest age it's meant for. An age limit lets it through at this age or above. */
+  age: number
+}
+
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
 export type SignInScreen = 'profiles' | 'names' | (string & {})
 
@@ -2894,6 +3247,7 @@ export interface SettingsChange {
   adultsManageKids?: boolean
   signInScreen?: SignInScreen
   profilesAway?: boolean
+  pairingPin?: boolean
   /** Four to twelve digits. Empty takes it away. */
   parentsPin?: string
   /** One of the countries the server knows the certificates of, such as US or GB. */
@@ -2946,6 +3300,242 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+/** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
+export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
+
+/** Why a version can't be installed here at all. */
+export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | 'fork' | (string & {})
+
+export type ModuleReleaseStatus = 'stable' | 'beta' | 'experimental' | 'incomplete' | (string & {})
+
+export interface ModuleWarning {
+  risk: ModuleRisk
+  /** What it is, in plain words. */
+  detail: string
+}
+
+export interface StoreVersion {
+  version: string
+  status: ModuleReleaseStatus
+  /** As the store says it, RFC 3339. */
+  publishedAt: string
+  /** Markdown. */
+  changelog?: string
+  /** Of the package for this system, in bytes. */
+  size?: number
+  /** What it asks for. */
+  capabilities: string[]
+  refused?: ModuleRefusal
+  warnings: ModuleWarning[]
+}
+
+export interface StoreModule {
+  id: string
+  /** The id of the store. */
+  store: string
+  name: string
+  summary: string
+  categories: string[]
+  /** Where its releases are, as owner/name. */
+  repo: string
+  /** Of the key that signs it, to compare by eye. */
+  fingerprint: string
+  /** The version installed. */
+  installed?: string
+  /** Whether what is installed is signed by someone else. */
+  otherMaker: boolean
+  versions: StoreVersion[]
+}
+
+export interface PendingUpdate {
+  version: string
+  asks: ModuleAsk[]
+  /** Which of them are new, or reach further than was agreed to. */
+  new: string[]
+}
+
+export interface FailedVersion {
+  version: string
+  why: string
+}
+
+export interface ManagedModule {
+  id: string
+  /** The version to go back to. */
+  previous?: string
+  pending?: PendingUpdate
+  /** A newer version that can be installed. */
+  latest?: string
+  /** Whether it stays at its version. */
+  pinned: boolean
+  autoUpdate: boolean
+  /** The id of the store it came from. Left out for a file. */
+  store?: string
+  accepted: ModuleRisk[]
+  /** Whether it was made for another version of the server, and stays off until it is updated. */
+  needsUpdate: boolean
+  /** Why its makers took this version back, when they did. */
+  withdrawn?: string
+  /** Versions that kept failing here. */
+  failed: FailedVersion[]
+}
+
+export interface ModuleStore {
+  id: string
+  name: string
+  url: string
+  /** Whether it is this project's own. */
+  official: boolean
+  /** Whether it may be on the home network. */
+  private: boolean
+  enabled: boolean
+  fingerprint: string
+  checkedAt?: string
+  /** Why the last look failed. What it said before is still used. */
+  problem?: string
+}
+
+export interface ModuleStoreList {
+  stores: ModuleStore[]
+}
+
+export interface StoreOverview {
+  modules: StoreModule[]
+  installed: ManagedModule[]
+  stores: ModuleStore[]
+}
+
+export interface StoreInstall {
+  /** From this store. Otherwise the one it came from, or the first that offers it. */
+  store?: string
+  /** Otherwise the newest that nothing has to be accepted for. */
+  version?: string
+  accept?: ModuleRisk[]
+  /** Whether to install the modules it needs too. */
+  withNeeded?: boolean
+}
+
+export interface ModuleStoreAddress {
+  url: string
+  /** Whether it may be on the home network. */
+  private?: boolean
+}
+
+export interface NewModuleStore {
+  name: string
+  url: string
+  /** The key from the preview, as ed25519: and base64. */
+  key: string
+  private?: boolean
+}
+
+export interface ModuleStoreChange {
+  enabled: boolean
+}
+
+export interface ModuleStorePreview {
+  key: string
+  fingerprint: string
+  /** The names of what it offers. */
+  modules: string[]
+}
+
+export interface ModuleUpdatesChange {
+  pinned?: boolean
+  autoUpdate?: boolean
+}
+
+export interface UpdateAgreement {
+  grants: string[]
+}
+
+export interface PageFailure {
+  /** The version the page came from. */
+  version: string
+  why: string
+}
+
+export interface ModuleNotices {
+  /** Empty when the module has none. */
+  text: string
+}
+
+export interface ModuleEvent {
+  id: number
+  at: string
+  /** Left out when it is about a store. */
+  module?: string
+  /** Such as installed, updated, went-back or failed. */
+  what: string
+  version?: string
+  /** Whoever did it. Left out when the server did. */
+  actor?: string
+  detail?: string
+}
+
+export interface ModuleEventList {
+  events: ModuleEvent[]
+}
+
+export interface ModuleKind {
+  id: string
+  /** An administrator's name for it, or the module's. */
+  label: string
+  moduleLabel: string
+  /** The id of the module. */
+  module: string
+  /** Whether the module is on. */
+  enabled: boolean
+}
+
+export interface ModuleKindList {
+  kinds: ModuleKind[]
+}
+
+export interface KindName {
+  /** Empty for the module's own name. */
+  label: string
+}
+
+/** How a module did. waiting: the new version is here, and waits for someone to agree to what it asks for. */
+export type UpdateStepState = 'queued' | 'working' | 'done' | 'waiting' | 'failed' | 'undone' | (string & {})
+
+export interface UpdateStep {
+  module: string
+  name: string
+  from: string
+  to: string
+  state: UpdateStepState
+  /** Why it failed. */
+  detail?: string
+}
+
+export interface UpdateRun {
+  startedAt: string
+  endedAt?: string
+  steps: UpdateStep[]
+}
+
+export interface UpdateRunAnswer {
+  run?: UpdateRun
+}
+
+export interface ModuleUpload {
+  /** Names it for the hour it waits. */
+  token: string
+  id: string
+  name: string
+  version: string
+  summary: string
+  fingerprint: string
+  asks: ModuleAsk[]
+  warnings: ModuleWarning[]
+}
+
+export interface UploadInstall {
+  accept?: ModuleRisk[]
 }
 
 export interface SyncplayInfo {
@@ -3365,6 +3955,24 @@ export const LIMITS = {
   },
   PairingAnswer: {
     code: { minLength: 1, maxLength: 20 },
+    pin: { maxLength: 12 },
+  },
+  InviteQuestion: {
+    find: { minLength: 64, maxLength: 64 },
+    nonce: { minLength: 64, maxLength: 64 },
+  },
+  InviteProof: {
+    find: { minLength: 64, maxLength: 64 },
+    nonce: { minLength: 64, maxLength: 64 },
+    serverNonce: { minLength: 64, maxLength: 64 },
+    proof: { minLength: 64, maxLength: 64 },
+    device: { minLength: 1, maxLength: 100 },
+    platform: { minLength: 1, maxLength: 40 },
+  },
+  InviteCode: {
+    code: { minLength: 1, maxLength: 20 },
+    device: { minLength: 1, maxLength: 100 },
+    platform: { minLength: 1, maxLength: 40 },
   },
   AccountInput: {
     name: { minLength: 1, maxLength: 40 },
@@ -3427,9 +4035,6 @@ export const LIMITS = {
   },
   BackupUndo: {
     copy: { minLength: 1, maxLength: 120 },
-  },
-  ResetRequest: {
-    confirm: { maxLength: 20 },
   },
   DataChoice: {
     path: { maxLength: 4096 },
@@ -3587,6 +4192,20 @@ export const LIMITS = {
   RemoteTestStart: {
     address: { maxLength: 300 },
   },
+  RepairCheckRequest: {
+    only: { maxItems: 100 },
+  },
+  RepairFixRequest: {
+    keys: { maxItems: 500 },
+    option: { maxLength: 60 },
+  },
+  RemapRequest: {
+    from: { minLength: 1, maxLength: 4096 },
+    to: { minLength: 1, maxLength: 4096 },
+  },
+  ResetAsk: {
+    confirm: { maxLength: 20 },
+  },
   UploadMade: {
     upload: { minLength: 1, maxLength: 100 },
   },
@@ -3652,6 +4271,32 @@ export const LIMITS = {
   NameMark: {
     text: { maxLength: 8 },
   },
+  StoreInstall: {
+    store: { maxLength: 64 },
+    version: { maxLength: 64 },
+    accept: { maxItems: 8 },
+  },
+  ModuleStoreAddress: {
+    url: { minLength: 1, maxLength: 500 },
+  },
+  NewModuleStore: {
+    name: { minLength: 1, maxLength: 60 },
+    url: { minLength: 1, maxLength: 500 },
+    key: { minLength: 1, maxLength: 100 },
+  },
+  UpdateAgreement: {
+    grants: { maxItems: 64 },
+  },
+  PageFailure: {
+    version: { minLength: 1, maxLength: 64 },
+    why: { maxLength: 2000 },
+  },
+  KindName: {
+    label: { maxLength: 60 },
+  },
+  UploadInstall: {
+    accept: { maxItems: 8 },
+  },
   SyncRoomDraft: {
     items: { minItems: 1, maxItems: 200 },
     index: { minimum: 0 },
@@ -3686,6 +4331,11 @@ export const LIMITS = {
 /** What `downloadBackup` can be asked. */
 export interface DownloadBackupQuery {
   st: string
+}
+
+/** What `speedTest` can be asked. */
+export interface SpeedTestQuery {
+  kb?: number
 }
 
 /** What `downloadLogBundle` can be asked. */
@@ -3873,6 +4523,22 @@ export interface UploadForCommandQuery {
   action: string
 }
 
+/** What `removeModule` can be asked. */
+export interface RemoveModuleQuery {
+  /** Whether its data stays, for when it comes back. It does unless this says not. */
+  keepData?: boolean
+}
+
+/** What `listModuleEvents` can be asked. */
+export interface ListModuleEventsQuery {
+  /** Only this module. */
+  module?: string
+  /** Only what came before the event with this id. */
+  before?: number
+  /** At most this many, 200 otherwise. */
+  limit?: number
+}
+
 /** What `getSyncRoom` can be asked. */
 export interface GetSyncRoomQuery {
   /** The caller's seat. */
@@ -4016,8 +4682,38 @@ export const claimPairing = (http: Http, pairingId: string, body: PairingClaim, 
 /** See which device is showing a code, before approving it. */
 export const findPairing = (http: Http, body: PairingCode, options?: Options): Promise<PairingRequest> => http.json('POST', '/pairings/find', body, options)
 
+/** Make a code that signs a device in once, to type on that device. */
+export const inviteDevice = (http: Http, body: NewDeviceInvite, options?: Options): Promise<DeviceInvite> => http.json('POST', '/pairings/invites', body, options)
+
+/** Whether a code you made was used, and by which device. Ask every 3 seconds while you show it. */
+export const getDeviceInvite = (http: Http, inviteId: string, options?: Options): Promise<DeviceInviteState> => http.json('GET', `/pairings/invites/${segment(inviteId)}`, undefined, options)
+
+/** Take back a code you made. A device that used it stays signed in. */
+export const cancelDeviceInvite = (http: Http, inviteId: string, options?: Options): Promise<void> => http.none('DELETE', `/pairings/invites/${segment(inviteId)}`, undefined, options)
+
+/** Ask a server to prove that it made the code typed on this device, without telling it the code. */
+export const challengeInvite = (http: Http, body: InviteQuestion, options?: Options): Promise<InviteChallenge> => http.json('POST', '/pairings/challenge', body, options)
+
+/** Sign this device in by proving that it knows a code, after challengeInvite. */
+export const answerInvite = (http: Http, body: InviteProof, options?: Options): Promise<SignedIn> => http.json('POST', '/pairings/prove', body, options)
+
+/** Sign this device in with a code someone made for it. */
+export const redeemInvite = (http: Http, body: InviteCode, options?: Options): Promise<SignedIn> => http.json('POST', '/pairings/redeem', body, options)
+
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
+
+/** Which modules don't run on this version, and what can be done about each. installFromStore updates one. */
+export const getAfterUpdate = (http: Http, options?: Options): Promise<AfterUpdate> => http.json('GET', '/server/after-update', undefined, options)
+
+/** Look at the stores again, and let everyone in. 409 modules_left while a module still needs a choice. */
+export const finishAfterUpdate = (http: Http, options?: Options): Promise<AfterUpdate> => http.json('POST', '/server/after-update/finish', undefined, options)
+
+/** Leave a module off that has no version for this server yet. It keeps everything it has, and asks again once there is one. */
+export const keepModuleOff = (http: Http, moduleId: string, options?: Options): Promise<AfterUpdate> => http.json('POST', `/server/after-update/modules/${segment(moduleId)}/keep-off`, undefined, options)
+
+/** Remove a module that needs a choice, and keep its data. Unlike removeModule, a library that needs it doesn't stop this. */
+export const removeUnfitModule = (http: Http, moduleId: string, options?: Options): Promise<RemovedModule> => http.json('POST', `/server/after-update/modules/${segment(moduleId)}/remove`, undefined, options)
 
 /** The backups kept, the folder and schedule, and how the job going is. */
 export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)
@@ -4068,11 +4764,24 @@ export const setBackupSchedule = (http: Http, body: BackupScheduleChange, option
 /** Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy. */
 export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/backup/undo', body, options)
 
-/** Start the server's data over, as a new install, when it next starts, and restart. Takes a confirmed session. */
-export const resetServer = (http: Http, body: ResetRequest, options?: Options): Promise<Restarting> => http.json('POST', '/reset', body, options)
-
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
+
+/** Whether the server could answer on a port. Nothing is saved. */
+export const checkPort = (http: Http, body: PortCheckRequest, options?: Options): Promise<PortCheck> => http.json('POST', '/network/check', body, options)
+
+/**
+ * Zeros to download, to measure the connection.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const speedTestPath = (query?: SpeedTestQuery): string => `/playback/speedtest${search(query)}`
+
+/** Zeros to download, to measure the connection. */
+export const speedTest = (http: Http, query?: SpeedTestQuery, options?: Options): Promise<Response> => http.raw('GET', speedTestPath(query), undefined, options)
+
+/** The built-in device profiles, and the picture sizes a player's quality menu offers. */
+export const listPlaybackProfiles = (http: Http, options?: Options): Promise<PlaybackProfiles> => http.json('GET', '/playback/profiles', undefined, options)
 
 /** Where the server's data is, the places it can move to, and how the last move went. */
 export const getDataLocation = (http: Http, options?: Options): Promise<DataLocation> => http.json('GET', '/data-location', undefined, options)
@@ -4492,6 +5201,33 @@ export const endPlainSessions = (http: Http, options?: Options): Promise<RemoteE
 /** Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses. */
 export const startRemoteTest = (http: Http, body: RemoteTestStart, options?: Options): Promise<RemoteTest> => http.json('POST', '/remote/test', body, options)
 
+/** The repair page: the last check, the fixes on offer, the work going on and any repair waiting. */
+export const getRepair = (http: Http, options?: Options): Promise<RepairView> => http.json('GET', '/repair', undefined, options)
+
+/** Look for trouble, with all the checks or some. */
+export const runHealthChecks = (http: Http, body: RepairCheckRequest, options?: Options): Promise<RepairView> => http.json('POST', '/repair/check', body, options)
+
+/** Apply fixes from the last check, by key or every safe one. */
+export const applyRepairFixes = (http: Http, body: RepairFixRequest, options?: Options): Promise<RepairView> => http.json('POST', '/repair/fix', body, options)
+
+/** A drive or folder moved: see what would change, or point the records at the new place. */
+export const remapFolder = (http: Http, body: RemapRequest, options?: Options): Promise<RemapPlan> => http.json('POST', '/repair/remap', body, options)
+
+/** Restart so that a rebuilt database takes over. */
+export const restartForRepair = (http: Http, options?: Options): Promise<Restarting> => http.json('POST', '/repair/restart', undefined, options)
+
+/** Starting over: the copies kept, a reset that waits, how the last went and why one can't run. */
+export const getReset = (http: Http, options?: Options): Promise<ResetView> => http.json('GET', '/reset', undefined, options)
+
+/** Start the server's data over, and restart. */
+export const requestReset = (http: Http, body: ResetAsk, options?: Options): Promise<Restarting> => http.json('POST', '/reset', body, options)
+
+/** Delete a copy kept by an earlier reset for good. Takes a confirmed session. */
+export const deleteResetCopy = (http: Http, name: string, options?: Options): Promise<void> => http.none('DELETE', `/reset/copies/${segment(name)}`, undefined, options)
+
+/** Take back a reset that waits for the next start. */
+export const cancelReset = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/reset/request', undefined, options)
+
 /** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
@@ -4605,6 +5341,100 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** The age ratings the server knows, and the age each stands for, to explain an age limit with. */
+export const getRatings = (http: Http, options?: Options): Promise<RatingGuide> => http.json('GET', '/ratings', undefined, options)
+
+/** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
+export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)
+
+/** Look at every store in use now. A look less than a minute old is used again. A version taken back as unsafe is turned off. */
+export const checkStores = (http: Http, options?: Options): Promise<ModuleStoreList> => http.json('POST', '/store/check', undefined, options)
+
+/** Install a module from a store, or another version of it, in the background. 409 risky or needs_modules when there is something to agree to first. */
+export const installFromStore = (http: Http, moduleId: string, body: StoreInstall, options?: Options): Promise<Task> => http.json('POST', `/store/modules/${segment(moduleId)}/install`, body, options)
+
+/** Update every module that has a newer version and isn't pinned, in the background. */
+export const updateAllModules = (http: Http, options?: Options): Promise<Task> => http.json('POST', '/store/update-all', undefined, options)
+
+/** How each module did the last time every module was updated, or does now. */
+export const getUpdateRun = (http: Http, options?: Options): Promise<UpdateRunAnswer> => http.json('GET', '/store/run', undefined, options)
+
+/** Forget the last run. What it did stays. */
+export const forgetUpdateRun = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/store/run', undefined, options)
+
+/** Take the last run back, in the background: each module it updated goes back to the version it had. Takes a confirmed session. */
+export const undoUpdateRun = (http: Http, options?: Options): Promise<Task> => http.json('POST', '/store/run/undo', undefined, options)
+
+/** Where modules come from. */
+export const listModuleStores = (http: Http, options?: Options): Promise<ModuleStoreList> => http.json('GET', '/store/stores', undefined, options)
+
+/** Add a store, after previewModuleStore. The key has to be the one its catalogue is signed with. Takes a confirmed session. */
+export const addModuleStore = (http: Http, body: NewModuleStore, options?: Options): Promise<ModuleStore> => http.json('POST', '/store/stores', body, options)
+
+/** Look at a store without adding it: what it offers, and the key it's signed with. One on the home network takes a confirmed session. */
+export const previewModuleStore = (http: Http, body: ModuleStoreAddress, options?: Options): Promise<ModuleStorePreview> => http.json('POST', '/store/stores/preview', body, options)
+
+/** Use a store, or not. */
+export const setModuleStore = (http: Http, storeId: string, body: ModuleStoreChange, options?: Options): Promise<ModuleStore> => http.json('PUT', `/store/stores/${segment(storeId)}`, body, options)
+
+/** Remove a store. Modules that came from it stay. This project's own can only be turned off. */
+export const removeModuleStore = (http: Http, storeId: string, options?: Options): Promise<void> => http.none('DELETE', `/store/stores/${segment(storeId)}`, undefined, options)
+
+/** Look at one store now. */
+export const checkModuleStore = (http: Http, storeId: string, options?: Options): Promise<ModuleStore> => http.json('POST', `/store/stores/${segment(storeId)}/check`, undefined, options)
+
+/** Remove a module. 409 needed when libraries or modules that are on can't do without it. */
+export const removeModule = (http: Http, moduleId: string, query?: RemoveModuleQuery, options?: Options): Promise<void> => http.none('DELETE', `/store/installed/${segment(moduleId)}${search(query)}`, undefined, options)
+
+/** Keep a module at its version, or let it update itself. */
+export const setModuleUpdates = (http: Http, moduleId: string, body: ModuleUpdatesChange, options?: Options): Promise<ManagedModule> => http.json('PUT', `/store/installed/${segment(moduleId)}/updates`, body, options)
+
+/** Go back to the version before. It stays there until it is unpinned. */
+export const rollBackModule = (http: Http, moduleId: string, options?: Options): Promise<Module> => http.json('POST', `/store/installed/${segment(moduleId)}/rollback`, undefined, options)
+
+/** Agree to what a waiting update asks for, and run it. */
+export const agreeToUpdate = (http: Http, moduleId: string, body: UpdateAgreement, options?: Options): Promise<Module> => http.json('POST', `/store/installed/${segment(moduleId)}/pending`, body, options)
+
+/** Let a waiting update go. The next update offers it again. */
+export const declineUpdate = (http: Http, moduleId: string, options?: Options): Promise<void> => http.none('DELETE', `/store/installed/${segment(moduleId)}/pending`, undefined, options)
+
+/** Take back what was accepted to have this version: the version before runs again, or the module is turned off. Takes a confirmed session. */
+export const takeBackAcceptance = (http: Http, moduleId: string, options?: Options): Promise<Module> => http.json('DELETE', `/store/installed/${segment(moduleId)}/accepted`, undefined, options)
+
+/** Say that a module's page failed in this browser. Three from administrators in a day, and the version makes way for the one before. */
+export const reportModulePage = (http: Http, moduleId: string, body: PageFailure, options?: Options): Promise<void> => http.none('POST', `/store/installed/${segment(moduleId)}/reports`, body, options)
+
+/**
+ * A module's icon.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getModuleIconPath = (moduleId: string): string => `/store/installed/${segment(moduleId)}/icon`
+
+/** A module's icon. */
+export const getModuleIcon = (http: Http, moduleId: string, options?: Options): Promise<Response> => http.raw('GET', getModuleIconPath(moduleId), undefined, options)
+
+/** The licences of a module, and of what it is made of. */
+export const getModuleNotices = (http: Http, moduleId: string, options?: Options): Promise<ModuleNotices> => http.json('GET', `/store/installed/${segment(moduleId)}/notices`, undefined, options)
+
+/** What happened to modules and stores, and who did it, the latest first. */
+export const listModuleEvents = (http: Http, query?: ListModuleEventsQuery, options?: Options): Promise<ModuleEventList> => http.json('GET', `/store/audit${search(query)}`, undefined, options)
+
+/** The kinds of library that installed modules add. */
+export const listModuleKinds = (http: Http, options?: Options): Promise<ModuleKindList> => http.json('GET', '/store/kinds', undefined, options)
+
+/** Call a kind of library something else. */
+export const nameModuleKind = (http: Http, kind: string, body: KindName, options?: Options): Promise<ModuleKindList> => http.json('PUT', `/store/kinds/${segment(kind)}/label`, body, options)
+
+/** Send a package (.wmod), to be looked at before it's installed. */
+export const uploadModule = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/store/uploads', undefined, options)
+
+/** Let a package that was sent go. */
+export const discardUpload = (http: Http, token: string, options?: Options): Promise<void> => http.none('DELETE', `/store/uploads/${segment(token)}`, undefined, options)
+
+/** Install a package that was sent. 409 risky when there is something to accept first. */
+export const installUpload = (http: Http, token: string, body: UploadInstall, options?: Options): Promise<Module> => http.json('POST', `/store/uploads/${segment(token)}/install`, body, options)
 
 /** What watch parties offer this profile: whether they are on, what it may do, the limits, and its own rooms and invitations. */
 export const getSyncplay = (http: Http, options?: Options): Promise<SyncplayInfo> => http.json('GET', '/syncplay', undefined, options)

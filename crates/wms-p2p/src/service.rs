@@ -10,7 +10,7 @@
 use std::{
     collections::HashMap,
     sync::{
-        Arc, Mutex, PoisonError, RwLock,
+        Arc, Mutex, OnceLock, PoisonError, RwLock,
         atomic::{AtomicU16, AtomicU64, Ordering},
     },
     time::Duration,
@@ -229,7 +229,13 @@ struct Inner {
     enrols: AtomicU64,
     enrols_refused: AtomicU64,
     refused_not_listed: AtomicU64,
+    /// Makes the code that signs in a device an invite put on the list.
+    sign_in: OnceLock<SignInCode>,
 }
+
+/// Makes a code that signs one device in as an account, for whoever invited it: the account, then who made the invite.
+/// `None` when it can't, which leaves the device on the list to sign in by itself.
+pub type SignInCode = Arc<dyn Fn(i64, i64) -> Option<String> + Send + Sync>;
 
 /// Private connections, over the server's database and its helper. Cloning it is cheap.
 #[derive(Clone)]
@@ -279,8 +285,14 @@ impl Service {
             enrols: AtomicU64::new(0),
             enrols_refused: AtomicU64::new(0),
             refused_not_listed: AtomicU64::new(0),
+            sign_in: OnceLock::new(),
         };
         Ok(Service { inner: Arc::new(inner) })
+    }
+
+    /// Where the codes come from that sign in the devices invites put on the list. Set once, as the server starts.
+    pub fn signs_in_with(&self, codes: SignInCode) {
+        let _ = self.inner.sign_in.set(codes);
     }
 
     /// A port set on the machine (the one a container publishes) wins over the one chosen here, and isn't saved.
@@ -621,6 +633,7 @@ impl Service {
                 ok: false,
                 reason: reason.to_owned(),
                 error: words.to_owned(),
+                code: String::new(),
                 server_name: String::new(),
                 addrs: Vec::new(),
             }
@@ -638,6 +651,7 @@ impl Service {
                 ok: false,
                 reason: "too-many-tries".into(),
                 error: "Too many tries from this device. Wait a minute and try again.".into(),
+                code: String::new(),
                 server_name: String::new(),
                 addrs: Vec::new(),
             };
@@ -722,11 +736,12 @@ impl Service {
                 if let Some(find) = &join {
                     tx.execute("DELETE FROM p2p_joins WHERE find = ?1", [find])?;
                 }
-                Ok(Outcome::Yes(Box::new(listed), again))
+                Ok(Outcome::Yes(Box::new(listed), again, (invite.account_id, invite.made_by)))
             })
             .await;
         match outcome {
-            Ok(Outcome::Yes(device, again)) => {
+            Ok(Outcome::Yes(device, again, (account, by))) => {
+                let code = self.inner.sign_in.get().and_then(|make| make(account, by)).unwrap_or_default();
                 self.inner
                     .devices
                     .write()
@@ -759,6 +774,7 @@ impl Service {
                     ok: true,
                     reason: String::new(),
                     error: String::new(),
+                    code,
                     server_name: name,
                     addrs,
                 }
@@ -1253,7 +1269,8 @@ impl Service {
 
 /// What using an invite came to.
 enum Outcome {
-    Yes(Box<Device>, bool),
+    /// The device, whether it showed the invite before, and the account it is for with who made it.
+    Yes(Box<Device>, bool, (i64, i64)),
     No(&'static str, &'static str),
     Refused(String),
 }

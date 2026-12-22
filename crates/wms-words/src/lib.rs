@@ -42,10 +42,7 @@ impl Words {
     /// The words of a language, by its code in [`LANGUAGES`]; any other code is English.
     pub fn of(language: &str) -> Words {
         let language = LANGUAGES.iter().map(|(code, _)| *code).find(|code| *code == language).unwrap_or("en");
-        match kept::catalogue(language) {
-            None => Words { language: "en", catalogue: None },
-            catalogue => Words { language, catalogue },
-        }
+        Words { language, catalogue: kept::catalogue(language) }
     }
 
     /// The code of the language, for `Content-Language`.

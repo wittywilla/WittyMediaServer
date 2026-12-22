@@ -47,6 +47,8 @@ pub enum Read {
     MetricsNow,
     /// Updates.
     Update,
+    /// The modules made for an older version of the server.
+    AfterUpdate,
     /// Where the server keeps its data.
     DataLocation,
     /// Remote access.

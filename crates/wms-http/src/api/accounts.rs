@@ -425,27 +425,89 @@ impl AccountsApi for App {
 
     async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {
         let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).map_err(problem)?;
-        let core::Pairing { id, code, secret, expires_at } = made;
-        Ok(Pairing { id, code, secret: secret.into(), expires_at: when(expires_at) }.into())
+        let core::Pairing { id, code, secret, pin, expires_at } = made;
+        Ok(Pairing { id, code, secret: secret.into(), pin, expires_at: when(expires_at) }.into())
     }
 
     async fn claim_pairing(&self, _: Caller, pairing_id: String, body: PairingClaim) -> Outcome<PairingState> {
         let claimed = self.core.claim_pairing(&pairing_id, body.secret.expose()).await.map_err(problem)?;
-        Ok(PairingState { approved: claimed.is_some(), signed_in: claimed.map(signed_in) }.into())
+        let state = match claimed {
+            core::Claim::Waiting(pin) => PairingState { approved: false, pin, signed_in: None },
+            core::Claim::SignedIn(s) => PairingState { approved: true, pin: None, signed_in: Some(signed_in(*s)) },
+        };
+        Ok(state.into())
     }
 
     async fn find_pairing(&self, caller: Caller, body: PairingCode) -> Outcome<PairingRequest> {
         let asking = self.core.find_pairing(&body.code, caller.origin.address).map_err(problem)?;
         let core::Asking { id, device, platform, address, expires_at } = asking;
         let address = address.to_string();
-        Ok(PairingRequest { id, device, platform, address, expires_at: when(expires_at) }.into())
+        let pin_needed = self.core.pairing_needs_pin();
+        Ok(PairingRequest { id, device, platform, address, pin_needed, expires_at: when(expires_at) }.into())
     }
 
     async fn answer_pairing(&self, caller: Caller, pairing_id: String, body: PairingAnswer) -> Outcome<()> {
         let account = body.account_id.as_deref().map(number).transpose()?;
         let (viewer, address) = (caller.viewer()?, caller.origin.address);
-        let answer = self.core.answer_pairing(viewer, &pairing_id, &body.code, body.approve, account, address);
-        answer.await.map_err(problem)?;
+        let answer = core::Answer { code: &body.code, pin: body.pin.as_deref(), approve: body.approve, account };
+        self.core.answer_pairing(viewer, &pairing_id, answer, address).await.map_err(problem)?;
         Ok(().into())
     }
+
+    async fn invite_device(&self, caller: Caller, body: NewDeviceInvite) -> Outcome<DeviceInvite> {
+        let account = body.account_id.as_deref().map(number).transpose()?;
+        let core::Invite { id, code, expires_at } =
+            self.core.invite_device(caller.viewer()?, account).await.map_err(problem)?;
+        Ok(DeviceInvite { id, code, expires_at: when(expires_at) }.into())
+    }
+
+    async fn get_device_invite(&self, caller: Caller, invite_id: String) -> Outcome<DeviceInviteState> {
+        let core::InviteState { used_by, expires_at } =
+            self.core.invite_state(caller.viewer()?, &invite_id).map_err(problem)?;
+        Ok(DeviceInviteState { used_by, expires_at: when(expires_at) }.into())
+    }
+
+    async fn cancel_device_invite(&self, caller: Caller, invite_id: String) -> Outcome<()> {
+        self.core.cancel_invite(caller.viewer()?, &invite_id).map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn challenge_invite(&self, _: Caller, body: InviteQuestion) -> Outcome<InviteChallenge> {
+        let (find, nonce) = (key(&body.find, "/find")?, key(&body.nonce, "/nonce")?);
+        let made = self.core.challenge_invite(&find, &nonce).map_err(problem)?;
+        let server_id = self.core.server_id().to_owned();
+        Ok(InviteChallenge { server_id, nonce: in_hex(&made.nonce), proof: in_hex(&made.proof) }.into())
+    }
+
+    async fn answer_invite(&self, caller: Caller, body: InviteProof) -> Outcome<SignedIn> {
+        let InviteProof { find, nonce, server_nonce, proof, device, platform } = body;
+        let (find, proof) = (key(&find, "/find")?, key(&proof, "/proof")?);
+        let nonces = (&key(&nonce, "/nonce")?, &key(&server_nonce, "/serverNonce")?);
+        let made = self.core.answer_invite(&find, nonces, &proof, (&device, &platform), caller.origin.address);
+        Ok(signed_in(made.await.map_err(problem)?).into())
+    }
+
+    async fn redeem_invite(&self, caller: Caller, body: InviteCode) -> Outcome<SignedIn> {
+        let InviteCode { code, device, platform } = body;
+        let made = self.core.redeem_invite(&code, &device, &platform, caller.origin.address);
+        Ok(signed_in(made.await.map_err(problem)?).into())
+    }
+}
+
+/// 32 bytes in hex, as a field has them.
+fn key(text: &str, field: &str) -> Result<[u8; 32], Problem> {
+    let wrong =
+        || Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "That isn't 32 bytes in hex.").field(field);
+    let mut out = [0; 32];
+    if text.len() != 64 || !text.is_ascii() {
+        return Err(wrong());
+    }
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).map_err(|_| wrong())?;
+    }
+    Ok(out)
+}
+
+fn in_hex(bytes: &[u8; 32]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

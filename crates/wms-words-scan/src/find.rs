@@ -24,7 +24,13 @@ use syn::{
 use crate::key::{Shapes, from_format, is_sentence, parts};
 
 /// Functions and methods that show the arguments with these numbers (a method's own value isn't one).
-const SHOWN_BY: [(&str, &[usize]); 9] = [
+const SHOWN_BY: [(&str, &[usize]); 16] = [
+    ("Issue::new", &[3]),
+    ("FixError::said", &[0]),
+    ("not_checked", &[1, 2]),
+    ("not_running", &[1]),
+    ("with_meta", &[1]),
+    (".what", &[0]),
     ("Problem::new", &[2]),
     ("Invalid::new", &[1]),
     ("Error::invalid", &[1]),
@@ -32,6 +38,7 @@ const SHOWN_BY: [(&str, &[usize]); 9] = [
     ("Answer::message", &[0]),
     (".detail", &[0]),
     (".fix", &[0]),
+    (".steps", &[0]),
     (".wrong", &[1]),
     (".with_message", &[0]),
 ];
@@ -198,6 +205,7 @@ impl Walk<'_, '_> {
             Expr::MethodCall(m) if matches!(m.method.to_string().as_str(), "into" | "to_owned" | "to_string") => {
                 self.shown(&m.receiver);
             }
+            Expr::Array(a) => a.elems.iter().for_each(|e| self.shown(e)),
             Expr::If(i) => {
                 self.visit_expr(&i.cond);
                 i.then_branch.stmts.iter().for_each(|s| self.last(s));

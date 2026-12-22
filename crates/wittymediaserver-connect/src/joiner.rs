@@ -44,6 +44,8 @@ pub enum JoinEvent {
         reason: String,
         /// Why not, in words.
         error: String,
+        /// A code that signs this device in, once, within a few minutes.
+        code: String,
         /// The server's name.
         #[serde(rename = "serverName")]
         server_name: String,
@@ -251,6 +253,7 @@ where
                         ok: r.ok,
                         reason: r.reason,
                         error: r.error,
+                        code: r.code,
                         server_name: r.server_name,
                         addrs: r.addrs,
                         relay_ready: r.relay_ready,

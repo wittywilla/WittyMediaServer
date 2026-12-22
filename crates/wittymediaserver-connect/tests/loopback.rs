@@ -345,12 +345,14 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
             ok: true,
             reason: String::new(),
             error: String::new(),
+            code: "ABCDEFGH".into(),
             server_name: "Home".into(),
             addrs: Vec::new(),
         }))
         .await;
     let response = shown.await.expect("joins").expect("an answer");
     assert!(response.ok && response.server_name == "Home" && !response.addrs.is_empty(), "{response:?}");
+    assert_eq!(response.code, "ABCDEFGH", "what signs the device in arrives with its place on the list");
 
     // Too many tries from one key are refused by the helper itself, without bothering the server: the sixth within a
     // minute never becomes an event.
@@ -365,6 +367,7 @@ async fn an_invite_is_passed_to_the_server_and_its_answer_back() {
                 ok: false,
                 reason: "wrong".into(),
                 error: "No.".into(),
+                code: String::new(),
                 server_name: String::new(),
                 addrs: Vec::new(),
             };
@@ -411,6 +414,7 @@ async fn a_code_is_proved_both_ways_before_the_server_hears_of_it() {
             ok: true,
             reason: String::new(),
             error: String::new(),
+            code: "ABCDEFGH".into(),
             server_name: "Home".into(),
             addrs: Vec::new(),
         }))
@@ -652,6 +656,7 @@ async fn an_answer_waits_until_the_owners_relays_have_the_new_list() {
             ok: true,
             reason: String::new(),
             error: String::new(),
+            code: "ABCDEFGH".into(),
             server_name: "Home".into(),
             addrs: Vec::new(),
         }))
@@ -904,6 +909,7 @@ async fn a_code_is_found_through_the_address_book_and_taken() {
             ok: true,
             reason: String::new(),
             error: String::new(),
+            code: "ABCDEFGH".into(),
             server_name: "Home".into(),
             addrs: Vec::new(),
         }))
@@ -1030,12 +1036,14 @@ async fn client_mode_carries_the_apps_requests_and_turns_others_away() {
             ok: true,
             reason: String::new(),
             error: String::new(),
+            code: "ABCDEFGH".into(),
             server_name: "Home".into(),
             addrs: Vec::new(),
         }))
         .await;
     let answered = next_of(&mut out, "enrol", 20).await;
     assert_eq!((answered["ok"].as_bool(), answered["serverName"].as_str()), (Some(true), Some("Home")));
+    assert_eq!(answered["code"], "ABCDEFGH");
     assert_eq!(answered["relayReady"], true);
 
     input.write_all(b"{\"type\":\"quit\"}\n").await.expect("writes");

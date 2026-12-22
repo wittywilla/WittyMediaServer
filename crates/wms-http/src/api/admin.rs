@@ -21,8 +21,8 @@ use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
-    AccountsApi, BackupApi, DataLocationApi, LibrariesApi, LogsApi, NotificationsApi, P2pApi, RemoteApi, SettingsApi,
-    SystemApi, UpdateApi,
+    AccountsApi, AfterUpdateApi, BackupApi, DataLocationApi, LibrariesApi, LogsApi, NotificationsApi, P2pApi,
+    RemoteApi, SettingsApi, StoreApi, SystemApi, UpdateApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -223,6 +223,7 @@ impl App {
             Read::System => value(self.get_system(c).await),
             Read::MetricsNow => value(self.get_metrics_now(c, GetMetricsNowQuery::default()).await),
             Read::Update => value(self.get_update(c).await),
+            Read::AfterUpdate => value(self.get_after_update(c).await),
             Read::DataLocation => value(self.get_data_location(c).await),
             Read::Remote => value(self.get_remote(c).await),
             Read::P2pSettings => value(self.get_p2p_settings(c).await),
@@ -318,6 +319,35 @@ impl App {
                     _ => return Err(Problem::not_found().detail("There's no such command.")),
                 };
                 Ok(done("Done."))
+            }
+            op if op.starts_with("admin.afterUpdate.") => {
+                let module = form.text("module").unwrap_or_default();
+                Ok(match op {
+                    "admin.afterUpdate.check" => {
+                        self.check_stores(c).await?;
+                        done("The stores were asked again.")
+                    }
+                    "admin.afterUpdate.update" => {
+                        let newest = StoreInstall { store: None, version: None, accept: None, with_needed: Some(true) };
+                        self.install_from_store(c, module, newest).await?;
+                        noted("It's being updated. This page changes when it's done.", "info")
+                    }
+                    "admin.afterUpdate.keepOff" => {
+                        self.keep_module_off(c, module).await?;
+                        done("It stays off for now.")
+                    }
+                    "admin.afterUpdate.remove" => {
+                        let waiting = self.remove_unfit_module(c, module).await?.into_value().waiting;
+                        match waiting.as_slice() {
+                            [] => done("It was removed. What it saved is kept."),
+                            some => done(&format!(
+                                "It was removed. These libraries wait for it to come back: {}.",
+                                isolate(&some.join(", "))
+                            )),
+                        }
+                    }
+                    _ => return Err(Problem::not_found().detail("There's no such command.")),
+                })
             }
             "admin.data.move" => {
                 let choice = form.text("choice").unwrap_or_else(|| "custom".into());

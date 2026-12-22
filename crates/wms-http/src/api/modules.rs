@@ -4,12 +4,14 @@
 //! Installed modules: listing them, turning them on and off, installing a package, and a module's own routes.
 
 use axum::{
+    body::Body,
     extract::{Path, Request},
     http::{StatusCode, Uri},
     response::{IntoResponse, Response},
 };
 use http_body_util::BodyExt;
 use std::io::Write;
+use tempfile::NamedTempFile;
 use witty_client_api::types::*;
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
 use wms_core::{KindAges, Viewer};
@@ -26,14 +28,15 @@ impl ModulesApi for App {
         Ok(ModuleList { modules: list.into_iter().map(module).collect() }.into())
     }
 
-    async fn set_module(&self, _: Caller, module_id: String, body: ModuleChange) -> Outcome<Module> {
-        let m = self.running_modules()?.set(&module_id, body.enabled, body.grants).await.map_err(trouble)?;
+    async fn set_module(&self, caller: Caller, module_id: String, body: ModuleChange) -> Outcome<Module> {
+        let by = super::store::actor(&caller)?;
+        let m = self.running_modules()?.set(&module_id, body.enabled, body.grants, &by).await.map_err(trouble)?;
         Ok(module(m).into())
     }
 }
 
 impl App {
-    fn running_modules(&self) -> Result<&modules::Modules, Problem> {
+    pub(super) fn running_modules(&self) -> Result<&modules::Modules, Problem> {
         self.modules.as_ref().ok_or_else(|| {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "modules_off", "Modules aren't running on this server")
         })
@@ -66,30 +69,10 @@ impl App {
     pub(crate) async fn install_module(self, request: Request) -> Response {
         let (parts, body) = request.into_parts();
         let answer = async {
-            self.caller(&parts, Auth::Admin).await?;
+            let by = super::store::actor(&self.caller(&parts, Auth::Admin).await?)?;
             let modules = self.running_modules()?;
-            // Written to the data folder, not kept in memory: a package can be large.
-            let mut file = tempfile::NamedTempFile::new_in(modules.incoming()).map_err(|e| Problem::internal(&e))?;
-            let (mut body, mut size) = (body, 0usize);
-            while let Some(frame) = body.frame().await {
-                let frame = frame.map_err(|e| {
-                    Problem::new(StatusCode::BAD_REQUEST, "invalid", "The package didn't arrive whole")
-                        .detail(e.to_string())
-                })?;
-                if let Some(bytes) = frame.data_ref() {
-                    size += bytes.len();
-                    if size > MAX_PACKAGE {
-                        return Err(Problem::new(
-                            StatusCode::PAYLOAD_TOO_LARGE,
-                            "too_large",
-                            "The package is too large",
-                        ));
-                    }
-                    file.write_all(bytes).map_err(|e| Problem::internal(&e))?;
-                }
-            }
-            file.flush().map_err(|e| Problem::internal(&e))?;
-            let m = modules.install(file.path()).await.map_err(trouble)?;
+            let file = receive(modules, body).await?;
+            let m = modules.install(file.path(), &by).await.map_err(trouble)?;
             let json = serde_json::to_vec(&module(m)).map_err(|e| Problem::internal(&e))?;
             Ok::<_, Problem>(([(http::header::CONTENT_TYPE, "application/json")], json))
         };
@@ -140,6 +123,26 @@ impl App {
     }
 }
 
+/// Writes a package that is sent to the data folder: it can be too large to keep in memory.
+pub(super) async fn receive(modules: &modules::Modules, mut body: Body) -> Result<NamedTempFile, Problem> {
+    let mut file = NamedTempFile::new_in(modules.incoming()).map_err(|e| Problem::internal(&e))?;
+    let mut size = 0;
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|e| {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The package didn't arrive whole").detail(e.to_string())
+        })?;
+        if let Some(bytes) = frame.data_ref() {
+            size += bytes.len();
+            if size > MAX_PACKAGE {
+                return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The package is too large"));
+            }
+            file.write_all(bytes).map_err(|e| Problem::internal(&e))?;
+        }
+    }
+    file.flush().map_err(|e| Problem::internal(&e))?;
+    Ok(file)
+}
+
 /// Who a module is told it acts for.
 fn person(v: &Viewer) -> modules::Person {
     let limited = !v.account.role.is_adult();
@@ -155,7 +158,11 @@ fn person(v: &Viewer) -> modules::Person {
     }
 }
 
-fn module(m: modules::Installed) -> Module {
+pub(super) fn ask(a: modules::Ask) -> ModuleAsk {
+    ModuleAsk { means: modules::means(&a.capability), capability: a.capability, why: a.why, optional: a.optional }
+}
+
+pub(super) fn module(m: modules::Installed) -> Module {
     use modules::State;
     let state = m.state.as_ref().map(|(s, _)| match s {
         State::Stopped => ModuleState::Stopped,
@@ -165,21 +172,20 @@ fn module(m: modules::Installed) -> Module {
         State::Disabled => ModuleState::Disabled,
     });
     let why = m.state.map(|(_, why)| why).filter(|w| !w.is_empty());
-    let asks = m.asks.into_iter().map(|a| ModuleAsk { capability: a.capability, why: a.why, optional: a.optional });
     Module {
         id: m.id,
         version: m.version,
         name: m.name,
         summary: m.summary,
         enabled: m.enabled,
-        asks: asks.collect(),
+        asks: m.asks.into_iter().map(ask).collect(),
         grants: m.grants,
         state,
         why,
     }
 }
 
-fn trouble(e: modules::Error) -> Problem {
+pub(super) fn trouble(e: modules::Error) -> Problem {
     match e {
         modules::Error::NotFound(_) => Problem::not_found(),
         modules::Error::Invalid(words) => {
@@ -187,6 +193,21 @@ fn trouble(e: modules::Error) -> Problem {
         }
         modules::Error::Package(words) => {
             Problem::new(StatusCode::BAD_REQUEST, "package", "The package can't be installed").detail(words)
+        }
+        modules::Error::Network(words) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "store", "The store can't be used").detail(words)
+        }
+        e @ modules::Error::Needs { .. } => {
+            Problem::new(StatusCode::CONFLICT, "needs_modules", "It needs other modules").detail(e.to_string())
+        }
+        modules::Error::Needed(words) => {
+            Problem::new(StatusCode::CONFLICT, "needed", "It's still needed").detail(words)
+        }
+        modules::Error::Risky(warnings) => {
+            let words: Vec<_> = warnings.iter().map(|w| w.words.as_str()).collect();
+            let problem = Problem::new(StatusCode::CONFLICT, "risky", "There's something to accept first");
+            let problem = problem.detail(words.join(" "));
+            warnings.iter().fold(problem, |p, w| p.wrong(format!("/accept/{}", w.risk.word()), &w.words))
         }
         other => Problem::internal(&other),
     }

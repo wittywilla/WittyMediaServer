@@ -105,7 +105,6 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("uploadAccountMb", json!(0), json!(1_073_741_825_i64)),
         ("shareLinks", json!(false), json!("x")),
         ("lanDiscovery", json!(false), json!("x")),
-        ("pairRequirePin", json!(true), json!("x")),
         ("syncplay", json!(false), json!("x")),
         ("legalOwnerNotice", json!("Our house rules.\nBe kind."), json!("x".repeat(4001))),
         ("legalOwnerContact", json!("owner@example.test"), json!("two\nlines")),
@@ -291,4 +290,5 @@ async fn the_time_zone_is_served_with_the_time_in_it_and_the_computers_own() {
     assert!(set.time_zone_now.ends_with("[Pacific/Auckland]"), "{}", set.time_zone_now);
     assert_eq!(set.values["timeZone"], json!("Pacific/Auckland"));
     assert!(!set.time_zone_restart, "no restart is needed to use it");
+    assert_eq!(wms_settings::clock::zone().iana_name(), Some("Pacific/Auckland"), "the server goes by it");
 }

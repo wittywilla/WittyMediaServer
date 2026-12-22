@@ -35,13 +35,9 @@ async fn english_loads_nothing_and_a_language_is_let_go_when_unused() {
     tokio::time::sleep(Duration::from_secs(10 * 60)).await;
     assert!(loaded().is_empty());
 
-    // Someone who asks for another language with every request has few of them unpacked.
-    let all = ["de", "fr", "pl", "it", "es", "nl", "ar"];
-    let unpacked = |languages: &[&str]| languages.iter().filter(|l| !Words::of(l).is_english()).count();
-    assert_eq!(unpacked(&all), 4);
-    assert_eq!(Words::of("ar").language(), "en", "and says that what they get is English");
-    assert_eq!(Words::of("it").language(), "it", "a language in memory is there for everyone");
-    assert_eq!(loaded().len(), 2);
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(Words::of("ar").language(), "ar");
+    // However many are asked for, two are kept.
+    for language in ["de", "fr", "pl", "it", "es", "nl", "ar"] {
+        assert_eq!(Words::of(language).language(), language);
+        assert!(loaded().len() <= 2);
+    }
 }

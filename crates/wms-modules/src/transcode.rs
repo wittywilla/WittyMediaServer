@@ -1230,9 +1230,9 @@ impl Inner {
         }
         t.sessions.cap_for_machine(&mut spec);
         let passed = spec.copy_video;
-        // Whether the first segment is made at once, before anyone asks. The request's field comes with the SDK's
-        // next pin.
-        let warm = false;
+        // Whether the first segment is made at once, before anyone asks. It counts among the sessions, and one nobody
+        // asks for ends as any idle one does.
+        let warm = b.warm == Some(true);
         let session = match t.sessions.ensure(spec).await {
             Ok(session) => session,
             Err(e) => {

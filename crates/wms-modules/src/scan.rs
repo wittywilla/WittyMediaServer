@@ -64,6 +64,17 @@ impl Running {
     }
 }
 
+/// Waits a moment for the host to notice that a process whose connection broke has ended. Until it does, each call
+/// goes to the dead process and fails at once, so one crash would look like many files without an answer.
+async fn noticed(p: &Process) {
+    for _ in 0..50 {
+        if p.state() != State::Running {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 impl Modules {
     /// The installed module whose manifest says it identifies the files of this kind of library. Of several, the first
     /// by id that can be asked, else the first by id.
@@ -108,11 +119,15 @@ impl Modules {
             })?;
             let asked = asked(&self.0, id, &m, None, None, process, within);
             let c = ModuleClient(l.client(&asked).map_err(Unidentified::Refused)?.0.within(within));
-            c.scan_identify(file).await.map_err(|e| match e.code.as_str() {
+            match c.scan_identify(file).await {
+                Ok(said) => Ok(said),
                 // The connection broke, or the time was up.
-                "WM3005" => Unidentified::Silent(e),
-                _ => Unidentified::Refused(e),
-            })
+                Err(e) if e.code == "WM3005" => {
+                    noticed(p).await;
+                    Err(Unidentified::Silent(e))
+                }
+                Err(e) => Err(Unidentified::Refused(e)),
+            }
         };
         let late = |_| Unidentified::Silent(Problem::unreachable(format!("{id} took more than {within:?}")));
         tokio::time::timeout(within, ask).await.map_err(late)?

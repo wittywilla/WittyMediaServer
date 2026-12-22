@@ -194,6 +194,9 @@ async fn a_file_the_module_fails_on_is_left_and_the_scan_finishes() {
     let id = library(&owner, folder.path()).await;
     scan(&owner, &id).await;
     write(folder.path(), &["Torn Map.rom", "Trapdoor.rom"]);
+    // Far more files than may go without an answer in a row: one crash is one file's trouble, not theirs.
+    let crates: Vec<String> = (10..50).map(|n| format!("Crate {n}.rom")).collect();
+    write(folder.path(), &crates.iter().map(String::as_str).collect::<Vec<_>>());
     let torn = folder.path().join("Torn Map.rom").to_string_lossy().into_owned();
     let was = folder.path().join("Paper Boat.rom").to_string_lossy().into_owned();
     std::fs::remove_file(&was).unwrap();
@@ -213,11 +216,13 @@ async fn a_file_the_module_fails_on_is_left_and_the_scan_finishes() {
     let trapdoor = folder.path().join("Trapdoor.rom").to_string_lossy().into_owned();
     assert_eq!(left, [torn, trapdoor], "{status:?}");
     assert!(status.problems.iter().all(|p| p.message.contains("Echo couldn't say what this file is")), "{status:?}");
-    let expected = [
+    let mut expected: Vec<_> =
+        (10..50).map(|n| item(&format!("Crate {n} the Game"), "rom", &[&format!("Crate {n}.rom")])).collect();
+    expected.extend([
         item("Harbour Run the Game", "rom", &["Harbour Run.rom"]),
         item("Kite Club the Game", "rom", &["Kite Club.rom"]),
         item("Paper Boat the Game", "rom", &["Torn Map.rom"]),
-    ];
+    ]);
     assert_eq!(items(&server).await, expected, "the others are taken in, and what was known of the file is kept");
     server.modules.stop().await;
 }

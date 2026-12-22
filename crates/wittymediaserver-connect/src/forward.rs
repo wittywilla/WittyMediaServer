@@ -8,9 +8,16 @@
 //! its request can reach the server as an ordinary request from this computer (which would count as being at home).
 //! What follows the head, the request's body and the whole answer, passes through untouched.
 
-use std::{io, time::Duration};
+use std::{
+    io,
+    sync::{Mutex, PoisonError},
+    time::Duration,
+};
 
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    time::Instant,
+};
 use wms_p2p::{DEVICE_HEADER, PATH_HEADER, SECRET_HEADER};
 
 /// The most a request's head may take, as the Go server's HTTP listener allowed.
@@ -136,9 +143,125 @@ where
     Ok((up + rest.len() as u64, down))
 }
 
+/// How much may be sent ahead of the limit, so that pages and the start of a film don't wait.
+const AHEAD: Duration = Duration::from_secs(2);
+
+/// One limit that several streams share: how fast everything sent through relays goes, altogether.
+#[derive(Debug, Default)]
+pub struct Pace {
+    /// When all that was sent so far is paid for.
+    paid: Mutex<Option<Instant>>,
+}
+
+impl Pace {
+    /// Counts `bytes` as sent at `kbps` kilobits a second, and says how long to wait before sending them. 0 is no
+    /// limit. A time without sending isn't saved up beyond [`AHEAD`].
+    fn wait_for(&self, bytes: usize, kbps: u32, now: Instant) -> Duration {
+        let mut paid = self.paid.lock().unwrap_or_else(PoisonError::into_inner);
+        if kbps == 0 {
+            *paid = None;
+            return Duration::ZERO;
+        }
+        let takes = Duration::from_secs_f64(bytes as f64 * 8.0 / (f64::from(kbps) * 1000.0));
+        let until = paid.map_or(now, |at| at.max(now)) + takes;
+        *paid = Some(until);
+        until.saturating_duration_since(now).saturating_sub(AHEAD)
+    }
+}
+
+/// [`pipe`], with what goes back to the device kept to a pace. `kbps` is asked for each piece, so a new limit counts for
+/// streams that are running.
+pub async fn pipe_paced<D, S>(
+    device: &mut D,
+    server: &mut S,
+    head: &[u8],
+    rest: &[u8],
+    pace: &Pace,
+    kbps: impl Fn() -> u32,
+) -> io::Result<(u64, u64)>
+where
+    D: AsyncRead + AsyncWrite + Unpin,
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    server.write_all(head).await?;
+    server.write_all(rest).await?;
+    let (mut from_device, mut to_device) = tokio::io::split(device);
+    let (mut from_server, mut to_server) = tokio::io::split(server);
+    let up = async {
+        let sent = tokio::io::copy(&mut from_device, &mut to_server).await?;
+        to_server.shutdown().await?;
+        Ok::<_, io::Error>(sent)
+    };
+    let down = async {
+        let (mut buffer, mut sent) = (vec![0_u8; 16 << 10], 0);
+        loop {
+            let n = from_server.read(&mut buffer).await?;
+            if n == 0 {
+                to_device.shutdown().await?;
+                return Ok::<_, io::Error>(sent);
+            }
+            let wait = pace.wait_for(n, kbps(), Instant::now());
+            if !wait.is_zero() {
+                tokio::time::sleep(wait).await;
+            }
+            to_device.write_all(&buffer[..n]).await?;
+            to_device.flush().await?;
+            sent += n as u64;
+        }
+    };
+    let (up, down) = tokio::try_join!(up, down)?;
+    Ok((up + rest.len() as u64, down))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn everything_through_relays_shares_one_pace() {
+        let (pace, start) = (Pace::default(), Instant::now());
+        // 800 kbps is 100,000 bytes a second: two seconds' worth go at once, whoever sends them.
+        assert_eq!(pace.wait_for(100_000, 800, start), Duration::ZERO);
+        assert_eq!(pace.wait_for(100_000, 800, start), Duration::ZERO);
+        assert_eq!(pace.wait_for(100_000, 800, start), Duration::from_secs(1));
+        assert_eq!(pace.wait_for(100_000, 800, start), Duration::from_secs(2));
+        // A long rest gives back the two seconds, and no more.
+        let later = start + Duration::from_secs(3600);
+        assert_eq!(pace.wait_for(300_000, 800, later), Duration::from_secs(1));
+        // Taking the limit away forgets what was owed.
+        assert_eq!(pace.wait_for(1 << 30, 0, later), Duration::ZERO);
+        assert_eq!(pace.wait_for(100_000, 800, later), Duration::ZERO);
+    }
+
+    #[tokio::test]
+    async fn a_paced_answer_arrives_whole_and_no_faster_than_the_limit() {
+        let (mut device, mut near) = tokio::io::duplex(64 << 10);
+        let (mut far, mut server) = tokio::io::duplex(64 << 10);
+        let answer = vec![7_u8; 50_000];
+        let sent = answer.clone();
+        let began = Instant::now();
+        let serve = async move {
+            let mut asked = Vec::new();
+            server.read_to_end(&mut asked).await.expect("the request");
+            server.write_all(&sent).await.expect("the answer");
+            asked
+        };
+        let watch = async {
+            device.write_all(b" and more").await.expect("more");
+            device.shutdown().await.expect("the end");
+            let mut got = Vec::new();
+            device.read_to_end(&mut got).await.expect("the answer");
+            got
+        };
+        // 160 kbps is 20,000 bytes a second: 50,000 take 2.5 seconds, two of which are given.
+        let pace = Pace::default();
+        let pipe = pipe_paced(&mut near, &mut far, b"head", b" rest", &pace, || 160);
+        let (asked, got, moved) = tokio::join!(serve, watch, pipe);
+        assert_eq!(asked, b"head rest and more");
+        assert!(got == answer);
+        assert_eq!(moved.expect("piped"), (14, 50_000));
+        assert!(began.elapsed() >= Duration::from_millis(450), "{:?}", began.elapsed());
+    }
 
     fn text(bytes: Vec<u8>) -> String {
         String::from_utf8(bytes).expect("text")

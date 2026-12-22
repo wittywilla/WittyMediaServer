@@ -79,6 +79,8 @@ pub struct Live {
     pub http_port: u16,
     /// Only listed devices may open streams.
     pub devices_only: bool,
+    /// The most to send through relays altogether, in kilobits a second. 0 is no limit.
+    pub relay_kbps: u32,
     /// Who may.
     pub devices: HashSet<String>,
     /// The codes waiting.
@@ -124,6 +126,8 @@ pub struct Shared {
     pub secret: String,
     live: Mutex<Live>,
     counters: Mutex<Counters>,
+    /// Keeps what goes through relays to the limit.
+    pub relay_pace: crate::forward::Pace,
     /// Counts up when the devices or the waiting codes change, for the registrations to hear.
     pub changed: watch::Sender<u64>,
     /// Poked when a count changed, so that the server hears of it soon.
@@ -158,6 +162,7 @@ impl Shared {
                 server_id: String::new(),
                 http_port: 0,
                 devices_only: true,
+                relay_kbps: 0,
                 devices: HashSet::new(),
                 joins: Vec::new(),
                 enrol_ids: Vec::new(),
@@ -178,6 +183,7 @@ impl Shared {
                 pinholes: crate::pinholes::PinholeReport::default(),
             }),
             counters: Mutex::new(Counters::default()),
+            relay_pace: crate::forward::Pace::default(),
             changed: watch::channel(0).0,
             dirty: tokio::sync::Notify::new(),
             pending: Mutex::new(HashMap::new()),
@@ -297,6 +303,7 @@ impl Shared {
             l.server_id.clone_from(&s.id);
             l.http_port = s.http_port;
             l.devices_only = s.devices_only;
+            l.relay_kbps = s.relay_kbps;
             l.layers = s.layers;
             l.devices = s.devices.iter().cloned().collect();
             l.joins.clone_from(&s.joins);

@@ -73,10 +73,14 @@ pub async fn serve_http(ctx: Ctx, peer: PeerId, stream: Stream) {
         let _ = device.write_all(BAD_GATEWAY).await;
         return;
     };
-    if let Ok((_, down)) = forward::pipe(&mut device, &mut server, &head, &rest).await
-        && path == "relayed"
-    {
-        shared.count(|c| c.relayed_bytes_sent += down);
+    if path == "relayed" {
+        let kbps = || shared.live(|l| l.relay_kbps);
+        let piped = forward::pipe_paced(&mut device, &mut server, &head, &rest, &shared.relay_pace, kbps).await;
+        if let Ok((_, down)) = piped {
+            shared.count(|c| c.relayed_bytes_sent += down);
+        }
+    } else {
+        let _ = forward::pipe(&mut device, &mut server, &head, &rest).await;
     }
 }
 

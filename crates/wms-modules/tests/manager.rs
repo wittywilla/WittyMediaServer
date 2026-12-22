@@ -1407,7 +1407,8 @@ async fn a_folder_named_at_the_start_is_a_store() {
     let db = wms_db::Db::open(data.path()).unwrap();
     let m = open_local(&db, data.path(), &shop).await;
     assert_eq!(offered(m.offers().await.unwrap()), ["one"]);
-    let plan = m.plan(want("one")).await.unwrap();
+    assert_eq!(risks(m.plan(want("one")).await.unwrap_err()), [Risk::Publisher], "asked here as anywhere");
+    let plan = m.plan(want_version("one", "1.0.0", &[Risk::Publisher])).await.unwrap();
     m.carry_out(plan, &by(), &|_, _| {}).await.unwrap();
     assert_eq!(m.get("one").await.unwrap().version, "1.0.0");
     assert!(matches!(m.remove_store(LOCAL, by()).await, Err(Error::Invalid(_))), "it's named where it starts");
@@ -1450,10 +1451,35 @@ async fn a_folders_catalogue_and_packages_are_checked_like_any_other() {
     let middle = bytes.len() / 2;
     bytes[middle] ^= 1;
     std::fs::write(&package, bytes).unwrap();
-    let plan = m.plan(want("one")).await.unwrap();
+    let plan = m.plan(want_version("one", "1.0.0", &[Risk::Publisher])).await.unwrap();
     let refused = m.carry_out(plan, &by(), &|_, _| {}).await;
     assert!(matches!(refused, Err(Error::Package(_))), "a changed package is refused");
     assert!(m.get("one").await.is_err());
+}
+
+#[tokio::test]
+async fn a_folder_that_goes_back_in_time_isnt_followed() {
+    let (shop, data) = (Shop::open().await, tempfile::tempdir().unwrap());
+    let dated = |version: &str, date: &str| {
+        shop.offer(&[made("one", version)]);
+        shop.in_folder("");
+        let file = shop.path("catalog.json");
+        let mut all: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        all["date"] = date.into();
+        std::fs::write(&file, all.to_string()).unwrap();
+        shop.key.sign(&file);
+    };
+    dated("1.1.0", "2026-12-20T00:00:00Z");
+    let db = wms_db::Db::open(data.path()).unwrap();
+    let m = open_local(&db, data.path(), &shop).await;
+    assert_eq!(m.store(LOCAL).await.unwrap().problem, None);
+    dated("1.0.0", "2026-12-19T00:00:00Z");
+    assert!(m.check_store(LOCAL).await.unwrap().problem.unwrap().contains("older catalogue"));
+    drop(m);
+    // Nor when the server starts again.
+    let m = open_local(&db, data.path(), &shop).await;
+    assert!(m.store(LOCAL).await.unwrap().problem.unwrap().contains("older catalogue"));
+    assert_eq!(m.offers().await.unwrap()[0].versions[0].version, "1.1.0");
 }
 
 #[tokio::test]

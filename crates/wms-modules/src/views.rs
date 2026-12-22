@@ -251,7 +251,7 @@ impl Modules {
                 (kind, book.as_str(), BOOK)
             }
         };
-        if matches!(what, Use::Socket(_) | Use::Media(_)) {
+        if matches!(what, Use::Socket(_) | Use::Media(_) | Use::Image(_)) {
             let path = target_fits(target)?;
             let none = || Problem::new(404, "WM3007", "There is no such operation", format!("GET {path}"));
             let op = m.routes.as_ref().ok_or_else(none)?.allow("GET", path, Some(person), |_| true)?;

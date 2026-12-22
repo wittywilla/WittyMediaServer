@@ -36,7 +36,6 @@ mod fetch;
 mod files;
 mod folders;
 mod gathered;
-mod guard;
 mod host;
 mod jobs;
 mod library_calls;
@@ -59,6 +58,7 @@ mod scan_files;
 mod scans;
 mod server_calls;
 mod setup_steps;
+mod start_guard;
 mod stats;
 mod stores;
 mod system;
@@ -122,7 +122,7 @@ pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
-pub use guard::{BoxState, Part};
+pub use start_guard::{BoxState, Part};
 pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
@@ -1095,7 +1095,7 @@ impl Modules {
             }
             let files = if capabilities.iter().any(|c| c == "native.run") { &with_native } else { &plain };
             let mut policy = Policy::of(&manifest, name);
-            policy.start += files.as_ref().map(guard::reading).unwrap_or_default();
+            policy.start += files.as_ref().map(start_guard::reading).unwrap_or_default();
             if let Some(l) = &self.0.launcher {
                 let given = boxed::Given {
                     package: &dir,
@@ -1170,7 +1170,7 @@ impl Modules {
                     {
                         inner.say(Changed::Module(module2.clone()));
                     }
-                    let damaged = files.as_ref().filter(|_| guard::says_damaged(&why));
+                    let damaged = files.as_ref().filter(|_| start_guard::says_damaged(&why));
                     if let Some(files) = damaged {
                         Modules::looks_damaged(&inner, module2.clone(), version.clone(), files.clone());
                     } else if state == State::Disabled {

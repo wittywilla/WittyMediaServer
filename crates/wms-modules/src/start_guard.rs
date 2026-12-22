@@ -19,6 +19,7 @@ use wms_words::isolate;
 
 use crate::{
     Actor, Error, Inner, Modules, Row,
+    local_store::LOCAL,
     manage::{blocking, note},
     stores::OFFICIAL_KEY,
 };
@@ -273,7 +274,9 @@ impl Modules {
         for (store, catalog) in self.catalogs().await? {
             if store.official() {
                 known.listed.extend(catalog.modules.into_iter().map(|m| (m.id, m.publisher)));
-            } else {
+            } else if store.id != LOCAL {
+                // An administrator compared the key of a store they added. Nobody did for the folder named at the
+                // start, so who made what is in it is asked, whoever signed its catalogue.
                 known.keys.extend(store.keys);
             }
         }

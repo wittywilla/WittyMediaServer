@@ -126,6 +126,28 @@ def wittyplay(t):
             t.admin.put(limits, before)
         assert seen() == {"lists": True, "finds": True, "opens": True}, "the game didn't come back with Games on again"
 
+    # Not gating while the pinned WittyPlay only hides what the server hides: gating with the commit that reads the switch.
+    @t.step(["LIB-140"], "WittyPlay itself refuses a profile with Games turned off, with or without a game named",
+            gating=False)
+    def _():
+        play()
+        game, me = t.wants("game"), t.wants("adult")
+        limits = f"/accounts/{ids()['robin']}/limits"
+        asked = ("/games/recent", f"/games/{game['id']}")
+        before = t.admin.get(limits).json
+        # Answered first, so that the refusal afterwards is the switch's doing.
+        for path in asked:
+            hit(t, me, "GET", path)
+        t.admin.put(limits, {**before, "off": [*before.get("off", []), "games"]})
+        try:
+            hit(t, me, "GET", "/games/recent", expect=403)
+            hit(t, me, "GET", f"/games/{game['id']}", expect=(403, 404))
+            hit(t, me, "POST", f"/games/{game['id']}/play", {}, expect=403)
+        finally:
+            t.admin.put(limits, before)
+        for path in asked:
+            hit(t, me, "GET", path)
+
     @t.step(["PLAY-371", "PLAY-212", "PLAY-081", "PLAY-373"],
             "the consoles page lists every console, and says how a client can connect", gating=False)
     def _():

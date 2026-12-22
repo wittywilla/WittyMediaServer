@@ -2059,3 +2059,43 @@ async fn a_games_library_is_put_in_order_and_kept_from_who_may_not_play() {
         assert!(ask_source(&w, &kid, json!({"type": kind, "library": "9"})).await.items.is_empty(), "{kind}");
     }
 }
+
+#[tokio::test]
+async fn a_library_is_shelves_for_who_chose_that_within_their_limits() {
+    let w = world().await;
+    let token = w.server.token("owner").await;
+    let path = "/api/v2/screens/library/personal?for=me";
+    let chosen = json!({"personal": {"view": {"library-1": "shelves"}}}).to_string();
+    let (status, _, said) = w.server.raw("PUT", path, Some(token.expose()), Some(("application/json", &chosen))).await;
+    assert!(status.is_success(), "{status}: {said}");
+    let shelves = outline(&page_on(&w, "web", "library", json!({"library": "1"})).await);
+    assert!(shelves.iter().any(|l| l.contains("Comedy") && l.ends_with("Moon Pie")), "{shelves:#?}");
+    assert!(!shelves.iter().any(|l| l.starts_with("all Grid")), "{shelves:#?}");
+    // Another library keeps its grid, and so does this one once it is narrowed.
+    for params in [json!({"library": "2"}), json!({"library": "1", "genre": "Drama"})] {
+        let grid = outline(&page_on(&w, "web", "library", params).await);
+        assert!(grid.iter().any(|l| l.starts_with("all Grid")), "{grid:#?}");
+    }
+
+    // A child's rows have only what they may see.
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    let kid = ask_for(viewer_of(&w.server, "Little").await, &[]);
+    for source in [
+        json!({"type": "genre", "genre": "Drama", "library": "1"}),
+        json!({"type": "server.libraryCards", "library": "1", "part": "collections"}),
+    ] {
+        let got = ask_source(&w, &kid, source.clone()).await;
+        assert!(!names(&got).contains(&"Night Heron"), "{source}: {:?}", names(&got));
+    }
+}

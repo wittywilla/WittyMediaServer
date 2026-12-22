@@ -387,6 +387,17 @@ fn part_label(part: &str) -> String {
 }
 
 impl Titles for LibrarySources {
+    fn categories<'a>(&'a self, ask: &'a Ask, library: i64) -> Answer<'a, Vec<String>> {
+        Box::pin(async move {
+            match self.library.categories(&ask.viewer, library, false).await {
+                Ok(found) => Ok(found.into_iter().map(|c| c.name).collect()),
+                // A library that isn't theirs has no rows for them.
+                Err(wms_library::Error::NotFound) => Ok(Vec::new()),
+                Err(e) => Err(failed(e)),
+            }
+        })
+    }
+
     fn subject<'a>(&'a self, ask: &'a Ask) -> Answer<'a, Subject> {
         Box::pin(self.subject_of(ask))
     }

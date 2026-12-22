@@ -4,8 +4,11 @@
 //! The built-in pages as this server shows them: WittyScreens' own, with what this server can do and they don't ask for
 //! yet. A page an administrator saved is left as they made it.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 use witty_screens as ws;
+use witty_screens::catalogue::{PropSpec, SourceSpec};
 
 /// What a search that found nothing says.
 const NOTHING_FOUND: &str = "Nothing here matches that.";
@@ -22,8 +25,116 @@ const ON_TV_NOW: &str = "On TV now";
 const LAST_PLAYED: &str = "Last played";
 const PLATFORM: &str = "Platform";
 
+/// The rows of a library shown as shelves, after its categories: (which, heading).
+const CARD_ROWS: [(&str, &str); 4] =
+    [("collections", "Collections"), ("studios", "Studios"), ("networks", "Networks"), ("services", "Streaming on")];
+
+/// The most categories a library shown as shelves has a row for.
+const MOST_SHELVES: usize = 24;
+
+/// How a person chose to see a library, kept in their arrangement of the library page under `view`, by
+/// `library-<number>`: `shelves` or `grid`.
+pub(crate) const SHELVES: &str = "shelves";
+
+/// The page parameters that narrow a library's grid. Shelves can't be narrowed, so any of them shows the grid.
+const NARROWING: [&str; 22] = [
+    "sort",
+    "desc",
+    "genre",
+    "decade",
+    "year",
+    "content",
+    "resolution",
+    "watched",
+    "studio",
+    "network",
+    "tag",
+    "service",
+    "series",
+    "kind",
+    "disc",
+    "minRating",
+    "audio",
+    "subtitle",
+    "audioFormat",
+    "format",
+    "edition",
+    "search",
+];
+
 /// The server's words this file puts on pages that a page's own texts don't show the words' scanner.
-pub(crate) const WORDS: &[&str] = &[ON_TV_NOW, LAST_PLAYED, PLATFORM];
+pub(crate) const WORDS: &[&str] =
+    &[ON_TV_NOW, LAST_PLAYED, PLATFORM, CARD_ROWS[0].1, CARD_ROWS[1].1, CARD_ROWS[2].1, CARD_ROWS[3].1];
+
+/// The data sources the server's own additions to the built-in pages name, declared as a module's screens file would.
+pub(crate) fn declaration() -> ws::ModuleUi {
+    let source = |name: &str, label: &str, gives: &str, card: &str, params: &[&str]| SourceSpec {
+        kind: format!("{}.{name}", crate::SERVER),
+        label: label.into(),
+        yields: vec![gives.into()],
+        card_style: card.into(),
+        params: params
+            .iter()
+            .map(|p| PropSpec {
+                name: (*p).into(),
+                kind: if *p == "filterable" { "bool" } else { "string" }.into(),
+                label: (*p).into(),
+                ..PropSpec::default()
+            })
+            .collect(),
+        paged: true,
+        ..SourceSpec::default()
+    };
+    ws::ModuleUi {
+        sdui: ws::VERSION,
+        module: crate::SERVER.into(),
+        sources: vec![source("libraryCards", "A library's groups", "genre", "tile", &["library", "part"])],
+        ..ws::ModuleUi::default()
+    }
+}
+
+/// Whether this person chose to see this library as shelves and nothing in the page's address asks for its grid.
+pub(crate) fn wants_shelves(chosen: Option<&ws::Personal>, params: &BTreeMap<String, String>, library: i64) -> bool {
+    chosen.and_then(|p| p.view.get(&format!("library-{library}"))).is_some_and(|v| v == SHELVES)
+        && !NARROWING.iter().any(|n| params.get(*n).is_some_and(|v| !v.is_empty()))
+}
+
+/// An arrangement as the renderer's checker knows it: the choice of shelves for a library is this server's own, which
+/// is checked as a grid.
+pub(crate) fn checkable(page: &str, personal: &ws::Personal) -> ws::Personal {
+    let mut out = personal.clone();
+    if page == "library" {
+        for (key, way) in &mut out.view {
+            if key.starts_with("library-") && way == SHELVES {
+                *way = "grid".into();
+            }
+        }
+    }
+    out
+}
+
+/// Shows a library's page as shelves in place of its grid: a row for each category, then its collections, studios,
+/// networks and streaming services. Each row is asked for within the person's limits, and one with nothing is left out.
+/// Nothing changes for a page without the grid, or a library without categories.
+pub(crate) fn as_shelves(page: &mut ws::Page, library: i64, categories: &[String]) {
+    let is_grid =
+        |s: &ws::Section| s.id == "all" && s.component == "Grid" && s.source.get("type").is_some_and(|t| t == "browse");
+    // A name that starts with `$` would be read as one of the page's variables.
+    let names: Vec<&String> = categories.iter().filter(|n| !n.starts_with('$')).take(MOST_SHELVES).collect();
+    if names.is_empty() || !page.sections.iter().any(is_grid) {
+        return;
+    }
+    let bar = |s: &ws::Section| s.component == "FilterBar" && s.props.get("target").is_some_and(|t| t == "all");
+    page.sections.retain(|s| !is_grid(s) && !bar(s));
+    for (n, name) in names.iter().enumerate() {
+        let shows = json!({"type": "genre", "genre": name, "library": library.to_string()});
+        page.sections.push(section(&format!("shelf-{n}"), "Shelf", json!({"title": "{genre}"}), shows));
+    }
+    for (part, title) in CARD_ROWS {
+        let shows = json!({"type": "server.libraryCards", "library": library.to_string(), "part": part});
+        page.sections.push(section(&format!("shelf-{part}"), "Shelf", json!({"title": title}), shows));
+    }
+}
 
 /// Whether a page or one of its sections already shows this source.
 fn shows(sections: &[ws::Section], kind: &str) -> bool {
@@ -189,6 +300,29 @@ mod tests {
         assert_eq!(page.sections[at].props["title"], ON_TV_NOW);
         on_tv_now(&mut page, &modules(&[("aerial", "now", "channel", true)]));
         assert_eq!(page.sections.iter().filter(|s| s.id.starts_with("tv-now-")).count(), 1);
+    }
+
+    #[test]
+    fn a_library_is_shelves_only_when_chosen_and_not_narrowed() {
+        let chosen: ws::Personal =
+            serde_json::from_value(json!({"view": {"library-3": "shelves"}})).expect("an arrangement");
+        let mut params = BTreeMap::new();
+        assert!(wants_shelves(Some(&chosen), &params, 3));
+        assert!(!wants_shelves(Some(&chosen), &params, 4) && !wants_shelves(None, &params, 3));
+        params.insert("genre".into(), "Drama".into());
+        assert!(!wants_shelves(Some(&chosen), &params, 3));
+        assert_eq!(checkable("library", &chosen).view["library-3"], "grid");
+        assert_eq!(checkable("home", &chosen).view["library-3"], SHELVES);
+
+        let mut page = finished(stock_page("library-movies").expect("films"));
+        as_shelves(&mut page, 3, &[]);
+        assert!(page.sections.iter().any(|s| s.id == "all"), "no categories, the grid stays");
+        as_shelves(&mut page, 3, &["Drama".into()]);
+        assert!(page.sections.iter().all(|s| s.id != "all" && s.component != "FilterBar"));
+        let ui = ws::ModuleSet::new(vec![declaration()]);
+        let wrong: Vec<_> =
+            ws::validate_page(&page, &ui).into_iter().filter(|i| i.severity == ws::Severity::Error).collect();
+        assert!(wrong.is_empty(), "{wrong:?}");
     }
 
     #[test]

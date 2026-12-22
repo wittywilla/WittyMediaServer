@@ -414,7 +414,12 @@ impl App {
                     let mut limits = self.get_limits(c.clone(), made.id.clone()).await?.into_value();
                     limits.ages = age.parse().ok().map(|age| AgeLimit { age, unrated: false });
                     limits.validate("")?;
-                    self.set_limits(c, made.id.clone(), limits).await?;
+                    self.set_limits(c.clone(), made.id.clone(), limits).await?;
+                }
+                // Until this is saved, and if it can't be, everything modules add stays off.
+                let switches = module_switches(&form);
+                if role == "kids" && !switches.is_empty() {
+                    self.set_module_switches(c, made.id.clone(), ModuleSwitchesChange { switches }).await?;
                 }
                 Ok(Answer::go(Action::navigate(format!("/page/profiles%2F{}", made.id)))
                     .with_message(format!("Profile \"{}\" added.", isolate(&made.name)), "success"))
@@ -523,8 +528,17 @@ impl App {
                     _ => time(&mut l, form),
                 }
                 l.validate("")?;
+                // First, so that a refusal leaves the rest as it was. A switch that isn't in the form stays as it is.
+                let switches = module_switches(&form);
+                if op == "profiles.do" && !switches.is_empty() {
+                    self.set_module_switches(c.clone(), id.clone(), ModuleSwitchesChange { switches }).await?;
+                }
                 self.set_limits(c, id, l).await?;
                 Ok(done("Limits saved."))
+            }
+            "profiles.anew" => {
+                self.start_limits_anew(c, id).await?;
+                Ok(done("New limits are set. They are strict: look through them now."))
             }
             _ => Err(Problem::not_found().detail("There's no such command.")),
         }
@@ -616,6 +630,12 @@ fn see(l: &mut Limits, form: &Form<'_>) {
     if form.0.contains_key("blockedTags") {
         l.blocked_tags = listed(form, "blockedTags");
     }
+}
+
+/// The modules' own switches a form was sent with. One that isn't plainly on is off.
+fn module_switches(form: &Form<'_>) -> Vec<ModuleSwitchChoice> {
+    let named = form.0.keys().filter_map(|k| Some((k, k.strip_prefix(wms_admin_screens::SWITCH)?)));
+    named.map(|(k, id)| ModuleSwitchChoice { id: id.to_owned(), off: form.flag(k) != Some(true) }).collect()
 }
 
 /// What a profile can do, from the form: a switch for each thing, the channels and leaving the profile.

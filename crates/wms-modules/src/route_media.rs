@@ -79,6 +79,10 @@ fn bad_answer(why: impl Into<String>) -> Problem {
     Problem::new(502, "WM3006", "The module's bytes can't be used", why.into())
 }
 
+fn turned_off() -> Problem {
+    Problem::new(403, "WM2012", "Turned off for this profile", "a parental switch turns the disc's route off")
+}
+
 /// The route, once it has said how long it is.
 pub(crate) struct Source {
     ask: Box<dyn Ask>,
@@ -272,7 +276,10 @@ pub(crate) struct OwnRoute {
     pub(crate) running: Arc<Running>,
     pub(crate) process: String,
     pub(crate) path: String,
-    pub(crate) person: Option<witty_api::module::Person>,
+    /// The route itself, which a parental switch may turn off while the disc plays.
+    pub(crate) part: crate::Part,
+    /// Whoever it plays for, by their account.
+    pub(crate) person: i64,
     pub(crate) session: Option<i64>,
 }
 
@@ -281,9 +288,14 @@ impl Ask for OwnRoute {
         Box::pin(async move {
             let gone = || bad_answer("the module isn't there");
             let inner = self.inner.upgrade().ok_or_else(gone)?;
+            // As they are now, for every block: turned off while it plays, the route isn't asked again, and the stream ends.
+            let person = inner.server().await?.person(self.person).await?;
+            if !inner.part_allowed(&self.part, &person) {
+                return Err(turned_off());
+            }
             let lease = self.running.processes.get(&self.process).ok_or_else(gone)?.acquire().await?;
-            let person = self.person.clone();
-            let asked = asked(&inner, &self.module, &self.running, person, self.session, &self.process, READ_TIME);
+            let asked =
+                asked(&inner, &self.module, &self.running, Some(person), self.session, &self.process, READ_TIME);
             let request = Request::get(&self.path)
                 .header(header::RANGE, format!("bytes={from}-{to}"))
                 .body(Body::empty())
@@ -312,6 +324,9 @@ mod tests {
             let length = self.bytes.len();
             let mut range = format!("bytes {from}-{to}/{length}");
             let (mut status, mut tag) = (206, "\"a\"");
+            if wrong == "off" {
+                return Box::pin(async { Err(turned_off()) });
+            }
             match wrong {
                 "whole" => status = 200,
                 "redirect" => status = 302,
@@ -373,6 +388,18 @@ mod tests {
         }
         let fake = Fake { bytes, wrong: Arc::default() };
         assert_eq!(Source::open(Box::new(fake), &all(n + 1), false).await.err().unwrap().code, "WM3002");
+    }
+
+    #[tokio::test]
+    async fn a_route_turned_off_while_the_disc_plays_ends_the_stream() {
+        let (bytes, now) = (sectors(8), Arc::new(Mutex::new("")));
+        let span = all(bytes.len() as u64)[0];
+        let source = Source::open(Box::new(Fake { bytes, wrong: now.clone() }), &[span], false).await.unwrap();
+        assert!(source.block(span, 0).await.is_ok());
+        *now.lock().unwrap() = "off";
+        assert_eq!(source.block(span, 0).await.unwrap_err().code, "WM2012");
+        *now.lock().unwrap() = "";
+        assert_eq!(source.block(span, 0).await.unwrap_err().code, "WM2012", "turned on again, it is started anew");
     }
 
     #[tokio::test]

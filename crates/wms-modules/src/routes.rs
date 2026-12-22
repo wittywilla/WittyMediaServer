@@ -5,9 +5,12 @@
 //! a player or a television can use without signing in, and a socket from one of the module's processes to another
 //! (`openSocket`).
 
-use crate::{Inner, ROUTE_TIME, host::Call, server_calls::account};
+use crate::{Inner, ROUTE_TIME, Want, guard, host::Call, server_calls::account};
 use axum::{extract::ws::WebSocketUpgrade, response::Response};
-use std::time::Duration;
+use std::{
+    sync::{Arc, Weak},
+    time::Duration,
+};
 use witty_api::{
     Problem,
     host::{RouteTicket, TicketRequest},
@@ -29,6 +32,29 @@ const LONGEST_TICKET: i64 = 21_600;
 fn climbs(path: &str) -> bool {
     let plain = path.to_ascii_lowercase().replace("%2e", ".").replace("%2f", "/").replace("%5c", "/");
     plain.split(['/', '\\']).any(|p| matches!(p, "." | ".."))
+}
+
+/// Waits until a part of a module is off for the person a socket is for, or it can't be told any more. Never, for a
+/// socket that is for nobody.
+pub(crate) async fn turned_off(inner: Weak<Inner>, person: Option<Person>, part: crate::Part) {
+    let Some(person) = person else { return std::future::pending().await };
+    let Ok(id) = account(&person.id) else { return };
+    let Some(mut changed) = inner.upgrade().map(|i| i.people.subscribe()) else { return };
+    loop {
+        // Asked at the start too: something may have changed while it was opened.
+        let Some(i) = inner.upgrade() else { return };
+        let now = match i.server().await {
+            Ok(server) => server.person(id).await.ok(),
+            Err(_) => None,
+        };
+        if !now.is_some_and(|p| i.part_allowed(&part, &p)) {
+            return;
+        }
+        drop(i);
+        if changed.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 impl Inner {
@@ -88,7 +114,7 @@ impl Inner {
 
     /// `openSocket`: joins a socket of the calling process to a socket route another process of the module answers.
     pub(crate) async fn open_socket(
-        &self,
+        self: &Arc<Self>,
         c: &Call,
         operation: &str,
         target: Option<&str>,
@@ -118,12 +144,19 @@ impl Inner {
         let w = Wanted { view: String::new(), operation: op.id.clone(), path: target.path, query: target.query };
         Sockets::address(op, &w)?;
         let person = self.person_now(c).await?;
+        let want = Want::Operation(&op.id);
+        if person.as_ref().is_some_and(|p| !m.guards.allow(&p.limits, want)) {
+            return Err(guard::refused(want));
+        }
         let slot = m.sockets.slot()?;
         let lease = m.processes.get(name).ok_or_else(|| gone(name))?.acquire().await?;
-        let mut asked = crate::asked(self, &c.module, &m, person, c.session, name, ROUTE_TIME);
+        let mut asked = crate::asked(self, &c.module, &m, person.clone(), c.session, name, ROUTE_TIME);
+        self.made_for(&asked, &m.guards, want);
         // It lasts for as long as the module keeps it open.
         asked.context.deadline = None;
         let opened = open(lease, slot, &asked, op, &w, m.sockets.limits()).await?;
+        let (inner, part) = (Arc::downgrade(self), m.guards.keep(want));
+        let opened = opened.until(Box::pin(turned_off(inner, person, part)));
         Ok(hold(upgrade, m.sockets.limits()).on_upgrade(|other| opened.relay(other)))
     }
 }

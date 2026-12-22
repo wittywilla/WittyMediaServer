@@ -65,7 +65,7 @@ impl ModuleStepsApi for App {
             _ => Map::new(),
         };
         let mut whole = Value::Object(std::mem::take(&mut answer));
-        self.signed.sign_plays(viewer.session, &mut whole, &[]);
+        self.signed.sign_plays(super::signed::Holder::of(viewer), &mut whole, &[]);
         let answer = match whole {
             Value::Object(map) if !map.is_empty() => Some(map.into_iter().collect()),
             _ => None,

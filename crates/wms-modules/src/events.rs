@@ -59,6 +59,7 @@ fn audience(kind: &str) -> Audience {
         e::LIBRARY_SCAN_STARTED | e::LIBRARY_SCAN_PROGRESS => Audience::Needs("scans.read"),
         e::LIBRARY_SCAN_FINISHED => Audience::Anyone,
         e::ITEM_REACTION_CHANGED => Audience::Needs("reactions.read"),
+        e::USER_LIMITS_CHANGED => Audience::Needs("users.read"),
         k if k.starts_with("library.") => Audience::Needs("library.read"),
         k if k.starts_with("playback.") => Audience::Needs("history.read"),
         _ => Audience::Anyone,
@@ -125,8 +126,8 @@ impl Inner {
 impl Modules {
     /// Sends one of the host's events, such as `user.deleted` or `library.item.added`, to every module that is on and
     /// subscribes to `kind` in its manifest, and may hear it: what is in the libraries (`library.*`) needs
-    /// `library.read`, and what someone played (`playback.*`) `history.read`. `data` is the event's own, as the SDK's
-    /// host API describes it. Each module gets it at least once, in the order published, through the outbox of each
+    /// `library.read`, what someone played (`playback.*`) `history.read`, and whose limits changed `users.read`. `data`
+    /// is the event's own, as the SDK's host API describes it. Each module gets it at least once, in the order published, through the outbox of each
     /// subscribing process. When no module listens it costs a look at the manifests and nothing more.
     ///
     /// A change to an item (`library.item.changed` or `removed`) also drops the disc detail kept for it. What happens to
@@ -251,4 +252,15 @@ pub(crate) async fn deliver(inner: Weak<Inner>, module: String, process: String,
     };
     let (m, p) = (module.clone(), process.clone());
     outbox.run(one, move |line| tracing::warn!(module = m, process = p, "{line}")).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Audience, audience};
+    use witty_api::host::events as e;
+
+    #[test]
+    fn whose_limits_changed_is_for_modules_that_may_know_people() {
+        assert_eq!(audience(e::USER_LIMITS_CHANGED), Audience::Needs("users.read"));
+    }
 }

@@ -89,6 +89,10 @@ pub enum Read {
     TwoFactor,
     /// What an account is limited to, by its id.
     Limits(String),
+    /// The modules' own parental switches of an account, by its id.
+    ModuleSwitches(String),
+    /// The same as a new Kids profile starts with them, for whoever may add one.
+    NewModuleSwitches,
     /// An account's screen time today, by its id.
     ScreenTime(String),
     /// What a profile watched and was refused in the last two weeks, by its id.
@@ -128,6 +132,8 @@ pub enum Read {
 pub enum Fault {
     /// This server runs without that area. The words say so, for the person.
     Unavailable(String),
+    /// The limits kept for the profile it is about can't be read, and have to be started anew.
+    LimitsUnread(String),
     /// The area failed. The words say what, for the person.
     Failed(String),
 }
@@ -136,7 +142,7 @@ impl Fault {
     /// The words to show.
     pub fn words(&self) -> &str {
         match self {
-            Fault::Unavailable(words) | Fault::Failed(words) => words,
+            Fault::Unavailable(words) | Fault::LimitsUnread(words) | Fault::Failed(words) => words,
         }
     }
 }

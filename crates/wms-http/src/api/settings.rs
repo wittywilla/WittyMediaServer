@@ -4,18 +4,20 @@
 //! The server's settings.
 
 use witty_client_api::types::*;
-use wms_api::{Outcome, server::SettingsApi};
+use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
+use wms_media::hw;
 
 use super::{name::*, *};
 use crate::{App, Caller};
 
-fn settings(s: core::Settings) -> Settings {
+fn settings(s: core::Settings) -> Result<Settings, Problem> {
     let sign_in_screen = match s.sign_in_screen {
         core::SignInScreen::Profiles => SignInScreen::Profiles,
         core::SignInScreen::Names => SignInScreen::Names,
     };
-    Settings {
+    Ok(Settings {
+        playback: same(&s.playback).ok_or_else(|| Problem::internal(&"the playback settings can't be shown"))?,
         name_colouring: s.name_colouring,
         name_spans: s.name_spans.into_iter().map(span).collect(),
         name_mark: NameMark { kind: mark_kind(s.name_mark.kind), text: s.name_mark.text },
@@ -50,12 +52,31 @@ fn settings(s: core::Settings) -> Settings {
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+    })
+}
+
+/// The playback settings to change, with the parts only FFmpeg's side knows checked: its options are held to the list
+/// of those that tune an encoder and nothing else, and the chip's paths to those there are.
+fn playback_change(body: &PlaybackSettingsChange) -> Result<core::PlaybackSettingsChange, Problem> {
+    let refuse =
+        |name: &str, message: String| problem(core::Error::Invalid { field: format!("/playback/{name}"), message });
+    for (name, args) in [("videoArgs", &body.video_args), ("outputArgs", &body.output_args)] {
+        if let Some(args) = args {
+            hw::check_expert_args(&hw::split_args(args)).map_err(|e| refuse(name, format!("{e}.")))?;
+        }
     }
+    if let Some(off) = &body.gpu_paths_off {
+        let known = wms_play::hw::path_list();
+        if let Some(id) = off.iter().find(|id| known.iter().all(|p| p.id != id.as_str())) {
+            return Err(refuse("gpuPathsOff", format!("There is no way of using the graphics chip called {id:?}.")));
+        }
+    }
+    same(body).ok_or_else(|| Problem::internal(&"the playback settings can't be read"))
 }
 
 impl SettingsApi for App {
     async fn get_settings(&self, _: Caller) -> Outcome<Settings> {
-        Ok(settings(self.core.settings().await.map_err(problem)?).into())
+        Ok(settings(self.core.settings().await.map_err(problem)?)?.into())
     }
 
     async fn change_settings(&self, _: Caller, body: SettingsChange) -> Outcome<Settings> {
@@ -104,7 +125,8 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            playback: body.playback.as_ref().map(playback_change).transpose()?,
         };
-        Ok(settings(self.core.change_settings(change).await.map_err(problem)?).into())
+        Ok(settings(self.core.change_settings(change).await.map_err(problem)?)?.into())
     }
 }

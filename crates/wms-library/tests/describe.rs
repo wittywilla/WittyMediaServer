@@ -568,14 +568,14 @@ async fn the_match_queue_filters_scores_and_suggests() {
 
     // Background suggestions fill what needs a look and choose nothing.
     let stop = AtomicBool::new(false);
-    let rep = w.library.suggest_matches(1, &s, &stop).await.unwrap();
+    let rep = w.library.suggest_matches(Some(1), &s, &stop, &|_| {}).await.unwrap();
     assert!(rep.looked >= 1 && !rep.stopped);
     assert!(!w.library.suggest_status().running);
     assert!(w.library.suggestion_count(1).await.unwrap() >= 1);
     let after = w.library.match_queue(q(Some("all"))).await.unwrap();
     assert!(after.rows.iter().all(|r| r.provider.is_some() == (r.id != odd)));
     // A stopped run does nothing.
-    let rep = w.library.suggest_matches(1, &s, &AtomicBool::new(true)).await.unwrap();
+    let rep = w.library.suggest_matches(Some(1), &s, &AtomicBool::new(true), &|_| {}).await.unwrap();
     assert!(rep.stopped);
 }
 
@@ -1132,7 +1132,7 @@ async fn two_library_instances_share_no_state() {
     let other = Library::start(w.db.clone(), w.core.clone()).await.unwrap();
     add_film(&w, "The Paper Lantern (2011).mkv").await;
     let (s, _) = sources(&w, lantern_fetch(), config());
-    let rep = w.library.suggest_matches(1, &s, &AtomicBool::new(false)).await.unwrap();
+    let rep = w.library.suggest_matches(Some(1), &s, &AtomicBool::new(false), &|_| {}).await.unwrap();
     assert!(rep.looked >= 1);
     assert_eq!(w.library.suggest_status().done, rep.looked);
     assert_eq!(other.suggest_status(), Default::default(), "the other instance saw nothing");

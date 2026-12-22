@@ -799,13 +799,12 @@ async fn the_match_queue_lists_what_needs_a_look_and_a_search_fills_in_suggestio
     assert_eq!(code(server.client().get_match_queue(&ask(None, None)).await), "signed_out");
 
     // Nothing runs until it is asked; then every title with no suggestion gets some, and nothing is chosen.
-    assert!(!owner.get_match_suggestions().await.unwrap().running);
-    assert!(owner.start_match_suggestions(&SuggestAllInput { library: None }).await.unwrap().started);
+    assert!(!owner.get_suggesting().await.unwrap().running);
+    assert!(owner.start_suggesting(&SuggestRequest { library: None }).await.unwrap().running);
     let mut filled = None;
     for _ in 0..200 {
         let queue = owner.get_match_queue(&ask(None, None)).await.unwrap();
-        if queue.rows.iter().all(|r| !r.suggestions.is_empty()) && !owner.get_match_suggestions().await.unwrap().running
-        {
+        if queue.rows.iter().all(|r| !r.suggestions.is_empty()) && !owner.get_suggesting().await.unwrap().running {
             filled = Some(queue);
             break;
         }
@@ -814,7 +813,7 @@ async fn the_match_queue_lists_what_needs_a_look_and_a_search_fills_in_suggestio
     let filled = filled.expect("the suggestions did not arrive");
     assert!(filled.rows.iter().all(|r| r.state == "unmatched" && r.source.is_none()));
     assert!(filled.rows[0].suggestions.iter().any(|c| c.source == "tmdb" && c.id == "11"));
-    let progress = owner.get_match_suggestions().await.unwrap();
+    let progress = owner.get_suggesting().await.unwrap();
     assert_eq!((progress.running, progress.done, progress.total), (false, 2, 2));
     // Chosen, a title leaves the queue; the suggestions are no longer needed.
     owner
@@ -824,13 +823,13 @@ async fn the_match_queue_lists_what_needs_a_look_and_a_search_fills_in_suggestio
     let after = owner.get_match_queue(&ask(None, Some("all"))).await.unwrap();
     assert_eq!(count(&after, "manual"), 1);
     // Asking again looks at nothing new, and a run can be stopped.
-    assert!(owner.start_match_suggestions(&SuggestAllInput { library: Some(library.clone()) }).await.unwrap().started);
-    owner.stop_match_suggestions().await.unwrap();
+    assert!(owner.start_suggesting(&SuggestRequest { library: Some(library.clone()) }).await.unwrap().running);
+    owner.stop_suggesting().await.unwrap();
     for _ in 0..200 {
-        if !owner.get_match_suggestions().await.unwrap().running {
+        if !owner.get_suggesting().await.unwrap().running {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(!owner.get_match_suggestions().await.unwrap().running);
+    assert!(!owner.get_suggesting().await.unwrap().running);
 }

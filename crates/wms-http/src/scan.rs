@@ -9,7 +9,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use wms_core::Core;
-use wms_library::{DescribeSettings, Ffmpeg, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources};
+use wms_library::{
+    DescribeSettings, Ffmpeg, Library, PictureStore, ScanConfig, ScanHooks, Scanner, Sources, SuggestStatus,
+};
 use wms_media::{Locate, Tools};
 use wms_metadata::{Config, Fetch, HttpFetch, Secret};
 use wms_pictures::ImageCache;
@@ -27,6 +29,8 @@ pub(crate) struct Work {
     pub(crate) listening: AtomicBool,
     /// Libraries being watched for new files to convert, one watch each.
     converting: Mutex<std::collections::HashSet<i64>>,
+    /// The search for suggested matches: the one under way, or the last one.
+    suggesting: Mutex<Suggesting>,
     /// Whether the services are being asked which titles they list.
     pub(crate) listing: AtomicBool,
     /// A round of matching songs with music videos is waiting its turn: one waiting round sees every scan.
@@ -35,6 +39,50 @@ pub(crate) struct Work {
     music_round: tokio::sync::Mutex<()>,
     /// The server is stopping.
     pub(crate) stop: Arc<AtomicBool>,
+}
+
+/// How the search for suggested matches is.
+#[derive(Default)]
+pub(crate) struct Suggesting {
+    /// What ends the run early; there while a run is under way.
+    pub(crate) stop: Option<Arc<AtomicBool>>,
+    pub(crate) status: SuggestStatus,
+}
+
+impl Work {
+    pub(crate) fn suggesting(&self) -> std::sync::MutexGuard<'_, Suggesting> {
+        self.suggesting.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn stop_suggesting(&self) {
+        if let Some(stop) = &self.suggesting().stop {
+            stop.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+/// The one turn of looking for suggested matches. Dropping it says the run is over, however it ended.
+pub(crate) struct SuggestTurn(pub(crate) Arc<Shared>);
+
+impl SuggestTurn {
+    /// The turn and what stops the run; `None` while another run has it.
+    pub(crate) fn take(shared: &Arc<Shared>, library: Option<i64>) -> Option<(SuggestTurn, Arc<AtomicBool>)> {
+        let mut run = shared.work.suggesting();
+        if run.stop.is_some() {
+            return None;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        run.stop = Some(Arc::clone(&stop));
+        run.status = SuggestStatus { running: true, library, ..SuggestStatus::default() };
+        drop(run);
+        Some((SuggestTurn(Arc::clone(shared)), stop))
+    }
+}
+
+impl Drop for SuggestTurn {
+    fn drop(&mut self) {
+        self.0.work.suggesting().stop = None;
+    }
 }
 
 /// What a scan's hooks and the routes both need.
@@ -371,8 +419,8 @@ pub struct Scan {
     pub(crate) check: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// For tests: a check waits on this before it reads anything, so a test can hold one open.
     pub(crate) check_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
-    /// Ends the search for suggestions that is running, if one is.
-    pub(crate) suggesting: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+    /// For tests: a search for suggested matches waits on this before it begins, so a test can hold one open.
+    pub(crate) suggest_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
     /// Copies for keeping on devices.
     offline: Arc<crate::offline::Offline>,
 }
@@ -436,7 +484,7 @@ impl Scan {
             pictures,
             check: Mutex::new(None),
             check_gate: Mutex::new(None),
-            suggesting: Mutex::new(None),
+            suggest_gate: Mutex::new(None),
             offline,
         }
     }
@@ -578,6 +626,7 @@ impl Scan {
     /// The server is stopping: scans end so that they carry on at the next start.
     pub fn stopping(&self) {
         self.shared.work.stop.store(true, Ordering::SeqCst);
+        self.shared.work.stop_suggesting();
         self.watch.stop();
         self.scanner.stopping();
     }

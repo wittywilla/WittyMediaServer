@@ -138,6 +138,12 @@ impl Server {
         Some(Server::start_opts(Opts { tools: Some(tools), small: true, ..Opts::default() }).await)
     }
 
+    /// As `start_media`, converting as a large machine would, whatever this one is: the encoder's preset is left alone.
+    pub async fn start_media_roomy() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), roomy: true, ..Opts::default() }).await)
+    }
+
     /// As `start_media`, with playbacks that go after `idle` without being asked for.
     pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
@@ -209,6 +215,7 @@ impl Server {
             offline_look,
             manager,
             small,
+            roomy,
             module_command,
         } = opts;
         let folder = tempfile::tempdir().unwrap();
@@ -272,6 +279,11 @@ impl Server {
                 if small {
                     let class = wms_media::hw::Class::Small;
                     let machine = wms_media::hw::Machine { class, cores: 2, host_cores: 2, memory_mb: 2048 };
+                    playback = playback.with_machine(machine);
+                }
+                if roomy {
+                    let class = wms_media::hw::Class::Roomy;
+                    let machine = wms_media::hw::Machine { class, cores: 8, host_cores: 8, memory_mb: 16_384 };
                     playback = playback.with_machine(machine);
                 }
                 app.with_playback(playback)
@@ -565,6 +577,7 @@ struct Opts {
     updater: Option<wms_update::Updater>,
     diag: bool,
     small: bool,
+    roomy: bool,
     offline_look: Option<std::time::Duration>,
     manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
     module_command: Option<Vec<String>>,

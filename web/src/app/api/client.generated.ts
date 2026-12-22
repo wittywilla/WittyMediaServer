@@ -1795,6 +1795,23 @@ export interface IntroStarted {
   seasons: number
 }
 
+export interface SuggestRequest {
+  /** Only this library. Left out, every library. */
+  library?: string
+}
+
+export interface SuggestRun {
+  running: boolean
+  /** The library asked for. Left out when it is every library. */
+  library?: string
+  /** Titles looked at. */
+  done: number
+  /** Titles that needed a look when it began. 0 until they are counted. */
+  total: number
+  /** Titles that got suggestions. */
+  found: number
+}
+
 /** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
 export type ScanMode = 'changes' | 'full' | (string & {})
 
@@ -2522,25 +2539,6 @@ export interface MatchQueue {
   rows: QueueRow[]
   total: number
   counts: QueueCount[]
-}
-
-export interface SuggestAllInput {
-  /** Only this library; left out or 0 is all of them. */
-  library?: string
-}
-
-export interface SuggestProgress {
-  running: boolean
-  library?: string
-  done: number
-  total: number
-  /** Titles that got suggestions. */
-  found: number
-}
-
-export interface SuggestStarted {
-  started: boolean
-  job: SuggestProgress
 }
 
 export interface ModuleAsk {
@@ -3334,6 +3332,7 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  playback: PlaybackSettings
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -3381,7 +3380,80 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  playback?: PlaybackSettingsChange
 }
+
+/** What the owner decided about playing. A change counts from the next playback. */
+export interface PlaybackSettings {
+  /** Whether a file the device can play is sent as it is. Off, everything is converted or repackaged. */
+  directPlay: boolean
+  /** The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit. */
+  maxHeight: number
+  /** The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  maxKbps: number
+  /** The most lines a viewer away from home is sent. 0 is no limit. */
+  remoteMaxHeight: number
+  /** The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  remoteMaxKbps: number
+  qualityMode: QualityMode
+  qualityProfile: QualityProfile
+  preset: EncoderPreset
+  /** Constant quality for the advanced and expert modes. Lower is better and bigger. */
+  crf: number
+  /** The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit. */
+  videoMaxKbps: number
+  /** The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one. */
+  audioKbps: number
+  soundCodec: SoundCodec
+  /** FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed. */
+  videoArgs: string
+  /** FFmpeg output options for the expert mode, by the same rules. They are added to the server's own. */
+  outputArgs: string
+  /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
+  gpuPathsOff: string[]
+}
+
+/** The playback settings to change. The others stay. */
+export interface PlaybackSettingsChange {
+  /** Whether a file the device can play is sent as it is. Off, everything is converted or repackaged. */
+  directPlay?: boolean
+  /** The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit. */
+  maxHeight?: number
+  /** The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  maxKbps?: number
+  /** The most lines a viewer away from home is sent. 0 is no limit. */
+  remoteMaxHeight?: number
+  /** The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit. */
+  remoteMaxKbps?: number
+  qualityMode?: QualityMode
+  qualityProfile?: QualityProfile
+  preset?: EncoderPreset
+  /** Constant quality for the advanced and expert modes. Lower is better and bigger. */
+  crf?: number
+  /** The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit. */
+  videoMaxKbps?: number
+  /** The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one. */
+  audioKbps?: number
+  soundCodec?: SoundCodec
+  /** FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed. */
+  videoArgs?: string
+  /** FFmpeg output options for the expert mode, by the same rules. They are added to the server's own. */
+  outputArgs?: string
+  /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
+  gpuPathsOff?: string[]
+}
+
+/** Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs. */
+export type QualityMode = 'easy' | 'advanced' | 'expert' | (string & {})
+
+/** For the easy mode: speed is less work for the processor, quality a better picture. */
+export type QualityProfile = 'speed' | 'balanced' | 'quality' | (string & {})
+
+/** How much time the encoder takes over a picture, for the advanced and expert modes. Slower is smaller at the same quality. */
+export type EncoderPreset = 'ultrafast' | 'superfast' | 'veryfast' | 'faster' | 'fast' | 'medium' | 'slow' | 'slower' | 'veryslow' | (string & {})
+
+/** What converted sound becomes on a device that plays both. mp3 is always stereo. */
+export type SoundCodec = 'aac' | 'mp3' | (string & {})
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
 export type NameColourKind = 'fg' | 'accent' | 'token' | 'static' | 'gradient' | (string & {})
@@ -3816,6 +3888,11 @@ export const LIMITS = {
   IntroRequest: {
     season: { minimum: 0, maximum: 10000 },
   },
+  SuggestRun: {
+    done: { minimum: 0 },
+    total: { minimum: 0 },
+    found: { minimum: 0 },
+  },
   ScanProgress: {
     done: { minimum: 0 },
     total: { minimum: 0 },
@@ -4069,6 +4146,30 @@ export const LIMITS = {
     tvdbPin: { maxLength: 512 },
     guideKey: { maxLength: 512 },
     hwEncoders: { maxLength: 700 },
+  },
+  PlaybackSettings: {
+    maxHeight: { minimum: 0, maximum: 4320 },
+    maxKbps: { minimum: 0, maximum: 400000 },
+    remoteMaxHeight: { minimum: 0, maximum: 4320 },
+    remoteMaxKbps: { minimum: 0, maximum: 400000 },
+    crf: { minimum: 1, maximum: 51 },
+    videoMaxKbps: { minimum: 0, maximum: 400000 },
+    audioKbps: { minimum: 0, maximum: 640 },
+    videoArgs: { maxLength: 2000 },
+    outputArgs: { maxLength: 2000 },
+    gpuPathsOff: { maxItems: 5 },
+  },
+  PlaybackSettingsChange: {
+    maxHeight: { minimum: 0, maximum: 4320 },
+    maxKbps: { minimum: 0, maximum: 400000 },
+    remoteMaxHeight: { minimum: 0, maximum: 4320 },
+    remoteMaxKbps: { minimum: 0, maximum: 400000 },
+    crf: { minimum: 1, maximum: 51 },
+    videoMaxKbps: { minimum: 0, maximum: 400000 },
+    audioKbps: { minimum: 0, maximum: 640 },
+    videoArgs: { maxLength: 2000 },
+    outputArgs: { maxLength: 2000 },
+    gpuPathsOff: { maxItems: 5 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -5183,6 +5284,15 @@ export const startScan = (http: Http, libraryId: string, body: ScanRequest, opti
 /** How a library's scan is, or what the last one said. */
 export const getScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('GET', `/libraries/${segment(libraryId)}/scan`, undefined, options)
 
+/** End a library's scan. */
+export const cancelScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('DELETE', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Hold a library's scan where it is. */
+export const pauseScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('POST', `/libraries/${segment(libraryId)}/scan/pause`, undefined, options)
+
+/** Carry on a paused scan. */
+export const resumeScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('POST', `/libraries/${segment(libraryId)}/scan/resume`, undefined, options)
+
 /** Choose whether NFO files this server did not write are used. */
 export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)
 
@@ -5224,6 +5334,15 @@ export const setMatchRules = (http: Http, body: MatchRulesInput, options?: Optio
 
 /** What some rules would do to the files of a library, changing nothing. */
 export const tryMatchRules = (http: Http, body: MatchRulesInput, options?: Options): Promise<MatchRulesTried> => http.json('POST', '/match/rules/try', body, options)
+
+/** Look for suggested matches for every title that needs a look. */
+export const startSuggesting = (http: Http, body: SuggestRequest, options?: Options): Promise<SuggestRun> => http.json('POST', '/match/suggest-all', body, options)
+
+/** How far the search for suggested matches is, or how the last one ended. */
+export const getSuggesting = (http: Http, options?: Options): Promise<SuggestRun> => http.json('GET', '/match/suggest-all', undefined, options)
+
+/** Stop the search for suggested matches. */
+export const stopSuggesting = (http: Http, options?: Options): Promise<SuggestRun> => http.json('DELETE', '/match/suggest-all', undefined, options)
 
 /** Whether logos are downloaded, from where, and how far the server has got. */
 export const getLogoService = (http: Http, options?: Options): Promise<LogoService> => http.json('GET', '/logos/status', undefined, options)
@@ -5369,15 +5488,6 @@ export const remapEpisodes = (http: Http, target: string, id: string, body: Epis
 /** The titles that need a match decision, the least sure first, with the counts for each tab. */
 export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)
 
-/** Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time. */
-export const startMatchSuggestions = (http: Http, body: SuggestAllInput, options?: Options): Promise<SuggestStarted> => http.json('POST', '/match/suggest-all', body, options)
-
-/** How the search for suggestions is going. */
-export const getMatchSuggestions = (http: Http, options?: Options): Promise<SuggestProgress> => http.json('GET', '/match/suggest-all', undefined, options)
-
-/** Stop the search for suggestions after the title it is on. */
-export const stopMatchSuggestions = (http: Http, options?: Options): Promise<SuggestProgress> => http.json('DELETE', '/match/suggest-all', undefined, options)
-
 /** Every installed module, with what it asks for and what was agreed to. */
 export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
 
@@ -5468,7 +5578,7 @@ export const getCanvas = (http: Http, itemId: string, options?: Options): Promis
 /** Cut a canvas from a video, as a task that can be watched and cancelled. */
 export const makeCanvas = (http: Http, itemId: string, body: CanvasRequest, options?: Options): Promise<Task> => http.json('POST', `/items/${segment(itemId)}/canvas`, body, options)
 
-/** Remove a title's canvas. */
+/** Remove the canvas cut here for a title. A file beside the media is never removed. */
 export const deleteCanvas = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/canvas`, undefined, options)
 
 /**

@@ -5876,6 +5876,112 @@
             "$ref": "#/components/responses/Problem"
           }
         }
+      },
+      "delete": {
+        "operationId": "cancelScan",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "End a library's scan.",
+        "description": "It ends at the next file or folder. What it did already is kept, and it does not carry on at the next start. 409 when the library is not being scanned.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The scan, which may not have ended yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/{libraryId}/scan/pause": {
+      "post": {
+        "operationId": "pauseScan",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Hold a library's scan where it is.",
+        "description": "It waits at the next file or folder, and other libraries may be scanned meanwhile. 409 when the library is not being scanned.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The scan, which may not have come to a stop yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/libraries/{libraryId}/scan/resume": {
+      "post": {
+        "operationId": "resumeScan",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Carry on a paused scan.",
+        "description": "409 when the library is not being scanned.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The scan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     },
     "/libraries/{libraryId}/nfo": {
@@ -6385,6 +6491,89 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MatchRulesTried"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/match/suggest-all": {
+      "post": {
+        "operationId": "startSuggesting",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Look for suggested matches for every title that needs a look.",
+        "description": "Runs in the background as a task. It keeps the best results of each title as suggestions and chooses nothing. One run at a time: 409 while one is under way. Without a library it covers them all.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The run that was started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestRun"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getSuggesting",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "How far the search for suggested matches is, or how the last one ended.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestRun"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "stopSuggesting",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Stop the search for suggested matches.",
+        "description": "It ends after the title it is on. What was found stays.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The run, which may not have ended yet. Also when none was under way.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestRun"
                 }
               }
             }
@@ -8287,88 +8476,6 @@
         }
       }
     },
-    "/match/suggest-all": {
-      "post": {
-        "operationId": "startMatchSuggestions",
-        "tags": [
-          "meta"
-        ],
-        "summary": "Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time.",
-        "description": "Nothing is chosen for anyone, and nothing runs unless this is asked. A run that is going already is left alone: started is false.",
-        "x-witty-auth": "admin",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SuggestAllInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "What asking did.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuggestStarted"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      },
-      "get": {
-        "operationId": "getMatchSuggestions",
-        "tags": [
-          "meta"
-        ],
-        "summary": "How the search for suggestions is going.",
-        "x-witty-auth": "admin",
-        "responses": {
-          "200": {
-            "description": "Done.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuggestProgress"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "stopMatchSuggestions",
-        "tags": [
-          "meta"
-        ],
-        "summary": "Stop the search for suggestions after the title it is on.",
-        "x-witty-auth": "admin",
-        "responses": {
-          "200": {
-            "description": "Done.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuggestProgress"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
     "/modules": {
       "get": {
         "operationId": "listModules",
@@ -9025,6 +9132,7 @@
           "playback"
         ],
         "summary": "Whether a title has a canvas, the short looping clip behind its page, and what it is like.",
+        "description": "A short video beside the media, named like the title with canvas or .canvas, or one cut here. The one beside the media wins. It is taken only from inside the library's folders, up to 64 MiB and one minute.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -9102,7 +9210,7 @@
         "tags": [
           "playback"
         ],
-        "summary": "Remove a title's canvas.",
+        "summary": "Remove the canvas cut here for a title. A file beside the media is never removed.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -9131,7 +9239,7 @@
           "playback"
         ],
         "summary": "The canvas clip, in pieces when a Range header asks for them.",
-        "description": "An MP4 of H.264 with no sound. It has a tag and is kept by the person's device for a day, so a changed one is fetched again.",
+        "description": "An MP4 or a WebM. One cut here is H.264 with no sound. It has a tag and is kept by the person's device for a day, so a changed one is fetched again.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -9148,7 +9256,8 @@
           "200": {
             "description": "The clip, or with a Range header the piece asked for (206), or 304 when the one held is current.",
             "content": {
-              "video/mp4": {}
+              "video/mp4": {},
+              "video/webm": {}
             }
           },
           "default": {
@@ -16894,6 +17003,51 @@
           }
         }
       },
+      "SuggestRequest": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Only this library. Left out, every library."
+          }
+        }
+      },
+      "SuggestRun": {
+        "type": "object",
+        "required": [
+          "running",
+          "done",
+          "total",
+          "found"
+        ],
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "library": {
+            "type": "string",
+            "description": "The library asked for. Left out when it is every library."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Titles looked at."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Titles that needed a look when it began. 0 until they are counted."
+          },
+          "found": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Titles that got suggestions."
+          }
+        }
+      },
       "ScanMode": {
         "type": "string",
         "description": "How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.",
@@ -19318,61 +19472,6 @@
           }
         }
       },
-      "SuggestAllInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "library": {
-            "type": "string",
-            "description": "Only this library; left out or 0 is all of them."
-          }
-        }
-      },
-      "SuggestProgress": {
-        "type": "object",
-        "required": [
-          "running",
-          "done",
-          "total",
-          "found"
-        ],
-        "properties": {
-          "running": {
-            "type": "boolean"
-          },
-          "library": {
-            "type": "string"
-          },
-          "done": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "total": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "found": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Titles that got suggestions."
-          }
-        }
-      },
-      "SuggestStarted": {
-        "type": "object",
-        "required": [
-          "started",
-          "job"
-        ],
-        "properties": {
-          "started": {
-            "type": "boolean"
-          },
-          "job": {
-            "$ref": "#/components/schemas/SuggestProgress"
-          }
-        }
-      },
       "ModuleAsk": {
         "type": "object",
         "required": [
@@ -21704,7 +21803,8 @@
           "hwEncoders",
           "remoteControl",
           "remoteStreaming",
-          "syncplayCreate"
+          "syncplayCreate",
+          "playback"
         ],
         "properties": {
           "serverName": {
@@ -21801,6 +21901,9 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "playback": {
+            "$ref": "#/components/schemas/PlaybackSettings"
           }
         }
       },
@@ -21936,8 +22039,250 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "playback": {
+            "$ref": "#/components/schemas/PlaybackSettingsChange"
           }
         }
+      },
+      "PlaybackSettings": {
+        "type": "object",
+        "description": "What the owner decided about playing. A change counts from the next playback.",
+        "required": [
+          "directPlay",
+          "maxHeight",
+          "maxKbps",
+          "remoteMaxHeight",
+          "remoteMaxKbps",
+          "qualityMode",
+          "qualityProfile",
+          "preset",
+          "crf",
+          "videoMaxKbps",
+          "audioKbps",
+          "soundCodec",
+          "videoArgs",
+          "outputArgs",
+          "gpuPathsOff"
+        ],
+        "properties": {
+          "directPlay": {
+            "type": "boolean",
+            "description": "Whether a file the device can play is sent as it is. Off, everything is converted or repackaged."
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit."
+          },
+          "maxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit."
+          },
+          "remoteMaxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "The most lines a viewer away from home is sent. 0 is no limit."
+          },
+          "remoteMaxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit."
+          },
+          "qualityMode": {
+            "$ref": "#/components/schemas/QualityMode"
+          },
+          "qualityProfile": {
+            "$ref": "#/components/schemas/QualityProfile"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/EncoderPreset"
+          },
+          "crf": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 51,
+            "description": "Constant quality for the advanced and expert modes. Lower is better and bigger."
+          },
+          "videoMaxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit."
+          },
+          "audioKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 640,
+            "description": "The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one."
+          },
+          "soundCodec": {
+            "$ref": "#/components/schemas/SoundCodec"
+          },
+          "videoArgs": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed."
+          },
+          "outputArgs": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "FFmpeg output options for the expert mode, by the same rules. They are added to the server's own."
+          },
+          "gpuPathsOff": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo."
+          }
+        }
+      },
+      "PlaybackSettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The playback settings to change. The others stay.",
+        "properties": {
+          "directPlay": {
+            "type": "boolean",
+            "description": "Whether a file the device can play is sent as it is. Off, everything is converted or repackaged."
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit."
+          },
+          "maxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s anyone is sent, picture and sound together: 250 or more, or 0 for no limit."
+          },
+          "remoteMaxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 4320,
+            "description": "The most lines a viewer away from home is sent. 0 is no limit."
+          },
+          "remoteMaxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s a viewer away from home is sent, picture and sound together: 250 or more, or 0 for no limit."
+          },
+          "qualityMode": {
+            "$ref": "#/components/schemas/QualityMode"
+          },
+          "qualityProfile": {
+            "$ref": "#/components/schemas/QualityProfile"
+          },
+          "preset": {
+            "$ref": "#/components/schemas/EncoderPreset"
+          },
+          "crf": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 51,
+            "description": "Constant quality for the advanced and expert modes. Lower is better and bigger."
+          },
+          "videoMaxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 400000,
+            "description": "The most kbit/s a converted picture may use, for the advanced and expert modes: 250 or more, or 0 for no limit."
+          },
+          "audioKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 640,
+            "description": "The rate of converted stereo sound, for the advanced and expert modes: 32 or more, or 0 for the usual one."
+          },
+          "soundCodec": {
+            "$ref": "#/components/schemas/SoundCodec"
+          },
+          "videoArgs": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server's own. Only options that tune the encoder are allowed."
+          },
+          "outputArgs": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "FFmpeg output options for the expert mode, by the same rules. They are added to the server's own."
+          },
+          "gpuPathsOff": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo."
+          }
+        }
+      },
+      "QualityMode": {
+        "type": "string",
+        "description": "Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs.",
+        "enum": [
+          "easy",
+          "advanced",
+          "expert"
+        ]
+      },
+      "QualityProfile": {
+        "type": "string",
+        "description": "For the easy mode: speed is less work for the processor, quality a better picture.",
+        "enum": [
+          "speed",
+          "balanced",
+          "quality"
+        ]
+      },
+      "EncoderPreset": {
+        "type": "string",
+        "description": "How much time the encoder takes over a picture, for the advanced and expert modes. Slower is smaller at the same quality.",
+        "enum": [
+          "ultrafast",
+          "superfast",
+          "veryfast",
+          "faster",
+          "fast",
+          "medium",
+          "slow",
+          "slower",
+          "veryslow"
+        ]
+      },
+      "SoundCodec": {
+        "type": "string",
+        "description": "What converted sound becomes on a device that plays both. mp3 is always stereo.",
+        "enum": [
+          "aac",
+          "mp3"
+        ]
       },
       "NameColourKind": {
         "type": "string",

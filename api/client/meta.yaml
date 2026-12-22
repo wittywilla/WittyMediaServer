@@ -511,49 +511,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MatchQueue' }
         default: { $ref: '#/components/responses/Problem' }
-  /match/suggest-all:
-    post:
-      operationId: startMatchSuggestions
-      tags: [meta]
-      summary: "Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time."
-      description: "Nothing is chosen for anyone, and nothing runs unless this is asked. A run that is going already is left alone: started is false."
-      x-witty-auth: admin
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/SuggestAllInput' }
-      responses:
-        '202':
-          description: What asking did.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SuggestStarted' }
-        default: { $ref: '#/components/responses/Problem' }
-    get:
-      operationId: getMatchSuggestions
-      tags: [meta]
-      summary: "How the search for suggestions is going."
-      x-witty-auth: admin
-      responses:
-        '200':
-          description: Done.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SuggestProgress' }
-        default: { $ref: '#/components/responses/Problem' }
-    delete:
-      operationId: stopMatchSuggestions
-      tags: [meta]
-      summary: "Stop the search for suggestions after the title it is on."
-      x-witty-auth: admin
-      responses:
-        '200':
-          description: Done.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SuggestProgress' }
-        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     TitleKind:
@@ -1056,23 +1013,3 @@ components:
         counts:
           type: array
           items: { $ref: '#/components/schemas/QueueCount' }
-    SuggestAllInput:
-      type: object
-      additionalProperties: false
-      properties:
-        library: { type: string, description: 'Only this library; left out or 0 is all of them.' }
-    SuggestProgress:
-      type: object
-      required: [running, done, total, found]
-      properties:
-        running: { type: boolean }
-        library: { type: string }
-        done: { type: integer, format: int32 }
-        total: { type: integer, format: int32 }
-        found: { type: integer, format: int32, description: 'Titles that got suggestions.' }
-    SuggestStarted:
-      type: object
-      required: [started, job]
-      properties:
-        started: { type: boolean }
-        job: { $ref: '#/components/schemas/SuggestProgress' }

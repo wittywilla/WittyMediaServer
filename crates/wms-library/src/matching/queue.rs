@@ -97,8 +97,8 @@ pub struct MatchQueue {
 pub struct SuggestStatus {
     /// Running now.
     pub running: bool,
-    /// The library.
-    pub library: i64,
+    /// The library; `None` is every library.
+    pub library: Option<i64>,
     /// Titles to do.
     pub total: usize,
     /// Done.
@@ -231,11 +231,17 @@ impl Library {
             .await
     }
 
-    /// Searches the sources in the background for every title of a library (`0`: every library) that needs a look and
-    /// has no suggestions yet, and keeps the best six results of each as suggestions (LIB-050). Nothing is chosen for
-    /// anyone. One run at a time: a second call while one runs is refused. `stop` ends it early. It works through the
-    /// titles one at a time, and does nothing at all unless it is asked to.
-    pub async fn suggest_matches(&self, library: i64, s: &Sources, stop: &AtomicBool) -> Result<SuggestReport, Error> {
+    /// Searches the sources in the background for every title that needs a look, of one library or of all, and keeps
+    /// the best six results of each as suggestions (LIB-050). Nothing is chosen for anyone. One run at a time: a second
+    /// call while one runs is refused. `stop` ends it early. `each` is told how far the run is, once the titles are
+    /// counted and after each one.
+    pub async fn suggest_matches(
+        &self,
+        library: Option<i64>,
+        s: &Sources,
+        stop: &AtomicBool,
+        each: &(dyn Fn(SuggestStatus) + Send + Sync),
+    ) -> Result<SuggestReport, Error> {
         {
             let mut st =
                 self.state.suggest.lock().map_err(|_| Error::invalid("library", "A search is already running."))?;
@@ -247,17 +253,23 @@ impl Library {
             }
             *st = SuggestStatus { running: true, library, total: 0, done: 0, found: 0 };
         }
-        let r = self.suggest_inner(library, s, stop).await;
+        let r = self.suggest_inner(library, s, stop, each).await;
         self.set_suggest(|st| st.running = false);
         r
     }
 
-    async fn suggest_inner(&self, library: i64, s: &Sources, stop: &AtomicBool) -> Result<SuggestReport, Error> {
+    async fn suggest_inner(
+        &self,
+        library: Option<i64>,
+        s: &Sources,
+        stop: &AtomicBool,
+        each: &(dyn Fn(SuggestStatus) + Send + Sync),
+    ) -> Result<SuggestReport, Error> {
         let ids = self
             .db
             .read(move |c| {
                 let mut out = Vec::new();
-                for id in queue_ids(c, (library != 0).then_some(library))? {
+                for id in queue_ids(c, library)? {
                     if let Ok(inp) = read_inputs(c, id) {
                         let (conf, _) = confidence_of(&inp);
                         let row = row_of(&inp, 0);
@@ -271,6 +283,7 @@ impl Library {
             })
             .await?;
         self.set_suggest(|st| st.total = ids.len());
+        each(self.suggest_status());
         let mut rep = SuggestReport::default();
         let mut touched = std::collections::BTreeSet::new();
         for id in ids {
@@ -278,7 +291,16 @@ impl Library {
                 rep.stopped = true;
                 break;
             }
-            let inp = self.db.read(move |c| read_inputs(c, id)).await?;
+            // A title may have gone since they were counted.
+            let inp = match self.db.read(move |c| read_inputs(c, id)).await {
+                Ok(inp) => inp,
+                Err(Error::NotFound) => {
+                    self.set_suggest(|st| st.done += 1);
+                    each(self.suggest_status());
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
             let res = s.meta.search(&crate::describe::run::query_for(&inp)).await;
             rep.looked += 1;
             match pick_suggestions(&res) {
@@ -310,6 +332,7 @@ impl Library {
                 Err(_) => rep.failed += 1,
             }
             self.set_suggest(|st| st.done += 1);
+            each(self.suggest_status());
         }
         rep.stopped |= stop.load(Ordering::Relaxed);
         for library in touched {

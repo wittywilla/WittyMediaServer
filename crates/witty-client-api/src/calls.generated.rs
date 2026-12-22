@@ -894,6 +894,21 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["libraries", library_id, "scan"])?, None::<&()>).await
     }
 
+    /// End a library's scan.
+    pub async fn cancel_scan(&self, library_id: &str) -> Result<ScanStatus, Error> {
+        self.send(Method::DELETE, path(&["libraries", library_id, "scan"])?, None::<&()>).await
+    }
+
+    /// Hold a library's scan where it is.
+    pub async fn pause_scan(&self, library_id: &str) -> Result<ScanStatus, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "scan", "pause"])?, None::<&()>).await
+    }
+
+    /// Carry on a paused scan.
+    pub async fn resume_scan(&self, library_id: &str) -> Result<ScanStatus, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "scan", "resume"])?, None::<&()>).await
+    }
+
     /// Choose whether NFO files this server did not write are used.
     pub async fn set_library_nfo(&self, library_id: &str, body: &NfoChoice) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["libraries", library_id, "nfo"])?, Some(body)).await
@@ -962,6 +977,21 @@ impl<T: Transport> Client<T> {
     /// What some rules would do to the files of a library, changing nothing.
     pub async fn try_match_rules(&self, body: &MatchRulesInput) -> Result<MatchRulesTried, Error> {
         self.send(Method::POST, path(&["match", "rules", "try"])?, Some(body)).await
+    }
+
+    /// Look for suggested matches for every title that needs a look.
+    pub async fn start_suggesting(&self, body: &SuggestRequest) -> Result<SuggestRun, Error> {
+        self.send(Method::POST, path(&["match", "suggest-all"])?, Some(body)).await
+    }
+
+    /// How far the search for suggested matches is, or how the last one ended.
+    pub async fn get_suggesting(&self) -> Result<SuggestRun, Error> {
+        self.send(Method::GET, path(&["match", "suggest-all"])?, None::<&()>).await
+    }
+
+    /// Stop the search for suggested matches.
+    pub async fn stop_suggesting(&self) -> Result<SuggestRun, Error> {
+        self.send(Method::DELETE, path(&["match", "suggest-all"])?, None::<&()>).await
     }
 
     /// Whether logos are downloaded, from where, and how far the server has got.
@@ -1219,21 +1249,6 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["match", "queue"])?, query)?, None::<&()>).await
     }
 
-    /// Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time.
-    pub async fn start_match_suggestions(&self, body: &SuggestAllInput) -> Result<SuggestStarted, Error> {
-        self.send(Method::POST, path(&["match", "suggest-all"])?, Some(body)).await
-    }
-
-    /// How the search for suggestions is going.
-    pub async fn get_match_suggestions(&self) -> Result<SuggestProgress, Error> {
-        self.send(Method::GET, path(&["match", "suggest-all"])?, None::<&()>).await
-    }
-
-    /// Stop the search for suggestions after the title it is on.
-    pub async fn stop_match_suggestions(&self) -> Result<SuggestProgress, Error> {
-        self.send(Method::DELETE, path(&["match", "suggest-all"])?, None::<&()>).await
-    }
-
     /// Every installed module, with what it asks for and what was agreed to.
     pub async fn list_modules(&self) -> Result<ModuleList, Error> {
         self.send(Method::GET, path(&["modules"])?, None::<&()>).await
@@ -1351,7 +1366,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["items", item_id, "canvas"])?, Some(body)).await
     }
 
-    /// Remove a title's canvas.
+    /// Remove the canvas cut here for a title. A file beside the media is never removed.
     pub async fn delete_canvas(&self, item_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "canvas"])?, None::<&()>).await
     }

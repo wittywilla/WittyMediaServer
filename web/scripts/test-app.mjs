@@ -95,7 +95,9 @@ const EYES = `window.see = (() => {
 
 const browsers = []
 async function person() {
-  const browser = await launch({ width: 1280, height: 900, args: ['--lang=en'] })
+  // GitHub's own runners don't let Chrome make its sandbox, and have no graphics card.
+  const theirs = process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+  const browser = await launch({ width: 1280, height: 900, software: !!process.env.CI, startMs: 90000, args: ['--lang=en', ...(theirs ? ['--no-sandbox'] : [])] })
   browsers.push(browser)
   const page = await browser.open()
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: EYES })

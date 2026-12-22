@@ -13,6 +13,10 @@ on:
       - ".github/actions/**"
       - "web/app/**"
       - "web/src/app/**"
+      - "web/src/sdui/**"
+      - "web/scripts/test-app.mjs"
+      - "web/scripts/bidi-check.mjs"
+      - "web/scripts/cdp.mjs"
       - web/vite.app.config.ts
       - web/package-lock.json
       - Cargo.toml
@@ -145,3 +149,13 @@ jobs:
           "${scope[@]}" --scope --quiet -p CPUQuota=100% -p MemoryMax=256M -p MemorySwapMax=0 \
             env "GITHUB_STEP_SUMMARY=$GITHUB_STEP_SUMMARY" \
             python3 scripts/rust/budgets.py "$RUNNER_TEMP/wittymediaserver"
+      # The app inside that program, used as people use it: a headless, muted browser signs in, sets things up and reads
+      # its pages, in Arabic and Hebrew too (web/scripts/test-app.mjs).
+      - name: The web app, on the real server
+        run: cd web && npm run test:app -- --server "$RUNNER_TEMP/wittymediaserver" --shots "$RUNNER_TEMP/app-shots"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: app-shots
+          path: ${{ runner.temp }}/app-shots
+          if-no-files-found: ignore

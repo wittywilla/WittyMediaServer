@@ -1,0 +1,21 @@
+[package]
+name = "wms-screens"
+description = "Pages and the main menu for the apps: witty-screens renders them, this answers with the person's data"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+witty-screens.workspace = true
+wms-core.workspace = true

@@ -30,6 +30,116 @@ export interface FieldError {
   detail: string
 }
 
+export interface LegalNotices {
+  /** The version of the wording. */
+  version: number
+  /** The version of the first-run acknowledgement. */
+  ackVersion: number
+  /** The words of the link to the legal page. */
+  linkText: string
+  /** The first-run acknowledgement. */
+  ack: string
+  notices: LegalNotice[]
+  /** The address of the legal page on this server. */
+  page: string
+  owner: OwnerNotice
+}
+
+export interface LegalNotice {
+  /** Where it belongs, such as general or metadata. */
+  kind: string
+  text: string
+  /** The part of the legal page it links to. */
+  section: string
+}
+
+export interface OwnerNotice {
+  /** At most 4000 characters. */
+  notice: string
+  /** One line, at most 300 characters. */
+  contact: string
+}
+
+export interface LegalAcknowledgement {
+  /** Whether an administrator should be asked to read it. */
+  needed: boolean
+  /** The version that was acknowledged. 0 is never. */
+  version: number
+  /** When. */
+  at?: string
+}
+
+export interface LicenseList {
+  groups: LicenseGroup[]
+  components: LicensedComponent[]
+}
+
+export interface LicenseGroup {
+  id: string
+  title: string
+  about: string
+}
+
+export interface LicensedComponent {
+  id: string
+  group: string
+  name: string
+  version?: string
+  license: string
+  url: string
+  note?: string
+  /** Whether the server has its full licence text. */
+  hasText: boolean
+}
+
+export interface LicenseText {
+  text: string
+}
+
+export interface MediaTypes {
+  /** Goes up when a field changes meaning. */
+  version: number
+  /** FFmpeg's own line about itself. Only for administrators. */
+  ffmpeg?: string
+  formats: MediaFormat[]
+  codecs: MediaCodec[]
+}
+
+export interface MediaFormat {
+  id: string
+  name: string
+  /** video, audio, subtitle, photo, book, comic, disc, playlist or sidecar. */
+  category: string
+  extensions: string[]
+  mime: string
+  /** The kinds of library that take it. */
+  libraries: string[]
+  /** How it reaches the viewer. */
+  plays: string
+  /** The same in words. */
+  playsText: string
+  /** What has to be there for it to work, in words. */
+  needs: string
+  notes?: string
+  /** A folder laid out in a known way rather than a file. */
+  folder?: boolean
+  /** False when this computer lacks what it needs. */
+  available: boolean
+}
+
+export interface MediaCodec {
+  /** FFmpeg's name for it. */
+  id: string
+  name: string
+  /** video, audio or subtitle. */
+  kind: string
+  notes?: string
+  /** A subtitle made of text rather than pictures. */
+  text: boolean
+  /** Whether common browsers decode it by themselves. */
+  browser: boolean
+}
+
 /** What an account is. admin runs the server, adult has no limits of its own, and kids and guest are limited. */
 export type Role = 'admin' | 'adult' | 'kids' | 'guest' | (string & {})
 
@@ -1132,6 +1242,116 @@ export interface LibraryInput {
   folders: string[]
 }
 
+export interface MyLimits {
+  /** Whether there is any limit at all. */
+  limited: boolean
+  role: Role
+  ages?: AgeLimit
+  kinds?: KindAges
+  time?: TimeRules
+  features: MyFeatures
+  screenTime: ScreenTime
+  parentsPinSet: boolean
+  /** Whether leaving this profile on a device takes the parents' PIN. */
+  pinToLeave: boolean
+}
+
+/** What this profile may do. */
+export interface MyFeatures {
+  games: boolean
+  recordings: boolean
+  downloads: boolean
+  /** Make share links. Never for kids and guests. */
+  sharing: boolean
+  /** See comments. */
+  comments: boolean
+  /** Write them. Never for kids and guests. */
+  writeComments: boolean
+  watchParties: boolean
+  remoteControl: boolean
+  away: boolean
+  editProfile: boolean
+  editLayout: boolean
+  /** Watch channels from tuners and internet TV. */
+  liveTv: boolean
+}
+
+export interface MyLimitsChange {
+  time?: TimeRules
+  /** The highest age rating allowed, or -1 for no limit. */
+  maxAge?: number
+  kinds?: KindMaxAges
+  /** The parents' PIN. Or name and password. */
+  parentsPin?: string
+  /** Someone who manages this profile. */
+  name?: string
+  password?: string
+  /** Their two-factor code, when they have two-factor sign-in. */
+  code?: string
+}
+
+/** The highest age rating for single kinds of title. -1 is no age limit for that kind. A kind left out stays. */
+export interface KindMaxAges {
+  film?: number
+  tv?: number
+  game?: number
+  music?: number
+  book?: number
+}
+
+export interface ExtraTimeRequest {
+  minutes: number
+  /** The parents' PIN. Or name and password. */
+  parentsPin?: string
+  /** Someone who manages this profile. */
+  name?: string
+  password?: string
+  /** Their two-factor code, when they have two-factor sign-in. */
+  code?: string
+}
+
+/** auto: the server decides. original: no change of your own. limits: the limits given. */
+export type StreamingMode = 'auto' | 'original' | 'limits' | (string & {})
+
+export interface StreamingChoice {
+  mode: StreamingMode
+  /** The most lines of picture. */
+  maxHeight?: number
+  /** Picture and sound together, kbit/s. */
+  maxKbps?: number
+  videoCodec?: StreamingCodec
+  /** Converted sound: 96, 128, 160, 192, 256, 320 or 384. */
+  audioKbps?: number
+  /** 2 for stereo, 6 for surround. */
+  audioChannels?: number
+}
+
+/** The video codec to convert anything else to. */
+export type StreamingCodec = 'h264' | (string & {})
+
+export interface StreamingPrefs {
+  home?: StreamingChoice
+  away?: StreamingChoice
+}
+
+/** The owner's limits on streams to viewers away from home. One left out isn't there. */
+export interface StreamingLimits {
+  maxHeight?: number
+  maxKbps?: number
+}
+
+export interface MyStreaming {
+  prefs: StreamingPrefs
+  choice: StreamingChoice
+  /** Whether this request came from away from home. */
+  away: boolean
+  awayLimits: StreamingLimits
+}
+
+export interface WhatsNewChoice {
+  hidden: boolean
+}
+
 export interface ModuleAsk {
   /** Such as library.read. */
   capability: string
@@ -1165,6 +1385,124 @@ export interface ModuleList {
 export interface ModuleChange {
   enabled: boolean
   grants: string[]
+}
+
+/** page takes the screen; dialog opens over what the person was doing, and gives its result when it closes. */
+export type ViewDisplay = 'page' | 'dialog' | (string & {})
+
+/** What a dialog gives when it closes. folders is {"folders": [whole paths on the server]}: the library form's Browse folders opens it. */
+export type ViewGives = 'folders' | (string & {})
+
+/** A frame feature the view asks for, for the frame's allow attribute. */
+export type ViewFeature = 'fullscreen' | 'pointer-lock' | 'gamepad' | 'autoplay' | 'clipboard-write' | (string & {})
+
+export interface View {
+  /** Its name in the manifest. The frame's src is /modules/{module}/views/{name}/. */
+  name: string
+  title?: string
+  display: ViewDisplay
+  gives?: ViewGives
+  /** The SDUI page to show where the app can't run web views. Left out means the view is missing there. */
+  fallback?: string
+  features: ViewFeature[]
+}
+
+/** From extends.players: Play of an item of one of these kinds opens the view with params {item}. */
+export interface ViewPlayer {
+  view: string
+  mediaKinds: string[]
+  /** The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view. */
+  stream?: string
+}
+
+/** From extends.readers: opening a book of one of these formats opens the view. */
+export interface ViewReader {
+  view: string
+  /** In lower case, such as epub, pdf or cbz. */
+  formats: string[]
+}
+
+/** One of the module's routes, for a view's call, socket and media: the app calls /modules/{module} followed by path, with the parameters filled in. */
+export interface ViewOperation {
+  /** The operationId a view names. */
+  id: string
+  /** GET, POST, PUT, PATCH or DELETE. */
+  method: string
+  /** The route, with its parameters in braces, such as /rooms/{id}. */
+  path: string
+  /** Whether the body is bytes (application/octet-stream) rather than JSON. */
+  bytesBody: boolean
+  /** Whether it is a socket route (x-witty-socket). */
+  socket: boolean
+}
+
+export interface ModuleViews {
+  /** The module's id. */
+  module: string
+  name: string
+  /** The bridge version its views speak, for hello. */
+  api: string
+  views: View[]
+  players: ViewPlayer[]
+  readers: ViewReader[]
+  /** The routes this account may call. Administrators' routes are left out for anyone else. */
+  operations: ViewOperation[]
+}
+
+export interface ViewList {
+  modules: ModuleViews[]
+}
+
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | (string & {})
+
+/** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
+export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
+
+export interface ViewSignRequest {
+  kind: ViewSignKind
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. */
+  path?: string
+  /** image: the item. */
+  item?: string
+  picture?: ViewPicture
+  /** image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion. */
+  width?: number
+}
+
+export interface SignedAddress {
+  /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
+  url: string
+  /** When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away. */
+  expiresAt: string
+}
+
+export interface StorageKeys {
+  keys: string[]
+  /** What they take, every key and value counted, of the 1 MiB allowed. */
+  bytes: number
+}
+
+export interface StorageValue {
+  /** The value written out as JSON, any JSON at all. At most 64 KiB. */
+  json: string
+}
+
+/** person is the person's own settings (x-witty-scope person in the module's settings.json); server is everyone's. */
+export type ModuleSettingsScope = 'person' | 'server' | (string & {})
+
+export interface ModuleSettings {
+  /** The settings form for this scope, from the module's settings.json and settingsPages, for the app to draw. */
+  page: Record<string, unknown>
+  /** Every setting of this scope by key, defaults included. Secrets are left out. */
+  values: Record<string, unknown>
+  /** The keys that are set, rather than their defaults (secrets included). */
+  set: string[]
+}
+
+export interface ModuleSettingsChange {
+  /** The settings to change, by key, at most 64 KiB written out. null puts the default back. */
+  values: Record<string, unknown>
 }
 
 export interface PlaybackRequest {
@@ -1303,6 +1641,21 @@ export interface Track {
   url?: string
 }
 
+export type MetadataProvider = 'tmdb' | 'tvdb' | (string & {})
+
+export interface ProviderKey {
+  provider: MetadataProvider
+  key: string
+  /** Only for tvdb, and only for some of its keys. */
+  pin?: string
+}
+
+export interface ProviderCheck {
+  ok: boolean
+  /** Why not, fit to show. */
+  error?: string
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -1387,13 +1740,14 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'module' | 'moduleSettings' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
   id?: string
   task?: Task
+  scope?: ModuleSettingsScope
 }
 
 export interface NamePart {
@@ -1633,6 +1987,10 @@ export interface UpdateStatus {
 }
 
 export const LIMITS = {
+  OwnerNotice: {
+    notice: { maxLength: 8000 },
+    contact: { maxLength: 600 },
+  },
   Confirmation: {
     password: { minLength: 1, maxLength: 256 },
     code: { maxLength: 32 },
@@ -1767,8 +2125,43 @@ export const LIMITS = {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
   },
+  MyLimitsChange: {
+    maxAge: { minimum: -1, maximum: 21 },
+    parentsPin: { minLength: 4, maxLength: 12 },
+    name: { minLength: 1, maxLength: 64 },
+    password: { minLength: 1, maxLength: 256 },
+    code: { maxLength: 32 },
+  },
+  KindMaxAges: {
+    film: { minimum: -1, maximum: 21 },
+    tv: { minimum: -1, maximum: 21 },
+    game: { minimum: -1, maximum: 21 },
+    music: { minimum: -1, maximum: 21 },
+    book: { minimum: -1, maximum: 21 },
+  },
+  ExtraTimeRequest: {
+    minutes: { minimum: 1, maximum: 240 },
+    parentsPin: { minLength: 4, maxLength: 12 },
+    name: { minLength: 1, maxLength: 64 },
+    password: { minLength: 1, maxLength: 256 },
+    code: { maxLength: 32 },
+  },
+  StreamingChoice: {
+    maxHeight: { minimum: 144, maximum: 4320 },
+    maxKbps: { minimum: 200, maximum: 400000 },
+    audioKbps: { minimum: 96, maximum: 384 },
+    audioChannels: { minimum: 2, maximum: 6 },
+  },
   ModuleChange: {
     grants: { maxItems: 64 },
+  },
+  ViewSignRequest: {
+    path: { minLength: 1, maxLength: 2048 },
+    item: { minLength: 1, maxLength: 200 },
+    width: { minimum: 1, maximum: 4096 },
+  },
+  StorageValue: {
+    json: { minLength: 1, maxLength: 65536 },
   },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
@@ -1815,6 +2208,10 @@ export const LIMITS = {
     height: { minimum: 1 },
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
+  },
+  ProviderKey: {
+    key: { minLength: 1, maxLength: 2048 },
+    pin: { maxLength: 128 },
   },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
@@ -1973,6 +2370,16 @@ export interface ListItemsQuery {
   cursor?: string
 }
 
+/** What `getModuleSettings` can be asked. */
+export interface GetModuleSettingsQuery {
+  scope: ModuleSettingsScope
+}
+
+/** What `saveModuleSettings` can be asked. */
+export interface SaveModuleSettingsQuery {
+  scope: ModuleSettingsScope
+}
+
 /** What `getPagePersonal` can be asked. */
 export interface GetPagePersonalQuery {
   for: PersonalFor
@@ -2022,6 +2429,27 @@ const segment = (value: string): string => {
   if (value === '' || value === '.' || value === '..') throw new Error(`Not an id: '${value}'`)
   return encodeURIComponent(value)
 }
+
+/** The short legal notices, and the owner's own notice. Anyone may ask, signed in or not. */
+export const getLegalNotices = (http: Http, options?: Options): Promise<LegalNotices> => http.json('GET', '/legal/notices', undefined, options)
+
+/** Write the notice and contact details shown to the people using this server. Anyone can read them. */
+export const setOwnerNotice = (http: Http, body: OwnerNotice, options?: Options): Promise<OwnerNotice> => http.json('PUT', '/legal/owner', body, options)
+
+/** Whether an administrator still has to read the current legal notice. */
+export const getLegalAcknowledgement = (http: Http, options?: Options): Promise<LegalAcknowledgement> => http.json('GET', '/legal/acknowledge', undefined, options)
+
+/** Record that an administrator read the current legal notice. It stays on this server. */
+export const acknowledgeLegalNotice = (http: Http, options?: Options): Promise<LegalAcknowledgement> => http.json('POST', '/legal/acknowledge', undefined, options)
+
+/** Everything in this server that someone else made, with its licence. */
+export const listLicenses = (http: Http, options?: Options): Promise<LicenseList> => http.json('GET', '/licenses', undefined, options)
+
+/** One component's full licence text. 404 when there's no such component, or no text of it here. */
+export const getLicenseText = (http: Http, licenseId: string, options?: Options): Promise<LicenseText> => http.json('GET', `/licenses/${segment(licenseId)}`, undefined, options)
+
+/** The file formats and codecs this server knows, and which of them work on this computer. */
+export const getMediaTypes = (http: Http, options?: Options): Promise<MediaTypes> => http.json('GET', '/media-types', undefined, options)
 
 /** Make the first account, an administrator, and sign it in. */
 export const createFirstAccount = (http: Http, body: FirstAccount, options?: Options): Promise<SignedIn> => http.json('POST', '/setup/account', body, options)
@@ -2312,11 +2740,88 @@ export const deleteLibrary = (http: Http, libraryId: string, options?: Options):
  */
 export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
 
+/** Your own limits, so that an app can hide what is off. No title is named. */
+export const getMyLimits = (http: Http, options?: Options): Promise<MyLimits> => http.json('GET', '/me/limits', undefined, options)
+
+/** Change a kids' or guest profile's own time rules and age limits, on its own device, with a parent's consent. */
+export const changeMyLimits = (http: Http, body: MyLimitsChange, options?: Options): Promise<MyLimits> => http.json('PUT', '/me/limits', body, options)
+
+/** Get more screen time today, on your own device, with a parent's consent. */
+export const askForExtraTime = (http: Http, body: ExtraTimeRequest, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
+
+/** Your streaming quality choices, and what applies where you are now. */
+export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreaming> => http.json('GET', '/me/streaming', undefined, options)
+
+/** Save your streaming quality choices for home and away. */
+export const setMyStreaming = (http: Http, body: StreamingPrefs, options?: Options): Promise<StreamingPrefs> => http.json('PUT', '/me/streaming', body, options)
+
+/** Whether the "what's new" notice is hidden for you. */
+export const getMyWhatsNew = (http: Http, options?: Options): Promise<WhatsNewChoice> => http.json('GET', '/me/whatsnew', undefined, options)
+
+/** Hide or show the "what's new" notice for you. */
+export const setMyWhatsNew = (http: Http, body: WhatsNewChoice, options?: Options): Promise<WhatsNewChoice> => http.json('PUT', '/me/whatsnew', body, options)
+
 /** Every installed module, with what it asks for and what was agreed to. */
 export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
 
 /** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
+
+/**
+ * The views of every module that is on, which of them open items and books, and the routes a view may call.
+ *
+ * Not built yet.
+ */
+export const listViews = (http: Http, options?: Options): Promise<ViewList> => http.json('GET', '/views', undefined, options)
+
+/**
+ * A short-lived signed address a view's frame can use without a session: its socket, media and image.
+ *
+ * Not built yet.
+ */
+export const signViewAddress = (http: Http, moduleId: string, viewName: string, body: ViewSignRequest, options?: Options): Promise<SignedAddress> => http.json('POST', `/modules/${segment(moduleId)}/views/${segment(viewName)}/sign`, body, options)
+
+/**
+ * The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
+ *
+ * Not built yet.
+ */
+export const listModuleStorage = (http: Http, moduleId: string, options?: Options): Promise<StorageKeys> => http.json('GET', `/modules/${segment(moduleId)}/storage`, undefined, options)
+
+/**
+ * One value this person keeps for a module. 404 when there is none.
+ *
+ * Not built yet.
+ */
+export const getModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<StorageValue> => http.json('GET', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * Keep a value for a module, in place of what was there.
+ *
+ * Not built yet.
+ */
+export const putModuleStorage = (http: Http, moduleId: string, key: string, body: StorageValue, options?: Options): Promise<void> => http.none('PUT', `/modules/${segment(moduleId)}/storage/${segment(key)}`, body, options)
+
+/**
+ * Remove a value. Removing one that isn't there is fine.
+ *
+ * Not built yet.
+ */
+export const removeModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<void> => http.none('DELETE', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
+ *
+ * Not built yet.
+ */
+export const getModuleSettings = (http: Http, moduleId: string, query: GetModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('GET', `/modules/${segment(moduleId)}/settings${search(query)}`, undefined, options)
+
+/**
+ * Change the settings given, all or none of them. null puts a default back.
+ *
+ * Not built yet.
+ */
+export const saveModuleSettings = (http: Http, moduleId: string, body: ModuleSettingsChange, query: SaveModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('PUT', `/modules/${segment(moduleId)}/settings${search(query)}`, body, options)
 
 /**
  * Say what this device can play, and get the best way to play the title on it.
@@ -2332,78 +2837,45 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
 
-/**
- * A page built for this person and this device, as an SDUI document. The first page is called home.
- *
- * Not built yet.
- */
+/** Check a metadata provider's key before it is saved. The key is not kept. */
+export const testMetadataKey = (http: Http, body: ProviderKey, options?: Options): Promise<ProviderCheck> => http.json('POST', '/metadata/test', body, options)
+
+/** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
-/**
- * The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
- *
- * Not built yet.
- */
+/** The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks). */
 export const renderMenu = (http: Http, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', '/menu', body, options)
 
 /**
  * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getPagePersonalPath = (screenId: string, query: GetPagePersonalQuery): string => `/screens/${segment(screenId)}/personal${search(query)}`
 
-/**
- * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
- *
- * Not built yet.
- */
+/** How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view). */
 export const getPagePersonal = (http: Http, screenId: string, query: GetPagePersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getPagePersonalPath(screenId, query), undefined, options)
 
-/**
- * Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
- *
- * Not built yet.
- */
+/** Arrange a page. Only what the page allows is kept, checked with the witty-screens crate. */
 export const savePagePersonal = (http: Http, screenId: string, body: PersonalChange, query: SavePagePersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/screens/${segment(screenId)}/personal${search(query)}`, body, options)
 
-/**
- * Put a page back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put a page back as it was, for me or (an administrator) for everyone. */
 export const resetPagePersonal = (http: Http, screenId: string, query: ResetPagePersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/screens/${segment(screenId)}/personal${search(query)}`, undefined, options)
 
 /**
  * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getMenuPersonalPath = (query: GetMenuPersonalQuery): string => `/menu/personal${search(query)}`
 
-/**
- * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
- *
- * Not built yet.
- */
+/** How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal. */
 export const getMenuPersonal = (http: Http, query: GetMenuPersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getMenuPersonalPath(query), undefined, options)
 
-/**
- * Arrange the main menu. Only what the menu allows is kept.
- *
- * Not built yet.
- */
+/** Arrange the main menu. Only what the menu allows is kept. */
 export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMenuPersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/menu/personal${search(query)}`, body, options)
 
-/**
- * Put the main menu back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put the main menu back as it was, for me or (an administrator) for everyone. */
 export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
 
 /**
@@ -2429,11 +2901,7 @@ export const getPicturePath = (pictureId: string, query: GetPictureQuery): strin
  */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
-/**
- * Run a button's command from a page, and answer with what the app should do next.
- *
- * Not built yet.
- */
+/** Run a button's command from a page, and answer with what the app should do next. */
 export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)
 
 /** Whether the server is up. */

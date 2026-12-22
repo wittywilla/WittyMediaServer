@@ -501,6 +501,13 @@ impl Core {
             return Err(Error::NotAllowed("Only whoever looks after this profile can give it more time."));
         }
         let (_, account) = self.rules_of(viewer, account).await?;
+        self.add_time(account, minutes).await?;
+        tracing::info!(target: "auth", audit = true, account, minutes, by = viewer.account.id, "extra screen time was given");
+        self.screen_time(viewer, account).await
+    }
+
+    /// Adds time to an account's day. Whoever calls has checked that it may be given.
+    pub(crate) async fn add_time(&self, account: i64, minutes: u16) -> Result<(), Error> {
         let now = self.inner.screen.now();
         let (day, until) = (day_number(now.date()), now.timestamp().as_second() + i64::from(minutes) * 60);
         let mut tracked = self.inner.screen.tracked.lock().await;
@@ -516,10 +523,9 @@ impl Core {
         });
         give.await?;
         drop(tracked);
-        tracing::info!(account, minutes, "extra screen time was given");
         self.account_changed(account);
         self.tell(Change::Accounts);
-        self.screen_time(viewer, account).await
+        Ok(())
     }
 
     /// An account's time rules, if this person may see them.
@@ -555,10 +561,17 @@ struct PlayingInner {
     over: AtomicBool,
 }
 
+impl Drop for PlayingInner {
+    fn drop(&mut self) {
+        self.core.play_ended();
+    }
+}
+
 impl Playing {
     fn new(core: &Core, account: i64, rules: Option<TimeRules>, until: Option<Timestamp>) -> Playing {
         let until = until.map_or(i64::MAX, Timestamp::as_second);
         let counted = core.inner.screen.now().timestamp().as_second();
+        core.play_started();
         Playing {
             inner: Arc::new(PlayingInner {
                 core: core.clone(),

@@ -21,8 +21,9 @@ import { useDevices } from './useDevices'
 import './remote.css'
 
 const doing = (d: RemoteDevice) => {
-  if (!d.online) return t('Can’t be reached right now')
+  if (!d.online) return t('{name} isn’t connected. It comes back here by itself.', { name: d.name })
   const s = d.state.status
+  if (d.state.screen === 'tv') return t('Live TV')
   if (!s || s === 'idle') return t('Nothing playing')
   if (s === 'buffering') return t('Loading')
   if (d.hidden || !d.title) return t('Playing something')
@@ -63,7 +64,7 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
     if (!handed || busy) return
     setBusy(d.id)
     // The whole queue goes along: the one another device sent here, else this sign-in's own queue while the title is what it plays.
-    let queue = device?.queueOf(handed.item)
+    let queue = handed.queue ?? device?.queueOf(handed.item)
     if (!queue) queue = await getQueue(http).then((q) => handOver(q, handed.item, queueItems), () => undefined)
     const ok = await send(d)({ type: 'play', ...(queue ?? { itemId: handed.item }), ...handed.now?.() })
     setBusy('')

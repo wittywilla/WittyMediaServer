@@ -4,7 +4,8 @@
 // wire), laid out by witty-screens' Frame and painted by the renderer's FrameView, as the Rust client draws it. The
 // page sits in what the frame leaves free. The server's name keeps its own colours (GET /server's nameParts).
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useMemo, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { tvMenu } from '../tv/rules'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { fetchNavigation, keptNavigation } from '../../sdui/client'
@@ -49,8 +50,10 @@ function MenuFrame({ children }: { children: ReactNode }) {
     return () => { on = false }
   }, [device, tries])
   const mark = server.mark.kind !== 'image' ? server.mark.shown : ''
-  const frame = useFrame(menu, undefined, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
   const tv = useTvMode()
+  // A TV's bar holds four tabs; the rest go under More.
+  const shown = useMemo(() => (tv && menu ? tvMenu(menu) : menu), [tv, menu])
+  const frame = useFrame(shown, undefined, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
   const { tab, back } = useTvKeys(tv, menu, frame)
   if (failed instanceof VersionError) return <UpdateScreen older={failed.older} admin={me?.role === 'admin'} />
   const [top, right, bottom, left] = frame.insets

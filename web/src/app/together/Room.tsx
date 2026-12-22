@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // Inside a watch party: what plays, who is here, how to ask others in, the queue, and the host's controls.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { t, tn } from '../../i18n'
 import { IconCopy, IconDown, IconTrash, IconUp } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
@@ -39,13 +39,15 @@ async function copy(text: string, show: (text: string) => void) {
   if (await copyText(text)) toast(t('Copied')); else show(text)
 }
 
-export default function Room({ first, limits, offered, onOffered, onOut }: {
+export default function Room({ first, limits, offered, onOffered, onOut, held }: {
   first: SyncRoom; limits: SyncLimits
   /** A title brought along, to play or queue here. */
   offered?: { id: string; title: string }
   onOffered: () => void
   /** Out of the room: left, ended, or taken out (why). */
   onOut: (why: string) => void
+  /** Joined by itself: its player waits for a press. */
+  held?: boolean
 }) {
   const { http } = useSession()
   const { room, take, over, lost, serverNow } = useRoom(first, limits)
@@ -53,6 +55,16 @@ export default function Room({ first, limits, offered, onOffered, onOut }: {
   const titles = useTitles(room.queue)
   const me = room.members.find((m) => m.you)
   const host = room.hostId === room.you
+  // The party beside its player, part of it when it fills the screen. Escape, or a remote's Back, shuts the panel only.
+  const [panel, setPanel] = useState(true)
+  const view = useRef<HTMLDivElement | null>(null)
+  const toggle = useRef<HTMLSpanElement | null>(null)
+  const shut = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || !['Escape', 'GoBack', 'BrowserBack'].includes(e.key)) return
+    e.preventDefault(); e.stopPropagation()
+    setPanel(false)
+    toggle.current?.querySelector('button')?.focus()
+  }
   useEffect(() => { if (over) onOut(over) }, [over]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (what: () => Promise<unknown>) => {
@@ -69,10 +81,11 @@ export default function Room({ first, limits, offered, onOffered, onOut }: {
   const edit = (e: Edit | null) => { if (e) void send({ type: 'queue', queue: e.queue, index: e.index, ifSeq: room.state.seq }) }
   const leave = () => void run(async () => { await leaveSyncRoom(http, room.id, { member: room.you }); onOut('') })
   const end = async () => {
+    // A question can't show over something that fills the screen.
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
     if (!await ask({ title: t('End the party for everyone?'), body: t('Everyone in it stops watching together.'), confirm: t('End party'), danger: true })) return
     void run(async () => { await closeSyncRoom(http, room.id, { member: room.you }); onOut('') })
   }
-  const holding = room.members.filter((m) => !m.you && (m.state === 'loading' || m.state === 'buffering')).map((m) => m.name)
   const editable = room.canControl && whole(room.queue)
   const addTitle = (at: 'now' | 'next' | 'end') => {
     const e = added(room.queue, room.state.index, offered!.id, at, limits.queue)
@@ -84,15 +97,16 @@ export default function Room({ first, limits, offered, onOffered, onOut }: {
     <>
       <div className="pt-head">
         <h2>{room.name}</h2>
+        <span ref={toggle}><Button size="sm" aria-expanded={panel} aria-controls="pt-panel" onClick={() => setPanel(!panel)}>{t('Party panel')}</Button></span>
         <Button size="sm" onClick={leave}>{t('Leave')}</Button>
         {host && <Button size="sm" variant="danger" onClick={() => void end()}>{t('End party for everyone')}</Button>}
       </div>
       {lost && <p role="status">{t('Connection lost. Joining again…')}</p>}
       {problem && <p className="error" role="alert">{problem}</p>}
-      <p role="status" className="pt-note">
-        {room.state.waiting && holding.length ? t('Waiting for {names}', { names: holding.join(', ') }) : me?.state === 'lagging' ? t('The party isn’t waiting for you. You will catch up.') : ''}
-      </p>
-      <Stage room={room} limits={limits} serverNow={serverNow} send={send} />
+      <div ref={view} className="pt-room" data-panel={panel ? '' : undefined}>
+      <Stage room={room} limits={limits} serverNow={serverNow} send={send} held={held} full={view}
+        lagging={me?.state === 'lagging'} />
+      {panel && <aside id="pt-panel" className="pt-panel" aria-label={t('Party panel')} onKeyDown={shut}>
 
       {offered && room.canControl && whole(room.queue) && (
         <Section title={offered.title}>
@@ -141,6 +155,8 @@ export default function Room({ first, limits, offered, onOffered, onOut }: {
       </Section>
 
       {host && <HostSettings room={room} change={(c) => void run(async () => take(await changeSyncRoom(http, room.id, { member: room.you, ...c })))} />}
+      </aside>}
+      </div>
     </>
   )
 }

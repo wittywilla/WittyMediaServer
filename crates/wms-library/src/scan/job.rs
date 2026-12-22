@@ -22,7 +22,7 @@ use wms_scan::walk::{WalkItem, WalkOptions, Walker};
 use super::hooks::ScanHooks;
 use super::store::{self, Options, Run};
 use super::types::{Ending, Phase, Problem, Progress, ScanConfig, ScanMode, Started, State, Status};
-use crate::{Error, Library, now};
+use crate::{Error, ItemChange, Library, LibraryEvent, now};
 
 type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -290,6 +290,22 @@ impl Scanner {
         })
     }
 
+    /// What a library's scan has done so far, for a module that asks (getLibraryScan).
+    pub fn snapshot(&self, library: i64) -> ScanNow {
+        let status = self.status(library);
+        let running = self.running(library);
+        match status.progress.filter(|_| running) {
+            Some(p) => ScanNow {
+                running: true,
+                scan: Some(p.scan),
+                done: p.looked,
+                found: p.found,
+                started_at: Some(p.started_at),
+            },
+            None => ScanNow::default(),
+        }
+    }
+
     /// The server is stopping: a scan that ends now carries on at the next start (LIB-006).
     pub fn stopping(&self) {
         self.inner.stopping.store(true, Ordering::SeqCst);
@@ -323,6 +339,21 @@ impl Scanner {
     }
 }
 
+/// How a scan is going, as a module is told.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScanNow {
+    /// Whether a scan is going on.
+    pub running: bool,
+    /// Its id, the same as `library.scan.started` gave.
+    pub scan: Option<String>,
+    /// How many files it has looked at.
+    pub done: u64,
+    /// How many of them it has taken in as items.
+    pub found: u64,
+    /// When it began, Unix seconds.
+    pub started_at: Option<i64>,
+}
+
 /// A scan, running.
 pub(crate) struct Runner {
     pub(crate) inner: Arc<Inner>,
@@ -338,8 +369,14 @@ pub(crate) struct Runner {
     pub(crate) cache: HashMap<(String, String), i64>,
     permit: Option<OwnedSemaphorePermit>,
     pub(crate) done: u64,
+    /// Items taken in so far.
+    pub(crate) found: u64,
+    /// Titles this scan added, changed and took away, as told to listeners.
+    pub(crate) counted: [u64; 3],
     pub(crate) failed: u64,
     started: Instant,
+    /// When progress was last told to listeners, in milliseconds after the start; 0 for never.
+    told_at: std::sync::atomic::AtomicU64,
     module: Option<super::modules::ModuleInfo>,
 }
 
@@ -361,8 +398,11 @@ impl Runner {
             cache: HashMap::new(),
             permit: None,
             done: 0,
+            found: 0,
+            counted: [0; 3],
             failed: 0,
             started: Instant::now(),
+            told_at: std::sync::atomic::AtomicU64::new(0),
             module,
         }
     }
@@ -384,8 +424,13 @@ impl Runner {
                 started_at: self.run.since,
                 mode: self.run.mode,
                 resumed: self.run.resumed,
+                scan: self.run.token.to_string(),
+                looked: 0,
+                found: 0,
             });
             change(p);
+            p.looked = self.done;
+            p.found = self.found;
             let what = if p.current.is_empty() {
                 format!("it was {}", p.phase.words().to_lowercase())
             } else {
@@ -395,6 +440,28 @@ impl Runner {
             p.clone()
         };
         (self.inner.cfg.progress)(&snapshot);
+        self.tell_progress(&snapshot);
+    }
+
+    /// Tells listeners how far the scan is, at most once a second.
+    fn tell_progress(&self, p: &Progress) {
+        use std::sync::atomic::Ordering;
+        let library = &self.inner.library;
+        if !library.listened_to() {
+            return;
+        }
+        let now_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX).max(1);
+        let last = self.told_at.load(Ordering::Relaxed);
+        if last != 0 && now_ms.saturating_sub(last) < 1000 {
+            return;
+        }
+        self.told_at.store(now_ms, Ordering::Relaxed);
+        library.emit(|| LibraryEvent::ScanProgress {
+            library: self.library,
+            scan: p.scan.clone(),
+            done: p.looked,
+            found: p.found,
+        });
     }
 
     pub(crate) fn phase(&self, phase: Phase) {
@@ -650,6 +717,9 @@ impl Runner {
 
     /// The scan itself.
     async fn scan(&mut self) -> R<()> {
+        // First, so nothing about the scan is told before it began.
+        let (scan_id, library_id) = (self.run.token.to_string(), self.library);
+        self.inner.library.emit(|| LibraryEvent::ScanStarted { library: library_id, scan: scan_id });
         self.progress(|p| p.phase = Phase::Waiting);
         self.take_slot().await?;
         self.point().await?;
@@ -680,6 +750,9 @@ impl Runner {
             self.inner.hooks.pictures(library, ids_with_no_pictures).await;
         }
         self.core().tell(Change::Items { library });
+        let [added, changed, removed] = self.counted;
+        let scan = self.run.token.to_string();
+        self.inner.library.emit(|| LibraryEvent::ScanFinished { library, scan, added, changed, removed });
         self.permit = None;
         self.inner.hooks.finished(library).await;
         let took = self.started.elapsed();
@@ -828,7 +901,20 @@ impl Runner {
         self.phase(Phase::Tidying);
         self.point().await?;
         let (library, run, offline) = (self.library, self.run, self.offline.clone());
+        // Which titles this takes away, when someone listens: the live ones that are missing after, minus before.
+        let before = if self.inner.library.listened_to() {
+            Some(self.read(move |c| store::live_items(c, library)).await?)
+        } else {
+            None
+        };
         self.write(move |tx| store::mark_missing(tx, library, &run, &offline)).await?;
+        if let Some(before) = before {
+            let after = self.read(move |c| store::live_items(c, library)).await?;
+            let after: std::collections::HashSet<i64> = after.into_iter().collect();
+            let gone: Vec<i64> = before.into_iter().filter(|id| !after.contains(id)).collect();
+            self.counted[2] += gone.len() as u64;
+            self.inner.library.emit_items(library, ItemChange::Removed, gone);
+        }
         if matches!(self.kind, Kind::Music | Kind::Audiobooks | Kind::Podcasts) {
             Box::pin(super::music::finish(self)).await?;
         }

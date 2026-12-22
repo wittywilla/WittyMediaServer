@@ -556,7 +556,7 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
             "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (item_id, role) DO UPDATE SET source = excluded.source, location = excluded.location,
                width = NULL, height = NULL
-             WHERE item_pictures.source IN ('beside', 'embedded', 'made')
+             WHERE item_pictures.source IN ('beside', 'embedded', 'made', 'module')
                 OR excluded.source = 'beside'",
             params![item, p.role, p.source, p.location],
         )?;
@@ -564,8 +564,9 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
     let roles: BTreeSet<&str> = pics.iter().map(|p| p.role).collect();
     let mut stale = Vec::new();
     {
-        let mut q =
-            c.prepare("SELECT role FROM item_pictures WHERE item_id = ?1 AND source IN ('beside', 'embedded')")?;
+        let mut q = c.prepare(
+            "SELECT role FROM item_pictures WHERE item_id = ?1 AND source IN ('beside', 'embedded', 'module')",
+        )?;
         for row in q.query_map([item], |r| r.get::<_, String>(0))? {
             let role = row?;
             if !roles.contains(role.as_str()) {
@@ -583,6 +584,13 @@ pub(crate) fn save_pictures(c: &Connection, item: i64, pics: &[Pic]) -> Result<(
 
 /// Marks what a scan didn't see as missing, and what it saw again as back (LIB-011). `offline` are places that
 /// couldn't be looked at: what they held is kept (LIB-010).
+/// The titles of a library that are there, as far as the last scan saw.
+pub(crate) fn live_items(c: &Connection, library: i64) -> Result<Vec<i64>, Error> {
+    let mut q = c.prepare_cached("SELECT id FROM items WHERE library_id = ?1 AND missing = 0")?;
+    let rows = q.query_map([library], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 pub(crate) fn mark_missing(
     c: &Connection,
     library: i64,

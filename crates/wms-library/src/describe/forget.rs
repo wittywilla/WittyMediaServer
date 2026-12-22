@@ -150,7 +150,7 @@ fn forget_details(
             .map(|f| (*f, t.state.field(f).to_string()))
             .collect();
         let old_pictures: Vec<(String, String)> = tx
-            .prepare("SELECT role, location FROM item_pictures WHERE item_id = ?1 AND source NOT IN ('beside', 'embedded', 'you')")?
+            .prepare("SELECT role, location FROM item_pictures WHERE item_id = ?1 AND source NOT IN ('beside', 'embedded', 'module', 'you')")?
             .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
         // A clean title, from its file name.

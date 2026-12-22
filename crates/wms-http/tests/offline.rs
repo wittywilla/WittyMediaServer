@@ -243,3 +243,142 @@ async fn the_cache_keeps_to_its_size_and_the_settings_say_what_it_is() {
     let bad = SettingsChange { offline_cache_gb: Some(0), ..Default::default() };
     assert_eq!(code(owner.change_settings(&bad).await), "invalid");
 }
+
+#[tokio::test]
+async fn a_copy_keeps_the_text_subtitles_of_the_file() {
+    let Some(s) = seed().await else { return };
+    let owner = s.server.sign_in("owner").await;
+    let item = s.open.to_string();
+    // Give the title a video with a subtitle in it: a SRT beside it, put into the file.
+    let tools = Tools::locate(Locate::from_env()).await.unwrap();
+    let srt = s.source.with_file_name("lantern.srt");
+    std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:02,000\nA lamp.\n").unwrap();
+    let with = s.source.with_file_name("with.mkv");
+    let status = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-y", "-i"])
+        .arg(&s.source)
+        .arg("-i")
+        .arg(&srt)
+        .args(["-c", "copy", "-c:s", "srt"])
+        .arg(&with)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let path = with.to_string_lossy().into_owned();
+    let id = s.open;
+    s.server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "UPDATE media_files SET path = ?1, probe = NULL WHERE item_id = ?2",
+                wms_db::rusqlite::params![path, id],
+            )?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let copy = ready(&owner, &item, "360p").await;
+    let token = s.server.token("owner").await;
+    let auth = format!("Bearer {}", token.expose());
+    let got = s.server.send_bytes("GET", &copy.url.unwrap(), &[("authorization", &auth)]).await;
+    let made = s.source.with_file_name("made.mp4");
+    std::fs::write(&made, &got.2).unwrap();
+    let probed = tools.probe(&made).await.unwrap();
+    let kinds: Vec<_> = probed.streams.iter().map(|s| s.kind).collect();
+    assert!(kinds.contains(&wms_media::StreamKind::Subtitle), "{kinds:?}");
+}
+
+/// A longer film, so a copy takes a while to make.
+async fn long_seed(look: Duration) -> Option<Seeded> {
+    let tools = Tools::locate(Locate::from_env()).await.ok()?;
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join("long.mp4");
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=duration=300:size=1280x720:rate=10", "-pix_fmt", "yuv420p"])
+        .args(["-c:v", "libx264", "-preset", "ultrafast", "-y"])
+        .arg(&source)
+        .status()
+        .ok()?;
+    assert!(made.success());
+    let server = Server::start_offline(Some(tools), look).await;
+    let path = source.to_string_lossy().into_owned();
+    let size = std::fs::metadata(&source).unwrap().len() as i64;
+    let id = server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            tx.execute(
+                "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, runtime_ms, added_at, updated_at)
+                 VALUES (1, 'movie', 'long', 'Long', 'long', 0, 300000, 0, 0)",
+                [],
+            )?;
+            let id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, ?3, 0)",
+                wms_db::rusqlite::params![id, path, size],
+            )?;
+            Ok::<_, wms_db::Error>(id)
+        })
+        .await
+        .unwrap();
+    Some(Seeded { server, open: id, adult: id, source, _folder: folder })
+}
+
+fn offline_files(s: &Seeded) -> Vec<String> {
+    let dir = s.server.data.join("metadata").join("offline");
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|r| r.map(|e| e.unwrap().file_name().into_string().unwrap()).collect())
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn a_copy_nobody_may_keep_any_more_is_not_made_when_its_turn_comes() {
+    let Some(s) = long_seed(Duration::from_secs(5)).await else { return };
+    let owner = s.server.sign_in("owner").await;
+    let kid = child(&s.server, &owner, false).await;
+    let item = s.open.to_string();
+    // The owner's copy is being made when the child asks for another, and waits.
+    owner.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await.unwrap();
+    let waiting = kid.keep_offline(&item, &KeepOffline { quality: "360p".into() }).await.unwrap();
+    assert_eq!((waiting.state, waiting.position), (OfflineState::Queued, Some(1)));
+    // Before its turn the child may no longer download.
+    let accounts = owner.list_accounts().await.unwrap().accounts;
+    let little = accounts.iter().find(|a| a.name == "Little").unwrap().id.clone();
+    let limits = Limits { off: Some(vec![LimitFeature::Downloads]), ..Limits::default() };
+    owner.set_limits(&little, &limits).await.unwrap();
+    ready(&owner, &item, "480p").await;
+    // Its turn came and went: nothing was made for it, and nothing is left half done.
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let files = offline_files(&s);
+    assert!(files.iter().all(|f| f.ends_with("480p.mp4")), "{files:?}");
+}
+
+#[tokio::test]
+async fn a_copy_being_made_is_stopped_and_thrown_away_when_nobody_may_keep_it() {
+    let Some(s) = long_seed(Duration::from_millis(200)).await else { return };
+    let owner = s.server.sign_in("owner").await;
+    let kid = child(&s.server, &owner, false).await;
+    let item = s.open.to_string();
+    let first = kid.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await.unwrap();
+    assert!(matches!(first.state, OfflineState::Making | OfflineState::Queued));
+    // Wait until FFmpeg is at work, then take the right away.
+    for _ in 0..100 {
+        let now = kid.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await.unwrap();
+        if now.state == OfflineState::Making && now.progress.unwrap_or(0.0) > 0.0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let accounts = owner.list_accounts().await.unwrap().accounts;
+    let little = accounts.iter().find(|a| a.name == "Little").unwrap().id.clone();
+    let limits = Limits { off: Some(vec![LimitFeature::Downloads]), ..Limits::default() };
+    owner.set_limits(&little, &limits).await.unwrap();
+    // It is looked at again every 200 ms in this test: the work stops, and what was made so far goes.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(offline_files(&s), Vec::<String>::new());
+    assert_eq!(code(kid.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await), "feature_off");
+}

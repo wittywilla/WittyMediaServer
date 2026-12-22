@@ -100,6 +100,12 @@ pub struct Progress {
     pub mode: ScanMode,
     /// A restart cut it short and it is carrying on.
     pub resumed: bool,
+    /// The scan's own id, the same through its events and for as long as it runs.
+    pub scan: String,
+    /// Files looked at so far in the whole scan (`done` counts the phase's own).
+    pub looked: u64,
+    /// Items taken in so far.
+    pub found: u64,
 }
 
 /// A thing that went wrong with a file or folder, without stopping the scan.

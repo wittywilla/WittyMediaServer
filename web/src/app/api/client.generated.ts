@@ -1385,6 +1385,8 @@ export interface Item {
   attachedTo?: AttachedTo
   source?: ItemSourceKind
   disc?: ItemDisc
+  /** The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one. */
+  motion?: string
 }
 
 /** Where its file comes from: a plain file, a disc image, or a disc's folder. */
@@ -3572,6 +3574,13 @@ export interface ListItemsQuery {
   cursor?: string
 }
 
+/** What `getItemMotion` can be asked. */
+export interface GetItemMotionQuery {
+  a: string
+  exp: string
+  sig: string
+}
+
 /** What `searchItems` can be asked. */
 export interface SearchItemsQuery {
   q: string
@@ -4233,6 +4242,16 @@ export const listFolder = (http: Http, query?: ListFolderQuery, options?: Option
 
 /** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
+
+/**
+ * The short clip of a live photo, for a page to play muted.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getItemMotionPath = (itemId: string, query: GetItemMotionQuery): string => `/items/${segment(itemId)}/motion${search(query)}`
+
+/** The short clip of a live photo, for a page to play muted. */
+export const getItemMotion = (http: Http, itemId: string, query: GetItemMotionQuery, options?: Options): Promise<Response> => http.raw('GET', getItemMotionPath(itemId, query), undefined, options)
 
 /** One title. */
 export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${segment(itemId)}`, undefined, options)

@@ -8,10 +8,12 @@
 mod activity;
 mod collections;
 mod comments;
+mod beside;
 mod convert;
 mod creators;
 mod credits;
 mod describe;
+mod events;
 mod items;
 mod links;
 mod logos;
@@ -33,6 +35,7 @@ use std::time::SystemTime;
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
+pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
@@ -44,6 +47,7 @@ pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use events::{ItemChange, LibraryEvent};
 pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -63,10 +67,10 @@ pub use queue::{
 };
 pub use rules::TRY_FILES;
 pub use scan::{
-    DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
-    Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
-    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
-    rescan_due,
+    DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo,
+    ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER,
+    ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNow, Scanner, Started, State, Status, disc_source_of, image_kind,
+    own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
@@ -127,6 +131,8 @@ pub struct Library {
     pub(crate) state: std::sync::Arc<describe::State>,
     /// Told when titles have been removed, so what is kept for them elsewhere can go too.
     removed: std::sync::Arc<tokio::sync::Notify>,
+    /// What listeners are told (`events.rs`).
+    pub(crate) events: events::Sender,
 }
 
 impl Library {
@@ -135,7 +141,7 @@ impl Library {
         db.area(area()).await?;
         let state = std::sync::Arc::new(describe::State::new(db.clone()));
         state.watch.load().await?;
-        Ok(Library { db, core, state, removed: std::sync::Arc::default() })
+        Ok(Library { db, core, state, removed: std::sync::Arc::default(), events: events::channel() })
     }
 
     /// Wakes when titles have been removed. What is kept for a title (a canvas, say) is looked over then.
@@ -184,6 +190,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0010_queue.sql"),
     include_str!("../migrations/0011_music_links.sql"),
     include_str!("../migrations/0012_wittyinfo.sql"),
+    include_str!("../migrations/0013_module_files.sql"),
 ];
 
 /// Seconds since 1970.

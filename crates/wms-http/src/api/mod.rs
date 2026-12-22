@@ -20,9 +20,12 @@ mod looks;
 mod modules;
 mod name;
 mod playback;
+mod player_settings;
+mod saved_views;
 mod screens;
 mod server;
 mod settings;
+mod shows;
 mod tasks;
 mod update;
 

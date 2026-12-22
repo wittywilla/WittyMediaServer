@@ -243,7 +243,9 @@ impl Core {
         let write = self.inner.db.write(move |tx| {
             let sql = "DELETE FROM libraries WHERE id = ?1 RETURNING kind";
             let kind: Option<String> = tx.query_row(sql, [id], |r| r.get(0)).optional()?;
-            kind.ok_or(Error::NotFound)
+            let kind = kind.ok_or(Error::NotFound)?;
+            tx.execute("DELETE FROM saved_views WHERE library_id = ?1", [id])?;
+            Ok::<_, Error>(kind)
         });
         let kind = write.await?;
         self.tell(Change::Libraries(id));

@@ -222,6 +222,11 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("notify_muted", USERS),
     // How each profile (and everyone) arranged pages and the menu: goes with the accounts.
     ("arrangements", USERS),
+    // Each profile's saved views and player settings: with the accounts.
+    ("saved_views", USERS),
+    ("player_settings", USERS),
+    // An administrator's choice for one show: goes with the libraries its number comes from.
+    ("show_layouts", LIBRARY),
     // The looks, colours and frame placements each profile (and the server) chose: with the accounts, like arrangements.
     ("screen_choices", USERS),
     // Themes the owner imported, the server's logo, and the pages and menu an administrator saved, with their history.

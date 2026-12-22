@@ -1038,34 +1038,20 @@ export interface MetricsReport {
 
 export interface StoredScreenList {
   screens: StoredScreenHead[]
-  /** Changes when any page does; a whole replacement names it. */
-  revision: string
 }
 
 export interface StoredScreenHead {
   /** The page's ID, or menu. */
   page: string
-  title: string
-  /** The page's kind; empty for the menu. */
-  kind: string
-  source: ScreenSource
   /** The version in use; left out, the built-in one. */
   published?: number
   draft?: number
   /** When the newest version was saved, in Unix seconds. */
-  savedAt?: number
+  savedAt: number
 }
-
-/** Where the one in use comes from. builtin: it ships with the server. replaced: an administrator's in place of a built-in one. custom: an administrator's own. */
-export type ScreenSource = 'builtin' | 'replaced' | 'custom' | (string & {})
 
 export interface StoredScreen {
   page: string
-  /** What a save of it names as made from. */
-  revision: string
-  /** What the checker says of inUse. */
-  issues: ScreenIssue[]
-  draftIssues: ScreenIssue[]
   published?: number
   draft?: number
   /** What everyone is shown: the version in use, else the built-in one. */
@@ -1082,8 +1068,6 @@ export interface ScreenSave {
   publish: boolean
   /** A word about what changed, for the history. */
   note?: string
-  /** The revision the page was opened at. Left out only for a page never saved. */
-  revision?: string
 }
 
 export interface SavedVersion {
@@ -1115,28 +1099,6 @@ export interface ScreenBundle {
   pages: Record<string, unknown>[]
   menu?: Record<string, unknown>
   publish: boolean
-  /** Take the place of everything stored. */
-  replace?: boolean
-  /** The list's revision; needed with replace. */
-  revision?: string
-}
-
-export interface ScreenCheck {
-  pages?: Record<string, unknown>[]
-  menu?: Record<string, unknown>
-}
-
-export interface ScreenIssue {
-  /** A JSON Pointer to what's wrong. */
-  path: string
-  /** error or warning. */
-  severity: string
-  message: string
-  fix?: string
-}
-
-export interface ScreenFindings {
-  issues: ScreenIssue[]
 }
 
 export interface ImportedScreens {
@@ -1257,41 +1219,18 @@ export interface LookChoice {
 }
 
 export interface LookList {
-  requiredLook?: RequiredChoice
-  requiredTheme?: RequiredChoice
   looks: LookInfo[]
   /** The choices kept, the person's and the server's. */
   chosen: LookChosen[]
 }
 
 export interface LookInfo {
-  /** Whether this person may choose it: allowed here, and the required one when one is. */
-  allowed: boolean
   id: string
   name: string
   tagline: string
   icon: string
   /** Its own theme. */
   theme?: string
-}
-
-/** What an administrator requires of this person. */
-export interface RequiredChoice {
-  value: string
-  /** Of whom: profile, kids or everyone. */
-  scope: string
-  by?: string
-  at?: string
-}
-
-export interface LookPolicy {
-  /** The look each form factor starts with. */
-  default?: Record<string, unknown>
-  allowed?: string[]
-  /** everyone, kids and profiles, each {experience, theme}. */
-  required?: Record<string, unknown>
-  /** Profiles may bring themes of their own. */
-  profileThemes?: boolean
 }
 
 export interface LookChosen {
@@ -1309,31 +1248,17 @@ export interface ThemeSummary {
   id: string
   name: string
   description?: string
-  author?: string
-  version?: string
-  /** dark or light. */
+  /** dark, light or auto. */
   scheme: string
-  /** Every server has it; the others can be deleted. */
+  /** Every server has it; an imported one can be deleted. */
   builtin: boolean
-  /** The person's own; nobody else has it. */
-  own: boolean
-  /** Its package's size in bytes; 0 for a built-in one. */
-  size: number
-  /** When it was added, in seconds since 1970; left out for a built-in one. */
-  changedAt?: number
-  /** What it looks like: colors, radius, shape, type, tv, finish, scene, fonts, and preview (bg, surface, text and accent), as WittyScreens' ThemeMeta. */
-  design: Record<string, unknown>
+  /** The few colours a picker draws it in: bg, surface, text, accent. */
+  preview?: Record<string, unknown>
 }
 
-export interface ThemeMade {
-  for: PersonalFor
-  /** WittyScreens' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24). */
+export interface ThemeImport {
+  /** The theme, as exportTheme gives it. */
   theme: Record<string, unknown>
-}
-
-export interface ColoursSet {
-  /** WittyScreens' ThemeWarning: which text on which surface, its contrast and what it needs. */
-  warnings: Record<string, unknown>[]
 }
 
 export interface Colours {
@@ -1635,6 +1560,73 @@ export interface Track {
   url?: string
 }
 
+export interface PlayerSettingsInput {
+  /** WittyScreens' PlayerLook. Its schema belongs to WittyScreens. */
+  player?: Record<string, unknown>
+  /** WittyScreens' MusicLook. Its schema belongs to WittyScreens. */
+  music?: Record<string, unknown>
+}
+
+/** What a view filters and sorts by: the parameters WittyScreens' FilterBar sends. One that is left out or empty means any. */
+export interface ViewFilter {
+  genre?: string
+  /** Such as 1980. */
+  decade?: string
+  year?: string
+  /** An age certificate. */
+  content?: string
+  resolution?: string
+  /** yes or no. */
+  watched?: string
+  studio?: string
+  network?: string
+  tag?: string
+  service?: string
+  /** reading, finished or unread. */
+  reading?: string
+  /** epub, pdf or cbz. */
+  format?: string
+  /** The lowest score, 1 to 10. */
+  minRating?: string
+  /** One of the orders WittyScreens' FilterBar offers, such as title or added. */
+  sort?: string
+  /** 1 for descending, 0 for ascending. */
+  desc?: string
+}
+
+export interface SavedView {
+  id: string
+  libraryId: string
+  name: string
+  filter: ViewFilter
+  /** Whether it is a row on Home. */
+  pinned: boolean
+  /** Its place among the views, from 0. */
+  position: number
+  /** The library page it opens, with the filter as parameters. */
+  link: string
+}
+
+export interface SavedViewList {
+  views: SavedView[]
+}
+
+export interface SavedViewInput {
+  name: string
+  libraryId: string
+  filter: ViewFilter
+  pinned?: boolean
+}
+
+export interface SavedViewChange {
+  name?: string
+  libraryId?: string
+  filter?: ViewFilter
+  pinned?: boolean
+  /** Its new place, from 0. Past the end is the end. */
+  position?: number
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -1782,9 +1774,11 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
-  /** Whether profiles may arrange their pages and menu. Off, everyone sees them as authored. */
-  pagePersonalisation: boolean
+  episodeLayout: EpisodeLayout
 }
+
+/** How a show's episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile's own view of the page comes first. */
+export type EpisodeLayout = 'cards' | 'list' | (string & {})
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
 export type SignInScreen = 'profiles' | 'names' | (string & {})
@@ -1814,7 +1808,7 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
-  pagePersonalisation?: boolean
+  episodeLayout?: EpisodeLayout
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -1848,6 +1842,15 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+export interface EpisodeLayoutChoice {
+  layout: EpisodeLayout
+}
+
+export interface ShowEpisodeLayout {
+  own?: EpisodeLayout
+  serverDefault: EpisodeLayout
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -2096,17 +2099,12 @@ export const LIMITS = {
   },
   ScreenSave: {
     note: { maxLength: 200 },
-    revision: { maxLength: 64 },
   },
   ScreenDiff: {
     from: { minimum: 0 },
     to: { minimum: 0 },
   },
   ScreenBundle: {
-    pages: { maxItems: 200 },
-    revision: { maxLength: 64 },
-  },
-  ScreenCheck: {
     pages: { maxItems: 200 },
   },
   PresetApply: {
@@ -2125,9 +2123,6 @@ export const LIMITS = {
   LookChoice: {
     look: { minLength: 1, maxLength: 60 },
     theme: { minLength: 1, maxLength: 60 },
-  },
-  LookPolicy: {
-    allowed: { maxItems: 64 },
   },
   ModuleChange: {
     grants: { maxItems: 64 },
@@ -2185,6 +2180,30 @@ export const LIMITS = {
     height: { minimum: 1 },
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
+  },
+  ViewFilter: {
+    genre: { maxLength: 100 },
+    decade: { maxLength: 4 },
+    year: { maxLength: 4 },
+    content: { maxLength: 100 },
+    resolution: { maxLength: 100 },
+    watched: { maxLength: 3 },
+    studio: { maxLength: 100 },
+    network: { maxLength: 100 },
+    tag: { maxLength: 100 },
+    service: { maxLength: 100 },
+    reading: { maxLength: 8 },
+    format: { maxLength: 4 },
+    minRating: { maxLength: 2 },
+    sort: { maxLength: 20 },
+    desc: { maxLength: 1 },
+  },
+  SavedViewInput: {
+    name: { minLength: 1, maxLength: 60 },
+  },
+  SavedViewChange: {
+    name: { minLength: 1, maxLength: 60 },
+    position: { minimum: 0, maximum: 1000 },
   },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
@@ -2319,11 +2338,6 @@ export interface StreamMetricsQuery {
   sections?: string
 }
 
-/** What `publishScreenDraft` can be asked. */
-export interface PublishScreenDraftQuery {
-  overwrite?: boolean
-}
-
 /** What `listFolder` can be asked. */
 export interface ListFolderQuery {
   /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
@@ -2349,19 +2363,6 @@ export interface ListItemsQuery {
 export interface ResetLookQuery {
   for: PersonalFor
   formFactor?: FormFactor
-}
-
-/** What `addTheme` can be asked. */
-export interface AddThemeQuery {
-  for: PersonalFor
-  /** The file's name, used as the ID when theme.json has none. */
-  name?: string
-}
-
-/** What `getThemeFile` can be asked. */
-export interface GetThemeFileQuery {
-  /** Its name in the package, such as fonts/body.woff2. */
-  name: string
 }
 
 /** What `getTheme` can be asked. */
@@ -2752,7 +2753,7 @@ export const streamMetricsPath = (query?: StreamMetricsQuery): string => `/syste
 /** A reading every two seconds for as long as the connection stays open, as server-sent events. */
 export const streamMetrics = (http: Http, query?: StreamMetricsQuery, options?: Options): Promise<Response> => http.raw('GET', streamMetricsPath(query), undefined, options)
 
-/** Every page there is, built-in ones included, and the menu, with where each comes from and which versions are in use. */
+/** The pages, and the menu, administrators saved, and which of their versions are in use. */
 export const listStoredScreens = (http: Http, options?: Options): Promise<StoredScreenList> => http.json('GET', '/admin/screens', undefined, options)
 
 /** A page (or, as menu, the main menu) as an editor opens it - the version in use, the draft and the built-in one. */
@@ -2765,7 +2766,7 @@ export const saveStoredScreen = (http: Http, pageId: string, body: ScreenSave, o
 export const resetStoredScreen = (http: Http, pageId: string, options?: Options): Promise<void> => http.none('DELETE', `/admin/screens/${segment(pageId)}`, undefined, options)
 
 /** Show everyone the draft. 404 when there is none. */
-export const publishScreenDraft = (http: Http, pageId: string, query?: PublishScreenDraftQuery, options?: Options): Promise<SavedVersion> => http.json('POST', `/admin/screens/${segment(pageId)}/publish${search(query)}`, undefined, options)
+export const publishScreenDraft = (http: Http, pageId: string, options?: Options): Promise<SavedVersion> => http.json('POST', `/admin/screens/${segment(pageId)}/publish`, undefined, options)
 
 /** Throw the draft away. It stays in the history. */
 export const dropScreenDraft = (http: Http, pageId: string, options?: Options): Promise<void> => http.none('DELETE', `/admin/screens/${segment(pageId)}/draft`, undefined, options)
@@ -2802,21 +2803,8 @@ export const exportScreensPath = (): string => '/admin/screen-bundle'
 /** Every page and the menu in use that administrators saved, as one document, {sdui, pages, menu}. */
 export const exportScreens = (http: Http, options?: Options): Promise<Response> => http.raw('GET', exportScreensPath(), undefined, options)
 
-/** Import an export. Every page and the menu is checked before any is kept; all are kept as drafts, or published. */
+/** Import an export. Every page and the menu is checked before any is kept; each is kept as a draft, or published. */
 export const importScreens = (http: Http, body: ScreenBundle, options?: Options): Promise<ImportedScreens> => http.json('POST', '/admin/screen-bundle', body, options)
-
-/** Check pages and a menu without keeping anything. The menu may name the pages sent with it. */
-export const checkScreens = (http: Http, body: ScreenCheck, options?: Options): Promise<ScreenFindings> => http.json('POST', '/admin/screen-check', body, options)
-
-/**
- * WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const getScreenCataloguePath = (): string => '/admin/screen-catalogue'
-
-/** WittyScreens' catalogue - components, sources, their properties and allowed values, page kinds and lists - for editors. */
-export const getScreenCatalogue = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getScreenCataloguePath(), undefined, options)
 
 /**
  * The ready-made pages and sections the editor offers, as the catalogue's presets.
@@ -2887,19 +2875,6 @@ export const chooseLook = (http: Http, body: LookChoice, options?: Options): Pro
 export const resetLook = (http: Http, query: ResetLookQuery, options?: Options): Promise<void> => http.none('DELETE', `/looks/current${search(query)}`, undefined, options)
 
 /**
- * The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const getLookPolicyPath = (): string => '/admin/look-policy'
-
-/** The looks each kind of device starts with, which may be chosen, what is required of whom, and profiles' own themes. */
-export const getLookPolicy = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getLookPolicyPath(), undefined, options)
-
-/** Replace the look policy. */
-export const setLookPolicy = (http: Http, body: LookPolicy, options?: Options): Promise<void> => http.none('PUT', '/admin/look-policy', body, options)
-
-/**
  * One look as WittyScreens' Experience.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
@@ -2909,47 +2884,24 @@ export const getLookPath = (lookId: string): string => `/looks/${segment(lookId)
 /** One look as WittyScreens' Experience. */
 export const getLook = (http: Http, lookId: string, options?: Options): Promise<Response> => http.raw('GET', getLookPath(lookId), undefined, options)
 
-/** The themes this person can choose - built in, for everyone, and their own. */
+/** The themes there are, built in and imported. */
 export const listThemes = (http: Http, options?: Options): Promise<ThemeList> => http.json('GET', '/themes', undefined, options)
 
-/** Add a theme package, for me or (an administrator) for everyone, in place of the one with its ID. */
-export const addTheme = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/zip', query: AddThemeQuery, options?: Options): Promise<ThemeSummary> => http.upload('POST', `/themes${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as ThemeSummary)
-
-/** Keep a theme made in the theme maker, for me or (an administrator) for everyone. */
-export const makeTheme = (http: Http, body: ThemeMade, options?: Options): Promise<ThemeSummary> => http.json('POST', '/themes/made', body, options)
+/** Import a theme, in place of an imported one with the same ID. A built-in theme's ID is taken. */
+export const importTheme = (http: Http, body: ThemeImport, options?: Options): Promise<ThemeSummary> => http.json('POST', '/themes', body, options)
 
 /**
- * One theme's colours, shape and type, for an app that isn't a browser.
+ * One theme, as it is imported.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const getThemeTokensPath = (themeId: string): string => `/themes/${segment(themeId)}`
+export const exportThemePath = (themeId: string): string => `/themes/${segment(themeId)}`
 
-/** One theme's colours, shape and type, for an app that isn't a browser. */
-export const getThemeTokens = (http: Http, themeId: string, options?: Options): Promise<Response> => http.raw('GET', getThemeTokensPath(themeId), undefined, options)
+/** One theme, as it is imported. */
+export const exportTheme = (http: Http, themeId: string, options?: Options): Promise<Response> => http.raw('GET', exportThemePath(themeId), undefined, options)
 
-/** Delete a theme of my own or (an administrator) one for everyone. A built-in one can't be (409). */
+/** Delete an imported theme. A built-in one can't be (409). */
 export const deleteTheme = (http: Http, themeId: string, options?: Options): Promise<void> => http.none('DELETE', `/themes/${segment(themeId)}`, undefined, options)
-
-/**
- * One theme's package, as addTheme takes it. A built-in one is a starting point for another.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const downloadThemePath = (themeId: string): string => `/themes/${segment(themeId)}/package`
-
-/** One theme's package, as addTheme takes it. A built-in one is a starting point for another. */
-export const downloadTheme = (http: Http, themeId: string, options?: Options): Promise<Response> => http.raw('GET', downloadThemePath(themeId), undefined, options)
-
-/**
- * One file of a theme's package, such as a typeface or its background picture.
- *
- * This only makes the address, without the base, for the app to open with its own reader.
- */
-export const getThemeFilePath = (themeId: string, query: GetThemeFileQuery): string => `/themes/${segment(themeId)}/file${search(query)}`
-
-/** One file of a theme's package, such as a typeface or its background picture. */
-export const getThemeFile = (http: Http, themeId: string, query: GetThemeFileQuery, options?: Options): Promise<Response> => http.raw('GET', getThemeFilePath(themeId, query), undefined, options)
 
 /**
  * The theme this person's pages are drawn in, every colour worked out. ETag and 304.
@@ -2965,7 +2917,7 @@ export const getTheme = (http: Http, query?: GetThemeQuery, options?: Options): 
 export const getColours = (http: Http, query: GetColoursQuery, options?: Options): Promise<Colours> => http.json('GET', `/theme/colours${search(query)}`, undefined, options)
 
 /** Set colours over the theme, in place of those set. For everyone takes an administrator. */
-export const setColours = (http: Http, body: Colours, query: SetColoursQuery, options?: Options): Promise<ColoursSet> => http.json('PUT', `/theme/colours${search(query)}`, body, options)
+export const setColours = (http: Http, body: Colours, query: SetColoursQuery, options?: Options): Promise<void> => http.none('PUT', `/theme/colours${search(query)}`, body, options)
 
 /** Take the colours set over the theme away. */
 export const resetColours = (http: Http, query: ResetColoursQuery, options?: Options): Promise<void> => http.none('DELETE', `/theme/colours${search(query)}`, undefined, options)
@@ -3088,6 +3040,34 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
 
+/**
+ * This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPlayerSettingsPath = (): string => '/me/player-settings'
+
+/** This account's player and music settings, as WittyScreens' Settings, with the default for what is not changed. */
+export const getPlayerSettings = (http: Http, options?: Options): Promise<Response> => http.raw('GET', getPlayerSettingsPath(), undefined, options)
+
+/** Replace this account's player and music settings, checked with the witty-screens crate. A guest keeps none. */
+export const setPlayerSettings = (http: Http, body: PlayerSettingsInput, options?: Options): Promise<void> => http.none('PUT', '/me/player-settings', body, options)
+
+/** Put this account's player and music settings back to the defaults. Sends the event me. */
+export const resetPlayerSettings = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/player-settings', undefined, options)
+
+/** This account's saved views, in its order. Only views of libraries it may open. */
+export const listSavedViews = (http: Http, options?: Options): Promise<SavedViewList> => http.json('GET', '/saved-views', undefined, options)
+
+/** Keep a library filter as a view, after the others. An account keeps at most 100; a guest none. Sends the event me. */
+export const saveView = (http: Http, body: SavedViewInput, options?: Options): Promise<SavedView> => http.json('POST', '/saved-views', body, options)
+
+/** Rename, re-filter, pin or move one of this account's views. What is left out stays. Sends the event me. */
+export const changeSavedView = (http: Http, viewId: string, body: SavedViewChange, options?: Options): Promise<SavedView> => http.json('PATCH', `/saved-views/${segment(viewId)}`, body, options)
+
+/** Delete one of this account's views. Sends the event me. */
+export const deleteSavedView = (http: Http, viewId: string, options?: Options): Promise<void> => http.none('DELETE', `/saved-views/${segment(viewId)}`, undefined, options)
+
 /** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
@@ -3208,6 +3188,15 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** How one show's episodes are listed, and the server's usual way. */
+export const getShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<ShowEpisodeLayout> => http.json('GET', `/shows/${segment(showId)}/episode-layout`, undefined, options)
+
+/** Choose how one show's episodes are listed. A profile's own view of the page still comes first. Sends the event server. */
+export const setShowEpisodeLayout = (http: Http, showId: string, body: EpisodeLayoutChoice, options?: Options): Promise<void> => http.none('PUT', `/shows/${segment(showId)}/episode-layout`, body, options)
+
+/** Leave one show's layout to the server's setting again. Sends the event server. */
+export const resetShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<void> => http.none('DELETE', `/shows/${segment(showId)}/episode-layout`, undefined, options)
 
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

@@ -122,7 +122,15 @@ impl Server {
 
     /// With these data sources answering pages.
     pub async fn start_with_sources(sources: Vec<std::sync::Arc<dyn wms_screens::Source>>) -> Server {
-        Server::start_app_with(false, None, false, sources).await
+        Server::start_app_with(false, None, false, sources, None).await
+    }
+
+    /// With these pages' titles and data sources.
+    pub async fn start_with_titles(
+        titles: std::sync::Arc<dyn wms_screens::Titles>,
+        sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
+    ) -> Server {
+        Server::start_app_with(false, None, false, sources, Some(titles)).await
     }
 
     /// With an updater, so the update operations work.
@@ -137,7 +145,7 @@ impl Server {
     }
 
     async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
-        Server::start_app_with(setup_from_home, updater, with_diag, Vec::new()).await
+        Server::start_app_with(setup_from_home, updater, with_diag, Vec::new(), None).await
     }
 
     async fn start_app_with(
@@ -145,6 +153,7 @@ impl Server {
         updater: Option<wms_update::Updater>,
         with_diag: bool,
         sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
+        titles: Option<std::sync::Arc<dyn wms_screens::Titles>>,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
@@ -168,7 +177,10 @@ impl Server {
             app = app.diag(diag(&folder, db.clone()).await);
         }
         if !sources.is_empty() {
-            let screens = sources.into_iter().fold(wms_screens::Screens::builder(core.clone()), |b, s| b.source(s));
+            let mut screens = sources.into_iter().fold(wms_screens::Screens::builder(core.clone()), |b, s| b.source(s));
+            if let Some(titles) = titles {
+                screens = screens.titles(titles);
+            }
             app = app.screens(screens.build());
         }
         let router = app.router();

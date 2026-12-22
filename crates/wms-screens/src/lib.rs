@@ -13,8 +13,10 @@
 //! asynchronous: the resolver waits for it there.
 
 mod ask;
+mod episodes;
 mod looks;
 mod offered;
+mod player_settings;
 mod policy;
 mod resolver;
 mod sample;
@@ -232,7 +234,8 @@ impl Screens {
     /// The next items of one section of a page, from where `offset` says: what a section's `more.url` answers.
     pub async fn section(&self, ask: Ask, id: &str, node: &str, offset: usize, season: &str) -> Result<Vec<u8>, Error> {
         let session = ask.viewer.session;
-        let (page, vars, source) = self.choose(&ask, id).await?;
+        let (mut page, vars, source) = self.choose(&ask, id).await?;
+        self.lay_out_episodes(&ask, &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
         let (node, season) = (node.to_owned(), season.to_owned());
         let items = self
@@ -496,10 +499,11 @@ impl Screens {
         &self,
         ask: Ask,
         id: &str,
-        page: ws::Page,
+        mut page: ws::Page,
         vars: BTreeMap<String, String>,
         source: &'static str,
     ) -> Result<ws::Document, Error> {
+        self.lay_out_episodes(&ask, &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
         // Arrangements go through the API's own route.
         let url = format!("/api/v2/screens/{id}/personal");

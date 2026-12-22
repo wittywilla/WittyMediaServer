@@ -25,6 +25,8 @@ hyper-util.workspace = true
 if-addrs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The query of a saved view's link.
+url.workspace = true
 sha2.workspace = true
 socket2.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }

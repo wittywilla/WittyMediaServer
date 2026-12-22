@@ -124,7 +124,7 @@ impl App {
                 Ok(json!({"go": "/"}))
             }
             // Commands the catalogue lists that this server doesn't run yet.
-            _ if witty_screens::catalogue::command(op).is_some() => Err(Problem::planned(op)),
+            _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
             _ => Err(no_such_command()),
         }
     }

@@ -7,7 +7,7 @@
 //! says no to when it connects.
 
 use std::future::Future;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -89,40 +89,8 @@ pub trait Transport: Send + Sync {
     fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, ()>>;
 }
 
-/// Whether the transport may connect to this address (LIB2-123): private networks are fine, since Tdarr usually runs on
-/// one; link-local addresses (where cloud metadata lives), multicast and unspecified ones are not, nor an IPv6 address
-/// that wraps a link-local IPv4 one (NAT64 and 6to4).
-pub fn dialable(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => !(v4.is_link_local() || v4.is_multicast() || v4.is_unspecified()),
-        IpAddr::V6(v6) => {
-            if v6.is_multicast() || v6.is_unspecified() || is_unicast_link_local_v6(v6) {
-                return false;
-            }
-            !wraps_link_local(v6)
-        }
-    }
-}
-
-fn is_unicast_link_local_v6(v6: Ipv6Addr) -> bool {
-    v6.segments()[0] & 0xffc0 == 0xfe80
-}
-
-/// An IPv6 address that carries a link-local IPv4 one: 64:ff9b::/96 (NAT64) or 2002::/16 (6to4), and the v4-mapped form.
-pub fn wraps_link_local(v6: Ipv6Addr) -> bool {
-    let b = v6.octets();
-    let v4 = |o: [u8; 4]| Ipv4Addr::from(o).is_link_local();
-    if let Some(m) = v6.to_ipv4_mapped() {
-        return m.is_link_local() || m.is_multicast() || m.is_unspecified();
-    }
-    if b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b {
-        return v4([b[12], b[13], b[14], b[15]]);
-    }
-    if b[0] == 0x20 && b[1] == 0x02 {
-        return v4([b[2], b[3], b[4], b[5]]);
-    }
-    false
-}
+/// Whether the transport may connect to this address (LIB2-123), the rule for every address the owner types.
+pub use wms_net::{is_owner_reachable as dialable, wraps_link_local};
 
 /// Checks and tidies an address: http or https, a host, no user name, no query, no fragment; no trailing slash. A bare
 /// `host:8266` gets `http://`.

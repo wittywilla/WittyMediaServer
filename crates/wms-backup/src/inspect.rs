@@ -90,8 +90,6 @@ pub struct Inspection {
     pub created: i64,
     /// Protected with a password.
     pub protected: bool,
-    /// Made by an earlier step of the database, which is brought up to date.
-    pub older: bool,
     /// What's inside.
     pub parts: Vec<PartContent>,
     /// Who could sign in afterwards.
@@ -153,11 +151,15 @@ fn read_manifest(archive: &mut ZipArchive<fs::File>) -> Result<Manifest, Error> 
     }
     match value.get("format").and_then(serde_json::Value::as_u64) {
         None | Some(0) => return Err(refused(MANIFEST_NAME, "it doesn't say what format it's in")),
-        Some(n) if n > u64::from(FORMAT_VERSION) => {
-            let by = value.get("serverVersion").and_then(|v| v.as_str()).unwrap_or("");
+        Some(n) if n != u64::from(FORMAT_VERSION) => {
+            let by = text::line(value.get("serverVersion").and_then(|v| v.as_str()).unwrap_or(""), 80);
+            let by = if by.is_empty() {
+                "another version of WittyMediaServer".to_owned()
+            } else {
+                format!("WittyMediaServer {by}")
+            };
             return Err(refused_whole(format!(
-                "it was made by a newer version ({}). Update this server first",
-                text::line(by, 80)
+                "it was made by {by}, whose backups this version can't read. Restore it with the version that made it"
             )));
         }
         _ => {}
@@ -221,14 +223,13 @@ pub fn inspect(
     }
     // A plain archive can say what it likes about itself. Nothing checks this, so nothing is believed.
     man.protected = protected;
-    let older = stage_db::check_areas(&man.areas, areas)?;
+    stage_db::check_areas(&man.areas, areas, Some(&man.server_version))?;
     let mut inspection = Inspection {
         name: archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
         size: meta.len(),
         server_version: text::line(&man.server_version, 80),
         created: man.created,
         protected,
-        older,
         parts: vec![],
         accounts: vec![],
         libraries: vec![],

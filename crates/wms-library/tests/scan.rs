@@ -410,7 +410,7 @@ async fn shorts_and_music_videos_know_their_creator() {
     big(&shorts.join("Maker/A Short One.mp4"), 2000);
     big(&videos.join("Ada Lowe - Dawn.mp4"), MB6);
     let a = w.add(LibraryKind::Shorts, &[&shorts]).await;
-    let b = w.add(LibraryKind::Musicvideos, &[&videos]).await;
+    let b = w.add(LibraryKind::MusicVideos, &[&videos]).await;
     let s = w.scanner(ScanConfig::default());
     scan(&s, a, ScanMode::Changes).await;
     scan(&s, b, ScanMode::Changes).await;

@@ -229,7 +229,8 @@ async fn lookup(s: &Sources, inp: &Inputs) -> Result<Option<Details>, String> {
     }
     // A rule that names one source: a film has two automatic ones, TMDB with a key and Wikidata without (LIB-030).
     let keyed = s.meta.config().tmdb().is_some();
-    if !matches!(only, "" | "auto") && !(only == "tmdb" && keyed) && !(only == "wikidata" && !keyed) {
+    let asks = matches!(only, "" | "auto") || (only == "tmdb" && keyed) || (only == "wikidata" && !keyed);
+    if !asks {
         return Ok(None);
     }
     let year = inp.file_year;

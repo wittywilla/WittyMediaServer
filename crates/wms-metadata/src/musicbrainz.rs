@@ -104,10 +104,7 @@ pub async fn album(fetch: &dyn Fetch, artist: &str, title: &str) -> Result<Optio
             && fold(&g.title) == want_title
             && g.credit.iter().any(|c| fold(&c.name) == want_artist)
     });
-    Ok(sure.map(|g| Album {
-        year: g.released.get(..4).and_then(|y| y.parse().ok()).filter(|y| *y > 1800),
-        id: g.id,
-    }))
+    Ok(sure.map(|g| Album { year: g.released.get(..4).and_then(|y| y.parse().ok()).filter(|y| *y > 1800), id: g.id }))
 }
 
 #[cfg(test)]

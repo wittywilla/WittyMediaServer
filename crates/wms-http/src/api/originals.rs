@@ -56,12 +56,12 @@ fn guard(headers: &mut HeaderMap, policy: &'static str) {
 
 impl App {
     /// The file of a photo or a video this account may see.
-    async fn photo_or_video(&self, caller: &Caller, item_id: &str) -> Result<(i64, ItemFile), Problem> {
+    async fn photo_or_video(&self, caller: &Caller, item_id: &str) -> Result<ItemFile, Problem> {
         let viewer = caller.viewer()?;
         let id = number(item_id)?;
         let file = self.library.item_original(viewer, id).await.map_err(library_problem)?;
         let file = file.filter(|f| matches!(f.kind, ItemKind::Photo | ItemKind::Video));
-        Ok((id, file.ok_or_else(Problem::not_found)?))
+        file.ok_or_else(Problem::not_found)
     }
 
     /// A video held to what may be sent away from home.
@@ -83,7 +83,7 @@ impl App {
 
 impl OriginalsApi for App {
     async fn get_item_image(&self, caller: Caller, item_id: String, query: GetItemImageQuery) -> Outcome<Response> {
-        let (_, file) = self.photo_or_video(&caller, &item_id).await?;
+        let file = self.photo_or_video(&caller, &item_id).await?;
         let none = || Problem::not_found().detail("There is no such picture.");
         let width = query.w.and_then(|w| u32::try_from(w).ok()).filter(|w| *w > 0).unwrap_or(MAX_WIDTH).min(MAX_WIDTH);
         let scan = self.scan()?;
@@ -106,13 +106,8 @@ impl OriginalsApi for App {
             let width = snap_width(width, Rounding::Down);
             tokio::task::spawn_blocking(move || {
                 let input = vec!["-i".to_owned(), file.path.clone()];
-                let still = StillOf {
-                    input: &input,
-                    path: &file.path,
-                    mtime,
-                    size: file.size,
-                    runtime_sec: file.runtime_sec,
-                };
+                let still =
+                    StillOf { input: &input, path: &file.path, mtime, size: file.size, runtime_sec: file.runtime_sec };
                 store.video_still(&still, width, &ffmpeg).ok()
             })
             .await
@@ -135,7 +130,7 @@ impl OriginalsApi for App {
     async fn get_item_original(&self, caller: Caller, item_id: String) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         viewer.may(Feature::Downloads).map_err(problem)?;
-        let (_, file) = self.photo_or_video(&caller, &item_id).await?;
+        let file = self.photo_or_video(&caller, &item_id).await?;
         let path = PathBuf::from(&file.path);
         let video = file.kind == ItemKind::Video;
         if video {

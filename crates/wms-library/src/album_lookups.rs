@@ -69,11 +69,9 @@ impl Library {
         self.db
             .read(move |c| {
                 let row = c
-                    .query_row(
-                        "SELECT found, year, picture, looked_at FROM album_lookups WHERE key = ?1",
-                        [key],
-                        |r| Ok(Kept { found: r.get(0)?, year: r.get(1)?, picture: r.get(2)?, looked_at: r.get(3)? }),
-                    )
+                    .query_row("SELECT found, year, picture, looked_at FROM album_lookups WHERE key = ?1", [key], |r| {
+                        Ok(Kept { found: r.get(0)?, year: r.get(1)?, picture: r.get(2)?, looked_at: r.get(3)? })
+                    })
                     .optional()?;
                 Ok::<_, Error>(row)
             })
@@ -130,8 +128,10 @@ impl Library {
             let changed = self
                 .db
                 .write(move |tx| {
-                    let mut changed =
-                        tx.execute("UPDATE items SET year = ?2 WHERE id = ?1 AND year IS NULL AND ?2 IS NOT NULL", params![id, year])?;
+                    let mut changed = tx.execute(
+                        "UPDATE items SET year = ?2 WHERE id = ?1 AND year IS NULL AND ?2 IS NOT NULL",
+                        params![id, year],
+                    )?;
                     if let Some(picture) = picture {
                         changed += tx.execute(
                             "INSERT INTO item_pictures (item_id, role, source, location)

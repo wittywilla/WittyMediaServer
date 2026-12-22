@@ -391,11 +391,13 @@ impl HostApi for Api {
 
     async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let inner = self.inner()?;
-        let item = b.item.clone();
+        let items = b.item.iter().chain(b.playout.iter().filter_map(|e| e.item.as_ref())).cloned().collect();
         let made = inner.transcode(&c, b).await?;
+        // A still has no session, and its address says which it is.
+        let still = made.url.strip_suffix(crate::STILL).and_then(|u| u.trim_end_matches('/').rsplit('/').next());
         // What the module was asked for when it started this may be turned off while someone watches.
-        if let (Some(id), Some(token)) = (&made.session, token_now()) {
-            inner.stream_made(id, &token, item);
+        if let (Some(id), Some(token)) = (made.session.as_deref().or(still), token_now()) {
+            inner.stream_made(id, &token, items);
         }
         Ok(made)
     }

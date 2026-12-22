@@ -522,8 +522,8 @@ type Part = (String, guard::Kept);
 struct AskedFor {
     /// Through which part of a module.
     part: Option<Part>,
-    /// The item of the library it plays.
-    item: Option<String>,
+    /// The items of the library it plays.
+    items: Vec<String>,
 }
 
 /// What a module answered to one of its own checks.
@@ -1370,15 +1370,15 @@ impl Inner {
         m.is_some_and(|m| !guard::kept_out(&m.manifest, person) && m.guards.allow_kept(&person.limits, part))
     }
 
-    /// Remembers how a stream was asked for: the item, and by the token of the call that started it, the part of the
+    /// Remembers how a stream was asked for: the items, and by the token of the call that started it, the part of the
     /// module.
-    fn stream_made(&self, stream: &str, token: &str, item: Option<String>) {
+    fn stream_made(&self, stream: &str, token: &str, items: Vec<String>) {
         let Some((session, part)) = self.token_for(token) else { return };
         let going: BTreeSet<String> =
             self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect();
         let mut all = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|id, _| going.contains(id));
-        all.entry(stream.to_owned()).or_default().insert(session, AskedFor { part, item });
+        all.entry(stream.to_owned()).or_default().insert(session, AskedFor { part, items });
     }
 
     /// The app session a token was made in.

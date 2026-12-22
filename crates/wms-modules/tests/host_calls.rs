@@ -31,7 +31,7 @@ use witty_api::{
         ListFolderParams, ListStoreParams, NativeFile, PlayChange, PlayChangeState, PlayStart, PlayStartKind,
         PutStoreParams, RatingValue, RatingsAllowedRequest, SettingsPut, StorePut, TicketRequest, WakePut,
     },
-    module::{Event, Person},
+    module::{Event, Person, PersonKindsOff},
 };
 use wms_modules::{Came, Modules};
 
@@ -542,6 +542,61 @@ async fn a_ticket_opens_the_routes_it_was_made_for_and_a_socket_joins_two_proces
     assert_eq!(code(h.socket("nope", &[], &[]).await.map(drop)), "WM3007");
     assert_eq!(code(h.socket("peer", &[], &[]).await.map(drop)), "WM3002", "id is missing");
     drop(s);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_about_games_does_nothing_for_who_may_not_play_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let house = Arc::new(House::default());
+    m.set_server(house.clone()).unwrap();
+    let limits = json!({"memory": "100MB", "cpu": 1});
+    let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
+        "name": "maths.add", "title": "Adding", "version": "1.2.0", "calls": [{"name": "add",
+        "request": {"type": "object"}, "response": {"type": "object"},
+        "examples": [{"request": {"a": 1, "b": 2}, "response": {"sum": 3}}]}]});
+    let arcade = json!({"categories": ["games"],
+        "processes": {"main": {"limits": limits}, "helper": {"entry": "main", "limits": limits}},
+        "permissions": [ask("sessions", json!({})), ask("features.provide", json!({"features": ["maths.add"]}))],
+        "provides": [{"name": "maths.add", "version": "1.2.0", "contract": "add.json"}]});
+    let files = [("api.json", routes()), ("add.json", contract)];
+    let h = on(&m, dir.path(), &manifest("arcade", &[], arcade), &files).await;
+    let user = json!({"permissions": [ask("features.use", json!({"features": ["maths.add"]}))],
+        "uses": [{"name": "maths.add", "range": "^1.0.0", "optional": true}]});
+    on(&m, dir.path(), &manifest("tv", &[], user), &[]).await;
+    let (tv, as_sam) = (m.host_client("tv", Some(sam())).unwrap(), m.host_client("arcade", Some(sam())).unwrap());
+
+    let ticket = TicketRequest { path: "/hls/".into(), ttl: 60, person: Some("2".into()) };
+    let ticket = h.create_ticket(&ticket).await.unwrap().query;
+    let by_ticket = async || {
+        let r = Request::get(format!("/hls/x?{ticket}")).body(Body::empty()).unwrap();
+        read(m.request("arcade", None, None, r).await).await
+    };
+    let add = async || tv.call_feature("maths.add", "add", &json!({"a": 2, "b": 3})).await;
+    // It says it plays a video.
+    let play = PlayStart { kind: PlayStartKind::Video, item: None, title: "Blocks".into(), person: "2".into() };
+    assert_eq!(by_ticket().await.0, 200);
+    assert_eq!(add().await.unwrap()["sum"], 5);
+    h.start_session(&play).await.unwrap();
+    let mut socket = as_sam.socket("peer", &[("id", "main")], &[]).await.unwrap();
+    socket.send("hi").await.unwrap();
+    assert!(socket.recv().await.is_some());
+
+    // Games are turned off for Sam: what is open ends, and nothing new starts.
+    house.kinds_off.lock().unwrap().push(PersonKindsOff::Game);
+    m.person_changed(2);
+    until("the play to end", || async { m.now_playing().is_empty().then_some(()) }).await;
+    let closed = tokio::time::timeout(Duration::from_secs(10), socket.recv()).await.expect("closed");
+    assert!(!matches!(closed, Some(Message::Text(_))), "{closed:?}");
+    assert_eq!(by_ticket().await, (404, json!("WM5004")));
+    assert_eq!(code(add().await), "WM4001");
+    assert_eq!(code(h.start_session(&play).await), "WM4013");
+
+    // Ada still may, and a call with nobody behind it isn't held to anyone's limits.
+    h.start_session(&PlayStart { person: "1".into(), ..play }).await.unwrap();
+    let nobody = m.host_client("tv", None).unwrap();
+    assert_eq!(nobody.call_feature("maths.add", "add", &json!({"a": 2, "b": 3})).await.unwrap()["sum"], 5);
     m.stop().await;
 }
 

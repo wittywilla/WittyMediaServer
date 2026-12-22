@@ -11,7 +11,11 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use witty_api::{Problem, host::*, module::Person};
+use witty_api::{
+    Problem,
+    host::*,
+    module::{Person, PersonKindsOff},
+};
 use wms_modules::{Answer, ChannelKind, Launcher, Modules, Play, Setup};
 
 /// Modules that run this test program, each in its box as on the server.
@@ -65,6 +69,8 @@ pub struct House {
     pub time_up: Arc<tokio::sync::Notify>,
     /// Whether people who aren't administrators may see statistics.
     pub open_stats: Mutex<bool>,
+    /// The kinds that are off for account 2.
+    pub kinds_off: Mutex<Vec<PersonKindsOff>>,
     /// What broke off there, and why.
     pub failed: Mutex<Vec<(String, String)>>,
 }
@@ -95,10 +101,16 @@ impl wms_modules::Server for House {
     fn person(&self, id: i64) -> Answer<'_, Person> {
         let person =
             |name: &str| Person { id: id.to_string(), name: name.into(), admin: id == 1, ..Default::default() };
+        let kinds_off = self.kinds_off.lock().unwrap().clone();
         let answer = match id {
             1 => Ok(person("ada")),
             // Sam has switches of two modules off.
-            2 => Ok(Person { limits: vec!["maths.add".into(), "tv.live".into()], limited: true, ..person("sam") }),
+            2 => Ok(Person {
+                limits: vec!["maths.add".into(), "tv.live".into()],
+                limited: true,
+                kinds_off,
+                ..person("sam")
+            }),
             _ => Err(Problem::new(404, "WM4001", "It isn't there", "there is no such person")),
         };
         Box::pin(async move { answer })

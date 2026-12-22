@@ -29,7 +29,7 @@ use witty_api::{
         SlateNext, StorePut, StreamSource, TranscodeLimits, TranscodeOutput, TranscodeOutputFormat, TranscodeRequest,
         TranscodeRequestProfile,
     },
-    module::{Event, JobRun, Person},
+    module::{Event, JobRun, Person, PersonKindsOff},
 };
 use wms_modules::{
     Actor, Answer, CheckResult, Error, Folders, Found, Identified, Identify, ItemChange, JobRunWhy, Library, Modules,
@@ -503,8 +503,9 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
 struct Shelf(BTreeMap<String, Found>);
 
 impl Library for Shelf {
-    fn item<'a>(&'a self, id: &'a str, _: Option<&'a Person>) -> Answer<'a, Option<Found>> {
-        Box::pin(async move { Ok(self.0.get(id).cloned()) })
+    fn item<'a>(&'a self, id: &'a str, person: Option<&'a Person>) -> Answer<'a, Option<Found>> {
+        let kept = person.is_some_and(|p| p.kinds_off.contains(&PersonKindsOff::Video));
+        Box::pin(async move { Ok(self.0.get(id).filter(|_| !kept).cloned()) })
     }
 }
 
@@ -821,6 +822,42 @@ async fn a_stream_plays_only_for_the_session_it_was_made_for() {
     let s = tv.transcode(&clip).await.unwrap().session.unwrap();
     assert!(matches!(m.transcode_file(&s, "index.m3u8", Watcher::Host).await, Ok(Served::Playlist(_))));
     assert_eq!(m.transcode_file(&s, "index.m3u8", ada_here).await.unwrap_err().status, 404);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_ends_when_its_item_is_kept_from_whoever_watches() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (m, _, _, media) = discs(dir.path(), None).await;
+    let house = std::sync::Arc::new(House::default());
+    m.set_server(house.clone()).unwrap();
+    picture(&tools, &media.join("film.mkv"), 6, &[]);
+    let sessions = wms_play::hls::Sessions::new(wms_play::hls::Config::new(tools.ffmpeg.clone(), dir.path().join("t")));
+    m.set_transcoding(Transcoding { tools: tools.clone(), sessions }).unwrap();
+    let film = |still| TranscodeRequest { item: Some("film-1".into()), still, ..Default::default() };
+    let person = |id: &str| Person { id: id.into(), name: id.into(), ..Default::default() };
+    let sams = m.host_client_in("tv", person("2"), 8).unwrap();
+    let id = sams.transcode(&film(None)).await.unwrap().session.unwrap();
+    let still = sams.transcode(&film(Some(true))).await.unwrap().url;
+    let still = still.rsplit('/').nth(1).unwrap().to_owned();
+    let adas = m.host_client_in("tv", person("1"), 7).unwrap().transcode(&film(None)).await.unwrap().session.unwrap();
+    let sam = Watcher::Session { account: 2, session: 8 };
+
+    // Something else of Sam's changed: it goes on.
+    m.person_changed(2);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(m.transcode_for(&id, sam).is_ok() && m.transcode_for(&still, sam).is_ok());
+    house.kinds_off.lock().unwrap().push(PersonKindsOff::Video);
+    m.person_changed(2);
+    until("both to end", || async {
+        (m.transcode_for(&id, sam).is_err() && m.transcode_for(&still, sam).is_err()).then_some(())
+    })
+    .await;
+    assert!(m.transcode_for(&adas, Watcher::Session { account: 1, session: 7 }).is_ok(), "Ada's goes on");
     m.stop().await;
 }
 

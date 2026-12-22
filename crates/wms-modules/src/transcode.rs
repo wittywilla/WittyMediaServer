@@ -957,8 +957,11 @@ impl Inner {
                 (None, _) => false,
                 (Some(_), None) => true,
                 (Some(p), Some(a)) => {
-                    a.part.as_ref().is_none_or(|part| self.part_allowed(part, p))
-                        && self.item_allowed(a.item.as_deref(), p).await
+                    let mut may = a.part.as_ref().is_none_or(|part| self.part_allowed(part, p));
+                    for item in &a.items {
+                        may = may && self.item_allowed(Some(item), p).await;
+                    }
+                    may
                 }
             };
             if may {

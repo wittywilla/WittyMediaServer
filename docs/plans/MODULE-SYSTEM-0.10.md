@@ -755,42 +755,35 @@ agrees, then S4b above, then `dev --server` with the server session.
   - Tickets for streaming routes, item details, watched state (`history.read`) and a parental check per item.
   - Shared feature contracts live in the SDK under `schemas/7/features/`.
 
-## 21. Resume here (2026-12-18, night)
+## 21. Resume here (2026-12-22)
 
-The SDK has one branch, `sdk/witty-0.10` (WittyModule), at 3c0665c (SDUI phase 1 on top of ac2013e).
-Build with Rust 1.96 on windows-pc (`wb`, `wb.ps1`); never cargo on this Mac. Every part number and
-decision is in the shared notes, `module-sdk-state.md`.
+Everything finished since 2026-12-18 is one change, WittyModule#66 (`land/eight`), onto
+`sdk/witty-0.10`. The branches it holds were #54 to #61 and #63 to #65.
 
-Landed since 6b93fe1, all checked in WSL (fmt, clippy -D warnings, workspace tests, check-lean):
+### Decided by the module SDK session, 2026-12-19 to 2026-12-22
 
-- the live-TV batch, part 20 (sockets between a module's processes), hls.js in the view kit;
-- lean `witty` (miniz zip, ed25519 without pkcs8/pem, raw base64 keys) and `witty key convert`;
-  `scripts/convert-witty-keys.sh` is the owner's one switch-over of the signing secrets;
-- the `libraries` capability and findLibrary; `RequestContext.device`; item pictures;
-  `x-witty-auth: "host"` routes; WM1032 (a route under the server's `files/`/`settings/`);
-- thin generated routers: the Host API (65dadd4, the probe -200 KiB) and the server's client API
-  (ac2013e: the server -0.31 MB, axum out of its top crates);
-- uiCommand page commands, `<module>:<op>` (the colon tells them from the server's dotted ones);
-- readScanFile with the sibling and ASCII-case rules; `Identified.files` names matched the same way;
-- WittyTV recording from a feature source;
-- the Windows first-call freeze (the usage scan ran under a global lock on a tokio worker) and the
-  `witty test` idle check (no host health visits; 5 s);
-- SDUI phase 1 (SDUI's session): the catalogue, secret controls, the `tools` feature.
+- **A program has limits of its own.** `programLimits` beside `programs` gives a program its memory
+  and processor share; it is ended alone when it goes over, not the module (docs/SANDBOX.md).
+- **`programs` may name the module's own programs**: one of its processes, a cargo binary or
+  `build` entry, or a file under `bundled/<os>-<arch>/`. `listTools` says where each is, so a module
+  never guesses a path.
+- **A cache folder apart from data** (`WITTY_CACHE`), never in a backup.
+- **Item events are gathered.** `library.items.changed` says up to 500 added, changed and removed
+  items of a library and kind at once, at most every 5 seconds, and a subscription may name `kinds`.
+  A scan of a large library no longer starts every module thousands of times.
+- **`witty test` can be told how to set a route up** (`x-witty-test-setup`) and sends real bytes to
+  a route that takes them.
+- **Notes, reader settings and a dictionary belong to the reader module**, not to the host or the
+  view bridge. `sdk/ts/reader.js` is about the book only, whatever its format is called.
+- **A setting's values have labels** (`x-witty-enum-labels`), and a screen's condition can ask
+  whether the server has a tool (`tool`).
+- **CI runs Linux jobs on the project's own Linux machine**, only for branches of the repository
+  itself. A fork's pull request always runs on GitHub's machines.
 
-In flight:
+### Next
 
-1. `sdk/reader-book`: reader modules answer the book half (`extends.readers[].book`, WM1033),
-   readItemFile Range, annotations/settings/define move to the module (`witty.call`), `witty.copy`,
-   `witty.open`, workers from a view's own files, putItemPicture for scan-identified items.
-   Landing with it: the settings.json keywords `x-witty-show-if`, `x-witty-pattern-hint`,
-   `format: uri | uri-template`, and `CommandAnswer` as SDUI's Answer.
-2. `sdk/job-usage`: usage from the Windows job object and from the module's own process tree
-   elsewhere, never a scan of every process.
-3. `parity-modules` (WittyMediaServer): the `sdk` and `module <Name>` rows brought up to date.
-
-Next, agreed with the module sessions (designs in the shared notes):
-getLibraryScan (scan progress), `witty.share`, adding files to a library (`library.files.write`),
-`control` for a view that isn't a player, witty_manifest's check-only parts behind a feature, and a
-WittyStudio pass against §14.
+`sdk/platforms` (FreeBSD, 32-bit ARM), `sdk/icons`, the settings keywords `x-witty-show-if`,
+`x-witty-pattern-hint` and `format: uri | uri-template`, docs/SPEC.md for API 7, and a WittyStudio
+pass against section 14.
 
 Owner OK needed: marking any parity row `dropped`; the signing-key switch-over (they run the script).

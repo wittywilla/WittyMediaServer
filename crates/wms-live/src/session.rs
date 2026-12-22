@@ -40,6 +40,13 @@ const SHORT: f64 = 0.5;
 const LEAST_SQUEEZED: f64 = 5.0;
 /// How often a source that drops is opened again before it is given up, unless it played in between.
 const TRIES: u32 = 5;
+/// How long a source that dropped may be away before players get a dark frame in its place.
+const AWAY: Duration = Duration::from_millis(1500);
+/// The longest such a dark frame is, seconds: longer than any source is waited for.
+const MOST_AWAY: f64 = 600.0;
+/// How much of it is made at once, seconds: a segment and a little. More would stand between a player and the source
+/// once that is back.
+const AHEAD_AWAY: f64 = 2.5;
 /// How long a run may go without making anything.
 const STUCK: Duration = Duration::from_secs(40);
 /// How long a player's first request waits for the first segment.
@@ -359,7 +366,7 @@ impl Maker {
                 What::Nothing => Work::Nothing,
             };
             let before = self.at;
-            let ran = self.run(work, Some(left), None, None).await?;
+            let ran = self.run(work, Some(left), None, None, None).await?;
             let gap = until - self.at;
             match ran {
                 Ran::Changed => {}
@@ -401,37 +408,41 @@ impl Maker {
 
     async fn transport(&mut self, mut feed: Feed) -> Result<(), End> {
         let mut tries = 0;
+        // How long to leave a source that was lost before it is opened again.
+        let mut lost = None;
         loop {
-            let mut stop = self.stop.clone();
-            let head = tokio::select! {
-                biased;
-                () = told(&mut stop) => return Err(End::Stopped),
-                h = feed.head() => h,
+            let opening = async move {
+                tokio::time::sleep(lost.unwrap_or_default()).await;
+                let head = feed.head().await;
+                (feed, head)
             };
+            let (back, head) = self.opened(lost.is_some(), opening).await?;
+            feed = back;
+            lost = None;
             let head = match head {
                 Ok(h) => h,
                 Err(End::Unreachable) => {
-                    self.again(&mut tries, End::Unreachable).await?;
+                    lost = Some(self.again(&mut tries, End::Unreachable)?);
                     continue;
                 }
                 Err(why) => return Err(why),
             };
-            self.at = self.elapsed();
+            self.at = self.at.max(self.elapsed());
             let before = self.at;
             self.radio = head.radio;
             let facts = if head.hevc { self.look_at(&head.bytes).await } else { Facts::default() };
             let work = Work::Transport { picture: head.picture, facts };
-            match self.run(work, None, Some((&mut feed, head.bytes)), None).await? {
+            match self.run(work, None, Some((&mut feed, head.bytes)), None, None).await? {
                 Ran::Changed => {}
                 Ran::Finished | Ran::Dropped => {
                     if self.at - before > 20.0 {
                         tries = 0;
                     }
-                    self.again(&mut tries, End::Unreachable).await?;
+                    lost = Some(self.again(&mut tries, End::Unreachable)?);
                 }
                 Ran::Failed(said) => {
                     tracing::info!(said, "a live conversion failed");
-                    self.again(&mut tries, End::Refused).await?;
+                    lost = Some(self.again(&mut tries, End::Refused)?);
                 }
             }
         }
@@ -451,46 +462,78 @@ impl Maker {
     async fn playlist(&mut self, address: &str, home: bool, dash: bool) -> Result<(), End> {
         let (_gate, input, refused) = gated(address, home, dash).await?;
         let mut tries = 0;
+        let mut lost = None;
         loop {
             let mut said_no = refused.subscribe();
-            let mut stop = self.stop.clone();
             let options: Vec<std::ffi::OsString> = input.iter().map(Into::into).collect();
-            let probed = tokio::select! {
-                biased;
-                () = told(&mut stop) => return Err(End::Stopped),
-                why = no(&mut said_no) => return Err(why),
-                p = tokio::time::timeout(FIRST_SEGMENT, self.cfg.tools.probe_input(&options)) => p,
+            let tools = self.cfg.tools.clone();
+            let opening = async move {
+                tokio::time::sleep(lost.unwrap_or_default()).await;
+                tokio::select! {
+                    biased;
+                    why = no(&mut said_no) => Err(why),
+                    p = tokio::time::timeout(FIRST_SEGMENT, tools.probe_input(&options)) => {
+                        p.ok().and_then(Result::ok).ok_or(End::Unreachable)
+                    }
+                }
             };
-            let Ok(Ok(info)) = probed else {
-                self.again(&mut tries, End::Unreachable).await?;
-                continue;
+            let info = self.opened(lost.is_some(), opening).await?;
+            lost = None;
+            let info = match info {
+                Ok(i) => i,
+                Err(End::Unreachable) => {
+                    lost = Some(self.again(&mut tries, End::Unreachable)?);
+                    continue;
+                }
+                Err(why) => return Err(why),
             };
-            self.at = self.elapsed();
+            self.at = self.at.max(self.elapsed());
             let before = self.at;
             let work = Work::Playlist { input: &input, facts: Facts::from(&info) };
-            match self.run(work, None, None, Some(&refused)).await? {
+            self.radio = work.sound_alone(Shape::default());
+            match self.run(work, None, None, Some(&refused), None).await? {
                 Ran::Changed => {}
                 Ran::Finished | Ran::Dropped | Ran::Failed(_) => {
                     if self.at - before > 20.0 {
                         tries = 0;
                     }
-                    self.again(&mut tries, End::Unreachable).await?;
+                    lost = Some(self.again(&mut tries, End::Unreachable)?);
                 }
             }
         }
     }
 
-    /// Waits a little before a source is opened again, longer each time; gives up in the end.
-    async fn again(&mut self, tries: &mut u32, or: End) -> Result<(), End> {
+    /// How long to wait before a source is opened again; gives up in the end.
+    fn again(&self, tries: &mut u32, or: End) -> Result<Duration, End> {
         *tries += 1;
         if *tries >= TRIES {
             return Err(or);
         }
-        let wait = Duration::from_millis(500 << (*tries).min(4));
-        if tokio::time::timeout(wait, told(&mut self.stop)).await.is_ok() {
-            return Err(End::Stopped);
+        self.left().map(|()| pause(*tries))
+    }
+
+    /// Waits for a source to open. When one was `lost` while the stream played and isn't back at once, players get a
+    /// dark frame meanwhile: one that is given nothing new stops.
+    async fn opened<T: Send + 'static>(
+        &mut self,
+        lost: bool,
+        opening: impl Future<Output = T> + Send + 'static,
+    ) -> Result<T, End> {
+        let mut opening = Opening(tokio::spawn(opening));
+        let mut cover = lost && self.made > 0.0;
+        loop {
+            let mut stop = self.stop.clone();
+            tokio::select! {
+                biased;
+                () = told(&mut stop) => return Err(End::Stopped),
+                got = &mut opening.0 => return got.map_err(|_| End::Unreachable),
+                () = tokio::time::sleep(AWAY), if cover => {}
+            }
+            self.at = self.at.max(self.elapsed());
+            let back = || opening.0.is_finished();
+            let ran = self.run(Work::Nothing, Some(MOST_AWAY), None, None, Some(&back)).await?;
+            cover = !matches!(ran, Ran::Failed(_));
         }
-        self.left()
     }
 
     /// Ends a stream nobody has asked for in a while.
@@ -511,13 +554,14 @@ impl Maker {
         self.cfg.selector.choose(&ChoiceRequest { level: self.level, preset, quality: &quality, source })
     }
 
-    /// Runs FFmpeg once, and takes its segments as they come.
+    /// Runs FFmpeg once, and takes its segments as they come. With `enough`, it is a stand-in until that says so.
     async fn run(
         &mut self,
         work: Work<'_>,
         length: Option<f64>,
         mut feed: Option<(&mut Feed, Vec<u8>)>,
         refused: Option<&watch::Sender<Option<End>>>,
+        enough: Option<&(dyn Fn() -> bool + Send + Sync)>,
     ) -> Result<Ran, End> {
         let mut shape = *self.shape.borrow_and_update();
         shape.sound |= self.radio;
@@ -534,12 +578,16 @@ impl Maker {
             work,
             length,
             offset: self.made,
-            burst: if paced { burst(copies, self.at - self.elapsed()) } else { AHEAD },
+            burst: match (enough, paced) {
+                (Some(_), _) => AHEAD_AWAY,
+                (None, true) => burst(copies, self.at - self.elapsed()),
+                (None, false) => AHEAD,
+            },
             dir: &dir,
             hw: &hw,
             shape,
             // Short ones are ready sooner, which a small computer needs.
-            segment: if paced && !small { 4.0 } else { 2.0 },
+            segment: if paced && !small && enough.is_none() { 4.0 } else { 2.0 },
             small,
         });
         tracing::debug!(args = ?wms_media::redact_args(&args), "a live run starts");
@@ -586,6 +634,10 @@ impl Maker {
                 _ = look.tick() => {
                     if self.take(run, &dir, &mut taken).await {
                         fresh = Instant::now();
+                    }
+                    if enough.is_some_and(|e| e()) {
+                        let _ = child.kill().await;
+                        break Ran::Changed;
                     }
                     if let Some(why) = refused.and_then(|r| *r.borrow()) {
                         let _ = child.kill().await;
@@ -655,6 +707,20 @@ impl Maker {
             self.live.news.notify_waiters();
         }
         any
+    }
+}
+
+/// How long a source that dropped is left before it is opened again: longer each time.
+pub(crate) fn pause(tries: u32) -> Duration {
+    Duration::from_millis(500 << tries.min(4))
+}
+
+/// A source being opened, which stops once nobody waits for it.
+struct Opening<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for Opening<T> {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -767,6 +833,13 @@ async fn feed_one(feed: &mut Feed, to: &mpsc::Sender<Vec<u8>>, waiting: &mut Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lost_source_is_left_longer_each_time_and_not_for_ever() {
+        let waits: Vec<u64> = (1..=6).map(|n| pause(n).as_secs()).collect();
+        assert_eq!(waits, [1, 2, 4, 8, 8, 8]);
+        assert_eq!(pause(u32::MAX), pause(4));
+    }
 
     #[test]
     fn a_playout_starts_with_what_a_player_holds_back() {

@@ -226,6 +226,7 @@ impl Args {
 /// FFmpeg's arguments for a run.
 pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
     let mut a = Args::default();
+    let live = matches!(r.work, Work::Transport { .. } | Work::Playlist { .. });
     let sound = r.work.sound_alone(r.shape);
     let copy = !sound && r.work.copies(r.shape);
     let enc = &r.hw.encoder;
@@ -344,12 +345,18 @@ pub fn command_line(r: &Run<'_>) -> Vec<OsString> {
         ]);
         // A broadcast changes its rate from one programme to the next, and may miss pictures: each keeps its own time.
         // FFmpeg would otherwise make up a steady rate for HLS.
-        if matches!(r.work, Work::Transport { .. } | Work::Playlist { .. }) {
-            a.add(["-fps_mode", "vfr"]);
+        // They are counted finely, or a rate that doesn't fit the first one's would land between its steps.
+        if live {
+            a.add(["-fps_mode", "vfr", "-enc_time_base:v", "1:90000"]);
         }
     }
-    // The same sound on every run, so a join never changes it.
-    let mut af = "aresample=async=1:min_hard_comp=0.01:first_pts=0".to_owned();
+    // The same sound on every run, so a join never changes it. A broadcast's keeps its own times: when its channels
+    // change (5.1 in the film, stereo in the break) FFmpeg builds the filter again, and first_pts would start the
+    // sound's clock over, behind the picture's.
+    let mut af = "aresample=async=1:min_hard_comp=0.01".to_owned();
+    if !live {
+        af.push_str(":first_pts=0");
+    }
     if r.length.is_some() && !copy {
         af.push_str(",apad");
     }
@@ -532,6 +539,7 @@ mod tests {
         let l = line(work, Shape::default(), Some(8.0));
         assert!(l.contains("-ss 30.500 ") && l.contains("tpad=stop_mode=clone:stop=-1") && l.contains(",apad"), "{l}");
         assert!(l.contains("zscale") && l.contains("-c:v libx264") && l.contains("-output_ts_offset 12.000"), "{l}");
+        assert!(l.contains(":first_pts=0,apad") && !l.contains("vfr"), "{l}");
         assert!(l.contains("-hls_segment_type fmp4") && l.ends_with("list.m3u8"), "{l}");
         let l =
             line(Work::Nothing, Shape { max_height: Some(480), max_kbps: Some(900), ..Shape::default() }, Some(8.0));
@@ -651,7 +659,8 @@ mod tests {
             !l.contains("-nostdin") && !l.contains("-readrate") && !l.contains("tpad") && !l.contains("-t "),
             "{l}"
         );
-        assert!(l.contains("-fps_mode vfr"), "a broadcast's rate changes: {l}");
+        assert!(l.contains("-fps_mode vfr -enc_time_base:v 1:90000"), "a broadcast's rate changes: {l}");
+        assert!(!l.contains("first_pts"), "and so do its channels: {l}");
         assert!(!l.contains("zscale"), "{l}");
         assert!(l.contains("-c:a aac -ac 2 -ar 48000 -b:a 160k"), "{l}");
         let hdr = Facts::of_head(&info("hevc", 2160, |v| v.color_transfer = Some("arib-std-b67".into())));

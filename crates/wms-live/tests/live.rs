@@ -474,3 +474,27 @@ async fn a_station_is_sound_alone() {
     assert_eq!(info.streams.iter().map(|s| s.codec.as_str()).collect::<Vec<_>>(), ["aac"], "{info:?}");
     e.stop("clip-r").await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_player_gets_a_dark_frame_while_a_source_is_away() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let air = broadcast(&t, dir.path(), 6, H264).await;
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    // It opens once, and never again.
+    let end = start(&e, "clip-w", Origin::Transport(tuner(air, 1)));
+    let live = e.get("clip-w").unwrap();
+    let list = within("the dark frame", async {
+        loop {
+            let l = live.playlist().await.unwrap_or_default();
+            if l.matches("#EXT-X-DISCONTINUITY\n").count() > 0 {
+                return l;
+            }
+            assert!(live.ended().is_none(), "it gave up before: {l}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    assert!(!list.contains("ENDLIST"), "{list}");
+    assert_eq!(within("giving up", end).await.unwrap(), End::Unreachable);
+}

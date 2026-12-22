@@ -8,16 +8,24 @@
 //! What can't be told is off: a part nobody declares, and one that names a switch its module doesn't declare. A call
 //! that is for nobody isn't looked at here.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{collections::BTreeSet, path::Path};
 
-use witty_api::{Problem, module::Person};
-use witty_hostkit::routes::Routes;
-use witty_manifest::{Contribution, Manifest};
+use serde_json::Value;
+use switched::Part;
+use witty_api::{
+    Problem,
+    module::{Person, PersonKindsOff},
+};
+use witty_doc::Doc;
+use witty_manifest::Manifest;
 
-use crate::{Modules, ui::Screens};
+use crate::{Error, Modules};
+
+/// The category, and the kind of library, of games.
+const GAMES: &str = "games";
 
 /// A part of a module, by the id the module gave it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Want<'a> {
     /// One of its routes, by its operation.
     Operation(&'a str),
@@ -27,195 +35,157 @@ pub enum Want<'a> {
     View(&'a str),
     /// An entry in the app's menu.
     Entry(&'a str),
-    /// Something it adds to a title, a library or the player: a button, or an entry in their menus.
-    Action(&'a str),
     /// A command, without the module's id before it.
     Command(&'a str),
     /// A data source, without the module's id before it.
     Source(&'a str),
 }
 
-/// The kinds of part, to keep them by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Sort {
-    Operation,
-    Page,
-    View,
-    Entry,
-    Action,
-    Command,
-    Source,
-}
-
-/// A part, as it is kept.
-type Part = (Sort, String);
-
-impl Want<'_> {
-    fn part(self) -> Part {
-        let (sort, id) = match self {
-            Want::Operation(id) => (Sort::Operation, id),
-            Want::Page(id) => (Sort::Page, id),
-            Want::View(id) => (Sort::View, id),
-            Want::Entry(id) => (Sort::Entry, id),
-            Want::Action(id) => (Sort::Action, id),
-            Want::Command(id) => (Sort::Command, id),
-            Want::Source(id) => (Sort::Source, id),
-        };
-        (sort, id.to_owned())
-    }
-
-    /// The same, kept for longer than what asked.
-    pub(crate) fn kept(self) -> Kept {
-        Kept(self.part())
-    }
-}
-
-/// A [`Want`] of its own.
+/// A [`Want`] that is kept for longer than what asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Kept(Part);
+pub(crate) struct Kept(Part, String);
 
-/// What one part asks for.
-#[derive(Debug, Default)]
-struct Needs {
-    /// The switches it names, without the module's id.
-    switches: Vec<String>,
-    /// The parts it opens or calls: without them it leads nowhere.
-    parts: Vec<Part>,
-}
-
-/// Every part of a module, with the switches that are to be on for it.
+/// Every part of a module, and the switches that are to be on for each.
 #[derive(Debug, Default)]
 pub(crate) struct Guards {
     module: String,
-    declared: BTreeSet<String>,
-    parts: BTreeMap<Part, Needs>,
+    /// The parts it has: what isn't here is off for everyone.
+    known: BTreeSet<(Part, String)>,
+    switched: switched::Guards,
 }
 
 impl Guards {
-    /// Reads them from what the module says of itself.
-    pub(crate) fn new(m: &Manifest, routes: Option<&Routes>, screens: &Screens) -> Self {
-        let mut all = Guards {
-            module: m.id.clone(),
-            declared: m.declares.parental.iter().map(|s| s.id.clone()).collect(),
-            parts: BTreeMap::new(),
-        };
-        for op in routes.iter().flat_map(|r| r.all()) {
-            all.add(Want::Operation(&op.id), named::operation(op), []);
+    /// Reads them from what the module says of itself: its manifest, its routes and its screens files.
+    pub(crate) fn new(m: &Manifest, routes: Option<&Doc>, screens: &[(String, Value)]) -> Self {
+        let mut known: BTreeSet<(Part, String)> = BTreeSet::new();
+        known.extend(routes.iter().flat_map(|d| &d.ops).map(|op| (Part::Route, op.id.clone())));
+        known.extend(m.views.keys().map(|name| (Part::View, name.clone())));
+        for (part, list, id) in [
+            (Part::Page, "pages", "id"),
+            (Part::Source, "sources", "type"),
+            (Part::Command, "commands", "op"),
+            (Part::Navigation, "navigation", "id"),
+        ] {
+            let all = screens.iter().filter_map(|(_, s)| s[list].as_array()).flatten();
+            known.extend(all.filter_map(|x| x[id].as_str()).map(|id| (part, id.to_owned())));
         }
-        for (name, view) in &m.views {
-            all.add(Want::View(name), named::view(view), []);
-        }
-        let pages: BTreeSet<&str> = screens.files.iter().flat_map(|ui| &ui.pages).map(|p| p.id.as_str()).collect();
-        // A page that isn't the module's has rules of its own.
-        let page = |id: &str| pages.contains(id).then(|| Want::Page(id).part());
-        let own = |id: &str, mark: char| id.strip_prefix(&m.id).and_then(|r| r.strip_prefix(mark)).map(str::to_owned);
-        for ui in &screens.files {
-            for p in &ui.pages {
-                all.add(Want::Page(&p.id), named::page(p), []);
-            }
-            for s in &ui.sources {
-                if let Some(id) = own(&s.kind, '.') {
-                    all.add(Want::Source(&id), named::source(s), []);
-                }
-            }
-            for c in &ui.commands {
-                if let Some(id) = own(&c.op, ':') {
-                    let calls = screens.calls.get(&c.op).map(|op| Want::Operation(op).part());
-                    all.add(Want::Command(&id), named::command(c), calls);
-                }
-            }
-            for n in &ui.navigation {
-                all.add(Want::Entry(&n.id), named::entry(n), page(&n.page));
-            }
-        }
-        let e = &m.extends;
-        for c in e.menus.iter().chain(&e.actions).chain(&e.player_controls) {
-            let run = &c.run;
-            let view = run.view.as_deref().map(|v| Want::View(v).part());
-            let call = run.call.as_deref().map(|op| Want::Operation(op).part());
-            let opens = view.into_iter().chain(call).chain(run.page.as_deref().and_then(page));
-            all.add(Want::Action(&c.id), named::action(c), opens);
-        }
-        all
+        Guards { module: m.id.clone(), known, switched: switched::Guards::new(m, routes, screens) }
     }
 
-    /// Two parts with one id both hold.
-    fn add(&mut self, want: Want<'_>, switch: &str, parts: impl IntoIterator<Item = Part>) {
-        let needs = self.parts.entry(want.part()).or_default();
-        needs.switches.extend(Some(switch).filter(|s| !s.is_empty()).map(str::to_owned));
-        needs.parts.extend(parts);
+    /// A part, kept, by the name it has in the module's files.
+    pub(crate) fn keep(&self, want: Want<'_>) -> Kept {
+        match want {
+            Want::Operation(id) => Kept(Part::Route, id.to_owned()),
+            Want::Page(id) => Kept(Part::Page, id.to_owned()),
+            Want::View(id) => Kept(Part::View, id.to_owned()),
+            Want::Entry(id) => Kept(Part::Navigation, id.to_owned()),
+            Want::Command(id) => Kept(Part::Command, format!("{}:{id}", self.module)),
+            Want::Source(id) => Kept(Part::Source, format!("{}.{id}", self.module)),
+        }
     }
 
     /// Whether a part is there for someone with these switches off, each said with its module's id before it.
-    pub(crate) fn allow<S: AsRef<str>>(&self, off: &[S], want: Want<'_>) -> bool {
-        self.allow_part(off, &want.part())
+    pub(crate) fn allow(&self, off: &[String], want: Want<'_>) -> bool {
+        self.allow_kept(off, &self.keep(want))
     }
 
     /// The same, of one that was kept.
-    pub(crate) fn allow_kept<S: AsRef<str>>(&self, off: &[S], want: &Kept) -> bool {
-        self.allow_part(off, &want.0)
+    pub(crate) fn allow_kept(&self, off: &[String], part: &Kept) -> bool {
+        self.known.contains(&(part.0, part.1.clone())) && !self.switched.hidden(part.0, &part.1, Some(off))
     }
 
-    fn allow_part<S: AsRef<str>>(&self, off: &[S], part: &Part) -> bool {
-        let on = |s: &String| {
-            let is =
-                |o: &S| o.as_ref().strip_prefix(&self.module).and_then(|r| r.strip_prefix('.')) == Some(s.as_str());
-            self.declared.contains(s) && !off.iter().any(is)
-        };
-        self.parts
-            .get(part)
-            .is_some_and(|n| n.switches.iter().all(on) && n.parts.iter().all(|p| self.allow_part(off, p)))
+    /// The manifest as someone with these switches off gets it: what is off is in none of its lists.
+    pub(crate) fn manifest_for(&self, m: &Manifest, off: &[String]) -> Manifest {
+        self.switched.manifest_for(m, Some(off))
+    }
+
+    /// A screens file as someone with these switches off gets it: what is off isn't in it, nor what leads there.
+    pub(crate) fn screens_for(&self, screens: &Value, off: &[String]) -> Value {
+        self.switched.screens_for(screens, Some(off))
     }
 }
 
-/// The switch each part names, empty for none. The one place that reads it: the SDK this server is built with has no
-/// word for it yet, so nothing names one.
-mod named {
-    use super::Contribution;
-    use witty_manifest::View;
-    use witty_screens::{
-        NavItem, Page,
-        catalogue::{CommandSpec, SourceSpec},
+/// What the switches guard. The SDK this server is built with has no word for it yet, so none guards anything.
+mod switched {
+    use super::{Doc, Manifest, Value};
+
+    /// The kinds of part.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+    pub(super) enum Part {
+        View,
+        Page,
+        Source,
+        Command,
+        Route,
+        Navigation,
+    }
+
+    #[derive(Debug, Default)]
+    pub(super) struct Guards;
+
+    impl Guards {
+        pub(super) fn new(_: &Manifest, _: Option<&Doc>, _: &[(String, Value)]) -> Self {
+            Guards
+        }
+
+        pub(super) fn hidden(&self, _: Part, _: &str, _: Option<&[String]>) -> bool {
+            false
+        }
+
+        pub(super) fn manifest_for(&self, m: &Manifest, _: Option<&[String]>) -> Manifest {
+            m.clone()
+        }
+
+        pub(super) fn screens_for(&self, screens: &Value, _: Option<&[String]>) -> Value {
+            screens.clone()
+        }
+    }
+}
+
+/// The routes document of a module in `dir`, when it has one.
+pub(crate) fn routes(dir: &Path, m: &Manifest) -> Result<Option<Doc>, Error> {
+    if m.routes.is_empty() {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(dir.join(&m.routes))?;
+    Doc::load(&text).map(Some).map_err(|e| Error::Invalid(format!("{}'s routes: {e}", m.id)))
+}
+
+/// The screens files of a module in `dir`. One that can't be read is left out: what it would bring isn't there.
+pub(crate) fn screens(dir: &Path, m: &Manifest) -> Vec<(String, Value)> {
+    let mut files = m.ui.documents.clone();
+    if files.is_empty() && dir.join(witty_screens::MODULE_FILE).is_file() {
+        files.push(witty_screens::MODULE_FILE.into());
+    }
+    let read = |file: String| {
+        let text = std::fs::read_to_string(dir.join(&file)).map_err(|e| e.to_string());
+        match text.and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
+            Ok(screens) => Some((file, screens)),
+            Err(error) => {
+                tracing::warn!(module = m.id, file, error, "a module's screens can't be used");
+                None
+            }
+        }
     };
-
-    pub(super) fn operation(_: &witty_doc::Op) -> &str {
-        ""
-    }
-
-    pub(super) fn view(_: &View) -> &str {
-        ""
-    }
-
-    pub(super) fn page(_: &Page) -> &str {
-        ""
-    }
-
-    pub(super) fn entry(_: &NavItem) -> &str {
-        ""
-    }
-
-    pub(super) fn action(_: &Contribution) -> &str {
-        ""
-    }
-
-    pub(super) fn command(_: &CommandSpec) -> &str {
-        ""
-    }
-
-    pub(super) fn source(_: &SourceSpec) -> &str {
-        ""
-    }
+    files.into_iter().filter_map(read).collect()
 }
 
-/// What someone is told of a part that is off for them. A route says so; anything else isn't there.
+/// What someone is told of a part that is off for them. A route says so; anything else answers as one that isn't there.
 pub(crate) fn refused(want: Want<'_>) -> Problem {
     match want {
         Want::Operation(id) => {
-            let why = format!("{id} is turned off for this profile");
-            Problem::new(403, "WM2007", "This account may not do that", why)
+            let why = format!("a parental switch turns {id} off for this person");
+            Problem::new(403, "WM2012", "Turned off for this profile", why)
         }
         _ => Problem::new(404, "WM4001", "It isn't there", "the module has no such part"),
     }
+}
+
+/// Whether a module isn't there at all for someone: one about games, while games are off for them.
+pub(crate) fn kept_out(m: &Manifest, person: &Person) -> bool {
+    let about = m.categories.iter().any(|c| c == GAMES)
+        || m.extends.scan.as_ref().is_some_and(|s| s.library_kinds.iter().any(|k| k == GAMES));
+    about && person.kinds_off.contains(&PersonKindsOff::Game)
 }
 
 impl Modules {
@@ -223,6 +193,9 @@ impl Modules {
     /// module is, wherever something of its reaches a person.
     pub fn may_use(&self, id: &str, person: &Person, want: Want<'_>) -> Result<(), Problem> {
         let m = self.module_on(id)?;
+        if kept_out(&m.manifest, person) {
+            return Err(crate::views::off(id));
+        }
         if m.guards.allow(&person.limits, want) { Ok(()) } else { Err(refused(want)) }
     }
 }
@@ -234,43 +207,41 @@ mod tests {
     use serde_json::json;
 
     fn guards() -> Guards {
-        let m: Manifest = serde_json::from_value(json!({"id": "tv",
-            "declares": {"parental": [{"id": "record", "label": "Recording"}]}}))
-        .unwrap();
-        let mut g = Guards::new(&m, None, &Screens::default());
-        g.add(Want::Operation("record"), "record", []);
-        g.add(Want::Operation("list"), "", []);
-        g.add(Want::Page("typo"), "recrod", []);
-        g.add(Want::Command("start"), "", [Want::Operation("record").part()]);
-        g.add(Want::Action("gone"), "", [Want::View("gone").part()]);
-        g
+        let m: Manifest = serde_json::from_value(json!({"id": "tv", "views": {"watch": {"root": "w"}}})).unwrap();
+        let screens = json!({"pages": [{"id": "guide"}], "sources": [{"type": "tv.channels"}],
+            "commands": [{"op": "tv:tune"}], "navigation": [{"id": "live"}]});
+        Guards::new(&m, None, &[("screens.json".into(), screens)])
     }
 
     #[test]
-    fn a_part_is_there_while_its_switch_is_on() {
+    fn what_a_module_does_not_declare_is_off() {
         let g = guards();
-        let none: [&str; 0] = [];
-        assert!(g.allow(&none, Want::Operation("record")) && g.allow(&none, Want::Command("start")));
-        assert!(!g.allow(&["tv.record"], Want::Operation("record")));
-        assert!(!g.allow(&["tv.record"], Want::Command("start")), "a command that calls a route that is off");
-        assert!(g.allow(&["tv.record"], Want::Operation("list")));
-        assert!(g.allow(&["tv2.record", "record", "tv.rec"], Want::Operation("record")), "only its own switch counts");
-    }
-
-    #[test]
-    fn what_nobody_declares_is_off() {
-        let g = guards();
-        let none: [&str; 0] = [];
-        assert!(!g.allow(&none, Want::Operation("unheard")), "a part the module doesn't have");
-        assert!(!g.allow(&none, Want::Page("record")), "the same id of another kind");
-        assert!(!g.allow(&none, Want::Page("typo")), "a switch the module doesn't declare");
-        assert!(!g.allow(&none, Want::Action("gone")), "a button for a view the module doesn't have");
+        for there in [
+            Want::View("watch"),
+            Want::Page("guide"),
+            Want::Source("channels"),
+            Want::Command("tune"),
+            Want::Entry("live"),
+        ] {
+            assert!(g.allow(&[], there), "{there:?}");
+        }
+        for not in [
+            Want::View("guide"),
+            Want::Page("watch"),
+            Want::Source("tv.channels"),
+            Want::Command("record"),
+            Want::Entry("guide"),
+            Want::Operation("tune"),
+        ] {
+            assert!(!g.allow(&[], not), "{not:?}");
+        }
     }
 
     #[test]
     fn a_route_says_it_is_off_and_the_rest_is_not_there() {
-        assert_eq!(refused(Want::Operation("record")).status, 403);
-        for want in [Want::Page("a"), Want::View("a"), Want::Entry("a"), Want::Action("a"), Want::Command("a")] {
+        let route = refused(Want::Operation("record"));
+        assert_eq!((route.status, route.code.as_str()), (403, "WM2012"));
+        for want in [Want::Page("a"), Want::View("a"), Want::Entry("a"), Want::Command("a"), Want::Source("a")] {
             assert_eq!(refused(want).status, 404, "{want:?}");
         }
     }

@@ -49,13 +49,19 @@ fn reads(m: &Manifest, format: &str) -> bool {
 impl Modules {
     /// The running module whose `extends.readers` lists `format`: `prefer` when it is one (the module that identified
     /// the book), else one that takes books apart, else the first by id. When only a module that is off lists it, the
-    /// problem says which to turn on.
-    pub async fn book_reader(&self, format: &str, prefer: Option<&str>) -> Result<BookReader, Problem> {
+    /// problem says which to turn on. One whose readers are turned off for this person is passed over, and none of it is
+    /// said.
+    pub async fn book_reader(
+        &self,
+        format: &str,
+        prefer: Option<&str>,
+        person: &Person,
+    ) -> Result<BookReader, Problem> {
         let first = {
             let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
             running
                 .iter()
-                .filter(|(_, m)| reads(&m.manifest, format))
+                .filter(|(_, m)| reads(&m.guards.manifest_for(&m.manifest, &person.limits), format))
                 .map(|(id, m)| BookReader {
                     module: id.clone(),
                     version: m.manifest.version.to_string(),
@@ -71,7 +77,7 @@ impl Modules {
             return Ok(r);
         }
         let failed = |e: crate::Error| Problem::new(500, "WM5000", "The server failed", e.to_string());
-        for m in self.list().await.map_err(failed)? {
+        for m in self.list().await.map_err(failed)?.into_iter().filter(|m| self.module_on(&m.id).is_err()) {
             if self.manifest(&m.id, &m.version).is_ok_and(|manifest| reads(&manifest, format)) {
                 let why = format!("{} reads .{format} books, and is turned off or could not start", m.name);
                 return Err(Problem::new(404, "WM5004", "The module is off", why));

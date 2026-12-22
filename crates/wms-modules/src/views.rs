@@ -30,7 +30,11 @@ use witty_hostkit::{
 };
 use witty_manifest::{Manifest, SettingsPage};
 
-use crate::{Actor, Came, Modules, ROUTE_TIME, Running, Want, asked, data, rows, schema};
+use crate::{
+    Actor, Came, Modules, ROUTE_TIME, Running, Want, asked, data,
+    guard::{self, Guards},
+    rows, schema,
+};
 
 /// How long an address for a view's files, or for media, works.
 pub const FILES: Duration = Duration::from_secs(3600);
@@ -126,11 +130,31 @@ pub struct Sheet {
     pub set: Vec<String>,
 }
 
+/// A module's settings pages.
+struct Pages {
+    all: Vec<SettingsPage>,
+    /// Those that are there for whoever asks.
+    theirs: Vec<SettingsPage>,
+}
+
+impl Pages {
+    /// The page a setting is on: one that names none is on the first.
+    fn of<'a>(&'a self, setting: &'a Value) -> Option<&'a str> {
+        setting["x-witty-page"].as_str().or_else(|| self.all.first().map(|p| p.id.as_str()))
+    }
+
+    /// Whether a setting is on a page that is off for whoever asks.
+    fn hides(&self, setting: &Value) -> bool {
+        let is = |pages: &[SettingsPage], id: &str| pages.iter().any(|p| p.id == id);
+        self.of(setting).is_some_and(|id| is(&self.all, id) && !is(&self.theirs, id))
+    }
+}
+
 fn refused(why: &str) -> Problem {
     Problem::new(403, "WM2009", "This address doesn't open that", why).fix("Ask for a new one.")
 }
 
-fn off(id: &str) -> Problem {
+pub(crate) fn off(id: &str) -> Problem {
     Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"))
 }
 
@@ -205,15 +229,12 @@ impl Modules {
             Auth::Host => false,
         };
         let theirs = |m: &Arc<Running>| {
-            let there = |want: Want<'_>| m.guards.allow(&person.limits, want);
-            let mut manifest = m.manifest.clone();
-            manifest.views.retain(|name, _| there(Want::View(name)));
-            // A player without a view of its own stays: the app plays what it gives.
-            manifest.extends.players.retain(|o| o.view.is_empty() || there(Want::View(&o.view)));
-            manifest.extends.readers.retain(|o| o.view.is_empty() || there(Want::View(&o.view)));
             let all = m.routes.iter().flat_map(|r| r.all()).filter(has);
-            let operations = all.filter(|op| there(Want::Operation(&op.id))).cloned().collect();
-            Views { manifest, operations }
+            let there = |op: &&Op| m.guards.allow(&person.limits, Want::Operation(&op.id));
+            Views {
+                manifest: m.guards.manifest_for(&m.manifest, &person.limits),
+                operations: all.filter(there).cloned().collect(),
+            }
         };
         Ok(on.map(theirs).filter(|v| !v.manifest.views.is_empty()).collect())
     }
@@ -301,10 +322,11 @@ impl Modules {
         Ok(Pass { view: c.process, session, what })
     }
 
-    /// Whether a view of a module that is on is a reader of books of this format.
-    pub fn reads_format(&self, id: &str, view: &str, format: &str) -> bool {
+    /// Whether a view of a module that is on is a reader of books of this format, for this person.
+    pub fn reads_format(&self, id: &str, view: &str, format: &str, person: &Person) -> bool {
         self.module_on(id).is_ok_and(|m| {
-            let mut entries = m.manifest.extends.readers.iter().filter(|r| r.view == view);
+            let theirs = m.guards.manifest_for(&m.manifest, &person.limits);
+            let mut entries = theirs.extends.readers.iter().filter(|r| r.view == view);
             entries.any(|r| r.formats.iter().any(|f| f.trim_start_matches('.').eq_ignore_ascii_case(format)))
         })
     }
@@ -367,7 +389,7 @@ impl Modules {
         let process = Some(routes::process(op)).filter(|p| !p.is_empty()).unwrap_or(&main);
         let p = m.processes.get(process).ok_or_else(|| off(id))?;
         let asked = asked(&self.0, id, &m, Some(person), came, process, ROUTE_TIME);
-        self.0.made_for(&asked, id, Want::Operation(&op.id));
+        self.0.made_for(&asked, &m.guards, Want::Operation(&op.id));
         socket::open(p.acquire().await?, slot, &asked, op, &wanted, m.sockets.limits()).await
     }
 
@@ -402,50 +424,65 @@ impl Modules {
         Ok(self.0.db.write(move |tx| data::remove_person_value(tx, &module, account, &key)).await?)
     }
 
-    /// The settings schema of an installed module, on or off, and its pages.
-    async fn installed_schema(&self, id: &str) -> Result<(Option<Arc<data::Schema>>, Vec<SettingsPage>), Problem> {
+    /// The settings schema of an installed module, on or off, and its pages: all of them, and those this person may
+    /// open.
+    async fn installed_schema(&self, id: &str, person: &Person) -> Result<(Option<Arc<data::Schema>>, Pages), Problem> {
         let asked = id.to_owned();
         let row = self.0.db.read(move |c| rows(c, Some(&asked))).await.map_err(db)?.pop();
         let row =
             row.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no module {id}")))?;
         let m = self.manifest(id, &row.version).map_err(db)?;
-        let s = schema(&self.0.root.join(id).join(&row.version), &m).map_err(db)?;
-        Ok((s.map(Arc::new), m.settings_pages))
+        let dir = self.0.root.join(id).join(&row.version);
+        let s = schema(&dir, &m).map_err(db)?;
+        let routes = guard::routes(&dir, &m).map_err(db)?;
+        let guards = Guards::new(&m, routes.as_ref(), &guard::screens(&dir, &m));
+        let theirs = guards.manifest_for(&m, &person.limits).settings_pages;
+        Ok((s.map(Arc::new), Pages { all: m.settings_pages, theirs }))
     }
 
-    /// A module's settings: `account`'s own, or the server's.
-    pub async fn sheet(&self, id: &str, account: Option<i64>) -> Result<Sheet, Problem> {
-        let (schema, mut pages) = self.installed_schema(id).await?;
+    /// A module's settings: `account`'s own, or the server's, as `person` gets them. The settings on a page that is off
+    /// for them aren't in it.
+    pub async fn sheet(&self, id: &str, account: Option<i64>, person: &Person) -> Result<Sheet, Problem> {
+        let (schema, pages) = self.installed_schema(id, person).await?;
         let Some(s) = schema else {
             let schema = json!({ "type": "object", "properties": {} });
             return Ok(Sheet { schema, pages: Vec::new(), values: BTreeMap::new(), set: Vec::new() });
         };
         let (module, asked) = (id.to_owned(), Arc::clone(&s));
-        let (values, set) = self.0.db.read(move |c| data::half(c, &module, &asked, account)).await?;
+        let (mut values, mut set) = self.0.db.read(move |c| data::half(c, &module, &asked, account)).await?;
         let (server, person) = witty_schemas::split_settings(&s.0);
-        let schema = if account.is_some() { person } else { server };
-        // A setting that names no page is on the first.
-        let first = pages.first().map(|p| p.id.clone());
-        let on = |v: &Value| v["x-witty-page"].as_str().map(str::to_owned).or_else(|| first.clone());
-        let used: Vec<_> = schema["properties"].as_object().into_iter().flatten().filter_map(|(_, v)| on(v)).collect();
-        pages.retain(|p| used.contains(&p.id));
-        Ok(Sheet { schema, pages, values, set })
+        let mut schema = if account.is_some() { person } else { server };
+        if let Some(all) = schema["properties"].as_object_mut() {
+            all.retain(|_, v| !pages.hides(v));
+            values.retain(|name, _| all.contains_key(name));
+            set.retain(|name| all.contains_key(name));
+        }
+        let of = schema["properties"].as_object().into_iter().flatten();
+        let used: Vec<&str> = of.filter_map(|(_, v)| pages.of(v)).collect();
+        let shown = pages.theirs.iter().filter(|p| used.contains(&p.id.as_str())).cloned().collect();
+        Ok(Sheet { schema, pages: shown, values, set })
     }
 
-    /// Changes a module's settings, `account`'s own or the server's: all of these, or none. `by` is who asked.
+    /// Changes a module's settings, `account`'s own or the server's: all of these, or none. `by` is who asked, and
+    /// `person` the same one as modules are told of them.
     pub async fn change_sheet(
         &self,
         id: &str,
         account: Option<i64>,
         values: BTreeMap<String, Value>,
         by: Actor,
+        person: &Person,
     ) -> Result<Sheet, Problem> {
-        let (schema, _) = self.installed_schema(id).await?;
+        let (schema, pages) = self.installed_schema(id, person).await?;
+        let of = |name: &str| schema.as_ref().map(|s| &s.0["properties"][name]);
+        if let Some(name) = values.keys().find(|name| of(name).is_some_and(|v| pages.hides(v))) {
+            return Err(Problem::mismatch(format!("{name} isn't one of the module's settings")));
+        }
         match account {
             Some(a) => self.0.set_person_settings(id, schema, a, values).await?,
             None => self.0.set_settings(id, schema, values, Some(by)).await?,
         }
-        self.sheet(id, account).await
+        self.sheet(id, account, person).await
     }
 }
 

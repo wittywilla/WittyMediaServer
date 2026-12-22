@@ -143,7 +143,7 @@ impl wms_screens::Settings for ModulePages {
     fn sheet<'a>(&'a self, ask: &'a Ask, module: &'a str, own: bool) -> BoxFuture<'a, Result<Sheet, String>> {
         Box::pin(async move {
             let account = own.then_some(ask.viewer.account.id);
-            let s = self.0.sheet(module, account).await.map_err(|p| p.to_string())?;
+            let s = self.0.sheet(module, account, &acting(&ask.viewer)).await.map_err(|p| p.to_string())?;
             let page = |p: witty_manifest::SettingsPage| SheetPage {
                 id: p.id,
                 title: p.title,
@@ -295,9 +295,10 @@ impl App {
                     .detail("params.scope is server or profile."));
             }
         };
-        let schema = modules.sheet(module, account).await.map_err(said)?.schema;
+        let schema = modules.sheet(module, account, &acting(viewer)).await.map_err(said)?.schema;
         let values = wms_screens::read_back(&schema, values);
-        match modules.change_sheet(module, account, values, super::store::actor(caller)?).await {
+        let by = super::store::actor(caller)?;
+        match modules.change_sheet(module, account, values, by, &acting(viewer)).await {
             Ok(_) => Ok(json!({"refresh": true})),
             // A value the module's schema refuses is told at its field, and the form stays open.
             Err(p) => match field(&p.detail, &names) {

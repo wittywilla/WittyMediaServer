@@ -929,6 +929,64 @@ impl Inner {
         }
     }
 
+    /// Ends a person's streams they may not have any more, once what they may do changed: those of an item their limits
+    /// keep from them, and those asked for through a part of a module that is off now. When it can't be told who they
+    /// are now, all of them.
+    pub(crate) async fn end_refused(&self, account: i64) {
+        let theirs = |b: &Bound| match b {
+            Bound::Person { account: a, session } if *a == account => *session,
+            _ => None,
+        };
+        let watched: Vec<(String, i64)> = {
+            let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+            all.iter().flat_map(|(id, o)| o.bound.iter().filter_map(theirs).map(|s| (id.clone(), s))).collect()
+        };
+        if watched.is_empty() {
+            return;
+        }
+        let person = match self.server().await {
+            Ok(server) => server.person(account).await.ok(),
+            Err(_) => None,
+        };
+        for (id, session) in watched {
+            let asked = {
+                let all = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
+                all.get(&id).and_then(|s| s.get(&session)).cloned()
+            };
+            let may = match (&person, asked) {
+                (None, _) => false,
+                (Some(_), None) => true,
+                (Some(p), Some(a)) => {
+                    a.part.as_ref().is_none_or(|part| self.part_allowed(part, p))
+                        && self.item_allowed(a.item.as_deref(), p).await
+                }
+            };
+            if may {
+                continue;
+            }
+            let over = {
+                let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+                let Some(o) = all.get_mut(&id) else { continue };
+                o.bound.retain(|b| theirs(b) != Some(session));
+                if o.bound.is_empty() { all.remove(&id) } else { None }
+            };
+            if let Some(owned) = over {
+                let module = owned.module.clone();
+                self.end(&id, owned).await;
+                self.tell_ended(&module, &id, wms_live::End::Stopped);
+            }
+        }
+    }
+
+    /// Whether a person's limits let them have an item. No item is allowed; what can't be told isn't.
+    pub(crate) async fn item_allowed(&self, item: Option<&str>, person: &Person) -> bool {
+        let Some(item) = item else { return true };
+        match self.library.get() {
+            Some(library) => matches!(library.item(item, Some(person)).await, Ok(Some(_))),
+            None => false,
+        }
+    }
+
     /// A session of a module's, while it runs, for `who` (anyone, when None). One the HLS engine let go of for sitting
     /// idle is gone here too.
     fn session(&self, id: &str, who: Option<Watcher>) -> Option<Arc<Session>> {

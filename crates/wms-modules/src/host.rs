@@ -391,10 +391,11 @@ impl HostApi for Api {
 
     async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let inner = self.inner()?;
+        let item = b.item.clone();
         let made = inner.transcode(&c, b).await?;
         // What the module was asked for when it started this may be turned off while someone watches.
         if let (Some(id), Some(token)) = (&made.session, token_now()) {
-            inner.stream_made(id, &token);
+            inner.stream_made(id, &token, item);
         }
         Ok(made)
     }

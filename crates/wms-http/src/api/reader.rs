@@ -99,9 +99,9 @@ impl App {
         let files: Vec<PathBuf> = files.into_iter().map(|f| f.path).collect();
         let format = files.first().and_then(|p| format_of(p)).ok_or_else(Problem::not_found)?;
         let identified = library.item_modules(id).await.map_err(library_problem)?.identified_by;
-        let modules = self.running_modules()?;
-        let reader = modules.book_reader(&format, identified.as_deref()).await.map_err(said)?;
-        Ok(Book { id, format, title: item.title, files, reader, modules, person: acting(viewer) })
+        let (modules, person) = (self.running_modules()?, acting(viewer));
+        let reader = modules.book_reader(&format, identified.as_deref(), &person).await.map_err(said)?;
+        Ok(Book { id, format, title: item.title, files, reader, modules, person })
     }
 
     pub(super) async fn reading(&self, caller: &Caller, item_id: &str) -> Result<Reading, Problem> {

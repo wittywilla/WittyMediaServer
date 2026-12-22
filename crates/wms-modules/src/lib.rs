@@ -465,9 +465,11 @@ pub(crate) struct Inner {
     /// What is known of each token made for a person's request, so that what a module starts for them is bound to the
     /// app session, and to the part of the module, it was made for.
     tokens: Mutex<HashMap<String, Issued>>,
-    /// The part of a module each stream was asked for through, by the stream's session and the app session it was asked
-    /// in, while the stream is there.
-    streams: Mutex<HashMap<String, HashMap<i64, Part>>>,
+    /// What each stream was asked for with, by the stream's session and the app session it was asked in, while the
+    /// stream is there.
+    streams: Mutex<HashMap<String, HashMap<i64, AskedFor>>>,
+    /// Told when what someone may do changed.
+    people: tokio::sync::watch::Sender<()>,
     /// The disc detail of items disc modules hold, by item, until the item changes.
     discs: Mutex<HashMap<String, witty_api::host::ItemDisc>>,
     /// Where the files sent for modules' commands are read from, once the server has given it.
@@ -514,6 +516,15 @@ struct Issued {
 
 /// A module, and one of its parts.
 type Part = (String, guard::Kept);
+
+/// How a stream was asked for.
+#[derive(Clone)]
+struct AskedFor {
+    /// Through which part of a module.
+    part: Option<Part>,
+    /// The item of the library it plays.
+    item: Option<String>,
+}
 
 /// What a module answered to one of its own checks.
 #[derive(Debug, Clone)]
@@ -715,6 +726,7 @@ impl Modules {
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
             streams: Mutex::default(),
+            people: tokio::sync::watch::Sender::new(()),
             discs: Mutex::default(),
             views: Signer::default(),
             used: views::Used::default(),
@@ -912,18 +924,10 @@ impl Modules {
         if self.0.running.read().unwrap_or_else(PoisonError::into_inner).contains_key(&row.id) {
             return Err(Error::Invalid(format!("{} runs already", row.id)));
         }
-        let routes = match manifest.routes.as_str() {
-            "" => None,
-            file => {
-                let text = std::fs::read_to_string(dir.join(file))?;
-                let doc =
-                    witty_doc::Doc::load(&text).map_err(|e| Error::Invalid(format!("{}'s routes: {e}", row.id)))?;
-                Some(Routes::new(doc))
-            }
-        };
+        let doc = guard::routes(&dir, &manifest)?;
+        let guards = guard::Guards::new(&manifest, doc.as_ref(), &guard::screens(&dir, &manifest));
+        let routes = doc.map(Routes::new);
         let settings = schema(&dir, &manifest)?.map(Arc::new);
-        let guards =
-            guard::Guards::new(&manifest, routes.as_ref(), &ui::screens(&row.id, &dir, &manifest, routes.as_ref()));
         let (data, cache) = (self.0.data.join(&row.id), self.0.cache.join(&row.id));
         let may = |c: &str| manifest.permission(c).filter(|_| row.grants.iter().any(|g| g == c));
         let (network, internet) = (may("network"), may("network.internet").is_some());
@@ -1300,7 +1304,7 @@ impl Modules {
         let p = m.processes.get(name).ok_or_else(off)?;
         let within = calls::timeout(op).unwrap_or(ROUTE_TIME);
         let asked = asked(&self.0, id, &m, person, came, name, within);
-        self.0.made_for(&asked, id, Want::Operation(&op.id));
+        self.0.made_for(&asked, &m.guards, Want::Operation(&op.id));
         // "Every call" in the log settings: without it, this line costs a level check.
         let (method, path, began) = (r.method().clone(), r.uri().path().to_owned(), std::time::Instant::now());
         let answer = calls::forward(p.acquire().await?, &asked, r).await;
@@ -1337,10 +1341,10 @@ impl Inner {
     }
 
     /// Remembers which part of a module a call for someone asks, for the streams it starts.
-    fn made_for(&self, asked: &Asked, id: &str, part: Want<'_>) {
+    fn made_for(&self, asked: &Asked, guards: &guard::Guards, part: Want<'_>) {
         let mut all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(t) = asked.token.as_ref().and_then(|t| all.get_mut(t)) {
-            t.part = Some((id.to_owned(), part.kept()));
+            t.part = Some(guards.keep(part));
         }
     }
 
@@ -1354,18 +1358,27 @@ impl Inner {
         }
     }
 
-    /// Remembers the part of a module a stream was asked for through, by the token of the call that started it.
-    fn stream_made(&self, stream: &str, token: &str) {
-        let asked = {
-            let all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
-            all.get(token).and_then(|t| Some((t.session, t.part.clone()?)))
-        };
-        let Some((session, part)) = asked else { return };
+    /// The app session and the part of a module a token was made for.
+    fn token_for(&self, token: &str) -> Option<(i64, Option<Part>)> {
+        let all = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        all.get(token).map(|t| (t.session, t.part.clone()))
+    }
+
+    /// Whether a part of a module is there for someone still. A module that isn't on has none.
+    fn part_allowed(&self, (id, part): &Part, person: &Person) -> bool {
+        let m = self.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        m.is_some_and(|m| !guard::kept_out(&m.manifest, person) && m.guards.allow_kept(&person.limits, part))
+    }
+
+    /// Remembers how a stream was asked for: the item, and by the token of the call that started it, the part of the
+    /// module.
+    fn stream_made(&self, stream: &str, token: &str, item: Option<String>) {
+        let Some((session, part)) = self.token_for(token) else { return };
         let going: BTreeSet<String> =
             self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect();
         let mut all = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|id, _| going.contains(id));
-        all.entry(stream.to_owned()).or_default().insert(session, part);
+        all.entry(stream.to_owned()).or_default().insert(session, AskedFor { part, item });
     }
 
     /// The app session a token was made in.
@@ -1449,11 +1462,12 @@ impl Modules {
     /// asked for through may have been turned off for them since. Asked for every file, so it holds from the next one.
     pub fn stream_allowed(&self, stream: &str, came: i64, person: &Person) -> Result<(), Problem> {
         let all = self.0.streams.lock().unwrap_or_else(PoisonError::into_inner);
-        let part = all.get(stream).and_then(|s| s.get(&came)).cloned();
+        let part = all.get(stream).and_then(|s| s.get(&came)).and_then(|a| a.part.clone());
         drop(all);
-        let Some((id, part)) = part else { return Ok(()) };
-        let m = self.module_on(&id)?;
-        if m.guards.allow_kept(&person.limits, &part) { Ok(()) } else { Err(transcode::none("the stream")) }
+        match part {
+            Some(part) if !self.0.part_allowed(&part, person) => Err(transcode::none("the stream")),
+            _ => Ok(()),
+        }
     }
 
     /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and

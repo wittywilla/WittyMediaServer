@@ -166,7 +166,7 @@ impl App {
     /// Only the module that reads a book is given it, and only its view that lists the format.
     fn reads_it(&self, book: &reader::Book<'_>, module: &str, view: &str) -> Result<(), Problem> {
         if book.reader.module == module
-            && self.running_modules()?.reads_format(module, view, &book.format)
+            && self.running_modules()?.reads_format(module, view, &book.format, &book.person)
         {
             return Ok(());
         }
@@ -212,7 +212,7 @@ impl App {
     pub(super) async fn module_sheet(&self, c: &Caller, id: &str, of: ModuleSettingsScope) -> Outcome<ModuleSettings> {
         let viewer = c.viewer()?;
         let account = whose(viewer, of)?;
-        Ok(sheet(self.modules_for(viewer, id)?.sheet(id, account).await.map_err(said)?)?.into())
+        Ok(sheet(self.modules_for(viewer, id)?.sheet(id, account, &acting(viewer)).await.map_err(said)?)?.into())
     }
 
     pub(super) async fn change_module_sheet(
@@ -230,7 +230,7 @@ impl App {
         }
         let (values, by) = (change.values.into_iter().collect(), super::store::actor(caller)?);
         Ok(sheet(
-            self.modules_for(viewer, id)?.change_sheet(id, account, values, by).await.map_err(said)?,
+            self.modules_for(viewer, id)?.change_sheet(id, account, values, by, &acting(viewer)).await.map_err(said)?,
         )?
         .into())
     }

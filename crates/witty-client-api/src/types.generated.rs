@@ -18451,6 +18451,8 @@ impl Validate for ModuleViews {
 /// `ViewList`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViewList {
+    /// Another one than before once this person's limits, modules' switches included, or their role changed. The sockets of the views that are open may have ended then. An app that sees another mark asks for the menu and the pages it shows again, and opens each view it has open again: from a new files address, with a new hello. A view that isn't in the list any more closes.
+    pub mark: String,
     /// `modules`
     pub modules: Vec<ModuleViews>,
 }

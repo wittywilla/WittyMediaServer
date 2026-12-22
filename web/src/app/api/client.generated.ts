@@ -4972,6 +4972,8 @@ export interface ModuleViews {
 }
 
 export interface ViewList {
+  /** Another one than before once this person's limits, modules' switches included, or their role changed. The sockets of the views that are open may have ended then. An app that sees another mark asks for the menu and the pages it shows again, and opens each view it has open again: from a new files address, with a new hello. A view that isn't in the list any more closes. */
+  mark: string
   modules: ModuleViews[]
 }
 
@@ -10781,6 +10783,9 @@ export const getLimits = (http: Http, accountId: string, options?: Options): Pro
 
 /** Set an account's limits, in place of the ones it had. An administrator can't have any. */
 export const setLimits = (http: Http, accountId: string, body: Limits, options?: Options): Promise<Limits> => http.json('PUT', `/accounts/${segment(accountId)}/limits`, body, options)
+
+/** Give an account whose saved limits can't be read a new, strict set, to change from there. */
+export const startLimitsAnew = (http: Http, accountId: string, options?: Options): Promise<Limits> => http.json('POST', `/accounts/${segment(accountId)}/limits/anew`, undefined, options)
 
 /** The parental switches the installed modules bring, as they are for an account you look after. */
 export const getModuleSwitches = (http: Http, accountId: string, options?: Options): Promise<ModuleSwitches> => http.json('GET', `/accounts/${segment(accountId)}/module-switches`, undefined, options)

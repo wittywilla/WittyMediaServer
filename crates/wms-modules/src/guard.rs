@@ -72,8 +72,13 @@ impl Guards {
         Guards { module: m.id.clone(), known, switched: switched::Guards::new(m, routes, screens) }
     }
 
-    /// A part, kept, by the name it has in the module's files.
-    pub(crate) fn keep(&self, want: Want<'_>) -> Kept {
+    /// A part, to look at again later: the module's id with it.
+    pub(crate) fn keep(&self, want: Want<'_>) -> crate::Part {
+        (self.module.clone(), self.kept(want))
+    }
+
+    /// A part by the name it has in the module's files.
+    fn kept(&self, want: Want<'_>) -> Kept {
         match want {
             Want::Operation(id) => Kept(Part::Route, id.to_owned()),
             Want::Page(id) => Kept(Part::Page, id.to_owned()),
@@ -86,7 +91,7 @@ impl Guards {
 
     /// Whether a part is there for someone with these switches off, each said with its module's id before it.
     pub(crate) fn allow(&self, off: &[String], want: Want<'_>) -> bool {
-        self.allow_kept(off, &self.keep(want))
+        self.allow_kept(off, &self.kept(want))
     }
 
     /// The same, of one that was kept.
@@ -181,11 +186,15 @@ pub(crate) fn refused(want: Want<'_>) -> Problem {
     }
 }
 
+/// Whether a module is about games.
+pub(crate) fn about_games(m: &Manifest) -> bool {
+    m.categories.iter().any(|c| c == GAMES)
+        || m.extends.scan.as_ref().is_some_and(|s| s.library_kinds.iter().any(|k| k == GAMES))
+}
+
 /// Whether a module isn't there at all for someone: one about games, while games are off for them.
 pub(crate) fn kept_out(m: &Manifest, person: &Person) -> bool {
-    let about = m.categories.iter().any(|c| c == GAMES)
-        || m.extends.scan.as_ref().is_some_and(|s| s.library_kinds.iter().any(|k| k == GAMES));
-    about && person.kinds_off.contains(&PersonKindsOff::Game)
+    about_games(m) && person.kinds_off.contains(&PersonKindsOff::Game)
 }
 
 impl Modules {

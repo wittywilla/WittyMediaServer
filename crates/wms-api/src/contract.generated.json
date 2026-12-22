@@ -1205,6 +1205,42 @@
         }
       }
     },
+    "/accounts/{accountId}/limits/anew": {
+      "post": {
+        "operationId": "startLimitsAnew",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Give an account whose saved limits can't be read a new, strict set, to change from there.",
+        "description": "Only while getLimits answers 409 limits_unreadable: until then everything is refused for the account, and afterwards this is a 409 conflict. A Kids or Guest account gets what a new one starts with, any other what a Guest starts with, and every parental switch of the modules is off. It is never without limits. Ask the person first: what the account was limited to before is gone.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The limits it has now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Limits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/module-switches": {
       "get": {
         "operationId": "getModuleSwitches",
@@ -14728,7 +14764,7 @@
           "modules"
         ],
         "summary": "The views of every module that is on, which of them open items and books, and the routes a view may call.",
-        "description": "For every signed-in person, as listModules is for administrators. An app reads it once, and again when the modules change (the module.changed event). A module with no views isn't in it. Modules are in the order they were installed: when two players or readers claim the same kind or format, the first in the list is the one to open.",
+        "description": "For every signed-in person, as listModules is for administrators. An app reads it once, and again when the modules change (the module.changed event) or something of the person's does (the me event). A module with no views this person may open isn't in it, nor is a view or a route a parent turned off. Modules are in the order they were installed: when two players or readers claim the same kind or format, the first in the list is the one to open.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -39969,9 +40005,14 @@
       "ViewList": {
         "type": "object",
         "required": [
-          "modules"
+          "modules",
+          "mark"
         ],
         "properties": {
+          "mark": {
+            "type": "string",
+            "description": "Another one than before once this person's limits, modules' switches included, or their role changed. The sockets of the views that are open may have ended then. An app that sees another mark asks for the menu and the pages it shows again, and opens each view it has open again: from a new files address, with a new hello. A view that isn't in the list any more closes."
+          },
           "modules": {
             "type": "array",
             "items": {

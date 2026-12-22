@@ -51,7 +51,7 @@ pub(super) struct Book<'a> {
     pub(super) files: Vec<PathBuf>,
     pub(super) reader: BookReader,
     modules: &'a Modules,
-    person: wms_modules::Person,
+    pub(super) person: wms_modules::Person,
 }
 
 #[derive(Deserialize)]

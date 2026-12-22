@@ -109,7 +109,7 @@ A row on the home page suggests unwatched films and shows in the genres this pro
 
 ## For developers
 
-Everything here needs a signed-in account. Radio routes are in [Internet radio](CLIENT-API.md#internet-radio). Native apps play a station like anything else, with `POST /items/{id}/playback`, and the relay's HLS addresses are signed, so it fetches only what a station's own playlist named.
+Everything here needs a signed-in account. Radio is the WittyRadio module's, with routes of its own. Native apps play a station like anything else, with `POST /items/{id}/playback`, and the relay's HLS addresses are signed, so it fetches only what a station's own playlist named.
 
 | Route | What it does |
 |---|---|

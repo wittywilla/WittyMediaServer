@@ -802,12 +802,12 @@ mod tests {
         let kim = core.create_account(&ada, "Kim", Role::Kids, None, None).await.unwrap();
         let mut limits = core.limits(&ada, kim.id).await.unwrap();
         limits.ages = Some(wms_core::AgeLimit { age: 12, unrated: true });
-        limits.off = [Feature::Downloads].into();
+        limits.off = [Feature::Games].into();
         core.set_limits(&ada, kim.id, limits).await.unwrap();
 
-        // `fetch` is about what is off for Kim, `shelf` isn't, and `asks` is the one that asks.
+        // `fetch` is about games, which are off for Kim, `shelf` isn't, and `asks` is the one that asks.
         let asks = ["library.read", "library.write"].map(|a| (a, false));
-        for (id, about) in [("fetch", "downloads"), ("shelf", "books"), ("asks", "books")] {
+        for (id, about) in [("fetch", "games"), ("shelf", "books"), ("asks", "books")] {
             let file = package(dir.path(), &manifest(id, &asks, json!({ "categories": [about] })), &[]);
             m.install(&file, &wms_modules::Actor::default()).await.unwrap();
             let all = asks.iter().map(|(c, _)| (*c).into()).collect();

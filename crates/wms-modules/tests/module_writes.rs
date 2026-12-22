@@ -23,8 +23,8 @@ use run::{House, code, count, open};
 use support::{manifest, package};
 use witty::Module;
 use witty_api::host::{
-    HostClient, ItemPatch, ItemWatched, Library, LibraryEntry, LibraryNew, TaskNew, TaskPatch, TaskPatchState,
-    VersionReport,
+    HostClient, ItemPatch, ItemWatched, Library, LibraryEntry, LibraryNew, PutLibraryFileParams, TaskNew, TaskPatch,
+    TaskPatchState, VersionReport,
 };
 use wms_modules::{Answer, Catalogue, FacetCounts, ItemsAsked, LibraryPlace, Modules};
 
@@ -141,7 +141,9 @@ async fn on(m: &Modules, dir: &Path, manifest: &Value) -> HostClient {
 }
 
 async fn put(h: &HostClient, library: &str, path: &str, data: &'static str) -> Result<(), witty_api::Problem> {
-    h.put_library_file(library, path, data.len() as u64, Body::from(data)).await.map(drop)
+    h.put_library_file(library, path, &PutLibraryFileParams::default(), data.len() as u64, Body::from(data))
+        .await
+        .map(drop)
 }
 
 #[tokio::test(flavor = "multi_thread")]

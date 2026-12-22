@@ -260,8 +260,13 @@ async fn start(
             core.stop();
         }
     };
+    let doctor = wms_diag::doctor::Service::new(commands::doctor_settings(&config, address));
     let counted = core.clone();
-    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    let mut app = App::new(core, instance, network)
+        .setup_from_home(config.setup_from_home)
+        .backup(backups)
+        .repair(doctor)
+        .reset(commands::reset_folders(&config));
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }

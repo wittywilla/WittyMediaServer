@@ -172,6 +172,17 @@ fn recover_into(old: &Path, dir: &Path, areas: &[wms_db::Area]) -> Result<Recove
     Ok(found)
 }
 
+/// The tables a database derives from others (a search index, and what SQLite keeps in it): they are filled again,
+/// never copied.
+pub fn derived_tables(c: &wms_db::rusqlite::Connection) -> Result<std::collections::BTreeSet<String>, Error> {
+    crate::stage_db::derived_tables(c)
+}
+
+/// Fills the derived tables of a database again from the rows it holds.
+pub fn rebuild_derived(c: &wms_db::rusqlite::Connection, areas: &[wms_db::Area]) -> Result<(), Error> {
+    crate::stage_db::rebuild_derived(c, areas)
+}
+
 /// Writes the request for the next start. It must pass checks: the stage has its database, and the old files are kept
 /// in the backups folder.
 pub fn ask(data: &Path, request: &RepairRequest) -> Result<(), Error> {

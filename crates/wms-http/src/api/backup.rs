@@ -242,7 +242,7 @@ impl App {
     }
 
     /// Asks the server to start again a moment from now, so the answer arrives first.
-    fn restart_soon(&self) {
+    pub(super) fn restart_soon(&self) {
         let network = self.network.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(500)).await;

@@ -11,6 +11,7 @@ use wms_core as core;
 
 mod accounts;
 pub(crate) mod backup;
+mod checks;
 mod diag;
 mod fs;
 mod items;
@@ -18,6 +19,8 @@ mod libraries;
 mod modules;
 mod name;
 mod playback;
+mod repair;
+mod reset;
 mod screens;
 mod server;
 mod settings;

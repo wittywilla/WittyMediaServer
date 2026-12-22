@@ -262,22 +262,29 @@ fn a_damaged_database_is_rebuilt_and_the_old_file_kept() {
     assert!((2000..3001).contains(&n), "{n} rows saved");
     drop(c);
     assert!(fx.run(&["data"]).healthy());
-    assert!(last_repair(&fx.env.data).is_some_and(|r| r.ok));
+    assert!(wms_backup::repair::last(&fx.env.data).is_some_and(|r| r.ok));
 }
 
 #[test]
 fn recovery_in_a_server_waits_for_its_next_start() {
     let mut fx = fixture();
+    // Tables another part of the server keeps come through too.
+    let area = wms_db::Area::new("extra", &["CREATE TABLE extra_things (name TEXT);"]);
+    wms_db::bring_up(&fx.env.data, &[wms_db::core_area(), area]).expect("its table");
+    fx.sql("INSERT INTO extra_things (name) VALUES ('kept')");
+    fx.env.areas = vec![area];
     fx.corrupt();
     fx.env.in_server = true;
     let r = fx.run(&["database"]);
     let res = fx.fix_all(&r);
     assert!(res[0].restart, "{res:?}");
-    assert!(pending_repair(&fx.env.data).is_some(), "nothing is waiting");
-    let applied = apply_repair(&fx.env.data).expect("a request");
+    assert!(wms_backup::repair::pending(&fx.env.data).is_some(), "nothing is waiting");
+    let applied = wms_backup::repair::apply(&fx.env.data).expect("a request");
     assert!(applied.ok, "{applied:?}");
     wms_db::Db::open(&fx.env.data).expect("opens");
-    assert!(pending_repair(&fx.env.data).is_none());
+    let kept: String = fx.conn().query_row("SELECT name FROM extra_things", [], |r| r.get(0)).expect("row");
+    assert_eq!(kept, "kept");
+    assert!(wms_backup::repair::pending(&fx.env.data).is_none());
 }
 
 #[test]

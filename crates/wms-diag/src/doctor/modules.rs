@@ -107,12 +107,15 @@ fn check_versions(env: &DoctorEnv) -> Vec<Issue> {
                 .fix("Takes this version out of use, and moves its files to the safety copy. The module goes back to the version before it. With none, it's out of use until you install it again.")
                 .data(FixData::Version { id: id.clone(), version: ver.clone(), in_use });
             if in_use {
+                // Inside the server there is nothing to download a module with, so it isn't offered there.
+                let offered = !env.in_server || env.modules.is_some();
                 issue.options = vec![FixOption {
                     id: "reinstall".into(),
                     label: "Reinstall it".into(),
                     what: "Also downloads this module's newest compatible version from its publisher. Nothing is downloaded unless you choose this.".into(),
                     network: true,
                 }];
+                issue.options.retain(|_| offered);
                 issue.steps = vec![format!(
                     "To reinstall afterwards: wittymediaserver doctor reinstall {id}, or use the Modules page in Settings."
                 )];

@@ -36,6 +36,7 @@ wms-config.workspace = true
 wms-core.workspace = true
 wms-update.workspace = true
 wms-diag.workspace = true
+wms-play.workspace = true
 wms-modules.workspace = true
 wms-web.workspace = true
 

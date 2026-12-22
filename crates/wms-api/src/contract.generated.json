@@ -1456,6 +1456,104 @@
         }
       }
     },
+    "/network/check": {
+      "post": {
+        "operationId": "checkPort",
+        "tags": [
+          "checks"
+        ],
+        "summary": "Whether the server could answer on a port. Nothing is saved.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What is wrong with it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortCheck"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playback/speedtest": {
+      "get": {
+        "operationId": "speedTest",
+        "tags": [
+          "checks"
+        ],
+        "summary": "Zeros to download, to measure the connection.",
+        "description": "kb is how many kilobytes, from 64 to 4096 (400 outside that), 512 when left out. Never kept by a cache.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "kb",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bytes.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/playback/profiles": {
+      "get": {
+        "operationId": "listPlaybackProfiles",
+        "tags": [
+          "checks"
+        ],
+        "summary": "The built-in device profiles, and the picture sizes a player's quality menu offers.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The profiles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackProfiles"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/logs": {
       "get": {
         "operationId": "getLogSettings",
@@ -2806,6 +2904,278 @@
         "responses": {
           "204": {
             "description": "Stopped."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/repair": {
+      "get": {
+        "operationId": "getRepair",
+        "tags": [
+          "repair"
+        ],
+        "summary": "The repair page: the last check, the fixes on offer, the work going on and any repair waiting.",
+        "description": "A page polls this while running is there.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The page's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/repair/check": {
+      "post": {
+        "operationId": "runHealthChecks",
+        "tags": [
+          "repair"
+        ],
+        "summary": "Look for trouble, with all the checks or some.",
+        "description": "Nothing changes. 409 when a check or repair runs already, 400 for a check or area that doesn't exist.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started. Follow it in getRepair.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/repair/fix": {
+      "post": {
+        "operationId": "applyRepairFixes",
+        "tags": [
+          "repair"
+        ],
+        "summary": "Apply fixes from the last check, by key or every safe one.",
+        "description": "409 before a check has run, or while one runs. A named option takes a confirmed session (confirm_needed, then confirmMe). The same checks run again afterwards.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepairFixRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started. Follow it in getRepair.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepairView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/repair/remap": {
+      "post": {
+        "operationId": "remapFolder",
+        "tags": [
+          "repair"
+        ],
+        "summary": "A drive or folder moved: see what would change, or point the records at the new place.",
+        "description": "Changing anything takes a confirmed session. The new place must be a folder on this computer, given as a whole path (400). 409 while a check or repair runs.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemapRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What changes, or did.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemapPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/repair/restart": {
+      "post": {
+        "operationId": "restartForRepair",
+        "tags": [
+          "repair"
+        ],
+        "summary": "Restart so that a rebuilt database takes over.",
+        "description": "409 when no repair is waiting.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "202": {
+            "description": "Restarting once this is sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restarting"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/reset": {
+      "get": {
+        "operationId": "getReset",
+        "tags": [
+          "reset"
+        ],
+        "summary": "Starting over: the copies kept, a reset that waits, how the last went and why one can't run.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The page's state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetView"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "requestReset",
+        "tags": [
+          "reset"
+        ],
+        "summary": "Start the server's data over, and restart.",
+        "description": "confirm must be exactly RESET. Takes a confirmed session. Media files, the program and the config file stay. 409 when a backup or repair runs, or when this install can't be reset.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetAsk"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restarting"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/reset/copies/{name}": {
+      "delete": {
+        "operationId": "deleteResetCopy",
+        "tags": [
+          "reset"
+        ],
+        "summary": "Delete a copy kept by an earlier reset for good. Takes a confirmed session.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/reset/request": {
+      "delete": {
+        "operationId": "cancelReset",
+        "tags": [
+          "reset"
+        ],
+        "summary": "Take back a reset that waits for the next start.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "Whether there was one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cancelled"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -5574,6 +5944,105 @@
           }
         }
       },
+      "PortCheckRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "port"
+        ],
+        "properties": {
+          "port": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PortCheck": {
+        "type": "object",
+        "required": [
+          "problems",
+          "warnings"
+        ],
+        "properties": {
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why the server couldn't answer there. Empty when it could."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Worth knowing, though it would work."
+          }
+        }
+      },
+      "PlaybackProfiles": {
+        "type": "object",
+        "required": [
+          "profiles",
+          "qualities"
+        ],
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuiltInProfile"
+            }
+          },
+          "qualities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PictureQuality"
+            },
+            "description": "Largest first."
+          }
+        }
+      },
+      "BuiltInProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "device"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/PlaybackDevice"
+          }
+        }
+      },
+      "PictureQuality": {
+        "type": "object",
+        "required": [
+          "name",
+          "height",
+          "kbps"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kbps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Picture and sound together, at most."
+          }
+        }
+      },
       "LogCategory": {
         "type": "object",
         "description": "An area of the log with a level of its own.",
@@ -8067,6 +8536,644 @@
             "type": "string",
             "format": "password",
             "description": "For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url."
+          }
+        }
+      },
+      "RepairArea": {
+        "type": "string",
+        "enum": [
+          "data",
+          "metadata",
+          "modules",
+          "install",
+          "features"
+        ]
+      },
+      "RepairSeverity": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "info",
+          "warn",
+          "problem"
+        ]
+      },
+      "RepairSafety": {
+        "type": "string",
+        "description": "safe loses nothing. careful changes data after a safety copy. manual is for a person to do.",
+        "enum": [
+          "safe",
+          "careful",
+          "manual"
+        ]
+      },
+      "RepairDoing": {
+        "type": "string",
+        "enum": [
+          "check",
+          "fix",
+          "remap"
+        ]
+      },
+      "RepairRunning": {
+        "type": "object",
+        "required": [
+          "doing",
+          "step",
+          "percent"
+        ],
+        "properties": {
+          "doing": {
+            "$ref": "#/components/schemas/RepairDoing"
+          },
+          "step": {
+            "type": "string",
+            "description": "What it is looking at, in words."
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RepairCheckInfo": {
+        "type": "object",
+        "required": [
+          "id",
+          "area",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "area": {
+            "$ref": "#/components/schemas/RepairArea"
+          },
+          "title": {
+            "type": "string",
+            "description": "A question in plain words."
+          }
+        }
+      },
+      "RepairChecked": {
+        "type": "object",
+        "required": [
+          "id",
+          "area",
+          "title",
+          "found"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "area": {
+            "$ref": "#/components/schemas/RepairArea"
+          },
+          "title": {
+            "type": "string"
+          },
+          "found": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RepairOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "what",
+          "network"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "network": {
+            "type": "boolean",
+            "description": "It goes online."
+          }
+        }
+      },
+      "RepairIssue": {
+        "type": "object",
+        "required": [
+          "key",
+          "check",
+          "area",
+          "severity",
+          "title",
+          "what",
+          "safety",
+          "canFix",
+          "notChecked",
+          "steps",
+          "details",
+          "names",
+          "more",
+          "options"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The same trouble has the same key on the next check."
+          },
+          "check": {
+            "type": "string"
+          },
+          "area": {
+            "$ref": "#/components/schemas/RepairArea"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/RepairSeverity"
+          },
+          "title": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string",
+            "description": "What was found."
+          },
+          "fix": {
+            "type": "string",
+            "description": "What the fix does, or what is wanted of the person."
+          },
+          "safety": {
+            "$ref": "#/components/schemas/RepairSafety"
+          },
+          "canFix": {
+            "type": "boolean"
+          },
+          "notChecked": {
+            "type": "boolean",
+            "description": "The check couldn't run."
+          },
+          "input": {
+            "type": "string",
+            "description": "The fix needs an answer; remap is the new place of a folder."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "more": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many names and details were left out."
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairOption"
+            }
+          }
+        }
+      },
+      "RepairReport": {
+        "type": "object",
+        "required": [
+          "at",
+          "tookMs",
+          "checks",
+          "issues",
+          "problems",
+          "warnings",
+          "notes",
+          "fixable"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tookMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairChecked"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairIssue"
+            },
+            "description": "Worst first."
+          },
+          "problems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warnings": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fixable": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RepairFixResult": {
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "ok",
+          "restart"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "done": {
+            "type": "string",
+            "description": "What was done."
+          },
+          "error": {
+            "type": "string"
+          },
+          "copy": {
+            "type": "string",
+            "description": "Where the safety copy is."
+          },
+          "restart": {
+            "type": "boolean",
+            "description": "It takes over at the next start."
+          }
+        }
+      },
+      "RepairOutcome": {
+        "type": "object",
+        "required": [
+          "ok",
+          "at"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "kept": {
+            "type": "string",
+            "description": "Where the old files are, in the data folder."
+          },
+          "error": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RepairView": {
+        "type": "object",
+        "required": [
+          "available",
+          "results",
+          "restartNeeded"
+        ],
+        "properties": {
+          "available": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairCheckInfo"
+            },
+            "description": "The checks there are."
+          },
+          "running": {
+            "$ref": "#/components/schemas/RepairRunning"
+          },
+          "report": {
+            "$ref": "#/components/schemas/RepairReport"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepairFixResult"
+            }
+          },
+          "restartNeeded": {
+            "type": "boolean",
+            "description": "A rebuilt database waits for the next start."
+          },
+          "lastRepair": {
+            "$ref": "#/components/schemas/RepairOutcome"
+          }
+        }
+      },
+      "RepairCheckRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "only": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "description": "Check ids or areas. Left out or empty, every check."
+          }
+        }
+      },
+      "RepairFixRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "allSafe": {
+            "type": "boolean",
+            "description": "Every fix that loses nothing too."
+          },
+          "option": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "Another way of fixing that the one issue named offers."
+          }
+        }
+      },
+      "RemapRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "apply"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "False only shows what would change."
+          }
+        }
+      },
+      "RemapPlan": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "roots",
+          "rows",
+          "checked",
+          "found",
+          "sample",
+          "notFound",
+          "canApply",
+          "applied"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "roots": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Library folders that change."
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every value that would change."
+          },
+          "checked": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "found": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notFound": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canApply": {
+            "type": "boolean"
+          },
+          "why": {
+            "type": "string"
+          },
+          "applied": {
+            "type": "boolean"
+          },
+          "copy": {
+            "type": "string",
+            "description": "Where the safety copy is."
+          }
+        }
+      },
+      "ResetMode": {
+        "type": "string",
+        "enum": [
+          "keep-copy",
+          "delete",
+          "restore"
+        ]
+      },
+      "ResetCopy": {
+        "type": "object",
+        "required": [
+          "name",
+          "at",
+          "bytes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ResetWaiting": {
+        "type": "object",
+        "required": [
+          "mode",
+          "at"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ResetMode"
+          },
+          "copy": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ResetOutcome": {
+        "type": "object",
+        "required": [
+          "ok",
+          "mode",
+          "notes",
+          "at"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ResetMode"
+          },
+          "copy": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ResetView": {
+        "type": "object",
+        "required": [
+          "dataDir",
+          "outside",
+          "copies",
+          "canRestart",
+          "twoFactor"
+        ],
+        "properties": {
+          "dataDir": {
+            "type": "string"
+          },
+          "outside": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders set elsewhere. A reset moves what is in them into a folder of their own there, and deletes none of it."
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResetCopy"
+            },
+            "description": "Newest first."
+          },
+          "pending": {
+            "$ref": "#/components/schemas/ResetWaiting"
+          },
+          "last": {
+            "$ref": "#/components/schemas/ResetOutcome"
+          },
+          "canRestart": {
+            "type": "boolean"
+          },
+          "twoFactor": {
+            "type": "boolean",
+            "description": "Whether confirming takes a code too."
+          },
+          "blocked": {
+            "type": "string",
+            "description": "Why a reset can't run now."
+          }
+        }
+      },
+      "ResetAsk": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "confirm",
+          "delete"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Must be exactly RESET."
+          },
+          "delete": {
+            "type": "boolean",
+            "description": "False keeps everything in a copy in the data folder. True deletes everything, earlier copies too."
           }
         }
       },

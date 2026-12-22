@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /repair:
+    get:
+      operationId: getRepair
+      tags: [repair]
+      summary: "The repair page: the last check, the fixes on offer, the work going on and any repair waiting."
+      description: >-
+        A page polls this while running is there.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The page's state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RepairView' }
+        default: { $ref: '#/components/responses/Problem' }
+  /repair/check:
+    post:
+      operationId: runHealthChecks
+      tags: [repair]
+      summary: Look for trouble, with all the checks or some.
+      description: >-
+        Nothing changes. 409 when a check or repair runs already, 400 for a check or area that doesn't exist.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RepairCheckRequest' }
+      responses:
+        '202':
+          description: Started. Follow it in getRepair.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RepairView' }
+        default: { $ref: '#/components/responses/Problem' }
+  /repair/fix:
+    post:
+      operationId: applyRepairFixes
+      tags: [repair]
+      summary: "Apply fixes from the last check, by key or every safe one."
+      description: >-
+        409 before a check has run, or while one runs. A named option takes a confirmed session (confirm_needed, then confirmMe). The same checks run again afterwards.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RepairFixRequest' }
+      responses:
+        '202':
+          description: Started. Follow it in getRepair.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RepairView' }
+        default: { $ref: '#/components/responses/Problem' }
+  /repair/remap:
+    post:
+      operationId: remapFolder
+      tags: [repair]
+      summary: "A drive or folder moved: see what would change, or point the records at the new place."
+      description: >-
+        Changing anything takes a confirmed session. The new place must be a folder on this computer, given as a whole path (400). 409 while a check or repair runs.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RemapRequest' }
+      responses:
+        '200':
+          description: What changes, or did.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemapPlan' }
+        default: { $ref: '#/components/responses/Problem' }
+  /repair/restart:
+    post:
+      operationId: restartForRepair
+      tags: [repair]
+      summary: Restart so that a rebuilt database takes over.
+      description: >-
+        409 when no repair is waiting.
+      x-witty-auth: admin
+      responses:
+        '202':
+          description: Restarting once this is sent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Restarting' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    RepairArea:
+      type: string
+      enum: [data, metadata, modules, install, features]
+    RepairSeverity:
+      type: string
+      enum: [ok, info, warn, problem]
+    RepairSafety:
+      type: string
+      description: safe loses nothing. careful changes data after a safety copy. manual is for a person to do.
+      enum: [safe, careful, manual]
+    RepairDoing:
+      type: string
+      enum: [check, fix, remap]
+    RepairRunning:
+      type: object
+      required: [doing, step, percent]
+      properties:
+        doing: { $ref: '#/components/schemas/RepairDoing' }
+        step: { type: string, description: 'What it is looking at, in words.' }
+        percent: { type: integer, format: int32 }
+    RepairCheckInfo:
+      type: object
+      required: [id, area, title]
+      properties:
+        id: { type: string }
+        area: { $ref: '#/components/schemas/RepairArea' }
+        title: { type: string, description: 'A question in plain words.' }
+    RepairChecked:
+      type: object
+      required: [id, area, title, found]
+      properties:
+        id: { type: string }
+        area: { $ref: '#/components/schemas/RepairArea' }
+        title: { type: string }
+        found: { type: integer, format: int32 }
+    RepairOption:
+      type: object
+      required: [id, label, what, network]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        what: { type: string }
+        network: { type: boolean, description: 'It goes online.' }
+    RepairIssue:
+      type: object
+      required: [key, check, area, severity, title, what, safety, canFix, notChecked, steps, details, names, more, options]
+      properties:
+        key: { type: string, description: 'The same trouble has the same key on the next check.' }
+        check: { type: string }
+        area: { $ref: '#/components/schemas/RepairArea' }
+        severity: { $ref: '#/components/schemas/RepairSeverity' }
+        title: { type: string }
+        what: { type: string, description: 'What was found.' }
+        fix: { type: string, description: 'What the fix does, or what is wanted of the person.' }
+        safety: { $ref: '#/components/schemas/RepairSafety' }
+        canFix: { type: boolean }
+        notChecked: { type: boolean, description: 'The check couldn''t run.' }
+        input: { type: string, description: 'The fix needs an answer; remap is the new place of a folder.' }
+        steps: { type: array, items: { type: string } }
+        details: { type: array, items: { type: string } }
+        names: { type: array, items: { type: string } }
+        count: { type: integer, format: int64 }
+        more: { type: integer, format: int64, description: 'How many names and details were left out.' }
+        options: { type: array, items: { $ref: '#/components/schemas/RepairOption' } }
+    RepairReport:
+      type: object
+      required: [at, tookMs, checks, issues, problems, warnings, notes, fixable]
+      properties:
+        at: { type: string, format: date-time }
+        tookMs: { type: integer, format: int64 }
+        checks: { type: array, items: { $ref: '#/components/schemas/RepairChecked' } }
+        issues: { type: array, items: { $ref: '#/components/schemas/RepairIssue' }, description: 'Worst first.' }
+        problems: { type: integer, format: int32 }
+        warnings: { type: integer, format: int32 }
+        notes: { type: integer, format: int32 }
+        fixable: { type: integer, format: int32 }
+    RepairFixResult:
+      type: object
+      required: [key, title, ok, restart]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        ok: { type: boolean }
+        done: { type: string, description: 'What was done.' }
+        error: { type: string }
+        copy: { type: string, description: 'Where the safety copy is.' }
+        restart: { type: boolean, description: 'It takes over at the next start.' }
+    RepairOutcome:
+      type: object
+      required: [ok, at]
+      properties:
+        ok: { type: boolean }
+        kept: { type: string, description: 'Where the old files are, in the data folder.' }
+        error: { type: string }
+        at: { type: string, format: date-time }
+    RepairView:
+      type: object
+      required: [available, results, restartNeeded]
+      properties:
+        available: { type: array, items: { $ref: '#/components/schemas/RepairCheckInfo' }, description: 'The checks there are.' }
+        running: { $ref: '#/components/schemas/RepairRunning' }
+        report: { $ref: '#/components/schemas/RepairReport' }
+        results: { type: array, items: { $ref: '#/components/schemas/RepairFixResult' } }
+        restartNeeded: { type: boolean, description: 'A rebuilt database waits for the next start.' }
+        lastRepair: { $ref: '#/components/schemas/RepairOutcome' }
+    RepairCheckRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        only: { type: array, maxItems: 100, items: { type: string, maxLength: 60 }, description: 'Check ids or areas. Left out or empty, every check.' }
+    RepairFixRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        keys: { type: array, maxItems: 500, items: { type: string, maxLength: 1000 } }
+        allSafe: { type: boolean, description: 'Every fix that loses nothing too.' }
+        option: { type: string, maxLength: 60, description: 'Another way of fixing that the one issue named offers.' }
+    RemapRequest:
+      type: object
+      additionalProperties: false
+      required: [from, to, apply]
+      properties:
+        from: { type: string, minLength: 1, maxLength: 4096 }
+        to: { type: string, minLength: 1, maxLength: 4096 }
+        apply: { type: boolean, description: 'False only shows what would change.' }
+    RemapPlan:
+      type: object
+      required: [from, to, roots, rows, checked, found, sample, notFound, canApply, applied]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        roots: { type: integer, format: int64, description: 'Library folders that change.' }
+        rows: { type: integer, format: int64, description: 'Every value that would change.' }
+        checked: { type: integer, format: int64 }
+        found: { type: integer, format: int64 }
+        sample: { type: array, items: { type: string } }
+        notFound: { type: array, items: { type: string } }
+        canApply: { type: boolean }
+        why: { type: string }
+        applied: { type: boolean }
+        copy: { type: string, description: 'Where the safety copy is.' }

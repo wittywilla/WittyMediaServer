@@ -21,6 +21,7 @@ thiserror.workspace = true
 jiff.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+wms-backup.workspace = true
 wms-config.workspace = true
 wms-db.workspace = true
 wms-log.workspace = true

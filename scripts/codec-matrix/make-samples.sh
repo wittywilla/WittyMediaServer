@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 # Makes the codec matrix's samples into a folder, for a library of its own (a "videos" library for the films,
-# a "commercials" library for the short ones), from FFmpeg's test picture and tone: the kinds the CI test
-# (internal/server/codec_matrix_test.go) plays, which came from a scan of a real library. Nothing else is
+# a "commercials" library for the short ones), from FFmpeg's test picture and tone: the kinds that came from a scan of a real library. Nothing else is
 # touched. A kind this FFmpeg can't make is left out, and said so.
 #
 #   scripts/codec-matrix/make-samples.sh <folder> [seconds]

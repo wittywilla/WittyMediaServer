@@ -1,37 +1,22 @@
 # Go removal
 
-The owner's goal for 0.10.0: **no Go code is left in the server.** They also asked for full feature parity, and for
-the server to offer more than the Go code ever could. This page is the ledger for both. It says who deletes each Go
-folder, what must be done first, and what is still unmatched.
+**No Go is left in the server as of this commit.** The Rust server replaces the Go one, with no compatibility. What
+Rust still lacks of what Go did is in [GO-UNMATCHED.md](GO-UNMATCHED.md). This page keeps the rules, the inventory of
+what the Go server gave, and the checks still [required before 0.10.0](#required-before-0100).
 
 ## The rules
 
-1. **Each owner deletes its own Go.** The table below names the session for every folder. The mapping is in
-   `scripts/rust/go-removal.json`, and a file's first matching rule wins.
-   - **rust-library:** the library, ffmpeg, HLS and transcoding, and their server routes.
-   - **Core:** modules, logging and the base server.
-   - **WittyTV:** channels and live TV. `live.rs` stays in the host.
-   - **rust-system:** `cmd`, p2p, diagnose, update, sysinfo and the system routes.
-   - **SDUI:** `pkg/sdui`, looks and themes.
-2. **Delete as rows land.** A folder goes in the same pull request that finishes its last parity row, or right after
-   it.
-   - That needs every row whose Go source is in the folder to be `done` or `dropped`.
-   - It also needs no entry of the folder's inventory left unmatched.
-   - No dead Go is kept "for reference". Git history has it.
-3. **The count only goes down.** The `go-left` check, run on every pull request and push, does three things.
-   - It counts Go files by folder and owner in the run's summary.
-   - It fails a pull request that adds a `.go` file.
-   - It fails any release or alpha tag of 0.10.0 or later while Go is left, or a row of
-     [Required before 0.10.0](#required-before-0100) is open.
-   - Lower the ceiling in `scripts/rust/go-left.json` whenever Go files are deleted.
-4. **Last of all:** `go.mod`, `go.sum`, the Go CI jobs and the Go build scripts go after the last folder.
-   - Any Go tooling still used, such as code generators and scripts under `scripts/`, gets a Rust or Python port
-     first.
+1. **No Go comes back.** The `go-left` check (`scripts/rust/go-left.py`) fails a pull request that adds a `.go` file,
+   and the ceiling in `scripts/rust/go-left.json` is 0.
+2. **Nothing is released early.** It also fails any release or alpha tag of 0.10.0 or later while a row of
+   [Required before 0.10.0](#required-before-0100) is open.
+3. **What is missing is built in Rust**, from [GO-UNMATCHED.md](GO-UNMATCHED.md) and the parity pages. Git history has
+   the Go.
 
 ## The inventory
 
-Parity must not depend on rows written by hand alone. `scripts/rust/go-inventory.py` pulls everything the Go server
-exposes from its code:
+Parity must not depend on rows written by hand alone. [GO-INVENTORY.json](GO-INVENTORY.json) lists everything the Go
+server exposed, read from its code before it was removed:
 
 - every HTTP route;
 - every settings key;
@@ -41,8 +26,7 @@ exposes from its code:
 - every background job;
 - every live-event message.
 
-It writes them to [GO-INVENTORY.json](GO-INVENTORY.json). That file is made from the last commit with Go in it and is
-kept as it is from then on, so the entries stay after their Go is deleted.
+It can't be made again, so it is kept as it is.
 
 `scripts/rust/go-removal.py` asks of each entry one question: **is the ability still there?** The owner's words: "you
 can make things better than what Go did, just make sure the feature is there." Rust is a new chapter. The ledger never
@@ -54,7 +38,7 @@ replaced by a server-drawn page. Each entry ends up in one of five states:
 - **Same:** Rust has the same route, key or name. Routes are compared without `/api` or `/api/v2`, with every
   parameter alike, and are checked against what Rust's contract and code expose.
 - **Planned:** being built. Either Rust's contract has it but doesn't answer it yet (`x-witty-status: planned`), or
-  its owner wrote a plan naming the parity row, todo or partial, that builds it. The Go that gave it may go, and it
+  its owner wrote a plan naming the parity row, todo or partial, that builds it. It
   stays listed (`--planned OWNER`) until a covered-by line replaces the plan.
 - **Dropped:** one of two cases.
   - A parity row marked `dropped`, with the owner's OK, names it.
@@ -83,8 +67,7 @@ Some entries are listed for reference only, and never counted as gaps:
 - **Go's background goroutines and loops** (`bg:`, `loop:`, `periodic:`): what a person sees of them is a named task or a parity row.
 - **The operating system's own variables,** such as HOME and PATH.
 
-CI reports the unmatched count per owner in the run's summary. It fails a pull request that deletes Go from a folder that still has unmatched abilities, or rows todo or partial. No Go folder may be deleted while it has any:
-`python3 scripts/rust/go-removal.py --unmatched library` lists them.
+`python3 scripts/rust/go-removal.py --unmatched library` lists an owner's.
 
 The end-to-end journeys follow the same chapter: none takes a 0.9.x database, settings file or backup as input. Their
 media is made by ffmpeg at run time, and every account is made new.
@@ -168,6 +151,4 @@ Replaced already, so not rows:
 
 ## Where it stands
 
-`python3 scripts/rust/go-removal.py` prints the Go files left by folder and the inventory matched against Rust, by
-owner. Every pull request shows the owners' table in its `go-left` run. The numbers aren't kept on this page, so
-branches don't conflict over them.
+`python3 scripts/rust/go-removal.py` prints the inventory matched against Rust, by owner.

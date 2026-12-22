@@ -30,7 +30,7 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.code }}
       full: ${{ steps.changes.outputs.full }}
-      go: ${{ steps.changes.outputs.go }}
+      rust: ${{ steps.changes.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -45,7 +45,7 @@ jobs:
   # The web client, built once and handed to every server build: the server embeds web/dist-app.
   web:
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -55,7 +55,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 26
+          node-version: 24
       - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -69,7 +69,7 @@ jobs:
   # musl on Linux, the other processors with zig.
   linux:
     needs: [changes, web]
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -119,7 +119,7 @@ jobs:
   # scripts/build-release.sh builds, with FFmpeg in them. The amd64 ones are then run.
   linux-packages:
     needs: [changes, web]
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.full == 'true'
     # 24.04 by name: the snap is built on the machine itself, which has to be its base, core24.
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -129,10 +129,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-dist
@@ -202,7 +198,7 @@ jobs:
       - name: The .deb and the .rpm install, upgrade and remove cleanly
         run: |
           VERSION="${GITHUB_REF_NAME#v}"; [ "$GITHUB_REF_TYPE" = tag ] || VERSION="dev-${GITHUB_SHA::8}"
-          GOBIN="$RUNNER_TEMP/bin" GOWORK=off go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.46.3
+          scripts/ci/nfpm.sh "$RUNNER_TEMP/bin"
           export NFPM="$RUNNER_TEMP/bin/nfpm"
           from="dist/wittymediaserver-$VERSION-linux-amd64"; to="$RUNNER_TEMP/installers"
           mkdir -p "$to/archive"
@@ -245,11 +241,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # Only to draw the icons (scripts/genicon).
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-          cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: web-dist
@@ -295,7 +286,7 @@ jobs:
   # Both Mac processors, built on a Mac, and the server and the app also joined into universal programs.
   macos:
     needs: [changes, web]
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.full == 'true'
     runs-on: macos-latest
     timeout-minutes: 120
     permissions:
@@ -365,7 +356,7 @@ jobs:
   # Built and started in a FreeBSD VM. amd64 only: Rust has no standard library for FreeBSD on arm64.
   freebsd:
     needs: [changes, web]
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -410,7 +401,7 @@ jobs:
   # build fails once, not twice.
   docker:
     needs: [changes, web]
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -453,56 +444,9 @@ jobs:
       - name: Play a conversion at 2x on one processor
         run: scripts/test/nas-playback.sh wittymediaserver:ci 1 1g
 
-  # Games in the image, as a NAS runs it: locked down, on Docker's own network, with no graphics
-  # card. WittyPlay comes from its own repository (the branch a pull request goes into, where it
-  # has one) through a test catalogue that only a build with GOTAGS=updatetest trusts, and two real
-  # cores each have to send pictures over the server's port. On amd64 and on an arm64 machine.
-  docker-games:
-    needs: [changes, web]
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 26
-      - name: A catalogue with WittyPlay
-        env:
-          # A pull request's base, or alpha.
-          BASE: ${{ github.base_ref || 'alpha' }}
-        run: |
-          scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPlay
-          (cd "$RUNNER_TEMP/repos/WittyPlay" && npm ci --ignore-scripts --no-audit --no-fund)
-          scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos" WittyPlay
-      - uses: ./.github/actions/frame-wasm
-      - name: The image, as a test build
-        run: |
-          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
-          docker build -t wittymediaserver:games --build-arg GOTAGS=updatetest --build-arg VERSION="$version" .
-      - name: Play two games in it
-        run: scripts/test/docker-games.sh wittymediaserver:games "$RUNNER_TEMP/catalog"
-      - name: The same on one processor and 1 GB, as a small NAS
-        env:
-          DOCKER_ARGS: --cpus=1 --memory=1g
-        run: scripts/test/docker-games.sh wittymediaserver:games "$RUNNER_TEMP/catalog"
-
   # One place to look: what each platform did, and a failure when any did not build.
   summary:
-    needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker, docker-games]
+    needs: [changes, web, linux, linux-packages, windows, macos, freebsd, docker]
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     permissions: {}
@@ -514,7 +458,6 @@ jobs:
       RESULT_MACOS: ${{ needs.macos.result }}
       RESULT_FREEBSD: ${{ needs.freebsd.result }}
       RESULT_DOCKER: ${{ needs.docker.result }}
-      RESULT_DOCKER_GAMES: ${{ needs.docker-games.result }}
     steps:
       - name: Results
         run: |
@@ -524,7 +467,7 @@ jobs:
             echo
             echo "| Job | Result |"
             echo "|---|---|"
-            for job in WEB LINUX LINUX_PACKAGES WINDOWS MACOS FREEBSD DOCKER DOCKER_GAMES; do
+            for job in WEB LINUX LINUX_PACKAGES WINDOWS MACOS FREEBSD DOCKER; do
               eval "result=\$RESULT_$job"
               case "$result" in
                 success) mark="✅" ;;
@@ -535,7 +478,7 @@ jobs:
               echo "$job: $result" >&2
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          for job in WEB LINUX LINUX_PACKAGES WINDOWS MACOS FREEBSD DOCKER DOCKER_GAMES; do
+          for job in WEB LINUX LINUX_PACKAGES WINDOWS MACOS FREEBSD DOCKER; do
             eval "result=\$RESULT_$job"
             [ "$result" = success ] || [ "$result" = skipped ] || failed=1
           done

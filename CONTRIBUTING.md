@@ -1,6 +1,6 @@
 # Contributing to WittyMediaServer
 
-For developers changing the server. This page covers how to build it, test it and send a change, even if you haven't worked on a Go or React project before.
+For developers changing the server. This page covers how to build it, test it and send a change, even if you haven't worked on a Rust or React project before.
 
 ## Reporting a problem or asking for a feature
 
@@ -12,7 +12,7 @@ For developers changing the server. This page covers how to build it, test it an
 
 | Tool | Version | Get it |
 |---|---|---|
-| Go | 1.26 or newer | [go.dev](https://go.dev/dl/) |
+| Rust | the version `rust-toolchain.toml` names | [rustup.rs](https://rustup.rs/) |
 | Node.js | 24, as CI uses | [nodejs.org](https://nodejs.org/) |
 | FFmpeg | any recent build | [ffmpeg.org](https://ffmpeg.org/download.html), or the copy inside a release archive |
 | Git | any | [git-scm.com](https://git-scm.com/downloads) |
@@ -27,70 +27,30 @@ To change a module, work in its repository. A change that crosses the line is tw
 
 ## Build and run
 
-The server needs only WittyModule and the core libraries (WittyDisc) to build, at the versions `go.mod` names, which Go fetches by itself. To work on WittyModule alongside, clone it beside this one, and run `dev-modules.mjs` once in each checkout:
-
 ```bash
-git clone https://github.com/wittywilla/WittyModule
 git clone https://github.com/wittywilla/WittyMediaServer
 cd WittyMediaServer
-node scripts/dev-modules.mjs
-cd web && npm install && npm run build && cd ..
-go build -o wittymediaserver ./cmd/wittymediaserver
-./wittymediaserver serve -ffmpeg /path/to/ffmpeg -data ./devdata -listen 127.0.0.1:9797
+cd web && npm install && npm run build:app && cd ..
+cargo build -p wms-server
+WITTY_DATA_DIR=./devdata WITTY_LISTEN=127.0.0.1:9797 target/debug/wittymediaserver serve
 ```
 
-Open `http://localhost:9797`. Always use a `-data` folder of its own while developing, so your real library is never touched. If you're testing against media you care about, also turn off **Settings → Metadata agents → Save information and artwork next to your media**, which is on by default.
+Open `http://localhost:9797`. Always use a data folder of its own (`WITTY_DATA_DIR`) while developing, so your real library is never touched. If you're testing against media you care about, also turn off **Settings → Metadata agents → Save information and artwork next to your media**, which is on by default.
 
-**What `dev-modules.mjs` does.** It finds the repositories beside this checkout, and writes a `go.work` and `node_modules` links that git ignores. Clone any other module repositories beside it first if you want them too. If Go says a directory "does not contain modules listed in go.work", run it again. **Never run `go work use`**, because this script remakes that file. `node scripts/dev-modules.mjs WittyPlay=<folder>` points at another checkout of one module, and `--off` removes what it made. [Working on them](docs/REPOSITORIES.md#working-on-them) has the rest.
-
-**Trying real modules on your build.** A build tagged `updatetest` reads a catalogue you make yourself, signed with a throwaway key. See [Developing a server and a module together](docs/MODULES.md#developing-a-server-and-a-module-together).
-
-**Working on the web interface?** Run the server with `-dev`, which serves `web/dist` from disk, and rebuild with `npm run build` after each change. Or run `npm run dev` in `web/` for hot reload, which proxies `/api` to `127.0.0.1:9797`.
+**Working on the web interface?** Run `npm run dev` in `web/` for hot reload, which proxies `/api` to `127.0.0.1:9797`.
 
 ## Tests and checks
 
 **Run the full tests on Linux.** On Windows, that means WSL. CI runs on Linux, and a test that listens on a network address makes Windows' firewall prompt for it, which looks like a hang. If you test on Windows, bind only to `127.0.0.1`.
 
-In WSL, use a clone on WSL's own disk, because a worktree's git link is a Windows path that WSL can't follow:
+Before you send a change:
 
 ```bash
-git clone /mnt/d/projects/WittyMediaServer ~/wms-my-branch
-cd ~/wms-my-branch
-git fetch origin my-branch && git checkout FETCH_HEAD
-node scripts/dev-modules.mjs --repos /mnt/d/projects
-```
-
-Change the paths to wherever your repositories are. Then, before you send a change:
-
-```bash
-gofmt -l .
-go vet ./...
-go test ./... -count=1 -timeout 30m
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 cd web && npx tsc --noEmit -p . && npm run build
 ```
-
-`gofmt -l .` must print nothing. The tests need more than Go's default 10 minutes: `internal/server` alone is slow, and takes longer on a busy machine.
-
-**Then on Windows too, before a release.** Some faults only show there: files held open, paths with `\`, programs that take a while to stop. From PowerShell:
-
-```powershell
-cd web; npm run build; cd ..
-go test ./... -count=1 -timeout 60m
-```
-
-- Build the web app first. Without `web/dist`, `cmd/wittymediaserver` and `web` stop with "pattern all:dist: no matching files found".
-- In a worktree, or any checkout `dev-modules.mjs` didn't set up, Go says the folder "is contained in a module that is not one of the workspace modules". Run `$env:GOWORK = "off"` first, and Go uses the published WittyModule that `go.sum` names.
-- Allow an hour. Windows starts programs more slowly than Linux, and the slowest packages take more than 30 minutes there.
-- [Windows go test failures](https://github.com/wittywilla/WittyMediaServer/issues/133) lists what fails on Windows today.
-
-**If every package fails at once on Windows**, with "An Application Control policy has blocked this file" or a bare `exit status 1`, Windows' Smart App Control is stopping the test programs. Go builds each package's tests as a new, unsigned program in your temporary folder, and Smart App Control only lets through programs that are signed or that Microsoft already knows. There's no way to allow a folder, so building them somewhere else doesn't help. To check, in PowerShell:
-
-```powershell
-(Get-MpComputerStatus).SmartAppControlState
-Get-WinEvent -LogName Microsoft-Windows-CodeIntegrity/Operational -MaxEvents 200 | Where-Object Message -match 'go-build' | Select-Object -First 3 TimeCreated, Message
-```
-
-`On` or `Eval` with `go-build` lines means it's blocking them: run the tests in WSL instead. Whether to turn Smart App Control off is a decision about your PC's security, not this project's. Windows may not let you turn it back on without a reset, so this guide doesn't ask you to.
 
 CI also runs these, which you can run yourself from the top of the repository:
 
@@ -104,24 +64,19 @@ The last runs every web unit test: each `*.test.mjs` under `web/src` and `web/sc
 
 **Scripts made or changed on Windows** lose their executable bit in git, and `check-executable.sh` fails on them. Give it back with `git update-index --chmod=+x <file>`, or add a new script with `git add --chmod=+x <file>`.
 
-**Tests of what the server does with a real module** need a catalogue, and are skipped without one. Make it with `scripts/make-test-catalog.sh`, then set `WMS_TEST_CATALOG` to its folder.
 
 ## Where things are
 
 | Folder | What it is |
 |---|---|
-| `cmd/wittymediaserver` | The server and its command line |
+| `crates/wms-server` | The server and its command line |
+| `crates/wms-http` | The HTTP API; the contract it is generated from is in `api/client` |
+| `crates/wms-core`, `crates/wms-library`, `crates/wms-scan` | The rules, libraries and the scanner |
+| `crates/wms-modules`, `crates/wms-sandbox` | The module manager and the helpers' sandbox |
+| `crates/wms-play`, `crates/wms-media` | Playback and FFmpeg |
 | `crates/wittymediaserver-tray` | The app people open: the tray or menu-bar icon |
 | `crates/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
-| `cmd/wittyconnect`, `pkg/wittyconnect` | Private connections, for reaching a server away from home: [P2P](docs/P2P.md) |
-| `internal/server` | The HTTP API |
-| `internal/library` | Libraries, the scanner, TV parsing, metadata agents, NFO reading and writing |
-| `internal/modules` | The module manager, the catalogue, the helpers' sandbox, and what a Module API 5 module brings: its routes, screens, data and setup steps. See [Module API 5](docs/MODULES-API5.md) |
-| `internal/hls`, `internal/ffmpeg` | On-demand transcoding, and choosing an encoder |
-| `internal/dvdsession`, `internal/bdsession` | Turning a disc engine's steps into what the browser shows |
-| `internal/mediatypes` | Every file type. [Supported formats](docs/SUPPORTED-FORMATS.md) is generated from it |
-| `internal/layout` | What a package holds, and what each program is called |
-| `internal/uninstall` | Removing everything, on every system |
+| `crates/wittymediaserver-connect`, `crates/wms-p2p` | Private connections, for reaching a server away from home: [P2P](docs/P2P.md) |
 | `themes/` | The three palettes the icons are drawn in |
 | `packaging/` | The installers: MSI, `.deb`, `.rpm`, AppImage, Flatpak, snap, and the macOS and FreeBSD `.pkg` |
 | `scripts/` | Developer tools, none of which ship: [its README](scripts/README.md) |
@@ -131,12 +86,12 @@ The last runs every web unit test: each `*.test.mjs` under `web/src` and `web/sc
 ## Guidelines
 
 - **Docs.** The guides in `docs/` are what people read inside the app. New settings need a sensible default, a tooltip in the UI and a line in the guides. Some docs are read by tests, such as [the client API](docs/CLIENT-API.md) and [the route table](docs/SECURITY-ROUTES.md).
-- **Routes.** Every route checks who's asking, and gets a row in [the route table](docs/SECURITY-ROUTES.md). A test fails for a new route with none.
-- **Modules.** Don't import module code into `internal/` or `cmd/`: the server has to work with none of them there.
+- **Routes.** Every route checks who's asking: declare it in `api/client/*.yaml` with its `x-witty-auth`, then run `cargo run -p wms-contract`.
+- **Modules.** Don't put module code in `crates/`: the server has to work with none of them there.
 - **Disc engines.** They live in their own repositories, and stay free of other players' code, because they're written from the public disc formats.
 - **Disc bugs.** Attach a report from **Settings → WittyDiagnoser**, or the output of `wittydvd crawl` or `wittybluray walk` from those repositories. Never attach disc images.
 - **Style.** Match the code around you, and explain *why* in comments, not *what*. Interface work follows [the design guide](docs/DESIGN.md).
-- **Legal notes.** A new screen that shows third-party or web content, or where people add or share media, takes a `<LegalNote>`: [the checklist](docs/LEGAL-NOTICES-CHECKLIST.md) says which. A new outside service goes on the privacy list in `internal/legal/legal.json`, and a test fails otherwise.
+- **Legal notes.** A new screen that shows third-party or web content, or where people add or share media, takes a `<LegalNote>`: [the checklist](docs/LEGAL-NOTICES-CHECKLIST.md) says which. A new outside service goes on the privacy list in `crates/wms-diag/data/legal.json`.
 - **Examples.** No real films, shows, music, games or people in examples or test files: make something up. Pictures in the docs come from openly licensed media, taken with `web/scripts/shots-setup.mjs` and `web/scripts/shots.mjs`, and each is credited in [docs/images/CREDITS.md](docs/images/CREDITS.md). `scripts/docs-images.py` compresses them.
 - **FFmpeg.** A change to how FFmpeg is run is measured before and after, with [the benchmark](docs/FFMPEG-BENCHMARK.md), and the numbers go in the pull request.
 - **Copy protection.** Encrypted media is detected and refused. Never add a way around it, or a plugin hook for one, and never link to ROMs or BIOS files.

@@ -47,7 +47,6 @@ try {
 
   Push-Location $root
   try {
-    $env:GOOS = $null; $env:GOARCH = $null
     $brand = Join-Path $work "brand"
     cargo run --locked --release -q -p witty-icons -- --target server-package -o $brand
     if ($LASTEXITCODE -ne 0) { throw "making the installer's pictures failed" }

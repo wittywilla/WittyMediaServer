@@ -163,16 +163,7 @@ The local address is bound to 127.0.0.1 only, on a random port (or the one asked
 
 **Desktop (Electron).** `cmd/wittyconnect` is that connector as a program. The app starts it, writes the configuration to its standard input as one line of JSON (never on the command line, where other programs could read the key), and reads events from its output: `ready` with the port and secret, `state`, `addrs`, the answer to an `enrol` command. It exits when its input closes, so it can't outlive the app. `wittyconnect join` is [joining by a code](#joining-by-a-code) for a computer that has never been at home with its server: the app writes `{"key","name","platform"}`, reads `code` at once (the code to show), then `joined` with the server's answer (`serverId`, `addrs`, a sign-in `code`, `serverName`) or `error` (`expired` after fifteen minutes), and starts the connector with what came back. Closing its input gives up. `wittyconnect version` says `wittyconnect 2` from the release that has it. The app loads the server from `http://p2p-<end of the server's ID>.localhost:<port>`, a name of its own per server so that each server's cookies stay its own, and sets the secret as an `HttpOnly`, `SameSite=Strict` cookie no page can read. A JavaScript implementation (js-libp2p in the main process) was considered and set aside: it would be a second implementation of everything on this page to keep in step, without go-libp2p's hole punching over QUIC.
 
-**Android and Apple.** `pkg/wittyconnect/mobile` is the same connector in the shape gomobile binds: `NewKey`, `DeviceID`, `ParseInvite`, `Start(configJSON, listener)` and a `Session` with `Port`, `Secret`, `State`, `KnownAddrs`, `NetworkChanged`, `Enrol`, `Close`; `NewJoinCode` and `StartJoin` with a `Joining` (`Wait`, `Cancel`) for [joining by a code](#joining-by-a-code); and `SetMemoryLimit` and `FreeMemory`. Build the libraries with:
-
-```bash
-scripts/build-wittyconnect-mobile.sh android   # → dist/wittyconnect/wittyconnect.aar
-scripts/build-wittyconnect-mobile.sh apple     # → dist/wittyconnect/Wittyconnect.xcframework
-```
-
-It needs Go, and for Android the SDK and NDK (`ANDROID_HOME`, `ANDROID_NDK_HOME`), for Apple Xcode. It builds in a scratch module that points at this checkout, so nothing is added to the server's `go.mod`. The tools are pinned in the script and kept to themselves in `.tools/` in the checkout (or the folder in `TOOLS`): nothing is installed into `~/go/bin`.
-
-The Apple framework has four slices: iPhone and iPad (`ios-arm64`), their simulator, **Apple TV** (`tvos-arm64`) and its simulator, each for Apple silicon and, in the simulators, Intel as well. It is a static library of about 30 MB a slice before linking, for iOS 16 and tvOS 17 and newer (`IOS_VERSION`, `TVOS_VERSION`; `APPLE_TARGETS` adds `macos` or `maccatalyst`). The script checks that every object in every slice says which system it is for, since Xcode refuses to link one that says another.
+**Android and Apple.** `pkg/wittyconnect/mobile` is the same connector in the shape gomobile binds: `NewKey`, `DeviceID`, `ParseInvite`, `Start(configJSON, listener)` and a `Session` with `Port`, `Secret`, `State`, `KnownAddrs`, `NetworkChanged`, `Enrol`, `Close`; `NewJoinCode` and `StartJoin` with a `Joining` (`Wait`, `Cancel`) for [joining by a code](#joining-by-a-code); and `SetMemoryLimit` and `FreeMemory`. The build of these libraries was part of the Go code and left with it: there is no Rust build of them yet.
 
 **How it is built for Apple TV.** The Go project's gomobile (`golang.org/x/mobile`) has no Apple TV target, which is all that stood in the way: Go's `ios` port is the same processor and the same calling rules as tvOS, and what differs is the system named in each object file and the SDK it is compiled against. Three ways were looked at.
 
@@ -232,7 +223,7 @@ Settings: `ownRelays` (`[{addr, key}]`, at most 4; the key is never sent back, `
 
 ## Simulated networks
 
-`scripts/p2p-netsim` runs the server's node, apps and a WittyRelay in Linux network namespaces (WSL works): home routers that translate addresses the usual way ("cone") or a new port per destination ("symmetric"), a provider's shared address in front of the server's router, a network with no UDP out, 120 ms ± 30 ms and 3% loss, the app's link dropping for 12 s, the app's outside address changing, and four apps at once. Routers drop what arrives uninvited, as home routers do. Five ordinary nodes stand in for the public network, from which a node learns its outside address. `sudo scripts/p2p-netsim/netsim.sh <bin> <results>`; the header of the script says how to build the two programs. Nothing leaves the namespaces.
+`scripts/pairing-lab/` runs the server, a phone and a WittyRelay across simulated networks: see [its README](../scripts/pairing-lab/README.md).
 
 ## Browsers
 

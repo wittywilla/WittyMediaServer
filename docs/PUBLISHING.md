@@ -77,8 +77,7 @@ proxy keeps every version it has seen for ever. So in every repository that rele
 - **Nobody moves or deletes one**, the owner included: there's no exception.
 
 `scripts/set-tag-rules.sh` sets this up (the `tag` environment, its deploy key, the two rulesets) for every repository, and
-`scripts/set-tag-rules.sh --check` says what each has. `scripts/publish-all.sh --apply` asks each repository's Release workflow
-for its tags.
+`scripts/set-tag-rules.sh --check` says what each has.
 
 ## Signing releases
 
@@ -163,7 +162,6 @@ The catalogue also needs the public half, as the variable `MODULE_PUBLIC_KEY` in
 gh workflow run tag.yml -R wittywilla/<Repository> -f version=<x.y.z> -f branch=main
 ```
 
-`scripts/publish-all.sh` rehearses a release of every repository at once, in throwaway clones, and changes nothing on GitHub unless given `--apply`.
 
 - **Module key lost:** make a new one, set it in `keys.go`, and publish a server release. Older servers can't take new module versions until they update, and keep working with what they have.
 - **Module key stolen:** the same, and replace the secret in every repository straight away.

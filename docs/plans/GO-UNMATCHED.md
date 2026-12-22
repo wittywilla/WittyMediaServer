@@ -1,0 +1,1810 @@
+# What the Rust server still lacks from the Go server
+
+Taken on the last commit with Go in it, from [GO-INVENTORY.json](GO-INVENTORY.json) matched against the Rust server
+(`scripts/rust/go-removal.py`). Build the ability, not Go's design: a route, key or flow may be merged, renamed or
+replaced. No compatibility is wanted. The Go source named is in Git history only
+(`git show 98f1d735a:<file>`).
+
+When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inventory-map.json)
+(`python3 scripts/rust/go-removal.py --unmatched OWNER` lists what is still open).
+
+## Unmatched: nothing in Rust gives the ability (261)
+
+### Unmatched: core (132)
+
+#### core route (unmatched, 69)
+
+- `DELETE /api/modules/{}/override` (internal/server/api_module_overrides.go:66)
+- `DELETE /api/modules/{}/pending` (internal/server/api_module_overrides.go:65)
+- `DELETE /api/modules/{}/pin` (internal/server/server.go:548)
+- `DELETE /api/modules/{}/source` (internal/server/server.go:552)
+- `DELETE /api/modulestore/run` (internal/server/api_modulestore.go:33)
+- `DELETE /api/modulestore/stores/{}` (internal/server/api_modulestore.go:38)
+- `DELETE /api/users/{}/activity` (internal/server/api_parental.go:34)
+- `GET /api/extensions` (internal/server/extensions.go:68)
+- `GET /api/extensions/features` (internal/server/extensions.go:71)
+- `GET /api/module-images/{}/{}` (internal/server/server.go:571)
+- `GET /api/module-store/{}/{}` (internal/server/server.go:555)
+- `GET /api/modules/audit` (internal/server/api_module_overrides.go:67)
+- `GET /api/modules/libraries` (internal/server/server.go:563)
+- `GET /api/modules/web` (internal/server/server.go:566)
+- `GET /api/modules/{}/icon` (internal/server/server.go:553)
+- `GET /api/modules/{}/notices` (internal/server/server.go:554)
+- `GET /api/modules/{}/secrets` (internal/server/api_module_secrets.go:27)
+- `GET /api/modules/{}/versions` (internal/server/server.go:546)
+- `GET /api/modules/{}/web/{}/{}` (internal/server/server.go:567)
+- `GET /api/modulestore` (internal/server/api_modulestore.go:26)
+- `GET /api/modulestore/item/{}/{}` (internal/server/api_modulestore.go:28)
+- `GET /api/modulestore/media/{}/{}` (internal/server/api_modulestore.go:35)
+- `GET /api/modulestore/modules/{}/log` (internal/server/api_modulestore.go:34)
+- `GET /api/modulestore/run` (internal/server/api_modulestore.go:31)
+- `GET /api/parental/ratings` (internal/server/api_parental.go:35)
+- `GET /api/prefs` (internal/server/server.go:386)
+- `GET /api/setup/state` (internal/server/setup_state.go:181)
+- `GET /api/share/{}` (internal/server/server.go:650)
+- `GET /api/share/{}/file/{}` (internal/server/server.go:654)
+- `GET /api/share/{}/hls/{}/playlist.m3u8` (internal/server/server.go:655)
+- `GET /api/share/{}/hls/{}/seg/{}` (internal/server/server.go:656)
+- `GET /api/share/{}/image/{}` (internal/server/server.go:651)
+- `GET /api/share/{}/original/{}` (internal/server/server.go:652)
+- `GET /api/share/{}/play/{}` (internal/server/server.go:653)
+- `GET /api/users/{}/activity` (internal/server/api_parental.go:33)
+- `GET /api/users/{}/stream-limits` (internal/server/server.go:302)
+- `POST /api/extensions/jobs/{}/{}` (internal/server/extensions.go:70)
+- `POST /api/extensions/run` (internal/server/extensions.go:69)
+- `POST /api/modules/check` (internal/server/server.go:543)
+- `POST /api/modules/{}/add` (internal/server/server.go:557)
+- `POST /api/modules/{}/failed` (internal/server/server.go:568)
+- `POST /api/modules/{}/install` (internal/server/server.go:544)
+- `POST /api/modules/{}/latest` (internal/server/server.go:550)
+- `POST /api/modules/{}/pin` (internal/server/server.go:547)
+- `POST /api/modules/{}/remove` (internal/server/server.go:558)
+- `POST /api/modules/{}/rollback` (internal/server/server.go:545)
+- `POST /api/modulestore/check` (internal/server/api_modulestore.go:27)
+- `POST /api/modulestore/install` (internal/server/api_modulestore.go:29)
+- `POST /api/modulestore/run/undo` (internal/server/api_modulestore.go:32)
+- `POST /api/modulestore/stores` (internal/server/api_modulestore.go:37)
+- `POST /api/modulestore/stores/preview` (internal/server/api_modulestore.go:36)
+- `POST /api/modulestore/stores/{}/check` (internal/server/api_modulestore.go:40)
+- `POST /api/modulestore/stores/{}/fork/{}` (internal/server/api_modulestore.go:41)
+- `POST /api/modulestore/update-all` (internal/server/api_modulestore.go:30)
+- `POST /api/setup/module-steps/skip` (internal/server/setup_state.go:184)
+- `POST /api/setup/post-update/modules/{}/keep-off` (internal/server/post_update.go:291)
+- `POST /api/setup/post-update/modules/{}/remove` (internal/server/post_update.go:290)
+- `POST /api/syncplay/rooms/{}/command` (internal/server/api_syncplay.go:194)
+- `POST /api/syncplay/rooms/{}/invite` (internal/server/api_syncplay.go:193)
+- `PUT /api/module-store/{}/{}` (internal/server/server.go:556)
+- `PUT /api/modules/installed` (internal/server/server.go:562)
+- `PUT /api/modules/libraries/{}/label` (internal/server/server.go:564)
+- `PUT /api/modules/{}/autoupdate` (internal/server/server.go:549)
+- `PUT /api/modules/{}/secrets/{}` (internal/server/api_module_secrets.go:28)
+- `PUT /api/modules/{}/source` (internal/server/server.go:551)
+- `PUT /api/modulestore/stores/{}/enabled` (internal/server/api_modulestore.go:39)
+- `PUT /api/setup/state` (internal/server/setup_state.go:182)
+- `PUT /api/syncplay/rooms/{}` (internal/server/api_syncplay.go:187)
+- `PUT /api/users/{}/stream-limits` (internal/server/server.go:303)
+
+#### core setting (unmatched, 29)
+
+- `activityEnabled` (internal/server/api_tasks.go:28)
+- `activityKeepCount` (internal/server/api_tasks.go:31)
+- `activityKeepDays` (internal/server/api_tasks.go:32)
+- `animeIn` (internal/server/api_admin.go:39)
+- `audioBitrate` (internal/server/api_admin.go:37)
+- `audioCodec` (internal/server/api_admin.go:36)
+- `audioLanguage` (internal/server/api_admin.go:35)
+- `crf` (internal/server/api_admin.go:37)
+- `directPlay` (internal/server/api_admin.go:37)
+- `episodeView` (internal/server/api_admin.go:36)
+- `ffmpegOutputArgs` (internal/server/api_admin.go:38)
+- `ffmpegVideoArgs` (internal/server/api_admin.go:37)
+- `lowPower` (internal/server/api_admin.go:36)
+- `maxBitrate` (internal/server/api_admin.go:37)
+- `maxHeight` (internal/server/api_admin.go:35)
+- `maxSpeed` (internal/server/api_admin.go:38)
+- `module.{}.secret.{}` (internal/server/api_module_secrets.go:116)
+- `moduleSetupDone` (internal/server/module_setup.go:46)
+- `modulestore.{}.{}.{}` (internal/server/api_modules.go:659)
+- `postUpdateKeptOff` (internal/server/post_update.go:353)
+- `postUpdateModules` (internal/server/post_update.go:363)
+- `qualityMode` (internal/server/api_admin.go:37)
+- `qualityProfile` (internal/server/api_admin.go:37)
+- `setupStep` (internal/server/setup_state.go:168)
+- `setupSteps` (internal/server/setup_state.go:172)
+- `subtitleLanguage` (internal/server/api_admin.go:35)
+- `theme` (internal/server/api_admin.go:38)
+- `whatsNewHidden.{}` (internal/server/post_update.go:574)
+- `x264Preset` (internal/server/api_admin.go:37)
+
+#### core flag (unmatched, 1)
+
+- `wittymediaserver __module-sandbox` (internal/modules/sandbox.go:12)
+
+#### core env (unmatched, 9)
+
+- `JAVA_HOME` (internal/modules/proc.go:293)
+- `ProgramFiles(x86)` (internal/modules/proc.go:293)
+- `WITTYMODULE_DATA` (internal/modules/sandbox_linux.go:153)
+- `WITTYMODULE_WRITE` (internal/modules/sandbox_linux.go:156)
+- `WMS_FFMPEG` (internal/config/config.go:412)
+- `WMS_FFPROBE` (internal/config/config.go:413)
+- `WMS_MACHINE` (internal/pace/pace.go:85)
+- `WMS_NO_MODULE_FORKS` (internal/modules/manager.go:716)
+- `WMS_TUNER_COMMANDS` (internal/server/host_api.go:156)
+
+#### core hostcall (unmatched, 12)
+
+- `doctor.Check` (internal/server/features_state.go:88)
+- `feature.call` (internal/server/extensions.go:375)
+- `lifecycle.install` (internal/modules/service.go:518)
+- `lifecycle.uninstall` (internal/modules/service.go:556)
+- `lifecycle.upgrade` (internal/modules/service.go:520)
+- `list` (internal/modules/filebrowser.go:142)
+- `places` (internal/modules/filebrowser.go:107)
+- `sdui.image` (internal/modules/sdui.go:177)
+- `sdui.items` (internal/modules/sdui.go:160)
+- `service` (internal/modules/service.go:105)
+- `service.busy` (internal/modules/service.go:249)
+- `task` (internal/modules/tasks.go:34)
+
+#### core event (unmatched, 12)
+
+- `closed` (internal/server/api_syncplay.go:743)
+- `room` (internal/server/api_syncplay.go:732)
+- `server.started` (internal/server/host_api.go:127)
+- `session.stop` (internal/server/host_sessions.go:165)
+- `syncplay.command:next` (internal/syncplay/engine.go:86)
+- `syncplay.command:pause` (internal/syncplay/engine.go:84)
+- `syncplay.command:play` (internal/syncplay/engine.go:83)
+- `syncplay.command:previous` (internal/syncplay/engine.go:87)
+- `syncplay.command:queue` (internal/syncplay/engine.go:90)
+- `syncplay.command:rate` (internal/syncplay/engine.go:89)
+- `syncplay.command:seek` (internal/syncplay/engine.go:85)
+- `syncplay.command:select` (internal/syncplay/engine.go:88)
+
+### Unmatched: library (62)
+
+#### library route (unmatched, 47)
+
+- `DELETE /api/annotations/{}` (internal/server/server.go:430); planned by RT1-006, which isn't a parity row todo or partial
+- `DELETE /api/karaoke/separator` (internal/server/api_separator_install.go:85); planned by RT1-182, which isn't a parity row todo or partial
+- `DELETE /api/media/{}/canvas` (internal/server/api_media_extras.go:35); planned by RT2-106, which isn't a parity row todo or partial
+- `DELETE /api/media/{}/canvas/loop` (internal/server/api_media_extras.go:42); planned by RT2-111, which isn't a parity row todo or partial
+- `DELETE /api/media/{}/stems/{}` (internal/server/api_media_extras.go:43); planned by RT2-119, which isn't a parity row todo or partial
+- `DELETE /api/music/lyrics-cache` (internal/server/server.go:450); planned by RT3-037, which isn't a parity row todo or partial
+- `DELETE /api/music/lyrics/{}` (internal/server/server.go:449); planned by RT3-036, which isn't a parity row todo or partial
+- `DELETE /api/views/{}` (internal/server/server.go:337); planned by LAY-168, which isn't a parity row todo or partial
+- `GET /api/dictionary` (internal/server/server.go:432); planned by RT1-113, which isn't a parity row todo or partial
+- `GET /api/discover/where-to-watch` (internal/server/api_media_extras.go:48); planned by RT1-114, which isn't a parity row todo or partial
+- `GET /api/items/{}/annotations` (internal/server/server.go:427); planned by RT1-149, which isn't a parity row todo or partial
+- `GET /api/items/{}/epub/{}` (internal/server/server.go:426); planned by RT1-161, which isn't a parity row todo or partial
+- `GET /api/items/{}/search` (internal/server/server.go:431); planned by RT1-177, which isn't a parity row todo or partial
+- `GET /api/karaoke/separator` (internal/server/api_separator_install.go:83); planned by RT1-183, which isn't a parity row todo or partial
+- `GET /api/karaoke/status` (internal/server/api_karaoke_auto.go:60); planned by RT1-185, which isn't a parity row todo or partial
+- `GET /api/media/{}/canvas` (internal/server/api_media_extras.go:31); planned by RT2-107, which isn't a parity row todo or partial
+- `GET /api/media/{}/canvas/file` (internal/server/api_media_extras.go:33); planned by RT2-109, which isn't a parity row todo or partial
+- `GET /api/media/{}/karaoke` (internal/server/api_karaoke_auto.go:58); planned by RT2-114, which isn't a parity row todo or partial
+- `GET /api/media/{}/stems` (internal/server/api_media_extras.go:36); planned by RT2-118, which isn't a parity row todo or partial
+- `GET /api/media/{}/stems/{}` (internal/server/api_media_extras.go:37); planned by RT2-120, which isn't a parity row todo or partial
+- `GET /api/music/artist` (internal/server/server.go:443); planned by RT3-028, which isn't a parity row todo or partial
+- `GET /api/music/artist-photo` (internal/server/server.go:444); planned by RT3-029, which isn't a parity row todo or partial
+- `GET /api/music/extras/{}` (internal/server/server.go:441); planned by RT3-030, which isn't a parity row todo or partial
+- `GET /api/music/extras/{}/file` (internal/server/server.go:442); planned by RT3-031, which isn't a parity row todo or partial
+- `GET /api/music/home` (internal/server/server.go:436); planned by RT3-026, which isn't a parity row todo or partial
+- `GET /api/music/likes` (internal/server/server.go:438); planned by RT3-027, which isn't a parity row todo or partial
+- `GET /api/music/loudness/{}` (internal/server/server.go:440); planned by RT3-032, which isn't a parity row todo or partial
+- `GET /api/music/radio/{}` (internal/server/server.go:439); planned by RT3-033, which isn't a parity row todo or partial
+- `GET /api/music/songs` (internal/server/server.go:437); planned by RT3-025, which isn't a parity row todo or partial
+- `GET /api/views/{}/titles` (internal/server/server.go:338); planned by LAY-169, which isn't a parity row todo or partial
+- `POST /api/items/{}/annotations` (internal/server/server.go:428); planned by RT1-150, which isn't a parity row todo or partial
+- `POST /api/karaoke/separator/install` (internal/server/api_separator_install.go:84); planned by RT1-184, which isn't a parity row todo or partial
+- `POST /api/libraries/{}/upload` (internal/server/server.go:589); planned by RT2-015, which isn't a parity row todo or partial
+- `POST /api/media/{}/karaoke/prepare` (internal/server/api_karaoke_auto.go:59); planned by RT2-115, which isn't a parity row todo or partial
+- `POST /api/music/lyrics/{}/search` (internal/server/server.go:447); planned by RT3-039, which isn't a parity row todo or partial
+- `POST /api/views` (internal/server/server.go:335); planned by LAY-166, which isn't a parity row todo or partial
+- `PUT /api/annotations/{}` (internal/server/server.go:429); planned by RT1-007, which isn't a parity row todo or partial
+- `PUT /api/libraries/{}/main` (internal/server/api_channels.go:51); planned by RT2-009, which isn't a parity row todo or partial
+- `PUT /api/media/{}/canvas` (internal/server/api_media_extras.go:34); planned by RT2-108, which isn't a parity row todo or partial
+- `PUT /api/media/{}/canvas/loop` (internal/server/api_media_extras.go:41); planned by RT2-112, which isn't a parity row todo or partial
+- `PUT /api/media/{}/canvas/source` (internal/server/api_media_extras.go:40); planned by RT2-113, which isn't a parity row todo or partial
+- `PUT /api/media/{}/markers` (internal/server/api_media_extras.go:45); planned by RT2-117, which isn't a parity row todo or partial
+- `PUT /api/media/{}/stems/{}` (internal/server/api_media_extras.go:38); planned by RT2-121, which isn't a parity row todo or partial
+- `PUT /api/music/lyrics/{}` (internal/server/server.go:448); planned by RT3-035, which isn't a parity row todo or partial
+- `PUT /api/music/lyrics/{}/offset` (internal/server/server.go:446); planned by RT3-038, which isn't a parity row todo or partial
+- `PUT /api/shows/{}/view` (internal/server/server.go:396); planned by RT4-055, which isn't a parity row todo or partial
+- `PUT /api/views/{}` (internal/server/server.go:336); planned by RT4-160, which isn't a parity row todo or partial
+
+#### library setting (unmatched, 9)
+
+- `httpsEnabled` (internal/server/api_summary.go:29)
+- `karaokeAuto` (internal/server/api_karaoke_auto.go:48); planned by BIM-294, which isn't a parity row todo or partial
+- `karaokeCacheMB` (internal/server/api_karaoke_auto.go:49); planned by SET-157, which isn't a parity row todo or partial
+- `karaokeDevice` (internal/server/api_separator_install.go:47); planned by SET-158, which isn't a parity row todo or partial
+- `karaokeLibrary` (internal/server/api_karaoke_library.go:33); planned by SET-155, which isn't a parity row todo or partial
+- `lyricsMirror` (internal/server/api_lyrics.go:244); planned by SET-163, which isn't a parity row todo or partial
+- `lyricsMusixmatchKey` (internal/server/api_lyrics.go:249); planned by SET-164, which isn't a parity row todo or partial
+- `musicInfoOnline` (internal/server/api_lyrics.go:40); planned by SET-165, which isn't a parity row todo or partial
+- `remoteMode` (internal/server/api_summary.go:29)
+
+#### library hostcall (unmatched, 1)
+
+- `scan.describe` (internal/library/scan_hooks.go:644); planned by PLAY-566, which isn't a parity row todo or partial
+
+#### library job (unmatched, 5)
+
+- `task-type:analysis` (internal/tasks/tasks.go:57)
+- `task-type:scan` (internal/library/scan.go:164); planned by RT4-078, which isn't a parity row todo or partial
+- `task-type:tdarr` (internal/libtranscode/tdarrlink.go:302)
+- `task-type:thumbnails` (internal/tasks/tasks.go:59)
+- `task-type:transcode` (internal/server/streams_live.go:143); planned by RT4-078, which isn't a parity row todo or partial
+
+### Unmatched: system (14)
+
+#### system route (unmatched, 7)
+
+- `DELETE /api/system/tasks/history` (internal/server/api_tasks.go:46); planned by RT4-079, which isn't a parity row todo or partial
+- `DELETE /api/system/tasks/history/{}` (internal/server/api_tasks.go:47); planned by RT4-081, which isn't a parity row todo or partial
+- `GET /api/licenses` (internal/server/server.go:489); planned by RT2-036, which isn't a parity row todo or partial
+- `GET /api/time` (internal/server/api_tvextras.go:33); planned by RT4-103, which isn't a parity row todo or partial
+- `POST /api/system/tasks/{}/pause` (internal/server/api_tasks.go:48); planned by RT4-084, which isn't a parity row todo or partial
+- `POST /api/system/tasks/{}/resume` (internal/server/api_tasks.go:49); planned by RT4-085, which isn't a parity row todo or partial
+- `POST /api/system/tasks/{}/retry` (internal/server/api_tasks.go:51); planned by RT4-086, which isn't a parity row todo or partial
+
+#### system setting (unmatched, 5)
+
+- `noPoster` (cmd/wittymediaserver/serve_cmd.go:283); planned by SET-143, which isn't a parity row todo or partial
+- `saveMetadata` (cmd/wittymediaserver/serve_cmd.go:282); planned by SET-103, which isn't a parity row todo or partial
+- `tmdbKey` (cmd/wittymediaserver/serve_cmd.go:268); planned by SET-079, which isn't a parity row todo or partial
+- `tvdbKey` (cmd/wittymediaserver/serve_cmd.go:273); planned by SET-080, which isn't a parity row todo or partial
+- `tvdbPin` (cmd/wittymediaserver/serve_cmd.go:273); planned by SET-081, which isn't a parity row todo or partial
+
+#### system job (unmatched, 2)
+
+- `task-type:diagnose` (internal/diagnose/job.go:259); planned by RT4-078, which isn't a parity row todo or partial
+- `task-type:update` (internal/tasks/tasks.go:65); planned by RT4-078, which isn't a parity row todo or partial
+
+### Unmatched: sdui (52)
+
+#### sdui route (unmatched, 50)
+
+- `DELETE /api/branding/logo` (internal/server/server.go:496)
+- `DELETE /api/sdui/draft` (internal/server/api_sdui_admin.go:52)
+- `DELETE /api/sdui/experience` (internal/server/sdui_experiences.go:117)
+- `DELETE /api/sdui/placements` (internal/server/sdui_placements.go:51)
+- `DELETE /api/theme/modules/{}` (internal/server/api_theme.go:43)
+- `DELETE /api/theme/personal` (internal/server/api_theme.go:46)
+- `GET /api/branding/logo` (internal/server/server.go:494)
+- `GET /api/sdui/config` (internal/server/api_sdui_admin.go:35)
+- `GET /api/sdui/config/diff` (internal/server/api_sdui_admin.go:38)
+- `GET /api/sdui/config/experience` (internal/server/sdui_experiences.go:118)
+- `GET /api/sdui/config/history` (internal/server/api_sdui_admin.go:37)
+- `GET /api/sdui/config/pages` (internal/server/api_sdui_admin.go:40)
+- `GET /api/sdui/draft` (internal/server/api_sdui_admin.go:50)
+- `GET /api/sdui/export` (internal/server/api_sdui_admin.go:55)
+- `GET /api/sdui/modules` (internal/server/sdui_modules.go:445)
+- `GET /api/sdui/modules/settings` (internal/server/sdui_modules.go:447)
+- `GET /api/sdui/modules/{}/images/{}` (internal/server/sdui_modules.go:446)
+- `GET /api/sdui/modules/{}/settings` (internal/server/sdui_modules.go:449)
+- `GET /api/sdui/pages/{}/sections/{}/items` (internal/server/api_sdui.go:142)
+- `GET /api/sdui/placements` (internal/server/sdui_placements.go:49)
+- `GET /api/sdui/presets` (internal/server/api_sdui_admin.go:48)
+- `GET /api/sdui/preview` (internal/server/setup_state.go:185)
+- `GET /api/sdui/slots/{}` (internal/server/sdui_modules.go:448)
+- `GET /api/sdui/topshelf` (internal/server/api_sdui.go:146)
+- `GET /api/sdui/tv-summary/{}` (internal/server/api_sdui.go:147)
+- `GET /api/theme/modules/{}` (internal/server/api_theme.go:41)
+- `GET /api/theme/personal` (internal/server/api_theme.go:44)
+- `GET /api/themes/{}/download` (internal/server/server.go:280)
+- `GET /api/themes/{}/tokens.json` (internal/server/server.go:285)
+- `GET /api/themes/{}/{}` (internal/server/server.go:281)
+- `POST /api/sdui/config/rollback/{}` (internal/server/api_sdui_admin.go:39)
+- `POST /api/sdui/draft/preview` (internal/server/api_sdui_admin.go:54)
+- `POST /api/sdui/draft/publish` (internal/server/api_sdui_admin.go:53)
+- `POST /api/sdui/import` (internal/server/api_sdui_admin.go:56)
+- `POST /api/sdui/presets/{}/apply` (internal/server/api_sdui_admin.go:49)
+- `POST /api/themes/custom` (internal/server/server.go:389)
+- `POST /api/themes/mine` (internal/server/server.go:388)
+- `PUT /api/branding/logo` (internal/server/server.go:495)
+- `PUT /api/sdui/config` (internal/server/api_sdui_admin.go:36)
+- `PUT /api/sdui/config/experience` (internal/server/sdui_experiences.go:119)
+- `PUT /api/sdui/config/navigation` (internal/server/api_sdui_admin.go:45)
+- `PUT /api/sdui/config/pages/{}` (internal/server/api_sdui_admin.go:42)
+- `PUT /api/sdui/draft` (internal/server/api_sdui_admin.go:51)
+- `PUT /api/sdui/experience` (internal/server/sdui_experiences.go:116)
+- `PUT /api/sdui/modules/{}/settings` (internal/server/sdui_modules.go:450)
+- `PUT /api/sdui/modules/{}/settings/personal` (internal/server/sdui_modules.go:451)
+- `PUT /api/sdui/placements` (internal/server/sdui_placements.go:50)
+- `PUT /api/theme/global` (internal/server/api_theme.go:40)
+- `PUT /api/theme/modules/{}` (internal/server/api_theme.go:42)
+- `PUT /api/theme/personal` (internal/server/api_theme.go:45)
+
+#### sdui setting (unmatched, 1)
+
+- `module.{}.settings` (internal/server/sdui_modules.go:545)
+
+#### sdui job (unmatched, 1)
+
+- `task-type:other` (internal/server/api_canvas_generate.go:144)
+
+### Unmatched: wittyplay (1)
+
+#### wittyplay job (unmatched, 1)
+
+- `task-type:games` (internal/tasks/tasks.go:61)
+
+## Planned: being built, not answered yet (11)
+
+### Planned: library (9)
+
+#### library route (planned, 7)
+
+- `GET /api/items/{}/book` (internal/server/server.go:424); readers: a book's reading information (RT1-153)
+- `GET /api/items/{}/image` (internal/server/server.go:586); photos: a picture at a chosen width (RT1-163)
+- `GET /api/items/{}/original` (internal/server/server.go:587); photos: the untouched original, held to the download limits (RT1-165)
+- `GET /api/items/{}/page/{}` (internal/server/server.go:425); readers: one page as a picture (RT1-166)
+- `GET /api/media-types` (internal/server/server.go:415); library: which formats and codecs the server plays (RT2-105)
+- `GET /api/photos/ai` (internal/server/server.go:584); photos: the report on local picture recognition (RT3-089)
+- `POST /api/items/{}/download` (internal/server/server.go:464); podcasts: keeping an episode in its library (RT1-159)
+
+#### library env (planned, 1)
+
+- `WMS_GAMING_TESTCORE` (internal/server/scan_modules.go:192); module WittyPlay: showing the test game console (SET-066)
+
+#### library hostcall (planned, 1)
+
+- `scan.choices` (internal/server/scan_modules.go:122); library: the values a module's library can be held to, such as a console (RT2-007)
+
+### Planned: system (2)
+
+#### system route (planned, 1)
+
+- `GET /api/licenses/{}` (internal/server/server.go:490); system: one licence's text (RT2-037)
+
+#### system setting (planned, 1)
+
+- `musicbrainz` (cmd/wittymediaserver/serve_cmd.go:278); system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings) (SET-127)
+
+## Parity rows still open (1440)
+
+Rows of the pages in `docs/plans/parity/` marked todo or partial: each page says what is missing.
+
+- BIM-022 (partial, [built-in-modules.md](parity/built-in-modules.md)): Show the channel's name under its logo, or the logo alone
+- BIM-127 (partial, [built-in-modules.md](parity/built-in-modules.md)): Make a clone with the Clone station wizard
+- BIM-179 (partial, [built-in-modules.md](parity/built-in-modules.md)): Take channels and streams from WittyTuner's service
+- BIM-193 (partial, [built-in-modules.md](parity/built-in-modules.md)): Pass H.264 through without converting
+- BIM-337 (partial, [built-in-modules.md](parity/built-in-modules.md)): Keep a small player floating over the guide
+- BIM-357 (partial, [built-in-modules.md](parity/built-in-modules.md)): Show channel logos in the guide, cards and on the picture
+- BIM-360 (partial, [built-in-modules.md](parity/built-in-modules.md)): Choose a channel's logo in its editor
+- BIM-368 (partial, [built-in-modules.md](parity/built-in-modules.md)): Manage the bumper library (uploads and picks shared by channels)
+- BIM-374 (partial, [built-in-modules.md](parity/built-in-modules.md)): Use the built-in WittyTV sets of channels on the guide with keys and a remote
+- BIM-382 (partial, [built-in-modules.md](parity/built-in-modules.md)): Download a network's or studio's logo from the logo service
+- DSC-003 (partial, [discs-player.md](parity/discs-player.md)): Full player controls: Title menu; Play movie; Menu; Play on another device; mini player; remote; viewing settings; full screen; Resume; Skip or Continue on stills
+- DSC-010 (partial, [discs-player.md](parity/discs-player.md)): 3D picture: stereo layer and output, with a "3D on" chip and Turn off
+- DSC-024 (partial, [discs-player.md](parity/discs-player.md)): Per-disc "Disc settings" dialog: what is on the disc, when it is inserted, and the insert effect
+- DSC-025 (partial, [discs-player.md](parity/discs-player.md)): "Name titles and scenes" dialog: an administrator's own names for the film, its scenes and the disc's other titles, for everyone
+- DSC-026 (partial, [discs-player.md](parity/discs-player.md)): Each disc's module route: Blu-rays go to WittyBluray's pages, DVDs to WittyDVD's
+- DSC-027 (partial, [discs-player.md](parity/discs-player.md)): Disc remote hook: the player's disc session with its remote actions
+- DSC-028 (partial, [discs-player.md](parity/discs-player.md)): Stalls while playing a disc stream: waiting for a seek or a segment, stepping over a small hole in what is buffered, and ended while standing still near the end
+- MPL-070 (partial, [discs-player.md](parity/discs-player.md)): Drive reads for the copy: reads are retried when they fail; a disc that will not read stops the copy
+- MPL-071 (partial, [discs-player.md](parity/discs-player.md)): Copy: table of contents read from the drive; audio tracks, data tracks not copied
+- LAY-024 (todo, [layouts.md](parity/layouts.md)): Theme choice on this device: pick any theme on this device, or follow the server's
+- LAY-025 (todo, [layouts.md](parity/layouts.md)): Automatic theme: light or dark, as this device's own setting says
+- LAY-027 (todo, [layouts.md](parity/layouts.md)): Remove a theme (admin): removes a theme that is not built in
+- LAY-028 (todo, [layouts.md](parity/layouts.md)): Import a theme ZIP from Appearance: for everyone (admin) or for this profile only
+- LAY-029 (todo, [layouts.md](parity/layouts.md)): Download a theme ZIP from Appearance
+- LAY-030 (todo, [layouts.md](parity/layouts.md)): Theme maker: a theme of your own from a few choices, shown as you choose it
+- LAY-031 (todo, [layouts.md](parity/layouts.md)): A profile's own theme on this device, kept in the browser and on the server
+- LAY-047 (todo, [layouts.md](parity/layouts.md)): Name editor in Settings: `Settings, Appearance, Name and logo`: Edit name and logo, Reset to default
+- LAY-054 (partial, [layouts.md](parity/layouts.md)): Server name position in the frame
+- LAY-055 (partial, [layouts.md](parity/layouts.md)): Menu position in the frame (the menu's place is always shown; it cannot be hidden)
+- LAY-056 (partial, [layouts.md](parity/layouts.md)): Search position in the frame, and whether it is shown
+- LAY-057 (partial, [layouts.md](parity/layouts.md)): You (profile) position in the frame (cannot be hidden)
+- LAY-058 (partial, [layouts.md](parity/layouts.md)): Clock position and visibility
+- LAY-059 (partial, [layouts.md](parity/layouts.md)): Dock position (the row of controls): top, bottom or side; shown or hidden
+- LAY-060 (todo, [layouts.md](parity/layouts.md)): Key legend (the key hints along the bottom): shown or hidden for this profile, follows the profile to other devices
+- LAY-061 (partial, [layouts.md](parity/layouts.md)): Spotlight (hero) style: how the featured picture at the top of Home is drawn
+- LAY-062 (todo, [layouts.md](parity/layouts.md)): Shell layout presets: whole arrangements applied from one button
+- LAY-063 (todo, [layouts.md](parity/layouts.md)): Layout editor: which devices the picture is for
+- LAY-064 (todo, [layouts.md](parity/layouts.md)): Layout editor: who the layout is for (admin)
+- LAY-065 (todo, [layouts.md](parity/layouts.md)): Layout editor: move a region with the keyboard
+- LAY-066 (todo, [layouts.md](parity/layouts.md)): Layout editor: move a region with a mouse or touch
+- LAY-067 (todo, [layouts.md](parity/layouts.md)): Layout editor: undo and redo of every change while editing
+- LAY-068 (todo, [layouts.md](parity/layouts.md)): Layout editor: reset to the look's own layout
+- LAY-069 (todo, [layouts.md](parity/layouts.md)): Layout editor: side panel for the selected region
+- LAY-070 (todo, [layouts.md](parity/layouts.md)): Layout editor: show a hidden region again
+- LAY-071 (todo, [layouts.md](parity/layouts.md)): Open the layout editor: from Appearance, Edit layout; from Settings; or the keyboard shortcut
+- LAY-077 (partial, [layouts.md](parity/layouts.md)): Look: overlay menu (the top bar lies over the page, transparent until the page scrolls)
+- LAY-078 (todo, [layouts.md](parity/layouts.md)): Look: effects of finish (glass, gloss, glow, texture, bevel)
+- LAY-080 (todo, [layouts.md](parity/layouts.md)): Look: type set
+- LAY-082 (todo, [layouts.md](parity/layouts.md)): Look: motion (focus style, screen change, overshoot)
+- LAY-090 (todo, [layouts.md](parity/layouts.md)): Look picker on this device: each look drawn as this device shows it, then the colours page
+- LAY-091 (todo, [layouts.md](parity/layouts.md)): Look setup step on first run: choose a look and colours in the setup wizard
+- LAY-095 (partial, [layouts.md](parity/layouts.md)): Customise this page (Home and other pages): which rows show, in what order, pinned, with what density, card size and default tab
+- LAY-096 (partial, [layouts.md](parity/layouts.md)): Customise this page: move a row up or down, and hide or show it
+- LAY-097 (partial, [layouts.md](parity/layouts.md)): Customise this page: pin a row to the top
+- LAY-098 (partial, [layouts.md](parity/layouts.md)): Customise this page: density of a page for this profile
+- LAY-099 (partial, [layouts.md](parity/layouts.md)): Customise this page: card size of one row
+- LAY-100 (todo, [layouts.md](parity/layouts.md)): Customise this page: default tab of a tabbed row
+- LAY-108 (partial, [layouts.md](parity/layouts.md)): Library pages (built in): photos (recently added in each photo library, picture cards with titles hidden); books (continue reading, new in each book library); games (continue playing, recent per game library)
+- LAY-112 (partial, [layouts.md](parity/layouts.md)): Other built-in pages: search (recent searches; a filter bar with a year), Live TV, music, photos, books, games, collections
+- LAY-113 (partial, [layouts.md](parity/layouts.md)): Main menu as shipped (the built-in menu entries and where each sits by device)
+- LAY-126 (partial, [layouts.md](parity/layouts.md)): Section heading style: plain, band (a coloured header row) or underline
+- LAY-140 (partial, [layouts.md](parity/layouts.md)): Phone and narrow-window switch in the web app: the layouts that change under a narrow width
+- LAY-141 (partial, [layouts.md](parity/layouts.md)): Wide-screen side menu fold: fold the side menu to a rail or fully on a wide window; the choice is remembered
+- LAY-142 (partial, [layouts.md](parity/layouts.md)): Menu on phones: the bottom tab bar (always on a phone), with libraries and Collections under More
+- LAY-143 (partial, [layouts.md](parity/layouts.md)): Top bar when it is full: a More menu, or scroll sideways
+- LAY-144 (partial, [layouts.md](parity/layouts.md)): Side menu when folded: keep the icons, or hide it
+- LAY-145 (partial, [layouts.md](parity/layouts.md)): Group the menu into Watch, Listen, Read and Play
+- LAY-146 (partial, [layouts.md](parity/layouts.md)): Arrange the menu: the order of menu entries and which are hidden, for this profile
+- LAY-150 (partial, [layouts.md](parity/layouts.md)): Menu style for the device: side, top or both (the stored nav style)
+- LAY-151 (partial, [layouts.md](parity/layouts.md)): Television menus: the top menu shown when focus goes up, and the side menu opened by going left
+- LAY-152 (partial, [layouts.md](parity/layouts.md)): The Dock on a television: the controls row at the bottom, locked so a profile cannot move or hide it
+- LAY-153 (partial, [layouts.md](parity/layouts.md)): Library header on every library page: the name, the count, the sort buttons, the direction switch and the tools
+- LAY-155 (todo, [layouts.md](parity/layouts.md)): Studio and network page sorts: Title A to Z (default); Newest; Oldest; Recently added; Highest rated; Best quality
+- LAY-156 (todo, [layouts.md](parity/layouts.md)): Music album sorts per kind: albums (Title, Artist, Newest, Recently added, Most played); artists (Name, Most albums); playlists (Name)
+- LAY-157 (todo, [layouts.md](parity/layouts.md)): Track list sorts: Title, Artist, Album, Year, Date added (default), Length
+- LAY-158 (partial, [layouts.md](parity/layouts.md)): Music songs views: All songs (default), Liked, Most played, Played lately, Newest
+- LAY-159 (partial, [layouts.md](parity/layouts.md)): Music page shapes: list, grid or shelves, by page
+- LAY-160 (todo, [layouts.md](parity/layouts.md)): Cover flow view (albums or audiobooks, as a row of covers you move through)
+- LAY-161 (partial, [layouts.md](parity/layouts.md)): Photo views: photo timeline and photo map (the photos page's native views)
+- LAY-174 (todo, [layouts.md](parity/layouts.md)): Category editor for a library (admin): the same arrangement from the library's page
+- LAY-175 (partial, [layouts.md](parity/layouts.md)): Browse filter bar on a library page: the filters a person can set
+- LAY-177 (partial, [layouts.md](parity/layouts.md)): Top Shelf rows (tvOS): `GET /api/sdui/topshelf` for the Apple TV app's Top Shelf, sized for hd or 4k
+- LAY-179 (partial, [layouts.md](parity/layouts.md)): TV mode: the television layout and remote driving of the app, switched on for this device
+- LAY-181 (todo, [layouts.md](parity/layouts.md)): Television parts that need a computer: pieces of a screen a remote cannot do (making a theme, importing a theme, editing the layout, name and logo, customising a page, canvas studio, and others)
+- LAY-187 (partial, [layouts.md](parity/layouts.md)): Ten-foot text and focus sizes for a television (theme tokens)
+- LAY-188 (partial, [layouts.md](parity/layouts.md)): Remote and controller focus on TV: arrow and remote keys move focus; OK selects; the focus ring follows the remote
+- LAY-189 (todo, [layouts.md](parity/layouts.md)): Poster tilt: posters lean toward the pointer (or settle in toward a remote's focus) with a soft light
+- LAY-190 (todo, [layouts.md](parity/layouts.md)): Moving backgrounds: a song, album or title with a canvas plays it behind the page (a short silent looping video)
+- LAY-191 (partial, [layouts.md](parity/layouts.md)): Reduced motion (the device's own setting): what stops moving
+- LAY-192 (todo, [layouts.md](parity/layouts.md)): Reduced transparency (the device's own setting, phones): glass and blur are dropped
+- LAY-193 (todo, [layouts.md](parity/layouts.md)): Light or dark: the theme scheme as the device states it (the default theme follows the device's light setting)
+- LAY-194 (partial, [layouts.md](parity/layouts.md)): Spacing (density) on this device: Comfortable (default), Compact, Spacious
+- LAY-195 (todo, [layouts.md](parity/layouts.md)): Font and text size: one type scale in rem, so it follows the reader's own text size; type sizes per device profile
+- LAY-197 (todo, [layouts.md](parity/layouts.md)): Right-to-left layout: when the app's language is written right to left, the page is drawn right to left
+- LAY-198 (todo, [layouts.md](parity/layouts.md)): Per-device choices kept in this browser: density, menu style, side menu folded, layout theme, player view, language
+- LAY-200 (todo, [layouts.md](parity/layouts.md)): Profile preferences that follow a profile to other devices (kept in its interface document): posterTilt, canvases, keyLegend, legalNotes, customTheme, navLook, tvGuideBarOpen, updateLater
+- LAY-201 (todo, [layouts.md](parity/layouts.md)): Legal notices shown at the foot of pages: shown in full, or folded to a Legal notice button
+- LAY-202 (todo, [layouts.md](parity/layouts.md)): Player view options (how a video looks while it plays): control bar, seek bar, chapter marks, hide the controls, picture fit or fill, disc subtitle size, saved per browser
+- LAY-203 (todo, [layouts.md](parity/layouts.md)): Player view options (disc and remote): DVD remote style, forced subtitles, disc locks, scene panel pausing
+- LAY-204 (todo, [layouts.md](parity/layouts.md)): Player view options (3D video): mode off, side by side or top and bottom; shown as 2D or anaglyph; kept for one item only
+- LAY-205 (todo, [layouts.md](parity/layouts.md)): Player view options kept per disc or video: a choice made for one disc or video wins over the global choice
+- LAY-208 (todo, [layouts.md](parity/layouts.md)): Design page for administrators (`/design`): every shared part in one place, in whatever theme is in use
+- LAY-209 (todo, [layouts.md](parity/layouts.md)): Settings search entries for the appearance sections (jump to Theme, Look, Motion and big screens, Player, Name and logo)
+- LAY-226 (todo, [layouts.md](parity/layouts.md)): Pages and menu editor (admin, Settings, Pages and menu): tabs for Pages, Navigation, Looks, Ready-made pages and sections, and History and files
+- LIB-082 (partial, [library.md](parity/library.md)): Podcast library: subscriptions to RSS feeds; each episode is an audio item whose path is its audio address; feeds reloaded every 2 hours from a minute after start; a downloaded episode becomes a file in the library folder
+- LIB-089 (partial, [library.md](parity/library.md)): Book library: files sharing one name in a folder are one book in several formats; the best readable format is used and the rest ignored
+- LIB-092 (partial, [library.md](parity/library.md)): Comic archives (CBZ, CBR, CB7, CBT) read whatever their names claim; ZIP read in place, RAR, 7-Zip and TAR unpacked by a child process into a trimmed cache folder
+- LIB-094 (todo, [library.md](parity/library.md)): DjVu pages drawn a few at a time, through DjVuLibre's tool, which is looked for once
+- LIB-095 (partial, [library.md](parity/library.md)): Photos library: picture and clip items; the scan reads headers only (EXIF, dimensions) with no decoding and no FFmpeg for common formats; thumbnails made the first time they are asked for
+- LIB-096 (partial, [library.md](parity/library.md)): Photo dates read from file names, and photos grouped into clusters by place or time
+- LIB-140 (partial, [library.md](parity/library.md)): Access limits for each account: what it may see, by library, kind, rating and content (adult titles, games switch)
+- CLI-171 (todo, [library.md](parity/library.md)): Customize Home layout (edit mode)
+- CLI-172 (todo, [library.md](parity/library.md)): Empty library states
+- CLI-180 (todo, [library.md](parity/library.md)): Home layout experiences
+- CLI-187 (todo, [library.md](parity/library.md)): Layout module settings
+- CLI-189 (todo, [library.md](parity/library.md)): Modules and pages from a server shown as sections
+- CLI-190 (todo, [library.md](parity/library.md)): Newer server notice
+- CLI-191 (todo, [library.md](parity/library.md)): Newer server notice (administrators)
+- CLI-192 (todo, [library.md](parity/library.md)): On TV now
+- CLI-193 (todo, [library.md](parity/library.md)): On TV now row
+- CLI-195 (todo, [library.md](parity/library.md)): Server home screen and tabs
+- CLI-198 (todo, [library.md](parity/library.md)): Add or scan a library's files
+- CLI-203 (todo, [library.md](parity/library.md)): Card sizes
+- CLI-204 (todo, [library.md](parity/library.md)): Category and collection art
+- CLI-210 (todo, [library.md](parity/library.md)): Games shelf sorts
+- CLI-216 (todo, [library.md](parity/library.md)): Library not loading state
+- CLI-229 (todo, [library.md](parity/library.md)): Saved views
+- CLI-230 (todo, [library.md](parity/library.md)): Scan a library now (administrators)
+- CLI-236 (todo, [library.md](parity/library.md)): Studio, network and service logos
+- CLI-243 (todo, [library.md](parity/library.md)): Browse grid vs list for game and music collections
+- CLI-244 (todo, [library.md](parity/library.md)): Card and poster sizes in grids
+- CLI-245 (todo, [library.md](parity/library.md)): Custom theme colours
+- CLI-250 (todo, [library.md](parity/library.md)): Grid or shelves on library pages
+- CLI-251 (todo, [library.md](parity/library.md)): Import a theme file
+- CLI-261 (todo, [library.md](parity/library.md)): Theme maker
+- CLI-263 (todo, [library.md](parity/library.md)): TV guide row height and preview size
+- CLI-264 (todo, [library.md](parity/library.md)): TV highlight and background choices
+- CLI-265 (todo, [library.md](parity/library.md)): TV theme for the guide
+- CLI-266 (todo, [library.md](parity/library.md)): Views and filters on Home page
+- CLI-267 (todo, [library.md](parity/library.md)): Administrator tools on title page
+- CLI-272 (todo, [library.md](parity/library.md)): Crumb trail
+- CLI-273 (todo, [library.md](parity/library.md)): Disc (Blu-ray style) menus and titles
+- CLI-274 (todo, [library.md](parity/library.md)): Disc and copies
+- CLI-275 (todo, [library.md](parity/library.md)): Disc choice for the film (administrators)
+- CLI-276 (todo, [library.md](parity/library.md)): Disc page
+- CLI-277 (todo, [library.md](parity/library.md)): Disc page
+- CLI-278 (todo, [library.md](parity/library.md)): Disc titles and scene names (administrators)
+- CLI-279 (todo, [library.md](parity/library.md)): Encrypted disc
+- CLI-281 (todo, [library.md](parity/library.md)): Facts table
+- CLI-282 (todo, [library.md](parity/library.md)): Film, episode, disc and show pages
+- CLI-283 (todo, [library.md](parity/library.md)): Find intros and credits (administrator)
+- CLI-286 (todo, [library.md](parity/library.md)): Layout and feature notes on item pages
+- CLI-287 (todo, [library.md](parity/library.md)): Make a canvas (administrator)
+- CLI-297 (todo, [library.md](parity/library.md)): Scene pictures
+- CLI-298 (todo, [library.md](parity/library.md)): Server task progress card
+- CLI-307 (todo, [library.md](parity/library.md)): Trailers
+- CLI-311 (todo, [library.md](parity/library.md)): Why this disc title was picked
+- CLI-312 (todo, [library.md](parity/library.md)): Why this title (disc)
+- CLI-319 (todo, [library.md](parity/library.md)): Search for other versions of lyrics online
+- CLI-328 (todo, [library.md](parity/library.md)): Search upcoming programmes
+- CLI-342 (todo, [library.md](parity/library.md)): Disc feature and bonus-feature playback choice
+- CLI-419 (todo, [library.md](parity/library.md)): Video quality choice
+- CLI-430 (todo, [library.md](parity/library.md)): Artist information
+- CLI-431 (todo, [library.md](parity/library.md)): Audio CD in the server's drive
+- CLI-438 (todo, [library.md](parity/library.md)): Booklet and text beside album
+- CLI-442 (todo, [library.md](parity/library.md)): Cover browsing
+- CLI-475 (todo, [library.md](parity/library.md)): Music videos
+- CLI-476 (todo, [library.md](parity/library.md)): Music videos library
+- CLI-478 (todo, [library.md](parity/library.md)): Play all my music
+- CLI-498 (todo, [library.md](parity/library.md)): Start a station from a song
+- CLI-499 (todo, [library.md](parity/library.md)): Station from a song
+- CLI-584 (todo, [library.md](parity/library.md)): Photo libraries
+- CLI-588 (todo, [library.md](parity/library.md)): Share links
+- IFB-001 (partial, [modules-sdk.md](parity/modules-sdk.md)): Server folders page: a page of the server's drives, usual folders and one folder's contents, for administrators only, opened from More in the menu
+- IFB-007 (partial, [modules-sdk.md](parity/modules-sdk.md)): Helper call `places`: returns where to start browsing, given the server's home folder
+- IFB-008 (partial, [modules-sdk.md](parity/modules-sdk.md)): Places discovered on the machine: drives with label, free and total space; usual folders; extra places added by the host
+- IFB-010 (partial, [modules-sdk.md](parity/modules-sdk.md)): Each listed entry: name, path, dir flag, kind, disc, size, modified time, hidden flag
+- IFB-034 (partial, [modules-sdk.md](parity/modules-sdk.md)): Helper program entry point: runs the helper protocol for the server (methods `places`, `list`, `access`, and the sdui data sources)
+- IFB-037 (partial, [modules-sdk.md](parity/modules-sdk.md)): Build targets for the helper program
+- RIG-008 (partial, [modules-sdk.md](parity/modules-sdk.md)): `POST /rigs/{id}/devices`: pair a Moonlight app from the server, using the PIN and the Sunshine user name and password
+- RIG-012 (partial, [modules-sdk.md](parity/modules-sdk.md)): Game artwork from the PC
+- RIG-018 (partial, [modules-sdk.md](parity/modules-sdk.md)): `POST /games/{id}/play`: say how a person can play a game and which ways are offered
+- RIG-036 (partial, [modules-sdk.md](parity/modules-sdk.md)): Routes in the web app: `/rigs/library/:id` (app frame), `/rigs/game/:id` (app frame), `/rigs/play/:id` (full screen)
+- RIG-037 (partial, [modules-sdk.md](parity/modules-sdk.md)): Library takeover: a library of kind `rig` opens the rig library page
+- RIG-044 (partial, [modules-sdk.md](parity/modules-sdk.md)): In-page player: picture size
+- RIG-045 (partial, [modules-sdk.md](parity/modules-sdk.md)): In-page player: frames a second
+- RIG-046 (partial, [modules-sdk.md](parity/modules-sdk.md)): In-page player: quality (bitrate)
+- RIG-047 (partial, [modules-sdk.md](parity/modules-sdk.md)): In-page player: keyboard and mouse
+- RIG-048 (partial, [modules-sdk.md](parity/modules-sdk.md)): In-page player: controllers and on-screen controller
+- RIG-049 (partial, [modules-sdk.md](parity/modules-sdk.md)): In-page player: game menu
+- RIG-050 (partial, [modules-sdk.md](parity/modules-sdk.md)): In-page player: mute and connection notice
+- RIG-051 (partial, [modules-sdk.md](parity/modules-sdk.md)): Ways to play on the game page
+- RIG-052 (partial, [modules-sdk.md](parity/modules-sdk.md)): Game PC card and status on the library and game pages
+- RIG-056 (partial, [modules-sdk.md](parity/modules-sdk.md)): Hero look of a game page
+- PHO-009 (partial, [modules-sdk.md](parity/modules-sdk.md)): Online map settings: use an online map or only the outline
+- PHO-010 (partial, [modules-sdk.md](parity/modules-sdk.md)): Photos settings page (Settings, Photos; administrators)
+- PHO-013 (partial, [modules-sdk.md](parity/modules-sdk.md)): Sdui source `recentlyAdded` for the photos pages
+- PHO-014 (partial, [modules-sdk.md](parity/modules-sdk.md)): Sdui pages: a photo library (`wittyphotos-library`), every photo library (`wittyphotos`), a library's albums (`wittyphotos-albums`), one album (`wittyphotos-album`)
+- PHO-015 (partial, [modules-sdk.md](parity/modules-sdk.md)): Sdui native views `wittyphotos.timeline` and `wittyphotos.map` (web and desktop only)
+- PHO-018 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: library page tabs
+- PHO-020 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: search in a library
+- PHO-021 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: favourites tab
+- PHO-022 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: albums tab and album page
+- PHO-023 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: album form
+- PHO-024 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: select pictures and add to album
+- PHO-027 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: scan a library from the page
+- PHO-028 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: picture viewer
+- PHO-032 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: add the open picture to an album, share it, or show it on another device
+- PHO-035 (partial, [modules-sdk.md](parity/modules-sdk.md)): Web: map base layer choice
+- PHO-043 (partial, [modules-sdk.md](parity/modules-sdk.md)): Helper calls `read`, `dimensions`, `preview`
+- PHO-049 (partial, [modules-sdk.md](parity/modules-sdk.md)): Helper program entry point and stop
+- PHO-052 (partial, [modules-sdk.md](parity/modules-sdk.md)): Build targets
+- COM-001 (todo, [modules-sdk.md](parity/modules-sdk.md)): Read a comic archive (CBZ) page by page in the reader
+- COM-002 (todo, [modules-sdk.md](parity/modules-sdk.md)): Layout: Page (one page as large as fits)
+- COM-003 (todo, [modules-sdk.md](parity/modules-sdk.md)): Layout: Spread (two pages side by side; cover alone)
+- COM-004 (todo, [modules-sdk.md](parity/modules-sdk.md)): Layout: Scroll (one vertical strip for webtoons; pages load as you near them)
+- COM-005 (todo, [modules-sdk.md](parity/modules-sdk.md)): Reading direction: left to right
+- COM-006 (todo, [modules-sdk.md](parity/modules-sdk.md)): Reading direction: right to left (manga)
+- COM-007 (todo, [modules-sdk.md](parity/modules-sdk.md)): Fit: height (whole page on screen; default)
+- COM-008 (todo, [modules-sdk.md](parity/modules-sdk.md)): Fit: width (page fills the width; scroll to read the rest)
+- COM-009 (todo, [modules-sdk.md](parity/modules-sdk.md)): Reading panel (gear button) with Layout, Reading direction and Fit
+- COM-010 (todo, [modules-sdk.md](parity/modules-sdk.md)): Settings page "Comics" (per profile; for a comic not yet opened)
+- COM-011 (todo, [modules-sdk.md](parity/modules-sdk.md)): Remembered per comic
+- COM-012 (todo, [modules-sdk.md](parity/modules-sdk.md)): First-open suggestion from the host
+- COM-013 (todo, [modules-sdk.md](parity/modules-sdk.md)): Turn pages by tapping
+- COM-014 (todo, [modules-sdk.md](parity/modules-sdk.md)): Turn pages by swipe
+- COM-015 (todo, [modules-sdk.md](parity/modules-sdk.md)): Turn pages with keys
+- COM-016 (todo, [modules-sdk.md](parity/modules-sdk.md)): Scroll keys (strip)
+- COM-017 (todo, [modules-sdk.md](parity/modules-sdk.md)): Close the comic
+- COM-018 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bars: top bar with close, title and page, and settings; footer with previous and next buttons and a page slider
+- COM-019 (todo, [modules-sdk.md](parity/modules-sdk.md)): Footer previous and next buttons follow reading direction
+- COM-020 (todo, [modules-sdk.md](parity/modules-sdk.md)): Prefetch the next pages
+- COM-021 (todo, [modules-sdk.md](parity/modules-sdk.md)): Strip progress and scroll position
+- COM-022 (todo, [modules-sdk.md](parity/modules-sdk.md)): Missing page message
+- COM-023 (todo, [modules-sdk.md](parity/modules-sdk.md)): Smooth or instant scrolling
+- COM-024 (todo, [modules-sdk.md](parity/modules-sdk.md)): Reader hint text for pointer, touch and TV
+- COM-025 (todo, [modules-sdk.md](parity/modules-sdk.md)): Look of the reader
+- COM-026 (todo, [modules-sdk.md](parity/modules-sdk.md)): Theme scope for the module's look
+- COM-027 (todo, [modules-sdk.md](parity/modules-sdk.md)): Module manifest
+- COM-028 (todo, [modules-sdk.md](parity/modules-sdk.md)): Integration file: web >= 5; reader for format `cbz`
+- COM-029 (todo, [modules-sdk.md](parity/modules-sdk.md)): Standalone export for other apps
+- COM-030 (todo, [modules-sdk.md](parity/modules-sdk.md)): Build targets
+- PDF-001 (todo, [modules-sdk.md](parity/modules-sdk.md)): Read a PDF in the reader
+- PDF-002 (todo, [modules-sdk.md](parity/modules-sdk.md)): Continuous pages with scrolling
+- PDF-003 (todo, [modules-sdk.md](parity/modules-sdk.md)): Zoom: Fit width (default)
+- PDF-004 (todo, [modules-sdk.md](parity/modules-sdk.md)): Zoom: Fit page
+- PDF-005 (todo, [modules-sdk.md](parity/modules-sdk.md)): Zoom: fixed steps 50%, 67%, 80%, 100%, 125%, 150%, 200%, 300%, 400%
+- PDF-006 (todo, [modules-sdk.md](parity/modules-sdk.md)): Zoom with the mouse wheel
+- PDF-007 (todo, [modules-sdk.md](parity/modules-sdk.md)): Pages across: one page or two pages
+- PDF-008 (todo, [modules-sdk.md](parity/modules-sdk.md)): Page colour: White (as printed; default), Sepia, Night (dark)
+- PDF-009 (todo, [modules-sdk.md](parity/modules-sdk.md)): Display panel (gear button)
+- PDF-010 (todo, [modules-sdk.md](parity/modules-sdk.md)): Settings page "PDFs" (per profile)
+- PDF-011 (todo, [modules-sdk.md](parity/modules-sdk.md)): Saved display preferences
+- PDF-012 (todo, [modules-sdk.md](parity/modules-sdk.md)): Contents panel: Outline tab
+- PDF-013 (todo, [modules-sdk.md](parity/modules-sdk.md)): Contents panel: Pages tab (page thumbnails)
+- PDF-014 (todo, [modules-sdk.md](parity/modules-sdk.md)): Go to a page
+- PDF-015 (todo, [modules-sdk.md](parity/modules-sdk.md)): Search in the document
+- PDF-016 (todo, [modules-sdk.md](parity/modules-sdk.md)): Notes and highlights panel
+- PDF-017 (todo, [modules-sdk.md](parity/modules-sdk.md)): Highlight selected text
+- PDF-018 (todo, [modules-sdk.md](parity/modules-sdk.md)): Edit a highlight
+- PDF-019 (todo, [modules-sdk.md](parity/modules-sdk.md)): Copy a citation
+- PDF-020 (todo, [modules-sdk.md](parity/modules-sdk.md)): Define a selected word
+- PDF-021 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bookmark a page
+- PDF-022 (todo, [modules-sdk.md](parity/modules-sdk.md)): Handwriting: pen, pencil and highlighter
+- PDF-023 (todo, [modules-sdk.md](parity/modules-sdk.md)): Handwriting eraser
+- PDF-024 (todo, [modules-sdk.md](parity/modules-sdk.md)): Undo and redo for ink and highlights
+- PDF-025 (todo, [modules-sdk.md](parity/modules-sdk.md)): Read aloud
+- PDF-026 (todo, [modules-sdk.md](parity/modules-sdk.md)): Exact resume
+- PDF-027 (todo, [modules-sdk.md](parity/modules-sdk.md)): Keyboard: page moves
+- PDF-028 (todo, [modules-sdk.md](parity/modules-sdk.md)): Keyboard: panel shortcuts
+- PDF-029 (todo, [modules-sdk.md](parity/modules-sdk.md)): Close the document
+- PDF-030 (todo, [modules-sdk.md](parity/modules-sdk.md)): Safety: scripts in PDFs never run; XFA forms disabled
+- PDF-031 (todo, [modules-sdk.md](parity/modules-sdk.md)): Light on small machines
+- PDF-032 (todo, [modules-sdk.md](parity/modules-sdk.md)): Selectable text layer
+- PDF-033 (todo, [modules-sdk.md](parity/modules-sdk.md)): Look of the reader
+- PDF-034 (todo, [modules-sdk.md](parity/modules-sdk.md)): Theme scope and label
+- PDF-035 (todo, [modules-sdk.md](parity/modules-sdk.md)): Module manifest
+- PDF-036 (todo, [modules-sdk.md](parity/modules-sdk.md)): Integration file
+- PDF-037 (todo, [modules-sdk.md](parity/modules-sdk.md)): Standalone export for other apps
+- PDF-038 (todo, [modules-sdk.md](parity/modules-sdk.md)): Build targets
+- EBK-001 (todo, [modules-sdk.md](parity/modules-sdk.md)): Read an EPUB 2 or EPUB 3 book
+- EBK-002 (todo, [modules-sdk.md](parity/modules-sdk.md)): Layout: Auto (default)
+- EBK-003 (todo, [modules-sdk.md](parity/modules-sdk.md)): Layout: One page
+- EBK-004 (todo, [modules-sdk.md](parity/modules-sdk.md)): Layout: Book view
+- EBK-005 (todo, [modules-sdk.md](parity/modules-sdk.md)): Layout: Scroll
+- EBK-006 (todo, [modules-sdk.md](parity/modules-sdk.md)): Turning pages by tap or click
+- EBK-007 (todo, [modules-sdk.md](parity/modules-sdk.md)): Turning pages by swipe
+- EBK-008 (todo, [modules-sdk.md](parity/modules-sdk.md)): Turning pages by keys
+- EBK-009 (todo, [modules-sdk.md](parity/modules-sdk.md)): Footer previous and next buttons, and a whole-book slider
+- EBK-010 (todo, [modules-sdk.md](parity/modules-sdk.md)): Time left estimate
+- EBK-011 (todo, [modules-sdk.md](parity/modules-sdk.md)): Resume at the same place
+- EBK-012 (todo, [modules-sdk.md](parity/modules-sdk.md)): Contents panel
+- EBK-013 (todo, [modules-sdk.md](parity/modules-sdk.md)): Search in the book
+- EBK-014 (todo, [modules-sdk.md](parity/modules-sdk.md)): Notes and highlights panel
+- EBK-015 (todo, [modules-sdk.md](parity/modules-sdk.md)): Highlight selected text
+- EBK-016 (todo, [modules-sdk.md](parity/modules-sdk.md)): Highlights tied to words
+- EBK-017 (todo, [modules-sdk.md](parity/modules-sdk.md)): Edit a highlight
+- EBK-018 (todo, [modules-sdk.md](parity/modules-sdk.md)): Citation
+- EBK-019 (todo, [modules-sdk.md](parity/modules-sdk.md)): Define a word
+- EBK-020 (todo, [modules-sdk.md](parity/modules-sdk.md)): Read aloud
+- EBK-021 (todo, [modules-sdk.md](parity/modules-sdk.md)): Read aloud speed
+- EBK-022 (todo, [modules-sdk.md](parity/modules-sdk.md)): Footnotes in a pop-up
+- EBK-023 (todo, [modules-sdk.md](parity/modules-sdk.md)): Links inside the book
+- EBK-024 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bookmark a page
+- EBK-025 (todo, [modules-sdk.md](parity/modules-sdk.md)): Handwriting: pen, pencil, highlighter
+- EBK-026 (todo, [modules-sdk.md](parity/modules-sdk.md)): Fingers turn pages while handwriting (palm rejection on)
+- EBK-027 (todo, [modules-sdk.md](parity/modules-sdk.md)): Eraser
+- EBK-028 (todo, [modules-sdk.md](parity/modules-sdk.md)): Undo and redo for highlights and handwriting
+- EBK-029 (todo, [modules-sdk.md](parity/modules-sdk.md)): Keyboard: Esc closes in order
+- EBK-030 (todo, [modules-sdk.md](parity/modules-sdk.md)): Text and display panel (gear button)
+- EBK-031 (todo, [modules-sdk.md](parity/modules-sdk.md)): Font choice
+- EBK-032 (todo, [modules-sdk.md](parity/modules-sdk.md)): Text size
+- EBK-033 (todo, [modules-sdk.md](parity/modules-sdk.md)): Line spacing
+- EBK-034 (todo, [modules-sdk.md](parity/modules-sdk.md)): Margins
+- EBK-035 (todo, [modules-sdk.md](parity/modules-sdk.md)): Justify and hyphenate
+- EBK-036 (todo, [modules-sdk.md](parity/modules-sdk.md)): Page colour
+- EBK-037 (todo, [modules-sdk.md](parity/modules-sdk.md)): Brightness
+- EBK-038 (todo, [modules-sdk.md](parity/modules-sdk.md)): Warmth (night light)
+- EBK-039 (todo, [modules-sdk.md](parity/modules-sdk.md)): Reset text and display
+- EBK-040 (todo, [modules-sdk.md](parity/modules-sdk.md)): Settings page "Books" (per profile)
+- EBK-041 (todo, [modules-sdk.md](parity/modules-sdk.md)): Saved display preferences
+- EBK-042 (todo, [modules-sdk.md](parity/modules-sdk.md)): Chapter content shown in a sandbox
+- EBK-043 (todo, [modules-sdk.md](parity/modules-sdk.md)): Top bar buttons
+- EBK-044 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bars hide and return
+- EBK-045 (todo, [modules-sdk.md](parity/modules-sdk.md)): Page turn animation
+- EBK-046 (todo, [modules-sdk.md](parity/modules-sdk.md)): Module manifest
+- EBK-047 (todo, [modules-sdk.md](parity/modules-sdk.md)): Integration file
+- EBK-048 (todo, [modules-sdk.md](parity/modules-sdk.md)): Theme scope and label
+- EBK-049 (todo, [modules-sdk.md](parity/modules-sdk.md)): Look of the reader
+- EBK-050 (todo, [modules-sdk.md](parity/modules-sdk.md)): Standalone export for other apps
+- EBK-051 (todo, [modules-sdk.md](parity/modules-sdk.md)): Build targets
+- STA-044 (partial, [modules-sdk.md](parity/modules-sdk.md)): Files made in the browser
+- STA-050 (partial, [modules-sdk.md](parity/modules-sdk.md)): Live numbers stream and pause
+- VIS-001 (partial, [modules-sdk.md](parity/modules-sdk.md)): Light show that follows the music, full screen or in a panel
+- VIS-002 (partial, [modules-sdk.md](parity/modules-sdk.md)): Turn the visualizer on or off
+- VIS-004 (partial, [modules-sdk.md](parity/modules-sdk.md)): Effect picker in the player bar and in the Effect setting
+- VIS-007 (partial, [modules-sdk.md](parity/modules-sdk.md)): Change effect on a timer
+- VIS-009 (partial, [modules-sdk.md](parity/modules-sdk.md)): Only my favourites
+- VIS-012 (partial, [modules-sdk.md](parity/modules-sdk.md)): Speed: how fast effects move
+- VIS-013 (partial, [modules-sdk.md](parity/modules-sdk.md)): Colour: the effect's own colour families, or the theme's accent
+- VIS-015 (partial, [modules-sdk.md](parity/modules-sdk.md)): Calm mode
+- VIS-016 (partial, [modules-sdk.md](parity/modules-sdk.md)): Flashing notice and flash guard
+- VIS-019 (partial, [modules-sdk.md](parity/modules-sdk.md)): Show the frame rate and resolution
+- VIS-021 (partial, [modules-sdk.md](parity/modules-sdk.md)): Loop stops when hidden
+- VIS-022 (partial, [modules-sdk.md](parity/modules-sdk.md)): Renderers: WebGL 2 or plain canvas
+- VIS-024 (partial, [modules-sdk.md](parity/modules-sdk.md)): How the music is heard (audio tap)
+- VIS-026 (partial, [modules-sdk.md](parity/modules-sdk.md)): Keyboard controls
+- VIS-027 (partial, [modules-sdk.md](parity/modules-sdk.md)): On-screen controls bar
+- VIS-028 (partial, [modules-sdk.md](parity/modules-sdk.md)): Settings dialog (gear)
+- VIS-030 (partial, [modules-sdk.md](parity/modules-sdk.md)): Own effects: add a custom effect file (web app only)
+- VIS-033 (partial, [modules-sdk.md](parity/modules-sdk.md)): Desktop window (Qt widget and view)
+- VIS-038 (partial, [modules-sdk.md](parity/modules-sdk.md)): Gallery and player checks (test scripts)
+- VIS-043 (partial, [modules-sdk.md](parity/modules-sdk.md)): Build targets and desktop half
+- VIS-044 (partial, [modules-sdk.md](parity/modules-sdk.md)): Remote and controller support
+- INK-001 (todo, [modules-sdk.md](parity/modules-sdk.md)): Shared reader framework: the ReaderHost contract
+- INK-002 (todo, [modules-sdk.md](parity/modules-sdk.md)): Module identity and API
+- INK-003 (todo, [modules-sdk.md](parity/modules-sdk.md)): Host range
+- INK-004 (todo, [modules-sdk.md](parity/modules-sdk.md)): Highlights in five colours and marker colours
+- INK-005 (todo, [modules-sdk.md](parity/modules-sdk.md)): Name what each highlight colour means
+- INK-006 (todo, [modules-sdk.md](parity/modules-sdk.md)): Selection bar on text
+- INK-007 (todo, [modules-sdk.md](parity/modules-sdk.md)): Highlight editor
+- INK-008 (todo, [modules-sdk.md](parity/modules-sdk.md)): Annotation kinds
+- INK-009 (todo, [modules-sdk.md](parity/modules-sdk.md)): Annotations store with undo and redo
+- INK-010 (todo, [modules-sdk.md](parity/modules-sdk.md)): Notes panel
+- INK-011 (todo, [modules-sdk.md](parity/modules-sdk.md)): Notes export as Markdown
+- INK-012 (todo, [modules-sdk.md](parity/modules-sdk.md)): Citations
+- INK-013 (todo, [modules-sdk.md](parity/modules-sdk.md)): Definitions
+- INK-014 (todo, [modules-sdk.md](parity/modules-sdk.md)): Search inside an EPUB
+- INK-015 (todo, [modules-sdk.md](parity/modules-sdk.md)): Read aloud
+- INK-016 (todo, [modules-sdk.md](parity/modules-sdk.md)): Handwriting tools
+- INK-017 (todo, [modules-sdk.md](parity/modules-sdk.md)): Handwriting sizes per tool
+- INK-018 (todo, [modules-sdk.md](parity/modules-sdk.md)): Handwriting colours and opacity per tool
+- INK-019 (todo, [modules-sdk.md](parity/modules-sdk.md)): Recent colours
+- INK-020 (todo, [modules-sdk.md](parity/modules-sdk.md)): Pen pressure sets the width
+- INK-021 (todo, [modules-sdk.md](parity/modules-sdk.md)): Only a pen draws (palm rejection)
+- INK-022 (todo, [modules-sdk.md](parity/modules-sdk.md)): A pen writes straight away
+- INK-023 (todo, [modules-sdk.md](parity/modules-sdk.md)): Highlighter over text becomes a text highlight
+- INK-024 (todo, [modules-sdk.md](parity/modules-sdk.md)): Stroke drawing and hit testing
+- INK-025 (todo, [modules-sdk.md](parity/modules-sdk.md)): Ink toolbar
+- INK-026 (todo, [modules-sdk.md](parity/modules-sdk.md)): Ink preferences saved per profile
+- INK-027 (todo, [modules-sdk.md](parity/modules-sdk.md)): Pen and finger: page turning
+- INK-028 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bookshelf view
+- INK-029 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bookshelf tabs
+- INK-030 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bookshelf sort
+- INK-031 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bookshelf format filter
+- INK-032 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bookshelf status filter
+- INK-033 (todo, [modules-sdk.md](parity/modules-sdk.md)): Bookshelf find
+- INK-034 (todo, [modules-sdk.md](parity/modules-sdk.md)): Series order and author order
+- INK-035 (todo, [modules-sdk.md](parity/modules-sdk.md)): Focus order in panels
+- INK-036 (todo, [modules-sdk.md](parity/modules-sdk.md)): Sheets and panels
+- INK-037 (todo, [modules-sdk.md](parity/modules-sdk.md)): Settings page "Reading"
+- INK-038 (todo, [modules-sdk.md](parity/modules-sdk.md)): Settings value helpers
+- INK-039 (todo, [modules-sdk.md](parity/modules-sdk.md)): Library pages and continue reading
+- INK-040 (todo, [modules-sdk.md](parity/modules-sdk.md)): Reader sidebar entry
+- INK-041 (todo, [modules-sdk.md](parity/modules-sdk.md)): Web bundle entry point
+- INK-042 (todo, [modules-sdk.md](parity/modules-sdk.md)): Icons and theme styling
+- RDR-001 (todo, [modules-sdk.md](parity/modules-sdk.md)): Library shelf
+- RDR-002 (todo, [modules-sdk.md](parity/modules-sdk.md)): Add books
+- RDR-003 (todo, [modules-sdk.md](parity/modules-sdk.md)): Pick by kind
+- RDR-004 (todo, [modules-sdk.md](parity/modules-sdk.md)): Continue reading
+- RDR-005 (todo, [modules-sdk.md](parity/modules-sdk.md)): Find in library
+- RDR-006 (todo, [modules-sdk.md](parity/modules-sdk.md)): Book page
+- RDR-007 (todo, [modules-sdk.md](parity/modules-sdk.md)): Remove a book from the device
+- RDR-008 (todo, [modules-sdk.md](parity/modules-sdk.md)): Export a book's notes (JSON)
+- RDR-009 (todo, [modules-sdk.md](parity/modules-sdk.md)): Export notes with filters
+- RDR-010 (todo, [modules-sdk.md](parity/modules-sdk.md)): Markdown summary of notes
+- RDR-011 (todo, [modules-sdk.md](parity/modules-sdk.md)): Import notes
+- RDR-012 (todo, [modules-sdk.md](parity/modules-sdk.md)): Notes page
+- RDR-013 (todo, [modules-sdk.md](parity/modules-sdk.md)): Duplicate detection
+- RDR-014 (todo, [modules-sdk.md](parity/modules-sdk.md)): Supported file kinds
+- RDR-015 (todo, [modules-sdk.md](parity/modules-sdk.md)): Cover and title from the file
+- RDR-016 (todo, [modules-sdk.md](parity/modules-sdk.md)): Not supported
+- RDR-017 (todo, [modules-sdk.md](parity/modules-sdk.md)): Book reader: EPUB
+- RDR-018 (todo, [modules-sdk.md](parity/modules-sdk.md)): Book reader colour and light
+- RDR-019 (todo, [modules-sdk.md](parity/modules-sdk.md)): Read aloud speed
+- RDR-020 (todo, [modules-sdk.md](parity/modules-sdk.md)): Book fonts
+- RDR-021 (todo, [modules-sdk.md](parity/modules-sdk.md)): EPUB chapter sandbox
+- RDR-022 (todo, [modules-sdk.md](parity/modules-sdk.md)): PDF reader
+- RDR-023 (todo, [modules-sdk.md](parity/modules-sdk.md)): PDF safety
+- RDR-024 (todo, [modules-sdk.md](parity/modules-sdk.md)): Comic reader
+- RDR-025 (todo, [modules-sdk.md](parity/modules-sdk.md)): Study tools for books and PDFs
+- RDR-026 (todo, [modules-sdk.md](parity/modules-sdk.md)): Colour meanings
+- RDR-027 (todo, [modules-sdk.md](parity/modules-sdk.md)): Handwriting
+- RDR-028 (todo, [modules-sdk.md](parity/modules-sdk.md)): Definitions online
+- RDR-029 (todo, [modules-sdk.md](parity/modules-sdk.md)): Reading positions
+- RDR-030 (todo, [modules-sdk.md](parity/modules-sdk.md)): Progress and time left
+- RDR-031 (todo, [modules-sdk.md](parity/modules-sdk.md)): Keyboard and remote
+- RDR-032 (todo, [modules-sdk.md](parity/modules-sdk.md)): Input kinds
+- RDR-033 (todo, [modules-sdk.md](parity/modules-sdk.md)): Themes (looks)
+- RDR-034 (todo, [modules-sdk.md](parity/modules-sdk.md)): Look choice
+- RDR-035 (todo, [modules-sdk.md](parity/modules-sdk.md)): Import a theme
+- RDR-036 (todo, [modules-sdk.md](parity/modules-sdk.md)): Theme maker
+- RDR-037 (todo, [modules-sdk.md](parity/modules-sdk.md)): Settings page
+- RDR-038 (todo, [modules-sdk.md](parity/modules-sdk.md)): Storage use
+- RDR-039 (todo, [modules-sdk.md](parity/modules-sdk.md)): Welcome page
+- RDR-040 (todo, [modules-sdk.md](parity/modules-sdk.md)): Connect to a WittyMediaServer
+- RDR-041 (todo, [modules-sdk.md](parity/modules-sdk.md)): Server pages in the reader
+- RDR-042 (todo, [modules-sdk.md](parity/modules-sdk.md)): Server-driven page renderer
+- RDR-043 (todo, [modules-sdk.md](parity/modules-sdk.md)): Routes
+- RDR-044 (todo, [modules-sdk.md](parity/modules-sdk.md)): Sdui settings for each reader module
+- RDR-045 (todo, [modules-sdk.md](parity/modules-sdk.md)): Sync of shared web code and brand
+- RDR-046 (todo, [modules-sdk.md](parity/modules-sdk.md)): Offline use
+- RDR-047 (todo, [modules-sdk.md](parity/modules-sdk.md)): Installable web app
+- RDR-048 (todo, [modules-sdk.md](parity/modules-sdk.md)): Desktop app shell
+- RDR-049 (todo, [modules-sdk.md](parity/modules-sdk.md)): Desktop origin rules
+- RDR-050 (todo, [modules-sdk.md](parity/modules-sdk.md)): Desktop file open
+- RDR-051 (todo, [modules-sdk.md](parity/modules-sdk.md)): Installers
+- RDR-052 (todo, [modules-sdk.md](parity/modules-sdk.md)): Uninstall and data removal
+- RDR-053 (todo, [modules-sdk.md](parity/modules-sdk.md)): Data folder per platform
+- RDR-054 (todo, [modules-sdk.md](parity/modules-sdk.md)): Desktop screenshots and sample books
+- RDR-055 (todo, [modules-sdk.md](parity/modules-sdk.md)): Hosting and building
+- RDR-056 (todo, [modules-sdk.md](parity/modules-sdk.md)): Privacy: nothing leaves the device
+- RDR-057 (todo, [modules-sdk.md](parity/modules-sdk.md)): Shelf for server libraries
+- RDR-058 (todo, [modules-sdk.md](parity/modules-sdk.md)): Pictures and covers
+- RDR-059 (todo, [modules-sdk.md](parity/modules-sdk.md)): Wire protocol
+- RDR-060 (todo, [modules-sdk.md](parity/modules-sdk.md)): Audio and media elements
+- RDR-061 (todo, [modules-sdk.md](parity/modules-sdk.md)): Layout and experiences data
+- RDR-062 (todo, [modules-sdk.md](parity/modules-sdk.md)): Brand naming
+- RDR-063 (todo, [modules-sdk.md](parity/modules-sdk.md)): Accessibility and focus
+- SDK-001 (partial, [modules-sdk.md](parity/modules-sdk.md)): CLI: `check`
+- SDK-002 (partial, [modules-sdk.md](parity/modules-sdk.md)): CLI: `check` checks SDUI and server range
+- SDK-003 (partial, [modules-sdk.md](parity/modules-sdk.md)): CLI: `pack`
+- SDK-004 (partial, [modules-sdk.md](parity/modules-sdk.md)): CLI: `pack -prebuilt`
+- SDK-005 (partial, [modules-sdk.md](parity/modules-sdk.md)): CLI: `pack -web`
+- SDK-006 (partial, [modules-sdk.md](parity/modules-sdk.md)): CLI: `sign`
+- SDK-016 (partial, [modules-sdk.md](parity/modules-sdk.md)): Command-line flags (full list)
+- SDK-018 (partial, [modules-sdk.md](parity/modules-sdk.md)): Module manifest: delivery
+- SDK-019 (partial, [modules-sdk.md](parity/modules-sdk.md)): Module manifest: entry files
+- SDK-021 (partial, [modules-sdk.md](parity/modules-sdk.md)): Module manifest: capabilities
+- SDK-023 (partial, [modules-sdk.md](parity/modules-sdk.md)): Module manifest: data format
+- SDK-024 (partial, [modules-sdk.md](parity/modules-sdk.md)): Module manifest: people-facing text
+- SDK-025 (partial, [modules-sdk.md](parity/modules-sdk.md)): Module manifest: libraries, requires and core
+- SDK-026 (partial, [modules-sdk.md](parity/modules-sdk.md)): Module manifest: pages
+- SDK-029 (partial, [modules-sdk.md](parity/modules-sdk.md)): Release file names
+- SDK-030 (partial, [modules-sdk.md](parity/modules-sdk.md)): Build targets
+- SDK-031 (partial, [modules-sdk.md](parity/modules-sdk.md)): Integration file: format and host ranges
+- SDK-032 (partial, [modules-sdk.md](parity/modules-sdk.md)): Integration: HTTP routes
+- SDK-033 (partial, [modules-sdk.md](parity/modules-sdk.md)): Integration: route limits
+- SDK-034 (partial, [modules-sdk.md](parity/modules-sdk.md)): Integration: web part
+- SDK-035 (partial, [modules-sdk.md](parity/modules-sdk.md)): Integration: setup steps and anchors
+- SDK-036 (partial, [modules-sdk.md](parity/modules-sdk.md)): Integration: settings tabs and search
+- SDK-037 (partial, [modules-sdk.md](parity/modules-sdk.md)): Integration: data, lifecycle
+- SDK-038 (partial, [modules-sdk.md](parity/modules-sdk.md)): Integration: live (sessions) part
+- SDK-040 (todo, [modules-sdk.md](parity/modules-sdk.md)): Integration: summary for the catalogue
+- SDK-042 (todo, [modules-sdk.md](parity/modules-sdk.md)): Integration file size limit
+- SDK-043 (partial, [modules-sdk.md](parity/modules-sdk.md)): Protocol: helper process protocol
+- SDK-044 (partial, [modules-sdk.md](parity/modules-sdk.md)): Protocol: streaming calls
+- SDK-045 (partial, [modules-sdk.md](parity/modules-sdk.md)): Protocol: notifications
+- SDK-046 (partial, [modules-sdk.md](parity/modules-sdk.md)): Diagnostics notifications
+- SDK-047 (partial, [modules-sdk.md](parity/modules-sdk.md)): Task reports
+- SDK-050 (partial, [modules-sdk.md](parity/modules-sdk.md)): Catalogue file
+- SDK-053 (todo, [modules-sdk.md](parity/modules-sdk.md)): Catalogue URLs
+- SDK-054 (partial, [modules-sdk.md](parity/modules-sdk.md)): Catalogue add, put and find
+- SDK-056 (todo, [modules-sdk.md](parity/modules-sdk.md)): Archive size limit for catalogue
+- SDK-057 (partial, [modules-sdk.md](parity/modules-sdk.md)): Server-side identity: who is asking
+- SDK-059 (partial, [modules-sdk.md](parity/modules-sdk.md)): Service runner
+- SDK-060 (partial, [modules-sdk.md](parity/modules-sdk.md)): Service calls
+- SDK-061 (todo, [modules-sdk.md](parity/modules-sdk.md)): Service wire format
+- SDK-062 (partial, [modules-sdk.md](parity/modules-sdk.md)): Host API client
+- SDK-063 (partial, [modules-sdk.md](parity/modules-sdk.md)): Host API: items and libraries
+- SDK-064 (partial, [modules-sdk.md](parity/modules-sdk.md)): Host API: settings and secrets
+- SDK-066 (partial, [modules-sdk.md](parity/modules-sdk.md)): Host API: sessions and tools
+- SDK-067 (partial, [modules-sdk.md](parity/modules-sdk.md)): Host API: users, notify, events
+- SDK-068 (partial, [modules-sdk.md](parity/modules-sdk.md)): Host API: tasks, audit, report
+- SDK-069 (todo, [modules-sdk.md](parity/modules-sdk.md)): Host API: check needed host features
+- SDK-071 (partial, [modules-sdk.md](parity/modules-sdk.md)): Host API: query and filter
+- SDK-075 (todo, [modules-sdk.md](parity/modules-sdk.md)): SDUI: summary for the catalogue
+- SDK-084 (partial, [modules-sdk.md](parity/modules-sdk.md)): Kit: module kit script
+- SDK-086 (partial, [modules-sdk.md](parity/modules-sdk.md)): Kit: Go facade
+- SDK-088 (todo, [modules-sdk.md](parity/modules-sdk.md)): Kit: web bundle builder
+- SDK-089 (partial, [modules-sdk.md](parity/modules-sdk.md)): Kit: workflow script
+- SDK-092 (partial, [modules-sdk.md](parity/modules-sdk.md)): Fuzz tests of parsers
+- SDK-093 (todo, [modules-sdk.md](parity/modules-sdk.md)): Module file for the SDK itself
+- SDK-094 (partial, [modules-sdk.md](parity/modules-sdk.md)): Docs: the specification
+- LIB2-081 (todo, [playing.md](parity/playing.md)): Concat list for disc titles and split films
+- RT1-001 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/...`: not a route; the pattern example in the parental-control comment
+- RT1-106 (partial, [routes-1.md](parity/routes-1.md)): `POST /api/diagnose/disc`: start a check of a disc folder
+- RT1-129 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/genres`: list the genres in a library
+- RT1-137 (todo, [routes-1.md](parity/routes-1.md)): `DELETE /api/hls/{id}`: stop a stream you are watching
+- RT1-138 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/hls/{id}/master.m3u8`: the adaptive master playlist of a stream
+- RT1-139 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/hls/{id}/playlist.m3u8`: the media playlist of a stream
+- RT1-140 (todo, [routes-1.md](parity/routes-1.md)): `PUT /api/hls/{id}/rate`: tell the server the playback rate of a stream
+- RT1-141 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/hls/{id}/seg/{n}`: one media segment of a stream
+- RT1-142 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/hls/{id}/subs/{file}`: subtitles of a stream as a playlist (m3u8) or WebVTT (vtt)
+- RT1-143 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/hls/{id}/work`: how far a stream's work has got, and its pace
+- RT1-144 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/home`: the rows for the home page
+- RT1-146 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/items`: list titles (the library grid and lists)
+- RT1-147 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}`: one title, with your progress and the next episode
+- RT1-148 (todo, [routes-1.md](parity/routes-1.md)): `PUT /api/items/{id}`: edit a title's details
+- RT1-151 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}/artwork`: the picture choices for a title or show
+- RT1-153 (partial, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}/book`: a book's or comic's reading information
+- RT1-157 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}/credits`: cast and crew of a title
+- RT1-159 (todo, [routes-1.md](parity/routes-1.md)): `POST /api/items/{id}/download`: download a podcast episode into its library
+- RT1-163 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}/image`: a photo or video picture at a chosen width
+- RT1-165 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}/original`: the untouched original photo or video
+- RT1-166 (partial, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}/page/{n}`: one page of a comic or book, as a picture
+- RT1-167 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}/play`: what a video needs to play: length, audio and subtitle tracks, chapters
+- RT1-168 (todo, [routes-1.md](parity/routes-1.md)): `POST /api/items/{id}/playback`: start playing a video; returns how to play it and its stream token
+- RT1-170 (todo, [routes-1.md](parity/routes-1.md)): `DELETE /api/items/{id}/progress`: clear your saved progress on a title (mark it unwatched)
+- RT1-171 (todo, [routes-1.md](parity/routes-1.md)): `DELETE /api/items/show-{n}/progress`: mark a whole show unwatched for your account (id written show-N)
+- RT1-172 (todo, [routes-1.md](parity/routes-1.md)): `POST /api/items/{id}/progress`: save where you are in a title, or mark it watched
+- RT1-173 (todo, [routes-1.md](parity/routes-1.md)): `POST /api/items/show-{n}/progress`: mark every episode of a show watched for your account (id written show-N)
+- RT1-178 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}/stream`: play an audio item (a song, a podcast episode or a CD track)
+- RT1-179 (todo, [routes-1.md](parity/routes-1.md)): `POST /api/items/{id}/stream-token`: make a short-lived stream token for a title
+- RT1-180 (todo, [routes-1.md](parity/routes-1.md)): `GET /api/items/{id}/subtitles/{file}`: a video's subtitle file as WebVTT (file N.vtt)
+- RT2-004 (partial, [routes-2.md](parity/routes-2.md)): `POST /api/libraries`: create a library
+- RT2-007 (partial, [routes-2.md](parity/routes-2.md)): `PUT /api/libraries/{id}`: change a library's name, type, folders and console
+- RT2-037 (partial, [routes-2.md](parity/routes-2.md)): `GET /api/licenses/{id}`: full text of one licence
+- RT2-101 (todo, [routes-2.md](parity/routes-2.md)): `GET /api/me/ui`: your personal interface settings
+- RT2-102 (todo, [routes-2.md](parity/routes-2.md)): `PUT /api/me/ui`: save your personal interface settings
+- RT2-105 (partial, [routes-2.md](parity/routes-2.md)): `GET /api/media-types`: which media formats and codecs this server plays
+- RT2-165 (partial, [routes-2.md](parity/routes-2.md)): `PUT /api/modules/installed`: set the list of installed modules
+- RT2-169 (partial, [routes-2.md](parity/routes-2.md)): `POST /api/modules/{id}/add`: put a module on this server
+- RT3-010 (todo, [routes-3.md](parity/routes-3.md)): `GET /api/modulestore/media/{store}/{sha}`: serve a picture a store carries, found by its hash
+- RT3-089 (todo, [routes-3.md](parity/routes-3.md)): `GET /api/photos/ai`: report on the planned local AI for photos
+- RT3-190 (todo, [routes-3.md](parity/routes-3.md)): `GET /api/sdui/pages/livetv`: channels and the guide (route /tv)
+- RT3-196 (partial, [routes-3.md](parity/routes-3.md)): `GET /api/sdui/pages/{page}` for kind custom: any other page, such as a family film night or a page for one collection (route /page/{id})
+- RT3-197 (partial, [routes-3.md](parity/routes-3.md)): Built-in pages the server ships (stock pages), used when the admin has not changed them
+- RT3-198 (partial, [routes-3.md](parity/routes-3.md)): Section types that fill a shelf or page section from the library, by name (sources)
+- RT3-199 (partial, [routes-3.md](parity/routes-3.md)): Section types that can be repeated over a list (repeat)
+- RT4-004 (partial, [routes-4.md](parity/routes-4.md)): `GET /api/sdui/pages/{page}/diff?since=<etag>`: what changed on a page since the render the client has
+- RT4-015 (partial, [routes-4.md](parity/routes-4.md)): `GET /api/sdui/slots/{slot}`: the settings pages modules put in one place of the Settings screen
+- RT4-019 (partial, [routes-4.md](parity/routes-4.md)): `GET /api/search?q=&groups=&limit=&year=&remember=1`: one search across every library the account can open, grouped by kind
+- RT4-072 (partial, [routes-4.md](parity/routes-4.md)): `GET /api/system/metrics`: which statistics this account may see and the ranges and series there are
+- RT4-075 (partial, [routes-4.md](parity/routes-4.md)): `GET /api/system/metrics/now?sections=`: one reading of the state of things
+- RT4-126 (todo, [routes-4.md](parity/routes-4.md)): `GET /api/tv/{key}/live/work`: how far a live stream has got (its work state)
+- RT4-187 (partial, [routes-4.md](parity/routes-4.md)): Settings key `guideKey` (PUT /api/settings): the key for the TV listings guide
+- RT4-189 (partial, [routes-4.md](parity/routes-4.md)): Settings key `menuLanguage`: language of the menus
+- RT4-201 (partial, [routes-4.md](parity/routes-4.md)): Settings key `discCountry`: country used for disc ratings
+- RT4-219 (partial, [routes-4.md](parity/routes-4.md)): Settings key `theme`: the server's default theme
+- RT4-232 (partial, [routes-4.md](parity/routes-4.md)): Settings key `musicbrainz`: use MusicBrainz for music details
+- RT4-244 (todo, [routes-4.md](parity/routes-4.md)): Settings key `radioDirectory`: search the free station directory and refresh stations from it
+- RT4-245 (todo, [routes-4.md](parity/routes-4.md)): Settings key `radioChecks`: try radio stations in the background
+- RT4-260 (partial, [routes-4.md](parity/routes-4.md)): Settings key `musicInfoOnline`: look up artist and album information online
+- RT4-271 (partial, [routes-4.md](parity/routes-4.md)): `GET /api/sdui/pages/{page}`: stock pages (pkg/sdui stock.go)
+- RT4-273 (partial, [routes-4.md](parity/routes-4.md)): `GET /api/sdui/pages/{page}`: page presets for ready-made Home screens (pkg/sdui presets.go)
+- RT4-274 (partial, [routes-4.md](parity/routes-4.md)): Section presets (pkg/sdui presets.go) for RT4-013 and the section gallery
+- RT4-276 (partial, [routes-4.md](parity/routes-4.md)): Section data sources (pkg/sdui) used by the components in RT4-275
+- SET-021 (partial, [settings.md](parity/settings.md)): Config key `gamingCustomCores` (bool): custom game cores may be turned on in Settings
+- SET-064 (todo, [settings.md](parity/settings.md)): Env `WMS_TUNER_COMMANDS=1`: allow WittyTuner's custom command driver
+- SET-066 (todo, [settings.md](parity/settings.md)): Env `WMS_GAMING_TESTCORE=1`: show the built-in test game console
+- SET-084 (partial, [settings.md](parity/settings.md)): Setting `menuLanguage`: preferred language of disc menus and of the default sound and subtitle choice
+- SET-093 (partial, [settings.md](parity/settings.md)): Setting `theme`: the server's look (colour theme) for everyone who has not chosen another
+- SET-097 (partial, [settings.md](parity/settings.md)): Setting `bdjEnabled`: Blu-ray menus (Java) on
+- SET-098 (partial, [settings.md](parity/settings.md)): Setting `dvdRegion`: region of DVDs, for menus and region checks
+- SET-099 (partial, [settings.md](parity/settings.md)): Setting `blurayRegion`: region of Blu-ray discs
+- SET-100 (partial, [settings.md](parity/settings.md)): Setting `dvdParental`: parental level used for DVD menus and playback
+- SET-101 (partial, [settings.md](parity/settings.md)): Setting `blurayAge`: age level used for Blu-ray menus and playback
+- SET-102 (partial, [settings.md](parity/settings.md)): Setting `discCountry`: country used when playing discs
+- SET-108 (todo, [settings.md](parity/settings.md)): Setting `episodeView`: layout of a TV show's episodes
+- SET-123 (todo, [settings.md](parity/settings.md)): Setting `setupDone`: state of the first-run setup
+- SET-127 (partial, [settings.md](parity/settings.md)): Setting `musicbrainz`: use MusicBrainz and the Cover Art Archive for music
+- SET-189 (todo, [settings.md](parity/settings.md)): Route `GET` and `PUT /api/setup/state`: the first-run setup's progress
+- SET-190 (todo, [settings.md](parity/settings.md)): Routes `PUT /api/theme/global` and `PUT`/`DELETE /api/theme/modules/{module}` (admins): colours for everyone, and per-module colours
+- SET-218 (partial, [settings.md](parity/settings.md)): Profile preference `home` in the interface document: the profile's Home screen arrangement
+- SET-219 (partial, [settings.md](parity/settings.md)): Profile preference `autoSkip` in the interface document: what the player skips by itself, for this profile
+- SET-220 (partial, [settings.md](parity/settings.md)): Profile preference `contentFilters` in the interface document: what the player does with each kind of content the file marks
+- SET-221 (partial, [settings.md](parity/settings.md)): Profile preferences `keyLegend` and `legalNotes` in the interface document
+- SET-222 (partial, [settings.md](parity/settings.md)): Profile preferences `activityHidden` and `updateLater` in the interface document
+- SET-223 (partial, [settings.md](parity/settings.md)): Profile preferences `musicPlayer`, `visualizerPlayer`, `canvases` and `gameTitles` in the interface document
+- SET-224 (partial, [settings.md](parity/settings.md)): Profile preferences `tvLook`, `customTheme` and `posterTilt`
+- SET-237 (todo, [settings.md](parity/settings.md)): Route `GET`, `PUT`, `DELETE /api/theme/personal`: a profile's own colours
+- SET-239 (todo, [settings.md](parity/settings.md)): Route `PUT /api/sdui/modules/{module}/settings/personal` (every signed-in profile): a module's settings for this profile
+- SET-240 (todo, [settings.md](parity/settings.md)): Per-profile stream choice on this device: `wms.quality` (a player's quality menu choice) and `wms.streaming` (`auto`, `standard` or `robust`)
+- SET-241 (todo, [settings.md](parity/settings.md)): Per-device web preferences kept in the browser (`localStorage`): theme, spacing, menu arrangement, sound and language
+- SET-242 (todo, [settings.md](parity/settings.md)): Per-device web preferences: TV mode and the TV client
+- SET-243 (todo, [settings.md](parity/settings.md)): Per-device web preferences: players and remote control
+- SET-244 (todo, [settings.md](parity/settings.md)): Per-device web preferences: features, app devices and activity
+- SYS-095 (partial, [system.md](parity/system.md)): Platform removal rules
+- SYS-224 (partial, [system.md](parity/system.md)): Desktop: question dialog
+- SYS-225 (partial, [system.md](parity/system.md)): Desktop: folder picker
+- SYS-264 (partial, [system.md](parity/system.md)): Manual override of a refused install
+- SYS-269 (partial, [system.md](parity/system.md)): Module catalogue and icons
+- SYS-275 (partial, [system.md](parity/system.md)): Module helper sandbox
+- SYS-288 (todo, [system.md](parity/system.md)): Host self-limits for module cores
+- SYS-289 (partial, [system.md](parity/system.md)): Seam check for disc streams
+- TUN-010 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): `POST /tuners/{id}/scan`: scan a whole multiplex or source and work out its channels
+- TUN-012 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): `POST /tuners/{id}/test`: test one channel on a tuner
+- TUN-015 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): `POST /tuners/{id}/health`: start a background health check of a tuner's channels
+- TUN-016 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): `GET /tuners/{id}/health`: read channel health results so far
+- TUN-017 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): `DELETE /tuners/{id}/health`: stop a running health check
+- TUN-030 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): `POST /setup/tv`: finish or skip the first-run Live TV step
+- TUN-032 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Server route `POST /tv/open`: open a channel for watching or for catch-up
+- TUN-033 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Server route `GET /tv/stream/{slot}`: the live transport stream of an opened channel
+- TUN-035 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Server route `POST /tv/recheck`: look for a working address again while a stream runs
+- TUN-064 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Start-up: start the saved tuners and the demo tuner when enabled
+- TUN-066 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Background job: tuner health check workers
+- TUN-068 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Background job: tuner discovery search
+- TUN-076 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Setting: `system` (dvb driver)
+- TUN-077 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Setting: `bandwidth` (dvb driver)
+- TUN-078 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Setting: `lnbLow`, `lnbHigh`, `lnbSwitch` (dvb satellite)
+- TUN-079 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Setting: `device` (v4l2 driver)
+- TUN-080 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Setting: `standard` (v4l2 driver)
+- TUN-081 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Setting: `input` (v4l2 driver)
+- TUN-089 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Setting: `Live TV` on first run (setup step)
+- TUN-110 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): File access rule: files only from the machine the module runs on
+- COU-032 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): In-page game menu: Ctrl+Alt+Shift+M opens the menu; leave running or close the game
+- COU-033 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): In-page controller input: up to 4 gamepads, keyboard, mouse, touch buttons
+- COU-048 (todo, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Real-server test (opt-in)
+- REL-001 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Run the relay (default command, no arguments)
+- REL-048 (partial, [tuner-couch-relay.md](parity/tuner-couch-relay.md)): Background job: graceful shutdown
+- TVM-001 (todo, [tv-mode.md](parity/tv-mode.md)): Turn TV mode on or off
+- TVM-002 (todo, [tv-mode.md](parity/tv-mode.md)): Recognise the kind of client
+- TVM-003 (todo, [tv-mode.md](parity/tv-mode.md)): Top bar of TV tabs
+- TVM-004 (todo, [tv-mode.md](parity/tv-mode.md)): Side menu instead of top bar
+- TVM-005 (todo, [tv-mode.md](parity/tv-mode.md)): Move between tabs with the remote
+- TVM-006 (todo, [tv-mode.md](parity/tv-mode.md)): Back button on the remote
+- TVM-007 (todo, [tv-mode.md](parity/tv-mode.md)): On-screen Back button
+- TVM-008 (todo, [tv-mode.md](parity/tv-mode.md)): Leave to another app
+- TVM-009 (todo, [tv-mode.md](parity/tv-mode.md)): Skip to content link
+- TVM-010 (todo, [tv-mode.md](parity/tv-mode.md)): Per-page level gate
+- TVM-011 (todo, [tv-mode.md](parity/tv-mode.md)): On-a-computer card on a TV device
+- TVM-012 (todo, [tv-mode.md](parity/tv-mode.md)): On-a-computer card on a computer
+- TVM-013 (todo, [tv-mode.md](parity/tv-mode.md)): Summary "Set now" lines
+- TVM-014 (todo, [tv-mode.md](parity/tv-mode.md)): Per-part levels inside a page
+- TVM-015 (todo, [tv-mode.md](parity/tv-mode.md)): On-a-computer dialog for a part
+- TVM-016 (todo, [tv-mode.md](parity/tv-mode.md)): Level table of settings and tools pages
+- TVM-017 (todo, [tv-mode.md](parity/tv-mode.md)): Level words on the TV
+- TVM-018 (todo, [tv-mode.md](parity/tv-mode.md)): Address to open a page on a phone
+- TVM-019 (todo, [tv-mode.md](parity/tv-mode.md)): Libraries tab
+- TVM-020 (todo, [tv-mode.md](parity/tv-mode.md)): More tab
+- TVM-021 (todo, [tv-mode.md](parity/tv-mode.md)): You tab
+- TVM-022 (todo, [tv-mode.md](parity/tv-mode.md)): Search tab on-screen keyboard
+- TVM-023 (todo, [tv-mode.md](parity/tv-mode.md)): Search results on TV
+- TVM-024 (todo, [tv-mode.md](parity/tv-mode.md)): TV type and focus sizing
+- TVM-025 (todo, [tv-mode.md](parity/tv-mode.md)): Spatial focus and remote input
+- TVM-026 (todo, [tv-mode.md](parity/tv-mode.md)): Announce this device to others
+- TVM-027 (todo, [tv-mode.md](parity/tv-mode.md)): Let other devices play here
+- TVM-028 (todo, [tv-mode.md](parity/tv-mode.md)): Device command channel
+- TVM-029 (todo, [tv-mode.md](parity/tv-mode.md)): Channel only while it matters
+- TVM-030 (todo, [tv-mode.md](parity/tv-mode.md)): Command handling on the device
+- TVM-031 (todo, [tv-mode.md](parity/tv-mode.md)): Live list of devices
+- TVM-032 (todo, [tv-mode.md](parity/tv-mode.md)): Send a command to a device
+- TVM-033 (todo, [tv-mode.md](parity/tv-mode.md)): Play on another device dialog
+- TVM-034 (todo, [tv-mode.md](parity/tv-mode.md)): Play here or Move here per device
+- TVM-035 (todo, [tv-mode.md](parity/tv-mode.md)): Play on buttons
+- TVM-036 (todo, [tv-mode.md](parity/tv-mode.md)): Open the Play on dialog from elsewhere
+- TVM-037 (todo, [tv-mode.md](parity/tv-mode.md)): Remote host for the whole app
+- TVM-038 (todo, [tv-mode.md](parity/tv-mode.md)): Remote control screen for one device
+- TVM-039 (todo, [tv-mode.md](parity/tv-mode.md)): Position slider on the device remote
+- TVM-040 (todo, [tv-mode.md](parity/tv-mode.md)): Transport buttons on the device remote
+- TVM-041 (todo, [tv-mode.md](parity/tv-mode.md)): Volume on the device remote
+- TVM-042 (todo, [tv-mode.md](parity/tv-mode.md)): Speed on the device remote
+- TVM-043 (todo, [tv-mode.md](parity/tv-mode.md)): Sound and subtitle pickers on the device remote
+- TVM-044 (todo, [tv-mode.md](parity/tv-mode.md)): Queue on the device remote
+- TVM-045 (todo, [tv-mode.md](parity/tv-mode.md)): D-pad keys on the device remote
+- TVM-046 (todo, [tv-mode.md](parity/tv-mode.md)): Offline and status words
+- TVM-047 (todo, [tv-mode.md](parity/tv-mode.md)): Refusal and error words
+- TVM-048 (todo, [tv-mode.md](parity/tv-mode.md)): Kinds of player a device has
+- TVM-049 (todo, [tv-mode.md](parity/tv-mode.md)): Commands each player accepts
+- TVM-050 (todo, [tv-mode.md](parity/tv-mode.md)): Step labels per player
+- TVM-051 (todo, [tv-mode.md](parity/tv-mode.md)): Open an item on a device
+- TVM-052 (todo, [tv-mode.md](parity/tv-mode.md)): Queue of items sent to a device
+- TVM-053 (todo, [tv-mode.md](parity/tv-mode.md)): Queue carried over to a video
+- TVM-054 (todo, [tv-mode.md](parity/tv-mode.md)): Live TV as a remote target
+- TVM-055 (todo, [tv-mode.md](parity/tv-mode.md)): Music, CD and radio as a remote target
+- TVM-056 (todo, [tv-mode.md](parity/tv-mode.md)): Book as a remote target
+- TVM-057 (todo, [tv-mode.md](parity/tv-mode.md)): Photo as a remote target
+- TVM-058 (todo, [tv-mode.md](parity/tv-mode.md)): Game as a remote target
+- TVM-059 (todo, [tv-mode.md](parity/tv-mode.md)): Video as a remote target
+- TVM-060 (todo, [tv-mode.md](parity/tv-mode.md)): Position on another device
+- TVM-061 (todo, [tv-mode.md](parity/tv-mode.md)): Remote features allowed per profile
+- TVM-062 (todo, [tv-mode.md](parity/tv-mode.md)): Open a player from a remote command
+- TVM-063 (todo, [tv-mode.md](parity/tv-mode.md)): Start a watch party
+- TVM-064 (todo, [tv-mode.md](parity/tv-mode.md)): Join a party by code
+- TVM-065 (todo, [tv-mode.md](parity/tv-mode.md)): Party room header
+- TVM-066 (todo, [tv-mode.md](parity/tv-mode.md)): Play now or add to the party queue
+- TVM-067 (todo, [tv-mode.md](parity/tv-mode.md)): People in the party
+- TVM-068 (todo, [tv-mode.md](parity/tv-mode.md)): Invite household profiles
+- TVM-069 (todo, [tv-mode.md](parity/tv-mode.md)): Member actions
+- TVM-070 (todo, [tv-mode.md](parity/tv-mode.md)): Party queue editing
+- TVM-071 (todo, [tv-mode.md](parity/tv-mode.md)): Host settings for the party
+- TVM-072 (todo, [tv-mode.md](parity/tv-mode.md)): Leave or end a party
+- TVM-073 (todo, [tv-mode.md](parity/tv-mode.md)): Party panel
+- TVM-074 (todo, [tv-mode.md](parity/tv-mode.md)): Party note over the player
+- TVM-075 (todo, [tv-mode.md](parity/tv-mode.md)): Keep video in step with the party
+- TVM-076 (todo, [tv-mode.md](parity/tv-mode.md)): Which kinds a party keeps in step
+- TVM-077 (todo, [tv-mode.md](parity/tv-mode.md)): Party sync tuning values
+- TVM-078 (todo, [tv-mode.md](parity/tv-mode.md)): Clock sync for a party
+- TVM-079 (todo, [tv-mode.md](parity/tv-mode.md)): Party room event stream
+- TVM-080 (todo, [tv-mode.md](parity/tv-mode.md)): Seat kept for a dropped member
+- TVM-081 (todo, [tv-mode.md](parity/tv-mode.md)): Watch invitations
+- TVM-082 (todo, [tv-mode.md](parity/tv-mode.md)): Accept or decline an invitation
+- TVM-083 (todo, [tv-mode.md](parity/tv-mode.md)): Invitations list on screen
+- TVM-084 (todo, [tv-mode.md](parity/tv-mode.md)): Party in the music player
+- TVM-085 (todo, [tv-mode.md](parity/tv-mode.md)): Watch party button in the player
+- TVM-086 (todo, [tv-mode.md](parity/tv-mode.md)): Audio provider and two decks
+- TVM-087 (todo, [tv-mode.md](parity/tv-mode.md)): Crossfade and gapless setting
+- TVM-088 (todo, [tv-mode.md](parity/tv-mode.md)): Direct or converted audio stream
+- TVM-089 (todo, [tv-mode.md](parity/tv-mode.md)): Saved queue per person
+- TVM-090 (todo, [tv-mode.md](parity/tv-mode.md)): Mini player collapse
+- TVM-091 (todo, [tv-mode.md](parity/tv-mode.md)): Speed per media mode
+- TVM-092 (todo, [tv-mode.md](parity/tv-mode.md)): Speed choices in the full player
+- TVM-093 (todo, [tv-mode.md](parity/tv-mode.md)): Shuffle
+- TVM-094 (todo, [tv-mode.md](parity/tv-mode.md)): Repeat
+- TVM-095 (todo, [tv-mode.md](parity/tv-mode.md)): Sleep timer
+- TVM-096 (todo, [tv-mode.md](parity/tv-mode.md)): Station reconnect and stall
+- TVM-097 (todo, [tv-mode.md](parity/tv-mode.md)): Station now playing
+- TVM-098 (todo, [tv-mode.md](parity/tv-mode.md)): Adaptive streams (HLS)
+- TVM-099 (todo, [tv-mode.md](parity/tv-mode.md)): Lock-screen and headset controls
+- TVM-100 (todo, [tv-mode.md](parity/tv-mode.md)): Progress saved for books and podcasts
+- TVM-101 (todo, [tv-mode.md](parity/tv-mode.md)): Listen count for "Your year"
+- TVM-102 (todo, [tv-mode.md](parity/tv-mode.md)): Music pauses for other players
+- TVM-103 (todo, [tv-mode.md](parity/tv-mode.md)): Likes
+- TVM-104 (todo, [tv-mode.md](parity/tv-mode.md)): Replay gain
+- TVM-105 (todo, [tv-mode.md](parity/tv-mode.md)): Music player preferences
+- TVM-106 (todo, [tv-mode.md](parity/tv-mode.md)): Mini player bar
+- TVM-107 (todo, [tv-mode.md](parity/tv-mode.md)): Player controls
+- TVM-108 (todo, [tv-mode.md](parity/tv-mode.md)): Held scrub rule
+- TVM-109 (todo, [tv-mode.md](parity/tv-mode.md)): Full player top row
+- TVM-110 (todo, [tv-mode.md](parity/tv-mode.md)): Full player More menu
+- TVM-111 (todo, [tv-mode.md](parity/tv-mode.md)): Full player keys
+- TVM-112 (todo, [tv-mode.md](parity/tv-mode.md)): Behind the player
+- TVM-113 (todo, [tv-mode.md](parity/tv-mode.md)): Art placement on the full player
+- TVM-114 (todo, [tv-mode.md](parity/tv-mode.md)): Visualizer styles and effects
+- TVM-115 (todo, [tv-mode.md](parity/tv-mode.md)): Visualizer shuffle
+- TVM-116 (todo, [tv-mode.md](parity/tv-mode.md)): Slow motion for the visualizer
+- TVM-117 (todo, [tv-mode.md](parity/tv-mode.md)): Look panel
+- TVM-118 (todo, [tv-mode.md](parity/tv-mode.md)): Per-song look
+- TVM-119 (todo, [tv-mode.md](parity/tv-mode.md)): Cover art shapes and motion
+- TVM-120 (todo, [tv-mode.md](parity/tv-mode.md)): Colour from the artwork
+- TVM-121 (todo, [tv-mode.md](parity/tv-mode.md)): Built-in backdrops
+- TVM-122 (todo, [tv-mode.md](parity/tv-mode.md)): Shader visualizer plugin
+- TVM-123 (todo, [tv-mode.md](parity/tv-mode.md)): Visualizer view
+- TVM-124 (todo, [tv-mode.md](parity/tv-mode.md)): Lyrics panel
+- TVM-125 (todo, [tv-mode.md](parity/tv-mode.md)): Where lyrics come from
+- TVM-126 (todo, [tv-mode.md](parity/tv-mode.md)): Lyrics retries
+- TVM-127 (todo, [tv-mode.md](parity/tv-mode.md)): Fix lyrics: other versions
+- TVM-128 (todo, [tv-mode.md](parity/tv-mode.md)): Fix lyrics: edit
+- TVM-129 (todo, [tv-mode.md](parity/tv-mode.md)): Fix lyrics: tap along
+- TVM-130 (todo, [tv-mode.md](parity/tv-mode.md)): Full-screen karaoke
+- TVM-131 (todo, [tv-mode.md](parity/tv-mode.md)): Karaoke controls
+- TVM-132 (todo, [tv-mode.md](parity/tv-mode.md)): Key shift and timing in karaoke
+- TVM-133 (todo, [tv-mode.md](parity/tv-mode.md)): Karaoke messages
+- TVM-134 (todo, [tv-mode.md](parity/tv-mode.md)): Quick vocal removal (live)
+- TVM-135 (todo, [tv-mode.md](parity/tv-mode.md)): Separated parts from the server
+- TVM-136 (todo, [tv-mode.md](parity/tv-mode.md)): Switch to separated parts
+- TVM-137 (todo, [tv-mode.md](parity/tv-mode.md)): Output limiter
+- TVM-138 (todo, [tv-mode.md](parity/tv-mode.md)): Karaoke mix levels
+- TVM-139 (todo, [tv-mode.md](parity/tv-mode.md)): Karaoke version badges
+- TVM-140 (todo, [tv-mode.md](parity/tv-mode.md)): Separation is an optional install
+- TVM-141 (todo, [tv-mode.md](parity/tv-mode.md)): Voice settings presets
+- TVM-142 (todo, [tv-mode.md](parity/tv-mode.md)): Advanced voice controls
+- TVM-143 (todo, [tv-mode.md](parity/tv-mode.md)): Advanced voice needs a mouse
+- TVM-144 (todo, [tv-mode.md](parity/tv-mode.md)): Voice effect chain
+- TVM-145 (todo, [tv-mode.md](parity/tv-mode.md)): Sound settings
+- TVM-146 (todo, [tv-mode.md](parity/tv-mode.md)): Sound settings storage
+- TVM-147 (todo, [tv-mode.md](parity/tv-mode.md)): Sound graph
+- TVM-148 (todo, [tv-mode.md](parity/tv-mode.md)): Queue panel
+- TVM-149 (todo, [tv-mode.md](parity/tv-mode.md)): Read panel for albums
+- TVM-150 (todo, [tv-mode.md](parity/tv-mode.md)): Idle hiding of player controls
+- TVM-152 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas blocked by the device
+- TVM-153 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas preference
+- TVM-154 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas listing asked only when it matters
+- TVM-155 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas plays only when seen
+- TVM-156 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas loop playback
+- TVM-157 (todo, [tv-mode.md](parity/tv-mode.md)): Album canvas
+- TVM-158 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas on the Now Playing screen
+- TVM-159 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas refusals
+- TVM-160 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas source words
+- TVM-161 (todo, [tv-mode.md](parity/tv-mode.md)): Generated canvas length
+- TVM-162 (todo, [tv-mode.md](parity/tv-mode.md)): Times typed for a canvas
+- TVM-163 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas studio (admin)
+- TVM-164 (todo, [tv-mode.md](parity/tv-mode.md)): Make a canvas from this device
+- TVM-165 (todo, [tv-mode.md](parity/tv-mode.md)): Make a canvas from a video on the server
+- TVM-166 (todo, [tv-mode.md](parity/tv-mode.md)): Make a canvas from the title's own video
+- TVM-167 (todo, [tv-mode.md](parity/tv-mode.md)): Blend the end into the start
+- TVM-168 (todo, [tv-mode.md](parity/tv-mode.md)): Save or remove the canvas
+- TVM-169 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas studio notices
+- TVM-170 (todo, [tv-mode.md](parity/tv-mode.md)): Loop editor
+- TVM-171 (todo, [tv-mode.md](parity/tv-mode.md)): Loop editor pictures for a server video
+- TVM-172 (todo, [tv-mode.md](parity/tv-mode.md)): Album canvas picker
+- TVM-173 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas manager on phone or TV
+- TVM-174 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas API routes
+- TVM-175 (todo, [tv-mode.md](parity/tv-mode.md)): Canvas refresh after a change
+- WEB-001 (partial, [web.md](parity/web.md)): `GET /` (home page, server-driven by SDUI when the server sends it)
+- WEB-002 (partial, [web.md](parity/web.md)): Home data load (`GET /api/home`), retried every 5 seconds while the server is unreachable
+- WEB-003 (todo, [web.md](parity/web.md)): Recommendations (`GET /api/me/recommended`)
+- WEB-004 (partial, [web.md](parity/web.md)): Customize home
+- WEB-005 (todo, [web.md](parity/web.md)): Customize home
+- WEB-006 (partial, [web.md](parity/web.md)): Customize home
+- WEB-007 (partial, [web.md](parity/web.md)): Customize home
+- WEB-008 (todo, [web.md](parity/web.md)): Customize home
+- WEB-009 (todo, [web.md](parity/web.md)): Customize home
+- WEB-010 (partial, [web.md](parity/web.md)): Welcome screen on a server with no libraries
+- WEB-011 (partial, [web.md](parity/web.md)): Empty-home card (libraries exist but nothing to show)
+- WEB-012 (todo, [web.md](parity/web.md)): Greeting above the home page
+- WEB-013 (partial, [web.md](parity/web.md)): Featured hero
+- WEB-014 (todo, [web.md](parity/web.md)): Featured hero
+- WEB-015 (partial, [web.md](parity/web.md)): Featured hero
+- WEB-016 (todo, [web.md](parity/web.md)): Featured hero
+- WEB-017 (todo, [web.md](parity/web.md)): Featured hero
+- WEB-018 (todo, [web.md](parity/web.md)): Featured hero
+- WEB-019 (todo, [web.md](parity/web.md)): Hub row
+- WEB-020 (partial, [web.md](parity/web.md)): Hub row
+- WEB-021 (todo, [web.md](parity/web.md)): Your libraries tiles
+- WEB-022 (todo, [web.md](parity/web.md)): Your libraries
+- WEB-023 (todo, [web.md](parity/web.md)): Your libraries
+- WEB-024 (todo, [web.md](parity/web.md)): Can’t decide? shuffle
+- WEB-025 (todo, [web.md](parity/web.md)): Can’t decide? shuffle
+- WEB-026 (todo, [web.md](parity/web.md)): Can’t decide? shuffle
+- WEB-027 (todo, [web.md](parity/web.md)): Can’t decide? shuffle
+- WEB-028 (partial, [web.md](parity/web.md)): `GET /library/:id` (library page)
+- WEB-029 (partial, [web.md](parity/web.md)): `GET /item/:id` (title page, item)
+- WEB-030 (partial, [web.md](parity/web.md)): Item page
+- WEB-031 (todo, [web.md](parity/web.md)): Item page
+- WEB-032 (todo, [web.md](parity/web.md)): Item page
+- WEB-033 (todo, [web.md](parity/web.md)): Item page
+- WEB-034 (todo, [web.md](parity/web.md)): Item page
+- WEB-035 (todo, [web.md](parity/web.md)): Item page
+- WEB-036 (todo, [web.md](parity/web.md)): Item page
+- WEB-037 (todo, [web.md](parity/web.md)): Item page
+- WEB-038 (todo, [web.md](parity/web.md)): Item page
+- WEB-039 (todo, [web.md](parity/web.md)): Item page
+- WEB-040 (todo, [web.md](parity/web.md)): Item page
+- WEB-041 (todo, [web.md](parity/web.md)): Item page
+- WEB-042 (todo, [web.md](parity/web.md)): Item page
+- WEB-043 (todo, [web.md](parity/web.md)): Item page
+- WEB-044 (todo, [web.md](parity/web.md)): Item page
+- WEB-045 (todo, [web.md](parity/web.md)): Item page
+- WEB-046 (todo, [web.md](parity/web.md)): Item page
+- WEB-047 (todo, [web.md](parity/web.md)): Item page (disc)
+- WEB-048 (todo, [web.md](parity/web.md)): Item page (disc)
+- WEB-049 (todo, [web.md](parity/web.md)): Item page (disc)
+- WEB-050 (todo, [web.md](parity/web.md)): Item page (disc, admin)
+- WEB-051 (todo, [web.md](parity/web.md)): Item page (disc)
+- WEB-052 (todo, [web.md](parity/web.md)): Item page
+- WEB-053 (todo, [web.md](parity/web.md)): Item page
+- WEB-054 (todo, [web.md](parity/web.md)): Item page
+- WEB-055 (todo, [web.md](parity/web.md)): Item page
+- WEB-056 (todo, [web.md](parity/web.md)): Item page
+- WEB-057 (partial, [web.md](parity/web.md)): `GET /show/:id` (show page)
+- WEB-058 (todo, [web.md](parity/web.md)): Show page
+- WEB-059 (todo, [web.md](parity/web.md)): Show page
+- WEB-060 (todo, [web.md](parity/web.md)): Show page
+- WEB-061 (todo, [web.md](parity/web.md)): Show page
+- WEB-062 (todo, [web.md](parity/web.md)): Show page (admin)
+- WEB-063 (todo, [web.md](parity/web.md)): Show page (admin)
+- WEB-064 (todo, [web.md](parity/web.md)): Show page (admin)
+- WEB-065 (todo, [web.md](parity/web.md)): Show page (admin)
+- WEB-066 (todo, [web.md](parity/web.md)): Show page (admin)
+- WEB-067 (todo, [web.md](parity/web.md)): Show page
+- WEB-068 (todo, [web.md](parity/web.md)): Show page
+- WEB-069 (partial, [web.md](parity/web.md)): Show page
+- WEB-070 (partial, [web.md](parity/web.md)): Show page
+- WEB-071 (todo, [web.md](parity/web.md)): Show page
+- WEB-072 (partial, [web.md](parity/web.md)): Show page
+- WEB-073 (partial, [web.md](parity/web.md)): Show page
+- WEB-074 (partial, [web.md](parity/web.md)): Show page
+- WEB-075 (todo, [web.md](parity/web.md)): Show page
+- WEB-076 (todo, [web.md](parity/web.md)): Show page
+- WEB-077 (todo, [web.md](parity/web.md)): Show page
+- WEB-078 (partial, [web.md](parity/web.md)): `GET /search` (search page)
+- WEB-079 (todo, [web.md](parity/web.md)): Search
+- WEB-080 (todo, [web.md](parity/web.md)): Search
+- WEB-081 (todo, [web.md](parity/web.md)): Search
+- WEB-082 (todo, [web.md](parity/web.md)): `GET /you` (You page on phones)
+- WEB-083 (todo, [web.md](parity/web.md)): `GET /review` (Your year, year in review)
+- WEB-084 (todo, [web.md](parity/web.md)): Your year
+- WEB-085 (todo, [web.md](parity/web.md)): Your year
+- WEB-086 (todo, [web.md](parity/web.md)): Collections dialog (New collection / Edit collection, opened from Collections)
+- WEB-087 (todo, [web.md](parity/web.md)): Collections dialog
+- WEB-088 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-089 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-090 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-091 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-092 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-093 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-094 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-095 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-096 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-097 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-098 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-099 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-100 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-101 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-102 (todo, [web.md](parity/web.md)): Collections dialog (smart)
+- WEB-103 (todo, [web.md](parity/web.md)): Collections dialog
+- WEB-104 (todo, [web.md](parity/web.md)): Collections dialog
+- WEB-108 (partial, [web.md](parity/web.md)): Sign-in
+- WEB-109 (todo, [web.md](parity/web.md)): Sign-in
+- WEB-110 (partial, [web.md](parity/web.md)): Sign-in footer links
+- WEB-111 (partial, [web.md](parity/web.md)): Sign-in form
+- WEB-112 (partial, [web.md](parity/web.md)): Sign-in form
+- WEB-113 (todo, [web.md](parity/web.md)): `GET /pair` (Sign in a TV or another device with a code; PairPage)
+- WEB-114 (todo, [web.md](parity/web.md)): `/pair` (approve a sign-in)
+- WEB-115 (todo, [web.md](parity/web.md)): `/pair` (approve)
+- WEB-116 (todo, [web.md](parity/web.md)): `/pair` (approve as an administrator)
+- WEB-117 (todo, [web.md](parity/web.md)): `/pair` (approve)
+- WEB-118 (todo, [web.md](parity/web.md)): `/pair` (approve)
+- WEB-119 (todo, [web.md](parity/web.md)): `/pair` (signed-in person)
+- WEB-120 (todo, [web.md](parity/web.md)): `/pair`
+- WEB-121 (todo, [web.md](parity/web.md)): `/pair` for a kids or guest profile (not an administrator, not adult)
+- WEB-123 (todo, [web.md](parity/web.md)): Sign-in and pairing forms
+- WEB-125 (todo, [web.md](parity/web.md)): `GET /s/:token` (shared link, public, no account)
+- WEB-126 (todo, [web.md](parity/web.md)): Shared link
+- WEB-127 (todo, [web.md](parity/web.md)): Shared link
+- WEB-128 (todo, [web.md](parity/web.md)): Shared link viewer
+- WEB-129 (todo, [web.md](parity/web.md)): Shared link viewer
+- WEB-130 (todo, [web.md](parity/web.md)): Shared link viewer
+- WEB-131 (todo, [web.md](parity/web.md)): Shared link viewer
+- WEB-132 (todo, [web.md](parity/web.md)): `/setup` first-time setup (SetupWizard)
+- WEB-134 (partial, [web.md](parity/web.md)): Setup wizard
+- WEB-136 (todo, [web.md](parity/web.md)): Setup wizard
+- WEB-139 (todo, [web.md](parity/web.md)): Setup wizard
+- WEB-140 (todo, [web.md](parity/web.md)): Setup wizard
+- WEB-141 (todo, [web.md](parity/web.md)): Audiobook, podcast and (fallback) music library page
+- WEB-142 (todo, [web.md](parity/web.md)): Audio library
+- WEB-143 (todo, [web.md](parity/web.md)): Audio library (podcasts, admin)
+- WEB-144 (todo, [web.md](parity/web.md)): Audio library
+- WEB-145 (todo, [web.md](parity/web.md)): Audio library
+- WEB-146 (todo, [web.md](parity/web.md)): Audio library Home
+- WEB-147 (todo, [web.md](parity/web.md)): Audio library Home
+- WEB-148 (todo, [web.md](parity/web.md)): Audio library Home
+- WEB-149 (todo, [web.md](parity/web.md)): Audio library Home
+- WEB-150 (todo, [web.md](parity/web.md)): Audio library Home
+- WEB-151 (todo, [web.md](parity/web.md)): Audio library Home
+- WEB-152 (todo, [web.md](parity/web.md)): Audio library Home
+- WEB-153 (todo, [web.md](parity/web.md)): Audio library
+- WEB-154 (todo, [web.md](parity/web.md)): Audio library Artists tab
+- WEB-155 (todo, [web.md](parity/web.md)): Audio library Songs tab
+- WEB-156 (todo, [web.md](parity/web.md)): Audio library Songs tab
+- WEB-157 (todo, [web.md](parity/web.md)): Audio library Songs tab
+- WEB-158 (todo, [web.md](parity/web.md)): Audio library Songs tab
+- WEB-159 (todo, [web.md](parity/web.md)): Audio library track rows
+- WEB-160 (todo, [web.md](parity/web.md)): Audio library Playlists tab
+- WEB-161 (todo, [web.md](parity/web.md)): Audio library Playlists tab
+- WEB-162 (partial, [web.md](parity/web.md)): Album or book page (AlbumPage, `/album/:lib?artist=&album=`)
+- WEB-164 (todo, [web.md](parity/web.md)): Album page
+- WEB-165 (todo, [web.md](parity/web.md)): Album page
+- WEB-166 (todo, [web.md](parity/web.md)): Album page
+- WEB-167 (todo, [web.md](parity/web.md)): Album page
+- WEB-168 (todo, [web.md](parity/web.md)): Album page
+- WEB-169 (todo, [web.md](parity/web.md)): Album page (admin)
+- WEB-170 (todo, [web.md](parity/web.md)): Album page
+- WEB-171 (todo, [web.md](parity/web.md)): Album page
+- WEB-172 (todo, [web.md](parity/web.md)): Album page
+- WEB-173 (todo, [web.md](parity/web.md)): Album page
+- WEB-174 (todo, [web.md](parity/web.md)): Podcasts
+- WEB-175 (todo, [web.md](parity/web.md)): Podcasts
+- WEB-176 (todo, [web.md](parity/web.md)): Podcasts
+- WEB-177 (todo, [web.md](parity/web.md)): Podcasts
+- WEB-178 (todo, [web.md](parity/web.md)): Podcasts
+- WEB-179 (todo, [web.md](parity/web.md)): Podcasts
+- WEB-180 (todo, [web.md](parity/web.md)): Podcasts
+- WEB-181 (todo, [web.md](parity/web.md)): Podcasts
+- WEB-182 (todo, [web.md](parity/web.md)): Podcasts
+- WEB-183 (todo, [web.md](parity/web.md)): Radio library page (`/library/:id` for a radio library)
+- WEB-184 (todo, [web.md](parity/web.md)): Radio library
+- WEB-185 (todo, [web.md](parity/web.md)): Radio library
+- WEB-186 (todo, [web.md](parity/web.md)): Radio library
+- WEB-187 (todo, [web.md](parity/web.md)): Radio library
+- WEB-188 (todo, [web.md](parity/web.md)): Radio library (admin)
+- WEB-189 (todo, [web.md](parity/web.md)): Radio library (admin)
+- WEB-190 (todo, [web.md](parity/web.md)): Radio library
+- WEB-191 (todo, [web.md](parity/web.md)): Radio library
+- WEB-192 (todo, [web.md](parity/web.md)): Add stations dialog
+- WEB-193 (todo, [web.md](parity/web.md)): Add stations > Search
+- WEB-194 (todo, [web.md](parity/web.md)): Add stations > Search
+- WEB-195 (todo, [web.md](parity/web.md)): Add stations > Search
+- WEB-196 (todo, [web.md](parity/web.md)): Add stations > Stream address
+- WEB-197 (todo, [web.md](parity/web.md)): Add stations > Playlist
+- WEB-198 (todo, [web.md](parity/web.md)): Add stations dialog
+- WEB-199 (todo, [web.md](parity/web.md)): Station page (`GET /radio/:id`)
+- WEB-200 (todo, [web.md](parity/web.md)): Station page
+- WEB-201 (todo, [web.md](parity/web.md)): Station page
+- WEB-202 (todo, [web.md](parity/web.md)): Station page
+- WEB-203 (todo, [web.md](parity/web.md)): Station page
+- WEB-204 (todo, [web.md](parity/web.md)): Station page
+- WEB-205 (todo, [web.md](parity/web.md)): Station page
+- WEB-206 (todo, [web.md](parity/web.md)): Station page (admin)
+- WEB-207 (todo, [web.md](parity/web.md)): Station page (admin)
+- WEB-208 (todo, [web.md](parity/web.md)): Station page (admin)
+- WEB-209 (todo, [web.md](parity/web.md)): Station page
+- WEB-210 (todo, [web.md](parity/web.md)): Station page
+- WEB-211 (todo, [web.md](parity/web.md)): Station page
+- WEB-212 (todo, [web.md](parity/web.md)): `GET /fix-matches` (Fix matches, administrators only)
+- WEB-213 (todo, [web.md](parity/web.md)): Fix matches
+- WEB-214 (todo, [web.md](parity/web.md)): Fix matches
+- WEB-215 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-216 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-217 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-218 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-219 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-220 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-221 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-222 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-223 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-224 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-225 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-226 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-227 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-228 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-229 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-230 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-231 (todo, [web.md](parity/web.md)): Fix matches review
+- WEB-232 (todo, [web.md](parity/web.md)): Fix matches History tab
+- WEB-233 (todo, [web.md](parity/web.md)): Fix matches Naming rules
+- WEB-234 (todo, [web.md](parity/web.md)): Naming rules
+- WEB-235 (todo, [web.md](parity/web.md)): Naming rules
+- WEB-236 (todo, [web.md](parity/web.md)): Naming rules
+- WEB-237 (todo, [web.md](parity/web.md)): Naming rules
+- WEB-238 (todo, [web.md](parity/web.md)): Naming rules
+- WEB-239 (todo, [web.md](parity/web.md)): Fix matches
+- WEB-240 (todo, [web.md](parity/web.md)): Fix matches
+- WEB-241 (partial, [web.md](parity/web.md)): `GET /settings/users` (Settings, Users; also Name and logo, Profiles and parental limits in the settings menu)
+- WEB-242 (partial, [web.md](parity/web.md)): Your account
+- WEB-243 (todo, [web.md](parity/web.md)): Your account
+- WEB-244 (todo, [web.md](parity/web.md)): Your account
+- WEB-245 (todo, [web.md](parity/web.md)): Your account
+- WEB-246 (todo, [web.md](parity/web.md)): Profile list
+- WEB-247 (todo, [web.md](parity/web.md)): Profile list
+- WEB-249 (partial, [web.md](parity/web.md)): Password dialog
+- WEB-250 (partial, [web.md](parity/web.md)): Password dialog
+- WEB-251 (todo, [web.md](parity/web.md)): Profile list
+- WEB-252 (todo, [web.md](parity/web.md)): Profile list
+- WEB-253 (todo, [web.md](parity/web.md)): Profile list
+- WEB-254 (partial, [web.md](parity/web.md)): Profile list
+- WEB-255 (todo, [web.md](parity/web.md)): Profile list
+- WEB-256 (partial, [web.md](parity/web.md)): Add a profile dialog
+- WEB-257 (todo, [web.md](parity/web.md)): Add a profile dialog
+- WEB-258 (todo, [web.md](parity/web.md)): Add a profile dialog
+- WEB-259 (todo, [web.md](parity/web.md)): Add a profile dialog
+- WEB-261 (partial, [web.md](parity/web.md)): Limits dialog tab
+- WEB-265 (todo, [web.md](parity/web.md)): `GET /settings/logs` (WittyLog page, the tabs above its content)
+- WEB-266 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-267 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-268 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-269 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-270 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-271 (todo, [web.md](parity/web.md)): WittyLog Viewer (Settings, WittyLog, Viewer tab)
+- WEB-272 (todo, [web.md](parity/web.md)): WittyLog Viewer
+- WEB-273 (todo, [web.md](parity/web.md)): WittyLog Viewer filter
+- WEB-274 (todo, [web.md](parity/web.md)): WittyLog Viewer filter
+- WEB-275 (todo, [web.md](parity/web.md)): WittyLog Viewer filter
+- WEB-276 (todo, [web.md](parity/web.md)): WittyLog Viewer filter
+- WEB-277 (todo, [web.md](parity/web.md)): WittyLog Viewer filter
+- WEB-278 (todo, [web.md](parity/web.md)): WittyLog Viewer filter
+- WEB-279 (todo, [web.md](parity/web.md)): WittyLog Viewer
+- WEB-280 (todo, [web.md](parity/web.md)): WittyLog Viewer
+- WEB-281 (todo, [web.md](parity/web.md)): WittyLog Viewer line actions
+- WEB-282 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-283 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-284 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-285 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-286 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-287 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-288 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-289 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-290 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-291 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-292 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-293 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-294 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-295 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-296 (todo, [web.md](parity/web.md)): WittyLog crash report
+- WEB-297 (todo, [web.md](parity/web.md)): WittyLog crash report
+- WEB-298 (todo, [web.md](parity/web.md)): WittyLog crash report
+- WEB-299 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-300 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-301 (todo, [web.md](parity/web.md)): WittyLog
+- WEB-302 (partial, [web.md](parity/web.md)): `GET /m/:module/:page` (a page a module adds to the app, drawn by the module’s own bundle)
+- WEB-303 (todo, [web.md](parity/web.md)): Module page host
+- WEB-304 (todo, [web.md](parity/web.md)): `GET /read/:id` (book reader, full screen)
+- WEB-305 (todo, [web.md](parity/web.md)): Book reader
+- WEB-306 (todo, [web.md](parity/web.md)): Book reader
+- WEB-307 (todo, [web.md](parity/web.md)): Book reader
+- WEB-308 (todo, [web.md](parity/web.md)): Book reader
+- WEB-309 (todo, [web.md](parity/web.md)): Book reader
+- WEB-310 (todo, [web.md](parity/web.md)): Book reader
+- WEB-311 (todo, [web.md](parity/web.md)): Book reader
+- WEB-312 (partial, [web.md](parity/web.md)): `GET /help` (Help index
+- WEB-313 (partial, [web.md](parity/web.md)): `GET /help/:guide` (one guide, from the server’s own guides, built into the app)
+- WEB-314 (partial, [web.md](parity/web.md)): Help
+- WEB-316 (partial, [web.md](parity/web.md)): Help guide
+- WEB-317 (partial, [web.md](parity/web.md)): Help guide
+- WEB-318 (todo, [web.md](parity/web.md)): `GET /design` (Design system page, administrators only; others go to Home)
+- WEB-319 (todo, [web.md](parity/web.md)): Design system page
+- WEB-320 (todo, [web.md](parity/web.md)): `GET /design/gaps` (every drawn page, administrators only; others go to Home)
+- WEB-321 (todo, [web.md](parity/web.md)): `GET /design/gaps/:key` (one drawn page in the design review)
+- WEB-322 (todo, [web.md](parity/web.md)): Settings, Lyrics and music information (Music online; anchor `#lyrics` on Metadata/Appearance pages in Settings; also set up in first-time setup as Music step)
+- WEB-323 (todo, [web.md](parity/web.md)): Lyrics online
+- WEB-324 (todo, [web.md](parity/web.md)): Lyrics online
+- WEB-325 (todo, [web.md](parity/web.md)): Lyrics online
+- WEB-326 (todo, [web.md](parity/web.md)): Music information online
+- WEB-327 (todo, [web.md](parity/web.md)): Vocal separation status (Look again
+- WEB-328 (todo, [web.md](parity/web.md)): Demucs for karaoke
+- WEB-329 (todo, [web.md](parity/web.md)): Demucs for karaoke
+- WEB-330 (todo, [web.md](parity/web.md)): Demucs for karaoke
+- WEB-331 (todo, [web.md](parity/web.md)): Demucs for karaoke
+- WEB-332 (todo, [web.md](parity/web.md)): Demucs for karaoke
+- WEB-333 (todo, [web.md](parity/web.md)): Karaoke versions
+- WEB-334 (todo, [web.md](parity/web.md)): Karaoke versions
+- WEB-335 (todo, [web.md](parity/web.md)): Karaoke versions
+- WEB-336 (todo, [web.md](parity/web.md)): Lyrics kept from online
+- WEB-337 (todo, [web.md](parity/web.md)): Setup step Extras (separator)
+- WEB-338 (todo, [web.md](parity/web.md)): `GET /settings/transcoding` (Settings, Live transcoding
+- WEB-339 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-340 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-341 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-342 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-343 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-344 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-345 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-346 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-347 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-348 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-349 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-350 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-351 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-352 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-353 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-354 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-355 (todo, [web.md](parity/web.md)): Live transcoding
+- WEB-356 (todo, [web.md](parity/web.md)): `GET /settings/appearance` and its parts (Settings, Appearance and branding; layout editor and themes are for the other sweep)
+- WEB-357 (todo, [web.md](parity/web.md)): Layout editor (“Edit layout”, opened from Settings, Appearance; also `/settings/appearance#look`)
+- WEB-358 (todo, [web.md](parity/web.md)): `GET /settings` (Settings home, the menu of groups and rows; on phones it is the You page)
+- WEB-359 (todo, [web.md](parity/web.md)): Settings menu
+- WEB-360 (todo, [web.md](parity/web.md)): Settings menu
+- WEB-361 (todo, [web.md](parity/web.md)): Settings menu
+- WEB-362 (todo, [web.md](parity/web.md)): Settings menu
+- WEB-363 (todo, [web.md](parity/web.md)): Settings menu
+- WEB-364 (todo, [web.md](parity/web.md)): Settings menu rows, Account group
+- WEB-365 (todo, [web.md](parity/web.md)): Settings menu rows, Account group
+- WEB-366 (todo, [web.md](parity/web.md)): Settings menu rows, Account group
+- WEB-367 (todo, [web.md](parity/web.md)): Settings menu rows, Account group
+- WEB-368 (todo, [web.md](parity/web.md)): Settings menu rows, Household group
+- WEB-369 (todo, [web.md](parity/web.md)): Settings menu rows, Household group
+- WEB-370 (todo, [web.md](parity/web.md)): Settings menu rows, Household group
+- WEB-371 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-372 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-373 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-374 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-375 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-376 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-377 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-378 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-379 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-380 (todo, [web.md](parity/web.md)): Settings menu rows, Yours group
+- WEB-381 (todo, [web.md](parity/web.md)): Settings menu rows, Modules group
+- WEB-382 (todo, [web.md](parity/web.md)): Settings menu rows, Modules group
+- WEB-383 (todo, [web.md](parity/web.md)): Settings menu rows, On this device group
+- WEB-384 (todo, [web.md](parity/web.md)): Settings menu rows, On this device group
+- WEB-385 (todo, [web.md](parity/web.md)): Settings menu rows, On this device group
+- WEB-386 (todo, [web.md](parity/web.md)): Settings menu rows, On this device group
+- WEB-387 (todo, [web.md](parity/web.md)): Settings menu rows, On this device group
+- WEB-388 (todo, [web.md](parity/web.md)): Settings menu rows, On this device group
+- WEB-389 (todo, [web.md](parity/web.md)): Settings menu rows, On this device group
+- WEB-390 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-391 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-392 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-393 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-394 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-395 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-396 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-397 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-398 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-399 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-400 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-401 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-402 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-403 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-404 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-405 (todo, [web.md](parity/web.md)): Settings menu rows, Server group
+- WEB-406 (todo, [web.md](parity/web.md)): Settings menu rows, Maintenance group
+- WEB-407 (todo, [web.md](parity/web.md)): Settings menu rows, Maintenance group
+- WEB-408 (todo, [web.md](parity/web.md)): Settings menu rows, Maintenance group
+- WEB-409 (todo, [web.md](parity/web.md)): Settings menu rows, Maintenance group
+- WEB-410 (todo, [web.md](parity/web.md)): Settings menu rows, Maintenance group
+- WEB-411 (todo, [web.md](parity/web.md)): Settings menu rows, Help and about group
+- WEB-412 (todo, [web.md](parity/web.md)): Settings menu rows, Help and about group
+- WEB-413 (todo, [web.md](parity/web.md)): Settings menu rows, Help and about group
+- WEB-414 (todo, [web.md](parity/web.md)): Settings menu rows, Help and about group
+- WEB-415 (todo, [web.md](parity/web.md)): Settings menu rows, Help and about group
+- WEB-416 (partial, [web.md](parity/web.md)): Settings side menu (on every Settings page, on wide screens)
+- WEB-417 (todo, [web.md](parity/web.md)): Settings search (“Search settings”)
+- WEB-418 (todo, [web.md](parity/web.md)): Settings
+- WEB-419 (todo, [web.md](parity/web.md)): Settings
+- WEB-420 (todo, [web.md](parity/web.md)): Settings
+- WEB-422 (todo, [web.md](parity/web.md)): Settings routes (each a page of Settings)
+- WEB-423 (todo, [web.md](parity/web.md)): Settings redirects (old addresses)
+- WEB-424 (todo, [web.md](parity/web.md)): Settings
+- WEB-425 (todo, [web.md](parity/web.md)): Settings
+- WEB-426 (todo, [web.md](parity/web.md)): Settings
+- WEB-428 (partial, [web.md](parity/web.md)): Libraries
+- WEB-429 (todo, [web.md](parity/web.md)): Libraries
+- WEB-430 (partial, [web.md](parity/web.md)): Libraries
+- WEB-431 (todo, [web.md](parity/web.md)): Libraries
+- WEB-432 (todo, [web.md](parity/web.md)): Libraries
+- WEB-433 (todo, [web.md](parity/web.md)): Libraries
+- WEB-434 (todo, [web.md](parity/web.md)): Libraries
+- WEB-436 (todo, [web.md](parity/web.md)): Libraries
+- WEB-437 (todo, [web.md](parity/web.md)): Libraries
+- WEB-438 (todo, [web.md](parity/web.md)): Libraries
+- WEB-439 (todo, [web.md](parity/web.md)): Settings, Metadata and artwork (`/settings/metadata`)
+- WEB-440 (todo, [web.md](parity/web.md)): Metadata
+- WEB-441 (todo, [web.md](parity/web.md)): Metadata built-in agent
+- WEB-442 (todo, [web.md](parity/web.md)): Metadata built-in agent
+- WEB-443 (todo, [web.md](parity/web.md)): Metadata built-in agent
+- WEB-444 (todo, [web.md](parity/web.md)): Metadata
+- WEB-445 (todo, [web.md](parity/web.md)): Metadata built-in agent
+- WEB-446 (todo, [web.md](parity/web.md)): Metadata built-in agent
+- WEB-447 (todo, [web.md](parity/web.md)): Metadata built-in agent
+- WEB-448 (todo, [web.md](parity/web.md)): Metadata built-in agent
+- WEB-449 (todo, [web.md](parity/web.md)): Metadata
+- WEB-450 (todo, [web.md](parity/web.md)): Metadata custom agent dialog
+- WEB-451 (todo, [web.md](parity/web.md)): Metadata
+- WEB-452 (todo, [web.md](parity/web.md)): Metadata anime
+- WEB-453 (todo, [web.md](parity/web.md)): Metadata anime
+- WEB-454 (todo, [web.md](parity/web.md)): Metadata artwork
+- WEB-455 (todo, [web.md](parity/web.md)): Metadata saving
+- WEB-456 (todo, [web.md](parity/web.md)): Metadata saving
+- WEB-457 (todo, [web.md](parity/web.md)): Metadata
+- WEB-458 (todo, [web.md](parity/web.md)): Metadata
+- WEB-459 (todo, [web.md](parity/web.md)): Settings, Playback and discs (`/settings/playback`)
+- WEB-460 (todo, [web.md](parity/web.md)): Playback
+- WEB-461 (todo, [web.md](parity/web.md)): Playback
+- WEB-462 (todo, [web.md](parity/web.md)): Playback
+- WEB-463 (todo, [web.md](parity/web.md)): Playback
+- WEB-466 (partial, [web.md](parity/web.md)): Video quality
+- WEB-467 (todo, [web.md](parity/web.md)): Streaming limits for a profile (dialog from Profiles, administrators)
+- WEB-468 (partial, [web.md](parity/web.md)): Settings, Network (`/settings/network`)
+- WEB-470 (partial, [web.md](parity/web.md)): Settings, Data folder (`/settings/data-folder`)
+- WEB-471 (todo, [web.md](parity/web.md)): Data folder
+- WEB-472 (todo, [web.md](parity/web.md)): Data folder
+- WEB-473 (partial, [web.md](parity/web.md)): Settings, Sign-in and security (`/settings/security`)
+- WEB-475 (partial, [web.md](parity/web.md)): Security
+- WEB-476 (todo, [web.md](parity/web.md)): Settings, Remote access (`/settings/remote`)
+- WEB-477 (todo, [web.md](parity/web.md)): Remote access
+- WEB-478 (todo, [web.md](parity/web.md)): Remote access
+- WEB-479 (todo, [web.md](parity/web.md)): Remote access
+- WEB-480 (todo, [web.md](parity/web.md)): Remote access
+- WEB-481 (todo, [web.md](parity/web.md)): Remote access
+- WEB-482 (todo, [web.md](parity/web.md)): Remote access (router)
+- WEB-483 (todo, [web.md](parity/web.md)): Remote access (router)
+- WEB-484 (todo, [web.md](parity/web.md)): Remote access (router)
+- WEB-485 (todo, [web.md](parity/web.md)): Remote access (router)
+- WEB-486 (todo, [web.md](parity/web.md)): Remote access (proxy)
+- WEB-487 (todo, [web.md](parity/web.md)): Remote access (VPS)
+- WEB-488 (todo, [web.md](parity/web.md)): Remote access
+- WEB-489 (todo, [web.md](parity/web.md)): Remote access
+- WEB-490 (todo, [web.md](parity/web.md)): Settings, Sharing and photos (`/settings/sharing`; also Share links and Remote control and Watch party in the menu)
+- WEB-491 (todo, [web.md](parity/web.md)): Sharing
+- WEB-492 (todo, [web.md](parity/web.md)): Sharing
+- WEB-493 (todo, [web.md](parity/web.md)): Sharing
+- WEB-494 (todo, [web.md](parity/web.md)): Sharing
+- WEB-495 (todo, [web.md](parity/web.md)): Sharing
+- WEB-496 (todo, [web.md](parity/web.md)): Sharing
+- WEB-497 (todo, [web.md](parity/web.md)): Sharing
+- WEB-498 (todo, [web.md](parity/web.md)): Sharing
+- WEB-499 (todo, [web.md](parity/web.md)): Sharing
+- WEB-500 (todo, [web.md](parity/web.md)): Sharing
+- WEB-501 (todo, [web.md](parity/web.md)): Settings, Activity (`/settings/activity`)
+- WEB-502 (todo, [web.md](parity/web.md)): Activity
+- WEB-503 (todo, [web.md](parity/web.md)): Activity
+- WEB-504 (todo, [web.md](parity/web.md)): Activity
+- WEB-505 (todo, [web.md](parity/web.md)): Settings, Notifications (`/settings/notifications`)
+- WEB-506 (todo, [web.md](parity/web.md)): Notifications (administrators, on a web browser only)
+- WEB-507 (todo, [web.md](parity/web.md)): Notifications (administrators)
+- WEB-508 (todo, [web.md](parity/web.md)): Notifications (administrators)
+- WEB-509 (todo, [web.md](parity/web.md)): Settings, Private connections (PeerToPeer; anchor #p2p, under Remote access)
+- WEB-510 (todo, [web.md](parity/web.md)): Private connections
+- WEB-511 (todo, [web.md](parity/web.md)): Private connections
+- WEB-512 (todo, [web.md](parity/web.md)): Private connections
+- WEB-515 (todo, [web.md](parity/web.md)): Repair
+- WEB-519 (todo, [web.md](parity/web.md)): Reset
+- WEB-523 (partial, [web.md](parity/web.md)): Updates
+- WEB-525 (todo, [web.md](parity/web.md)): Settings, Modules (`/settings/modules`; the module store)
+- WEB-526 (todo, [web.md](parity/web.md)): Modules
+- WEB-527 (todo, [web.md](parity/web.md)): Modules
+- WEB-528 (todo, [web.md](parity/web.md)): Modules
+- WEB-529 (todo, [web.md](parity/web.md)): Modules
+- WEB-530 (todo, [web.md](parity/web.md)): Modules
+- WEB-531 (todo, [web.md](parity/web.md)): Modules
+- WEB-532 (todo, [web.md](parity/web.md)): Modules
+- WEB-539 (todo, [web.md](parity/web.md)): Settings, Library health (`/settings/library-health`)
+- WEB-540 (todo, [web.md](parity/web.md)): Library health
+- WEB-541 (todo, [web.md](parity/web.md)): Library health
+- WEB-542 (todo, [web.md](parity/web.md)): Library health
+- WEB-543 (todo, [web.md](parity/web.md)): Settings, Library transcoding (LibraryTranscoding.tsx)
+- WEB-544 (todo, [web.md](parity/web.md)): Library transcoding
+- WEB-545 (todo, [web.md](parity/web.md)): Library transcoding
+- WEB-546 (todo, [web.md](parity/web.md)): Library transcoding
+- WEB-547 (todo, [web.md](parity/web.md)): Library transcoding
+- WEB-548 (todo, [web.md](parity/web.md)): Library transcoding
+- WEB-549 (todo, [web.md](parity/web.md)): Library transcoding
+- WEB-550 (todo, [web.md](parity/web.md)): Settings, Module store (`/settings/modules?tab=…`; store pages in pages/settings/store/)
+- WEB-551 (todo, [web.md](parity/web.md)): Module store
+- WEB-552 (todo, [web.md](parity/web.md)): Module store
+- WEB-553 (todo, [web.md](parity/web.md)): Module store
+- WEB-554 (todo, [web.md](parity/web.md)): Module store
+- WEB-555 (todo, [web.md](parity/web.md)): Module store page for one module (`/settings/modules/store/:id`)
+- WEB-556 (todo, [web.md](parity/web.md)): Module store
+- WEB-557 (todo, [web.md](parity/web.md)): Module store
+- WEB-558 (todo, [web.md](parity/web.md)): Module store
+- WEB-559 (todo, [web.md](parity/web.md)): Module store
+- WEB-560 (todo, [web.md](parity/web.md)): Settings, WittyDiagnoser (`/settings/diagnoser`; Diagnoser.tsx; the disk diagnoser
+- WEB-561 (todo, [web.md](parity/web.md)): Diagnoser
+- WEB-562 (partial, [web.md](parity/web.md)): Settings, Language and time zone (`/settings/language`)
+- WEB-565 (todo, [web.md](parity/web.md)): Settings, Metadata folder (`/settings/metadata-folder`, also the Files tab of Repair; MetadataFolder.tsx)
+- WEB-566 (todo, [web.md](parity/web.md)): Settings, Auto skip and content filters (`/settings/autoskip`; AutoSkip.tsx; for the signed-in profile)
+- WEB-567 (todo, [web.md](parity/web.md)): Auto skip, Content
+- WEB-568 (todo, [web.md](parity/web.md)): Settings, the transcode manager (The transcode managerSection; a connection to a transcode manager conversion server, in Library transcoding)
+- WEB-569 (todo, [web.md](parity/web.md)): Settings, What’s new (WhatsNewPref.tsx)
+- WEB-571 (todo, [web.md](parity/web.md)): Settings, Module settings (`/settings/module-settings`; ModuleSettings.tsx)
+- WEB-572 (todo, [web.md](parity/web.md)): Settings, Pages (the page and menu editor, pages/PagesSettings.tsx, pages/PageEditor.tsx, pages/NavigationEditor.tsx, pages/LayoutsEditor.tsx, pages/Lists.tsx, pages/SectionTree.tsx, pages/Preview.tsx)
+- WEB-573 (todo, [web.md](parity/web.md)): Settings, Colours and looks (AppearanceSettings.tsx; EngineColours.tsx; ColourOverrides.tsx)
+- WEB-574 (partial, [web.md](parity/web.md)): Video library (`/library/:id`; pages/library/VideoLibrary.tsx; films, shows, anime and other video kinds)
+- WEB-575 (todo, [web.md](parity/web.md)): Video library
+- WEB-576 (todo, [web.md](parity/web.md)): Video library
+- WEB-577 (todo, [web.md](parity/web.md)): Video library
+- WEB-578 (todo, [web.md](parity/web.md)): Video library
+- WEB-579 (todo, [web.md](parity/web.md)): Video library
+- WEB-580 (todo, [web.md](parity/web.md)): Video library
+- WEB-581 (todo, [web.md](parity/web.md)): Bulk edit fields
+- WEB-582 (todo, [web.md](parity/web.md)): Video library
+- WEB-583 (todo, [web.md](parity/web.md)): Video library
+- WEB-584 (partial, [web.md](parity/web.md)): Filters sheet (Library and brand pages)
+- WEB-585 (todo, [web.md](parity/web.md)): Brand page (`/brand/:kind/:name`; pages/library/BrandPage.tsx)
+- WEB-586 (partial, [web.md](parity/web.md)): Library page, empty states
+- WEB-587 (partial, [web.md](parity/web.md)): Music library shell (`/library/:id` for a music library, pages/music/MusicShell.tsx)
+- WEB-588 (todo, [web.md](parity/web.md)): Music home (pages/music/MusicHome.tsx)
+- WEB-589 (todo, [web.md](parity/web.md)): Music albums list
+- WEB-590 (todo, [web.md](parity/web.md)): Music song list (`MusicList`
+- WEB-591 (partial, [web.md](parity/web.md)): Music album page (`/album/:lib`; pages/music/MusicAlbum.tsx)
+- WEB-592 (partial, [web.md](parity/web.md)): Music artist page (`/artist/:lib`; pages/music/MusicArtist.tsx and ArtistPage.tsx)
+- WEB-593 (todo, [web.md](parity/web.md)): Music artist page
+- WEB-594 (todo, [web.md](parity/web.md)): Song row menu (pages/music/parts.tsx TrackMenu)
+- WEB-595 (todo, [web.md](parity/web.md)): Song row
+- WEB-596 (todo, [web.md](parity/web.md)): Music library libraries switch (library nav in the music shell; Libraries)
+- WEB-597 (todo, [web.md](parity/web.md)): Music search (`/search` with a music library in scope; pages/music/MusicSearch.tsx)
+- WEB-598 (todo, [web.md](parity/web.md)): Music videos (pages/music/MusicVideos.tsx)
+- WEB-599 (todo, [web.md](parity/web.md)): Music video links (pages/music/SongVideo.tsx
+- WEB-600 (todo, [web.md](parity/web.md)): Lyrics in a music video (pages/music/VideoLyrics.tsx)
+- WEB-601 (todo, [web.md](parity/web.md)): Cover flow (pages/music/CoverFlow.tsx; the covers carousel)
+- WEB-602 (todo, [web.md](parity/web.md)): Music header and actions (pages/music/Header.tsx, ui.tsx)
+- WEB-603 (todo, [web.md](parity/web.md)): Creator videos library (`/library/:id` for a creator-videos library; pages/creators/ChannelsLibrary.tsx)
+- WEB-604 (todo, [web.md](parity/web.md)): Creator videos library
+- WEB-605 (todo, [web.md](parity/web.md)): Creator videos library
+- WEB-606 (todo, [web.md](parity/web.md)): Channel details dialog (Channel details; per channel)
+- WEB-607 (todo, [web.md](parity/web.md)): Channel subscribe button (Subscribe / Subscribed; aria-pressed toggle)
+- WEB-608 (todo, [web.md](parity/web.md)): Shorts library (`/library/:id` for a shorts library; pages/creators/ShortsLibrary.tsx)
+- WEB-609 (todo, [web.md](parity/web.md)): Watch page for a creator video (`/watch/:id`; pages/creators/WatchPage.tsx)
+- WEB-610 (todo, [web.md](parity/web.md)): Watch page
+- WEB-611 (todo, [web.md](parity/web.md)): Watch page
+- WEB-612 (todo, [web.md](parity/web.md)): Watch page comments
+- WEB-613 (todo, [web.md](parity/web.md)): First-time setup (`/setup/...`; pages/setup/; step order from setup/plan.ts; admins only, before any account exists; setup code asked when needed)
+- WEB-614 (partial, [web.md](parity/web.md)): Setup, Language and time zone (Locale.tsx; Locale step)
+- WEB-616 (todo, [web.md](parity/web.md)): Setup, Storage (Storage.tsx; Where data is kept)
+- WEB-617 (todo, [web.md](parity/web.md)): Setup, Server name (ServerName.tsx)
+- WEB-618 (todo, [web.md](parity/web.md)): Setup, People (People.tsx)
+- WEB-619 (todo, [web.md](parity/web.md)): Setup, Modules (Modules.tsx)
+- WEB-620 (todo, [web.md](parity/web.md)): Setup, Media (Media.tsx; Add your media)
+- WEB-621 (todo, [web.md](parity/web.md)): Setup, TV (Live TV step; drawn by WittyTuner when in use)
+- WEB-622 (todo, [web.md](parity/web.md)): Setup, Games (drawn by WittyPlay when in use)
+- WEB-624 (todo, [web.md](parity/web.md)): Setup, Details (Details.tsx; posters and details sources)
+- WEB-625 (todo, [web.md](parity/web.md)): Setup, Logos (Logos.tsx)
+- WEB-626 (todo, [web.md](parity/web.md)): Setup, Music (karaoke and lyrics; Advanced.tsx Lyrics and artists, Karaoke voices)
+- WEB-627 (todo, [web.md](parity/web.md)): Setup, Karaoke (Advanced.tsx Karaoke voices)
+- WEB-628 (todo, [web.md](parity/web.md)): Setup, Listings (Listings.tsx; TV listings key)
+- WEB-629 (todo, [web.md](parity/web.md)): Setup, Look (Look.tsx; WittyTV look for TV)
+- WEB-630 (todo, [web.md](parity/web.md)): Setup, Colours (drawn in Look, Customize dialog)
+- WEB-631 (todo, [web.md](parity/web.md)): Setup, TV guide (drawn by WittyTuner when in use)
+- WEB-632 (partial, [web.md](parity/web.md)): Setup, Network (HomeNetwork.tsx; port, Find this server automatically (switch, saved as lanDiscovery))
+- WEB-633 (todo, [web.md](parity/web.md)): Setup, Remote (remote access; Advanced.tsx and Done.tsx; TurnOnAway)
+- WEB-634 (partial, [web.md](parity/web.md)): Setup, Two-step sign-in (TwoStep.tsx; Set up two-step sign-in; Save these recovery codes; I’ve saved them)
+- WEB-635 (partial, [web.md](parity/web.md)): Setup, Done (Done.tsx; You’re all set)
+- WEB-637 (todo, [web.md](parity/web.md)): Post-update setup (`/setup/update`; PostUpdate.tsx; admins only after an update)
+- WEB-638 (todo, [web.md](parity/web.md)): Setup, Customize (per-step Customize dialog)
+- WEB-639 (todo, [web.md](parity/web.md)): Live TV guide (`/tv`; pages/tv/GuidePage.tsx)
+- WEB-640 (todo, [web.md](parity/web.md)): Live TV guide
+- WEB-641 (todo, [web.md](parity/web.md)): Live TV guide
+- WEB-642 (todo, [web.md](parity/web.md)): Live TV
+- WEB-643 (todo, [web.md](parity/web.md)): Live TV
+- WEB-644 (todo, [web.md](parity/web.md)): Live TV
+- WEB-645 (todo, [web.md](parity/web.md)): Live TV
+- WEB-646 (todo, [web.md](parity/web.md)): Live TV
+- WEB-647 (todo, [web.md](parity/web.md)): Live TV
+- WEB-648 (todo, [web.md](parity/web.md)): Live TV player (`/tv/watch/:key`; pages/tv/TvPlayer.tsx)
+- WEB-649 (todo, [web.md](parity/web.md)): Live TV, look and themes
+- WEB-650 (todo, [web.md](parity/web.md)): Share dialog (components/ShareDialog.tsx; Share “{title}”)
+- WEB-651 (todo, [web.md](parity/web.md)): Save to a collection (components/SaveToCollection.tsx; Save button and Save to dialog)
+- WEB-652 (todo, [web.md](parity/web.md)): Where to watch (components/WhereToWatch.tsx)
+- WEB-653 (todo, [web.md](parity/web.md)): Find intros and credits (components/FindIntros.tsx; per show)
+- WEB-654 (todo, [web.md](parity/web.md)): Scan control (components/ScanControl.tsx; per library)
+- WEB-655 (todo, [web.md](parity/web.md)): Add a library (components/AddLibrary.tsx; Add library dialog or setup panel)
+- WEB-656 (todo, [web.md](parity/web.md)): Artwork picker (components/ArtworkPicker.tsx; Change poster, backdrop, banner, title logo)
+- WEB-657 (partial, [web.md](parity/web.md)): Library header (components/LibraryHeader.tsx)
+- WEB-658 (todo, [web.md](parity/web.md)): Connect a device (components/ConnectDevice.tsx; Connect a device)
+- WEB-659 (partial, [web.md](parity/web.md)): Pair a device (components/PairDevice.tsx; `/pair`)
+- WEB-660 (todo, [web.md](parity/web.md)): Connect to a server (components/ConnectServer.tsx; `/connect` flow in the apps)
+- WEB-661 (todo, [web.md](parity/web.md)): Title edit panel (components/edit/EditDetails.tsx; Edit details)
+- WEB-662 (todo, [web.md](parity/web.md)): Title edit
+- WEB-663 (todo, [web.md](parity/web.md)): Title edit
+- WEB-664 (todo, [web.md](parity/web.md)): Title edit
+- WEB-665 (todo, [web.md](parity/web.md)): Title edit
+- WEB-666 (todo, [web.md](parity/web.md)): Title extras (components/edit/TitleExtras.tsx)
+- PLAY-549 (partial, [wittyplay.md](parity/wittyplay.md)): Find BIOS and firmware files for each console by checksum, in the BIOS folder
+- PLAY-672 (partial, [wittyplay.md](parity/wittyplay.md)): Open a game's page in every app, drawn from the server's description: play, or resume with Start over beside it, load a save slot, start with defaults only (no cheats or patches), favourite, more for this game, other versions, read more, facts, refresh details, and join or accept a friend's game
+- PLAY-673 (partial, [wittyplay.md](parity/wittyplay.md)): Show a game being got ready (an archive unpacking) with its progress on the game's page, then play

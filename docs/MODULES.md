@@ -442,7 +442,6 @@ https://github.com/wittywilla/WittyModuleCatalog/releases/download/catalog/catal
 https://github.com/wittywilla/WittyModuleCatalog/releases/download/catalog/catalog.json.sig
 ```
 
-`internal/modules/known.json` in the server is a copy of its descriptions with no versions, so a page can name a module on a server that has never been online.
 
 `Catalog` in WittyModule (`catalog.go`) is the code that reads and checks one, and `wittymodule catalog-add`, `catalog-check` and `catalog-sign` write them. The `.sig` is the same as a release's: base64 of Ed25519 over the file's exact bytes.
 
@@ -604,21 +603,6 @@ They land in `modules/` beside the program, or in `Contents/Resources/modules` i
 A normal build of the server needs only WittyModule and the core libraries `go.mod` names, at released versions. Nothing about a module needs to be beside it. How the repositories are set up on a development machine is in `docs/REPOSITORIES.md`.
 
 **A change that crosses the line** is two changes in two repositories: the module's, and WittyModule's when the contract between them changes (`integration.json`, the scan hooks, the host API). A module asks for what it needs with `host` ranges in its `integration.json`, so a server that doesn't offer it yet refuses the version with the reason.
-
-**To try a real module on a server,** build a catalogue from your checkouts with a throwaway key. Only a server built with the `updatetest` tag reads it, and no release can be:
-
-```bash
-scripts/make-test-catalog.sh /tmp/catalog <folder holding the repositories> WittyPlay WittyDVD
-python3 -m http.server --bind 127.0.0.1 8099 --directory /tmp/catalog &
-go build -tags updatetest -o /tmp/wittymediaserver ./cmd/wittymediaserver
-WMS_UPDATE_KEY=$(cat /tmp/catalog/test-key.pub) WMS_MODULE_CATALOG=http://127.0.0.1:8099/catalog.json /tmp/wittymediaserver
-```
-
-**Tests of what the server does with a real module** need that folder, and are skipped without it:
-
-```bash
-WMS_TEST_CATALOG=/tmp/catalog go test ./...
-```
 
 ## Overrides, custom modules and installing from a file
 

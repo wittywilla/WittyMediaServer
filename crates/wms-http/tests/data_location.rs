@@ -167,6 +167,9 @@ async fn the_desktops_folder_window_opens_only_for_someone_at_the_server() {
     let owner = server.owner().await;
     let away = server.home().with_token(server.token("owner").await);
     assert_eq!(code(away.pick_folder().await), "no_desktop");
+    let adult =
+        NewAccount { name: "adult".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
     assert_eq!(code(server.sign_in("adult").await.pick_folder().await), "forbidden");
 
     // One window at a time.

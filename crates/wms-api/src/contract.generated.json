@@ -3448,7 +3448,7 @@
           "fs"
         ],
         "summary": "Ask for a folder with the system's own window, on the server's screen.",
-        "description": "Only for someone at the server's own computer: from anywhere else, and where the server has no desktop, it answers 501 with why, and listFolder is there instead. It answers when the window is closed. While one is open, another can't be opened.",
+        "description": "Only for someone at the server's own computer: from anywhere else, and where the server has no desktop, it answers 503 with why, and listFolder is there instead. It answers when the window is closed. While one is open, another can't be opened.",
         "x-witty-auth": "admin",
         "responses": {
           "200": {

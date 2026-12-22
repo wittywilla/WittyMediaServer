@@ -259,9 +259,25 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
     a.s(from_seg.to_string());
     a.s("-hls_segment_filename");
     a.s(p.dir.join(format!("seg%05d{SEGMENT_EXT}")));
-    a.s(p.dir.join(format!("ffmpeg-{from_seg}.m3u8")));
+    a.s(playlist_file(p.dir, &format!("ffmpeg-{from_seg}.m3u8")));
     let encoder = if spec.copy_video { "copy".to_string() } else { enc.codec.clone() };
     CommandLine { args: a.0, encoder }
+}
+
+/// A playlist's path as FFmpeg must be given it. FFmpeg finds the folder for the init segment by the path's last `/`, on
+/// Windows too: with none in the path, the init segment lands in the folder the server runs in. A path that starts with
+/// `\\?\` takes no `/`, so it is written the ordinary way; FFmpeg handles long paths itself.
+fn playlist_file(dir: &Path, name: &str) -> OsString {
+    if !cfg!(windows) {
+        return dir.join(name).into_os_string();
+    }
+    let dir = dir.to_string_lossy();
+    let dir = match (dir.strip_prefix(r"\\?\UNC\"), dir.strip_prefix(r"\\?\")) {
+        (Some(share), _) => format!(r"\\{share}"),
+        (None, Some(plain)) => plain.to_owned(),
+        (None, None) => dir.into_owned(),
+    };
+    format!("{}/{name}", dir.trim_end_matches(['\\', '/'])).into()
 }
 
 /// The picture's filters and encoder.
@@ -455,6 +471,15 @@ mod tests {
             assert!(l.contains(want), "no {want:?} in\n{l}");
         }
         assert!(!l.contains("-maxrate") && !l.contains("-tune") && !l.contains("-hls_segment_type mpegts"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_playlists_folder_ends_with_a_slash_on_windows() {
+        let file = |dir: &str| playlist_file(Path::new(dir), "ffmpeg-0.m3u8").into_string().unwrap();
+        assert_eq!(file(r"C:\data\t"), r"C:\data\t/ffmpeg-0.m3u8");
+        assert_eq!(file(r"\\?\C:\data\t"), r"C:\data\t/ffmpeg-0.m3u8");
+        assert_eq!(file(r"\\?\UNC\nas\media\t"), r"\\nas\media\t/ffmpeg-0.m3u8");
     }
 
     /// A stretch of a longer input: every read starts that far into it, the stream's own clock still starts at 0, and

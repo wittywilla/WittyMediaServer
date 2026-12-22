@@ -828,13 +828,18 @@ mod tests {
 
     use super::redact;
 
-    /// What a sign-in started ends with it, and nothing else does.
     /// A live stream goes when nothing has asked for it for its own short time, though the others wait longer (LIB2-085).
     #[tokio::test]
     async fn a_live_stream_ends_after_its_own_idle_time() {
         let folder = tempfile::tempdir().unwrap();
         let core = wms_core::Core::new(wms_db::Db::open(folder.path()).unwrap()).await.unwrap();
-        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        let here = wms_core::Origin {
+            address: std::net::Ipv4Addr::LOCALHOST.into(),
+            here: true,
+            home: true,
+            secure: false,
+            proxied: false,
+        };
         let made = core.create_first_account("owner", "a long enough password".into(), "one".into(), None, here).await;
         let viewer = core.viewer(&made.unwrap().token).await.unwrap().unwrap();
         let playbacks = Playbacks::default();
@@ -849,11 +854,18 @@ mod tests {
         assert!(playbacks.get("v-film").is_ok(), "the film waits its usual time");
     }
 
+    /// What a sign-in started ends with it, and nothing else does.
     #[tokio::test]
     async fn ending_a_sign_in_ends_what_it_started() {
         let folder = tempfile::tempdir().unwrap();
         let core = wms_core::Core::new(wms_db::Db::open(folder.path()).unwrap()).await.unwrap();
-        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        let here = wms_core::Origin {
+            address: std::net::Ipv4Addr::LOCALHOST.into(),
+            here: true,
+            home: true,
+            secure: false,
+            proxied: false,
+        };
         let made = core.create_first_account("owner", "a long enough password".into(), "one".into(), None, here).await;
         let token = made.unwrap().token;
         let viewer = core.viewer(&token).await.unwrap().unwrap();

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
-use serde_json::{Value, json};
+use serde_json::Value;
 use witty_client_api::types::{
     CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, GetPictureQuery, PersonalChange,
     PersonalFor, ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery, SavePagePersonalQuery,

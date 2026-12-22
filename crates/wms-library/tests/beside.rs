@@ -9,7 +9,13 @@ use wms_core::{Core, LibraryDraft, LibraryKind};
 use wms_db::Db;
 use wms_library::{BesidePatterns, Error, Library};
 
-const HERE: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+const HERE: wms_core::Origin = wms_core::Origin {
+    address: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+    here: true,
+    home: true,
+    secure: false,
+    proxied: false,
+};
 
 struct World {
     _dir: tempfile::TempDir,

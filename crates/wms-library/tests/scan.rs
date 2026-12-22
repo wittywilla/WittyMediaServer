@@ -18,7 +18,13 @@ use wms_library::{
     Scanner, Started, State,
 };
 
-const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const HERE: wms_core::Origin = wms_core::Origin {
+    address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+    here: true,
+    home: true,
+    secure: false,
+    proxied: false,
+};
 
 #[derive(Default)]
 struct Rec {

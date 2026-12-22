@@ -141,6 +141,10 @@ pub struct PlanRequest {
     pub file_parts: u32,
     /// The server's streaming setting.
     pub server_stream_mode: Option<StreamMode>,
+    /// The owner wants converted sound to be MP3, where the device plays it.
+    pub mp3_sound: bool,
+    /// The owner's rate for converted stereo sound, kbit/s; 0 is the usual one.
+    pub audio_kbps: u32,
     /// The device's own choice.
     pub device_stream_mode: Option<StreamMode>,
     /// What the connection carried in the player's test.
@@ -170,6 +174,8 @@ impl Default for PlanRequest {
             video_track: 0,
             file_parts: 0,
             server_stream_mode: None,
+            mp3_sound: false,
+            audio_kbps: 0,
             device_stream_mode: None,
             measured_kbps: None,
         }
@@ -679,20 +685,28 @@ pub fn plan(info: &MediaInfo, device: &PlaybackDevice, req: &PlanRequest) -> Pla
 
     // The sound.
     let aac_ok = device.audio_support("aac").is_some_and(|a| a.plays());
-    let target_audio = if aac_ok {
+    let target_audio = if req.mp3_sound && device.audio_support("mp3").is_some_and(|a| a.plays()) {
+        "mp3"
+    } else if aac_ok {
         "aac"
     } else {
         CONVERT_AUDIO.iter().copied().find(|c| device.audio_support(c).is_some_and(|a| a.plays())).unwrap_or("aac")
     };
-    let surround =
-        device.surround && device.audio_support(target_audio).is_none_or(|a| a.max_channels.is_none_or(|m| m >= 6));
+    // MP3 has two channels at most.
+    let surround = device.surround
+        && target_audio != "mp3"
+        && device.audio_support(target_audio).is_none_or(|a| a.max_channels.is_none_or(|m| m >= 6));
     let out_channels = audio.map_or(2, |a| if a.channels > 2 && surround { 6 } else { 2 });
     let copy_audio = match method {
         Method::Direct => true,
         Method::Remux => audio_check.as_ref().is_none_or(|c| c.copyable),
         Method::Transcode => has_video && audio_check.as_ref().is_none_or(|c| c.copyable),
     };
-    let default_audio_kbps = if out_channels > 2 { 384 } else { 192 };
+    let default_audio_kbps = match req.audio_kbps {
+        _ if out_channels > 2 => 384,
+        0 => 192,
+        own => own,
+    };
     let mut video_kbps_cap = None;
     let mut audio_kbps = if choice.audio_kbps > 0 { choice.audio_kbps } else { default_audio_kbps };
     if total_cap > 0 {

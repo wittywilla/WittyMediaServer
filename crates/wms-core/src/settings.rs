@@ -9,6 +9,7 @@ use crate::{
     Core, Error, clean_name,
     events::Change,
     name::{self, MAX_NAME, Mark, Part, Span},
+    play_settings::{PlaybackSettings, PlaybackSettingsChange},
 };
 
 const SERVER_NAME: &str = "server-name";
@@ -27,6 +28,8 @@ const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
+/// The playback settings, as JSON.
+const PLAYBACK: &str = "playback";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -127,6 +130,8 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Direct play, the limits on streams, and how video is converted.
+    pub playback: PlaybackSettings,
 }
 
 /// The keys of the services the server asks, as the person typed them.
@@ -201,6 +206,8 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::playback`].
+    pub playback: Option<PlaybackSettingsChange>,
 }
 
 /// A key as it is kept: trimmed, and no longer than a key is.
@@ -266,6 +273,7 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            playback: get(c, PLAYBACK)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
         })
     }
 
@@ -468,6 +476,10 @@ impl Core {
                     SyncplayCreate::Admins => "admins",
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
+            }
+            if let Some(change) = change.playback {
+                let now = was.playback.changed(change)?;
+                set(tx, PLAYBACK, &serde_json::to_string(&now).map_err(|e| Error::Kept(e.to_string()))?)?;
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;

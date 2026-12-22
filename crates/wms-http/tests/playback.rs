@@ -1248,8 +1248,9 @@ async fn a_title_a_module_plays_is_not_played_here() {
 /// A disc module's plan for a Blu-ray title, run by the host: the extents are 192-byte source packets of one file.
 #[tokio::test]
 async fn a_module_plan_runs_as_a_playback_of_the_sign_in() {
+    logged();
     let Some(server) = Server::start_media().await else { return };
-    let _owner = server.owner().await;
+    let owner = server.owner().await;
     let token = server.token("owner").await;
     let folder = tempfile::tempdir().unwrap();
     let ff = ffmpeg_path().await;
@@ -1312,6 +1313,22 @@ async fn a_module_plan_runs_as_a_playback_of_the_sign_in() {
     assert_eq!(status, 204);
     let (status, ..) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
     assert_eq!(status, 404);
+
+    // The owner's limit for everyone and their quality hold for a disc as well.
+    let change = PlaybackSettingsChange {
+        max_height: Some(120),
+        max_kbps: Some(700),
+        quality_mode: Some(QualityMode::Advanced),
+        crf: Some(29),
+        ..Default::default()
+    };
+    choose(&owner, change).await;
+    let media = wms_play::disc::Media { video: 0x100, ..media };
+    server.app.start_disc_plan(&viewer, &media, &listed, 0.0).await.unwrap();
+    let command = last_command(&server);
+    for wanted in ["min(ih,120)", "-crf 29", "-maxrate 572k", "-b:a 128k"] {
+        assert!(command.contains(wanted), "no {wanted:?} in {command}");
+    }
 }
 
 fn listed_secs(text: &str) -> f64 {
@@ -1896,7 +1913,7 @@ fn codes(played: &Value) -> Vec<String> {
 #[tokio::test]
 async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     let Some(server) = Server::start_media().await else { return };
-    let _owner = server.owner().await;
+    let owner = server.owner().await;
     let token = server.token("owner").await;
     let token = token.expose();
     let folder = tempfile::tempdir().unwrap();
@@ -1916,20 +1933,23 @@ async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     assert_eq!((status.as_u16(), played["method"].as_str()), (201, Some("direct")), "{played}");
 
     // The owner turned Direct Play off (LIB2-001, LIB2-002).
-    server.app.set_play_rules(wms_http::PlayRules { allow_direct: false, ..wms_http::PlayRules::default() });
+    choose(&owner, PlaybackSettingsChange { direct_play: Some(false), ..Default::default() }).await;
     let (_, played) = start(json!({ "device": device })).await;
     assert_ne!(played["method"], "direct", "{played}");
     assert!(codes(&played).contains(&"direct-play-off".to_owned()), "{played}");
 
     // A limit of the server below the picture's height converts it (LIB2-001, LIB2-002, LIB2-026).
-    server.app.set_play_rules(wms_http::PlayRules {
-        limits: wms_play::plan::Limits { max_height: 48, max_kbps: 0 },
-        ..wms_http::PlayRules::default()
-    });
+    let lines = |n| PlaybackSettingsChange { direct_play: Some(true), max_height: Some(n), ..Default::default() };
+    choose(&owner, lines(48)).await;
     let (_, played) = start(json!({ "device": device })).await;
     assert_eq!(played["method"], "transcode", "{played}");
     assert!(codes(&played).contains(&"video-height".to_owned()), "{played}");
-    server.app.set_play_rules(wms_http::PlayRules::default());
+    // A viewer can't raise it (SET-083).
+    for quality in ["original", "h1080"] {
+        let (_, played) = start(json!({ "device": device, "quality": quality })).await;
+        assert_eq!(played["method"], "transcode", "{quality}: {played}");
+    }
+    choose(&owner, lines(0)).await;
 
     // The viewer's own choice, written as the header was (LIB2-018, LIB2-022), and 3D shown flat.
     let (_, played) = start(json!({ "device": device, "quality": "original" })).await;
@@ -1941,6 +1961,208 @@ async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     wild["video"][0]["modes"] = json!([{ "width": 99999, "height": 99999 }]);
     let (status, played) = start(json!({ "device": wild })).await;
     assert_eq!(status, 201, "{played}");
+}
+
+/// Changes the playback settings through the API, as the settings page does.
+async fn choose(owner: &witty_client_api::Client<support::Wire>, change: PlaybackSettingsChange) {
+    owner.change_settings(&SettingsChange { playback: Some(change), ..Default::default() }).await.unwrap();
+}
+
+/// Starts a playback from away from home: a request that was passed on.
+async fn post_away(server: &Server, path: &str, token: &str, body: &Value) -> Value {
+    let headers = [("x-forwarded-for", "192.0.2.1"), ("content-type", "application/json")];
+    let (status, _, bytes) = server.bytes("POST", path, Some(token), &headers, body.to_string().into()).await;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    assert_eq!(status, 201, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+/// The command FFmpeg was started with for this playback, which is asked for its first piece here.
+async fn command_of(server: &Server, played: &Value) -> String {
+    let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
+    let (status, ..) = server.raw("GET", &format!("{base}segments/init.mp4"), None, None).await;
+    assert_eq!(status, 200, "{}", logged());
+    last_command(server)
+}
+
+/// The last command FFmpeg was started with on this server, from the log that every test here shares.
+fn last_command(server: &Server) -> String {
+    let folder = server.data.to_string_lossy().into_owned();
+    let log = logged();
+    log.lines().rfind(|l| l.contains("ffmpeg command") && l.contains(&folder)).expect("FFmpeg was started").to_owned()
+}
+
+/// A film of noise, which takes several Mbit/s.
+async fn noisy_film(server: &Server, folder: &Path, size: &str) -> i64 {
+    let film = folder.join("noisy film.mp4");
+    make_film(&ffmpeg_path().await, &film, size, "3", &["-vf", "noise=alls=60:allf=t"]);
+    seed_film(server, 3000, &[&film]).await
+}
+
+/// The owner's limits: one for everyone, and one for viewers away from home alone (SET-083).
+#[tokio::test]
+async fn the_owners_limits_hold_viewers_away_from_home() {
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = noisy_film(&server, folder.path(), "640x360").await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device });
+    let home = || async { post(&server, &path, token, &body).await.1 };
+
+    assert_eq!(home().await["method"], "direct");
+    assert_eq!(post_away(&server, &path, token, &body).await["method"], "direct", "nothing is limited yet");
+
+    // A height for viewers away from home.
+    choose(&owner, PlaybackSettingsChange { remote_max_height: Some(240), ..Default::default() }).await;
+    assert_eq!(home().await["method"], "direct", "at home nothing changed");
+    let played = post_away(&server, &path, token, &body).await;
+    assert_eq!(played["method"], "transcode", "{played}");
+    assert!(codes(&played).contains(&"remote-limit".to_owned()), "{played}");
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("min(ih,240)"), "{command}");
+
+    // A rate for them: picture and sound together, so the picture gets what the sound leaves.
+    let rate = PlaybackSettingsChange { remote_max_height: Some(0), remote_max_kbps: Some(517), ..Default::default() };
+    choose(&owner, rate).await;
+    assert_eq!(home().await["method"], "direct");
+    let played = post_away(&server, &path, token, &body).await;
+    assert!(codes(&played).contains(&"remote-limit".to_owned()), "{played}");
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("-maxrate 389k"), "{command}");
+
+    // A rate for everyone.
+    let rate = PlaybackSettingsChange { remote_max_kbps: Some(0), max_kbps: Some(600), ..Default::default() };
+    choose(&owner, rate).await;
+    let played = home().await;
+    assert!(codes(&played).contains(&"video-bitrate".to_owned()), "{played}");
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("-maxrate 472k"), "{command}");
+}
+
+/// The server's robust mode gives viewers away from home a ladder; at home, and where the device chose for itself, it
+/// changes nothing (SET-160).
+#[tokio::test]
+async fn the_servers_robust_mode_gives_viewers_away_from_home_a_ladder() {
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = noisy_film(&server, folder.path(), "1280x720").await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device, "measuredKbps": 3000 });
+    assert_eq!(post_away(&server, &path, token, &body).await["method"], "direct", "standard at first");
+
+    let robust = SettingsChange { remote_streaming: Some(RemoteStreaming::Robust), ..Default::default() };
+    owner.change_settings(&robust).await.unwrap();
+    let played = post_away(&server, &path, token, &body).await;
+    assert_eq!(played["method"], "transcode", "{played}");
+    assert!(codes(&played).contains(&"robust-stream".to_owned()), "{played}");
+    let (status, _, master) = server.raw("GET", played["url"].as_str().unwrap(), None, None).await;
+    assert_eq!(status, 200, "{master}");
+    assert!(master.matches("#EXT-X-STREAM-INF").count() > 1, "a ladder: {master}");
+
+    assert_eq!(post(&server, &path, token, &body).await.1["method"], "direct", "at home");
+    let own = json!({ "device": device, "measuredKbps": 3000, "streaming": "standard" });
+    assert_eq!(post_away(&server, &path, token, &own).await["method"], "direct", "the device's own choice wins");
+}
+
+/// How video is converted: the easy profiles, the advanced values and the expert options, each in FFmpeg's own command
+/// from the next playback on (LIB2-072, SET-095, SET-112 to SET-119).
+#[tokio::test]
+async fn the_owners_quality_settings_reach_ffmpeg() {
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("plain film.mp4");
+    // Its sound is one no browser plays, so it is converted too.
+    make_film(&ffmpeg_path().await, &film, "320x180", "2", &["-c:a", "ac3"]);
+    let film = seed_film(&server, 2000, &[&film]).await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device, "forceTranscode": true });
+    let command = async |change: PlaybackSettingsChange| {
+        choose(&owner, change).await;
+        let (status, played) = post(&server, &path, token, &body).await;
+        assert_eq!(status, 201, "{played}");
+        command_of(&server, &played).await
+    };
+    let has = |command: &str, wanted: &[&str]| {
+        for w in wanted {
+            assert!(command.contains(w), "no {w:?} in {command}");
+        }
+    };
+
+    has(&command(PlaybackSettingsChange::default()).await, &["-preset veryfast -crf 21", "-c:a aac", "-b:a 192k"]);
+    let profile = |p| PlaybackSettingsChange { quality_profile: Some(p), ..Default::default() };
+    has(&command(profile(QualityProfile::Speed)).await, &["-preset superfast -crf 23", "-b:a 160k"]);
+    has(&command(profile(QualityProfile::Quality)).await, &["-preset medium -crf 19", "-b:a 256k"]);
+
+    let advanced = PlaybackSettingsChange {
+        quality_mode: Some(QualityMode::Advanced),
+        preset: Some(EncoderPreset::Faster),
+        crf: Some(27),
+        video_max_kbps: Some(1234),
+        audio_kbps: Some(96),
+        // Kept, and not used until the mode is expert.
+        video_args: Some("-preset slow -crf 33 -tune film".into()),
+        output_args: Some("-max_muxing_queue_size 777".into()),
+        ..Default::default()
+    };
+    let line = command(advanced).await;
+    has(&line, &["-preset faster -crf 27", "-maxrate 1234k -bufsize 1234k", "-b:a 96k"]);
+    assert!(!line.contains("-tune film") && !line.contains("777"), "{line}");
+
+    let expert = PlaybackSettingsChange { quality_mode: Some(QualityMode::Expert), ..Default::default() };
+    let line = command(expert).await;
+    has(&line, &["-c:v libx264", "-preset slow -crf 33 -tune film", "-max_muxing_queue_size 777"]);
+    assert!(!line.contains("-crf 27"), "the owner's options replace the server's: {line}");
+    // The limits still hold over the owner's options.
+    let line = command(PlaybackSettingsChange { max_kbps: Some(900), ..Default::default() }).await;
+    has(&line, &["-preset slow -crf 33 -tune film -maxrate 804k"]);
+
+    let back = PlaybackSettingsChange {
+        quality_mode: Some(QualityMode::Easy),
+        quality_profile: Some(QualityProfile::Balanced),
+        max_kbps: Some(0),
+        sound_codec: Some(SoundCodec::Mp3),
+        gpu_paths_off: Some(vec!["pipeline:cuda".into(), "tonemap:libplacebo".into()]),
+        ..Default::default()
+    };
+    has(&command(back).await, &["-preset veryfast -crf 21", "-c:a libmp3lame"]);
+    // FFmpeg takes it, and what comes out is what was asked for.
+    let (_, played) = post(&server, &path, token, &body).await;
+    let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap();
+    let mut made = Vec::new();
+    for piece in ["init.mp4", "0.m4s"] {
+        let (status, _, bytes) = server.send_bytes("GET", &format!("{base}segments/{piece}"), &[]).await;
+        assert_eq!(status, 200, "{piece}: {}", logged());
+        made.extend_from_slice(&bytes);
+    }
+    let file = folder.path().join("made.mp4");
+    std::fs::write(&file, made).unwrap();
+    let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap();
+    let info = tools.probe(&file).await.unwrap();
+    assert_eq!(info.audio().next().map(|a| a.codec.as_str()), Some("mp3"));
+    // The chip's paths that are off (SET-110).
+    assert_eq!(server.app.gpu_paths_off(), ["pipeline:cuda", "tonemap:libplacebo"]);
+    command(PlaybackSettingsChange { gpu_paths_off: Some(Vec::new()), ..Default::default() }).await;
+    assert!(server.app.gpu_paths_off().is_empty());
+
+    // Options that came into the database some other way are checked again, and left out.
+    server.set_setting("playback", r#"{"qualityMode":"expert","crf":24,"videoArgs":"-vf movie=other.mp4"}"#).await;
+    let line = command(PlaybackSettingsChange::default()).await;
+    assert!(line.contains("-preset veryfast -crf 24") && !line.contains("other.mp4"), "{line}");
 }
 
 #[tokio::test]

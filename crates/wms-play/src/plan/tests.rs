@@ -668,6 +668,30 @@ fn hevc_hdr() -> MediaInfo {
     i
 }
 
+/// The owner's choices about converted sound: the codec where the device plays it, and the rate of stereo sound.
+#[test]
+fn the_owners_sound_choices_are_followed() {
+    let sound = |device: &str, request: PlanRequest| {
+        let p = plan(&h264_mp4(), &dev(device), &PlanRequest { force_transcode: true, ..request });
+        let a = p.audio.unwrap();
+        (a.action, a.codec, a.channels, a.bitrate_kbps)
+    };
+    let mut no_aac = h264_mp4();
+    let s = no_aac.streams.iter_mut().find(|s| s.kind == wms_media::StreamKind::Audio).unwrap();
+    s.codec = "dts".into();
+    let sound_of = |request: PlanRequest| {
+        let a = plan(&no_aac, &dev("web"), &PlanRequest { force_transcode: true, ..request }).audio.unwrap();
+        (a.codec, a.channels, a.bitrate_kbps)
+    };
+    assert_eq!(sound_of(req()), ("aac".into(), 2, Some(192)));
+    assert_eq!(sound_of(PlanRequest { audio_kbps: 96, ..req() }), ("aac".into(), 2, Some(96)));
+    assert_eq!(sound_of(PlanRequest { mp3_sound: true, ..req() }), ("mp3".into(), 2, Some(192)));
+    // The viewer's own rate wins, and sound the device plays as it is isn't touched by the plan.
+    let own = PlanRequest { choice: Choice::parse("a128"), audio_kbps: 96, ..req() };
+    assert_eq!(sound_of(own).2, Some(128));
+    assert_eq!(sound("web", PlanRequest { mp3_sound: true, ..req() }).0, AudioAction::Copy);
+}
+
 #[test]
 fn tone_map_only_when_needed() {
     let i = hevc_hdr();

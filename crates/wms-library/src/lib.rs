@@ -34,6 +34,7 @@ mod queue;
 mod rules;
 mod scan;
 mod search;
+mod videos;
 mod watch;
 mod wittyinfo;
 mod wittyinfo_play;
@@ -98,6 +99,7 @@ pub use scan::{
     image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
@@ -225,6 +227,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0014_convert_runs.sql"),
     include_str!("../migrations/0015_convert_files.sql"),
     include_str!("../migrations/0016_categories.sql"),
+    include_str!("../migrations/0017_videos.sql"),
 ];
 
 /// Seconds since 1970.

@@ -107,32 +107,33 @@ fn changeable(c: &Connection, viewer: &Viewer, id: i64) -> Result<Comment, Error
     Ok(found)
 }
 
+/// Replaces the comments that came with a title's archive with these: the most liked that have any text.
+pub(crate) fn replace_imported(c: &Connection, item: i64, mut found: Vec<ImportedComment>) -> Result<usize, Error> {
+    found.sort_by_key(|c| std::cmp::Reverse(c.likes.unwrap_or(0)));
+    c.execute("DELETE FROM item_comments WHERE item_id = ?1 AND imported = 1", [item])?;
+    let mut kept = 0;
+    for one in found {
+        let text: String = one.text.chars().take(MAX_COMMENT_CHARS).collect();
+        let Ok(body) = clean(&text) else { continue };
+        let author: String = one.author.trim().chars().take(120).collect();
+        c.execute(
+            "INSERT INTO item_comments (item_id, author, body, imported, likes, created_at)
+             VALUES (?1, ?2, ?3, 1, ?4, ?5)",
+            params![item, author, body, one.likes.unwrap_or(0).max(0), one.written_at.unwrap_or(0).max(0)],
+        )?;
+        kept += 1;
+        if kept >= MAX_IMPORTED {
+            break;
+        }
+    }
+    Ok(kept)
+}
+
 impl Library {
     /// Replaces the comments that came with a title's archive with these: the most liked 500 that have any text. What
     /// people wrote on this server stays.
-    pub async fn import_comments(&self, item: i64, mut found: Vec<ImportedComment>) -> Result<usize, Error> {
-        found.sort_by_key(|c| std::cmp::Reverse(c.likes.unwrap_or(0)));
-        self.db
-            .write(move |tx| {
-                tx.execute("DELETE FROM item_comments WHERE item_id = ?1 AND imported = 1", [item])?;
-                let mut kept = 0;
-                for c in found {
-                    let text: String = c.text.chars().take(MAX_COMMENT_CHARS).collect();
-                    let Ok(body) = clean(&text) else { continue };
-                    let author: String = c.author.trim().chars().take(120).collect();
-                    tx.execute(
-                        "INSERT INTO item_comments (item_id, author, body, imported, likes, created_at)
-                         VALUES (?1, ?2, ?3, 1, ?4, ?5)",
-                        params![item, author, body, c.likes.unwrap_or(0).max(0), c.written_at.unwrap_or(0).max(0)],
-                    )?;
-                    kept += 1;
-                    if kept >= MAX_IMPORTED {
-                        break;
-                    }
-                }
-                Ok(kept)
-            })
-            .await
+    pub async fn import_comments(&self, item: i64, found: Vec<ImportedComment>) -> Result<usize, Error> {
+        self.db.write(move |tx| replace_imported(tx, item, found)).await
     }
 
     /// The comments on a title the viewer may see: those of accounts on this server, newest first, then those that

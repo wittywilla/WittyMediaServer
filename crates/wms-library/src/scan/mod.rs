@@ -9,6 +9,7 @@
 
 mod books;
 mod by_module;
+pub(crate) mod creators;
 mod disc;
 mod hashes;
 mod health;

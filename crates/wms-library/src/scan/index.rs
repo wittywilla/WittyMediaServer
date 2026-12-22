@@ -71,11 +71,13 @@ pub(crate) struct Job {
     pub draft: Draft,
     /// Attach it to the film beside it, if there is exactly the one the name says.
     pub attach: Option<Attach>,
+    /// Who made it, in a creators' library.
+    pub made: Option<super::creators::Made>,
 }
 
 impl Job {
     pub(crate) fn of(draft: Draft) -> Job {
-        Job { ancestors: Vec::new(), draft, attach: None }
+        Job { ancestors: Vec::new(), draft, attach: None, made: None }
     }
 }
 
@@ -294,7 +296,11 @@ impl Runner {
                             job.draft.extra.remove("extraType");
                         }
                     }
-                    saved.push(store::save(tx, library, &job.draft, &run, at)?);
+                    let one = store::save(tx, library, &job.draft, &run, at)?;
+                    if let Some(made) = &job.made {
+                        super::creators::keep(tx, one.id, made, at)?;
+                    }
+                    saved.push(one);
                 }
                 Ok::<_, Error>((saved, cache))
             })

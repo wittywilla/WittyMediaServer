@@ -46,11 +46,7 @@ On Linux, macOS and FreeBSD, with FFmpeg on the `PATH`:
 WMS_FFBENCH=1 go test ./internal/server -run TestFFmpegBench -v -count=1 -timeout 120m
 ```
 
-The table comes at the end. For the disc cases, make a catalogue of the two modules first (in WSL, or Git Bash on Windows, which builds them for Windows) and name it in `WMS_TEST_CATALOG`:
-
-```bash
-scripts/make-test-catalog.sh /tmp/wms-catalog /mnt/d/projects WittyDVD WittyBluray
-```
+The table comes at the end.
 
 A whole run with three runs of each case took 40 minutes on the laptop under [Figures](#figures), with other work on it.
 

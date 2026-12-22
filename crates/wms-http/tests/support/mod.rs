@@ -208,7 +208,7 @@ impl Server {
         Server::start_opts(Opts { fake: Some(answer), ..Opts::default() }).await
     }
 
-    /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
+    /// With setup done and the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
         Server::start_opts(Opts { scanning: true, ..Opts::default() }).await
     }
@@ -414,6 +414,8 @@ impl Server {
         };
         if scanning {
             core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
+            // Until setup is finished nobody but the owner can sign in.
+            core.finish_first_run("test").await.unwrap();
         }
         // Nothing here asks the internet: the services answer from fixtures.
         let fetch = std::sync::Arc::new(fetch.unwrap_or_default());

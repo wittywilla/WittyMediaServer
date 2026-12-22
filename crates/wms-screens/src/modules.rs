@@ -4,7 +4,7 @@
 //! The modules' part of the pages: their own pages, sections, sources, commands and menu entries.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{Arc, PoisonError},
 };
 
@@ -214,6 +214,44 @@ impl Screens {
             return Ok(Some(module.to_owned()));
         }
         Ok(self.ui().await?.page_module(id).map(str::to_owned))
+    }
+
+    /// The places in the app that modules add, by module: those whose page this person may open, by the rule that
+    /// guards opening it. A module that is off, or has none of them, isn't there.
+    pub async fn module_routes(&self, ask: &Ask) -> Result<BTreeMap<String, Vec<ws::RouteSpec>>, crate::Error> {
+        let ui = self.ui_for(&ask.viewer).await?;
+        let mut all: BTreeMap<String, Vec<ws::RouteSpec>> = BTreeMap::new();
+        let mut asked: HashMap<&str, bool> = HashMap::new();
+        for route in ui.routes() {
+            let Some(module) = ui.page_module(&route.page) else { continue };
+            let may = match asked.get(route.page.as_str()) {
+                Some(may) => *may,
+                None => {
+                    let may = self.may_open(ask, &route.page).await?;
+                    asked.insert(&route.page, may);
+                    may
+                }
+            };
+            if may {
+                all.entry(module.to_owned()).or_default().push(route.clone());
+            }
+        }
+        Ok(all)
+    }
+
+    /// Whether a page would be drawn for whoever asks: found, not kept from them, and its own condition holds.
+    async fn may_open(&self, ask: &Ask, id: &str) -> Result<bool, crate::Error> {
+        let (page, vars, source) = match self.choose(ask, id).await {
+            Ok(found) => found,
+            Err(
+                crate::Error::NotFound
+                | crate::Error::Core(wms_core::Error::FeatureOff(_) | wms_core::Error::NotAllowed(_)),
+            ) => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        let Some(when) = page.when else { return Ok(true) };
+        let setup = self.setup(ask, id, vars, source).await?;
+        self.rendering(ask.clone(), setup, move |ctx, _| Ok(ws::evaluate(&when, ctx))).await
     }
 
     /// The feature a module's page needs and this person is kept from: what the page's menu entry asks for

@@ -35,6 +35,10 @@ impl ModulesApi for App {
         self.views(&caller).await
     }
 
+    async fn list_module_routes(&self, caller: Caller, query: ListModuleRoutesQuery) -> Outcome<Response> {
+        self.module_routes(&caller, query).await
+    }
+
     async fn sign_view_address(
         &self,
         caller: Caller,

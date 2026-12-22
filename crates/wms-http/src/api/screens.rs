@@ -12,8 +12,9 @@ use serde::Serialize;
 use serde_json::Value;
 use witty_client_api::types::{
     CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, GetPictureQuery, GetSectionItemsQuery,
-    GetTopShelfQuery, PersonalChange, PersonalFor, ResetMenuPersonalQuery, ResetPagePersonalQuery,
-    SaveMenuPersonalQuery, SavePagePersonalQuery, ScreenParams, ScreenRequest, TvSummary, UploadForCommandQuery,
+    GetTopShelfQuery, ListModuleRoutesQuery, ModuleRoute, ModuleRouteList, ModuleRoutes, PersonalChange, PersonalFor,
+    ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery, SavePagePersonalQuery, ScreenParams,
+    ScreenRequest, TvSummary, UploadForCommandQuery,
 };
 use wms_api::server::{AccountsApi, ScreensApi};
 use wms_api::{Outcome, Problem};
@@ -772,6 +773,45 @@ fn with_tag(caller: &Caller, json: Vec<u8>, etag: &str) -> Response {
         response.headers_mut().insert(header::ETAG, etag);
     }
     response
+}
+
+impl App {
+    /// The routes of the modules this person may open the pages of.
+    pub(super) async fn module_routes(&self, caller: &Caller, query: ListModuleRoutesQuery) -> Outcome<Response> {
+        // The device's kind alone: a page may be only for some.
+        let ask = Ask {
+            viewer: caller.viewer()?.clone(),
+            platform: query.platform.unwrap_or_else(|| "web".into()),
+            form_factor: query.form_factor.map_or("web", form_factor).into(),
+            width: 1280,
+            height: 800,
+            scale_percent: 100,
+            locale: String::new(),
+            capabilities: Vec::new(),
+            native_views: Vec::new(),
+            params: BTreeMap::new(),
+        };
+        let all = self.screens.module_routes(&ask).await.map_err(screen_problem)?;
+        let modules = all
+            .into_iter()
+            .map(|(id, routes)| ModuleRoutes {
+                id,
+                routes: routes
+                    .into_iter()
+                    .map(|r| ModuleRoute {
+                        pattern: r.pattern,
+                        page: r.page,
+                        params: r.params.into_iter().map(|(name, from)| (name, from.into())).collect(),
+                    })
+                    .collect(),
+            })
+            .collect();
+        let json = serde_json::to_vec(&ModuleRouteList { modules }).map_err(|e| Problem::internal(&e))?;
+        // A checksum of the answer is enough for its tag.
+        let sum =
+            json.iter().fold(0xcbf2_9ce4_8422_2325_u64, |s, b| (s ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3));
+        Ok(with_tag(caller, json, &format!("\"{sum:016x}\"")).into())
+    }
 }
 
 pub(crate) fn screen_problem(error: Error) -> Problem {

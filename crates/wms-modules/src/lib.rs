@@ -778,7 +778,9 @@ impl Modules {
         let one = |r: Row| {
             let read = self.manifest(&r.id, &r.version);
             let m = read
-                .inspect_err(|error| tracing::warn!(module = r.id, %error, "an installed module's manifest can't be read"))
+                .inspect_err(
+                    |error| tracing::warn!(module = r.id, %error, "an installed module's manifest can't be read"),
+                )
                 .ok()?;
             let named = m.declares.parental.iter().map(|s| (format!("{}.{}", r.id, s.id), s.label.clone())).collect();
             Some(Switches { name: m.name, enabled: r.enabled, switches: named, module: r.id })

@@ -327,9 +327,6 @@ fn restore(v: &BackupView) -> Listing {
         fact("libraries", "Libraries in it", &i.libraries.len().to_string()),
         fact("needed", "Room it needs", &bytes(i.needed)),
     ];
-    if i.older {
-        rows.push(item("older", "From an older server", "It will be brought up to date as it is restored."));
-    }
     for (n, line) in i.problems.iter().enumerate() {
         rows.push(item(&format!("problem-{n}"), "A problem", line));
     }

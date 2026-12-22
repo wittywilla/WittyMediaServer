@@ -193,7 +193,7 @@ pub(super) fn checks() -> Vec<Check> {
 /// Runs a metadata check on the database, or says what to say instead. There being no database is no finding, and a
 /// damaged one is the data check's to report: reading through it could say anything, so nothing is concluded.
 fn with_meta(env: &DoctorEnv, what: &str, needs_source: bool, f: impl FnOnce(&Connection) -> Vec<Issue>) -> Vec<Issue> {
-    let key = format!("meta:{what}");
+    let key = format!("meta:{}", what.trim_start_matches("Not checked: "));
     if let Some(why) = env.damaged() {
         // "no database yet" is a new install, which is nothing to wait for.
         if why == "there's no database yet" {

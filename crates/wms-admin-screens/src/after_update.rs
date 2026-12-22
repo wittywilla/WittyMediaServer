@@ -77,9 +77,9 @@ fn module(s: &mut Vec<Section>, n: usize, m: &UnfitModule) {
             "It's off for now, with everything it keeps. It asks again once there's a version for this server.".into()
         }
         (UnfitSituation::Withdrawn, offer, _) => {
-            let why = m.why.as_deref().unwrap_or_default();
-            let next = offer.as_ref().map(|o| format!(" · {} replaces it.", isolate(o))).unwrap_or_default();
-            format!("Its makers took this version back: {why}{next}")
+            let why = format!("Its makers took this version back: {}", m.why.as_deref().unwrap_or_default());
+            let next = offer.as_ref().map(|o| format!("{} replaces it.", isolate(o)));
+            next.map_or(why.clone(), |next| format!("{why} · {next}"))
         }
         (_, _, Some(p)) => {
             format!(

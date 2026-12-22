@@ -124,6 +124,8 @@ pub fn is_sentence(text: &str) -> bool {
         "WITH ",
     ];
     text.starts_with(char::is_uppercase)
+        // What is sent to a program, such as a request, has these at the end of its lines.
+        && !text.contains('\r')
         && text.split_whitespace().count() >= 3
         && text.contains(char::is_lowercase)
         && !SQL.iter().any(|word| text.starts_with(word))

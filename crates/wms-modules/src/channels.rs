@@ -229,7 +229,8 @@ pub(crate) fn newest_of(builds: &[Offered], there: There<'_>, follows: Option<Ch
     let look = |channel: Channel| {
         let own = newest(builds.iter().filter(|o| o.channel == channel && for_here(o)));
         let to = if there.version.is_empty() {
-            free(builds, channel, there.format, &BTreeSet::new())
+            // Who made it is asked when it is installed.
+            free(builds, channel, there.format, &BTreeSet::from([Risk::Publisher]))
         } else if follows == Some(channel) {
             None
         } else {

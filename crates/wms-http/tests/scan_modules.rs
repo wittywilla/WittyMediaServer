@@ -69,7 +69,7 @@ async fn server() -> Server {
     let folder = tempfile::tempdir().unwrap();
     let scan = json!({"extends": {"scan": {"libraryKinds": ["games"], "process": "main", "identify": true}}});
     let play = package::package(folder.path(), &package::manifest("play", &[], scan), &[]);
-    server.modules.install(&play, &wms_modules::Actor::default()).await.unwrap();
+    server.modules.install_trusted(&play, &wms_modules::Actor::default()).await.unwrap();
     server
 }
 
@@ -456,7 +456,7 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
     // One that lists no endings is offered nothing, though it would take everything.
     for (id, endings) in [("discs", json!([".iso", ".img"])), ("anything", json!([]))] {
         let file = package::package(made.path(), &package::manifest(id, &asks, hook(endings)), &[]);
-        server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+        server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
     }
     server.modules.set("anything", true, vec!["media.read".into()], &wms_modules::Actor::default()).await.unwrap();
 

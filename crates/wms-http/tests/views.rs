@@ -110,7 +110,7 @@ async fn start() -> (Server, Client<Wire>, Client<Wire>) {
     let file = server.data.join("echo.wmod");
     pack(&file, &module("echo", json!({})));
     let by = wms_modules::Actor::default();
-    server.modules.install(&file, &by).await.unwrap();
+    server.modules.install_trusted(&file, &by).await.unwrap();
     owner.set_module("echo", &ModuleChange { enabled: true, grants: vec![] }).await.unwrap();
     let ada =
         NewAccount { name: "ada".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
@@ -203,7 +203,7 @@ async fn a_view_that_was_open_before_an_update_loads_the_version_in_use() {
     files.iter_mut().find(|(n, _)| n == "web/app.js").unwrap().1 = b"export const newer = 1".to_vec();
     let file = server.data.join("echo.wmod");
     pack(&file, &files);
-    server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
     let (status, _, body) = get(&server, &format!("{url}app.js")).await;
     assert_eq!((status, body.as_str()), (StatusCode::OK, "export const newer = 1"), "the address it has still works");
 }

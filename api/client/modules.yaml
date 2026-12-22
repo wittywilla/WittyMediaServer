@@ -255,7 +255,7 @@ components:
         why: { type: string, description: 'Why it is in that state, when that says more.' }
     ModuleList:
       type: object
-      required: [modules, unprotected]
+      required: [modules, unprotected, waived]
       properties:
         modules: { type: array, items: { $ref: '#/components/schemas/Module' } }
         unprotected:
@@ -263,6 +263,12 @@ components:
           description: >-
             What a module could still do on this system that it was not allowed, in plain words, because the system
             lacks a part of the box modules run in. Empty when it has all of it.
+          items: { type: string }
+        waived:
+          type: array
+          description: >-
+            Which of those an administrator lets modules run without, in the same words. While something is unprotected
+            and not here, no module with programs starts.
           items: { type: string }
     ModuleChange:
       type: object

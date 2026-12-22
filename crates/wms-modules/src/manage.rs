@@ -80,11 +80,14 @@ pub enum Risk {
     Server,
     /// It's signed with another key than the version installed.
     Key,
+    /// It's new here, and signed with a key this server hasn't seen before.
+    Publisher,
 }
 
 impl Risk {
     /// Every one of them.
-    pub const ALL: [Risk; 6] = [Risk::Unfinished, Risk::Broken, Risk::Failed, Risk::Older, Risk::Server, Risk::Key];
+    pub const ALL: [Risk; 7] =
+        [Risk::Unfinished, Risk::Broken, Risk::Failed, Risk::Older, Risk::Server, Risk::Key, Risk::Publisher];
 
     /// Its name, for programs.
     pub fn word(self) -> &'static str {
@@ -95,13 +98,14 @@ impl Risk {
             Risk::Older => "older",
             Risk::Server => "server",
             Risk::Key => "key",
+            Risk::Publisher => "publisher",
         }
     }
 
     /// Whether accepting it takes the administrator's password: it may let in code nobody vouched for, or bring back
     /// a hole that was closed.
     pub fn serious(self) -> bool {
-        matches!(self, Risk::Older | Risk::Server | Risk::Key)
+        matches!(self, Risk::Older | Risk::Server | Risk::Key | Risk::Publisher)
     }
 }
 
@@ -112,6 +116,19 @@ pub struct Warning {
     pub risk: Risk,
     /// What it is, in plain words.
     pub words: String,
+}
+
+impl Warning {
+    /// A module signed by `key`, which this server doesn't know.
+    fn publisher(name: &str, key: &str) -> Warning {
+        let words = format!(
+            "This server doesn't know the publisher of {} yet. Compare the key it's signed with to the one they \
+             publish: {}",
+            isolate(name),
+            fingerprint(key)
+        );
+        Warning { risk: Risk::Publisher, words }
+    }
 }
 
 /// Why a version can't be installed here at all.
@@ -281,6 +298,8 @@ pub struct Managed {
     pub withdrawn: Option<String>,
     /// Versions that kept failing here, and why.
     pub failed: Vec<(String, String)>,
+    /// What is wrong with its files, when they aren't the ones that were installed. Installing it again repairs it.
+    pub damaged: Option<String>,
 }
 
 /// A package someone sent, held until they decide.
@@ -440,6 +459,8 @@ pub(crate) struct Kept {
     pub held_back: Option<Wait>,
     /// The shape of the data it has.
     pub format: Option<u32>,
+    /// What is wrong with its files.
+    pub damaged: Option<String>,
 }
 
 impl Kept {
@@ -460,7 +481,7 @@ pub(crate) fn kept(c: &Connection, id: &str, own: Channel) -> Result<Option<Kept
     let default = channels::default_channel(c, own)?;
     let sql =
         "SELECT signed_by, previous, pending, pinned, auto_update, store, accepted, channel, moving_to, held_back,
-               (SELECT format FROM module_data_format WHERE module = id), moving_asked FROM modules WHERE id = ?1";
+               (SELECT format FROM module_data_format WHERE module = id), moving_asked, damaged FROM modules WHERE id = ?1";
     let found = c.query_row(sql, [id], |r| {
         let accepted: String = r.get(6)?;
         let channel = |at| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(at)?.and_then(|w| channel_named(&w)));
@@ -481,6 +502,7 @@ pub(crate) fn kept(c: &Connection, id: &str, own: Channel) -> Result<Option<Kept
             held_back: held_back.and_then(|h| serde_json::from_str(&h).ok()),
             format: r.get(10)?,
             moving_asked: r.get(11)?,
+            damaged: r.get(12)?,
         })
     });
     let Some(mut found) = found.optional()? else { return Ok(None) };
@@ -690,13 +712,20 @@ impl Modules {
             Ok::<_, Error>(all)
         });
         let all_kept = read.await?;
+        let publishers = self.known_publishers().await?;
         let mut offers = Vec::new();
         for (store, catalog) in self.catalogs().await? {
             for m in &catalog.modules {
+                // For one that is here already, its maker is what counts.
+                let known = installed.iter().any(|(id, ..)| *id == m.id) || publishers.has(&m.id, &m.publisher);
                 let there = installed.iter().find(|(id, ..)| *id == m.id).map(|(_, v, by)| (v.as_str(), by.as_str()));
                 let k = all_kept.get(&m.id);
                 let failed = k.map(|k| k.failed.as_slice()).unwrap_or_default();
-                let versions: Vec<_> = m.versions.iter().map(|v| self.offered(&store, m, v, there, failed)).collect();
+                let mut versions: Vec<_> =
+                    m.versions.iter().map(|v| self.offered(&store, m, v, there, failed)).collect();
+                if !known {
+                    versions.iter_mut().for_each(|v| v.warnings.push(Warning::publisher(&m.name, &m.publisher)));
+                }
                 let over = k.zip(there).map(|(k, (v, _))| k.there(v)).unwrap_or_default();
                 let mut newest = channels::newest_of(&versions, over, k.and_then(Kept::settled));
                 // Choosing a channel for one that is installed goes to its own store.
@@ -762,6 +791,7 @@ impl Modules {
                 store: k.store,
                 accepted: k.accepted.into_iter().collect(),
                 failed: k.failed,
+                damaged: k.damaged,
             };
             (r.id, managed)
         };
@@ -973,8 +1003,13 @@ impl Modules {
             tracing::warn!(module = id, %error, "a module's list of withdrawn versions couldn't be read");
         }
         let there = there.as_ref().map(|(v, by)| (v.as_str(), by.as_str()));
+        // For one that is here already, its maker is what counts.
+        let known = there.is_some() || self.known_publishers().await?.has(&id, &module.publisher);
         let offered = |v: &catalog::Version| {
             let mut o = self.offered(&store, &module, v, there, &failed);
+            if !known {
+                o.warnings.push(Warning::publisher(&module.name, &module.publisher));
+            }
             // Choosing another channel said yes to an older number.
             o.warnings.retain(|w| !(moving && w.risk == Risk::Older));
             o
@@ -1007,7 +1042,15 @@ impl Modules {
             }
             None => {
                 let all: Vec<_> = module.versions.iter().map(&offered).collect();
-                let good = channels::free(&all, follows, format, &accept);
+                // The publisher is asked about for the version that would be installed, not for a newer one that has
+                // more to accept.
+                let mut whoever = accept.clone();
+                whoever.insert(Risk::Publisher);
+                let good = channels::free(&all, follows, format, &whoever);
+                if let Some(o) = good.filter(|o| o.warnings.iter().any(|w| !accept.contains(&w.risk))) {
+                    let left = o.warnings.iter().filter(|w| !accept.contains(&w.risk));
+                    return Err(Error::Risky(left.cloned().collect()));
+                }
                 let good = good.and_then(|o| module.versions.iter().find(|v| v.version == o.version));
                 // Nothing can be had without asking: the newest says why.
                 let theirs = all.iter().filter(|o| takes(follows, o.channel));
@@ -1141,8 +1184,20 @@ impl Modules {
             let words: Vec<_> = missing.iter().map(|(id, range)| format!("{id} {range}")).collect();
             return Err(Error::Needs { module: m.name.clone(), needs: words.join(", ") });
         }
+        let catalogs = self.catalogs().await?;
         for (id, range) in missing {
-            let wanted = Wanted { module: id.clone(), with_needed: true, ..Wanted::default() };
+            // Whoever was accepted for the module is accepted for what it needs, and nobody else.
+            let ours = |(_, theirs): &(&Store, &catalog::Module)| {
+                theirs.id == *id && theirs.publisher == plan.module.publisher
+            };
+            let same = plan.accept.contains(&Risk::Publisher) && listed(&catalogs).iter().any(ours);
+            let accept = same.then_some(Risk::Publisher).into_iter().collect();
+            let store = same.then(|| {
+                let first = listed(&catalogs).into_iter().find(ours);
+                first.map(|(s, _)| s.id.clone())
+            });
+            let wanted =
+                Wanted { module: id.clone(), store: store.flatten(), accept, with_needed: true, ..Wanted::default() };
             let needed = self.plan(wanted).await?;
             if !range_fits(range, &needed.version, needed.line.as_deref()) {
                 return Err(Error::Invalid(format!(
@@ -1209,9 +1264,11 @@ impl Modules {
         drop(scratch);
         let store = origin.store.clone();
         let channel = origin.channel.map(Channel::as_str);
-        let accepted = serde_json::to_string(&origin.accepted).unwrap_or_else(|_| "[]".into());
+        // The publisher is known from here on, so there is nothing to take back or to stay at a version for.
+        let of_version: BTreeSet<Risk> = origin.accepted.iter().copied().filter(|r| *r != Risk::Publisher).collect();
+        let accepted = serde_json::to_string(&of_version).unwrap_or_else(|_| "[]".into());
         // What an administrator accepted a risk for stays as it is until they say otherwise.
-        let pinned = origin.accepted.iter().any(|r| *r != Risk::Unfinished);
+        let pinned = of_version.iter().any(|r| *r != Risk::Unfinished);
         let detail = (!origin.accepted.is_empty())
             .then(|| origin.accepted.iter().map(|r| r.word()).collect::<Vec<_>>().join(", "));
         let Some((kept, before)) = kept.zip(before) else {
@@ -1222,7 +1279,7 @@ impl Modules {
                     "INSERT INTO modules (id, version, signed_by, installed_at, store, accepted, pinned, channel)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO UPDATE SET version = ?2,
                      enabled = enabled AND signed_by = ?3, signed_by = ?3, installed_at = ?4, store = ?5, accepted = ?6,
-                     previous = NULL, pending = NULL, removed = 0, channel = coalesce(?8, channel)",
+                     previous = NULL, pending = NULL, removed = 0, damaged = NULL, channel = coalesce(?8, channel)",
                     params![row, version, signed, Timestamp::now().as_second(), store, accepted, pinned, channel],
                 )?;
                 if let Some(word) = channel {
@@ -1268,7 +1325,7 @@ impl Modules {
         let (row, by, was) = (id.clone(), by.clone(), before.version.clone());
         let write = self.0.db.write(move |tx| {
             tx.execute(
-                "UPDATE modules SET store = ?2, accepted = ?3, pinned = pinned OR ?4 WHERE id = ?1",
+                "UPDATE modules SET store = ?2, accepted = ?3, pinned = pinned OR ?4, damaged = NULL WHERE id = ?1",
                 params![row, store, accepted, pinned],
             )?;
             if other_maker || asks {
@@ -1286,6 +1343,7 @@ impl Modules {
         });
         write.await?;
         if same {
+            self.sweep_native(&m, &target).await?;
             self.start_if_on(&id).await?;
             return self.get(&id).await;
         }
@@ -1297,6 +1355,10 @@ impl Modules {
     /// Runs the version `came` that just took over, or the one from before when it can't start or set itself up.
     async fn start_or_back(&self, before: &Installed, came: &str) -> Result<Installed, Error> {
         let Err(error) = self.start_if_on(&before.id).await else { return self.get(&before.id).await };
+        // The version itself is no worse for that, and the one before wouldn't start either.
+        if matches!(error, Error::Unboxed(_)) {
+            return self.get(&before.id).await;
+        }
         self.make_way(&before.id, came, &error.to_string()).await?;
         let (name, was) = (&before.name, &before.version);
         Err(Error::Invalid(format!("{name} {came} couldn't start, so {was} runs again: {error}")))
@@ -1327,6 +1389,7 @@ impl Modules {
         if blocking(files).await? {
             self.set_shape(id, wants, false).await?;
         }
+        self.sweep_native(&new, &self.folder(id, to)).await?;
         let signed = signer_of(&self.folder(id, to));
         let grants: Vec<String> = new.permissions.iter().map(|p| p.capability.clone()).collect();
         let needed: Vec<String> =
@@ -1339,7 +1402,7 @@ impl Modules {
             let agreed = serde_json::to_string(&agreed).unwrap_or_else(|_| "[]".into());
             tx.execute(
                 "UPDATE modules SET version = ?2, previous = ?3, signed_by = ?4, grants = ?5, enabled = enabled AND ?6,
-                 pending = NULL, installed_at = ?7 WHERE id = ?1",
+                 pending = NULL, damaged = NULL, installed_at = ?7 WHERE id = ?1",
                 params![row, to, previous, signed, agreed, may, Timestamp::now().as_second()],
             )?;
             if let Some(follows) = kept(tx, &row, own)?.map(|k| k.follows) {
@@ -1427,13 +1490,19 @@ impl Modules {
         if self.0.still {
             return Ok(());
         }
-        if let Some(k) = self.kept(&row.id).await?
-            && self.is_kept_out(&row.id, &k.signed_by).await?
-        {
+        let signed_by = self.kept(&row.id).await?.map(|k| k.signed_by).unwrap_or_default();
+        if self.is_kept_out(&row.id, &signed_by).await? {
             return Err(Error::Invalid(Refusal::Fork.words().into()));
         }
+        let waived = self.may_start(row, &self.manifest(&row.id, &row.version)?).await?;
         let folders = self.picked(row).await?;
-        let now = self.build(row, &folders)?;
+        let now = match self.build(row, &folders, &waived, &signed_by) {
+            Err(Error::Damaged(why)) => {
+                self.mark_damaged(&row.id, &row.version, &why).await?;
+                return Err(Error::Damaged(why));
+            }
+            now => now?,
+        };
         if let Err(e) = self.move_data(row, &now).await {
             now.stop().await;
             self.0.signer.revoke(&row.id);
@@ -1552,7 +1621,10 @@ impl Modules {
                 let words = "It's signed by someone else than the one this server has, or had, and gets its data.";
                 warn(Risk::Key, words.into());
             }
+        } else if !self.known_publishers().await?.has(&m.id, &by) {
+            warnings.push(Warning::publisher(&m.name, &by));
         }
+        let mut warn = |risk, words| warnings.push(Warning { risk, words });
         if !server_fits(&m.server, &self.0.version) {
             warn(Risk::Server, format!("It's made for servers {}, and this one is {}.", m.server, self.0.version));
         }
@@ -1622,6 +1694,8 @@ impl Modules {
             if newer(&there, version) && !accepted.contains(&Risk::Older) {
                 return Err(Error::Package(format!("it's {version}, and {there} is installed")));
             }
+        } else if !accepted.contains(&Risk::Publisher) && !self.known_publishers().await?.has(id, &staged.0.by) {
+            return Err(Error::Risky(vec![Warning::publisher(&staged.0.manifest.name, &staged.0.by)]));
         }
         self.bring(staged, Origin { store: None, accepted, channel: None }, by).await
     }
@@ -1864,7 +1938,7 @@ impl Modules {
     }
 
     /// Tells the administrators something about modules, once for each `about`. Names in it are [`isolate`]d.
-    async fn tell(&self, title: String, body: String, about: &str) {
+    pub(crate) async fn tell(&self, title: String, body: String, about: &str) {
         let admins = match self.0.db.read(|c| Ok::<_, Error>(crate::administrators(c)?)).await {
             Ok(admins) => admins,
             Err(error) => {
@@ -2165,7 +2239,7 @@ impl Modules {
         Ok(())
     }
 
-    async fn setting(&self, key: &'static str) -> Result<Option<String>, Error> {
+    pub(crate) async fn setting(&self, key: &'static str) -> Result<Option<String>, Error> {
         let sql = "SELECT value FROM settings WHERE key = ?1";
         let read = self.0.db.read(move |c| Ok::<_, Error>(c.query_row(sql, [key], |r| r.get(0)).optional()?));
         read.await

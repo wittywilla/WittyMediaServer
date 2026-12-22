@@ -57,6 +57,8 @@ pub enum Read {
     TaskHistory(Option<String>),
     /// The regular jobs of the modules that are on.
     ModuleJobs,
+    /// The box modules run in: which parts of it there are, and which were let go.
+    ModuleBox,
     /// Remote access.
     Remote,
     /// How safe signing in is: weak passwords, who is locked out and the like.

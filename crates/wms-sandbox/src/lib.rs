@@ -11,7 +11,8 @@
 //!   and for the calls that reach into the system.
 //! - **macOS:** the system's own sandbox (Seatbelt), with a profile made for each program.
 //! - **FreeBSD:** only limits: no core files, and no programs of its own unless it may start some.
-//! - **Windows:** nothing here. The module's supervisor (`witty-hostkit`) keeps its programs in a job.
+//! - **Windows:** no box. The module's supervisor (`witty-hostkit`) keeps its programs in a job, and this program stays
+//!   between them to check the files first.
 //!
 //! [`Launcher::check`] tries the box out and says which parts of it this system has. A program is started only with all
 //! of them, but for those its policy names as waived. Before that, the files it was installed with are checked
@@ -167,13 +168,9 @@ impl Layers {
 pub struct Launcher(PathBuf);
 
 impl Launcher {
-    /// This program, which must call [`run_if_asked`] first thing in `main`. `None` where there is no box to start
-    /// programs in.
-    pub fn here() -> std::io::Result<Option<Self>> {
-        if cfg!(not(unix)) {
-            return Ok(None);
-        }
-        Ok(Some(Self(std::env::current_exe()?)))
+    /// This program, which must call [`run_if_asked`] first thing in `main`.
+    pub fn here() -> std::io::Result<Self> {
+        Ok(Self(std::env::current_exe()?))
     }
 
     /// Another program that calls [`run_if_asked`] first thing.
@@ -311,8 +308,10 @@ fn start(policy: &Policy, program: &Path, args: &[OsString]) -> Result<(), Error
     return Err(exec(program, args.iter().cloned(), None));
     #[cfg(not(unix))]
     {
-        let _ = (program, args);
-        Err(Error::Usage)
+        // It has this process's input and output, and ends with it: both are in the supervisor's job.
+        let ended = std::process::Command::new(program).args(args).status();
+        let ended = ended.map_err(|e| Error::Start(program.to_string_lossy().into_owned(), e))?;
+        std::process::exit(ended.code().unwrap_or(1))
     }
 }
 

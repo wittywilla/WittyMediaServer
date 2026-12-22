@@ -111,7 +111,7 @@ fn walk(folder: &Path, under: &str, found: &mut Vec<String>) -> Result<(), Unfit
             walk(&entry.path(), &path, found)?;
         } else if !kind.is_file() {
             return Err(damaged(&path, "isn't a plain file"));
-        } else if !left_behind(name) {
+        } else {
             found.push(path);
         }
     }
@@ -131,8 +131,13 @@ impl Files {
         let mut there = Vec::new();
         walk(&self.package, "", &mut there)?;
         for name in there.iter().filter(|n| ![DIGESTS, SIGNATURE].contains(&n.as_str())) {
-            let want = listed.remove(name.as_str()).ok_or_else(|| damaged(name, "doesn't belong there"))?;
-            if digest_of(&self.package.join(name)).map_err(|e| unread(name, &e))? != want {
+            let Some(want) = listed.remove(name.as_str()) else {
+                if left_behind(name.rsplit('/').next().unwrap_or(name)) {
+                    continue;
+                }
+                return Err(damaged(name, "doesn't belong there"));
+            };
+            if !digest_of(&self.package.join(name)).map_err(|e| unread(name, &e))?.eq_ignore_ascii_case(want) {
                 return Err(damaged(name, "was changed"));
             }
         }

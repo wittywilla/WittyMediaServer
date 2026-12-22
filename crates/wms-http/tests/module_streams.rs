@@ -33,7 +33,7 @@ async fn start() -> Option<Server> {
     let asks = [("transcode", false), ("data", false)];
     let file = package::package(&server.data, &package::manifest("tv", &asks, json!({})), &[]);
     let by = wms_modules::Actor::default();
-    server.modules.install(&file, &by).await.unwrap();
+    server.modules.install_trusted(&file, &by).await.unwrap();
     server.modules.set("tv", true, vec!["transcode".into(), "data".into()], &by).await.unwrap();
     let clip = server.data.join("module-data/tv/clip.mkv");
     std::fs::create_dir_all(clip.parent().unwrap()).unwrap();

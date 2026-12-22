@@ -190,7 +190,7 @@ async fn seed() -> Seeded {
     let kid = server.sign_in("Kit").await;
     let by = wms_modules::Actor::default();
     for (id, formats, routes) in [("texts", "epub", true), ("pictures", "cbz", true), ("plain", "pdf", false)] {
-        server.modules.install(&package(folder.path(), id, &[formats], routes), &by).await.unwrap();
+        server.modules.install_trusted(&package(folder.path(), id, &[formats], routes), &by).await.unwrap();
         owner.set_module(id, &ModuleChange { enabled: true, grants: vec![] }).await.unwrap();
     }
     Seeded { server, owner, kid, ids: ids.try_into().unwrap(), _folder: folder }

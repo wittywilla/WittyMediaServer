@@ -209,7 +209,7 @@ async fn started() -> (Server, tempfile::TempDir) {
         NewAccount { name: "sam".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
     owner.create_account(&sam).await.unwrap();
     let dir = tempfile::tempdir().unwrap();
-    server.modules.install(&package(dir.path(), "1.0.0", 1), &by()).await.unwrap();
+    server.modules.install_trusted(&package(dir.path(), "1.0.0", 1), &by()).await.unwrap();
     server.modules.set("echo", true, vec![], &by()).await.unwrap();
     (server, dir)
 }
@@ -314,7 +314,7 @@ async fn a_modules_setup_step_is_on_home_until_it_is_done_or_put_off() {
     assert!(!owner.page("home").await.1.to_string().contains(notice));
 
     // A version that raises the step has it shown again, until its own page says it is done.
-    server.modules.install(&package(dir.path(), "1.1.0", 2), &by()).await.unwrap();
+    server.modules.install_trusted(&package(dir.path(), "1.1.0", 2), &by()).await.unwrap();
     server.modules.set("echo", true, vec![], &by()).await.unwrap();
     assert!(owner.page("home").await.1.to_string().contains(notice));
     // Someone else gets the page, but the step isn't theirs to finish.
@@ -365,7 +365,7 @@ async fn a_modules_settings_have_a_page_the_server_draws() {
 async fn a_profile_kept_from_games_is_kept_from_the_modules_for_them() {
     let (server, dir) = started().await;
     // It says that it's for games in its manifest and nowhere else.
-    server.modules.install(&package_about(dir.path(), "1.1.0", 1, &["games"]), &by()).await.unwrap();
+    server.modules.install_trusted(&package_about(dir.path(), "1.1.0", 1, &["games"]), &by()).await.unwrap();
     let sam = App::of(&server, "sam").await;
     let menu = async || sam.ask("/api/v2/menu", WEB).await.1.to_string();
     let token = sam.auth.trim_start_matches("Bearer ").to_owned();

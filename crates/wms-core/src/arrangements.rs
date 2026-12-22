@@ -54,14 +54,15 @@ impl Core {
     }
 
     /// The arrangement a page is drawn with for this person on this kind of device: their own for it, else their own
-    /// for any, else everyone's for it, else everyone's for any.
+    /// for any, else everyone's for it, else everyone's for any. Without `own`, only everyone's.
     pub async fn arrangement_in_use(
         &self,
         viewer: &Viewer,
         page: &str,
         form_factor: &str,
+        own: bool,
     ) -> Result<Option<String>, Error> {
-        let (account, page, device) = (viewer.account.id, page.to_owned(), form_factor.to_owned());
+        let (account, page, device) = (own.then_some(viewer.account.id), page.to_owned(), form_factor.to_owned());
         let read = self.inner.db.read(move |c| {
             c.query_row(
                 "SELECT personal FROM arrangements

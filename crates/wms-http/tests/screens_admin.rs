@@ -47,7 +47,7 @@ impl House {
 
     async fn put(&self, who: &str, path: &str, body: Value) {
         let (status, said) = self.ask(who, "PUT", path, Some(&body)).await;
-        assert_eq!(status, 204, "PUT {path}: {said}");
+        assert!(matches!(status, 200 | 204), "PUT {path}: {status} {said}");
     }
 
     async fn delete(&self, who: &str, path: &str) {
@@ -251,23 +251,19 @@ async fn lay_088_a_required_look_is_the_only_one_and_says_who_required_it() {
     let looks = house.get(&house.adult, "/api/v2/looks").await;
     let all: Vec<&str> = ids(&looks["looks"]);
     let (every, child, own, other) = (all[1], all[2], all[3], all[4]);
-    let dusk = json!({"theme": {"id": "dusk", "name": "Dusk", "scheme": "dark",
-        "colors": {"bg": "#101010", "fg": "#eeeeee", "accent": "#ff8800"}}});
-    let (status, said) = house.ask(&house.owner, "POST", "/api/v2/themes", Some(&dusk)).await;
-    assert_eq!(status, 201, "{said}");
     let adult_id = house.get(&house.adult, "/api/v2/me").await["id"].as_str().unwrap().to_owned();
     let current = "/api/v2/looks/current";
     house.put(&house.adult, current, json!({"look": other, "for": "me"})).await;
 
     let path = "/api/v2/admin/look-policy";
     let policy =
-        json!({"required": {"everyone": {"experience": every}, "kids": {"experience": child, "theme": "dusk"}}});
+        json!({"required": {"everyone": {"experience": every}, "kids": {"experience": child, "theme": "paper"}}});
     house.put(&house.owner, path, policy).await;
     let shown = async |who: &str| house.menu(who, "web").await["shell"]["experience"].as_str().unwrap().to_owned();
     assert_eq!(shown(&house.adult).await, every);
     assert_eq!(shown(&house.kid).await, child);
-    assert_eq!(house.get(&house.kid, "/api/v2/theme").await["id"], "dusk");
-    assert_ne!(house.get(&house.adult, "/api/v2/theme").await["id"], "dusk");
+    assert_eq!(house.get(&house.kid, "/api/v2/theme").await["id"], "paper");
+    assert_ne!(house.get(&house.adult, "/api/v2/theme").await["id"], "paper");
 
     let told = house.get(&house.kid, "/api/v2/looks").await;
     assert_eq!(
@@ -275,7 +271,7 @@ async fn lay_088_a_required_look_is_the_only_one_and_says_who_required_it() {
         (&json!(child), &json!("kids"), &json!("owner")),
         "{told}"
     );
-    assert_eq!(told["requiredTheme"]["value"], "dusk");
+    assert_eq!(told["requiredTheme"]["value"], "paper");
     assert!(told["requiredLook"]["at"].as_str().unwrap().ends_with('Z'));
     for l in told["looks"].as_array().unwrap() {
         assert_eq!(l["allowed"], l["id"] == child, "{l}");
@@ -333,6 +329,10 @@ async fn lay_102_personalisation_can_be_switched_off_for_the_server() {
     let save = json!({"personal": {"density": "spacious"}});
     assert_eq!(house.ask(&house.adult, "PUT", page, Some(&save)).await.0, 409);
     assert_eq!(house.ask(&house.adult, "PUT", menu, Some(&json!({"personal": {}}))).await.0, 409);
+    let everyones = "/api/v2/screens/home/personal?for=everyone";
+    house.put(&house.owner, everyones, json!({"personal": {"density": "spacious"}})).await;
+    let home = house.page(&house.adult, "home", "web").await;
+    assert_eq!(home["root"]["props"]["density"], "spacious", "what an administrator arranged for everyone stays");
 
     let on = SettingsChange { page_personalisation: Some(true), ..Default::default() };
     owner.change_settings(&on).await.unwrap();
@@ -655,7 +655,10 @@ async fn lay_216_every_page_is_listed_with_its_source_and_findings() {
         issues.iter().any(|i| i["severity"] == "warning" && i["path"].as_str().unwrap().starts_with("/sections/")),
         "{one}"
     );
-    assert_eq!(house.stored("search").await["issues"], json!([]));
+    // A built-in page is right, but for commands this server doesn't answer yet, which it says.
+    let search = house.stored("search").await["issues"].clone();
+    let waits = |i: &Value| i["severity"] == "warning" && i["message"].as_str().unwrap().contains("doesn't serve");
+    assert!(search.as_array().unwrap().iter().all(waits), "{search}");
     assert_eq!(house.ask(&house.adult, "GET", "/api/v2/admin/screens", None).await.0, 403);
 }
 

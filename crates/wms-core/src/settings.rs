@@ -96,8 +96,8 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
-    /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored; what a profile
-    /// arranged is kept for when it's turned back on.
+    /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator
+    /// arranged them for everyone; what a profile arranged is kept for when it's turned back on.
     pub page_personalisation: bool,
     /// How a show's episodes are listed, unless an administrator chose otherwise for the show.
     pub episode_layout: EpisodeLayout,

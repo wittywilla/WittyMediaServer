@@ -404,7 +404,9 @@ impl Screens {
 
     /// The arrangement a page (or, with [`MENU_PAGE`], the menu) is drawn with for this person on this device.
     async fn arranged(&self, ask: &Ask, page: &str) -> Result<Option<ws::Personal>, Error> {
-        let Some(json) = self.0.core.arrangement_in_use(&ask.viewer, page, &ask.form_factor).await? else {
+        // A guest has none of their own, and where arranging is off nobody's own is used.
+        let own = wms_core::may_arrange(&ask.viewer) && self.0.core.settings().await?.page_personalisation;
+        let Some(json) = self.0.core.arrangement_in_use(&ask.viewer, page, &ask.form_factor, own).await? else {
             return Ok(None);
         };
         // One that no longer reads (the renderer changed) is as good as none.

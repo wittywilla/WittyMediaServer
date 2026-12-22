@@ -187,7 +187,7 @@ mod tests {
             write(&server.root.join("modules").join(name), "x");
         }
         let names = |p: &Package| -> Vec<String> {
-            p.starter_set().iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect()
+            p.starter_set().iter().map(|p| p.file_name().expect("a name").to_string_lossy().into_owned()).collect()
         };
         assert_eq!(names(&app), ["a.wmod", "b.wmod"]);
         assert_eq!(names(&server), ["a.wmod", "b.wmod"]);

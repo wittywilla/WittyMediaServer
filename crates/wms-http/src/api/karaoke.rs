@@ -250,7 +250,11 @@ impl App {
             let page = self.library.song_files(after, PAGE).await.map_err(library_problem)?;
             let Some(last) = page.last() else { return Ok(()) };
             after = last.0;
-            let songs = page.into_iter().map(|(id, path)| kk::Song { id, path: path.into() });
+            let songs: Vec<_> = page.into_iter().map(|(id, path)| kk::Song { id, path: path.into() }).collect();
+            // A song added again first takes back its uploads, or it would be separated for nothing.
+            for song in held.service.waiting(&songs).await.map_err(karaoke_problem)? {
+                self.adopt_uploads(&held.service, &song).await?;
+            }
             match held.service.library_step(songs).await.map_err(karaoke_problem)? {
                 kk::service::LibraryStep::Waiting("every song is done") => {}
                 _ => return Ok(()),

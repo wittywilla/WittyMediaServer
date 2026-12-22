@@ -156,7 +156,7 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 114 | 54 | 0 | 52 | 175 |
+| core | 395 | 116 | 54 | 0 | 52 | 173 |
 | library | 291 | 3 | 6 | 5 | 0 | 277 |
 | system | 530 | 10 | 150 | 1 | 5 | 364 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
@@ -164,9 +164,9 @@ the parity pages.
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **318** | **210** | **6** | **92** | **873** |
+| **All** | **1499** | **320** | **210** | **6** | **92** | **871** |
 
-By kind: route 514 unmatched of 749, setting 148 unmatched of 245, flag 111 unmatched of 233, env 24 unmatched of 68, hostcall 17 unmatched of 134, job 12 unmatched of 16, event 47 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 514 unmatched of 749, setting 148 unmatched of 245, flag 111 unmatched of 233, env 24 unmatched of 68, hostcall 16 unmatched of 134, job 12 unmatched of 16, event 46 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -175,13 +175,13 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
 | `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
-| `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 17 |  |
+| `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 16 |  |
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 241 |  |
 | `internal/server` | 56 | system | 124 | 25 | 30 | 0 | 175 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
-| `internal/server` | 40 | core | 528 | 50 | 63 | 0 | 148 |  |
+| `internal/server` | 40 | core | 528 | 50 | 63 | 0 | 147 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/ffmpeg` | 29 | library | 32 | 2 | 1 | 0 | 0 |  |

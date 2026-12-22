@@ -1165,5 +1165,7 @@
   "setting wittytvLookAsk": {
     "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",
     "differs": "renamed to tvLookAsked"
-  }
+  },
+  "event user.deleted": {"covered-by": "wms-server's module_event sends user.deleted to the modules that ask + crates/wms-modules/tests/modules.rs: a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"},
+  "hostcall settings.changed": {"covered-by": "wms-modules tells a module which settings changed + crates/wms-modules/tests/modules.rs: a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs", "differs": "a Module API 7 event, not a call"}
 }

@@ -11,10 +11,6 @@ def scan(t, lid, what, timeout=180):
     """Starts a full scan (startScan) and follows it with getScan until the library is idle again; answers the last
     ScanStatus. A scan that found problems still ends, and they are in its answer."""
     started = t.admin.post(f"/libraries/{lid}/scan", {"mode": "full"}, expect=202, what="scanning").json
-    if started["outcome"] == "waitingForModule":
-        # A module-scanned kind whose module declares the hook, before the host hands libraries to it.
-        raise Pending(f"{started.get('module')}'s {started.get('hook', 'library.scan')} hook isn't connected to the "
-                      "host's scan yet (the library's ScanModules glue)")
     assert started["outcome"] in ("started", "alreadyRunning"), f"the scan didn't start: {started}"
     time.sleep(0.2)
 

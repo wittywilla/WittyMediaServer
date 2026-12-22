@@ -90,7 +90,7 @@ Every setting is optional. Most can be given three ways, and the strongest wins:
 | `max-transcodes` | `--max-transcodes` | `WITTY_MAX_TRANSCODES` | How many videos may be transcoded at once, 1 or more. Default: `4`. **Not used yet** |
 | `max-connections` | `--max-connections` | `WITTY_MAX_CONNECTIONS` | How many connections can be open at once, on every port together. One address can hold 128 of them, except this computer and trusted reverse proxies, and 64 more are kept for the home network. At least 16. Default: `2048` |
 | `p2p-port` | `--p2p-port` | `WITTY_P2P_PORT` | The port for private connections away from home (**Settings → Remote access**), UDP and TCP: 0, or 1024 to 65535. Set it when the port has to be known in advance, as in a container. It wins over the one in Settings. Default: `0`, chosen when they're first turned on |
-| `public-url` | `--public-url` | `WITTY_PUBLIC_URL` | The address people use from outside your home, with `http://` or `https://`. **Not used yet:** set it in **Settings → Remote access** |
+| `public-url` | `--public-url` | `WITTY_PUBLIC_URL` | The address people use from outside your home, with `http://` or `https://`. Naming it also lets devices away from home in. An address set in **Settings → Remote access** is used first |
 | `memory-limit` | `--memory-limit` | `WITTY_MEMORY_LIMIT` | The most memory the server may use, such as `512M` or `2G`. **Not used yet** |
 | `open-browser` | `--open-browser=false` | `WITTY_NO_BROWSER=1` | Whether to open the setup page in your browser the first time the server starts, on a desktop. Default: `true` |
 | `portable` | | | Keep everything next to the program. Default: `false`. See [Portable mode](#portable-mode) |
@@ -118,8 +118,8 @@ These are here, and not only in Settings, on purpose. Each one changes what some
 |---|---|---|---|
 | `setup-from-home` | `--setup-from-home` | `WITTY_SETUP_FROM_HOME` | Lets anyone on the home network make the first account without the setup code. Whoever makes the first account owns the server |
 | `allow-network-paths` | `--allow-network-paths` | `WITTY_ALLOW_NETWORK_PATHS` | Lets settings changed from another device name a network share, such as `\\nas\media`, or a device path. Reaching a share signs in there with the server's own account |
-| `remote-access` | `--remote-access` | `WITTY_REMOTE_ACCESS` | Allows connections from outside your home without using **Settings → Remote access**, for a server nobody can reach from a home network first. See [Remote access](REMOTE.md). **Only the variable works for now** |
-| `trusted-proxies` | `--trusted-proxies` | `WITTY_TRUSTED_PROXIES` | Reverse proxies whose forwarded address is believed: addresses or networks, separated by commas. Added to the ones in **Settings → Remote access**. **Only the variable works for now** |
+| `remote-access` | `--remote-access` | `WITTY_REMOTE_ACCESS` | Allows connections from outside your home without using **Settings → Remote access**, for a server nobody can reach from a home network first. See [Remote access](REMOTE.md) |
+| `trusted-proxies` | `--trusted-proxies` | `WITTY_TRUSTED_PROXIES` | Reverse proxies whose forwarded address is believed: addresses or networks, separated by commas. Added to the ones in **Settings → Remote access** |
 | `java-path` | `--java` | `WITTY_JAVA` | The Java folder or program for Blu-ray menus. **Not used yet** |
 | `gaming-custom-cores` | `--gaming-custom-cores` | `WITTY_GAMING_CUSTOM_CORES` | Lets custom game cores be turned on. **Not used yet** |
 | `stem-separator` | `--stem-separator` | `WITTY_STEM_SEPARATOR` | A program that splits a song into its parts for karaoke, with `{input}` and `{output}`. **Not used yet** |
@@ -168,16 +168,16 @@ Where there's a key in `config.toml`, that's the simplest way. For a variable wi
 
 Portable mode keeps **everything** in one place: program, database, artwork and logs. You can run the server from a USB drive or an external disk, or keep several separate copies.
 
-To make an unpacked copy portable, put a `config.toml` beside the program (in `bin`, in a release package):
+To make an unpacked copy portable, put a `config.toml` in the folder you unpacked, beside `bin`:
 
 ```toml
 portable = true
 data-dir = "data"
 ```
 
-Or run `wittymediaserver config init --portable`. Any `config.toml` there makes a copy portable, whatever it says. The data then lives in a `data` folder beside the program.
+Or run `wittymediaserver config init --portable`. Any `config.toml` there makes a copy portable, whatever it says. The data then lives in a `data` folder beside it.
 
-Keep a portable server on a drive that stays plugged in while it runs. [Uninstalling](UNINSTALL.md#what-goes-and-what-stays) a portable copy removes `bin`, data and all, so move the data out first. Back up the whole folder to keep your libraries, accounts and watch history.
+Keep a portable server on a drive that stays plugged in while it runs. [Uninstalling](UNINSTALL.md#what-goes-and-what-stays) a portable copy asks before it removes the data. Back up the whole folder to keep your libraries, accounts and watch history.
 
 ## Folders the server uses
 

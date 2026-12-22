@@ -70,7 +70,7 @@ When you need to see everything for a short while:
 
 The server keeps the last 10 minutes of everything it says, at the most detailed level, in memory only. If something has just gone wrong (the music stopped, a page won't load, the server seems stuck), press **Save what just happened** at the top of any WittyLog tab, as soon as you can. It writes those minutes down, with what every part of the server is waiting for, as a report on the **Crash reports** tab and in the logs you download.
 
-A report is also written by itself when part of the server crashes and it carries on.
+A report is also written by itself when part of the server crashes and it carries on, and when the server stops answering for half a minute.
 
 Both are on the **What to log** tab, under **Keep the last minutes**: the last 10 minutes, and an execution trace of the last seconds (for a developer; it costs a little speed). The execution trace is on by default only on a roomy machine ([small machines](HARDWARE.md#small-machines)). Turning either off forgets what it held.
 

@@ -91,7 +91,7 @@ msiexec /i wittymediaserver-<version>-windows-amd64.msi /qn MSIINSTALLPERUSER=""
 | `INSTALLSERVICE`, `ADDFIREWALL` | `1` adds it, for everyone only | Off |
 | `PORT` | The port, saved in [config.toml](CONFIG.md#the-port) in the data folder: the service's, or the installing account's | What it was: 9797 on a new install, and on an upgrade, the port the service had |
 
-**Without installing.** Unzip the `.zip` anywhere and open `WittyMediaServer.exe`. Add a [`config.toml`](CONFIG.md#portable-mode) in `bin`, beside `wittymediaserver.exe`, to keep everything with the program, on a USB drive for instance.
+**Without installing.** Unzip the `.zip` anywhere and open `WittyMediaServer.exe`. Add a [`config.toml`](CONFIG.md#portable-mode) in the folder you unzipped to keep everything with the program, on a USB drive for instance.
 
 ## macOS
 

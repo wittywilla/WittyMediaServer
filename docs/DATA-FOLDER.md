@@ -105,7 +105,7 @@ The cache and temporary video can live on another drive, a bigger or faster one,
 4. Only then does it switch: `data-location.toml` names the new folder, and the server opens it.
 5. The old copy stays, with a `MOVED.txt` saying where everything went. Once you're happy, **Delete old copy** removes it. That asks for your password, and deletes only what the move copied: anything else you kept in that folder stays.
 
-If anything goes wrong before the switch (no room, a file that can't be read, a copy that doesn't match), the half-made copy is cleared, nothing changes, and the page says why. If the computer turns off in the middle, your data stays where it was. The next start says the new folder isn't empty: empty it, and move again.
+If anything goes wrong before the switch (no room, a file that can't be read, a copy that doesn't match), the half-made copy is cleared, nothing changes, and the page says why. If the computer turns off in the middle, your data stays where it was. The next start makes the copy again from the beginning.
 
 The page can't move a folder set by `--data`, `WITTY_DATA_DIR`, `config.toml` or a service, and says where it was set instead. To move one of those by hand: stop the server, copy the folder, change the setting, and start it again.
 

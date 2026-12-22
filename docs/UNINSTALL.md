@@ -56,8 +56,9 @@ When it's finished, it lists what it removed and what it couldn't. On Windows an
 | In the data folder | What it is |
 |---|---|
 | `server.db`, `server.db-wal`, `server.db-shm` | Library, accounts and settings |
-| `server.lock`, `instance.lock`, `instance.json` | What keeps a second server off the folder, and where the running one is |
-| `config.toml` | The server's settings file |
+| `server.lock`, `instance.lock`, `instance.pid`, `instance.json` | What keeps a second server off the folder, and where the running one is |
+| `run`, `statistics.json` | How the last runs went, and how busy the server was |
+| `config.toml`, `data-location.toml` | The server's settings file, and where the data folder is |
 | `cache` | Artwork and other caches |
 | `transcode` | Temporary video |
 | `logs`, `service.log` | Logs |
@@ -81,11 +82,11 @@ When it's finished, it lists what it removed and what it couldn't. On Windows an
 | `before-reset-` and anything after it | Copies kept by an earlier reset |
 | `repair-stage-` and anything after it | A repair that didn't finish |
 
-The data folder itself goes once it's empty. `instance.pid` and `run` aren't on the list yet, so they stay, and so does the folder. On a Mac, the app's caches and preferences in your Library folder go too. On Linux and FreeBSD, so does the service's `wms` account.
+The data folder itself goes once it's empty. On a Mac, the app's caches and preferences in your Library folder go too. On Linux and FreeBSD, so does the service's `wms` account.
 
-**A data folder you chose in setup or Settings isn't found.** The uninstaller doesn't read `data-location.toml` yet, so a folder such as `Documents\WittyMediaServer` stays, and so does `data-location.toml`. Delete them yourself: [The data folder](DATA-FOLDER.md#how-the-server-finds-it) says where both are.
+**A data folder you chose in setup or Settings** is found through `data-location.toml`, or `data-dir` in your `config.toml`, and cleared by the same list. Those two files go too. [The data folder](DATA-FOLDER.md#how-the-server-finds-it) says where they are. Run as an administrator, the uninstaller follows only your own files, not another person's: each person who chose a folder of their own runs it from their account.
 
-**A portable copy keeps its data in `bin`,** which is removed with the program, whatever you answer. Move the `data` folder out of `bin` first if you want it.
+**A portable copy** keeps its data in `data`, in the program's folder. It stays unless you say yes to the second question.
 
 **Removed only if you say yes to their own question:**
 

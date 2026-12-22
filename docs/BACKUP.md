@@ -211,6 +211,8 @@ A password can't be given on the command line, where other programs could see it
 
 The code is the `wms-backup` crate (`crates/wms-backup`), the routes are under `/api/v2/backup` ([API](CLIENT-API.md#backup)), and the page is `web/src/pages/settings/Backup.tsx`.
 
+New tables must be listed in `TABLE_PARTS` or `NEVER_TABLES` in `crates/wms-backup/src/parts.rs`.
+
 ---
 
 <sub>WittyMediaServer documentation</sub>

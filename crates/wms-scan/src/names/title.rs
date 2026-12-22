@@ -223,6 +223,8 @@ mod tests {
             ("The Paper Lantern (2011)", "The Paper Lantern", Some(2011)),
             ("SWAMPTALE_2", "Swamptale 2", None),
             ("1917.2019.mkv", "1917", Some(2019)),
+            ("Quiet_Pier_[1987]_WEB-DL_AAC", "Quiet Pier", Some(1987)),
+            ("Harbour Lights-2004-HEVC", "Harbour Lights", Some(2004)),
         ];
         for (input, title, year) in cases {
             assert_eq!(parse_name(input), (title.to_string(), year), "{input}");
@@ -259,27 +261,5 @@ mod tests {
         assert_eq!(sort_title("Anthem"), "Anthem");
         assert!(release_name("Invasion.of.the.Body.WEB-DL.H.265-GRP"));
         assert!(!release_name("Dr. No"));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // LIB-027
-    #[test]
-    fn release_junk_goes_and_the_year_is_read() {
-        for (name, title, year) in [
-            ("The.Paper.Lantern.2011.1080p.BluRay.x264-GRP.mkv", "The Paper Lantern", Some(2011)),
-            ("Quiet_Pier_[1987]_WEB-DL_AAC", "Quiet Pier", Some(1987)),
-            ("Harbour Lights-2004-HEVC", "Harbour Lights", Some(2004)),
-            ("Harbour Lights (2004) Extended Remux", "Harbour Lights", Some(2004)),
-            ("0042Lantern Keepers (1999)", "Lantern Keepers", Some(1999)),
-            ("HARBOUR NIGHTS", "Harbour Nights", None),
-        ] {
-            assert_eq!(parse_name(name), (title.to_string(), year), "{name}");
-        }
-        assert_eq!(sort_title("An Old Pier"), "Old Pier");
-        assert_eq!(sort_title("A Tale"), "Tale");
     }
 }

@@ -293,7 +293,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
 
   const title = entry?.title ?? (q && !q.items.length ? t('Nothing is queued.') : t('Now playing'))
   const art = (w: number) => <Cover className="mu-art" src={entry?.picture ? coverUrl(entry.picture, { w }) : undefined} />
-  const cover = (inPlace?: boolean) => <ArtView src={picture} look={look} playing={!time.paused} title={title} graph={engine.graph.current}
+  const cover = (inPlace?: boolean) => <ArtView src={picture} songKey={entry?.itemId} look={look} playing={!time.paused} title={title} graph={engine.graph.current}
     canvas={inPlace && moving ? canvasHere('mu-art') : undefined} />
   const listening = (el: 'first' | 'second') => {
     const on = (what: string) => (e: { currentTarget: HTMLAudioElement }) => engine.heard(e.currentTarget, what)

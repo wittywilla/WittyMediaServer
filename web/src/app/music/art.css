@@ -47,6 +47,15 @@
 .ar:dir(rtl) .ar-sleeve-face::after { background: linear-gradient(to left, transparent 94%, rgb(0 0 0 / .28)); }
 /* design-ok-end */
 
+/* The reflection stays in the art's own box: the box is longer by the mirror's length (--ar-mirror of the art's
+   height), the mirror fades to nothing within that, and the box's foot cuts off whatever is left, so nothing of it
+   is under the words below. The sides and the top stay open for the shadows. */
+.mu-cover.ar.mu-reflect { --ar-mirror: .26; --ar-tall: calc(var(--size) / (1 + var(--ar-out) * var(--ar-size)));
+  padding-block-end: calc(var(--ar-tall) * var(--ar-mirror) + var(--sp-1)); clip-path: inset(-4rem -4rem 0 -4rem); }
+.mu-over-corner .mu-cover.ar.mu-reflect { --size: 7rem; }
+.mu-cover.ar.mu-reflect .mu-cover-in { margin-block-end: 0;
+  -webkit-box-reflect: below var(--sp-1) linear-gradient(transparent calc((1 - var(--ar-mirror)) * 100%), color-mix(in srgb, var(--picture-bg) 25%, transparent)); }
+
 @media (prefers-reduced-motion: no-preference) {
   .ar-slide { transition: transform var(--dur-4) var(--ease-standard); }
   /* While the record is in, the sleeve stands in the middle of the box (half the record's space along), the record

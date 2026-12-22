@@ -307,6 +307,28 @@ fn read_cursor(cursor: &str) -> Result<(Value, i64), Error> {
 }
 
 /// A list, limited to what the viewer may see, in SQL, so a child with limits still gets full pages and a true total.
+/// The titles a library lists, as a condition with its number as the one argument. An anime library also lists the anime
+/// of the libraries of shows. Those leave it out when the owner wants anime in the anime library only, and there is one.
+pub(crate) fn listed_in(c: &Connection, library: i64) -> Result<&'static str, Error> {
+    let kind: Option<String> =
+        c.prepare_cached("SELECT kind FROM libraries WHERE id = ?1")?.query_row([library], |r| r.get(0)).optional()?;
+    let only_there = || -> Result<bool, Error> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'animeIn' AND value = 'anime')
+                      AND EXISTS (SELECT 1 FROM libraries WHERE kind = 'anime')";
+        Ok(c.prepare_cached(sql)?.query_row([], |r| r.get(0))?)
+    };
+    Ok(match kind.as_deref() {
+        Some("anime") => {
+            "(i.library_id = ? OR (i.kind = 'show' AND i.library_id IN (SELECT id FROM libraries WHERE kind = 'shows')
+              AND EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = 'Anime')))"
+        }
+        Some("shows") if only_there()? => {
+            "i.library_id = ? AND NOT EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = 'Anime')"
+        }
+        _ => "i.library_id = ?",
+    })
+}
+
 pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Page, Error> {
     let limit = query.limit.unwrap_or(50).clamp(1, 200) as usize;
     let (limits_sql, limits_args) = limits(viewer);
@@ -316,7 +338,9 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         if !viewer.limits.allows_library(library) {
             return Err(Error::NotFound);
         }
-        filters.push("i.library_id = ?".into());
+        // What is inside a title is where the title is; a list of titles follows where anime is listed.
+        let listed = if query.parent.is_none() { listed_in(c, library)? } else { "i.library_id = ?" };
+        filters.push(listed.into());
         args.push(Value::Integer(library));
     }
     match (query.parent, &query.search) {

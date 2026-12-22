@@ -427,6 +427,8 @@ pub(crate) struct Runner {
     pub(crate) rules: RuleSet,
     pub(crate) opts: Options,
     pub(crate) budget: Budget,
+    /// How many files are read ahead: one on a server that spares its processor.
+    pub(crate) lookahead: usize,
     pub(crate) offline: Vec<PathBuf>,
     pub(crate) cache: HashMap<(String, String), i64>,
     permit: Option<OwnedSemaphorePermit>,
@@ -448,6 +450,7 @@ impl Runner {
     fn new(inner: Arc<Inner>, handle: Arc<Handle>, lib: wms_core::Library, kind: Kind, run: Run) -> Runner {
         let roots: Vec<PathBuf> = lib.folders.iter().map(PathBuf::from).collect();
         let module = inner.cfg.modules.as_ref().and_then(|m| m.scan_module(lib.kind.word()));
+        let lookahead = inner.cfg.lookahead;
         Runner {
             inner,
             handle,
@@ -458,6 +461,7 @@ impl Runner {
             run,
             opts: Options::default(),
             budget: Budget::default(),
+            lookahead,
             offline: Vec::new(),
             cache: HashMap::new(),
             permit: None,
@@ -797,6 +801,9 @@ impl Runner {
         let opts = self.read(move |c| store::options(c, library)).await?;
         self.rules = store::rule_set(&opts, &self.roots);
         self.opts = opts;
+        if self.core().settings().await.is_ok_and(|s| s.playback.low_power) {
+            self.lookahead = 1;
+        }
         self.phase(Phase::Looking);
         if let Some(m) = self.module.clone().filter(|m| m.on) {
             Box::pin(super::by_module::scan(self, &m)).await?;

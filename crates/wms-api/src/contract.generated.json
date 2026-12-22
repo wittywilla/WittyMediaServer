@@ -9010,6 +9010,436 @@
         }
       }
     },
+    "/shares": {
+      "get": {
+        "operationId": "listShares",
+        "tags": [
+          "share"
+        ],
+        "summary": "The share links this account has made, newest first.",
+        "description": "all=true lists every account's links, for administrators only (403 otherwise). Links past their end date are removed. Secrets are never listed: they are shown once, when a link is made.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Everyone's links. Administrators only."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The links.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createShare",
+        "tags": [
+          "share"
+        ],
+        "summary": "Make a link that shows pictures or a video to someone without an account.",
+        "description": "For adults and administrators whose profile may share (403 otherwise), while share links are turned on in the settings (403 otherwise). kind item takes one picture or video; kind photos takes 1 to 2000 pictures and videos and a title. allowDownload also needs a profile that may download. 404 when one of the ids is not a title the person can see. The secret is in this answer and nowhere else.",
+        "x-witty-auth": "adult",
+        "x-witty-max-body": 65536,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewShare"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The link and its secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareMade"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/shares/{shareId}": {
+      "delete": {
+        "operationId": "endShare",
+        "tags": [
+          "share"
+        ],
+        "summary": "End a link. Its maker or an administrator; 404 for anyone else.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "shareId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ended."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/shared/{secret}": {
+      "get": {
+        "operationId": "openShare",
+        "tags": [
+          "share"
+        ],
+        "summary": "What a share link holds, for whoever has its secret.",
+        "description": "No account. A secret that is unknown, ended or past its date answers 404 like anything missing, and so does a link whose maker is gone or may no longer share, and every link while the server's shareLinks setting is off. An address that keeps trying wrong secrets gets 429 and has to wait. Only what the maker can still see is listed.",
+        "x-witty-auth": "public",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The link's secret."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What it holds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/shared/{secret}/items/{itemId}/picture": {
+      "get": {
+        "operationId": "getSharedPicture",
+        "tags": [
+          "share"
+        ],
+        "summary": "A shared picture, or a shared video's poster.",
+        "description": "Always written again by the server, as JPEG, without anything the camera noted (where, when, with what). w is the width wanted; the server answers with one of its fixed widths, at most 1920, which is also what it sends when w is left out or out of range. 404 for a title that is not in the link, and for a picture in a format the server cannot read (HEIC, AVIF and TIFF need its FFmpeg).",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The link's secret."
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The width wanted, at most 1920."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/shared/{secret}/items/{itemId}/original": {
+      "get": {
+        "operationId": "getSharedOriginal",
+        "tags": [
+          "share"
+        ],
+        "summary": "The original file of a shared picture, when the link allows it.",
+        "description": "The file exactly as it is, with whatever the camera noted in it. 404 unless the link was made with allowDownload and its maker may still download. Range requests are answered.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The link's secret."
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, or the part asked for (206).",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/shared/{secret}/items/{itemId}/playback": {
+      "get": {
+        "operationId": "getSharedPlayback",
+        "tags": [
+          "share"
+        ],
+        "summary": "How to play a shared video.",
+        "description": "state file: the video plays in a browser as it is, from url. state stream: the server converts it, and url is an HLS playlist. state unavailable: it cannot be played from a share link, with words to show. 404 for a title that is not in the link or is not a video.",
+        "x-witty-auth": "public",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The link's secret."
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How it plays.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedPlayback"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/shared/{secret}/items/{itemId}/video": {
+      "get": {
+        "operationId": "getSharedVideo",
+        "tags": [
+          "share"
+        ],
+        "summary": "A shared video that plays as it is.",
+        "description": "The url getSharedPlayback gives. Range requests are answered. Only a file a browser plays unchanged and that says nothing about where it was made; 404 otherwise.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The link's secret."
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The video, or the part asked for (206).",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "video/webm": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/shared/{secret}/items/{itemId}/hls/playlist.m3u8": {
+      "get": {
+        "operationId": "getSharedPlaylist",
+        "tags": [
+          "share"
+        ],
+        "summary": "The playlist of a shared video the server converts.",
+        "description": "The url getSharedPlayback gives when state is stream. The first call starts the stream, which everyone with the link shares. Nothing the file says about where it was made is in it. 503 with Retry-After while the server converts as many shared videos as it takes on at once.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The link's secret."
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The playlist.",
+            "content": {
+              "application/vnd.apple.mpegurl": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/shared/{secret}/items/{itemId}/hls/segments/{segment}": {
+      "get": {
+        "operationId": "getSharedSegment",
+        "tags": [
+          "share"
+        ],
+        "summary": "One piece of a shared video the server converts.",
+        "description": "As the playlist names them. 503 with Retry-After when the piece is still being made.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The link's secret."
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The piece.",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/tasks": {
       "get": {
         "operationId": "listTasks",
@@ -9061,6 +9491,122 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/history": {
+      "get": {
+        "operationId": "listTaskHistory",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Finished tasks, the newest first.",
+        "description": "Who may see it is the setting activityViewers, and activityEnabled turns it off; 403 for anyone else.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "description": "50 when left out."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the last task of the page before."
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "description": "Only this sort of work."
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TaskState"
+            },
+            "description": "Only those that ended this way."
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only those about this library."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearTaskHistory",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Forget every finished task. What is still going on stays.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "204": {
+            "description": "Forgotten."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/history/{taskId}": {
+      "delete": {
+        "operationId": "forgetTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Forget one finished task. 409 when it is still going on.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -9124,6 +9670,111 @@
         "responses": {
           "204": {
             "description": "Asked."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}/pause": {
+      "post": {
+        "operationId": "pauseTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Pause a task, where it next waits for something. 409 when it can't be paused.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}/resume": {
+      "post": {
+        "operationId": "resumeTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Let a paused task go on. 409 when it isn't paused.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Going on.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/tasks/{taskId}/retry": {
+      "post": {
+        "operationId": "retryTask",
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Do a task again that failed or was stopped. 409 when that can't be done.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The new task.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -13463,6 +14114,157 @@
           },
           "process": {
             "$ref": "#/components/schemas/ProcessNow"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleNow"
+            }
+          },
+          "streams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StreamNow"
+            },
+            "description": "Who is watching or listening to what. Without the whole machine only the account's own."
+          },
+          "transcodes": {
+            "$ref": "#/components/schemas/TranscodesNow"
+          }
+        }
+      },
+      "ModuleNow": {
+        "type": "object",
+        "description": "An installed module and how it stands.",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "enabled"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "trouble": {
+            "type": "string",
+            "description": "What is wrong with it, in words to show."
+          }
+        }
+      },
+      "TranscodesNow": {
+        "type": "object",
+        "description": "How busy the converting is.",
+        "required": [
+          "active",
+          "max"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many the server runs at once."
+          }
+        }
+      },
+      "StreamMethod": {
+        "type": "string",
+        "enum": [
+          "direct",
+          "remux",
+          "transcode",
+          "live"
+        ],
+        "description": "How a stream is sent: as the file is, in another container, converted, or as it is broadcast."
+      },
+      "StreamNow": {
+        "type": "object",
+        "description": "Someone playing something. The file's place on the server is never told.",
+        "required": [
+          "id",
+          "accountId",
+          "account",
+          "home",
+          "title",
+          "method",
+          "reasons",
+          "sendingKbps",
+          "bytes",
+          "startedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its name in the statistics. It is not the playback's id."
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "home": {
+            "type": "boolean",
+            "description": "Whether the device is on the home network."
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/StreamMethod"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it isn't sent as it is: the codes of the playback's reasons."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileKbps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the file needs, on average."
+          },
+          "sendingKbps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What is going out now."
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What was sent so far."
+          },
+          "startedAt": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -13472,7 +14274,10 @@
         "required": [
           "id",
           "name",
-          "kind"
+          "kind",
+          "items",
+          "bytes",
+          "missing"
         ],
         "properties": {
           "id": {
@@ -13483,6 +14288,193 @@
           },
           "kind": {
             "type": "string"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Titles with a file, of what this account may see."
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Titles whose file is gone."
+          },
+          "lastScanAt": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReportAmount": {
+        "type": "object",
+        "description": "How many of something, and how big they are together.",
+        "required": [
+          "name",
+          "items",
+          "bytes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReportDuplicate": {
+        "type": "object",
+        "description": "A title that is there more than once.",
+        "required": [
+          "title",
+          "copies",
+          "bytes",
+          "wastedBytes"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "copies": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wastedBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReportDuplicates": {
+        "type": "object",
+        "description": "Films and videos that are there more than once.",
+        "required": [
+          "groups",
+          "wastedBytes",
+          "top"
+        ],
+        "properties": {
+          "groups": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wastedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What would be left over if only the largest of each stayed."
+          },
+          "top": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportDuplicate"
+            },
+            "description": "The ones that waste the most, up to fifty."
+          }
+        }
+      },
+      "ReportSavings": {
+        "type": "object",
+        "description": "A rough idea of what converting videos in older formats could save.",
+        "required": [
+          "items",
+          "bytes",
+          "estimatedBytes"
+        ],
+        "properties": {
+          "items": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "An estimate, and a screen should say so."
+          }
+        }
+      },
+      "ReportWatched": {
+        "type": "object",
+        "description": "One title and how long it has been played.",
+        "required": [
+          "itemId",
+          "title",
+          "seconds",
+          "people"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReportSent": {
+        "type": "object",
+        "description": "How much one account was sent over the last thirty days.",
+        "required": [
+          "accountId",
+          "account",
+          "bytes"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReportPeak": {
+        "type": "object",
+        "description": "The most streams there have been at once.",
+        "required": [
+          "streams",
+          "at"
+        ],
+        "properties": {
+          "streams": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -13555,10 +14547,14 @@
       },
       "MetricsReport": {
         "type": "object",
-        "description": "The libraries and the server's upkeep.",
+        "description": "What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own.",
         "required": [
           "generatedAt",
-          "libraries"
+          "libraries",
+          "kinds",
+          "codecs",
+          "resolutions",
+          "mostWatched"
         ],
         "properties": {
           "generatedAt": {
@@ -13570,6 +14566,55 @@
             "items": {
               "$ref": "#/components/schemas/ReportLibrary"
             }
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportAmount"
+            },
+            "description": "By kind of title, largest first."
+          },
+          "codecs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportAmount"
+            },
+            "description": "Videos by codec, largest first."
+          },
+          "resolutions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportAmount"
+            },
+            "description": "Videos by picture size, largest first."
+          },
+          "mostWatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportWatched"
+            }
+          },
+          "duplicates": {
+            "$ref": "#/components/schemas/ReportDuplicates"
+          },
+          "savings": {
+            "$ref": "#/components/schemas/ReportSavings"
+          },
+          "sent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportSent"
+            }
+          },
+          "scans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "description": "The latest scans of the libraries, newest first, up to thirty."
+          },
+          "peak": {
+            "$ref": "#/components/schemas/ReportPeak"
           },
           "database": {
             "$ref": "#/components/schemas/ReportDatabase"
@@ -17149,6 +18194,11 @@
             "items": {
               "$ref": "#/components/schemas/PlaybackChapter"
             }
+          },
+          "maxSpeedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The fastest this may be played, in hundredths of the usual speed. Offer no faster one."
           }
         }
       },
@@ -18247,7 +19297,8 @@
           "remoteControl",
           "remoteStreaming",
           "syncplayCreate",
-          "playback"
+          "playback",
+          "shareLinks"
         ],
         "properties": {
           "serverName": {
@@ -18340,6 +19391,10 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "shareLinks": {
+            "type": "boolean",
+            "description": "Whether adults may make links that share pictures and videos with someone without an account."
           },
           "playback": {
             "$ref": "#/components/schemas/PlaybackSettings"
@@ -18475,6 +19530,10 @@
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
           },
+          "shareLinks": {
+            "type": "boolean",
+            "description": "Off stops new links being made, and links already made rest until it is on again."
+          },
           "playback": {
             "$ref": "#/components/schemas/PlaybackSettingsChange"
           }
@@ -18498,7 +19557,11 @@
           "soundCodec",
           "videoArgs",
           "outputArgs",
-          "gpuPathsOff"
+          "gpuPathsOff",
+          "lowPower",
+          "maxSpeedPercent",
+          "audioLanguage",
+          "subtitleLanguage"
         ],
         "properties": {
           "directPlay": {
@@ -18584,6 +19647,27 @@
               "maxLength": 40
             },
             "description": "Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo."
+          },
+          "lowPower": {
+            "type": "boolean",
+            "description": "For a weak computer: conversions take the least work and scans read one file at a time."
+          },
+          "maxSpeedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 100,
+            "maximum": 1600,
+            "description": "The fastest anyone may play, in hundredths of the usual speed: 400 is four times."
+          },
+          "audioLanguage": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice."
+          },
+          "subtitleLanguage": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none."
           }
         }
       },
@@ -18675,6 +19759,27 @@
               "maxLength": 40
             },
             "description": "Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo."
+          },
+          "lowPower": {
+            "type": "boolean",
+            "description": "For a weak computer: conversions take the least work and scans read one file at a time."
+          },
+          "maxSpeedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 100,
+            "maximum": 1600,
+            "description": "The fastest anyone may play, in hundredths of the usual speed: 400 is four times."
+          },
+          "audioLanguage": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice."
+          },
+          "subtitleLanguage": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none."
           }
         }
       },
@@ -18830,6 +19935,247 @@
           }
         }
       },
+      "ShareKind": {
+        "type": "string",
+        "description": "item: one picture or video. photos: a set of them under a title.",
+        "enum": [
+          "item",
+          "photos"
+        ]
+      },
+      "NewShare": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "itemIds",
+          "days",
+          "allowDownload"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ShareKind"
+          },
+          "itemIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2000,
+            "items": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "description": "One id for kind item."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "One line. Needed for kind photos, left out for kind item."
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 3650,
+            "description": "How long it lasts. 0 is no end."
+          },
+          "allowDownload": {
+            "type": "boolean",
+            "description": "Whether the original picture files may be downloaded."
+          }
+        }
+      },
+      "ShareMaker": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "Share": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "items",
+          "allowDownload",
+          "createdAt",
+          "opened",
+          "by"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ShareKind"
+          },
+          "title": {
+            "type": "string",
+            "description": "Left out when the one title it shares can no longer be seen."
+          },
+          "items": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "How many titles it holds."
+          },
+          "allowDownload": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Left out when it has no end."
+          },
+          "opened": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0,
+            "description": "How often its page was opened."
+          },
+          "by": {
+            "$ref": "#/components/schemas/ShareMaker"
+          }
+        }
+      },
+      "ShareList": {
+        "type": "object",
+        "required": [
+          "shares"
+        ],
+        "properties": {
+          "shares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Share"
+            }
+          }
+        }
+      },
+      "ShareMade": {
+        "type": "object",
+        "required": [
+          "secret",
+          "share"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "format": "password",
+            "description": "What goes in the link. Shown only now."
+          },
+          "share": {
+            "$ref": "#/components/schemas/Share"
+          }
+        }
+      },
+      "SharedItemKind": {
+        "type": "string",
+        "enum": [
+          "picture",
+          "video"
+        ]
+      },
+      "SharedItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SharedItemKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "picture": {
+            "type": "string",
+            "description": "Where its picture is, in this API. Takes w."
+          },
+          "original": {
+            "type": "string",
+            "description": "Where the original picture file is. Only when downloads are allowed."
+          },
+          "playback": {
+            "type": "string",
+            "description": "For a video: where to ask how it plays."
+          }
+        }
+      },
+      "SharedLink": {
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "allowDownload",
+          "items"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ShareKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "allowDownload": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedItem"
+            }
+          }
+        }
+      },
+      "SharedPlaybackState": {
+        "type": "string",
+        "enum": [
+          "file",
+          "stream",
+          "unavailable"
+        ]
+      },
+      "SharedPlayback": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/SharedPlaybackState"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the video is, in this API, when state is file or stream."
+          },
+          "message": {
+            "type": "string",
+            "description": "Words to show when state is unavailable."
+          }
+        }
+      },
       "Job": {
         "type": "string",
         "description": "The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself.",
@@ -18851,9 +20197,10 @@
       },
       "TaskState": {
         "type": "string",
-        "description": "interrupted means the server stopped before the task was finished.",
+        "description": "paused is one that somebody holds. interrupted means the server stopped before the task was finished.",
         "enum": [
           "running",
+          "paused",
           "done",
           "failed",
           "cancelled",
@@ -18868,7 +20215,9 @@
           "title",
           "state",
           "startedAt",
-          "adminOnly"
+          "adminOnly",
+          "canPause",
+          "canRetry"
         ],
         "properties": {
           "id": {
@@ -18928,6 +20277,14 @@
           "adminOnly": {
             "type": "boolean",
             "description": "Only administrators see it."
+          },
+          "canPause": {
+            "type": "boolean",
+            "description": "Whether this account can pause it, or let it go on."
+          },
+          "canRetry": {
+            "type": "boolean",
+            "description": "Whether it ended unfinished and this account can have it done again."
           }
         }
       },
@@ -18943,6 +20300,25 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "TaskHistory": {
+        "type": "object",
+        "required": [
+          "tasks",
+          "more"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether there are older ones: ask again with before."
           }
         }
       },

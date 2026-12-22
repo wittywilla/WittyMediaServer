@@ -1756,8 +1756,105 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
+    Operation { id: "listShares", method: "GET", path: "/shares", auth: Auth::User, planned: false, max_body: None },
+    Operation {
+        id: "createShare",
+        method: "POST",
+        path: "/shares",
+        auth: Auth::Adult,
+        planned: false,
+        max_body: Some(65536),
+    },
+    Operation {
+        id: "endShare",
+        method: "DELETE",
+        path: "/shares/{shareId}",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "openShare",
+        method: "GET",
+        path: "/shared/{secret}",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getSharedPicture",
+        method: "GET",
+        path: "/shared/{secret}/items/{itemId}/picture",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getSharedOriginal",
+        method: "GET",
+        path: "/shared/{secret}/items/{itemId}/original",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getSharedPlayback",
+        method: "GET",
+        path: "/shared/{secret}/items/{itemId}/playback",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getSharedVideo",
+        method: "GET",
+        path: "/shared/{secret}/items/{itemId}/video",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getSharedPlaylist",
+        method: "GET",
+        path: "/shared/{secret}/items/{itemId}/hls/playlist.m3u8",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "getSharedSegment",
+        method: "GET",
+        path: "/shared/{secret}/items/{itemId}/hls/segments/{segment}",
+        auth: Auth::Public,
+        planned: false,
+        max_body: None,
+    },
     Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::User, planned: false, max_body: None },
     Operation { id: "startTask", method: "POST", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
+    Operation {
+        id: "listTaskHistory",
+        method: "GET",
+        path: "/tasks/history",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "clearTaskHistory",
+        method: "DELETE",
+        path: "/tasks/history",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "forgetTask",
+        method: "DELETE",
+        path: "/tasks/history/{taskId}",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
     Operation {
         id: "getTask",
         method: "GET",
@@ -1770,6 +1867,30 @@ pub static OPERATIONS: &[Operation] = &[
         id: "cancelTask",
         method: "POST",
         path: "/tasks/{taskId}/cancel",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "pauseTask",
+        method: "POST",
+        path: "/tasks/{taskId}/pause",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "resumeTask",
+        method: "POST",
+        path: "/tasks/{taskId}/resume",
+        auth: Auth::Admin,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "retryTask",
+        method: "POST",
+        path: "/tasks/{taskId}/retry",
         auth: Auth::Admin,
         planned: false,
         max_body: None,
@@ -2977,16 +3098,88 @@ pub trait SettingsApi: Host {
     fn change_settings(&self, ctx: Self::Ctx, body: SettingsChange) -> impl Future<Output = Outcome<Settings>> + Send;
 }
 
+/// The `share` operations.
+pub trait ShareApi: Host {
+    /// The share links this account has made, newest first.
+    fn list_shares(&self, ctx: Self::Ctx, query: ListSharesQuery) -> impl Future<Output = Outcome<ShareList>> + Send;
+    /// Make a link that shows pictures or a video to someone without an account.
+    fn create_share(&self, ctx: Self::Ctx, body: NewShare) -> impl Future<Output = Outcome<ShareMade>> + Send;
+    /// End a link. Its maker or an administrator; 404 for anyone else.
+    fn end_share(&self, ctx: Self::Ctx, share_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// What a share link holds, for whoever has its secret.
+    fn open_share(&self, ctx: Self::Ctx, secret: String) -> impl Future<Output = Outcome<SharedLink>> + Send;
+    /// A shared picture, or a shared video's poster.
+    fn get_shared_picture(
+        &self,
+        ctx: Self::Ctx,
+        secret: String,
+        item_id: String,
+        query: GetSharedPictureQuery,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// The original file of a shared picture, when the link allows it.
+    fn get_shared_original(
+        &self,
+        ctx: Self::Ctx,
+        secret: String,
+        item_id: String,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// How to play a shared video.
+    fn get_shared_playback(
+        &self,
+        ctx: Self::Ctx,
+        secret: String,
+        item_id: String,
+    ) -> impl Future<Output = Outcome<SharedPlayback>> + Send;
+    /// A shared video that plays as it is.
+    fn get_shared_video(
+        &self,
+        ctx: Self::Ctx,
+        secret: String,
+        item_id: String,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// The playlist of a shared video the server converts.
+    fn get_shared_playlist(
+        &self,
+        ctx: Self::Ctx,
+        secret: String,
+        item_id: String,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+    /// One piece of a shared video the server converts.
+    fn get_shared_segment(
+        &self,
+        ctx: Self::Ctx,
+        secret: String,
+        item_id: String,
+        segment: String,
+    ) -> impl Future<Output = Outcome<Response>> + Send;
+}
+
 /// The `tasks` operations.
 pub trait TasksApi: Host {
     /// The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
     fn list_tasks(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<TaskList>> + Send;
     /// Do one of the server's regular jobs now. 409 when it's running already.
     fn start_task(&self, ctx: Self::Ctx, body: TaskStart) -> impl Future<Output = Outcome<Task>> + Send;
+    /// Finished tasks, the newest first.
+    fn list_task_history(
+        &self,
+        ctx: Self::Ctx,
+        query: ListTaskHistoryQuery,
+    ) -> impl Future<Output = Outcome<TaskHistory>> + Send;
+    /// Forget every finished task. What is still going on stays.
+    fn clear_task_history(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<()>> + Send;
+    /// Forget one finished task. 409 when it is still going on.
+    fn forget_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<()>> + Send;
     /// One task. 404 for a task for administrators only, to anyone else.
     fn get_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<Task>> + Send;
     /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
     fn cancel_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<()>> + Send;
+    /// Pause a task, where it next waits for something. 409 when it can't be paused.
+    fn pause_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<Task>> + Send;
+    /// Let a paused task go on. 409 when it isn't paused.
+    fn resume_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<Task>> + Send;
+    /// Do a task again that failed or was stopped. 409 when that can't be done.
+    fn retry_task(&self, ctx: Self::Ctx, task_id: String) -> impl Future<Output = Outcome<Task>> + Send;
 }
 
 /// The `update` operations.
@@ -3025,6 +3218,7 @@ pub fn router<
         + ScreensApi
         + ServerApi
         + SettingsApi
+        + ShareApi
         + TasksApi
         + UpdateApi,
 >(
@@ -4880,20 +5074,130 @@ pub fn router<
             }))
         }),
         rt::on(&OPERATIONS[235], &host, |host, ctx, call| {
+            let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.list_tasks(ctx).await?;
+                let reply = host.list_shares(ctx, query).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[236], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
+                let reply = host.create_share(ctx, body).await?;
+                Ok(rt::json(201, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[237], &host, |host, ctx, call| {
+            let share_id = call.path("shareId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.end_share(ctx, share_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[238], &host, |host, ctx, call| {
+            let secret = call.path("secret")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.open_share(ctx, secret).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[239], &host, |host, ctx, call| {
+            let secret = call.path("secret")?;
+            let item_id = call.path("itemId")?;
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_shared_picture(ctx, secret, item_id, query).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[240], &host, |host, ctx, call| {
+            let secret = call.path("secret")?;
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_shared_original(ctx, secret, item_id).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[241], &host, |host, ctx, call| {
+            let secret = call.path("secret")?;
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_shared_playback(ctx, secret, item_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[242], &host, |host, ctx, call| {
+            let secret = call.path("secret")?;
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_shared_video(ctx, secret, item_id).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[243], &host, |host, ctx, call| {
+            let secret = call.path("secret")?;
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_shared_playlist(ctx, secret, item_id).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[244], &host, |host, ctx, call| {
+            let secret = call.path("secret")?;
+            let item_id = call.path("itemId")?;
+            let segment = call.path("segment")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.get_shared_segment(ctx, secret, item_id, segment).await?;
+                Ok(rt::raw(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[245], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_tasks(ctx).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[246], &host, |host, ctx, call| {
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[237], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[247], &host, |host, ctx, call| {
+            let query = call.query()?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.list_task_history(ctx, query).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[248], &host, |host, ctx, call| {
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.clear_task_history(ctx).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[249], &host, |host, ctx, call| {
+            let task_id = call.path("taskId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.forget_task(ctx, task_id).await?;
+                Ok(rt::empty(reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[250], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -4901,7 +5205,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[238], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[251], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -4909,35 +5213,59 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[239], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[252], &host, |host, ctx, call| {
+            let task_id = call.path("taskId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.pause_task(ctx, task_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[253], &host, |host, ctx, call| {
+            let task_id = call.path("taskId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.resume_task(ctx, task_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[254], &host, |host, ctx, call| {
+            let task_id = call.path("taskId")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.retry_task(ctx, task_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[255], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[240], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[256], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[241], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[257], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[242], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[258], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[243], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[259], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

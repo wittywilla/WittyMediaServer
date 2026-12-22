@@ -23,7 +23,7 @@ use wms_share::{Draft, Kind, Link, Opened, Shares};
 use super::offline::send_range;
 use super::playback::{busy, hls_problem, text_answer};
 use super::*;
-use crate::{App, Caller, shared_streams};
+use crate::{App, Caller, play::PlayRules, shared_streams};
 
 /// What a playlist is sent as.
 const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
@@ -138,7 +138,7 @@ impl App {
             first_info.get_or_insert(info);
         }
         let Some(info) = first_info.filter(|info| info.video().is_some()) else { return Ok(None) };
-        let rules = self.play_rules();
+        let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?);
         let request = PlanRequest {
             subtitle: SubtitleWish::Off,
             // Never the file itself: what it says about where it was made is left out of a stream.
@@ -224,6 +224,7 @@ impl App {
                 spec.pix_fmt = facts.pixel_format.clone().unwrap_or_default();
             }
         }
+        PlayRules::of(&self.core.settings().await.map_err(problem)?).apply(&mut spec);
         engine.sessions.cap_for_machine(&mut spec);
         engine.sessions.ensure(spec).await.map_err(hls_problem)
     }

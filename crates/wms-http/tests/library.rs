@@ -553,3 +553,42 @@ async fn credits_name_only_the_brands_a_limited_account_can_see() {
         ["Any Service", "Lantern Network", "Paper Lantern Pictures"]
     );
 }
+
+#[tokio::test]
+async fn anime_is_listed_where_the_owner_wants_it() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    server
+        .db
+        .write(|tx| {
+            tx.execute_batch(
+                "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Shows', 'shows', 0), (2, 'Anime', 'anime', 0);
+                 INSERT INTO items (id, library_id, kind, key, title, sort_title, genres, added_at, updated_at) VALUES
+                   (1, 1, 'show', 'a', 'Harbour Lights', 'harbour lights', '[\"Drama\"]', 0, 0),
+                   (2, 1, 'show', 'b', 'Paper Foxes', 'paper foxes', '[\"Animation\",\"Anime\"]', 0, 0),
+                   (3, 2, 'show', 'c', 'Tin Garden', 'tin garden', '[]', 0, 0);",
+            )
+            .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let names = async |library: &str| {
+        let query = ListItemsQuery { library: Some(library.into()), ..ListItemsQuery::default() };
+        let page = owner.list_items(&query).await.unwrap();
+        assert_eq!(page.total, page.items.len() as i64);
+        page.items.into_iter().map(|i| i.title).collect::<Vec<_>>()
+    };
+    // Both, unless the owner says otherwise.
+    assert_eq!(names("1").await, ["Harbour Lights", "Paper Foxes"]);
+    assert_eq!(names("2").await, ["Paper Foxes", "Tin Garden"]);
+    server.set_setting("animeIn", "anime").await;
+    assert_eq!(names("1").await, ["Harbour Lights"]);
+    assert_eq!(names("2").await, ["Paper Foxes", "Tin Garden"]);
+    // With no anime library it stays where it is: nothing may go missing.
+    server
+        .db
+        .write(|tx| tx.execute("DELETE FROM libraries WHERE id = 2", []).map_err(wms_db::Error::from))
+        .await
+        .unwrap();
+    assert_eq!(names("1").await, ["Harbour Lights", "Paper Foxes"]);
+}

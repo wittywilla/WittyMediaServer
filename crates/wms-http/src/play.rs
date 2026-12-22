@@ -123,6 +123,7 @@ impl PlayRules {
         let p = &settings.playback;
         let easy = p.quality_mode == QualityMode::Easy;
         let (preset, crf, audio_kbps) = match p.quality_profile {
+            _ if easy && p.low_power => ("ultrafast", 23, 160),
             _ if !easy => (p.preset.as_str(), p.crf, p.audio_kbps),
             QualityProfile::Speed => ("superfast", 23, 160),
             QualityProfile::Balanced => ("veryfast", 21, 192),

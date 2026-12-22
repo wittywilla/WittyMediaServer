@@ -211,7 +211,7 @@ impl Runner {
     pub(crate) async fn probe_window(&self, paths: Vec<PathBuf>) -> Vec<Option<MediaInfo>> {
         let Some(tools) = self.inner.cfg.tools.clone() else { return vec![None; paths.len()] };
         let (timeout, count) = (self.inner.cfg.probe_timeout, paths.len());
-        let done = read_ahead(paths, self.inner.cfg.lookahead, move |path| {
+        let done = read_ahead(paths, self.lookahead, move |path| {
             let tools = tools.clone();
             async move {
                 match tokio::time::timeout(timeout, tools.probe(&path)).await {

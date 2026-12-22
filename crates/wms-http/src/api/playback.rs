@@ -425,6 +425,7 @@ impl App {
             audio_tracks: Vec::new(),
             subtitle_tracks: Vec::new(),
             chapters: Vec::new(),
+            max_speed_percent: None,
         }
         .into())
     }
@@ -712,6 +713,8 @@ impl PlaybackApi for App {
             .await?
             .into_value();
         self.show_stream(&caller, item, &playback).await;
+        let settings = self.core.settings().await.map_err(problem)?;
+        playback.max_speed_percent = i32::try_from(settings.playback.max_speed_percent).ok();
         // The stretches the title has marked: its intro, the credits and so on, from the most trusted source of each.
         let stored = self.library.markers(item).await.map_err(library_problem)?;
         let merged = merge_markers(&info, &stored, playback.runtime_ms);
@@ -1153,6 +1156,7 @@ impl App {
                 audio_tracks: Vec::new(),
                 subtitle_tracks: Vec::new(),
                 chapters: Vec::new(),
+                max_speed_percent: None,
             }
             .into());
         }
@@ -1195,6 +1199,7 @@ impl App {
                 audio_tracks: audio,
                 subtitle_tracks: Vec::new(),
                 chapters: chapters(info.as_ref()),
+                max_speed_percent: None,
             }
             .into());
         }
@@ -1218,6 +1223,7 @@ impl App {
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
         let mut wished = body.subtitle_track;
+        let prefs = prefs.or_the_servers(&settings.playback, &body);
         let (wish, mut sidecar_chosen) = subtitle_wish(wished, embedded.len());
         let mut request = PlanRequest {
             // The first time, where the title's file says to start (past a studio logo).
@@ -1267,7 +1273,7 @@ impl App {
         };
         let mut chosen = plan::plan(&info, &device, &request);
         // The title's own file may say when to show subtitles, for a viewer who didn't pick a track (LIB2-033 neighbours: Go's subtitleByMode).
-        if wished.is_none() && !prefs.subtitle_mode.is_empty() {
+        if wished.is_none() && !(prefs.subtitle_mode.is_empty() && prefs.foreign_subtitles.is_empty()) {
             let audio_language = chosen
                 .audio_track
                 .and_then(|t| info.audio().nth(t.ordinal as usize))
@@ -1526,6 +1532,7 @@ impl App {
                 audio_tracks,
                 subtitle_tracks,
                 chapters: chapters(Some(&info)),
+                max_speed_percent: None,
             }
             .into());
         };
@@ -1555,6 +1562,7 @@ impl App {
             audio_tracks,
             subtitle_tracks,
             chapters: chapters(Some(&info)),
+            max_speed_percent: None,
         }
         .into())
     }
@@ -1625,14 +1633,29 @@ struct FilePrefs {
     subtitle_language: String,
     /// off, forced or always.
     subtitle_mode: String,
+    /// The language of subtitles for sound in another one: the server's own choice, where nobody has a wish.
+    foreign_subtitles: String,
 }
 
 impl FilePrefs {
+    /// These, and the server's own languages where neither the title nor the viewer has a wish.
+    fn or_the_servers(mut self, server: &wms_core::PlaybackSettings, body: &PlaybackRequest) -> Self {
+        let said = |l: &Option<String>| l.as_ref().is_some_and(|l| !l.is_empty());
+        if self.audio_language.is_empty() && !said(&body.audio_language) {
+            self.audio_language.clone_from(&server.audio_language);
+        }
+        if self.subtitle_language.is_empty() && self.subtitle_mode.is_empty() && !said(&body.subtitle_language) {
+            self.foreign_subtitles.clone_from(&server.subtitle_language);
+        }
+        self
+    }
+
     fn of(info: &wms_library::InfoPlayback) -> Self {
         Self {
             audio_language: info.audio_language.clone(),
             subtitle_language: info.subtitle_language.clone(),
             subtitle_mode: info.subtitle_mode.clone(),
+            foreign_subtitles: String::new(),
         }
     }
 }
@@ -1669,7 +1692,11 @@ fn subtitle_by_mode(prefs: &FilePrefs, tracks: &[(String, bool)], audio_language
             })
             .or_else(|| (!tracks.is_empty()).then_some(0))
             .map_or(now, index),
-        _ => now,
+        _ if now >= 0 || wms_play::plan::same_language(audio_language, &prefs.foreign_subtitles) => now,
+        _ => tracks
+            .iter()
+            .position(|(l, forced)| !forced && wms_play::plan::same_language(l, &prefs.foreign_subtitles))
+            .map_or(now, index),
     }
 }
 
@@ -1718,7 +1745,12 @@ mod tests {
     use super::{FilePrefs, subtitle_by_mode};
 
     fn prefs(mode: &str, language: &str) -> FilePrefs {
-        FilePrefs { audio_language: String::new(), subtitle_language: language.into(), subtitle_mode: mode.into() }
+        FilePrefs {
+            audio_language: String::new(),
+            subtitle_language: language.into(),
+            subtitle_mode: mode.into(),
+            ..FilePrefs::default()
+        }
     }
 
     /// A file's own say about subtitles, for a viewer who picked none: off, forced in the sound's language, always.

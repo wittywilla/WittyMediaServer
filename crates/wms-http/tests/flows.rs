@@ -381,6 +381,10 @@ async fn playback_settings_are_checked_and_for_administrators() {
         video_args: String::new(),
         output_args: String::new(),
         gpu_paths_off: Vec::new(),
+        low_power: false,
+        max_speed_percent: 400,
+        audio_language: String::new(),
+        subtitle_language: String::new(),
     };
     assert_eq!(owner.get_settings().await.unwrap().playback, first);
     let token = server.token("owner").await;
@@ -397,6 +401,8 @@ async fn playback_settings_are_checked_and_for_administrators() {
     }
     for good in [
         r#"{"qualityMode":"advanced"}"#,
+        r#"{"lowPower":true,"maxSpeedPercent":1600,"audioLanguage":"pt-BR","subtitleLanguage":""}"#,
+        r#"{"maxSpeedPercent":100}"#,
         r#"{"qualityMode":"expert"}"#,
         r#"{"qualityProfile":"speed"}"#,
         r#"{"qualityProfile":"quality"}"#,
@@ -419,6 +425,8 @@ async fn playback_settings_are_checked_and_for_administrators() {
     for (bad, field) in [
         (r#"{"directPlay":false,"videoArgs":"-i /etc/passwd"}"#, "/playback/videoArgs"),
         (r#"{"videoArgs":"-vf movie=x"}"#, "/playback/videoArgs"),
+        (r#"{"audioLanguage":"e"}"#, "/playback/audioLanguage"),
+        (r#"{"subtitleLanguage":"en us"}"#, "/playback/subtitleLanguage"),
         (r#"{"videoArgs":"-preset"}"#, "/playback/videoArgs"),
         (r#"{"videoArgs":"-x264-params stats=out"}"#, "/playback/videoArgs"),
         (r#"{"directPlay":false,"outputArgs":"-b:a ../file"}"#, "/playback/outputArgs"),

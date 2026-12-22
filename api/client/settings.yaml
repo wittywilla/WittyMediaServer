@@ -113,7 +113,7 @@ components:
     PlaybackSettings:
       type: object
       description: 'What the owner decided about playing. A change counts from the next playback.'
-      required: [directPlay, maxHeight, maxKbps, remoteMaxHeight, remoteMaxKbps, qualityMode, qualityProfile, preset, crf, videoMaxKbps, audioKbps, soundCodec, videoArgs, outputArgs, gpuPathsOff]
+      required: [directPlay, maxHeight, maxKbps, remoteMaxHeight, remoteMaxKbps, qualityMode, qualityProfile, preset, crf, videoMaxKbps, audioKbps, soundCodec, videoArgs, outputArgs, gpuPathsOff, lowPower, maxSpeedPercent, audioLanguage, subtitleLanguage]
       properties:
         directPlay: { type: boolean, description: 'Whether a file the device can play is sent as it is. Off, everything is converted or repackaged.' }
         maxHeight: { type: integer, format: int32, minimum: 0, maximum: 4320, description: 'The most lines anyone is sent. A viewer can ask for less, not for more. 0 is no limit.' }
@@ -130,6 +130,10 @@ components:
         videoArgs: { type: string, maxLength: 2000, description: 'FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server''s own. Only options that tune the encoder are allowed.' }
         outputArgs: { type: string, maxLength: 2000, description: 'FFmpeg output options for the expert mode, by the same rules. They are added to the server''s own.' }
         gpuPathsOff: { type: array, maxItems: 5, items: { type: string, maxLength: 40 }, description: 'Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.' }
+        lowPower: { type: boolean, description: 'For a weak computer: conversions take the least work and scans read one file at a time.' }
+        maxSpeedPercent: { type: integer, format: int32, minimum: 100, maximum: 1600, description: 'The fastest anyone may play, in hundredths of the usual speed: 400 is four times.' }
+        audioLanguage: { type: string, maxLength: 35, description: 'The language of the sound for whoever did not choose one, such as en. Empty is the file''s own choice.' }
+        subtitleLanguage: { type: string, maxLength: 35, description: 'The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none.' }
     PlaybackSettingsChange:
       type: object
       additionalProperties: false
@@ -150,6 +154,10 @@ components:
         videoArgs: { type: string, maxLength: 2000, description: 'FFmpeg encoder options for the expert mode, as pairs such as -preset slow -crf 19. They replace the server''s own. Only options that tune the encoder are allowed.' }
         outputArgs: { type: string, maxLength: 2000, description: 'FFmpeg output options for the expert mode, by the same rules. They are added to the server''s own.' }
         gpuPathsOff: { type: array, maxItems: 5, items: { type: string, maxLength: 40 }, description: 'Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.' }
+        lowPower: { type: boolean, description: 'For a weak computer: conversions take the least work and scans read one file at a time.' }
+        maxSpeedPercent: { type: integer, format: int32, minimum: 100, maximum: 1600, description: 'The fastest anyone may play, in hundredths of the usual speed: 400 is four times.' }
+        audioLanguage: { type: string, maxLength: 35, description: 'The language of the sound for whoever did not choose one, such as en. Empty is the file''s own choice.' }
+        subtitleLanguage: { type: string, maxLength: 35, description: 'The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none.' }
     QualityMode:
       type: string
       description: 'Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs.'

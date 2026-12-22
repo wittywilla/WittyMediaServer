@@ -280,7 +280,7 @@ where
     r.done += (same.len() + todo.iter().map(|u| u.cands.len()).sum::<usize>()) as u64;
     Box::pin(r.commit(Vec::new(), same)).await?;
     let pics = FolderPictures::read(dir);
-    let window = (r.inner.cfg.lookahead * 2).max(2);
+    let window = (r.lookahead * 2).max(2);
     while !todo.is_empty() {
         r.point().await?;
         let rest = todo.split_off(window.min(todo.len()));

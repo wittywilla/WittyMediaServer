@@ -22,7 +22,9 @@ import { why } from '../../words'
 import { attempt, useModules, type Modules } from './data'
 import { mainOffer, pick, shownAs, storeName, type Item } from './list'
 import { Pictures } from './Pictures'
-import { AgreeDialog, Asks, megabytes, ModuleIcon, Note, Notes, OnOff, RemoveDialog, StatePill, useInstall, Working } from './parts'
+import { InstallAgain, OnOff, useTrouble } from './Start'
+import { AgreeDialog, Asks, megabytes, ModuleIcon, Note, Notes, RemoveDialog, StatePill, useInstall, Working } from './parts'
+import { WaivedBanner } from './WaivedBanner'
 
 const refusal = (r: ModuleRefusal): string => {
   switch (r) {
@@ -49,8 +51,8 @@ export function ModulePage({ id }: { id: string }) {
   const modules = useModules()
   const item = modules.list?.find((i) => i.id === id)
   if (!modules.list) return <><Back />{modules.failed ? <LoadFailed what={t('This module')} why={why(modules.failed)} retry={modules.reload} /> : <Spinner />}</>
-  if (!item) return <><Back /><PageHead title={t('This module isn’t here')} desc={t('It isn’t installed, and no store in use offers it.')} /></>
-  return <><Back /><Page item={item} modules={modules} /></>
+  if (!item) return <><Back /><WaivedBanner waived={modules.waived} /><PageHead title={t('This module isn’t here')} desc={t('It isn’t installed, and no store in use offers it.')} /></>
+  return <><Back /><WaivedBanner waived={modules.waived} /><Page item={item} modules={modules} /></>
 }
 
 type Open = 'remove' | 'agree' | 'permissions' | 'licences' | ''
@@ -59,6 +61,7 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
   const { http } = useSession()
   const go = useNavigate()
   const { install, busy, dialog, channelOf } = useInstall(modules)
+  const { caught, dialog: trouble } = useTrouble(modules)
   const [open, setOpen] = useState<Open>('')
   const [doing, setDoing] = useState('')
   const m = item.here, managed = item.managed, pending = managed?.pending
@@ -83,7 +86,8 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
         actions={m ? <OnOff m={m} modules={modules} /> : newest && <Button variant="primary" busy={busy === item.id} disabled={off} onClick={() => void install(offer)}>{t('Install')}</Button>} />
       <div className="mod-head"><ModuleIcon item={item} big />{m && <StatePill m={m} />}{offer && !pending && newest && status(newest.status) && <span className="set-pill warn">{status(newest.status)}</span>}</div>
       <Working task={modules.working} />
-      {m?.enabled && m.why && <Note tone={m.state === 'disabled' ? 'danger' : 'warn'} title={t('{name} says', { name: item.name })}>{m.why}</Note>}
+      {m && managed?.damaged && <Note tone="danger" title={t('{name} is damaged', { name: item.name })} action={<InstallAgain m={m} modules={modules} />}><bdi>{managed.damaged}</bdi><br />{t('It stays stopped until it’s installed again.')}</Note>}
+      {m?.enabled && m.why && !managed?.damaged && <Note tone={m.state === 'disabled' ? 'danger' : 'warn'} title={t('{name} says', { name: item.name })}>{m.why}</Note>}
       {managed?.withdrawn && <Note tone="danger" title={t('Its makers took this version back')}>{managed.withdrawn}</Note>}
       {managed?.needsUpdate && <Note tone="warn" title={t('It was made for another version of the server')}>{t('It stays off until it’s updated.')}</Note>}
       {pending && <Note title={t('Version {version} asks for more', { version: pending.version })} action={<>
@@ -141,12 +145,13 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
       {item.offers.map((o) => <Versions key={o.store} offer={o} from={item.offers.length > 1 ? storeName(modules.stores, o.store) : undefined} now={m?.version} off={off} install={(v) => void install(o, v)} />)}
 
       {dialog}
+      {trouble}
       {open === 'remove' && m && <RemoveDialog m={m} close={() => setOpen('')} done={() => go('/settings/modules')} />}
       {open === 'licences' && <Licences id={item.id} name={item.name} close={() => setOpen('')} />}
       {open === 'permissions' && m && <AgreeDialog title={t('What {name} may do', { name: item.name })} words={t('Leave out what you don’t want it to do.')} asks={m.asks} granted={m.grants} confirm={t('Save')} close={() => setOpen('')}
-        send={async (grants) => { await setModule(http, m.id, { enabled: m.enabled, grants }); toast(t('Saved')); modules.reload() }} />}
+        send={async (grants) => { try { await setModule(http, m.id, { enabled: m.enabled, grants }); toast(t('Saved')); modules.reload() } catch (e) { if (!caught(m, e)) throw e } }} />}
       {open === 'agree' && m && pending && <AgreeDialog title={t('Update {name} to {version}?', { name: item.name, version: pending.version })} words={t('The new version asks for this.')} asks={pending.asks} granted={m.grants} fresh={pending.new} confirm={t('Agree and update')} close={() => setOpen('')}
-        send={async (grants) => { await agreeToUpdate(http, m.id, { grants }); toast(t('{name} is now version {version}', { name: item.name, version: pending.version })); modules.reload() }} />}
+        send={async (grants) => { try { await agreeToUpdate(http, m.id, { grants }); toast(t('{name} is now version {version}', { name: item.name, version: pending.version })); modules.reload() } catch (e) { if (!caught(m, e)) throw e } }} />}
     </>
   )
 }

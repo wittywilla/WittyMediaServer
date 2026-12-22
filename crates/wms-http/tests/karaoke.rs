@@ -170,6 +170,11 @@ fn names(list: &Value) -> Vec<&str> {
 
 #[tokio::test]
 async fn owners_stems_the_quick_version_uploads_and_ranges() {
+    // Real sound is made and read here.
+    if wms_media::Tools::locate(wms_media::Locate::from_env()).await.is_err() {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    }
     let rig = rig(|_| None).await;
     let (lantern, reef) = (rig.lantern.clone(), rig.reef.clone());
 
@@ -226,6 +231,11 @@ async fn owners_stems_the_quick_version_uploads_and_ranges() {
 
 #[tokio::test]
 async fn who_may_what_and_the_settings() {
+    // Real sound is made and read here.
+    if wms_media::Tools::locate(wms_media::Locate::from_env()).await.is_err() {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    }
     let rig = rig(|_| None).await;
     let reef = rig.reef.clone();
     let owner = rig.server.sign_in("owner").await;
@@ -303,6 +313,11 @@ async fn who_may_what_and_the_settings() {
 
 #[tokio::test]
 async fn a_separator_makes_real_stems_also_for_the_whole_library() {
+    // Real sound is made and read here.
+    if wms_media::Tools::locate(wms_media::Locate::from_env()).await.is_err() {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    }
     let rig = rig(fake_separator).await;
     let reef = rig.reef.clone();
     let (_, settings) = rig.call("PATCH", "/settings", &rig.token, Some(json!({ "karaokeLibrary": "idle" }))).await;
@@ -343,6 +358,11 @@ async fn scanned_reef(rig: &Rig, library: &str) -> String {
 /// Forgetting the one title removes it.
 #[tokio::test]
 async fn uploads_outlive_their_library_and_go_with_a_forgotten_title() {
+    // Real sound is made and read here.
+    if wms_media::Tools::locate(wms_media::Locate::from_env()).await.is_err() {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    }
     let rig = rig(|_| None).await;
     let album = rig.music.path().join("Paper Band");
     let reef_file = album.join("Harbour/02 Reef.flac");
@@ -396,6 +416,11 @@ async fn uploads_outlive_their_library_and_go_with_a_forgotten_title() {
 /// A MIDI song has no singing to take out; it says so, and a stem someone uploads for it plays with the song's sound.
 #[tokio::test]
 async fn a_midi_song_says_why_it_has_no_karaoke() {
+    // Real sound is made and read here.
+    if wms_media::Tools::locate(wms_media::Locate::from_env()).await.is_err() {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    }
     let rig = rig(|_| None).await;
     rig.server.app.enable_midi(rig.server.data.join("midi-cache"));
     // One note, a second long.
@@ -444,6 +469,11 @@ async fn a_midi_song_says_why_it_has_no_karaoke() {
 /// The whole-library work gives a song added again its uploads before it decides the song needs separating.
 #[tokio::test]
 async fn the_library_work_does_not_separate_a_song_whose_uploads_are_waiting() {
+    // Real sound is made and read here.
+    if wms_media::Tools::locate(wms_media::Locate::from_env()).await.is_err() {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    }
     let rig = rig(fake_separator).await;
     let sound = std::fs::read(rig.music.path().join("Paper Band/Harbour/02 Reef.flac")).unwrap();
     for stem in ["vocals", "instrumental"] {

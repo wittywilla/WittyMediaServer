@@ -14,9 +14,18 @@ use wms_config::MachineClass;
 use wms_karaoke::{Config, Karaoke, Search, Settings, Song};
 use wms_media::{Locate, Tools};
 
-/// The FFmpeg of this machine, which these tests need.
+/// The FFmpeg of this machine.
 pub async fn tools() -> Tools {
-    Tools::locate(Locate::from_env()).await.expect("these tests need ffmpeg and ffprobe")
+    Tools::locate(Locate::from_env()).await.expect("ffmpeg and ffprobe")
+}
+
+/// Whether this machine has no FFmpeg, which a test with real sound needs: it is skipped then.
+pub async fn no_ffmpeg() -> bool {
+    let none = Tools::locate(Locate::from_env()).await.is_err();
+    if none {
+        eprintln!("skipped: no FFmpeg here");
+    }
+    none
 }
 
 /// Runs ffmpeg to make a test file.
@@ -123,7 +132,7 @@ pub async fn rig(configure: impl FnOnce(&Path, &mut Config)) -> Rig {
         extras_dir: dir.path().join("data/media-extras"),
         work_dir: dir.path().join("cache"),
         command: None,
-        tools: Some(tools().await),
+        tools: Tools::locate(Locate::from_env()).await.ok(),
         machine: MachineClass::Roomy,
         memory_mb: 16_000,
         settings: Arc::new(move || s.lock().unwrap().clone()),

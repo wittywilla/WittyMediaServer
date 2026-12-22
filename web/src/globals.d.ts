@@ -3,5 +3,3 @@
 // Set at build time by vite.config.ts.
 declare const __PDF_ASSETS__: string
 
-// Whether the server this app is built into draws pages (renderScreen): set by each build's `define`.
-declare const __SERVER_SCREENS__: boolean

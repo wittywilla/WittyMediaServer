@@ -348,6 +348,7 @@ impl Modules {
             heard: OnceLock::new(),
         }));
         m.keep_official_store().await?;
+        m.end_cut_off_run().await?;
         let l = socket::Listener::bind(&host)?;
         let weak = Arc::downgrade(&m.0);
         let guard = move |op: &'static Operation, p: &Parts| {

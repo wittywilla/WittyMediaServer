@@ -958,13 +958,6 @@ func applyDetails(t *Title, d *MatchDetails, only map[string]bool) error {
 	if t.Item != nil && t.Item.RuntimeSec == 0 && d.RuntimeMin > 0 && d.RuntimeMin < 10000 {
 		t.Item.RuntimeSec = float64(d.RuntimeMin) * 60
 	}
-	if t.Item != nil && t.Item.Disc != nil && !t.Item.Disc.ContentManual {
-		if d.Kind == "show" {
-			t.Item.Disc.Content = "tv"
-		} else if d.Kind == "movie" {
-			t.Item.Disc.Content = "movie"
-		}
-	}
 	if t.Show != nil {
 		t.Show.airDays = d.AirDays
 		at := d.AirTime
@@ -1373,7 +1366,7 @@ func (s *Scanner) MatchQueue(ctx context.Context, libraryID int64, state, search
 				add(&Title{Target: TargetShow, ID: sh.ID, Show: sh, Meta: metas.get(TargetShow, sh.ID)})
 			}
 		}
-		items, _, err := s.Store.Items(ctx, ItemQuery{LibraryID: id, NoEpisodes: true, Watchable: true, NoTotal: true, Brief: true})
+		items, _, err := s.Store.Items(ctx, ItemQuery{LibraryID: id, NoEpisodes: true, Watchable: true, NoTotal: true})
 		if err != nil {
 			return nil, err
 		}

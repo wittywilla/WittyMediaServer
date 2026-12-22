@@ -137,7 +137,7 @@ func writeSavedLyrics(path string, v *savedLyrics) error {
 
 // localLyrics reads what's beside and inside the song.
 func (s *Server) localLyrics(ctx context.Context, it *library.Item) (lyrics.Doc, string) {
-	if it.IsCDTrack() || isWeb(it.Path) || !s.Store.LibraryFile(ctx, it.Path) {
+	if isWeb(it.Path) || !s.Store.LibraryFile(ctx, it.Path) {
 		return lyrics.Doc{}, ""
 	}
 	// The song's .wittyaudio first, in the viewer's language when it has them in it.

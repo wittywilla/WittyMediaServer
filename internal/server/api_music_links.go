@@ -83,7 +83,7 @@ func (s *Server) linkViews(r *http.Request, links []music.Link) ([]MusicLinkView
 			}
 		}
 	}
-	items, _, err := s.Store.Items(r.Context(), library.ItemQuery{IDs: ids, Access: s.access(r), Brief: true, NoTotal: true, Limit: len(ids)})
+	items, _, err := s.Store.Items(r.Context(), library.ItemQuery{IDs: ids, Access: s.access(r), NoTotal: true, Limit: len(ids)})
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +197,7 @@ func (s *Server) handleMusicLinkCandidates(w http.ResponseWriter, r *http.Reques
 	}
 	out := []MusicLinkSide{}
 	if len(ids) > 0 {
-		items, _, err := s.Store.Items(r.Context(), library.ItemQuery{IDs: ids, Access: s.access(r), Brief: true, NoTotal: true, Limit: len(ids), Sort: "title"})
+		items, _, err := s.Store.Items(r.Context(), library.ItemQuery{IDs: ids, Access: s.access(r), NoTotal: true, Limit: len(ids), Sort: "title"})
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return

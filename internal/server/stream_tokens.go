@@ -139,27 +139,15 @@ func (s *Server) streamRoutes(pattern string) func(*http.Request, *streamGrant) 
 		return ok && g.channel == "" && id == g.itemID
 	}
 	stream := func(r *http.Request, g *streamGrant) bool {
-		_, rest, ok := strings.Cut(r.PathValue("id"), "-") // v-KEY-..., dvd-KEY-..., bd-KEY-...
+		_, rest, ok := strings.Cut(r.PathValue("id"), "-") // v-KEY-...
 		return ok && g.channel == "" && strings.HasPrefix(rest, g.key+"-")
 	}
 	live := func(r *http.Request, g *streamGrant) bool {
 		return g.channel != "" && r.PathValue("key") == g.channel
 	}
-	disc := func(r *http.Request, g *streamGrant) bool {
-		if g.channel != "" {
-			return false
-		}
-		sid := r.PathValue("sid")
-		if strings.HasPrefix(sid, "bd") {
-			sess := s.BD.Get(sid)
-			return sess != nil && sess.ItemID == g.itemID
-		}
-		sess := s.DVD.Get(sid)
-		return sess != nil && sess.ItemID == g.itemID
-	}
 	switch pattern {
 	case "GET /api/items/{id}/file", "GET /api/items/{id}/stream", "GET /api/items/{id}/poster", "GET /api/items/{id}/backdrop",
-		"GET /api/items/{id}/subtitles/{file}", "GET /api/items/{id}/disc/thumb/{ttn}/{n}", "GET /api/items/{id}/scene/{sec}", "GET /api/cd/{id}", "GET /api/cd/{id}/audio", "GET /api/cd/{id}/graphics",
+		"GET /api/items/{id}/subtitles/{file}", "GET /api/items/{id}/scene/{sec}",
 		"GET /api/radio/{id}/stream", "GET /api/radio/{id}/hls",
 		"GET /api/media/{id}/canvas/file", "GET /api/media/{id}/stems/{stem}":
 		return item
@@ -169,8 +157,6 @@ func (s *Server) streamRoutes(pattern string) func(*http.Request, *streamGrant) 
 		"GET /api/tv/{key}/catchup/{start}/playlist.m3u8", "GET /api/tv/{key}/catchup/{start}/seg/{name}",
 		"GET /api/tv/{key}/shift/{viewer}/playlist.m3u8", "GET /api/tv/{key}/shift/{viewer}/seg/{name}":
 		return live // both check the channel against the account themselves, on every request
-	case "GET /api/dvd/{sid}/menu/{serial}/overlay.png", "GET /api/dvd/{sid}/menu/{serial}/highlight/{n}", "GET /api/dvd/{sid}/still/{name}", "GET /api/dvd/{sid}/sub/{name}":
-		return disc
 	}
 	return nil
 }
@@ -196,7 +182,7 @@ func (s *Server) resolveStream(r *http.Request) *auth.User {
 	if err != nil || u.ID != g.userID || !s.sessionCountsHere(r, u) {
 		return nil
 	}
-	// HLS and disc routes don't look at the item themselves, so limits set since
+	// HLS routes don't look at the item themselves, so limits set since
 	// the ticket was made are checked here. Accounts without limits pay nothing.
 	if a := s.accessOf(r.Context(), u); a != nil && g.channel == "" && !s.itemAllowed(r.Context(), a, g.itemID) {
 		return nil

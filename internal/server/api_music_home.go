@@ -215,7 +215,7 @@ func (s *Server) handleMusicLoudness(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out loudness
-	if !it.IsCDTrack() && !isWeb(it.Path) && s.Tools != nil && s.Tools.FFprobe != "" && s.Store.LibraryFile(r.Context(), it.Path) {
+	if !isWeb(it.Path) && s.Tools != nil && s.Tools.FFprobe != "" && s.Store.LibraryFile(r.Context(), it.Path) {
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 		defer cancel()
 		if p, err := s.Tools.ProbeFile(ctx, it.Path); err == nil {
@@ -270,7 +270,7 @@ type musicExtra struct {
 // belong to one song and ripping logs nobody means to read.
 func (s *Server) listExtras(ctx context.Context, it *library.Item) []musicExtra {
 	out := []musicExtra{}
-	if it.IsCDTrack() || isWeb(it.Path) || !s.Store.LibraryFile(ctx, it.Path) {
+	if isWeb(it.Path) || !s.Store.LibraryFile(ctx, it.Path) {
 		return out
 	}
 	entries, err := os.ReadDir(filepath.Dir(it.Path))

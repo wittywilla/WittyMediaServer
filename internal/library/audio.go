@@ -21,7 +21,6 @@ import (
 	"sync"
 	"time"
 
-	wittycd "github.com/wittywilla/wittymediaserver/internal/cd"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/mediatypes"
 	"github.com/wittywilla/wittymediaserver/internal/midi"
@@ -36,7 +35,7 @@ import (
 func IsAudioLibrary(t string) bool { return t == "music" || t == "audiobooks" || t == "podcasts" }
 
 func discoverAudio(root string, step walkStep) ([]candidate, error) {
-	var out, sheets, raw []candidate
+	var out []candidate
 	var bad unreadable
 	var unnamed sniffBudget
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -51,18 +50,6 @@ func discoverAudio(root string, step walkStep) ([]candidate, error) {
 		if d.IsDir() {
 			if p != root && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "$") || strings.EqualFold(name, "@eaDir")) {
 				return filepath.SkipDir
-			}
-			return nil
-		}
-		if wittycd.IsImageName(name) && !strings.HasPrefix(name, "._") {
-			if st, err := d.Info(); err == nil && mediaEntry(root, p, d) {
-				sheets = append(sheets, candidate{path: p, kind: CDKind, size: st.Size(), mtime: st.ModTime().Unix()})
-			}
-			return nil
-		}
-		if wittycd.MayBeRaw(name) && !strings.HasPrefix(name, "._") {
-			if st, err := d.Info(); err == nil && st.Size()%wittycd.SectorBytes == 0 && mediaEntry(root, p, d) {
-				raw = append(raw, candidate{path: p, kind: CDKind, size: st.Size(), mtime: st.ModTime().Unix()})
 			}
 			return nil
 		}
@@ -88,11 +75,7 @@ func discoverAudio(root string, step walkStep) ([]candidate, error) {
 		out = append(out, candidate{path: p, kind: "audio", size: st.Size(), mtime: st.ModTime().Unix(), format: format})
 		return nil
 	})
-	// CD images, and what their sheets take out of the list of songs.
-	images, claimed := cdCandidates(sheets)
-	out = dropClaimed(out, claimed, images)
-	raw = dropClaimed(raw, claimed, images)
-	return append(append(out, images...), raw...), bad.with(err)
+	return out, bad.with(err)
 }
 
 // tag reads a tag case-insensitively from the format, then the audio stream.
@@ -382,6 +365,8 @@ func looseCover(name string) bool {
 // (disc 2, track 1, its track tag 1 or none) or "2-01 Title.flac", or the folder they're in ("CD2",
 // "Disc 2"). Without a disc number the album's songs sort 1, 1, 2, 2… across its discs.
 var discTrackRe = regexp.MustCompile(`^([1-9])(?:(\d{2})|[-.](\d{2}))(?:[ ._-]|$)`)
+
+var discPartRe = regexp.MustCompile(`(?i)(?:^|[\s_\-\(\[])(?:cd|dis[ck])[\s_\-]*(\d{1,2})(?:$|[\s_\-\)\]])`)
 
 // mayHaveDisc says a song's name or folder could give its disc, so an unchanged song with no
 // disc number is looked at once more (fillDiscNo) instead of passed over.

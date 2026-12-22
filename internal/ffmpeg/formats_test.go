@@ -252,14 +252,6 @@ func TestLibraryFormatsLeaveOut(t *testing.T) {
 	}
 }
 
-// A disc's parts are what discs hold, whatever a part turns out to be.
-func TestConcatInputHasAWhitelist(t *testing.T) {
-	in := strings.Join(ConcatInputArgs("/x/list.ffconcat"), " ")
-	if !strings.Contains(in, "-format_whitelist "+discFormats) {
-		t.Errorf("%s", in)
-	}
-}
-
 // The list would be on every line of the log.
 func TestLogsDontHoldTheList(t *testing.T) {
 	got := RedactArgs(FileInput("/a/b.mkv"))

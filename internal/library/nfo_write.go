@@ -35,9 +35,6 @@ const nfoMarker = "<!-- written by WittyMediaServer -->"
 
 // ArtPaths returns where an item's poster, backdrop and NFO live.
 func ArtPaths(it *Item) (poster, backdrop, nfo string) {
-	if it.Kind == "dvd-folder" {
-		return filepath.Join(it.Path, "poster.jpg"), filepath.Join(it.Path, "fanart.jpg"), filepath.Join(it.Path, "movie.nfo")
-	}
 	dir := filepath.Dir(it.Path)
 	if it.Kind == "game" {
 		// A folder of games has no one game to call its poster.jpg after.

@@ -89,17 +89,11 @@ func opaque(img image.Image) bool {
 	return false
 }
 
-// Frame is a picture from about a fifth of the way into a video or a disc's main
-// feature, kept in the image cache: the frame a title's poster is made from when nothing
+// Frame is a picture from about a fifth of the way into a video, kept in the image cache: the frame a title's poster is made from when nothing
 // else has one, large enough to be a backdrop.
 func (s *Scanner) Frame(ctx context.Context, it *Item) (string, error) {
-	if it.Disc != nil && it.Disc.Scrambled {
-		return "", errors.New("this disc is encrypted, so no picture can be taken from it")
-	}
-	switch it.Kind {
-	case "video", "dvd-iso", "dvd-folder", "bluray-iso", "bluray-folder":
-	default:
-		return "", errors.New("only a video or a disc has frames to take")
+	if it.Kind != "video" {
+		return "", errors.New("only a video has frames to take")
 	}
 	return s.frameAt(ctx, it, "frame-", 1280)
 }
@@ -288,7 +282,7 @@ func (s *Scanner) EpisodeMap(ctx context.Context, showID int64) (*EpisodeMapResu
 	} else {
 		out.Note = "This show has no match, so there are no episode names to compare with."
 	}
-	items, _, err := s.Store.Items(ctx, ItemQuery{ShowID: showID, Sort: "episode", NoTotal: true, Brief: true, IncludeAttached: true})
+	items, _, err := s.Store.Items(ctx, ItemQuery{ShowID: showID, Sort: "episode", NoTotal: true, IncludeAttached: true})
 	if err != nil {
 		return nil, err
 	}

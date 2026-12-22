@@ -89,8 +89,8 @@ func (h *summer) flag(v bool) {
 }
 
 type titleFact struct {
-	id, show   int64 // show 0: a film or a disc
-	video      bool  // kind 'video', not a disc
+	id, show   int64 // show 0: a film
+	video      bool  // kind 'video'
 	year       int
 	hasYear    bool
 	genres     []string // the title's and its show's, folded
@@ -360,7 +360,7 @@ func (ix *titleIndex) match(q *indexRules, t *titleFact) bool {
 	if len(r.Collections) == 0 && t.commercial {
 		return false
 	}
-	if q.kinds != nil && !((q.kinds["episodes"] && t.show != 0) || (q.kinds["movies"] && t.show == 0 && t.video) || (q.kinds["discs"] && !t.video)) {
+	if q.kinds != nil && !((q.kinds["episodes"] && t.show != 0) || (q.kinds["movies"] && t.show == 0 && t.video)) {
 		return false
 	}
 	if len(q.genres) > 0 && !anyIn(t.genres, q.genres) {

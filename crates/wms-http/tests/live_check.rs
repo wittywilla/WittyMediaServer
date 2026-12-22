@@ -24,6 +24,7 @@ use std::{
     time::Duration,
 };
 
+use serde_json::{Value, json};
 use support::Server;
 use wms_http::{Backoff, LiveOptions, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError};
 
@@ -289,8 +290,8 @@ struct Measured {
     pictures: Vec<(f64, u32)>,
     /// Where a picture stands still, and for how long.
     stills: Vec<(f64, f64)>,
-    /// What FFmpeg says of black stretches.
-    black: Vec<String>,
+    /// Where a picture is black, and for how long.
+    black: Vec<(f64, f64)>,
     /// The sound: one sample of each instant, silence where there is none.
     sound: Vec<f32>,
     /// Packets of the picture and of the sound as they come: their time and length.
@@ -314,37 +315,43 @@ impl Studio {
     }
 
     fn measure_file(&self, file: &Path) -> Measured {
-        let mut command = Command::new(&self.ffmpeg);
-        command.args(["-hide_banner", "-nostats", "-i"]).arg(file);
-        command.args(["-map", "0:v:0", "-fps_mode", "passthrough", "-vf"]);
-        command.arg(
-            "freezedetect=n=0.001:d=0.1,blackdetect=d=0.1:pix_th=0.05,\
-             crop=iw/5:ih/4,scale=16:16:flags=area,format=gray,showinfo",
-        );
-        command.args(["-f", "null", "-", "-map", "0:a:0", "-ac", "1", "-af"]);
-        command.arg(format!("aresample={RATE}:async=1:min_hard_comp=0.01:first_pts=0"));
-        command.args(["-f", "f32le", "pipe:1"]);
-        let out = support::run_timed(command, 60);
-        let said = String::from_utf8_lossy(&out.stderr);
-        assert!(out.status.success(), "{said}");
+        let decoded = |args: &[&str]| {
+            let mut command = Command::new(&self.ffmpeg);
+            command.args(["-v", "error", "-i"]).arg(file).args(args);
+            let out = support::run_timed(command, 60);
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            out.stdout
+        };
+        // What the filters find is written picture by picture. The log would not do: its lines run into one another.
+        let filters = "freezedetect=n=0.001:d=0.1,blackdetect=d=0.1:pix_th=0.05,crop=iw/5:ih/4,\
+                       scale=16:16:flags=area,format=gray,signalstats,metadata=mode=print:file=-";
+        let said = decoded(&["-map", "0:v:0", "-fps_mode", "passthrough", "-vf", filters, "-f", "null", "-"]);
         let mut m = Measured::default();
-        for line in said.lines() {
+        let mut now = 0.0;
+        for line in String::from_utf8(said).unwrap().lines() {
             if let Some(time) = number(line, "pts_time:") {
-                m.pictures.push((time, number(line, "mean:[").unwrap() as u32));
-            } else if let Some(start) = number(line, "freeze_start:") {
+                now = time;
+            } else if let Some(bright) = number(line, "signalstats.YAVG=") {
+                m.pictures.push((now, bright as u32));
+            } else if let Some(start) = number(line, "freeze_start=") {
                 m.stills.push((start, f64::INFINITY));
-            } else if let Some(length) = number(line, "freeze_duration:") {
+            } else if let Some(length) = number(line, "freeze_duration=") {
                 m.stills.last_mut().unwrap().1 = length;
-            } else if line.contains("black_start:") {
-                m.black.push(line.to_owned());
+            } else if let Some(start) = number(line, "black_start=") {
+                m.black.push((start, f64::INFINITY));
+            } else if let Some(end) = number(line, "black_end=") {
+                let last = m.black.last_mut().unwrap();
+                last.1 = end - last.0;
             }
         }
-        // One still going on at the end lasts until there.
+        // What still goes on at the end lasts until there.
         let end = m.pictures.last().map_or(0.0, |p| p.0);
-        for (start, length) in &mut m.stills {
+        for (start, length) in m.stills.iter_mut().chain(&mut m.black) {
             *length = length.min(end - *start);
         }
-        m.sound = out.stdout.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let filter = format!("aresample={RATE}:async=1:min_hard_comp=0.01:first_pts=0");
+        let sound = decoded(&["-map", "0:a:0", "-ac", "1", "-af", &filter, "-f", "f32le", "pipe:1"]);
+        m.sound = sound.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
 
         let mut command = Command::new(&self.ffprobe);
         command.args(["-v", "error", "-show_entries", "packet=codec_type,pts_time,duration_time"]);
@@ -451,8 +458,8 @@ impl Measured {
                 faults.push(format!("the picture stands still for {length:.2} s at {start:.2} s"));
             }
         }
-        for line in &self.black {
-            faults.push(format!("the picture is black: {line}"));
+        for (start, length) in self.black.iter().filter(|b| b.1 > 0.1) {
+            faults.push(format!("the picture is black for {length:.2} s at {start:.2} s"));
         }
         let (no_picture, no_sound) = (hole(&self.picture_packets), hole(&self.sound_packets));
         if no_picture > allowed.picture {
@@ -754,4 +761,72 @@ async fn a_change_of_height_goes_on_where_the_title_was() {
         }));
     }
     assert_eq!(heard, tones);
+}
+
+/// A film that is converted as it plays, with two tracks of sound. The track that was asked for is the one that is heard,
+/// in step with the picture, for as long as the film is.
+#[tokio::test]
+async fn a_converted_film_plays_the_chosen_track_in_step() {
+    let Some((studio, server)) = Studio::open().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    // The first track is one long tone. The second beeps when the picture flashes.
+    let make = h264("50", &["-c:a", "ac3"]);
+    let card = Part { size: "320x180", rate: (25, 1), period: 30, secs: 6, channels: "stereo", make: &make };
+    studio.part("beeps", &card);
+    let (beeps, film) = (studio.at("beeps.ts"), studio.at("film.mkv"));
+    let mut args =
+        vec!["-i", beeps.to_str().unwrap(), "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=6"];
+    args.extend(["-map", "0:v", "-map", "1:a", "-map", "0:a", "-c:v", "copy", "-c:a", "ac3", film.to_str().unwrap()]);
+    studio.run(&args);
+    let path = film.to_string_lossy().into_owned();
+    let id = server.db.write(move |tx| {
+        tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+        tx.execute(
+            "INSERT INTO items (library_id, kind, key, title, sort_title, runtime_ms, added_at, updated_at)
+             VALUES (1, 'movie', 'f', 'Made Film', 'made film', 6000, 0, 0)",
+            [],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, 1, 0)",
+            wms_db::rusqlite::params![id, path],
+        )?;
+        Ok::<_, wms_library::Error>(id)
+    });
+    let id = id.await.unwrap();
+    let (_, _, profiles) = server.raw("GET", "/api/v2/playback/profiles", Some(token.expose()), None).await;
+    let profiles: Value = serde_json::from_str(&profiles).unwrap();
+    let web = profiles["profiles"].as_array().unwrap().iter().find(|p| p["id"] == "web").unwrap();
+    for track in [0, 1] {
+        let body = json!({ "device": web["device"], "forceTranscode": true, "audioTrack": track }).to_string();
+        let to = format!("/api/v2/items/{id}/playback");
+        let (status, _, played) =
+            server.raw("POST", &to, Some(token.expose()), Some(("application/json", &body))).await;
+        assert_eq!(status, 201, "{played}");
+        let played: Value = serde_json::from_str(&played).unwrap();
+        let base = played["url"].as_str().unwrap().strip_suffix("master.m3u8").unwrap().to_owned();
+        let (status, _, list) = server.send("GET", &format!("{base}playlist.m3u8"), &[]).await;
+        assert_eq!(status, 200, "{list}");
+        // What a player joins together: the head of the file, then every piece.
+        let head = list.lines().find_map(|l| l.strip_prefix("#EXT-X-MAP:URI=\"")?.strip_suffix('"'));
+        let mut bytes = Vec::new();
+        for piece in head.into_iter().chain(list.lines().filter(|l| !l.starts_with('#') && !l.is_empty())) {
+            let (status, _, part) = server.send_bytes("GET", &format!("{base}{piece}"), &[]).await;
+            assert_eq!(status, 200, "{piece}");
+            bytes.extend_from_slice(&part);
+        }
+        let came = studio.at("came.mp4");
+        std::fs::write(&came, bytes).unwrap();
+        let measured = studio.measure_file(&came);
+        if track == 0 {
+            assert_eq!(measured.faults(&FILE), NONE);
+            assert_eq!(measured.tone(1.0, 5.0, &[440, 1000]), Some(440));
+        } else {
+            assert_eq!(measured.faults_in_step(&FILE, 4), NONE);
+            assert_eq!(measured.tone(1.0, 5.0, &[440, 1000]), Some(1000));
+        }
+        let end = measured.pictures.last().unwrap().0;
+        assert!((5.8..=6.1).contains(&end), "{end:.2} s of 6");
+    }
 }

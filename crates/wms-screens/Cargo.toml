@@ -20,5 +20,5 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 # Its validator (the tools) checks what administrators and profiles save.
-witty-screens = { workspace = true, features = ["tools"] }
+witty-screens = { workspace = true, features = ["tools", "package"] }
 wms-core.workspace = true

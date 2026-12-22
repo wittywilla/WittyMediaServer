@@ -32,7 +32,7 @@ pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
 pub use events::{Change, Events};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
-pub use looks::{Choice, Chosen, Logo, MOST_LOGO, MOST_THEME};
+pub use looks::{Choice, Chosen, Logo, MOST_LOGO, MOST_THEMES, ThemeKept};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pagestore::{MOST_PAGE, PageHead, PageVersion};
 pub use pairing::{Asking, Pairing};

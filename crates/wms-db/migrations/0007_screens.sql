@@ -18,12 +18,15 @@ CREATE TABLE screen_choices (
 );
 CREATE UNIQUE INDEX screen_choices_one ON screen_choices (ifnull(account_id, 0), kind, key);
 
--- Themes an administrator imported, as their JSON.
+-- Themes people added, as their packages (ZIP): an administrator's for everyone (NULL), or a profile's own.
 CREATE TABLE themes (
-  id          TEXT PRIMARY KEY,
-  document    TEXT NOT NULL,
-  imported_at INTEGER NOT NULL
-) STRICT, WITHOUT ROWID;
+  id         TEXT PRIMARY KEY,
+  account_id INTEGER REFERENCES accounts (id) ON DELETE CASCADE,
+  -- When it was kept, in milliseconds: another each time it's replaced.
+  stamp      INTEGER NOT NULL,
+  package    BLOB NOT NULL
+) STRICT;
+CREATE INDEX themes_account ON themes (account_id);
 
 -- The server's own logo: at most one.
 CREATE TABLE server_logo (

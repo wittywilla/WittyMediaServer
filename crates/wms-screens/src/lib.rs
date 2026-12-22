@@ -34,7 +34,7 @@ use wms_core::{Core, Viewer};
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice, Resolved, ThemeInfo};
 pub use store::{Stored, storable};
-pub use themes::{Plain, Theme, ThemeCatalogue};
+pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};
 
 use offered::Offered;
@@ -137,7 +137,8 @@ struct Inner {
     sources: HashMap<&'static str, Arc<dyn Source>>,
     titles: Option<Arc<dyn Titles>>,
     pages: Vec<Arc<dyn Pages>>,
-    themes: Arc<dyn ThemeCatalogue>,
+    /// The themes people added, worked out.
+    memo: ws::themes::ThemeMemo,
     offered: Offered,
     /// When the current minute of previews began, and how many it drew.
     previews: Mutex<(Option<Instant>, u32)>,
@@ -149,7 +150,6 @@ pub struct Builder {
     sources: HashMap<&'static str, Arc<dyn Source>>,
     titles: Option<Arc<dyn Titles>>,
     pages: Vec<Arc<dyn Pages>>,
-    themes: Option<Arc<dyn ThemeCatalogue>>,
 }
 
 impl Builder {
@@ -176,13 +176,6 @@ impl Builder {
         self
     }
 
-    /// The built-in themes, in place of the house theme alone.
-    #[must_use]
-    pub fn themes(mut self, themes: Arc<dyn ThemeCatalogue>) -> Self {
-        self.themes = Some(themes);
-        self
-    }
-
     /// The screens.
     pub fn build(self) -> Screens {
         // The catalogue is read on first use, not here: a server nobody asks for a page keeps its memory.
@@ -191,7 +184,7 @@ impl Builder {
             sources: self.sources,
             titles: self.titles,
             pages: self.pages,
-            themes: self.themes.unwrap_or_else(|| Arc::new(Plain::default())),
+            memo: ws::themes::ThemeMemo::new(),
             offered: Offered::default(),
             previews: Mutex::new((None, 0)),
         }))
@@ -215,12 +208,14 @@ struct Setup {
     personal: Option<ws::Personal>,
     source: &'static str,
     looks: InForce,
+    /// The colours of each module's pages, by module.
+    scopes: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl Screens {
     /// Starts putting them together.
     pub fn builder(core: Core) -> Builder {
-        Builder { core, sources: HashMap::new(), titles: None, pages: Vec::new(), themes: None }
+        Builder { core, sources: HashMap::new(), titles: None, pages: Vec::new() }
     }
 
     /// A page for this person on this device.
@@ -354,13 +349,7 @@ impl Screens {
         self.take_preview()?;
         looks::device(form_factor)?;
         let look = ws::catalogue::experience(look).ok_or(Error::NotFound)?;
-        let themes = self.themes().await?;
-        let theme = [theme, look.theme.as_str()]
-            .iter()
-            .find_map(|id| themes.iter().find(|(t, _)| t.id == *id))
-            .or_else(|| themes.first())
-            .map(|(t, _)| t.clone())
-            .ok_or_else(|| Error::Failed("there are no themes".into()))?;
+        let theme = self.public_theme([theme, &look.theme]).await?;
         let server_name = self.0.core.settings().await?.server_name;
         let form_factor = if form_factor.is_empty() { "web" } else { form_factor }.to_owned();
         let job = tokio::task::spawn_blocking(move || {
@@ -395,7 +384,7 @@ impl Screens {
                 ws::render_navigation(&catalogue.stock_navigation, &ws::catalogue::stock_page, &libraries, &ctx);
             menu.shell = Some(ws::shell_for(look, &form_factor));
             menu.etag = ws::menu_etag(&menu);
-            let theme = json!({"id": theme.id, "name": theme.name, "scheme": theme.scheme, "tokens": theme.colors});
+            let theme = themes::sample(&theme);
             Ok::<_, Error>(json!({"look": look.id, "theme": theme, "document": document, "menu": menu}))
         });
         job.await.map_err(looks::failed)?
@@ -514,7 +503,8 @@ impl Screens {
     ) -> Result<Setup, Error> {
         let personal = self.arranged(ask, id).await?;
         let looks = self.in_force(&ask.viewer, &ask.form_factor).await?;
-        Ok(Setup { vars, personal, source, looks })
+        let scopes = self.scopes(&ask.viewer, &looks).await?;
+        Ok(Setup { vars, personal, source, looks, scopes })
     }
 
     /// Runs `work` on a blocking thread with the render context for this person, its sources answered.
@@ -543,7 +533,7 @@ impl Screens {
             ctx.source = setup.source.into();
             ctx.experience = Some(setup.looks.look);
             ctx.placements = setup.looks.placements;
-            ctx.scopes = setup.looks.scopes;
+            ctx.scopes = setup.scopes;
             work(&ctx)
         });
         job.await.map_err(looks::failed)?

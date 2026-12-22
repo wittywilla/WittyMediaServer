@@ -63,48 +63,74 @@ paths:
     get:
       operationId: listThemes
       tags: [looks]
-      summary: The themes there are, built in and imported.
+      summary: The themes this person can choose - built in, for everyone, and their own.
+      description: The theme auto isn't listed - it is the house theme's dark and light, picked by the device's own setting.
       x-witty-auth: user
       responses:
         '200':
-          description: The themes.
+          description: The themes, the house theme first, then the other built-in ones, then the rest by name.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ThemeList' }
         default: { $ref: '#/components/responses/Problem' }
     post:
-      operationId: importTheme
+      operationId: addTheme
       tags: [looks]
-      summary: Import a theme, in place of an imported one with the same ID. A built-in theme's ID is taken.
+      summary: Add a theme package, for me or (an administrator) for everyone, in place of the one with its ID.
       description: >-
-        The theme is checked: an ID, a name, dark, light or auto, and colours by the theme tokens, bg, fg and accent at
-        least. Sends the event server.
-      x-witty-auth: admin
-      x-witty-max-body: 131072
+        The body is the ZIP as it is, at most 25 MiB - theme.json, and the typefaces and pictures it names. It is
+        checked, and refused with everything that's wrong (422); a built-in theme's ID is taken. A profile's own gets
+        an ID of its own and only that profile sees it; at most five, and only where the administrator lets profiles
+        bring themes (403 otherwise). Sends the event me, or server for everyone.
+      x-witty-auth: user
+      x-witty-max-body: 26214400
+      parameters:
+        - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
+        - { name: name, in: query, required: false, description: 'The file''s name, used as the ID when theme.json has none.', schema: { type: string, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          application/zip: {}
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ThemeSummary' }
+        default: { $ref: '#/components/responses/Problem' }
+  /themes/made:
+    post:
+      operationId: makeTheme
+      tags: [looks]
+      summary: Keep a theme made in the theme maker, for me or (an administrator) for everyone.
+      description: >-
+        From a name, dark or light, a few colours and how round its corners are, everything else is worked out. The
+        same rules as addTheme.
+      x-witty-auth: user
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ThemeImport' }
+            schema: { $ref: '#/components/schemas/ThemeMade' }
       responses:
         '201':
-          description: Imported.
+          description: Kept.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ThemeSummary' }
         default: { $ref: '#/components/responses/Problem' }
   /themes/{themeId}:
     get:
-      operationId: exportTheme
+      operationId: getThemeTokens
       tags: [looks]
-      summary: One theme, as it is imported.
+      summary: One theme's colours, shape and type, for an app that isn't a browser.
       x-witty-auth: user
       x-witty-raw: true
       parameters:
         - { name: themeId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: The theme.
+          description: The theme, as WittyScreens' ThemeTokens.
           content:
             application/json:
               schema: { type: object }
@@ -112,12 +138,43 @@ paths:
     delete:
       operationId: deleteTheme
       tags: [looks]
-      summary: Delete an imported theme. A built-in one can't be (409).
-      x-witty-auth: admin
+      summary: Delete a theme of my own or (an administrator) one for everyone. A built-in one can't be (409).
+      x-witty-auth: user
       parameters:
         - { name: themeId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Deleted. }
+        default: { $ref: '#/components/responses/Problem' }
+  /themes/{themeId}/package:
+    get:
+      operationId: downloadTheme
+      tags: [looks]
+      summary: One theme's package, as addTheme takes it. A built-in one is a starting point for another.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: themeId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The ZIP.
+          content:
+            application/zip: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /themes/{themeId}/file:
+    get:
+      operationId: getThemeFile
+      tags: [looks]
+      summary: One file of a theme's package, such as a typeface or its background picture.
+      x-witty-auth: user
+      x-witty-raw: true
+      parameters:
+        - { name: themeId, in: path, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, description: 'Its name in the package, such as fonts/body.woff2.', schema: { type: string, minLength: 1, maxLength: 255 } }
+      responses:
+        '200':
+          description: The file. It can run nothing and reach nothing.
+          content:
+            application/octet-stream: {}
         default: { $ref: '#/components/responses/Problem' }
   /theme:
     get:
@@ -126,7 +183,10 @@ paths:
       summary: The theme this person's pages are drawn in, every colour worked out. ETag and 304.
       description: >-
         The theme of the look in force, or the one chosen with it, with the server's colours over it and then the
-        person's; modules has the whole palette of each module whose pages have colours of their own.
+        person's. WittyScreens' Resolved theme - tokens, shape, type, tv, elevation, density, finish and scene; modules
+        has the whole palette of each module whose pages have colours of their own, variants each look of the automatic
+        theme, warnings the text the colours make hard to read. nameWarnings has the parts of the server's name that
+        are hard to read in it.
       x-witty-auth: user
       x-witty-raw: true
       parameters:
@@ -169,7 +229,11 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/Colours' }
       responses:
-        '204': { description: Set. }
+        '200':
+          description: Set, with what they make hard to read.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ColoursSet' }
         default: { $ref: '#/components/responses/Problem' }
     delete:
       operationId: resetColours
@@ -341,20 +405,32 @@ components:
     ThemeSummary:
       type: object
       additionalProperties: false
-      required: [id, name, scheme, builtin]
+      required: [id, name, scheme, builtin, own, size, design]
       properties:
         id: { type: string }
         name: { type: string }
         description: { type: string }
-        scheme: { type: string, description: 'dark, light or auto.' }
-        builtin: { type: boolean, description: 'Every server has it; an imported one can be deleted.' }
-        preview: { type: object, description: 'The few colours a picker draws it in: bg, surface, text, accent.' }
-    ThemeImport:
+        author: { type: string }
+        version: { type: string }
+        scheme: { type: string, description: 'dark or light.' }
+        builtin: { type: boolean, description: 'Every server has it; the others can be deleted.' }
+        own: { type: boolean, description: 'The person''s own; nobody else has it.' }
+        size: { type: integer, format: int64, description: 'Its package''s size in bytes; 0 for a built-in one.' }
+        changedAt: { type: integer, format: int64, description: 'When it was added, in seconds since 1970; left out for a built-in one.' }
+        design: { type: object, description: 'What it looks like: colors, radius, shape, type, tv, finish, scene, fonts, and preview (bg, surface, text and accent), as WittyScreens'' ThemeMeta.' }
+    ThemeMade:
       type: object
       additionalProperties: false
-      required: [theme]
+      required: [for, theme]
       properties:
-        theme: { type: object, description: 'The theme, as exportTheme gives it.' }
+        for: { $ref: '#/components/schemas/PersonalFor' }
+        theme: { type: object, description: 'WittyScreens'' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24).' }
+    ColoursSet:
+      type: object
+      additionalProperties: false
+      required: [warnings]
+      properties:
+        warnings: { type: array, items: { type: object }, description: 'WittyScreens'' ThemeWarning: which text on which surface, its contrast and what it needs.' }
     Colours:
       type: object
       additionalProperties: false

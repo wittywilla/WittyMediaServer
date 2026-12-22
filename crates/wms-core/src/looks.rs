@@ -2,8 +2,10 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! How the apps look: the look and theme each profile (and the server) chose, colour overrides, where the frame's
-//! regions go, the themes an administrator imported and the server's logo. What each choice holds is the page
+//! regions go, the themes people added and the server's logo. What each choice holds is the page
 //! renderer's business, as JSON it checked; the core keeps it and says who may change which.
+
+use std::time::SystemTime;
 
 use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{OptionalExtension, params};
@@ -47,14 +49,27 @@ pub struct Chosen {
     pub value: String,
 }
 
+/// A theme someone added.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThemeKept {
+    /// Its ID.
+    pub id: String,
+    /// Whether it is one person's own; else it's for everyone.
+    pub own: bool,
+    /// The size of its package, in bytes.
+    pub size: u64,
+    /// When it was kept, in milliseconds since 1970: another each time.
+    pub stamp: i64,
+}
+
 /// The longest choice kept, in bytes of JSON.
 const MOST_CHOICE: usize = 16 << 10;
 /// The most choices of one kind a profile or the server keeps.
 const MOST_KEYS: i64 = 64;
-/// The longest theme kept, in bytes of JSON.
-pub const MOST_THEME: usize = 64 << 10;
-/// The most themes the server keeps.
-const MOST_THEMES: i64 = 200;
+/// The most themes for everyone the server keeps.
+pub const MOST_THEMES: usize = 200;
+/// The most all the themes' packages take, in bytes: they're in the database, and in every backup of it.
+const MOST_THEME_BYTES: i64 = 256 << 20;
 /// The largest logo, in bytes.
 pub const MOST_LOGO: usize = 2 << 20;
 
@@ -170,53 +185,99 @@ impl Core {
         Ok(())
     }
 
-    /// The themes an administrator imported, as (ID, JSON), by ID.
-    pub async fn imported_themes(&self) -> Result<Vec<(String, String)>, Error> {
+    /// The themes people added that this person can see (without one, those for everyone), by ID.
+    pub async fn themes(&self, viewer: Option<&Viewer>) -> Result<Vec<ThemeKept>, Error> {
+        let account = viewer.map(|v| v.account.id);
         self.inner
             .db
-            .read(|c| {
-                let mut q = c.prepare_cached("SELECT id, document FROM themes ORDER BY id")?;
-                let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            .read(move |c| {
+                let mut q = c.prepare_cached(
+                    "SELECT id, account_id, length(package), stamp FROM themes
+                     WHERE account_id IS NULL OR account_id = ?1 ORDER BY id",
+                )?;
+                let rows = q.query_map([account], |r| {
+                    let own: Option<i64> = r.get(1)?;
+                    Ok(ThemeKept {
+                        id: r.get(0)?,
+                        own: own.is_some(),
+                        size: r.get::<_, i64>(2)?.unsigned_abs(),
+                        stamp: r.get(3)?,
+                    })
+                })?;
                 rows.collect::<Result<Vec<_>, _>>().map_err(Error::from)
             })
             .await
     }
 
-    /// Keeps a theme the caller checked, in place of an imported one with the same ID. Takes an administrator.
-    pub async fn import_theme(&self, viewer: &Viewer, id: &str, document: String) -> Result<(), Error> {
-        admin(viewer)?;
-        if document.len() > MOST_THEME {
-            return Err(Error::invalid("/theme", "is too long"));
-        }
+    /// A theme's package, if this person can see it.
+    pub async fn theme_package(&self, viewer: Option<&Viewer>, id: &str) -> Result<Option<Vec<u8>>, Error> {
+        let (account, id) = (viewer.map(|v| v.account.id), id.to_owned());
+        self.inner
+            .db
+            .read(move |c| {
+                let sql = "SELECT package FROM themes WHERE id = ?1 AND (account_id IS NULL OR account_id = ?2)";
+                c.query_row(sql, params![id, account], |r| r.get(0)).optional().map_err(Error::from)
+            })
+            .await
+    }
+
+    /// Keeps a theme package the caller checked, for the person or by an administrator for everyone, in place of the
+    /// one with its ID. At most `most` for whoever it's for.
+    pub async fn keep_theme(
+        &self,
+        viewer: &Viewer,
+        whose: ArrangedFor,
+        id: &str,
+        package: Vec<u8>,
+        most: usize,
+    ) -> Result<ThemeKept, Error> {
+        allowed(viewer, whose)?;
+        let account = owner(viewer, whose);
+        let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+        let kept = ThemeKept { id: id.to_owned(), own: account.is_some(), size: package.len() as u64, stamp };
         let id = id.to_owned();
         self.inner
             .db
             .write(move |tx| {
-                let kept: i64 = tx.query_row("SELECT count(*) FROM themes WHERE id <> ?1", [&id], |r| r.get(0))?;
-                if kept >= MOST_THEMES {
-                    return Err(Error::Conflict("The server has as many themes as it keeps. Delete one first."));
+                let others: i64 = tx.query_row(
+                    "SELECT count(*) FROM themes WHERE id <> ?1 AND ifnull(account_id, 0) = ifnull(?2, 0)",
+                    params![id, account],
+                    |r| r.get(0),
+                )?;
+                if others >= most as i64 {
+                    return Err(Error::Conflict("There are as many themes as are kept. Delete one first."));
+                }
+                let bytes: i64 =
+                    tx.query_row("SELECT ifnull(sum(length(package)), 0) FROM themes WHERE id <> ?1", [&id], |r| {
+                        r.get(0)
+                    })?;
+                if bytes + package.len() as i64 > MOST_THEME_BYTES {
+                    return Err(Error::Conflict(
+                        "The server's themes take as much room as they may. Delete one first.",
+                    ));
                 }
                 tx.execute(
-                    "INSERT INTO themes (id, document, imported_at) VALUES (?1, ?2, ?3)
-                     ON CONFLICT (id) DO UPDATE SET document = ?2, imported_at = ?3",
-                    params![id, document, now()],
+                    "INSERT INTO themes (id, account_id, package, stamp) VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT (id) DO UPDATE SET account_id = ?2, package = ?3, stamp = max(?4, stamp + 1)",
+                    params![id, account, package, stamp],
                 )?;
                 Ok::<_, Error>(())
             })
             .await?;
-        self.tell(Change::Server);
-        Ok(())
+        self.told(viewer, whose);
+        Ok(kept)
     }
 
-    /// Deletes an imported theme. Takes an administrator.
+    /// Deletes a theme someone added: the person's own, or by an administrator one for everyone.
     pub async fn delete_theme(&self, viewer: &Viewer, id: &str) -> Result<(), Error> {
-        admin(viewer)?;
-        let id = id.to_owned();
-        let gone = self.inner.db.write(move |tx| Ok::<_, Error>(tx.execute("DELETE FROM themes WHERE id = ?1", [id])?));
-        if gone.await? == 0 {
-            return Err(Error::NotFound);
-        }
-        self.tell(Change::Server);
+        let kept = self.themes(Some(viewer)).await?.into_iter().find(|t| t.id == id).ok_or(Error::NotFound)?;
+        let whose = if kept.own { ArrangedFor::Me } else { ArrangedFor::Everyone };
+        allowed(viewer, whose)?;
+        self.inner
+            .db
+            .write(move |tx| Ok::<_, Error>(tx.execute("DELETE FROM themes WHERE id = ?1", [kept.id])?))
+            .await?;
+        self.told(viewer, whose);
         Ok(())
     }
 

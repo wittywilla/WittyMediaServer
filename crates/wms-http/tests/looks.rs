@@ -87,61 +87,6 @@ async fn a_look_is_chosen_for_a_kind_of_device_and_put_back() {
 }
 
 #[tokio::test]
-async fn a_theme_is_imported_chosen_coloured_and_deleted() {
-    let server = Server::start().await;
-    let token = owner_token(&server).await;
-    let auth = [("authorization", token.as_str())];
-    let (_, _, body) = call(&server, "GET", "/api/v2/themes", &auth, "").await;
-    let themes = read(&body);
-    assert!(themes["themes"].as_array().unwrap().iter().any(|t| t["builtin"] == true), "{body}");
-
-    let theme = json!({"theme": {"id": "dusk", "name": "Dusk", "scheme": "dark",
-        "colors": {"bg": "#101010", "fg": "#eeeeee", "accent": "#ff8800"}}});
-    let (status, _, said) = call(&server, "POST", "/api/v2/themes", &auth, &theme.to_string()).await;
-    assert_eq!(status, 201, "{said}");
-    let (status, _, body) = call(&server, "GET", "/api/v2/themes/dusk", &auth, "").await;
-    assert_eq!((status, read(&body)["name"].clone()), (200, json!("Dusk")));
-    let wrong = json!({"theme": {"id": "Bad Id", "name": "", "scheme": "dim", "colors": {"bg": "red"}}});
-    let (status, _, said) = call(&server, "POST", "/api/v2/themes", &auth, &wrong.to_string()).await;
-    assert_eq!(status, 422, "{said}");
-
-    let choice = json!({"look": another_look(), "theme": "dusk", "for": "me"}).to_string();
-    assert_eq!(call(&server, "PUT", "/api/v2/looks/current", &auth, &choice).await.0, 204);
-    let (status, _, body) = call(&server, "GET", "/api/v2/theme", &auth, "").await;
-    assert_eq!(status, 200, "{body}");
-    let resolved = read(&body);
-    assert_eq!((resolved["id"].clone(), resolved["tokens"]["accent"].clone()), (json!("dusk"), json!("#ff8800")));
-
-    let colours = r##"{"colours":{"accent":"#00aa00"}}"##;
-    assert_eq!(call(&server, "PUT", "/api/v2/theme/colours?for=me", &auth, colours).await.0, 204);
-    let (_, headers, body) = call(&server, "GET", "/api/v2/theme", &auth, "").await;
-    let resolved = read(&body);
-    assert_eq!(resolved["tokens"]["accent"], "#00aa00");
-    assert_eq!(resolved["tokens"]["accentSoft"], "#00aa0024", "the tints come with the accent");
-    let etag = headers["etag"].to_str().unwrap().to_owned();
-    let again = [("authorization", token.as_str()), ("if-none-match", etag.as_str())];
-    assert_eq!(call(&server, "GET", "/api/v2/theme", &again, "").await.0, 304);
-    let (_, _, kept) = call(&server, "GET", "/api/v2/theme/colours?for=me", &auth, "").await;
-    assert_eq!(read(&kept), json!({"colours": {"accent": "#00aa00"}}));
-
-    let module = r##"{"colours":{"accent":"#123456"}}"##;
-    assert_eq!(call(&server, "PUT", "/api/v2/theme/colours?for=everyone&module=made.up", &auth, module).await.0, 204);
-    let (_, _, body) = call(&server, "GET", "/api/v2/theme", &auth, "").await;
-    assert_eq!(read(&body)["modules"]["made.up"]["accent"], "#123456");
-    let wrong = r##"{"colours":{"nope":"#000000","accent":"blue"}}"##;
-    let (status, _, said) = call(&server, "PUT", "/api/v2/theme/colours?for=me", &auth, wrong).await;
-    assert_eq!(status, 422, "{said}");
-    assert!(said.contains("/colours/nope") && said.contains("/colours/accent"), "{said}");
-    assert_eq!(call(&server, "DELETE", "/api/v2/theme/colours?for=me", &auth, "").await.0, 204);
-
-    assert_eq!(call(&server, "DELETE", "/api/v2/themes/default", &auth, "").await.0, 409);
-    assert_eq!(call(&server, "DELETE", "/api/v2/themes/dusk", &auth, "").await.0, 204);
-    assert_eq!(call(&server, "GET", "/api/v2/themes/dusk", &auth, "").await.0, 404);
-    let (status, _, body) = call(&server, "GET", "/api/v2/theme", &auth, "").await;
-    assert_eq!(status, 200, "a theme that's gone gives way to another: {body}");
-}
-
-#[tokio::test]
 async fn the_frames_regions_are_placed_per_device() {
     let server = Server::start().await;
     let token = owner_token(&server).await;

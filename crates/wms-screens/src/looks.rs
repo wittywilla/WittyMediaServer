@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use witty_screens as ws;
 use wms_core::{ArrangedFor, Choice, Chosen, Viewer};
 
-use crate::themes::{Theme, check_colours, check_theme};
 use crate::{Error, Screens};
 
 /// A look and, when one was chosen, its theme.
@@ -33,46 +32,9 @@ pub struct InForce {
     pub theme: String,
     /// The administrator's and the person's changes to where the frame's regions are, over the look's.
     pub placements: ws::RegionPlacements,
-    /// The colours of each module's pages, by module.
-    pub scopes: BTreeMap<String, BTreeMap<String, String>>,
+    /// Whether the person chose the theme, rather than the server or the look.
+    pub own_theme: bool,
 }
-
-/// A theme's colours worked out for one person.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Resolved {
-    /// The theme's ID.
-    pub id: String,
-    /// What it is called.
-    pub name: String,
-    /// dark, light or auto.
-    pub scheme: String,
-    /// Its colours with the server's and the person's over them.
-    pub tokens: BTreeMap<String, String>,
-    /// The whole palette of each module with colours of its own.
-    pub modules: BTreeMap<String, BTreeMap<String, String>>,
-}
-
-/// One theme in a list.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ThemeInfo {
-    /// Its ID.
-    pub id: String,
-    /// What it is called.
-    pub name: String,
-    /// A few words about it.
-    pub description: String,
-    /// dark, light or auto.
-    pub scheme: String,
-    /// Whether every server has it; an imported one can be deleted.
-    pub builtin: bool,
-    /// The few colours a picker draws it in.
-    pub preview: BTreeMap<String, String>,
-}
-
-/// The most module scopes with colours of their own.
-const MOST_SCOPES: usize = 32;
 
 /// The choice for `form_factor` among a person's own (or the server's): for it, else for any.
 fn for_device<'c>(rows: &'c [Chosen], own: bool, form_factor: &str) -> Option<&'c Chosen> {
@@ -87,7 +49,7 @@ fn read_look(c: Option<&Chosen>) -> LookChoice {
     c.and_then(|c| serde_json::from_str(&c.value).ok()).unwrap_or_default()
 }
 
-fn read_map(c: Option<&Chosen>) -> BTreeMap<String, String> {
+pub(crate) fn read_map(c: Option<&Chosen>) -> BTreeMap<String, String> {
     c.and_then(|c| serde_json::from_str(&c.value).ok()).unwrap_or_default()
 }
 
@@ -125,6 +87,7 @@ impl Screens {
         let core = &self.0.core;
         let looks = core.choices_in_use(viewer, Choice::Look).await?;
         let (look, chosen) = choose_look(&looks, form_factor);
+        let own_theme = !chosen.theme.is_empty() && read_look(for_device(&looks, true, form_factor)) == chosen;
         let theme = if chosen.theme.is_empty() { look.theme.clone() } else { chosen.theme };
         let places = core.choices_in_use(viewer, Choice::Placements).await?;
         let server: ws::RegionPlacements = read_map_of(places.iter().find(|c| c.account.is_none() && c.key == look.id));
@@ -134,15 +97,7 @@ impl Screens {
             ws::RegionPlacements::new()
         };
         let placements = ws::merge_placements(&[&look.placements, &server, &own]);
-        let colours = core.choices_in_use(viewer, Choice::Colours).await?;
-        let mut scopes: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-        // The server's first, then the person's over it.
-        for own in [false, true] {
-            for c in colours.iter().filter(|c| c.account.is_some() == own && !c.key.is_empty()) {
-                scopes.entry(c.key.clone()).or_default().extend(read_map(Some(c)));
-            }
-        }
-        Ok(InForce { look, theme, placements, scopes })
+        Ok(InForce { look, theme, placements, own_theme })
     }
 
     /// Chooses a look (and theme) for the person or, by an administrator, for everyone, on one kind of device or
@@ -159,7 +114,7 @@ impl Screens {
             if ws::catalogue::experience(&c.look).is_none() {
                 return Err(Error::Invalid(vec![("/look".into(), "isn't one of the looks".into())]));
             }
-            if !c.theme.is_empty() && self.theme(&c.theme).await?.is_none() {
+            if !c.theme.is_empty() && !self.has_theme(viewer, whose, &c.theme).await? {
                 return Err(Error::Invalid(vec![("/theme".into(), "isn't a theme this server has".into())]));
             }
         }
@@ -173,69 +128,6 @@ impl Screens {
         Ok(rows.iter().map(|c| (c.account.is_some(), c.key.clone(), read_look(Some(c)))).collect())
     }
 
-    /// Every theme: the catalogue's, then those imported.
-    pub async fn themes(&self) -> Result<Vec<(Theme, bool)>, Error> {
-        let mut out: Vec<(Theme, bool)> = self.0.themes.themes().iter().map(|t| (t.clone(), true)).collect();
-        for (id, json) in self.0.core.imported_themes().await? {
-            match serde_json::from_str::<Theme>(&json) {
-                Ok(t) if !out.iter().any(|(b, _)| b.id == t.id) => out.push((t, false)),
-                Ok(_) => {}
-                Err(e) => tracing::warn!(theme = %id, error = %e, "an imported theme can't be read"),
-            }
-        }
-        Ok(out)
-    }
-
-    /// The themes, as a picker lists them.
-    pub async fn theme_list(&self) -> Result<Vec<ThemeInfo>, Error> {
-        Ok(self
-            .themes()
-            .await?
-            .into_iter()
-            .map(|(t, builtin)| ThemeInfo {
-                id: t.id,
-                name: t.name,
-                description: t.description,
-                scheme: t.scheme,
-                builtin,
-                preview: t.preview,
-            })
-            .collect())
-    }
-
-    /// One theme by its ID.
-    pub async fn theme(&self, id: &str) -> Result<Option<Theme>, Error> {
-        Ok(self.themes().await?.into_iter().map(|(t, _)| t).find(|t| t.id == id))
-    }
-
-    /// Checks a theme an administrator sent and keeps it. A built-in theme's ID is taken.
-    pub async fn import_theme(
-        &self,
-        viewer: &Viewer,
-        theme: serde_json::Map<String, serde_json::Value>,
-    ) -> Result<Theme, Error> {
-        let theme: Theme = serde_json::from_value(theme.into())
-            .map_err(|e| Error::Invalid(vec![("/theme".into(), format!("isn't a theme: {e}"))]))?;
-        let wrong = check_theme(&theme, self.0.themes.tokens());
-        if !wrong.is_empty() {
-            return Err(Error::Invalid(wrong));
-        }
-        if self.0.themes.themes().iter().any(|t| t.id == theme.id) {
-            return Err(Error::Invalid(vec![("/theme/id".into(), "is a built-in theme's".into())]));
-        }
-        let json = serde_json::to_string(&theme).map_err(failed)?;
-        self.0.core.import_theme(viewer, &theme.id, json).await?;
-        Ok(theme)
-    }
-
-    /// Deletes an imported theme. A built-in one can't be.
-    pub async fn delete_theme(&self, viewer: &Viewer, id: &str) -> Result<(), Error> {
-        if self.0.themes.themes().iter().any(|t| t.id == id) {
-            return Err(Error::Core(wms_core::Error::Conflict("A built-in theme can't be deleted.")));
-        }
-        Ok(self.0.core.delete_theme(viewer, id).await?)
-    }
-
     /// The colours the person (or, by an administrator, the server) set, for the whole theme ("") or a module.
     pub async fn colours(
         &self,
@@ -246,67 +138,6 @@ impl Screens {
         scope_ok(scope)?;
         let kept = self.0.core.choice(viewer, whose, Choice::Colours, scope).await?;
         Ok(kept.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
-    }
-
-    /// Checks colours someone sent and keeps them in place of what was set; nothing puts them back.
-    pub async fn set_colours(
-        &self,
-        viewer: &Viewer,
-        whose: ArrangedFor,
-        scope: &str,
-        colours: Option<serde_json::Map<String, serde_json::Value>>,
-    ) -> Result<(), Error> {
-        scope_ok(scope)?;
-        let value = match colours {
-            None => None,
-            Some(c) => {
-                let c: BTreeMap<String, String> = serde_json::from_value(c.into())
-                    .map_err(|_| Error::Invalid(vec![("/colours".into(), "is tokens and colours, as text".into())]))?;
-                let wrong = check_colours(&c, self.0.themes.tokens(), "/colours");
-                if !wrong.is_empty() {
-                    return Err(Error::Invalid(wrong));
-                }
-                if !scope.is_empty() {
-                    let kept = self.0.core.choices_in_use(viewer, Choice::Colours).await?;
-                    let others = kept.iter().filter(|k| !k.key.is_empty() && k.key != scope).count();
-                    if others >= MOST_SCOPES {
-                        return Err(Error::Invalid(vec![("/module".into(), "too many modules have colours".into())]));
-                    }
-                }
-                (!c.is_empty()).then(|| serde_json::to_string(&c)).transpose().map_err(failed)?
-            }
-        };
-        Ok(self.0.core.choose(viewer, whose, Choice::Colours, scope, value).await?)
-    }
-
-    /// The theme in force for this person on this kind of device, with every colour worked out.
-    pub async fn resolved_theme(&self, viewer: &Viewer, form_factor: &str) -> Result<Resolved, Error> {
-        let looks = self.in_force(viewer, form_factor).await?;
-        let themes = self.themes().await?;
-        let theme = themes
-            .iter()
-            .map(|(t, _)| t)
-            .find(|t| t.id == looks.theme)
-            .or_else(|| themes.first().map(|(t, _)| t))
-            .ok_or_else(|| Error::Failed("there are no themes".into()))?;
-        let colours = self.0.core.choices_in_use(viewer, Choice::Colours).await?;
-        let mut tokens = theme.colors.clone();
-        // The server's overrides, then the person's, each with what it changes worked out.
-        for own in [false, true] {
-            let over = read_map(colours.iter().find(|c| c.account.is_some() == own && c.key.is_empty()));
-            let derived = self.0.themes.derive(&tokens, &over);
-            tokens.extend(derived);
-        }
-        let modules = looks
-            .scopes
-            .iter()
-            .map(|(module, over)| {
-                let mut all = tokens.clone();
-                all.extend(self.0.themes.derive(&tokens, over));
-                (module.clone(), all)
-            })
-            .collect();
-        Ok(Resolved { id: theme.id.clone(), name: theme.name.clone(), scheme: theme.scheme.clone(), tokens, modules })
     }
 
     /// Where the frame's regions are kept by the person for a kind of device, or by an administrator for a look.
@@ -370,7 +201,7 @@ pub(crate) fn device(form_factor: &str) -> Result<(), Error> {
 }
 
 /// "" for the whole theme, or a module's ID.
-fn scope_ok(scope: &str) -> Result<(), Error> {
+pub(crate) fn scope_ok(scope: &str) -> Result<(), Error> {
     let fine = scope.len() <= 64 && scope.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
     if fine { Ok(()) } else { Err(Error::Invalid(vec![("/module".into(), "isn't a module's ID".into())])) }
 }

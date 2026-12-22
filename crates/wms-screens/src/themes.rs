@@ -1,236 +1,452 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Themes: the colours a look is drawn in. The built-in ones and how colours are worked out from a few come from a
-//! [`ThemeCatalogue`]; administrators import more.
+//! Themes: the colours, shape and type a look is drawn in. The built-in ones and everything worked out from a theme's
+//! few colours are witty-screens'; here are the ones people add, as theme packages, and what is in force for someone.
+//!
+//! A theme an administrator adds is everyone's. A profile's own (where the administrator lets profiles bring them) is
+//! kept under an ID of its own, `own-<account>-<name>`, so it never meets another's and nobody else is told of it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Map, Value};
+#[cfg(test)]
 use witty_screens as ws;
+use witty_screens::themes::{
+    self as catalogue, AUTO_THEME, Made, Palette, PersonalColours, Resolved, ThemeData, ThemeError, ThemeMeta,
+    ThemePackage, ThemeTokens,
+};
+use wms_core::{ArrangedFor, Choice, Chosen, ThemeKept, Viewer};
 
-/// A theme as it is imported and exported.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Theme {
-    /// Its name: lower-case letters, digits, - and _.
-    pub id: String,
-    /// What it is called.
-    pub name: String,
-    /// A few words about it.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
-    /// Who made it.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub author: String,
-    /// dark, light or auto.
-    pub scheme: String,
-    /// The few colours a picker draws it in.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub preview: BTreeMap<String, String>,
-    /// Its colours, by token.
-    pub colors: BTreeMap<String, String>,
-    /// Whatever else it says, such as its shape and type, kept as it came.
+use crate::looks::{InForce, choose_look, failed, read_map, scope_ok};
+use crate::{Error, Screens};
+
+/// The most themes of its own a profile keeps.
+pub const MOST_OWN_THEMES: usize = 5;
+
+/// How the ID of a profile's own theme begins. No theme for everyone may begin so.
+const OWN: &str = "own-";
+
+/// One theme in a list.
+#[derive(Debug, Clone, Serialize)]
+pub struct ThemeInfo {
+    /// Whether it is the person's own, which nobody else has.
+    pub own: bool,
+    /// What it is and looks like.
     #[serde(flatten)]
-    pub rest: Map<String, Value>,
+    pub meta: ThemeMeta,
 }
 
-/// The built-in themes, the colour tokens there are, and how a few colours make the rest.
-pub trait ThemeCatalogue: Send + Sync {
-    /// The themes every server has.
-    fn themes(&self) -> &[Theme];
-    /// The colour tokens a theme has.
-    fn tokens(&self) -> &[&'static str];
-    /// `over` with the colours worked out from it added, laid on `base`: an accent alone gets its tints.
-    fn derive(&self, base: &BTreeMap<String, String>, over: &BTreeMap<String, String>) -> BTreeMap<String, String>;
+/// A file of a theme's package.
+#[derive(Debug, Clone)]
+pub struct ThemeFile {
+    /// Its content type.
+    pub kind: &'static str,
+    /// What's in it.
+    pub body: Vec<u8>,
 }
 
-/// The colour tokens of a theme, as the apps' stylesheets name them.
-const TOKENS: [&str; 29] = [
-    "bg",
-    "bg2",
-    "bg3",
-    "bg4",
-    "fg",
-    "fg2",
-    "fg3",
-    "accent",
-    "accentHover",
-    "accentFg",
-    "accentText",
-    "brandAccent",
-    "danger",
-    "ok",
-    "warn",
-    "border",
-    "borderStrong",
-    "controlLine",
-    "hover",
-    "pressed",
-    "accentSoft",
-    "accentLine",
-    "okSoft",
-    "warnSoft",
-    "dangerSoft",
-    "focus",
-    "onImage",
-    "scrim",
-    "overlay",
-];
-
-/// The house theme's colours, token by token, in the order of [`TOKENS`].
-const HOUSE: [&str; 29] = [
-    "#0f1115",
-    "#171a21",
-    "#1f232c",
-    "#2a2f3a",
-    "#e8eaf0",
-    "#a9afbd",
-    "#848b99",
-    "#6334ff",
-    "#6a4df0",
-    "#ffffff",
-    "#9a7bff",
-    "#9271ff",
-    "#ff5c6c",
-    "#3ad29f",
-    "#e0a030",
-    "#e8eaf01a",
-    "#e8eaf033",
-    "#6f7480",
-    "#e8eaf012",
-    "#e8eaf01f",
-    "#6334ff24",
-    "#6334ff73",
-    "#3ad29f21",
-    "#e0a03021",
-    "#ff5c6c1c",
-    "#9a7bff",
-    "#ffffff",
-    "#000000ad",
-    "#00000099",
-];
-
-/// The see-through shades: each is another token's colour with this much alpha.
-const TINTS: [(&str, &str, u8); 9] = [
-    ("border", "fg", 0x1a),
-    ("borderStrong", "fg", 0x33),
-    ("hover", "fg", 0x12),
-    ("pressed", "fg", 0x1f),
-    ("accentSoft", "accent", 0x24),
-    ("accentLine", "accent", 0x73),
-    ("okSoft", "ok", 0x21),
-    ("warnSoft", "warn", 0x21),
-    ("dangerSoft", "danger", 0x1c),
-];
-
-/// The catalogue until witty-screens carries the themes: the house theme, and the tints worked out from a colour.
-#[derive(Debug)]
-pub struct Plain {
-    themes: Vec<Theme>,
+/// The server's name in the theme in force: how each part is drawn, and which are hard to read.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct NameWarning {
+    /// The part of the name.
+    pub text: String,
+    /// The theme's surface it's hard to read on.
+    pub on: String,
+    /// `dark` or `light` for one of the automatic theme's two; empty for a theme with one.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub variant: String,
+    /// The contrast there is; 4.5 is easy to read.
+    pub ratio: f64,
 }
 
-impl Default for Plain {
-    fn default() -> Self {
-        let colors: BTreeMap<String, String> =
-            TOKENS.iter().zip(HOUSE).map(|(t, c)| ((*t).to_owned(), c.to_owned())).collect();
-        let preview = [("bg", "bg"), ("surface", "bg3"), ("text", "fg"), ("accent", "accent")]
+/// The themes people added that a person can see, worked out, by ID.
+type Added = BTreeMap<String, (ThemeKept, Arc<ThemeData>)>;
+
+/// The colours set over the themes, as each layer.
+#[derive(Default)]
+struct Over {
+    everyone: Palette,
+    modules: BTreeMap<String, Palette>,
+    personal: PersonalColours,
+}
+
+fn over(rows: &[Chosen]) -> Over {
+    let mut out = Over::default();
+    for c in rows {
+        let colours = read_map(Some(c));
+        match (c.account.is_some(), c.key.is_empty()) {
+            (false, true) => out.everyone = colours,
+            (false, false) => _ = out.modules.insert(c.key.clone(), colours),
+            (true, true) => out.personal.tokens = colours,
+            (true, false) => _ = out.personal.modules.insert(c.key.clone(), colours),
+        }
+    }
+    out
+}
+
+/// A theme's rules, broken: each as what's wrong with what was sent.
+fn refused(at: &str, e: &ThemeError) -> Error {
+    Error::Invalid(e.0.iter().map(|s| (at.to_owned(), s.clone())).collect())
+}
+
+fn unknown_theme() -> Error {
+    Error::Invalid(vec![("/theme".into(), "isn't a theme this server has".into())])
+}
+
+impl Screens {
+    /// The themes people added that this person can see (without one, those for everyone). Each package is read once,
+    /// while it stays the same.
+    async fn added(&self, viewer: Option<&Viewer>) -> Result<Added, Error> {
+        let mut out = Added::new();
+        for kept in self.0.core.themes(viewer).await? {
+            let known = self.0.memo.get_or_read(&kept.id, kept.size, kept.stamp, || Err(()));
+            let theme = match known {
+                Ok(theme) => theme,
+                Err(()) => {
+                    let Some(zip) = self.0.core.theme_package(viewer, &kept.id).await? else { continue };
+                    let id = kept.id.clone();
+                    let read = tokio::task::spawn_blocking(move || {
+                        ThemePackage::read(&zip, &id).map(|mut p| {
+                            p.theme.id = id;
+                            p.data()
+                        })
+                    });
+                    match read.await.map_err(failed)? {
+                        Ok(data) => {
+                            self.0.memo.get_or_read(&kept.id, kept.size, kept.stamp, || Ok::<_, Error>(data))?
+                        }
+                        Err(e) => {
+                            tracing::warn!(theme = %kept.id, error = %e, "a theme can't be read");
+                            continue;
+                        }
+                    }
+                }
+            };
+            out.insert(kept.id.clone(), (kept, theme));
+        }
+        Ok(out)
+    }
+
+    /// Every theme this person can choose: the built-in ones, those for everyone and their own.
+    pub async fn themes(&self, viewer: &Viewer) -> Result<Vec<ThemeInfo>, Error> {
+        let added = self.added(Some(viewer)).await?;
+        let metas = added.values().map(|(k, t)| t.meta(k.size, k.stamp / 1000)).collect();
+        Ok(catalogue::list(metas)
             .into_iter()
-            .map(|(k, t)| (k.to_owned(), colors.get(t).cloned().unwrap_or_default()))
-            .collect();
-        let house = Theme {
-            id: "default".into(),
-            name: "Witty".into(),
-            description: "The house look: deep slate with a violet accent.".into(),
-            author: "WittyMediaServer".into(),
-            scheme: "dark".into(),
-            preview,
-            colors,
-            rest: Map::new(),
+            .map(|meta| ThemeInfo { own: added.get(&meta.id).is_some_and(|(k, _)| k.own), meta })
+            .collect())
+    }
+
+    /// Whether this person can choose a theme.
+    pub(crate) async fn has_theme(&self, viewer: &Viewer, whose: ArrangedFor, id: &str) -> Result<bool, Error> {
+        if id == AUTO_THEME || catalogue::is_built_in(id) {
+            return Ok(true);
+        }
+        // Everyone can't wear what only one person can see.
+        let who = (whose == ArrangedFor::Me).then_some(viewer);
+        Ok(self.0.core.themes(who).await?.iter().any(|t| t.id == id))
+    }
+
+    /// One theme's colours, shape and type, for an app that isn't a browser.
+    pub async fn theme(&self, viewer: &Viewer, id: &str) -> Result<ThemeTokens, Error> {
+        if let Some(t) = catalogue::built_in(id) {
+            return Ok(t.tokens());
+        }
+        Ok(self.added(Some(viewer)).await?.get(id).ok_or(Error::NotFound)?.1.tokens())
+    }
+
+    /// One theme's package: what [`Screens::add_theme`] takes.
+    pub async fn theme_package(&self, viewer: &Viewer, id: &str) -> Result<Vec<u8>, Error> {
+        if catalogue::is_built_in(id) {
+            return catalogue::built_in_package(id).ok_or(Error::NotFound);
+        }
+        self.0.core.theme_package(Some(viewer), id).await?.ok_or(Error::NotFound)
+    }
+
+    /// One file of a theme's package, such as a typeface or a picture.
+    pub async fn theme_file(&self, viewer: &Viewer, id: &str, name: &str) -> Result<ThemeFile, Error> {
+        let zip = self.theme_package(viewer, id).await?;
+        let name = catalogue::theme_file_path(name).ok_or(Error::NotFound)?;
+        let id = id.to_owned();
+        let read = tokio::task::spawn_blocking(move || match ThemePackage::read(&zip, &id) {
+            Ok(p) => p.file(&name).map(|(body, kind)| ThemeFile { kind, body }).ok_or(Error::NotFound),
+            Err(e) => Err(failed(e)),
+        });
+        read.await.map_err(failed)?
+    }
+
+    /// Checks a theme package someone sent and keeps it, for the person or by an administrator for everyone, in place
+    /// of the one with its ID. A built-in theme's ID is taken. `name` is its file's name, for a package without an ID.
+    pub async fn add_theme(
+        &self,
+        viewer: &Viewer,
+        whose: ArrangedFor,
+        zip: Vec<u8>,
+        name: &str,
+    ) -> Result<ThemeInfo, Error> {
+        self.may_add(viewer, whose).await?;
+        let name = name.to_owned();
+        let package = tokio::task::spawn_blocking(move || ThemePackage::read(&zip, &name)).await.map_err(failed)?;
+        self.keep_theme(viewer, whose, package.map_err(|e| refused("/", &e))?).await
+    }
+
+    /// Keeps a theme made in the theme maker: a few colours, and the rest worked out from them.
+    pub async fn make_theme(
+        &self,
+        viewer: &Viewer,
+        whose: ArrangedFor,
+        theme: Map<String, Value>,
+    ) -> Result<ThemeInfo, Error> {
+        self.may_add(viewer, whose).await?;
+        let made: Made = serde_json::from_value(theme.into())
+            .map_err(|e| Error::Invalid(vec![("/theme".into(), format!("isn't a theme: {e}"))]))?;
+        let theme = catalogue::make(&made).map_err(|e| refused("/theme", &e))?;
+        let package = ThemePackage::new(theme, BTreeMap::new()).map_err(|e| refused("/theme", &e))?;
+        self.keep_theme(viewer, whose, package).await
+    }
+
+    /// Whether this person may add a theme: an administrator always, a profile for itself where the server lets it.
+    async fn may_add(&self, viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> {
+        let fine = match whose {
+            _ if viewer.is_admin() => true,
+            ArrangedFor::Everyone => false,
+            ArrangedFor::Me => wms_core::may_arrange(viewer) && self.look_policy().await?.profile_themes,
         };
-        Plain { themes: vec![house] }
-    }
-}
-
-impl ThemeCatalogue for Plain {
-    fn themes(&self) -> &[Theme] {
-        &self.themes
+        if fine {
+            Ok(())
+        } else {
+            Err(Error::Core(wms_core::Error::NotAllowed("Adding a theme takes an administrator.")))
+        }
     }
 
-    fn tokens(&self) -> &[&'static str] {
-        &TOKENS
+    async fn keep_theme(
+        &self,
+        viewer: &Viewer,
+        whose: ArrangedFor,
+        mut package: ThemePackage,
+    ) -> Result<ThemeInfo, Error> {
+        let own = whose == ArrangedFor::Me;
+        // One of a person's own that was downloaded and changed keeps its name.
+        let name = own_name(&package.theme.id).to_owned();
+        package.theme.id = if own { format!("{OWN}{}-{name}", viewer.account.id) } else { name };
+        if !catalogue::valid_id(&package.theme.id) {
+            return Err(Error::Invalid(vec![("/theme/id".into(), "is too long".into())]));
+        }
+        let (package, zip) = tokio::task::spawn_blocking(move || package.write().map(|zip| (package, zip)))
+            .await
+            .map_err(failed)?
+            .map_err(failed)?;
+        let most = if own { MOST_OWN_THEMES } else { wms_core::MOST_THEMES };
+        let kept = self.0.core.keep_theme(viewer, whose, &package.theme.id, zip, most).await?;
+        Ok(ThemeInfo { own, meta: package.data().meta(kept.size, kept.stamp / 1000) })
     }
 
-    fn derive(&self, base: &BTreeMap<String, String>, over: &BTreeMap<String, String>) -> BTreeMap<String, String> {
-        let mut out = over.clone();
-        for (token, from, alpha) in TINTS {
-            if over.contains_key(token) || base.get(from) == over.get(from) {
-                continue;
+    /// Deletes a theme someone added: a person's own, or by an administrator one for everyone. A built-in one can't be.
+    pub async fn delete_theme(&self, viewer: &Viewer, id: &str) -> Result<(), Error> {
+        if catalogue::is_built_in(id) {
+            return Err(Error::Core(wms_core::Error::Conflict("A built-in theme can't be deleted.")));
+        }
+        self.0.core.delete_theme(viewer, id).await?;
+        self.0.memo.forget(id);
+        Ok(())
+    }
+
+    /// The theme in force for this person on this kind of device, with everything worked out: the theme, then the
+    /// server's colours, a module's own, and the person's.
+    pub async fn resolved_theme(&self, viewer: &Viewer, form_factor: &str) -> Result<Resolved, Error> {
+        let looks = self.in_force(viewer, form_factor).await?;
+        self.resolve(viewer, looks.look, &looks.theme, looks.own_theme).await
+    }
+
+    /// Resolves a look's theme with the colours in use over it. The server's colours were chosen for the server's
+    /// theme, so a theme the person chose is drawn without them. A theme that's gone gives way to the look's own.
+    pub(crate) async fn resolve(
+        &self,
+        viewer: &Viewer,
+        look: &witty_screens::Experience,
+        theme: &str,
+        own_theme: bool,
+    ) -> Result<Resolved, Error> {
+        let mut over = over(&self.0.core.choices_in_use(viewer, Choice::Colours).await?);
+        if own_theme {
+            over.everyone.clear();
+        }
+        let ours = |id: &str| id == AUTO_THEME || catalogue::is_built_in(id);
+        let added = if ours(theme) { Added::new() } else { self.added(Some(viewer)).await? };
+        let theme = if ours(theme) || added.contains_key(theme) { theme } else { &look.theme };
+        let none = BTreeMap::new();
+        let layers = catalogue::Layers {
+            global: &over.everyone,
+            scopes: &none,
+            module_overrides: &over.modules,
+            personal: &over.personal,
+        };
+        Ok(catalogue::resolve(theme, |id| added.get(id).map(|(_, t)| t.as_ref()), &layers))
+    }
+
+    /// What each module's pages have in colours of their own, for a page's nodes to carry. Most servers have none, and
+    /// then no theme is worked out for a page.
+    pub(crate) async fn scopes(&self, viewer: &Viewer, looks: &InForce) -> Result<BTreeMap<String, Palette>, Error> {
+        let rows = self.0.core.choices_in_use(viewer, Choice::Colours).await?;
+        if rows.iter().all(|c| c.key.is_empty()) {
+            return Ok(BTreeMap::new());
+        }
+        Ok(self.resolve(viewer, looks.look, &looks.theme, looks.own_theme).await?.scope_differences())
+    }
+
+    /// A theme by its ID for a page drawn before anyone signs in: a built-in one or one for everyone.
+    pub(crate) async fn public_theme(&self, ids: [&str; 2]) -> Result<Arc<ThemeData>, Error> {
+        let added = self.added(None).await?;
+        let find = |id: &str| {
+            added.get(id).map(|(_, t)| t.clone()).or_else(|| catalogue::built_in(id).map(|t| Arc::new(t.clone())))
+        };
+        ids.into_iter()
+            .chain([catalogue::DEFAULT_THEME])
+            .find_map(find)
+            .ok_or_else(|| Error::Failed("there are no themes".into()))
+    }
+
+    /// Checks colours someone sent and keeps them in place of what was set; nothing puts them back. What they make hard
+    /// to read is kept all the same, and told.
+    pub async fn set_colours(
+        &self,
+        viewer: &Viewer,
+        whose: ArrangedFor,
+        scope: &str,
+        colours: Option<Map<String, Value>>,
+    ) -> Result<Vec<catalogue::ThemeWarning>, Error> {
+        scope_ok(scope)?;
+        let kept = match colours {
+            None => None,
+            Some(c) => {
+                let colours: Palette = serde_json::from_value(c.into())
+                    .map_err(|_| Error::Invalid(vec![("/colours".into(), "is tokens and colours, as text".into())]))?;
+                let wrong = wrong_colours(&colours);
+                if !wrong.is_empty() {
+                    return Err(Error::Invalid(wrong));
+                }
+                if !scope.is_empty() {
+                    let kept = self.0.core.choices_in_use(viewer, Choice::Colours).await?;
+                    let own = whose == ArrangedFor::Me;
+                    let others = kept
+                        .iter()
+                        .filter(|k| k.account.is_some() == own && !k.key.is_empty() && k.key != scope)
+                        .count();
+                    if others >= catalogue::MAX_SCOPES {
+                        return Err(Error::Invalid(vec![("/module".into(), "too many modules have colours".into())]));
+                    }
+                }
+                Some(catalogue::check_overrides(&colours).map_err(|e| refused("/colours", &e))?)
+                    .filter(|c| !c.is_empty())
             }
-            if let Some(rgb) = over.get(from).and_then(|c| rgb(c)) {
-                out.insert(token.to_owned(), format!("{rgb}{alpha:02x}"));
+        };
+        let value = kept.as_ref().map(serde_json::to_string).transpose().map_err(failed)?;
+        self.0.core.choose(viewer, whose, Choice::Colours, scope, value).await?;
+        if kept.is_none() {
+            return Ok(Vec::new());
+        }
+        let about = match (whose, scope) {
+            (ArrangedFor::Everyone, "") => "global".to_owned(),
+            (ArrangedFor::Everyone, s) => format!("module:{s}"),
+            (ArrangedFor::Me, "") => "personal".to_owned(),
+            (ArrangedFor::Me, s) => format!("personal:{s}"),
+        };
+        // Everyone's colours are judged on the theme they're for, whatever the administrator wears.
+        let mut warnings = match whose {
+            ArrangedFor::Me => self.resolved_theme(viewer, "web").await?.warnings,
+            ArrangedFor::Everyone => {
+                let (look, theme) = self.server_theme("web").await?;
+                self.resolve(viewer, look, &theme, false).await?.warnings
+            }
+        };
+        warnings.retain(|w| w.scope == about);
+        Ok(warnings)
+    }
+
+    /// The theme the server chose for this kind of device, and the look it's for: what someone who chose nothing gets.
+    async fn server_theme(&self, form_factor: &str) -> Result<(&'static witty_screens::Experience, String), Error> {
+        let rows = self.0.core.server_choices(Choice::Look).await?;
+        let (look, chosen) = choose_look(&rows, form_factor);
+        Ok((look, if chosen.theme.is_empty() { look.theme.clone() } else { chosen.theme }))
+    }
+}
+
+/// Which parts of a name are hard to read on the menu's and the page's surface in a theme.
+pub fn name_warnings(theme: &Resolved, parts: &[wms_core::Part]) -> Vec<NameWarning> {
+    let mut out = Vec::new();
+    for (scheme, variant) in &theme.variants {
+        for part in parts.iter().filter(|p| !p.text.trim().is_empty()) {
+            for on in ["bg", "bg2"] {
+                let Some(surface) = variant.tokens.get(on) else { continue };
+                let worst = shades(&part.color, &variant.tokens)
+                    .iter()
+                    .filter_map(|c| catalogue::contrast_ratio(c, surface))
+                    .fold(f64::INFINITY, f64::min);
+                if worst < catalogue::CONTRAST_AA {
+                    out.push(NameWarning {
+                        text: part.text.clone(),
+                        on: on.into(),
+                        variant: if theme.variants.len() > 1 { scheme.clone() } else { String::new() },
+                        ratio: (worst * 100.0).round() / 100.0,
+                    });
+                }
             }
         }
-        out
+    }
+    out
+}
+
+/// The colours a part of the name is drawn in.
+fn shades(colour: &wms_core::Colour, theme: &Palette) -> Vec<String> {
+    let token = |t: &str| theme.get(t).cloned().into_iter().collect();
+    match colour {
+        wms_core::Colour::Fg => token("fg"),
+        wms_core::Colour::Accent => token("accent"),
+        wms_core::Colour::Token { token: t } => token(t),
+        wms_core::Colour::Static { hex } => vec![hex.clone()],
+        wms_core::Colour::Gradient { stops, .. } => stops.clone(),
     }
 }
 
-/// `#rrggbb` of a colour written `#rgb`, `#rrggbb` or `#rrggbbaa`; `None` for `rgb()`.
-fn rgb(colour: &str) -> Option<String> {
-    let hex = colour.strip_prefix('#')?;
-    let long = match hex.len() {
-        3 => hex.chars().flat_map(|c| [c, c]).collect(),
-        6 | 8 => hex[..6].to_owned(),
-        _ => return None,
-    };
-    long.bytes().all(|b| b.is_ascii_hexdigit()).then(|| format!("#{}", long.to_ascii_lowercase()))
+/// A theme's ID without what a profile's own begins with.
+fn own_name(id: &str) -> &str {
+    let rest = id.strip_prefix(OWN).and_then(|r| r.split_once('-'));
+    match rest {
+        Some((account, name)) if account.bytes().all(|b| b.is_ascii_digit()) && !name.is_empty() => name,
+        _ => id,
+    }
 }
 
-/// What's wrong with a set of colours, as (field, words): tokens there are, each a colour.
-pub(crate) fn check_colours(colours: &BTreeMap<String, String>, tokens: &[&str], at: &str) -> Vec<(String, String)> {
-    let mut wrong = Vec::new();
-    if colours.len() > tokens.len() {
-        wrong.push((at.to_owned(), format!("has at most {} colours", tokens.len())));
-    }
-    for (token, colour) in colours {
-        if !tokens.contains(&token.as_str()) {
-            wrong.push((format!("{at}/{token}"), "isn't a colour token a theme has".into()));
-        } else if !ws::valid_colour(colour) {
-            wrong.push((format!("{at}/{token}"), "isn't a colour: use #rrggbb, #rrggbbaa or rgb()".into()));
-        }
-    }
-    wrong
+/// What's wrong with a set of colours, each under its token, so an editor can say so beside it.
+fn wrong_colours(colours: &Palette) -> Vec<(String, String)> {
+    colours
+        .iter()
+        .filter_map(|(token, colour)| {
+            let wrong = if !catalogue::is_colour_token(token) {
+                "isn't a colour token a theme has"
+            } else if catalogue::normalise_colour(colour).is_none() {
+                "isn't a colour: use #rrggbb, #rrggbbaa or rgb()"
+            } else {
+                return None;
+            };
+            Some((format!("/colours/{token}"), wrong.to_owned()))
+        })
+        .collect()
 }
 
-/// What's wrong with a theme someone sent, as (field, words).
-pub(crate) fn check_theme(theme: &Theme, tokens: &[&str]) -> Vec<(String, String)> {
-    let mut wrong = Vec::new();
-    if !ws::valid_id(&theme.id) || theme.id.len() > 40 {
-        wrong.push(("/theme/id".into(), "is lower-case letters, digits, - and _, at most 40".into()));
-    }
-    if theme.name.trim().is_empty() || theme.name.chars().count() > 60 || theme.name.contains(char::is_control) {
-        wrong.push(("/theme/name".into(), "is 1 to 60 characters on one line".into()));
-    }
-    if theme.description.chars().count() > 300 || theme.author.chars().count() > 100 {
-        wrong.push(("/theme/description".into(), "is too long".into()));
-    }
-    if !matches!(theme.scheme.as_str(), "dark" | "light" | "auto") {
-        wrong.push(("/theme/scheme".into(), "is dark, light or auto".into()));
-    }
-    for needed in ["bg", "fg", "accent"] {
-        if !theme.colors.contains_key(needed) {
-            wrong.push((format!("/theme/colors/{needed}"), "is needed".into()));
-        }
-    }
-    wrong.extend(check_colours(&theme.colors, tokens, "/theme/colors"));
-    let preview = ["bg", "surface", "text", "accent"];
-    for (key, colour) in &theme.preview {
-        if !preview.contains(&key.as_str()) || !ws::valid_colour(colour) {
-            wrong.push((format!("/theme/preview/{key}"), "is bg, surface, text or accent, as a colour".into()));
-        }
-    }
-    wrong
+/// A theme's name, colours, shape and type, as the setup screen draws a look in.
+pub(crate) fn sample(theme: &ThemeData) -> Value {
+    serde_json::json!({
+        "id": theme.id(),
+        "name": theme.file.name,
+        "scheme": theme.file.scheme,
+        "tokens": theme.colours,
+        "shape": theme.shape,
+        "type": theme.type_tokens,
+    })
 }
 
 #[cfg(test)]
@@ -238,26 +454,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_accent_brings_its_tints_and_keeps_what_was_set() {
-        let plain = Plain::default();
-        let base = &plain.themes()[0].colors;
-        let over: BTreeMap<String, String> =
-            [("accent".to_owned(), "#FF0000".to_owned()), ("accentLine".to_owned(), "#00ff00".to_owned())].into();
-        let out = plain.derive(base, &over);
-        assert_eq!(out["accentSoft"], "#ff000024");
-        assert_eq!(out["accentLine"], "#00ff00", "what was set stays");
-        assert!(!out.contains_key("border"), "fg didn't change");
-        assert_eq!(plain.derive(base, &BTreeMap::new()), BTreeMap::new());
+    fn a_profiles_own_theme_keeps_its_name() {
+        assert_eq!(own_name("own-12-dusk"), "dusk");
+        assert_eq!(own_name("own-12-my-dusk"), "my-dusk");
+        for plain in ["dusk", "own-dusk", "own-12-", "own-"] {
+            assert_eq!(own_name(plain), plain);
+        }
     }
 
     #[test]
-    fn the_house_theme_passes_its_own_checks() {
-        let plain = Plain::default();
-        let house = &plain.themes()[0];
-        assert_eq!(check_theme(house, plain.tokens()), Vec::new());
-        let wrong = Theme { id: "Bad id".into(), scheme: "dim".into(), colors: BTreeMap::new(), ..house.clone() };
-        let fields: Vec<String> = check_theme(&wrong, plain.tokens()).into_iter().map(|(f, _)| f).collect();
-        assert!(fields.contains(&"/theme/id".to_owned()) && fields.contains(&"/theme/scheme".to_owned()));
-        assert!(fields.contains(&"/theme/colors/accent".to_owned()));
+    fn colours_are_sorted_into_their_layers() {
+        let row = |account, key: &str, value: &str| Chosen { account, key: key.into(), value: value.into() };
+        let rows = [
+            row(None, "", r##"{"accent":"#111111"}"##),
+            row(None, "made.up", r##"{"accent":"#222222"}"##),
+            row(Some(1), "", r##"{"accent":"#333333"}"##),
+            row(Some(1), "made.up", r##"{"accent":"#444444"}"##),
+        ];
+        let o = over(&rows);
+        assert_eq!(o.everyone["accent"], "#111111");
+        assert_eq!(o.modules["made.up"]["accent"], "#222222");
+        assert_eq!(o.personal.tokens["accent"], "#333333");
+        assert_eq!(o.personal.modules["made.up"]["accent"], "#444444");
+    }
+
+    #[test]
+    fn a_name_is_measured_in_the_themes_own_colours() {
+        let theme = &ws::themes::built_in("default").expect("the house theme").colours;
+        assert_eq!(shades(&wms_core::Colour::Accent, theme), [theme["accent"].clone()]);
+        let two = wms_core::Colour::Gradient { stops: vec!["#000000".into(), "#ffffff".into()], angle: 90 };
+        assert_eq!(shades(&two, theme).len(), 2);
     }
 }

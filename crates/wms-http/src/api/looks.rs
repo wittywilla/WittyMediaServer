@@ -7,9 +7,10 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
 use serde::Serialize;
 use witty_client_api::types::{
-    Colours, FormFactor, GetColoursQuery, GetPlacementsQuery, GetThemeQuery, LookChoice, LookChosen, LookInfo,
-    LookList, PersonalFor, PlacementsChange, PreviewLookQuery, ResetColoursQuery, ResetLookQuery, ResetPlacementsQuery,
-    SavePlacementsQuery, SetColoursQuery, ThemeImport, ThemeList, ThemeSummary,
+    AddThemeQuery, Colours, ColoursSet, FormFactor, GetColoursQuery, GetPlacementsQuery, GetThemeFileQuery,
+    GetThemeQuery, LookChoice, LookChosen, LookInfo, LookList, PersonalFor, PlacementsChange, PreviewLookQuery,
+    ResetColoursQuery, ResetLookQuery, ResetPlacementsQuery, SavePlacementsQuery, SetColoursQuery, ThemeList,
+    ThemeMade, ThemeSummary,
 };
 use wms_api::server::LooksApi;
 use wms_api::{Outcome, Problem, rt};
@@ -74,39 +75,53 @@ impl LooksApi for App {
         Ok(json_answer(look)?.into())
     }
 
-    async fn list_themes(&self, _: Caller) -> Outcome<ThemeList> {
-        let themes = self.screens.theme_list().await.map_err(screen_problem)?;
-        let themes = themes
-            .into_iter()
-            .map(|t| ThemeSummary {
-                id: t.id,
-                name: t.name,
-                description: Some(t.description).filter(|d| !d.is_empty()),
-                scheme: t.scheme,
-                builtin: t.builtin,
-                preview: serde_json::to_value(t.preview).ok().and_then(|v| v.as_object().cloned()),
-            })
-            .collect();
-        Ok(ThemeList { themes }.into())
+    async fn list_themes(&self, caller: Caller) -> Outcome<ThemeList> {
+        let themes = self.screens.themes(caller.viewer()?).await.map_err(screen_problem)?;
+        Ok(ThemeList { themes: themes.into_iter().map(summary).collect::<Result<_, _>>()? }.into())
     }
 
-    async fn import_theme(&self, caller: Caller, body: ThemeImport) -> Outcome<ThemeSummary> {
+    async fn add_theme(&self, caller: Caller, query: AddThemeQuery, mut body: rt::Upload) -> Outcome<ThemeSummary> {
         let viewer = caller.viewer()?;
-        let t = self.screens.import_theme(viewer, body.theme).await.map_err(screen_problem)?;
-        Ok(ThemeSummary {
-            id: t.id,
-            name: t.name,
-            description: Some(t.description).filter(|d| !d.is_empty()),
-            scheme: t.scheme,
-            builtin: false,
-            preview: serde_json::to_value(t.preview).ok().and_then(|v| v.as_object().cloned()),
+        let mut zip = Vec::new();
+        while let Some(piece) = body.chunk().await? {
+            zip.extend_from_slice(&piece);
         }
-        .into())
+        let name = query.name.unwrap_or_default();
+        let added = self.screens.add_theme(viewer, whose(query.r#for), zip, &name).await.map_err(screen_problem)?;
+        Ok(summary(added)?.into())
     }
 
-    async fn export_theme(&self, _: Caller, theme_id: String) -> Outcome<Response> {
-        let theme = self.screens.theme(&theme_id).await.map_err(screen_problem)?.ok_or_else(Problem::not_found)?;
+    async fn make_theme(&self, caller: Caller, body: ThemeMade) -> Outcome<ThemeSummary> {
+        let viewer = caller.viewer()?;
+        let made = self.screens.make_theme(viewer, whose(body.r#for), body.theme).await.map_err(screen_problem)?;
+        Ok(summary(made)?.into())
+    }
+
+    async fn get_theme_tokens(&self, caller: Caller, theme_id: String) -> Outcome<Response> {
+        let theme = self.screens.theme(caller.viewer()?, &theme_id).await.map_err(screen_problem)?;
         Ok(json_answer(&theme)?.into())
+    }
+
+    async fn download_theme(&self, caller: Caller, theme_id: String) -> Outcome<Response> {
+        let zip = self.screens.theme_package(caller.viewer()?, &theme_id).await.map_err(screen_problem)?;
+        // The ID was found, so it's lower-case letters, digits, dots, dashes and underscores.
+        let name = HeaderValue::from_str(&format!("attachment; filename=\"{theme_id}.zip\""))
+            .map_err(|e| Problem::internal(&e))?;
+        let kind = HeaderValue::from_static("application/zip");
+        Ok(([(header::CONTENT_TYPE, kind), (header::CONTENT_DISPOSITION, name)], zip).into_response().into())
+    }
+
+    async fn get_theme_file(&self, caller: Caller, theme_id: String, query: GetThemeFileQuery) -> Outcome<Response> {
+        let viewer = caller.viewer()?;
+        let file = self.screens.theme_file(viewer, &theme_id, &query.name).await.map_err(screen_problem)?;
+        let headers = [
+            (header::CONTENT_TYPE, HeaderValue::from_static(file.kind)),
+            (header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600")),
+            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+            // Someone else's file: opened by itself, it runs nothing and reaches nothing.
+            (header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox")),
+        ];
+        Ok((headers, file.body).into_response().into())
     }
 
     async fn delete_theme(&self, caller: Caller, theme_id: String) -> Outcome<()> {
@@ -115,10 +130,20 @@ impl LooksApi for App {
     }
 
     async fn get_theme(&self, caller: Caller, query: GetThemeQuery) -> Outcome<Response> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Answer {
+            #[serde(flatten)]
+            theme: witty_screens::themes::Resolved,
+            name_warnings: Vec<wms_screens::NameWarning>,
+        }
         let viewer = caller.viewer()?;
         let device = query.form_factor.map(form_factor).unwrap_or("web");
         let theme = self.screens.resolved_theme(viewer, device).await.map_err(screen_problem)?;
-        let json = serde_json::to_vec(&theme).map_err(|e| Problem::internal(&e))?;
+        let s = self.core.settings().await.map_err(problem)?;
+        let parts = wms_core::name_parts(&s.server_name, &s.name_colouring, &s.name_spans);
+        let name_warnings = wms_screens::name_warnings(&theme, &parts);
+        let json = serde_json::to_vec(&Answer { theme, name_warnings }).map_err(|e| Problem::internal(&e))?;
         Ok(tagged(&caller, "theme", json).into())
     }
 
@@ -130,12 +155,13 @@ impl LooksApi for App {
         Ok(Colours { colours }.into())
     }
 
-    async fn set_colours(&self, caller: Caller, query: SetColoursQuery, body: Colours) -> Outcome<()> {
+    async fn set_colours(&self, caller: Caller, query: SetColoursQuery, body: Colours) -> Outcome<ColoursSet> {
         let viewer = caller.viewer()?;
         let scope = query.module.unwrap_or_default();
         let colours = Some(body.colours);
-        self.screens.set_colours(viewer, whose(query.r#for), &scope, colours).await.map_err(screen_problem)?;
-        Ok(().into())
+        let warnings =
+            self.screens.set_colours(viewer, whose(query.r#for), &scope, colours).await.map_err(screen_problem)?;
+        Ok(ColoursSet { warnings: warnings.iter().map(object).collect::<Result<_, _>>()? }.into())
     }
 
     async fn reset_colours(&self, caller: Caller, query: ResetColoursQuery) -> Outcome<()> {
@@ -228,6 +254,61 @@ impl LooksApi for App {
         let theme = query.theme.unwrap_or_default();
         let preview = self.screens.preview_look(&query.look, &theme, device, viewport).await.map_err(screen_problem)?;
         Ok(json_answer(&preview)?.into())
+    }
+}
+
+/// A theme, as the list says it.
+fn summary(t: wms_screens::ThemeInfo) -> Result<ThemeSummary, Problem> {
+    let m = t.meta;
+    let text = |s: String| Some(s).filter(|s| !s.is_empty());
+    let design = Design {
+        colors: &m.colors,
+        radius: m.radius,
+        shape: &m.shape,
+        type_tokens: &m.type_tokens,
+        tv: &m.tv,
+        finish: &m.finish,
+        scene: &m.scene,
+        preview: &m.preview,
+        fonts: &m.fonts,
+    };
+    let design = object(&design)?;
+    Ok(ThemeSummary {
+        id: m.id,
+        name: m.name,
+        description: text(m.description),
+        author: text(m.author),
+        version: text(m.version),
+        scheme: m.scheme.as_str().into(),
+        builtin: m.builtin,
+        own: t.own,
+        size: i64::try_from(m.size).unwrap_or(i64::MAX),
+        changed_at: (m.mod_time > 0).then_some(m.mod_time),
+        design,
+    })
+}
+
+/// What a theme in a list looks like.
+#[derive(Serialize)]
+struct Design<'a> {
+    colors: &'a witty_screens::themes::Palette,
+    radius: f64,
+    shape: &'a witty_screens::themes::Shape,
+    #[serde(rename = "type")]
+    type_tokens: &'a witty_screens::themes::TypeTokens,
+    tv: &'a witty_screens::themes::Tv,
+    finish: &'a witty_screens::themes::Finish,
+    scene: &'a witty_screens::themes::Scene,
+    preview: &'a witty_screens::themes::Preview,
+    fonts: &'a [witty_screens::themes::FontFace],
+}
+
+/// Something of the renderer's as the JSON object the contract sends it as.
+fn object(value: &impl Serialize) -> Result<serde_json::Map<String, serde_json::Value>, Problem> {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::Object(o)) => Ok(o),
+        Ok(_) => Err(Problem::internal(&"not an object")),
+        Err(e) => Err(Problem::internal(&e)),
     }
 }
 

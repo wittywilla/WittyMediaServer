@@ -7187,6 +7187,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-credits"
+version = "0.10.0-alpha"
+dependencies = [
+ "flate2",
+ "serde_json",
+]
+
+[[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
 dependencies = [

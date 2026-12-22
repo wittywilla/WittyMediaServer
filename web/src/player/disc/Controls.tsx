@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useEffect, useRef, useState } from 'react'
+// The control bar of a disc's film: the film player's own bar (app/player/bar), given what a disc has. What a disc has
+// more of, camera angles and its menus, is under More.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { MoreMenu, SpeedMenu, type MoreRow } from '../../app/player/bar/MoreMenu'
+import { PlayerBar, type BarMenu } from '../../app/player/bar/PlayerBar'
+import { ScenePanel } from '../../app/player/bar/ScenePanel'
+import { Timeline, type Mark } from '../../app/player/bar/Timeline'
+import '../../app/player/bar/bar.css'
 import { t } from '../../i18n'
-import { IconAngle, IconAudio, IconFull, IconNext, IconPause, IconPlay, IconPrev, IconRemote, IconSubs } from '../../icons'
+import { IconAngle, IconMenu } from '../../icons'
 import { useVideoState } from './hooks'
 
-export type PickKind = 'audio' | 'subtitle' | 'angle' | 'speed'
-
-/** 1:05:09 or 5:09. */
-export function fmtTime(sec: number): string {
-  const s = Math.max(0, Math.floor(sec || 0))
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
-  const two = (n: number) => String(n).padStart(2, '0')
-  return h ? `${h}:${two(m)}:${two(r)}` : `${m}:${two(r)}`
-}
+export type PickKind = 'audio' | 'subtitle' | 'angle'
 
 type Props = {
   video: React.RefObject<HTMLVideoElement | null>
   duration: number
+  /** Where the chapters start, in seconds. */
   chapters: number[]
   /** Names of the chapters, in order; an empty one is unnamed. */
   chapterNames?: string[]
@@ -27,90 +27,114 @@ type Props = {
   onPrev: () => void
   onNext: () => void
   onTogglePlay: () => void
+  /** The disc allows no moving in time here, or no going to another chapter. */
+  seekLocked: boolean
+  skipLocked: boolean
+  onVolume: (volume: number, muted: boolean) => void
   audio: number
   subtitles: number
   angles: number
   onPick: (k: PickKind) => void
-  showSpeed: boolean
+  /** None where the disc allows no other speed. */
+  speed?: { now: number; all: number[]; pick: (x: number) => void }
   showSeek: boolean
   showChapterMarks: boolean
   remoteOn: boolean
   onRemote: () => void
+  onTitleMenu: () => void
   onFullscreen: () => void
 }
 
-/** The control bar of a disc's film: scenes, play and pause, the timeline with its chapter marks, and the track pickers. */
-export function Controls({ video, duration, chapters, chapterNames, chapterPic, onSeek, onPrev, onNext, onTogglePlay, audio, subtitles, angles, onPick, showSpeed, showSeek, showChapterMarks, remoteOn, onRemote, onFullscreen }: Props) {
-  const st = useVideoState(video)
-  const bar = useRef<HTMLDivElement | null>(null)
-  const [aim, setAim] = useState<number | null>(null)
-  const [scrubbing, setScrubbing] = useState(false)
-  const total = duration || video.current?.duration || 0
-  const at = (clientX: number) => {
-    const r = bar.current?.getBoundingClientRect()
-    return r && r.width ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * total : 0
-  }
-  const scene = (sec: number) => Math.max(0, chapters.filter((c) => c <= sec + 0.5).length)
+/** How loud the film is, as the element itself says: the volume keys and another device's remote change it too. */
+function useVolume(video: React.RefObject<HTMLVideoElement | null>) {
+  const [loud, setLoud] = useState({ volume: 1, muted: false })
+  useEffect(() => {
+    const v = video.current
+    if (!v) return
+    const read = () => setLoud({ volume: v.volume, muted: v.muted })
+    read()
+    v.addEventListener('volumechange', read)
+    return () => v.removeEventListener('volumechange', read)
+  }, [video])
+  return loud
+}
+
+function useFullscreen() {
+  const [on, setOn] = useState(() => !!document.fullscreenElement)
+  useEffect(() => {
+    const read = () => setOn(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', read)
+    return () => document.removeEventListener('fullscreenchange', read)
+  }, [])
+  return on
+}
+
+export function Controls(p: Props) {
+  const { chapters, chapterNames, chapterPic } = p
+  const st = useVideoState(p.video)
+  const loud = useVolume(p.video)
+  const fullscreen = useFullscreen()
+  const root = useRef<HTMLDivElement | null>(null)
+  const [pop, setPop] = useState<BarMenu | null>(null)
+  const total = p.duration || p.video.current?.duration || 0
+  const length = Number.isFinite(total) ? total : 0
+  const marks: Mark[] = useMemo(() => chapters.map((start, i) => {
+    const scene = t('Scene {n}', { n: i + 1 })
+    return { start, name: chapterNames?.[i] ? `${chapterNames[i]} · ${scene}` : scene }
+  }), [chapters, chapterNames])
+  const sceneAt = (sec: number) => marks.filter((m) => m.start <= sec + 0.5).length
   // The picture of the scene under the pointer is asked for only once the pointer has rested on it, and one at a time:
   // a new scene replaces the one being loaded.
-  const aimed = aim != null && chapters.length > 1 ? scene(aim) : 0
+  const [aimed, setAimed] = useState(0)
   const [pic, setPic] = useState(0)
+  const [bad, setBad] = useState<Set<string>>(() => new Set())
   useEffect(() => {
-    if (!aimed || !chapterPic) { setPic(0); return }
-    const timer = setTimeout(() => setPic(aimed), 250)
-    return () => clearTimeout(timer)
-  }, [aimed, chapterPic])
-  const [bad, setBad] = useState<Set<number>>(() => new Set())
-  const aimName = aimed ? chapterNames?.[aimed - 1] : ''
+    setPic(0)
+    if (!aimed || !chapterPic) return
+    const src = chapterPic(aimed)
+    if (bad.has(src)) return
+    let gone = false
+    const timer = setTimeout(() => {
+      const img = new Image()
+      img.onload = () => { if (!gone) setPic(aimed) }
+      img.onerror = () => setBad((b) => new Set(b).add(src))
+      img.src = src
+    }, 250)
+    return () => { gone = true; clearTimeout(timer) }
+    // The address is made anew on every draw; the scene says when it changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aimed])
+
+  // A menu closed by a key hands the focus back to the button that opened it.
+  const close = (refocus: boolean) => {
+    const opener = pop ? root.current?.querySelector<HTMLElement>(`[data-menu="${pop}"]`) : null
+    setPop(null)
+    if (refocus) opener?.focus({ preventScroll: true })
+  }
+  const then = (f: () => void) => () => { setPop(null); f() }
+  const rows: MoreRow[] = [
+    ...(p.angles > 1 ? [{ key: 'angle', icon: <IconAngle />, label: t('Video version (camera angle)'), run: then(() => p.onPick('angle')) }] : []),
+    { key: 'title', icon: <IconMenu />, label: t('Title menu'), run: then(p.onTitleMenu) },
+  ]
+  const by = (sec: number) => p.onSeek(Math.min(length || Infinity, Math.max(0, (p.video.current?.currentTime ?? st.time) + sec)))
   return (
-    <div className="dp-bottom" onClick={(e) => e.stopPropagation()}>
-      {showSeek && total > 0 && (
-        <div className="dp-seek-row">
-          <span className="dp-time">{fmtTime(st.time)}</span>
-          <div ref={bar} className={'dp-seek' + (scrubbing ? ' scrubbing' : '')} role="slider" tabIndex={0} aria-label={t('Seek')}
-            aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(st.time)} aria-valuetext={fmtTime(st.time)}
-            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setScrubbing(true); setAim(at(e.clientX)) }}
-            onPointerMove={(e) => { if (scrubbing || e.pointerType === 'mouse') setAim(at(e.clientX)) }}
-            onPointerUp={(e) => { if (scrubbing) onSeek(at(e.clientX)); setScrubbing(false) }}
-            onPointerLeave={() => { if (!scrubbing) setAim(null) }}
-            onPointerCancel={() => { setScrubbing(false); setAim(null) }}
-            onKeyDown={(e) => {
-              // The arrows seek on the timeline itself: the player's own keys must not hear them as well.
-              const step = e.key === 'ArrowRight' ? 10 : e.key === 'ArrowLeft' ? -10 : 0
-              if (!step) return
-              e.preventDefault(); e.stopPropagation()
-              onSeek(Math.min(total, Math.max(0, (video.current?.currentTime || 0) + step)))
-            }}>
-            <div className="dp-seek-buf" style={{ width: `${Math.min(100, (st.buffered / total) * 100)}%` }} />
-            <div className="dp-seek-pos" style={{ width: `${Math.min(100, ((scrubbing && aim != null ? aim : st.time) / total) * 100)}%` }} />
-            {showChapterMarks && chapters.slice(1).map((c) => <span key={c} className="dp-mark" style={{ left: `${(c / total) * 100}%` }} aria-hidden="true" />)}
-            {aim != null && (
-              <span className="dp-aim" style={{ left: `${(aim / total) * 100}%` }}>
-                {pic > 0 && pic === aimed && chapterPic && !bad.has(pic) && (
-                  <img className="dp-aim-pic" src={chapterPic(pic)} alt="" onError={() => setBad((b) => new Set(b).add(pic))} />
-                )}
-                {aimName ? `${aimName} · ` : ''}{fmtTime(aim)}{aimed ? ` · ${t('Scene {n}', { n: aimed })}` : ''}
-              </span>
-            )}
-          </div>
-          <span className="dp-time">{fmtTime(total)}</span>
-        </div>
-      )}
-      <div className="dp-ctl">
-        <div className="dp-ctl-left">
-          <button type="button" className="dp-ibtn" onClick={onPrev} title={t('Previous chapter')} aria-label={t('Previous chapter')}><IconPrev /></button>
-          <button type="button" className="dp-ibtn big" onClick={onTogglePlay} title={st.playing ? t('Pause (space)') : t('Play (space)')} aria-label={st.playing ? t('Pause') : t('Play')}>{st.playing ? <IconPause /> : <IconPlay />}</button>
-          <button type="button" className="dp-ibtn" onClick={onNext} title={t('Next chapter')} aria-label={t('Next chapter')}><IconNext /></button>
-          {!showSeek && <span className="dp-time">{fmtTime(st.time)}</span>}
-        </div>
-        <div className="dp-ctl-right">
-          {audio > 1 && <button type="button" className="dp-ibtn" onClick={() => onPick('audio')} title={t('Audio & language (a)')} aria-label={t('Audio & language')} aria-haspopup="dialog"><IconAudio /></button>}
-          {subtitles > 0 && <button type="button" className="dp-ibtn" onClick={() => onPick('subtitle')} title={t('Subtitles (s)')} aria-label={t('Subtitles')} aria-haspopup="dialog"><IconSubs /></button>}
-          {angles > 1 && <button type="button" className="dp-ibtn" onClick={() => onPick('angle')} title={t('Video version (camera angle)')} aria-label={t('Video version (camera angle)')} aria-haspopup="dialog"><IconAngle /></button>}
-          {showSpeed && <button type="button" className="dp-btn sm" onClick={() => onPick('speed')} aria-haspopup="dialog">{t('Speed')}</button>}
-          <button type="button" className={'dp-btn sm remote-toggle' + (remoteOn ? ' primary' : '')} onClick={onRemote} aria-pressed={remoteOn} title={t('Show or hide the on-screen remote (r)')}><IconRemote /> <span>{t('Remote')}</span></button>
-          <button type="button" className="dp-ibtn" onClick={onFullscreen} title={t('Full screen (f)')} aria-label={t('Full screen')}><IconFull /></button>
-        </div>
+    <div className="dp-bottom pb" ref={root} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <div className="pb-bottom">
+        {p.showSeek && length > 0 && (
+          <Timeline now={st.time} duration={length} buffered={st.buffered} marks={marks} showMarks={p.showChapterMarks} disabled={p.seekLocked}
+            picture={pic > 0 && pic === aimed && chapterPic ? chapterPic(pic) : undefined}
+            onAim={(sec) => setAimed(sec == null || marks.length < 2 ? 0 : sceneAt(sec))} onSeek={p.onSeek} />
+        )}
+        <PlayerBar now={st.time} duration={p.showSeek ? length : 0} paused={!st.playing}
+          muted={loud.muted} volume={loud.volume} onMute={() => p.onVolume(loud.volume || 1, !loud.muted && loud.volume > 0)} onVolume={(v) => p.onVolume(v, false)}
+          onToggle={p.onTogglePlay} onBack={() => by(-10)} onForward={() => by(30)} canForward={length <= 0 || st.time < length - 1}
+          onPrev={p.skipLocked ? undefined : p.onPrev} onNext={p.skipLocked ? undefined : p.onNext} locked={p.seekLocked && p.skipLocked}
+          onAudio={p.audio > 1 ? () => p.onPick('audio') : undefined} onSubtitles={p.subtitles > 0 ? () => p.onPick('subtitle') : undefined}
+          speed={p.speed?.now} chapters={p.showSeek && !p.seekLocked && marks.length > 1} remoteOn={p.remoteOn} onRemote={p.onRemote}
+          open={pop} onMenu={(m) => setPop(pop === m ? null : m)} fullscreen={fullscreen} onFullscreen={p.onFullscreen} />
+        {pop === 'speed' && p.speed && <SpeedMenu speeds={p.speed.all} now={p.speed.now} onPick={(x) => { p.speed!.pick(x); close(true) }} onClose={close} />}
+        {pop === 'more' && <MoreMenu rows={rows} onClose={close} />}
+        {pop === 'chapters' && <ScenePanel marks={marks} current={Math.max(0, sceneAt(st.time) - 1)} picture={chapterPic && ((i) => chapterPic(i + 1))} onPick={(s) => { p.onSeek(s); close(true) }} onClose={close} />}
       </div>
     </div>
   )

@@ -91,12 +91,6 @@
 @media (prefers-reduced-motion: no-preference) { .ap-pill, .ap-choice, .ap-tab { transition: background var(--dur-3, 150ms) var(--ease-standard, ease); } }
 @media (forced-colors: active) { .ap-pill, .ap-tab.on { border: 1px solid ButtonText; } }
 
-/* A double tap's skip, over the side it was on, for a moment. */
-.ap-skip { position: absolute; inset-block-start: 50%; translate: 0 -50%; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-full); background: var(--scrim); color: var(--on-image); font-weight: 600; pointer-events: none; animation: ap-skip 0.7s ease-out forwards; }
-.ap-skip-left { inset-inline-start: 12%; }
-.ap-skip-right { inset-inline-end: 12%; }
-@keyframes ap-skip { from { opacity: 1; } to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ap-skip { animation: none; } }
 
 /* The words, beside the picture and between the controls: it goes on playing behind them. */
 .ap-lyrics {
@@ -130,3 +124,5 @@
   .ap-full :is(.ap-video, .ap-controls) { transition: inset-block-end var(--dur-2); }
   .ap-full .pb { transition: opacity var(--dur-2), inset-block-end var(--dur-2); } /* with the bar's own fade (bar/bar.css) */
 }
+/* For the length of a double tap, controls that have just come up let the finger through to the picture. */
+.ap[data-guard] :is(button, [role="slider"], input) { pointer-events: none; }

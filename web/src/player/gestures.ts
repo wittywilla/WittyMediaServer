@@ -32,35 +32,31 @@ export function pictureTap(tap: Tap): TapAction {
   return 'toggle-play'
 }
 
-// A double tap on the left or right third of the picture skips back or on, as on other streaming apps; each more tap
-// in the run skips again. The middle third has no double tap: two taps there are two taps.
+// A double tap on the left or right third of the picture skips back or on, as phones' video players have it. While the
+// mark of a skip is still up, one tap is enough: on the same side it adds another ten seconds, on the other side it
+// turns round and counts from ten again. The middle third has no double tap: two taps there are two taps.
 export const DOUBLE_TAP_MS = 300
+export const MORE_TAPS_MS = 650
 export const SKIP_SECONDS = 10
 export type Side = 'left' | 'middle' | 'right'
 export const sideOf = (fraction: number): Side => (fraction < 1 / 3 ? 'left' : fraction > 2 / 3 ? 'right' : 'middle')
-// What is remembered between taps: when and where the last one was, how many the run has had, and whether the
-// controls were hidden before the run's first tap. That tap showed or hid them at once, with no wait to see whether
-// a second follows; a run that turns out to be a skip puts them back as they were.
-export type TapRun = { at: number; side: Side; count: number; hiddenBefore: boolean }
+// What is remembered between taps: when and where the last one was, and how many the run has had.
+export type TapRun = { at: number; side: Side; count: number }
 export type RunStep = {
   run: TapRun
   // 0: a single tap (do what pictureTap says). -1 or 1: skip back or on by SKIP_SECONDS.
   skip: -1 | 0 | 1
   // The seconds this run has skipped so far, for the mark over the picture (10, 20, 30…).
   total: number
-  // On the run's second tap only: put the controls back as they were before the first.
-  restoreHidden: boolean | null
+  // The skip begins: the controls the first tap may have brought go, so the picture and the mark are all there is.
+  begins: boolean
 }
-export function tapRun(prev: TapRun | null, tap: { at: number; side: Side; hidden: boolean }): RunStep {
-  const goesOn = !!prev && tap.side !== 'middle' && tap.side === prev.side && tap.at >= prev.at && tap.at - prev.at <= DOUBLE_TAP_MS
-  if (!goesOn || !prev) return { run: { at: tap.at, side: tap.side, count: 1, hiddenBefore: tap.hidden }, skip: 0, total: 0, restoreHidden: null }
-  const count = prev.count + 1
-  return {
-    run: { ...prev, at: tap.at, count },
-    skip: tap.side === 'left' ? -1 : 1,
-    total: (count - 1) * SKIP_SECONDS,
-    restoreHidden: count === 2 ? prev.hiddenBefore : null,
-  }
+export function tapRun(prev: TapRun | null, tap: { at: number; side: Side }): RunStep {
+  const skipping = !!prev && prev.count > 1
+  const inTime = !!prev && tap.at >= prev.at && tap.at - prev.at <= (skipping ? MORE_TAPS_MS : DOUBLE_TAP_MS)
+  if (!prev || !inTime || tap.side === 'middle' || (tap.side !== prev.side && !skipping)) return { run: { ...tap, count: 1 }, skip: 0, total: 0, begins: false }
+  const count = tap.side === prev.side ? prev.count + 1 : 2
+  return { run: { ...tap, count }, skip: tap.side === 'left' ? -1 : 1, total: (count - 1) * SKIP_SECONDS, begins: !skipping }
 }
 
 // Subtitles the browser draws sit a number of text lines above the bottom of the picture. Three clears the bar on a

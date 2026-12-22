@@ -608,7 +608,6 @@ fn a_version_before_that_cant_read_the_data_isnt_gone_back_to() {
 fn a_module_accepted_for_another_server_is_left_alone() {
     let fx = fixture();
     let folder = install(&fx, "later", "1.0.0", ">=0.10.5");
-    fx.sql("ALTER TABLE modules ADD COLUMN accepted TEXT NOT NULL DEFAULT '[]'");
     assert_eq!(fx.run(&["module-versions"]).issues.len(), 1, "nobody accepted it");
     fx.sql("UPDATE modules SET accepted = '[\"server\"]'");
     assert!(fx.run(&["module-versions"]).issues.is_empty(), "an administrator accepted that");

@@ -469,8 +469,7 @@ fn wider(old: &Permission, new: &Permission) -> bool {
         new.iter().any(|n| !old.contains(n))
     }
     let ports = |p: &Permission| p.ports.iter().map(|r| (r.protocol.clone(), r.from, r.to)).collect::<Vec<_>>();
-    (new.any && !old.any)
-        || (!old.any && more(&old.hosts, &new.hosts))
+    (!old.any && (new.any || more(&old.hosts, &new.hosts)))
         || more(&old.programs, &new.programs)
         || more(&old.libraries, &new.libraries)
         || more(&old.devices, &new.devices)

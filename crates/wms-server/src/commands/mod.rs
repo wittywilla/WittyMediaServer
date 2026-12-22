@@ -346,6 +346,7 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
     let options = wms_instance::start::Options {
         data_dir: config.data_dir.clone(),
         listen: config.listen,
+        open_port: &wms_http::open_port,
         restarted: config.started.restarted,
         watch_stdin: config.watch_stdin,
         point_at: &point_at,
@@ -411,8 +412,7 @@ mod tests {
     #[test]
     fn every_table_of_every_area_is_in_a_part_of_a_backup_or_never() {
         let dir = tempfile::tempdir().expect("folder");
-        drop(wms_db::Db::open(dir.path()).expect("database"));
-        wms_db::bring_up(dir.path(), &areas()).expect("every area");
+        wms_db::build(dir.path(), &areas()).expect("every area");
         let c = wms_db::rusqlite::Connection::open(dir.path().join(wms_db::FILE)).expect("open");
         let mut q = c.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table'").expect("prepare");
         let tables: Vec<(String, String)> =

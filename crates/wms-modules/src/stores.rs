@@ -334,8 +334,11 @@ impl Modules {
     }
 }
 
+/// A list and its signature.
+type Signed = (Vec<u8>, Vec<u8>);
+
 /// A file and its signature, when both are there.
-fn both(file: &Path) -> Result<Option<(Vec<u8>, Vec<u8>)>, Error> {
+fn both(file: &Path) -> Result<Option<Signed>, Error> {
     let mut sig = file.as_os_str().to_owned();
     sig.push(".sig");
     match (std::fs::read(file), std::fs::read(sig)) {

@@ -70,7 +70,7 @@ async fn only_administrators_ask_or_change() {
 
 #[tokio::test]
 async fn it_starts_off_and_says_so() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     let view = owner.get_remote().await.unwrap();
     let s = &view.settings;
@@ -94,7 +94,7 @@ async fn it_starts_off_and_says_so() {
 
 #[tokio::test]
 async fn a_change_keeps_what_it_does_not_name() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     let view = owner.change_remote(&with_address()).await.unwrap();
     assert!(view.settings.enabled && view.settings.method == "router");
@@ -120,7 +120,7 @@ async fn a_change_keeps_what_it_does_not_name() {
 
 #[tokio::test]
 async fn settings_that_cannot_be_used_are_refused_and_not_kept() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     let temp = std::env::temp_dir();
     let wrong = [
@@ -173,7 +173,7 @@ async fn settings_that_cannot_be_used_are_refused_and_not_kept() {
 
 #[tokio::test]
 async fn unencrypted_connections_take_a_warning_accepted_and_the_password() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     let on = RemoteChange { enabled: Some(true), allow_plain_away: Some(true), ..Default::default() };
     assert_eq!(code(owner.change_remote(&on).await), "accept_needed");
@@ -193,7 +193,7 @@ async fn unencrypted_connections_take_a_warning_accepted_and_the_password() {
 
 #[tokio::test]
 async fn the_outside_test_is_a_secret_address_that_something_outside_must_visit() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     let test = RemoteTestStart { address: "https://media.example.com".into() };
     let refused = problem(owner.start_remote_test(&test).await);
@@ -221,7 +221,7 @@ async fn the_outside_test_is_a_secret_address_that_something_outside_must_visit(
     assert!(view.last_proof.is_none());
 
     // From outside it proves the way in.
-    let (status, _, page) = server.send("GET", &path, &[("x-forwarded-for", "192.0.2.9")]).await;
+    let (status, _, page) = server.send("GET", &path, &support::AWAY).await;
     assert_eq!(status.as_u16(), 200);
     assert!(page.contains("It works!"), "{page}");
     let view = owner.get_remote().await.unwrap();
@@ -238,7 +238,7 @@ async fn the_outside_test_is_a_secret_address_that_something_outside_must_visit(
 
 #[tokio::test]
 async fn the_checklist_stops_without_an_address_and_goes_on_with_one() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     let steps = owner.check_remote().await.unwrap().steps;
     assert_eq!(steps.len(), 1);
@@ -256,7 +256,7 @@ async fn the_checklist_stops_without_an_address_and_goes_on_with_one() {
 
 #[tokio::test]
 async fn the_router_is_looked_for_and_remembered_and_nothing_else_is_asked() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     let found = owner.look_for_router().await.unwrap();
     assert!(!found.found && found.error.is_some());
@@ -268,7 +268,7 @@ async fn the_router_is_looked_for_and_remembered_and_nothing_else_is_asked() {
 
 #[tokio::test]
 async fn lockouts_after_wrong_passwords_can_be_cleared() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     add_adult(&owner).await;
     let wrong = Credentials {
@@ -290,7 +290,7 @@ async fn lockouts_after_wrong_passwords_can_be_cleared() {
 
 #[tokio::test]
 async fn the_standing_is_for_anyone_signed_in_and_for_this_computer() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     add_adult(&owner).await;
     let adult = server.sign_in("adult").await;
@@ -298,7 +298,7 @@ async fn the_standing_is_for_anyone_signed_in_and_for_this_computer() {
     let tray = server.client().get_remote_status().await.unwrap();
     assert_eq!(tray.standing.subject, "Home network only");
     assert_eq!(tray.public_url, "");
-    assert_eq!(code(server.away().get_remote_status().await), "signed_out");
+    assert_eq!(code(server.away().get_remote_status().await), "home_only");
     assert_eq!(code(server.home().get_remote_status().await), "signed_out");
     assert_eq!(adult.get_remote_status().await.unwrap().standing, tray.standing);
 
@@ -325,7 +325,7 @@ async fn the_standing_is_for_anyone_signed_in_and_for_this_computer() {
 
 #[tokio::test]
 async fn the_encrypted_port_opens_serves_and_closes() {
-    let server = Server::start().await;
+    let server = Server::start_closed().await;
     let owner = server.owner().await;
     let made = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
     let folder = tempfile::tempdir().unwrap();
@@ -400,4 +400,33 @@ async fn without_the_service_every_operation_that_needs_it_says_so() {
     // These two are the sign-in rules' and the sessions', not the service's.
     owner.clear_remote_lockouts().await.unwrap();
     assert_eq!(owner.end_plain_sessions().await.unwrap().ended, 0);
+}
+
+#[tokio::test]
+async fn nobody_away_gets_in_until_the_owner_opens_the_server() {
+    let server = Server::start_closed().await;
+    let owner = server.owner().await;
+    // Not to sign in, not to ask anything, and not for a page. The home network notices nothing.
+    let sign_in =
+        Credentials { name: "owner".into(), password: Some(PASSWORD.into_secret()), code: None, device: "test".into() };
+    assert_eq!(code(server.away().create_session(&sign_in).await), "home_only");
+    assert_eq!(code(server.away().get_health().await), "home_only");
+    let (status, _, page) = server.send("GET", "/", &support::AWAY).await;
+    assert_eq!((status.as_u16(), page.as_str()), (403, "This server is only available on its home network.\n"));
+    server.home().create_session(&sign_in).await.unwrap();
+
+    owner.change_remote(&with_address()).await.unwrap();
+    server.away().create_session(&sign_in).await.unwrap();
+    // In the clear only once the owner accepted that, and not where it can be sent to the encrypted address.
+    let clear = [("x-forwarded-for", "192.0.2.1")];
+    let (status, headers, _) = server.send("GET", "/movies?sort=new", &clear).await;
+    assert_eq!(
+        (status.as_u16(), &headers["location"]),
+        (308, &"https://media.example.com/movies?sort=new".parse().unwrap())
+    );
+    let (status, _, text) = server.send("POST", "/api/v2/sessions", &clear).await;
+    assert!(status.as_u16() == 403 && text.contains("encrypted_only"), "{text}");
+
+    owner.change_remote(&RemoteChange { enabled: Some(false), ..RemoteChange::default() }).await.unwrap();
+    assert_eq!(code(server.away().create_session(&sign_in).await), "home_only");
 }

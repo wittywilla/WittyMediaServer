@@ -8,6 +8,7 @@ mod asks;
 mod events;
 mod files;
 mod folders;
+mod gate;
 mod network;
 mod pages;
 mod place;
@@ -259,7 +260,8 @@ impl App {
         let router = Router::new()
             .nest(BASE_PATH, api)
             .fallback(pages::answer)
-            // Inside the answer headers, so a refusal gets them too.
+            // Inside the answer headers, so a refusal gets them too. The last one here runs first.
+            .layer(middleware::from_fn_with_state(gate::Rules::new(remote.clone()), gate::keep))
             .layer(middleware::from_fn_with_state(p2p, trust::device_key))
             .layer(middleware::from_fn(every_answer))
             .layer(
@@ -279,20 +281,11 @@ impl Host for App {
     type Ctx = Caller;
 
     async fn authorize(&self, operation: &'static Operation, request: &Parts) -> Result<Caller, Problem> {
-        // Without an address nobody can tell who's asking, so nobody is let in as being here.
-        let Some(Peer(peer)) = request.extensions.get::<Peer>() else {
-            return Err(Problem::internal(&"a request came without the address it's from"));
-        };
-        // A request that came through the connection helper comes from this computer's own port, whichever route the
-        // device took. Where it is from is never read off that: it is from away, always.
-        let origin = if request.extensions.get::<trust::DeviceKey>().is_some() {
-            // The private connection encrypts the request itself.
-            Origin { address: wms_p2p::AWAY_ADDRESS, here: false, home: false, secure: true, proxied: false }
-        } else {
-            origin_of(*peer, &request.headers)
+        // The gate settled where it's from. Without that nobody is let in.
+        let Some(gate::Sender(origin)) = request.extensions.get().copied() else {
+            return Err(Problem::internal(&"a request came round the gate"));
         };
         let secure = request.extensions.get::<Secure>().is_some();
-        let origin = Origin { secure: origin.secure || secure, ..origin };
         let page = own_page(&request.headers).map(str::to_owned);
         let token = bearer(&request.headers).map(Secret::new);
         let cookie = match token {
@@ -345,16 +338,6 @@ impl Host for App {
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
         Ok(Caller { viewer, origin, token, page, last_event, if_none_match, setup_code, range, agent, secure })
     }
-}
-
-/// Where a request came from, from the connection's address and what the request says.
-fn origin_of(peer: SocketAddr, headers: &HeaderMap) -> Origin {
-    let address = peer.ip().to_canonical();
-    let here = is_here(address, headers);
-    let proxied = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "via"]
-        .iter()
-        .any(|h| headers.contains_key(*h));
-    Origin { address, here, home: here || is_home(address, headers), secure: false, proxied }
 }
 
 /// The `token` of an address, which only a request for a picture or a video may carry there.
@@ -410,21 +393,12 @@ fn is_here(address: IpAddr, headers: &HeaderMap) -> bool {
     }
 }
 
-/// Whether a request was made on the home network: straight from an address only a home network has, naming the
-/// server by a name only a home network can find.
+/// Whether a request from an address at home names the server as only someone at home, or the owner, would.
 ///
-/// A proxy's requests could come from anywhere, so nothing passed on counts; RS7 adds proxies the owner trusts. The
-/// name matters because a page on the internet can make its own name lead to this server (DNS rebinding) and reach it
-/// from a visitor's browser at home. It can't do that with an address or a name like these.
-fn is_home(address: IpAddr, headers: &HeaderMap) -> bool {
-    const PASSED_ON: [&str; 5] = ["forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip", "via"];
-    let private = match address {
-        IpAddr::V4(a) => a.is_loopback() || a.is_private() || a.is_link_local(),
-        IpAddr::V6(a) => a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local(),
-    };
-    if !private || PASSED_ON.iter().any(|h| headers.contains_key(*h)) {
-        return false;
-    }
+/// The name matters because a page on the internet can make its own name lead to this server (DNS rebinding) and reach
+/// it from a visitor's browser at home. It can't do that with an address, with a name like these, or with the server's
+/// own public one (`public_host`).
+fn is_home(headers: &HeaderMap, public_host: &str) -> bool {
     let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else { return false };
     let name = match host.rsplit_once(':') {
         Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
@@ -435,7 +409,8 @@ fn is_home(address: IpAddr, headers: &HeaderMap) -> bool {
         [".localhost", ".local", ".localdomain", ".lan", ".home", ".home.arpa", ".fritz.box", ".internal", ".intranet"];
     let local = name.parse::<IpAddr>().is_ok()
         || (!name.is_empty() && !name.contains('.'))
-        || LOCAL.iter().any(|end| name.ends_with(end));
+        || LOCAL.iter().any(|end| name.ends_with(end))
+        || (!public_host.is_empty() && host.eq_ignore_ascii_case(public_host));
     // A browser says which page asked. It has to be this server's own.
     local && (!headers.contains_key(header::ORIGIN) || own_page(headers).is_some())
 }
@@ -484,22 +459,20 @@ mod tests {
     }
 
     #[test]
-    fn only_the_home_network_is_home() {
-        let home = |address: &str, headers: &[(&'static str, &'static str)]| {
+    fn only_names_of_a_home_network_are_home() {
+        let home = |headers: &[(&'static str, &'static str)]| {
             let headers =
                 headers.iter().map(|(k, v)| (k.parse().expect("name"), HeaderValue::from_static(v))).collect();
-            is_home(address.parse().expect("address"), &headers)
+            is_home(&headers, "media.example.com")
         };
-        assert!(home("192.168.1.20", &[("host", "192.168.1.2:9797")]));
-        assert!(home("10.0.0.5", &[("host", "media.lan"), ("origin", "http://media.lan")]));
-        assert!(home("fd00::5", &[("host", "[fd00::2]:9797")]));
-        assert!(home("fe80::1", &[("host", "nas:9797")]), "a computer's own name");
-        assert!(!home("203.0.113.9", &[("host", "192.168.1.2:9797")]), "the internet");
-        assert!(!home("100.64.0.7", &[("host", "192.168.1.2:9797")]), "a VPN's shared addresses");
-        assert!(!home("192.168.1.20", &[("host", "media.example.com")]), "a name the internet can find");
-        assert!(!home("192.168.1.20", &[("host", "192.168.1.2"), ("origin", "http://evil.example")]), "another page");
-        assert!(!home("192.168.1.20", &[("host", "192.168.1.2"), ("x-forwarded-for", "203.0.113.9")]), "a proxy");
-        assert!(!home("192.168.1.20", &[]), "no name at all");
+        assert!(home(&[("host", "192.168.1.2:9797")]));
+        assert!(home(&[("host", "media.lan"), ("origin", "http://media.lan")]));
+        assert!(home(&[("host", "[fd00::2]:9797")]));
+        assert!(home(&[("host", "nas:9797")]), "a computer's own name");
+        assert!(home(&[("host", "media.example.com")]), "the server's own public name");
+        assert!(!home(&[("host", "other.example.com")]), "another name the internet can find");
+        assert!(!home(&[("host", "192.168.1.2"), ("origin", "http://evil.example")]), "another page");
+        assert!(!home(&[]), "no name at all");
     }
 
     #[test]

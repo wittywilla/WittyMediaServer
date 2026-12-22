@@ -11,7 +11,7 @@ use http::header;
 use wms_api::Problem;
 use wms_remote::service::Reached;
 
-use crate::{App, Peer, Secure, api, origin_of};
+use crate::{App, Secure, api, gate::Sender};
 
 /// Everything the page shows: nothing about the server.
 fn page(heading: &str, words: &str) -> Response {
@@ -35,10 +35,9 @@ fn page(heading: &str, words: &str) -> Response {
 /// missing page.
 pub(crate) async fn answer(app: App, nonce: String, request: Request) -> Response {
     let Some(remote) = app.remote.as_ref() else { return Problem::not_found().into_response() };
-    let Some(Peer(peer)) = request.extensions().get::<Peer>().copied() else {
+    let Some(Sender(origin)) = request.extensions().get().copied() else {
         return Problem::not_found().into_response();
     };
-    let origin = origin_of(peer, request.headers());
     let via = if request.extensions().get::<Secure>().is_some() { "https" } else { "http" };
     match remote.reached(&nonce, api::remote::place_of(&origin), via, &origin.address.to_string()).await {
         Reached::Unknown => Problem::not_found().into_response(),

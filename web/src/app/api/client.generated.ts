@@ -1565,8 +1565,8 @@ export interface ModuleSettingsChange {
   values: Record<string, unknown>
 }
 
-/** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). */
-export type NotificationKind = 'episodes' | 'recordings' | 'scans' | 'modules' | 'server' | (string & {})
+/** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
+export type NotificationKind = 'episodes' | 'recordings' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
 
 export interface Notification {
   id: string

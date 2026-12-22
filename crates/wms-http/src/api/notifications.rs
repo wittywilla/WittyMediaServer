@@ -40,6 +40,7 @@ fn kind(k: notify::Kind) -> NotificationKind {
         notify::Kind::Scans => NotificationKind::Scans,
         notify::Kind::Modules => NotificationKind::Modules,
         notify::Kind::Server => NotificationKind::Server,
+        notify::Kind::Messages => NotificationKind::Messages,
     }
 }
 
@@ -50,6 +51,7 @@ fn kind_of(k: NotificationKind) -> Result<notify::Kind, Problem> {
         NotificationKind::Scans => notify::Kind::Scans,
         NotificationKind::Modules => notify::Kind::Modules,
         NotificationKind::Server => notify::Kind::Server,
+        NotificationKind::Messages => notify::Kind::Messages,
         // The contract's checks have refused it already.
         NotificationKind::Unknown => {
             return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That isn't a kind of notification"));

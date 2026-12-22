@@ -5702,7 +5702,7 @@ impl Validate for ModuleSettingsChange {
     }
 }
 
-/// What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators).
+/// What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NotificationKind {
     /// `episodes`
@@ -5720,6 +5720,9 @@ pub enum NotificationKind {
     /// `server`
     #[serde(rename = "server")]
     Server,
+    /// `messages`
+    #[serde(rename = "messages")]
+    Messages,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -5734,6 +5737,7 @@ impl NotificationKind {
             Self::Scans => "scans",
             Self::Modules => "modules",
             Self::Server => "server",
+            Self::Messages => "messages",
             Self::Unknown => "unknown",
         }
     }
@@ -5742,7 +5746,9 @@ impl NotificationKind {
 impl Validate for NotificationKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of episodes, recordings, scans, modules, server")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of episodes, recordings, scans, modules, server, messages"))
+            }
             _ => Ok(()),
         }
     }

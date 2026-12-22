@@ -41,13 +41,13 @@ impl Inner {
         let (module, now) = (c.module.clone(), Timestamp::now().as_millisecond());
         let write = move |tx: &rusqlite::Transaction<'_>| -> Result<(), Failed> {
             tx.execute(
-                "INSERT INTO module_audit (module, time, action, target, detail, account_id)
+                "INSERT INTO module_notes (module, time, action, target, detail, account_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![module, now, b.action, b.target, b.detail, person],
             )?;
             tx.execute(
-                "DELETE FROM module_audit WHERE module = ?1 AND id <=
-                 (SELECT id FROM module_audit WHERE module = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)",
+                "DELETE FROM module_notes WHERE module = ?1 AND id <=
+                 (SELECT id FROM module_notes WHERE module = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)",
                 params![module, MOST_NOTES],
             )?;
             Ok(())
@@ -64,7 +64,7 @@ impl Inner {
         };
         let module = c.module.clone();
         let read = move |db: &rusqlite::Connection| -> Result<AuditPage, Failed> {
-            let sql = "SELECT id, time, action, target, detail, account_id FROM module_audit
+            let sql = "SELECT id, time, action, target, detail, account_id FROM module_notes
                        WHERE module = ?1 AND id < ?2 ORDER BY id DESC LIMIT ?3";
             let mut q = db.prepare_cached(sql)?;
             let one = |r: &rusqlite::Row<'_>| {

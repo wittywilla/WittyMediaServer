@@ -34,6 +34,8 @@ use witty_api::{
 };
 use witty_hostkit::token::{self, Claims};
 
+use crate::Changed;
+
 /// The Host API. It holds the modules only weakly, so they can go.
 pub(crate) struct Api(pub(crate) Weak<Inner>);
 
@@ -91,6 +93,28 @@ impl Inner {
         self.db.write(move |tx| data::set_settings(tx, &module, schema.as_deref(), &changed)).await?;
         if !keys.is_empty() {
             self.tell(id, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
+            self.say(Changed::Settings { module: id.to_owned(), account: None });
+        }
+        Ok(())
+    }
+
+    /// Changes what a person set for themselves, and tells the module which changed.
+    pub(crate) async fn set_person_settings(
+        &self,
+        id: &str,
+        schema: Option<Arc<Schema>>,
+        account: i64,
+        changed: BTreeMap<String, Value>,
+    ) -> Result<(), Failed> {
+        let keys: Vec<String> = changed.keys().cloned().collect();
+        let module = id.to_owned();
+        let write = move |tx: &rusqlite::Transaction<'_>| {
+            data::set_person_settings(tx, &module, schema.as_deref(), account, &changed)
+        };
+        self.db.write(write).await?;
+        if !keys.is_empty() {
+            self.tell(id, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
+            self.say(Changed::Settings { module: id.to_owned(), account: Some(account) });
         }
         Ok(())
     }
@@ -190,16 +214,7 @@ impl HostApi for Api {
             .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
         };
         let (inner, m) = self.module(&c)?;
-        let keys: Vec<String> = b.values.keys().cloned().collect();
-        let (module, schema) = (c.module.clone(), m.settings.clone());
-        let write = move |tx: &rusqlite::Transaction<'_>| {
-            data::set_person_settings(tx, &module, schema.as_deref(), person, &b.values)
-        };
-        inner.db.write(write).await?;
-        if !keys.is_empty() {
-            inner.tell(&c.module, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
-        }
-        Ok(())
+        Ok(inner.set_person_settings(&c.module, m.settings.clone(), person, b.values).await?)
     }
 
     async fn get_secret(&self, Call { claims: c, .. }: Call, name: String) -> Result<Secret, Problem> {

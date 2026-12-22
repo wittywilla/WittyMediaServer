@@ -80,11 +80,11 @@ async fn child() {
 
 /// Installs a module and turns it on, agreeing to all it asks for.
 async fn on(m: &Modules, dir: &Path, manifest: &Value, files: &[(&str, Value)]) -> HostClient {
-    m.install(&package(dir, manifest, files)).await.unwrap();
+    m.install(&package(dir, manifest, files), &wms_modules::Actor::default()).await.unwrap();
     let id = manifest["id"].as_str().unwrap();
     let asks = manifest["permissions"].as_array().unwrap();
     let all = asks.iter().map(|p| p["capability"].as_str().unwrap().to_owned()).collect();
-    m.set(id, true, all).await.unwrap();
+    m.set(id, true, all, &wms_modules::Actor::default()).await.unwrap();
     m.host_client(id, None).unwrap()
 }
 
@@ -174,7 +174,7 @@ async fn a_wake_starts_its_module_on_time_and_a_missed_one_at_the_next_start() {
     let h = m.host_client("tv", None).unwrap();
     let got = until("the missed wake", || async { Some(woken(&h).await).filter(|w| w.len() > 1) }).await;
     assert_eq!(got, [(soon, "soon".to_owned()), (missed, "missed".to_owned())]);
-    m.remove("tv", false).await.unwrap();
+    m.remove("tv", false, &wms_modules::Actor::default()).await.unwrap();
     assert_eq!(count(dir.path(), "SELECT count(*) FROM module_wakes"), 0, "they go with the module");
     m.stop().await;
 }
@@ -224,7 +224,7 @@ async fn an_activity_is_shown_while_the_process_that_set_it_runs() {
     assert!(failed.iter().any(|(at, why)| at == "tv/a-0" && !why.is_empty()), "{failed:?}");
     until("it runs again", || async { m.request("tv", Some(sam()), None, hello(sam())).await.ok() }).await;
     h.put_activity("rec", &doing("Recording")).await.unwrap();
-    m.set("tv", false, vec!["jobs".into()]).await.unwrap();
+    m.set("tv", false, vec!["jobs".into()], &wms_modules::Actor::default()).await.unwrap();
     assert!(house.shown.lock().unwrap().is_empty(), "gone with the process");
     assert!(house.failed.lock().unwrap().is_empty());
     m.stop().await;
@@ -269,7 +269,7 @@ async fn a_shared_feature_is_called_within_its_contract() {
     assert_eq!(code(maths.get_feature("maths.add").await), "WM2003", "without the capability");
     let newer = on(&m, dir.path(), &user("newer", "^2.0.0"), &[]).await;
     assert_eq!(code(newer.get_feature("maths.add").await), "WM4001", "a version it can't use");
-    m.set("maths", false, vec!["features.provide".into()]).await.unwrap();
+    m.set("maths", false, vec!["features.provide".into()], &wms_modules::Actor::default()).await.unwrap();
     assert_eq!(code(tv.get_feature("maths.add").await), "WM4001", "turned off");
     m.stop().await;
 }
@@ -293,28 +293,28 @@ async fn a_module_waits_for_the_feature_it_needs_and_only_one_offers_it() {
         (manifest("maths", &[], gives.clone()), &add),
         (manifest("other", &[], gives), &add),
     ] {
-        m.install(&package(dir.path(), &manifest, files)).await.unwrap();
+        m.install(&package(dir.path(), &manifest, files), &wms_modules::Actor::default()).await.unwrap();
     }
     let (uses, provides) = (vec!["features.use".to_owned()], vec!["features.provide".to_owned()]);
     let waits = Some((State::Stopped, "needs maths.add ^1.0.0, which no module in use offers".to_owned()));
 
-    let tv = m.set("tv", true, uses).await.unwrap();
+    let tv = m.set("tv", true, uses, &wms_modules::Actor::default()).await.unwrap();
     assert!(tv.enabled);
     assert_eq!(tv.state, waits, "on, but nothing offers what it needs");
     assert!(m.host_client("tv", None).is_err(), "it doesn't run");
 
-    m.set("maths", true, provides.clone()).await.unwrap();
+    m.set("maths", true, provides.clone(), &wms_modules::Actor::default()).await.unwrap();
     assert_ne!(m.get("tv").await.unwrap().state, waits);
     assert!(m.host_client("tv", None).is_ok(), "it started by itself");
-    let refused = m.set("other", true, provides.clone()).await.unwrap_err().to_string();
+    let refused = m.set("other", true, provides.clone(), &wms_modules::Actor::default()).await.unwrap_err().to_string();
     assert!(refused.contains("offers maths.add, and only one module can"), "{refused}");
     assert!(!m.get("other").await.unwrap().enabled, "it stays off");
 
-    m.set("maths", false, provides.clone()).await.unwrap();
+    m.set("maths", false, provides.clone(), &wms_modules::Actor::default()).await.unwrap();
     assert_eq!(m.get("tv").await.unwrap().state, waits, "stopped with what it needs");
-    m.set("other", true, provides).await.unwrap();
+    m.set("other", true, provides, &wms_modules::Actor::default()).await.unwrap();
     assert!(m.host_client("tv", None).is_ok(), "another may offer it now");
-    m.remove("other", false).await.unwrap();
+    m.remove("other", false, &wms_modules::Actor::default()).await.unwrap();
     assert_eq!(m.get("tv").await.unwrap().state, waits);
     m.stop().await;
 }
@@ -518,13 +518,13 @@ async fn a_module_notes_who_did_what_and_reads_only_its_own() {
     let last = h.list_audit(&page(50, None)).await.unwrap().rows.pop().unwrap();
     assert_eq!((last.action.as_str(), last.person), ("channel.record", None));
     c.execute(
-        "INSERT INTO module_audit (module, time, action) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n
+        "INSERT INTO module_notes (module, time, action) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n
          WHERE i < 10050) SELECT 'tv', i, 'many' FROM n",
         [],
     )
     .unwrap();
     h.add_audit(&note("last")).await.unwrap();
-    assert_eq!(count(dir.path(), "SELECT count(*) FROM module_audit WHERE module = 'tv'"), 10_000);
+    assert_eq!(count(dir.path(), "SELECT count(*) FROM module_notes WHERE module = 'tv'"), 10_000);
     assert_eq!(h.list_audit(&page(1, None)).await.unwrap().rows[0].action, "last");
     m.stop().await;
 }
@@ -609,7 +609,7 @@ async fn a_play_goes_on_only_while_its_person_may() {
 
     // And everything a process plays goes with the process.
     h.start_session(&play("Blocks", 2)).await.unwrap();
-    m.set("games", false, vec!["sessions".into(), "store".into()]).await.unwrap();
+    m.set("games", false, vec!["sessions".into(), "store".into()], &wms_modules::Actor::default()).await.unwrap();
     assert!(m.now_playing().is_empty());
     m.stop().await;
 }

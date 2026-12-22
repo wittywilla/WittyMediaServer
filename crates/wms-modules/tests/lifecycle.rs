@@ -18,7 +18,7 @@ use run::open;
 use support::{manifest, package};
 use witty::{Module, Problem};
 use witty_api::host::{PutStoreParams, StorePut};
-use wms_modules::Modules;
+use wms_modules::{Actor, Error, Modules};
 
 /// Adds a line to what the module heard, in its data folder.
 fn heard(line: &str) -> Result<(), Problem> {
@@ -66,13 +66,23 @@ fn news(dir: &Path) -> Vec<String> {
     text.lines().map(Into::into).collect()
 }
 
-async fn install(m: &Modules, dir: &Path, version: &str, files: &[(&str, Value)]) {
+/// Installs a version from a file.
+async fn send(
+    m: &Modules,
+    dir: &Path,
+    version: &str,
+    files: &[(&str, Value)],
+) -> Result<wms_modules::Installed, Error> {
     let man = manifest("notes", &[("data", false), ("store", false)], json!({ "version": version }));
-    m.install(&package(dir, &man, files)).await.unwrap();
+    m.install(&package(dir, &man, files), &Actor::default()).await
 }
 
-async fn turn(m: &Modules, on: bool) -> Result<wms_modules::Installed, wms_modules::Error> {
-    m.set("notes", on, vec!["data".into(), "store".into()]).await
+async fn install(m: &Modules, dir: &Path, version: &str, files: &[(&str, Value)]) {
+    send(m, dir, version, files).await.unwrap();
+}
+
+async fn turn(m: &Modules, on: bool) -> Result<wms_modules::Installed, Error> {
+    m.set("notes", on, vec!["data".into(), "store".into()], &Actor::default()).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -99,11 +109,13 @@ async fn a_module_hears_of_each_step_of_its_life_once() {
     assert_eq!(news(at), ["on"]);
 
     install(&m, at, "1.1.0", &[]).await;
-    assert_eq!(news(at), ["off", "quiet"], "a package sent in is off until it's agreed to");
-    turn(&m, true).await.unwrap();
-    assert_eq!(news(at), ["upgraded 1.0.0 to 1.1.0", "on"]);
+    assert_eq!(news(at), ["quiet", "upgraded 1.0.0 to 1.1.0"], "it stays on, as it asks for nothing more");
+    m.go_back("notes", &Actor::default()).await.unwrap();
+    assert_eq!(news(at), ["quiet"], "the version before doesn't know the one after it");
+    install(&m, at, "1.1.0", &[]).await;
+    assert_eq!(news(at), ["quiet", "upgraded 1.0.0 to 1.1.0"]);
 
-    m.remove("notes", true).await.unwrap();
+    m.remove("notes", true, &Actor::default()).await.unwrap();
     assert_eq!(news(at), ["removed, data false"]);
     install(&m, at, "1.1.0", &[]).await;
     turn(&m, true).await.unwrap();
@@ -127,11 +139,13 @@ async fn a_module_that_cant_set_itself_up_stays_off() {
     install(&m, at, "1.0.1", &[]).await;
     turn(&m, true).await.unwrap();
     assert_eq!(news(at), ["installed 1.0.1", "on"], "the first try didn't count");
-    install(&m, at, "1.0.2", &cant).await;
-    turn(&m, true).await.unwrap_err();
-    news(at);
+    let why = send(&m, at, "1.0.2", &cant).await.unwrap_err().to_string();
+    assert!(why.contains("1.0.1 runs again") && why.contains("the disk is full"), "{why}");
+    let now = m.get("notes").await.unwrap();
+    assert_eq!((now.version.as_str(), now.enabled), ("1.0.1", true));
+    assert!(m.host_client("notes", None).is_ok(), "the version before runs again");
+    assert_eq!(news(at), ["quiet"]);
     install(&m, at, "1.0.3", &[]).await;
-    turn(&m, true).await.unwrap();
-    assert_eq!(news(at), ["upgraded 1.0.1 to 1.0.3", "on"]);
+    assert_eq!(news(at), ["quiet", "upgraded 1.0.1 to 1.0.3"]);
     m.stop().await;
 }

@@ -64,6 +64,12 @@ impl Args {
     fn s(&mut self, a: impl AsRef<OsStr>) {
         self.0.push(a.as_ref().to_owned());
     }
+    /// A place FFmpeg writes to. It works out where the init segment goes from the playlist's path, and on Windows
+    /// it only knows a folder by a forward slash: with backslashes the init segment lands in the working folder.
+    fn out(&mut self, path: impl AsRef<std::path::Path>) {
+        let text = path.as_ref().to_string_lossy().replace('\\', "/");
+        self.0.push(text.into());
+    }
     fn all<I: IntoIterator<Item = S>, S: AsRef<OsStr>>(&mut self, items: I) {
         for i in items {
             self.s(i);

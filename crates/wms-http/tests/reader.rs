@@ -199,8 +199,8 @@ async fn seed() -> Seeded {
     for (id, formats, routes) in
         [("texts", &["epub"][..], true), ("pictures", &["cbz", "cb7"], true), ("plain", &["pdf"], false)]
     {
-        modules.install(&package(folder.path(), id, formats, routes)).await.unwrap();
-        modules.set(id, true, Vec::new()).await.unwrap();
+        modules.install(&package(folder.path(), id, formats, routes), &wms_modules::Actor::default()).await.unwrap();
+        modules.set(id, true, Vec::new(), &wms_modules::Actor::default()).await.unwrap();
     }
     Seeded { server, ids, child, owner: owner_token, _folder: folder }
 }
@@ -299,7 +299,7 @@ async fn a_book_someone_may_not_see_asks_no_module() {
     assert_eq!((status, &said["code"]), (404, &json!("WM4019")), "no module reads it: {said}");
 
     // With the module off, someone who may see the book is told so; someone who may not learns nothing.
-    s.server.modules.set("texts", false, Vec::new()).await.unwrap();
+    s.server.modules.set("texts", false, Vec::new(), &wms_modules::Actor::default()).await.unwrap();
     let (status, said) = s.json(&s.owner, adult, "").await;
     assert_eq!((status, &said["code"]), (404, &json!("WM5004")), "{said}");
     assert!(said["detail"].as_str().unwrap().contains("texts reads .epub books"), "{said}");
@@ -320,7 +320,7 @@ async fn what_a_module_answers_is_bounded_and_checked() {
         (cbz, "/pages/99", 404, "COMIC404"),
         (cbz, "/pages/x", 404, "not_found"),
         (epub, "/chapter?path=run.js", 502, "WM3004"),
-        (epub, "/chapter?path=..%2F..%2Fetc", 404, "EBOOK404"),
+        (epub, "/chapter?path=..%2F..%2Fetc", 404, "not_found"),
         (epub, "/search?q=huge", 502, "WM3004"),
         (epub, "/search?q=odd", 502, "WM3004"),
     ] {

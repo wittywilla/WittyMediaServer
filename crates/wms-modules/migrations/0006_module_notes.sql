@@ -3,7 +3,7 @@
 
 -- What each module noted of who did what in it (addAudit): only the module reads its own, and the oldest go past
 -- 10,000 a module. Whoever did it is forgotten with their account; what was done stays.
-CREATE TABLE module_audit (
+CREATE TABLE module_notes (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   module     TEXT NOT NULL REFERENCES modules (id) ON DELETE CASCADE,
   -- Milliseconds since 1970.
@@ -13,5 +13,5 @@ CREATE TABLE module_audit (
   detail     TEXT,
   account_id INTEGER REFERENCES accounts (id) ON DELETE SET NULL
 ) STRICT;
-CREATE INDEX module_audit_module ON module_audit (module, id);
-CREATE INDEX module_audit_account ON module_audit (account_id);
+CREATE INDEX module_notes_module ON module_notes (module, id);
+CREATE INDEX module_notes_account ON module_notes (account_id);

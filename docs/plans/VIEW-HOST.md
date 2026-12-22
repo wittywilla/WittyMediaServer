@@ -1,8 +1,8 @@
 # Hosting a module's view
 
 How an app (the web app first) runs a module's API 7 view, and which routes of the server it uses. The routes are in
-[`api/client/modules.yaml`](../../api/client/modules.yaml); the new ones are `x-witty-status: planned` until core
-builds them. The view side is WittyModule's `docs/VIEWS.md` and `schemas/7/view-bridge.json` (SDK 3c0665c96). This is
+[`api/client/modules.yaml`](../../api/client/modules.yaml), and are built (`crates/wms-modules/src/views.rs`,
+`crates/wms-http/src/api/views.rs`), but for the address of an item's picture, which waits for the item pictures. The view side is WittyModule's `docs/VIEWS.md` and `schemas/7/view-bridge.json` (SDK 3c0665c96). This is
 RS5f in [RUST-SERVER.md](RUST-SERVER.md), in the shape core chose.
 
 ## The shape
@@ -13,7 +13,8 @@ RS5f in [RUST-SERVER.md](RUST-SERVER.md), in the shape core chose.
    `readers` (`extends.readers`: formats), the bridge version for hello, and the routes this account may call. Play of
    an item whose kind a player claims opens that view with `{item}`; the library form's Browse folders opens the
    dialog that gives `folders`. Nothing in `modules.yaml` said any of this before.
-2. **Load it.** `<iframe sandbox="allow-scripts" allow="…" src="/api/v2/modules/{id}/views/{view}/">`. The files
+2. **Load it.** `<iframe sandbox="allow-scripts" allow="…" src="…">`, with the address `signViewAddress` gives for `files`:
+   `/api/v2/modules/{id}/views/{view}/{signature}/`. The files
    come from the module's package, same origin, under a signed `files` address (decided 5, below); they're package content, not
    secrets. Each answer carries the view's content rules and `Content-Security-Policy: sandbox allow-scripts`, so a
    file opened directly gets an opaque origin too. The route is a path of any depth, so like the module proxy it is
@@ -25,17 +26,17 @@ RS5f in [RUST-SERVER.md](RUST-SERVER.md), in the shape core chose.
 | Directive | Allows |
 | --- | --- |
 | `default-src` | `'none'` |
-| `script-src` | `/api/v2/modules/{id}/views/{view}/`, `/api/kit/` |
+| `script-src` | the view's files, `/api/kit/` (`hls.js`), `'wasm-unsafe-eval'` |
 | `style-src` | the view's files, `'unsafe-inline'` |
 | `font-src` | the view's files, `data:` |
 | `img-src` | the view's files, `/api/v2/modules/{id}/` (signed media), the signed image prefix, `blob:`, `data:`, and `views.<name>.images` origins |
 | `media-src` | the view's files, `/api/v2/modules/{id}/`, the signed image prefix (motion clips), `blob:` |
-| `connect-src` | `ws(s)://<host>/api/v2/modules/{id}/` (signed sockets) |
+| `connect-src` | the view's files (a WebAssembly file, a list), `ws(s)://<host>/api/v2/modules/{id}/` (signed sockets) |
 | `worker-src` | the view's files, `blob:` |
 | `frame-src`, `object-src`, `form-action`, `base-uri` | `'none'` |
 | `frame-ancestors` | `'self'` |
 
-A prefix is the finest a rule can be; the signature in each address is what makes it one route or one picture. The
+The view's files are the ones under its signed address. A prefix is the finest a rule can be; the signature in each address is what makes it one route or one picture. The
 signed image address is the server's to choose (not yet in the contract: items have no picture route), and the rules
 name its prefix.
 
@@ -58,7 +59,7 @@ name its prefix.
 | `notify`, `resize`, `close`, `theme` | app | `close(result)` of a dialog goes to whoever opened it; for `folders` the app checks the shape, and the library form checks the paths again when it saves |
 | `on('back')`, `on('control')` | app | Asked, with up to a second for the answer |
 | `pickImage` | app, later | `null` (cancelled) until there are logos to search and upload (LAY-046) |
-| `reader.*` | later | Core hasn't decided. Until then a reader view answers WM4015 to every reader call |
+| `reader.*` | app | `info`, `search` and `progress` use the person's session; `page`, `chapter` and `file` are signed addresses. Any other view answers WM4015 |
 
 ## Where this differs from the SDK
 
@@ -79,12 +80,23 @@ For the SDK session, so VIEWS.md and the bridge schema can follow:
 
 ## Later questions
 
-- **Readers**: the whole `reader.*` group (pages, file, chapters, search, annotations, progress, settings, define,
-  report). Core hasn't decided where they go.
+- **Readers, what is left.** The server's half is built: `GET /items/{id}/reader` with pages, chapter and search;
+  `signViewAddress` kinds `page`, `chapter` and `file` (`/modules/{id}/views/~book/{signed}`, ten minutes, access
+  looked at again on use); that folder in `connect-src` for reader views. Left:
+  1. `getItem`, `getProgress` and `saveProgress` are not on this line of the server (they come with `lib/routes`), and
+     the app uses them to open a book and to keep the place.
+  2. Check that the server's page for a book or comic offers Read as a `play` action: that is what opens the reader.
+  3. A browser check with the real reader modules.
+- **Joining `lib/routes`.** The reader calls came from `reader-calls` without it. This line has no library routes, so:
+  - access is `Library::item` (the person's limits), then `Library::file_paths`, added here for the book's files;
+    use lib/routes' `media_files` in its place;
+  - `Book` and `Comic` kinds, `ItemKind::readable`, and progress kept for them (from `reader-open`) were added to
+    `wms-library`; the scan that makes such items is lib/routes';
+  - `api/items.rs` holds only the four reader handlers, and `App::library` exists only for them: keep lib/routes'.
 - **A player's stream**: an address the app's own player can play an item from after the view closes, lasting while
   it is used, as a playback's does.
-- **Opening a view with server-made params**: a reader needs its book's format, start and key, which only the server
-  knows. Without an opening, the app has to read them from the item.
+- **Opening a reader**: the app makes the params from the item and `GET /items/{id}/reader`: `key` is the item's id,
+  `start` its saved `positionMs` / 1000. The server doesn't say a comic's reading direction, so `reading` is left out.
 - **pickImage** and **cast**, with logos and remote control.
 
 ## Decided with core and the module SDK

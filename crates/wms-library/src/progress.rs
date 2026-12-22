@@ -7,7 +7,7 @@ use crate::items::ItemKind;
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Error, Library, items};
+use crate::{Error, Library, items, items::ItemKind};
 
 /// Past this share of a title, it counts as watched (0.9's rule).
 pub const WATCHED_SHARE: f64 = 0.92;

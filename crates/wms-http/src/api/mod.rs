@@ -51,9 +51,11 @@ mod screens;
 mod server;
 mod settings;
 mod stream;
+mod store;
 mod tasks;
 mod transcode_manager;
 mod update;
+mod views;
 mod wittyinfo;
 
 pub use modules::person as module_person;

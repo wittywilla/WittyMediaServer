@@ -291,6 +291,11 @@ async fn start(
             core.stop();
         }
     };
+    // Asleep but for a look at the stores twice a day, and that only when modules are installed and looking is on.
+    let looking = modules.clone().map(|m| {
+        let core = core.clone();
+        tokio::spawn(async move { m.look_after(move || core.update_check_enabled()).await })
+    });
     let counted = core.clone();
     // One place says where FFmpeg is, for what it plays and for converting.
     let mut find = ffmpeg(config.ffmpeg.as_deref());
@@ -389,6 +394,9 @@ async fn start(
     }
     looking_after_karaoke.stop_karaoke().await;
     jobs.abort();
+    if let Some(looking) = looking {
+        looking.abort();
+    }
     if let Some(m) = modules {
         m.stop().await;
     }

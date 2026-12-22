@@ -450,8 +450,12 @@ mod tests {
             ("data", false),
             ("sessions", false),
         ];
-        m.install(&package(dir.path(), &manifest("about", &asks, json!({})), &[])).await.unwrap();
-        m.set("about", true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+        m.install(&package(dir.path(), &manifest("about", &asks, json!({})), &[]), &wms_modules::Actor::default())
+            .await
+            .unwrap();
+        m.set("about", true, asks.iter().map(|(c, _)| (*c).into()).collect(), &wms_modules::Actor::default())
+            .await
+            .unwrap();
 
         let as_ada = Person { id: ada.account.id, name: "Ada".into(), admin: true, ..Default::default() };
         let seen = ask(&m, &as_ada).await;
@@ -555,8 +559,12 @@ mod tests {
         let asks = ["library.read", "library.write", "history.read", "history.write", "media.read"];
         for id in ["shelf", "other"] {
             let asks = asks.map(|a| (a, false));
-            m.install(&package(dir.path(), &manifest(id, &asks, json!({})), &[])).await.unwrap();
-            m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+            m.install(&package(dir.path(), &manifest(id, &asks, json!({})), &[]), &wms_modules::Actor::default())
+                .await
+                .unwrap();
+            m.set(id, true, asks.iter().map(|(c, _)| (*c).into()).collect(), &wms_modules::Actor::default())
+                .await
+                .unwrap();
         }
         let h = m.host_client("shelf", None).unwrap();
         let other = m.host_client("other", None).unwrap();
@@ -707,7 +715,7 @@ mod tests {
         assert_eq!(renamed.name, "Adverts");
         let spare = h.create_library(&new("commercials")).await.unwrap();
         h.delete_library(&spare.id).await.unwrap();
-        m.remove("shelf", false).await.unwrap();
+        m.remove("shelf", false, &wms_modules::Actor::default()).await.unwrap();
         let left: Vec<_> = core.libraries_for_server().await.unwrap().into_iter().map(|l| l.name).collect();
         assert_eq!(left, ["Films"]);
         m.stop().await;

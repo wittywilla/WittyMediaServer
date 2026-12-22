@@ -19,8 +19,12 @@ use wms_api::Problem;
 use wms_library as lib;
 use wms_modules::{BookAnswer, BookReader, Modules};
 
-use super::{modules::person, modules::said, *};
+use super::{
+    modules::{acting, said},
+    *,
+};
 use crate::{App, Caller};
+use wms_core::Viewer;
 
 /// The most bytes of what a book has, of a chapter and of a search's hits.
 const MOST_WORDS: usize = 8 << 20;
@@ -40,12 +44,12 @@ const CHAPTER_POLICY: &str =
 const PAGE_POLICY: &str = "default-src 'none'; sandbox";
 
 /// A book a person may open, and the module that reads it.
-struct Book<'a> {
+pub(super) struct Book<'a> {
     id: i64,
-    format: String,
+    pub(super) format: String,
     title: String,
-    files: Vec<PathBuf>,
-    reader: BookReader,
+    pub(super) files: Vec<PathBuf>,
+    pub(super) reader: BookReader,
     modules: &'a Modules,
     person: wms_modules::Person,
 }
@@ -83,33 +87,25 @@ struct Hit {
 }
 
 impl App {
-    /// The book `item_id`, when the caller may see it. Nothing is asked of a module before that is so.
-    async fn book(&self, caller: &Caller, item_id: &str) -> Result<Book<'_>, Problem> {
-        let viewer = caller.viewer()?;
+    /// The book `item_id`, when this person may see it. Nothing is asked of a module before that is so.
+    pub(super) async fn book(&self, viewer: &Viewer, item_id: &str) -> Result<Book<'_>, Problem> {
         let id = number(item_id)?;
-        let item = self.library.item(viewer, id).await.map_err(library_problem)?;
+        let library = &self.library;
+        let item = library.item(viewer, id).await.map_err(library_problem)?;
         if !matches!(item.kind, lib::ItemKind::Book | lib::ItemKind::Comic) {
             return Err(Problem::new(StatusCode::NOT_FOUND, "not_a_book", "That isn't a book or a comic"));
         }
-        let files = self.library.media_files(viewer, id).await.map_err(library_problem)?;
+        let files = library.media_files(viewer, id).await.map_err(library_problem)?;
         let files: Vec<PathBuf> = files.into_iter().map(|f| f.path).collect();
         let format = files.first().and_then(|p| format_of(p)).ok_or_else(Problem::not_found)?;
-        let identified = self.library.item_modules(id).await.map_err(library_problem)?.identified_by;
+        let identified = library.item_modules(id).await.map_err(library_problem)?.identified_by;
         let modules = self.running_modules()?;
         let reader = modules.book_reader(&format, identified.as_deref()).await.map_err(said)?;
-        Ok(Book {
-            id,
-            format,
-            title: item.title,
-            files,
-            reader,
-            modules,
-            person: person(&viewer.account, &viewer.limits),
-        })
+        Ok(Book { id, format, title: item.title, files, reader, modules, person: acting(viewer) })
     }
 
     pub(super) async fn reading(&self, caller: &Caller, item_id: &str) -> Result<Reading, Problem> {
-        let book = self.book(caller, item_id).await?;
+        let book = self.book(caller.viewer()?, item_id).await?;
         let mut out = Reading {
             format: book.format.clone(),
             title: book.title.clone(),
@@ -144,31 +140,17 @@ impl App {
     }
 
     pub(super) async fn reader_page(&self, caller: &Caller, item_id: &str, n: &str) -> Result<Response, Problem> {
-        let book = self.book(caller, item_id).await?;
-        let n: u32 = n.parse().map_err(|_| Problem::not_found())?;
-        let n = n.to_string();
-        book.takes_apart()?;
-        let (tag, headers) = book.tagged("page", &n, PAGE_POLICY).await?;
-        if held(caller, &tag) {
-            return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
-        }
-        let answer = book.ask("readerPage", &[("n", &n)], &[], MOST_PAGE).await?;
-        send(&book, answer, headers, |kind| PICTURES.contains(&kind))
+        let book = self.book(caller.viewer()?, item_id).await?;
+        book.page(n.parse().map_err(|_| Problem::not_found())?, caller.if_none_match.as_deref()).await
     }
 
     pub(super) async fn reader_chapter(&self, caller: &Caller, item_id: &str, path: &str) -> Result<Response, Problem> {
-        let book = self.book(caller, item_id).await?;
-        book.takes_apart()?;
-        let (tag, headers) = book.tagged("chapter", path, CHAPTER_POLICY).await?;
-        if held(caller, &tag) {
-            return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
-        }
-        let answer = book.ask("readerChapter", &[], &[("path", path)], MOST_WORDS).await?;
-        send(&book, answer, headers, |kind| CHAPTER_FILES.contains(&kind) || PICTURES.contains(&kind))
+        let book = self.book(caller.viewer()?, item_id).await?;
+        book.chapter(path, caller.if_none_match.as_deref()).await
     }
 
     pub(super) async fn reader_search(&self, caller: &Caller, item_id: &str, q: &str) -> Result<ReaderHits, Problem> {
-        let book = self.book(caller, item_id).await?;
+        let book = self.book(caller.viewer()?, item_id).await?;
         if !book.reader.takes_apart {
             return Ok(ReaderHits { hits: Vec::new() });
         }
@@ -207,7 +189,31 @@ impl Book<'_> {
         self.modules.ask_book(module, self.person.clone(), operation, &all, query, most).await.map_err(said)
     }
 
-    fn takes_apart(&self) -> Result<(), Problem> {
+    pub(super) async fn page(&self, n: u32, held_tag: Option<&str>) -> Result<Response, Problem> {
+        let n = n.to_string();
+        self.takes_apart()?;
+        let (tag, headers) = self.tagged("page", &n, PAGE_POLICY).await?;
+        if held(held_tag, &tag) {
+            return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
+        }
+        let answer = self.ask("readerPage", &[("n", &n)], &[], MOST_PAGE).await?;
+        send(self, answer, headers, |kind| PICTURES.contains(&kind))
+    }
+
+    pub(super) async fn chapter(&self, path: &str, held_tag: Option<&str>) -> Result<Response, Problem> {
+        self.takes_apart()?;
+        if !inside(path) {
+            return Err(Problem::not_found());
+        }
+        let (tag, headers) = self.tagged("chapter", path, CHAPTER_POLICY).await?;
+        if held(held_tag, &tag) {
+            return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
+        }
+        let answer = self.ask("readerChapter", &[], &[("path", path)], MOST_WORDS).await?;
+        send(self, answer, headers, |kind| CHAPTER_FILES.contains(&kind) || PICTURES.contains(&kind))
+    }
+
+    pub(super) fn takes_apart(&self) -> Result<(), Problem> {
         if self.reader.takes_apart {
             return Ok(());
         }
@@ -252,8 +258,17 @@ fn format_of(file: &Path) -> Option<String> {
     name.extension().map(|e| e.to_string_lossy().to_ascii_lowercase())
 }
 
-fn held(caller: &Caller, tag: &str) -> bool {
-    let held = caller.if_none_match.as_deref().unwrap_or_default();
+/// Whether a chapter's path stays inside its book: the module is never asked for one that leads out.
+pub(super) fn inside(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 1000
+        && !path.starts_with('/')
+        && !path.contains(['\\', '\0', ':'])
+        && path.split('/').all(|part| part != "..")
+}
+
+fn held(held: Option<&str>, tag: &str) -> bool {
+    let held = held.unwrap_or_default();
     held.split(',').any(|t| t.trim().trim_start_matches("W/") == tag)
 }
 

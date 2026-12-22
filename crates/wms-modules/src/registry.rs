@@ -6,7 +6,7 @@
 //! is held back runs nothing, says why to an administrator, and starts by itself once what it needs is there.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::PoisonError,
 };
 
@@ -101,6 +101,11 @@ impl Modules {
     /// Starts and stops modules until those that run are those that are on and not held back. Called whenever a module
     /// was turned on or off, installed or removed. Gives why modules couldn't start.
     pub(crate) async fn settle(&self) -> Result<BTreeMap<String, Error>, Error> {
+        self.settle_but(&BTreeSet::new()).await
+    }
+
+    /// The same, leaving modules out that start later.
+    pub(crate) async fn settle_but(&self, later: &BTreeSet<String>) -> Result<BTreeMap<String, Error>, Error> {
         // One at a time: each looks at what the one before did.
         let _turn = self.0.settling.lock().await;
         let mut all: Vec<(Row, On)> = Vec::new();
@@ -127,32 +132,30 @@ impl Modules {
             tracing::info!(module = id, why, "a module is held back");
         }
         let stays = |id: &String| all.iter().any(|r| r.id == *id) && !held.contains_key(id);
-        let stopped: Vec<_> = {
-            let mut running = self.0.running.write().unwrap_or_else(PoisonError::into_inner);
-            let ids: Vec<String> = running.keys().filter(|id| !stays(id)).cloned().collect();
-            ids.into_iter().filter_map(|id| running.remove(&id).map(|r| (id, r))).collect()
+        let stopped: Vec<String> = {
+            let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+            running.keys().filter(|id| !stays(id)).cloned().collect()
         };
-        for (id, r) in stopped {
-            self.0.halt(&id, &r).await;
-            self.0.signer.revoke(&id);
+        for id in stopped {
+            self.halt(&id).await;
         }
-        for row in all.iter().filter(|r| !held.contains_key(&r.id)) {
+        for row in all.iter().filter(|r| !held.contains_key(&r.id) && !later.contains(&r.id)) {
             let runs = self.0.running.read().unwrap_or_else(PoisonError::into_inner).contains_key(&row.id);
             if runs {
                 continue;
             }
             let started = async {
-                self.start(row)?;
+                let now = self.manifest(&row.id, &row.version)?;
+                if !self.runs_here(&now, &self.accepted(&row.id).await?) {
+                    return Err(Error::Invalid(format!("version {} isn't made for this server", row.version)));
+                }
+                self.launch(row).await?;
                 self.welcome(&row.id, &row.version).await
             };
             if let Err(error) = started.await {
                 tracing::warn!(module = row.id, %error, "a module that is on couldn't start");
                 failed.insert(row.id.clone(), error);
-                let r = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(&row.id);
-                if let Some(r) = r {
-                    self.0.halt(&row.id, &r).await;
-                    self.0.signer.revoke(&row.id);
-                }
+                self.halt(&row.id).await;
             }
         }
         Ok(failed)

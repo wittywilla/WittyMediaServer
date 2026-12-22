@@ -17,7 +17,14 @@ use wms_modules::{Answer, Modules, Play};
 /// Modules that run this test program.
 pub async fn open(dir: &Path) -> (wms_db::Db, Modules) {
     let data = dir.join("data");
-    let db = wms_db::Db::open(&data).unwrap();
+    // Modules that were just stopped let go of the folder once their last task has ended, a moment later.
+    let db = until("the data folder to be free", || async {
+        match wms_db::Db::open(&data) {
+            Err(wms_db::Error::InUse(_)) => None,
+            db => Some(db.unwrap()),
+        }
+    })
+    .await;
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
     let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();

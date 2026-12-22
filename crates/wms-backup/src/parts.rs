@@ -220,6 +220,10 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("creator_subs", USERS),
     // Which version of each installed module runs and what it was allowed: it goes with the modules' files.
     ("modules", MODULES),
+    ("module_stores", MODULES),
+    ("module_audit", MODULES),
+    ("module_failed", MODULES),
+    ("module_kind_labels", MODULES),
     // What each module keeps through the Host API: its own keys and values go with the modules; its settings (secrets
     // among them) with the settings, and what each person set for themselves with the accounts.
     ("module_store", MODULES),
@@ -229,9 +233,10 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("module_wakes", MODULES),
     // What each module was told of its own life: with the version it's about.
     ("module_told", MODULES),
-    ("module_audit", MODULES),
+    ("module_notes", MODULES),
     ("module_settings", SETTINGS),
     ("module_person_settings", USERS),
+    ("module_person_store", USERS),
     ("log_settings", SETTINGS),
     // Lyrics an admin typed or chose, the timing set for everyone, and each person's own.
     ("lyrics_overrides", LYRICS),
@@ -250,6 +255,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
 /// - hashes of files: read again from the files when asked.
+/// - the last update of every module, and the shape of the data modules keep: they go with files a backup leaves out.
 /// - notifications: what this machine had to say about itself, then.
 pub const NEVER_TABLES: &[&str] = &[
     "sessions",
@@ -268,6 +274,8 @@ pub const NEVER_TABLES: &[&str] = &[
     // Answers from online lyrics sources and what listening to a song found: both are asked or worked out again.
     "lyrics_cache",
     "lyrics_timing",
+    "module_last_run",
+    "module_data_format",
 ];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {

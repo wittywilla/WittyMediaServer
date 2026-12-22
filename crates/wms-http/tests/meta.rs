@@ -740,7 +740,7 @@ async fn the_artwork_choices_ask_every_source_that_has_the_title() {
         .json("/tv/21", show)
         .json("/search/shows", maze_search)
         .json("/shows/5", maze_show)
-        .bytes("maze-poster.jpg", png());
+        .bytes("/m2.jpg", png());
     let server = Server::start_describing_with_maze(fetch).await;
     let owner = server.sign_in("owner").await;
     let root = tempfile::tempdir().unwrap();
@@ -759,11 +759,11 @@ async fn the_artwork_choices_ask_every_source_that_has_the_title() {
     let from = |source: &str| choices.candidates.iter().filter(|c| c.source == source).count();
     assert!(from("tmdb-tv") >= 2, "{choices:?}");
     assert_eq!(from("tvmaze"), 1, "{choices:?}");
-    let offered = "https://images.invalid/maze-poster.jpg";
-    assert!(choices.candidates.iter().any(|c| c.url == offered));
+    assert!(choices.candidates.iter().any(|c| c.url == "https://images.invalid/maze-poster.jpg"));
 
     // The one that is chosen is kept here, and neither a refresh nor a full scan puts another in its place.
-    let chosen = owner.edit_title("show", &show, &set("poster", offered)).await.unwrap().editor;
+    let offered = choices.candidates.iter().find(|c| c.url.ends_with("/m2.jpg")).unwrap().url.clone();
+    let chosen = owner.edit_title("show", &show, &set("poster", &offered)).await.unwrap().editor;
     let poster = field(&chosen, "poster").value.clone();
     assert!(poster.starts_with("cache:") && field(&chosen, "poster").locked, "{poster}");
     let refreshed = owner.refresh_title("show", &show, &RefreshInput { fields: None }).await.unwrap().editor;

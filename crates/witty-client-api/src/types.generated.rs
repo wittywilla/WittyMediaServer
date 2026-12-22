@@ -15700,14 +15700,14 @@ impl Validate for LyricsResults {
     }
 }
 
-/// `RecoveryCodesRequest`
+/// Both are needed. Without either, the answer is invalid, and names the one that is missing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RecoveryCodesRequest {
-    /// `password`
+    /// Needed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<Secret>,
-    /// From the authenticator app, or an unused recovery code.
+    /// Needed too. From the authenticator app, or an unused recovery code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }

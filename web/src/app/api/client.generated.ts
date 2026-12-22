@@ -4242,9 +4242,11 @@ export interface LyricsResults {
   results: LyricsResult[]
 }
 
+/** Both are needed. Without either, the answer is invalid, and names the one that is missing. */
 export interface RecoveryCodesRequest {
+  /** Needed. */
   password?: string
-  /** From the authenticator app, or an unused recovery code. */
+  /** Needed too. From the authenticator app, or an unused recovery code. */
   code?: string
 }
 

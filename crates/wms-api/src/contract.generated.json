@@ -12816,7 +12816,7 @@
           "me-extra"
         ],
         "summary": "Get new recovery codes. The old ones stop working, and two-factor sign-in stays on.",
-        "description": "Takes this account's password, or a code from its authenticator app or an unused recovery code: one of the two, not both. Wrong tries are counted as wrong sign-ins are (429, with Retry-After). 409 when two-factor sign-in is off.",
+        "description": "Takes both this account's password and a code, from its authenticator app or an unused recovery code: the proof that turning two-factor sign-in off takes. 400 invalid when either is missing. Wrong tries are counted as wrong sign-ins are (429, with Retry-After). 409 when two-factor sign-in is off.",
         "x-witty-auth": "adult",
         "requestBody": {
           "required": true,
@@ -36951,19 +36951,21 @@
       },
       "RecoveryCodesRequest": {
         "type": "object",
+        "description": "Both are needed. Without either, the answer is invalid, and names the one that is missing.",
         "additionalProperties": false,
         "properties": {
           "password": {
             "type": "string",
             "format": "password",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "Needed."
           },
           "code": {
             "type": "string",
             "minLength": 6,
             "maxLength": 32,
-            "description": "From the authenticator app, or an unused recovery code."
+            "description": "Needed too. From the authenticator app, or an unused recovery code."
           }
         }
       },

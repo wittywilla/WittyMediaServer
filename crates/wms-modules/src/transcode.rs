@@ -1204,18 +1204,18 @@ impl Inner {
             };
             let shown = {
                 let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
-                all.get(&id).map(|o| o.shown.clone())
+                all.get(&id).map(|o| (o.shown.clone(), o.channel))
             };
             let may = match (&person, shown) {
                 (None, _) => false,
                 (Some(_), None) => continue,
-                (Some(p), Some(shown)) => {
+                (Some(p), Some((shown, channel))) => {
                     let (part, items) = asked.map(|a| (a.part, a.items)).unwrap_or_default();
                     let mut may = part.is_none_or(|part| self.part_allowed(&part, p));
                     for item in &items {
                         may = may && self.item_allowed(Some(item), p).await;
                     }
-                    may && self.shown_allowed(&shown, p).await
+                    may && self.channel_allowed(account, channel).await && self.shown_allowed(&shown, p).await
                 }
             };
             if !may && let Some(owned) = self.keep_from(&id, |b| theirs(b) == Some(session)) {
@@ -1223,6 +1223,15 @@ impl Inner {
                 self.end(&id, owned).await;
                 self.tell_ended(&module, &id, wms_live::End::Stopped);
             }
+        }
+    }
+
+    /// Whether someone may still watch the kind of channel a stream is. Off when it can't be told.
+    async fn channel_allowed(&self, account: i64, channel: Option<ChannelKind>) -> bool {
+        let Some(channel) = channel else { return true };
+        match self.server().await {
+            Ok(server) => server.channel_allowed(account, channel).await.unwrap_or(false),
+            Err(_) => false,
         }
     }
 

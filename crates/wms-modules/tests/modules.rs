@@ -1235,7 +1235,17 @@ async fn a_route_that_is_off_for_someone_plays_nothing_for_them() {
     m.person_changed(1);
     until("it to end", || async { m.transcode_for(&id, ada_here).is_err().then_some(()) }).await;
     assert_eq!(code(ada.transcode(&tuned("/tune/7")).await), "WM2012");
-    // One that runs for nobody isn't hers to join either.
+    *house.no_games.lock().unwrap() = false;
+    // So does a tuner's channel once those are off for them.
+    let id = ada.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
+    m.transcode_for(&id, ada_here).unwrap();
+    *house.no_tuner.lock().unwrap() = true;
+    m.person_changed(1);
+    until("the tuner's stream to end", || async { m.transcode_for(&id, ada_here).is_err().then_some(()) }).await;
+    assert_eq!(code(ada.transcode(&tuned("/tune/7")).await), "WM4013");
+    *house.no_tuner.lock().unwrap() = false;
+    *house.no_games.lock().unwrap() = true;
+    // One that runs for nobody isn't theirs to join either.
     let id = tv.transcode(&tuned("/tune/7")).await.unwrap().session.unwrap();
     let limits = TranscodeLimits { max_height: Some(144), max_kbps: None };
     assert_eq!(code(ada.change_transcode(&id, &limits).await), "WM2003");

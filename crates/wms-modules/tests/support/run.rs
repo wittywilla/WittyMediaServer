@@ -71,6 +71,8 @@ pub struct House {
     pub open_stats: Mutex<bool>,
     /// The kinds that are off for account 2.
     pub kinds_off: Mutex<Vec<PersonKindsOff>>,
+    /// Whether a tuner's channels are off for account 1.
+    pub no_tuner: Mutex<bool>,
     /// Whether games are off for account 1.
     pub no_games: Mutex<bool>,
     /// What broke off there, and why.
@@ -130,7 +132,8 @@ impl wms_modules::Server for House {
     }
 
     fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool> {
-        Box::pin(async move { Ok(person == 1 || (person == 2 && channel == ChannelKind::Library)) })
+        let tuner = person == 1 && !*self.no_tuner.lock().unwrap();
+        Box::pin(async move { Ok(matches!(person, 1 | 2) && (tuner || channel == ChannelKind::Library)) })
     }
 
     fn time_left(&self, _: i64) -> Answer<'_, ()> {

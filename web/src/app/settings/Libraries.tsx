@@ -7,6 +7,7 @@ import { t, tn } from '../../i18n'
 import { IconPlus } from '../../icons'
 import { Button } from '../../ui/Button'
 import { Select, Switch } from '../../ui/Field'
+import { Menu } from '../../ui/Menu'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
@@ -24,6 +25,8 @@ import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { EmptyState } from '../../ui/EmptyState'
 import { why } from '../words'
 import { useHashTarget } from './form'
+import { readModuleMenus, type ModuleMenu } from './moduleMenus'
+import { useModuleRun } from './moduleRun'
 
 // The kinds whose scan reads other programs' NFO files.
 const NFO_KINDS = new Set(['movies', 'shows', 'anime', 'discs', 'videos', 'commercials'])
@@ -32,6 +35,10 @@ export function Libraries() {
   const { http } = useSession()
   const { value, failed, reload } = useReload(() => listLibraries(http))
   useChanges(['libraries'], reload)
+  // What modules offer to add, beside a library. Without the list only a library is offered.
+  const extra = useReload(() => readModuleMenus(http).then((all) => all.filter((m) => m.menu === 'add'), (): ModuleMenu[] => []))
+  useChanges(['module'], extra.reload)
+  const module = useModuleRun(t('A module'))
   const libraries = value?.libraries
   // How every library's scan is going, by library.
   const scans = useReload(async () => {
@@ -64,7 +71,11 @@ export function Libraries() {
   return (
     <>
       <PageHead title={t('Libraries')} desc={t('What this server holds: each library has a name, a kind, and the folders on the server’s computer that it comes from.')}
-        actions={<Button variant="primary" icon={<IconPlus />} onClick={() => setEditing(null)}>{t('Add a library')}</Button>} />
+        actions={extra.value?.length
+          ? <Menu label={t('Add')} items={[{ key: 'library', label: t('Add a library'), onSelect: () => setEditing(null) }, ...extra.value.map((m) => ({ key: m.module + '.' + m.id, label: m.label, onSelect: () => void module.run(m) }))]}
+              trigger={(p) => <Button {...p} variant="primary" busy={module.busy} icon={<IconPlus />}>{t('Add…')}</Button>} />
+          : <Button variant="primary" icon={<IconPlus />} onClick={() => setEditing(null)}>{t('Add a library')}</Button>} />
+      {module.dialog}
       {settings.value && (
         <Section id="library-grouping">
           <Row label={t('Folders of the same kind')} desc={t('What a folder of a kind you already have a library for does. You can choose otherwise when adding it.')}>

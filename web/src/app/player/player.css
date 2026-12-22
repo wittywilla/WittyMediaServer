@@ -79,7 +79,7 @@
 
 .ap-docked {
   z-index: var(--z-dock);
-  inset-block-end: calc(var(--sp-4) + env(safe-area-inset-bottom)); inset-inline-end: calc(var(--sp-4) + env(safe-area-inset-right));
+  inset-block-end: calc(var(--sp-4) + var(--tabbar-space, 0px) + env(safe-area-inset-bottom)); inset-inline-end: calc(var(--sp-4) + env(safe-area-inset-right));
   inline-size: min(22rem, calc(100vw - 2 * var(--sp-4))); overflow: hidden; border-radius: var(--r-lg); background: var(--bg-2); box-shadow: var(--shadow);
 }
 .ap-docked .ap-video { position: relative; display: block; block-size: auto; aspect-ratio: 16 / 9; }

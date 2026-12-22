@@ -5,7 +5,8 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { t } from '../../../i18n'
-import type { NextUp } from '../../api/client.generated'
+import { getPicturePath, type NextUp } from '../../api/client.generated'
+import { BASE } from '../../api/http'
 
 const LAST_S = 30
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
@@ -51,7 +52,7 @@ export function UpNext({ next, now, duration, credits, paused, held, onPlay }: {
       <p className="pbn-say" role="status" aria-live="polite">{show ? `${t('Up next')}: ${next.title}` : ''}</p>
       {show && (
         <section className="pbn" aria-label={t('Up next')}>
-          {next.picture && <img className="pbn-pic" src={`${next.picture}?w=480`} alt="" decoding="async" />}
+          {next.picture && <img className="pbn-pic" src={BASE + getPicturePath(next.picture, { w: 480 })} alt="" decoding="async" />}
           <div className="pbn-text">
             <span className="pbn-kicker">{t('Up next')}</span>
             <strong className="pbn-title">{next.title}</strong>

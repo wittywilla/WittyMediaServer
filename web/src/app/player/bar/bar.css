@@ -204,7 +204,7 @@
    For sound alone there is no picture: the controls are the whole mini player then, in the flow. */
 .pbm { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; color: var(--on-image); pointer-events: none; }
 .pbm-over { display: grid; gap: var(--sp-1); padding: var(--sp-5) var(--sp-2) var(--sp-2); background: linear-gradient(transparent, var(--scrim)); opacity: 0; pointer-events: auto; transition: opacity var(--dur-2); }
-.ap-docked:hover .pbm-over, .pbm:focus-within .pbm-over { opacity: 1; }
+.ap-docked:hover .pbm-over, .pbm:has(:focus-visible) .pbm-over { opacity: 1; }
 .pbm-title { min-inline-size: 0; padding-inline: var(--sp-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); font-weight: 700; cursor: pointer; }
 .pbm-btns { display: flex; align-items: center; gap: 2px; min-inline-size: 0; }
 .pbm-btn { display: inline-grid; place-items: center; flex: none; inline-size: 2.5rem; block-size: 2.5rem; padding: 0; border: 0; border-radius: var(--r-full); background: transparent; color: var(--on-image); font: inherit; font-size: var(--text-xs); font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: background var(--dur-2); }

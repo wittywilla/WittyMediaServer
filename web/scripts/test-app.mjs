@@ -7,7 +7,7 @@
 //   npm run build:app && cargo build -p wms-server && node scripts/test-app.mjs [--server <program>] [--app <folder>] [--only <words>] [--shots <folder>]
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp, request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -978,32 +978,29 @@ test('an address with nothing at it says so', async () => {
   ok(await a.offers('Go to Home'), 'no way home')
 })
 
-test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
-  const call = (path, body) => a.page.eval(`fetch('/api/v2${path}', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))} }).then(async (r) => r.ok ? '' : r.status + ' ' + await r.text())`)
-  // As files are named: digits, dashes and brackets, which are what the bidi rules move; and too long for a phone.
-  same(await call('/libraries', { name: '00-evening_tapes (Step 2)-24bit-48khz-2019', kind: 'music', folders: [data] }), '', 'adding a library')
-  same(await call('/accounts', { name: 'Kim (Room 2) - 2019', role: 'kids' }), '', 'adding a person')
+// Pages drawn right to left (and in English, for the pictures), on a computer and a phone: text written left to right
+// keeps its order and shows its start, and nothing is wider than the screen. `then` looks at one page more closely.
+async function lookedAt(paths, then = async () => {}) {
   const wrong = []
-  let texts = 0
-  for (const lang of shots ? ['ar', 'he', 'en'] : ['ar', 'he']) {
+  let pages = 0
+  const languages = shots ? ['ar', 'he', 'en'] : ['ar', 'he']
+  for (const lang of languages) {
     await a.page.eval(`localStorage.setItem('wms.uiLanguage', '${lang}')`)
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/modules', '/settings/modules/atlas', '/settings/modules/stores', '/settings/modules/history', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of paths) {
         await a.go(path)
-        await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
+        await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, .skel, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
+        // The menu around the page comes a moment after it.
+        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 40000, `the menu of ${path} in ${lang}`)
         same(await a.page.eval('document.documentElement.dir'), lang === 'en' ? 'ltr' : 'rtl', `the direction of ${path} in ${lang}`)
-        if (path === '/settings/libraries') await a.see('00-evening_tapes')
-        if (path === '/settings/people') await a.see('Kim (Room 2) - 2019')
-        // Text written left to right still lines up with a page that runs the other way.
-        if (path === '/settings/about' && lang !== 'en') same(await a.page.eval(`getComputedStyle(document.querySelector('.app-facts dd')).textAlign`), 'right', `the side of a fact in ${lang}`)
+        await then(path, lang)
         for (const x of await a.page.eval(CHECK)) wrong.push(`${lang} ${width} ${path}: ${x.what}: “${x.text}” (${x.where})`)
         const over = await a.page.eval('document.documentElement.scrollWidth - innerWidth')
         if (over > 1) wrong.push(`${lang} ${width} ${path}: ${over}px wider than the screen`)
-        // The menu around the page comes a moment after it.
-        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 40000, `the menu of ${path} in ${lang}`)
-        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replaceAll('/', '-')}.png`), await a.page.shot()) }
-        texts++
+        if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replace(/[^a-z0-9]+/gi, '-')}.png`), await a.page.shot()) }
+        pages++
       }
     }
   }
@@ -1012,6 +1009,116 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
   await a.go('/')
   ok(!wrong.length, wrong.length + ' wrong: ' + [...new Set(wrong)].slice(0, 12).join(' | '))
   same(texts, shots ? 102 : 68, 'the pages looked at')
+  same(pages, paths.length * languages.length * 2, 'the pages looked at')
+}
+const asked = (method, path, body) => a.page.eval(`fetch('/api/v2${path}', { method: '${method}', headers: { 'Content-Type': 'application/json' }, ${body ? `body: ${JSON.stringify(JSON.stringify(body))}` : ''} }).then(async (r) => { const t = await r.text(); if (!r.ok) throw new Error('${method} ${path}: ' + r.status + ' ' + t); return t ? JSON.parse(t) : null })`)
+
+test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
+  // As files are named: digits, dashes and brackets, which are what the bidi rules move; and too long for a phone.
+  await asked('POST', '/libraries', { name: '00-evening_tapes (Step 2)-24bit-48khz-2019', kind: 'music', folders: [data] })
+  await asked('POST', '/accounts', { name: 'Kim (Room 2) - 2019', role: 'kids' })
+  const paths = ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']
+  await lookedAt(paths, async (path, lang) => {
+    if (path === '/settings/libraries') await a.see('00-evening_tapes')
+    if (path === '/settings/people') await a.see('Kim (Room 2) - 2019')
+    // Text written left to right still lines up with a page that runs the other way.
+    if (path === '/settings/about' && lang !== 'en') same(await a.page.eval(`getComputedStyle(document.querySelector('.app-facts dd')).textAlign`), 'right', `the side of a fact in ${lang}`)
+  })
+})
+
+// A small library of invented titles: two seconds of silence, and films that are only names with their notes beside them.
+const REELS = 70
+function invented() {
+  const root = mkdtempSync(join(tmpdir(), 'witty-app-media-'))
+  process.once('exit', () => rmSync(root, { recursive: true, force: true }))
+  const put = (path, bytes) => { const f = join(root, path); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, bytes) }
+  const wav = Buffer.alloc(44 + 32000)
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + 32000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16)
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28)
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(32000, 40)
+  put('Music/Lamplight Choir/An Uncommon Sort of Weather (Step 2)/00-lamplight_choir-an_uncommon_sort_of_weather__step_2-24bit-48khz-web-2019.wav', wav)
+  put('Music/Lamplight Choir/An Uncommon Sort of Weather (Step 2)/01-lamplight_choir-the_slow_tide-24bit-48khz-web-2019.wav', wav)
+  put('Music/עפרה/שירים/01 - שיר אחד - Song 1.wav', wav)
+  const film = (name, title, year, minutes) => {
+    // Empty, but as long as a film: anything under five megabytes is taken for a sample. It takes no room on the disk.
+    put(`Films/${name}/${name}.mkv`, '')
+    truncateSync(join(root, `Films/${name}/${name}.mkv`), 6 << 20)
+    put(`Films/${name}/${name}.nfo`, `<?xml version="1.0" encoding="UTF-8"?>\n<movie><title>${title}</title><year>${year}</year><runtime>${minutes}</runtime><plot>A 4K-HDR10 test, 24-bit 48kHz.</plot><genre>Science Fiction</genre></movie>\n`)
+  }
+  film('2041 A Lantern Test (2018)', '2041: A Lantern Test', 2018, 130)
+  film('Zebra Crossing (2020)', 'Zebra Crossing', 2020, 95)
+  // More than a page is sent with.
+  for (let n = 1; n <= REELS; n++) { const reel = `Reel ${String(n).padStart(3, '0')} (2001)`; put(`Reels/${reel}/${reel}.mkv`, ''); truncateSync(join(root, `Reels/${reel}/${reel}.mkv`), 6 << 20) }
+  film('ספר הסרטים (2021)', 'ספר הסרטים', 2021, 88)
+  return root
+}
+
+test('scanned titles are listed, put in another order from the address, opened and found', async () => {
+  const root = invented()
+  await a.go('/settings/libraries')
+  for (const [name, kind, folder] of [['Films', 'movies', 'Films'], ['Albums', 'music', 'Music'], ['Reels', 'movies', 'Reels']]) {
+    await a.press('Add a library')
+    await a.type('Name', name)
+    await a.choose('Kind', kind)
+    await a.type('Folders', join(root, folder))
+    await a.press('Add a library')
+    // The long one is read while the others are looked at.
+    if (name !== 'Reels') await a.page.until(`!!window.see.button('Scan ${name}')`, 120000, `${name} to be scanned`)
+  }
+  const { libraries } = await asked('GET', '/libraries')
+  for (const name of ['Films', 'Albums']) made.push('/library/' + libraries.find((l) => l.name === name).id)
+  for (const until = Date.now() + 60000; ; await new Promise((d) => setTimeout(d, 1000))) {
+    await a.go(made[0])
+    await new Promise((d) => setTimeout(d, 1500))
+    if (await a.has('Zebra Crossing') && await a.has('2041: A Lantern Test')) break
+    if (Date.now() > until) throw new Error('the films never came: ' + JSON.stringify(await asked('GET', '/libraries/' + made[0].split('/').pop() + '/scan')))
+  }
+  const order = () => a.page.eval(`(() => { const t = document.querySelector('main').innerText; return t.indexOf('2041: A Lantern Test') < t.indexOf('Zebra Crossing') })()`)
+  same(await order(), true, 'by title')
+  await a.go(made[0] + '?desc=1')
+  await a.see('Zebra Crossing')
+  same(await order(), false, 'from the end, as the address asks')
+  const links = () => a.page.eval(`[...document.querySelectorAll('main a[href]')].map((x) => x.getAttribute('href'))`)
+  const film = await a.page.eval(`[...document.querySelectorAll('main a[href]')].find((x) => (x.getAttribute('aria-label') || x.textContent).includes('A Lantern Test'))?.getAttribute('href')`)
+  ok(film, 'the film has no link: ' + JSON.stringify(await links()))
+  made.push(film)
+  await a.go(film)
+  await a.see('2041: A Lantern Test')
+  await a.see('2018')
+  await a.go('/search?q=Zebra')
+  await a.see('Zebra Crossing')
+  made.push('/search?q=20')
+  await a.go(made[1])
+  await a.see('An Uncommon Sort of Weather')
+  const album = await a.page.eval(`[...document.querySelectorAll('main a[href]')].find((x) => (x.getAttribute('aria-label') || x.textContent).includes('An Uncommon Sort'))?.getAttribute('href')`)
+  ok(album, 'the album has no link: ' + JSON.stringify(await links()))
+  made.push(album)
+  await a.go(album)
+  await a.see('the_slow_tide')
+})
+const made = []
+
+test('a long library goes on in the order its address asks for', async () => {
+  const { libraries } = await asked('GET', '/libraries')
+  const path = `/library/${libraries.find((l) => l.name === 'Reels').id}?desc=1`
+  const shown = () => a.page.eval(`[...new Set([...document.querySelectorAll('main a[href]')].map((x) => /Reel (\\d+)/.exec(x.getAttribute('aria-label') || x.textContent)?.[1]).filter(Boolean))].map(Number)`)
+  // Scanned a moment ago: opened again until its last one is there.
+  for (const until = Date.now() + 180000; ; ) {
+    await a.go(path); await new Promise((d) => setTimeout(d, 1500))
+    if ((await shown())[0] === REELS && !(await asked('GET', path.replace('/library/', '/libraries/').split('?')[0] + '/scan')).scanning) break
+    if (Date.now() > until) throw new Error('the last reel never came first: ' + (await shown()).slice(0, 5))
+  }
+  const first = (await shown()).length
+  ok(first < REELS, `all ${first} came at once: this proves nothing`)
+  for (let i = 0; i < 60 && (await shown()).at(-1) !== 1; i++) { await a.page.eval('window.scrollTo(0, document.documentElement.scrollHeight)'); await new Promise((d) => setTimeout(d, 300)) }
+  const all = await shown()
+  same(all, [...all].sort((x, y) => y - x), 'the order further down')
+  same(all.at(-1), 1, 'the last one')
+})
+
+test('in Arabic and Hebrew, scanned titles keep their order and show their start', async () => {
+  ok(made.length === 5, 'the titles were never made')
+  await lookedAt(['/', '/libraries', ...made])
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

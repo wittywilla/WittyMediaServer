@@ -83,8 +83,3 @@ export function Folders({ library }: { library: Library }) {
   if (!library.folders?.length) return null
   return <ul className="app-paths">{library.folders.map((f) => <li key={f}><bdi>{f}</bdi></li>)}</ul>
 }
-
-/** Said wherever libraries are made, so nobody waits for titles that aren't coming yet. */
-export function NotScanned() {
-  return <p className="warn-box" role="note">{t('The server doesn’t scan these folders yet, so nothing from them will show up for now. That comes in a later step.')}</p>
-}

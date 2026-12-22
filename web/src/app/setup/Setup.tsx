@@ -6,13 +6,14 @@ import { Button } from '../../ui/Button'
 import { Field, Input } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { changeSettings, createFirstAccount, createLibrary, deleteLibrary, LIMITS, listLibraries, type Library } from '../api/client.generated'
+import { changeSettings, createFirstAccount, deleteLibrary, LIMITS, listLibraries, type Library } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { deviceName } from '../device'
 import { focusInvalid, useReload, wrongField } from '../forms'
 import { LanguageSelect } from '../settings/Language'
-import { Folders, LibraryForm, NotScanned } from '../libraries'
+import { Folders, LibraryForm } from '../libraries'
 import { kindName } from '../roles'
+import { addLibrary } from '../scans'
 import { useSession } from '../session'
 import { useHeadingFocus, useTitle } from '../ui/a11y'
 import { Bar, Brand, BrandMark, LoadFailed, Spinner, Tick } from '../ui/parts'
@@ -170,7 +171,6 @@ function Libraries({ next }: { next: () => void }) {
   return (
     <section className="su-narrow">
       <StepHead title={t('Add your libraries')} lead={t('A library is a name and the folders it comes from. You can skip this and add them later in Settings.')} />
-      <NotScanned />
       {failed ? <LoadFailed what={t('Your libraries')} why={why(failed)} retry={reload} />
         : !libraries ? <Spinner />
         : (
@@ -186,7 +186,7 @@ function Libraries({ next }: { next: () => void }) {
               </ul>
             )}
             {adding || libraries.length === 0
-              ? <LibraryForm onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await createLibrary(http, input); setAdding(false); reload() }} />
+              ? <LibraryForm onCancel={libraries.length ? () => setAdding(false) : undefined} onSave={async (input) => { await addLibrary(http, input); setAdding(false); reload() }} />
               : <Button onClick={() => setAdding(true)}>{t('Add a library')}</Button>}
           </>
         )}

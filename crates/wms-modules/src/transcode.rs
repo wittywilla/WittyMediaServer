@@ -9,6 +9,8 @@
 //! disc's files, and those are read straight into the session. Never through the module's own stream, which would
 //! encode it twice. Every byte FFmpeg reads has passed the encryption guard first.
 //!
+//! What runs by the clock (a channel, a tuner, a network stream) and recordings are in [`crate::live`].
+//!
 //! A session is the module's: only it may end it, and it ends when the module stops.
 
 use crate::{Inner, Running, host::Call};
@@ -21,6 +23,7 @@ use std::{
     sync::{Arc, PoisonError},
     time::Duration,
 };
+use tokio::sync::watch;
 use witty_api::{
     Problem,
     host::{
@@ -45,7 +48,7 @@ const MOST_RANGES: usize = 65_536;
 const DISC_TIME: Duration = Duration::from_secs(30);
 
 /// Where apps play the sessions, below the server's API.
-const SERVED_AT: &str = "/api/v2/module-transcodes";
+pub(crate) const SERVED_AT: &str = "/api/v2/module-transcodes";
 
 /// The playlist's name in a session's address.
 pub const PLAYLIST: &str = "index.m3u8";
@@ -59,6 +62,14 @@ pub trait Library: Send + Sync + 'static {
         id: &'a str,
         person: Option<&'a Person>,
     ) -> Pin<Box<dyn Future<Output = Result<Option<Found>, Problem>> + Send + 'a>>;
+
+    /// The file of a picture the host keeps, by the id it has in an item's pictures. None when there is no such one.
+    fn picture<'a>(
+        &'a self,
+        _id: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<PathBuf>, Problem>> + Send + 'a>> {
+        Box::pin(async { Ok(None) })
+    }
 }
 
 /// An item of the library, and where its files are.
@@ -116,7 +127,7 @@ pub enum Watcher {
 /// Whom a stream is served to: the person whose request made the module start it, in the app session they asked
 /// from; or, when nobody's did, the host alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Bound {
+pub(crate) enum Bound {
     /// A person's: `session` is None when the host doesn't know it, and then nobody is served.
     Person { account: i64, session: Option<i64> },
     /// The module's own, with nobody behind it.
@@ -137,10 +148,22 @@ impl Bound {
 
 /// A session a module started.
 pub(crate) struct Owned {
-    module: String,
-    bound: Bound,
+    pub(crate) module: String,
+    /// Whom it is served to.
+    pub(crate) bound: Vec<Bound>,
     /// The folder of its disc lists, which goes with it.
-    lists: Option<PathBuf>,
+    pub(crate) lists: Option<PathBuf>,
+    pub(crate) kind: Kind,
+}
+
+/// What makes a session.
+pub(crate) enum Kind {
+    /// The library's engine: a film's segments, made as they are asked for.
+    Film,
+    /// The live engine.
+    Live,
+    /// A recording to a file: what stops it, and what says the file is finished.
+    Recording { stop: watch::Sender<bool>, done: watch::Receiver<bool> },
 }
 
 /// What `disc.playback`'s `media` answers.
@@ -170,25 +193,25 @@ struct TitleRow {
 }
 
 /// One input FFmpeg reads, and the stretch of it to play.
-struct Source {
-    input: Input,
+pub(crate) struct Source {
+    pub(crate) input: Input,
     /// Seconds into the input the stream starts.
-    start: f64,
+    pub(crate) start: f64,
     /// How long the stream is.
-    length: f64,
-    lists: Option<PathBuf>,
-    deinterlace: bool,
+    pub(crate) length: f64,
+    pub(crate) lists: Option<PathBuf>,
+    pub(crate) deinterlace: bool,
 }
 
-fn mismatch(why: impl Into<String>) -> Problem {
+pub(crate) fn mismatch(why: impl Into<String>) -> Problem {
     Problem::mismatch(why)
 }
 
-fn none(what: &str) -> Problem {
+pub(crate) fn none(what: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", what.to_owned())
 }
 
-fn later(what: &str) -> Problem {
+pub(crate) fn later(what: &str) -> Problem {
     Problem::new(501, "WM3001", "Not answered here", format!("this server doesn't play {what} yet"))
 }
 
@@ -197,13 +220,13 @@ fn refused(r: &wms_guard::Refused) -> Problem {
     Problem::new(403, "DISC403", "This media is copy-protected", r.message())
 }
 
-fn failed(what: &str, e: impl std::fmt::Display) -> Problem {
+pub(crate) fn failed(what: &str, e: impl std::fmt::Display) -> Problem {
     tracing::warn!(error = %e, "{what}");
     Problem::new(500, "WM3004", "Something went wrong inside", what.to_owned())
 }
 
 /// A path that stays inside its folder: relative, with `/` between names, no `..`, no drive.
-fn relative<'a>(path: &'a str, what: &str) -> Result<&'a str, Problem> {
+pub(crate) fn relative<'a>(path: &'a str, what: &str) -> Result<&'a str, Problem> {
     let bad = path.is_empty()
         || path.starts_with('/')
         || path.contains('\\')
@@ -222,7 +245,7 @@ fn relative<'a>(path: &'a str, what: &str) -> Result<&'a str, Problem> {
 
 /// A new session's id: one the HLS engine's clean-up knows as its own, and that nobody can guess (24 characters of a
 /// 256-bit random secret: more than 128 bits).
-fn session_id() -> String {
+pub(crate) fn session_id() -> String {
     let random: String = witty_hostkit::secret().chars().filter(char::is_ascii_alphanumeric).take(24).collect();
     format!("clip-{random}")
 }
@@ -303,11 +326,11 @@ fn stretches(found: &Found, media: &DiscMedia) -> Result<(Vec<Stretch>, Vec<Rang
 }
 
 impl Inner {
-    fn transcoding(&self) -> Result<&Transcoding, Problem> {
+    pub(crate) fn transcoding(&self) -> Result<&Transcoding, Problem> {
         self.transcoding.get().ok_or_else(|| Problem::not_answered("transcode"))
     }
 
-    fn library(&self, what: &str) -> Result<&Arc<dyn Library>, Problem> {
+    pub(crate) fn library(&self, what: &str) -> Result<&Arc<dyn Library>, Problem> {
         self.library.get().ok_or_else(|| Problem::not_answered(what))
     }
 
@@ -541,11 +564,11 @@ impl Inner {
         if sources.iter().filter(|x| **x).count() != 1 {
             return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
         }
-        if b.stream.is_some() || b.feature.is_some() || b.route.is_some() {
-            return Err(later("network streams, feature routes or module routes"));
+        if crate::live::is_live(&b) {
+            return self.go_live(c, b).await;
         }
-        if b.live.is_some() || b.still == Some(true) {
-            return Err(later("live windows or stills"));
+        if b.still == Some(true) {
+            return Err(later("stills"));
         }
         if b.output
             .as_ref()
@@ -589,27 +612,29 @@ impl Inner {
                 }
                 self.file_source(&path, None, start, length).await?
             }
-            (None, None) => self.playout_source(c, &b.playout).await?,
+            (None, None) => {
+                let [e] = b.playout.as_slice() else { return Err(mismatch("playout has no entries")) };
+                self.playout_source(c, e).await?
+            }
         };
         self.start_session(c, source, &b).await
     }
 
-    /// The source of a playout list: one entry, an item or a disc's title, from `from` to `to`.
-    async fn playout_source(&self, c: &Call, list: &[PlayoutEntry]) -> Result<Source, Problem> {
-        let [e] = list else { return Err(later("a playout of more than one entry")) };
-        let Some(item) = &e.item else { return Err(later("a slate")) };
+    /// The source of an entry of a playout: an item or a disc's title, from `from` to `to`.
+    pub(crate) async fn playout_source(&self, c: &Call, e: &PlayoutEntry) -> Result<Source, Problem> {
+        let Some(item) = &e.item else { return Err(mismatch("the entry has no item")) };
         if e.slate.is_some() || e.seconds.is_some() {
-            return Err(mismatch("playout[0] is an item or a slate, not both"));
+            return Err(mismatch("an entry is an item or a slate, not both"));
         }
         let (from, to) = (e.from, e.to);
         if from.is_some_and(|f| !(f >= 0.0 && f.is_finite())) || to.is_some_and(|t| !(t >= 0.0 && t.is_finite())) {
-            return Err(mismatch("playout[0]: from and to are seconds, 0 or more"));
+            return Err(mismatch("from and to are seconds, 0 or more"));
         }
         match e.title {
             // The disc module says whether the range fits the title.
             Some(title) => self.title_source(c, item, title, from, to).await,
             None if to.is_some_and(|t| t <= from.unwrap_or(0.0)) => {
-                Err(Problem::new(422, "WM3002", "A bad range", "playout[0]: to is before from"))
+                Err(Problem::new(422, "WM3002", "A bad range", "to is before from"))
             }
             None => {
                 let start = from.unwrap_or(0.0);
@@ -643,7 +668,7 @@ impl Inner {
             Some(p) => Bound::Person { account: p.id, session: c.session },
             None => Bound::Module,
         };
-        let owned = Owned { module: c.module.clone(), bound, lists: s.lists };
+        let owned = Owned { module: c.module.clone(), bound: vec![bound], lists: s.lists, kind: Kind::Film };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         tracing::info!(module = c.module, session = id, "a module's transcode started");
         Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
@@ -651,8 +676,21 @@ impl Inner {
 
     /// Ends one session and what went with it.
     async fn end(&self, id: &str, owned: Owned) {
-        if let Some(t) = self.transcoding.get() {
-            t.sessions.stop(id).await;
+        match owned.kind {
+            Kind::Film => {
+                if let Some(t) = self.transcoding.get() {
+                    t.sessions.stop(id).await;
+                }
+            }
+            Kind::Live => {
+                if let Some(l) = self.live.get() {
+                    l.stop(id).await;
+                }
+            }
+            Kind::Recording { stop, mut done } => {
+                stop.send_replace(true);
+                let _ = tokio::time::timeout(DISC_TIME, done.wait_for(|d| *d)).await;
+            }
         }
         if let Some(d) = owned.lists {
             let _ = std::fs::remove_dir_all(d);
@@ -670,8 +708,7 @@ impl Inner {
         };
         let owned = owned.ok_or_else(|| none(&format!("the session {id}")))?;
         self.end(id, owned).await;
-        let ended = json!({ "session": id, "reason": "stopped" });
-        self.tell(&c.module, witty_api::host::events::TRANSCODE_ENDED, ended);
+        self.tell_ended(&c.module, id, wms_live::End::Stopped);
         Ok(())
     }
 
@@ -687,15 +724,18 @@ impl Inner {
         }
     }
 
-    /// Ends every stream bound to an app session that ended.
+    /// Ends every stream bound to an app session that ended, unless someone else watches it too.
     pub(crate) async fn end_bound(&self, session: i64) {
         let gone: Vec<(String, Owned)> = {
             let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
-            let ids: Vec<String> = all
-                .iter()
-                .filter(|(_, o)| matches!(o.bound, Bound::Person { session: Some(s), .. } if s == session))
-                .map(|(k, _)| k.clone())
-                .collect();
+            let theirs = |b: &Bound| matches!(b, Bound::Person { session: Some(s), .. } if *s == session);
+            let mut ids: Vec<String> = Vec::new();
+            for (id, o) in all.iter_mut().filter(|(_, o)| o.bound.iter().any(theirs)) {
+                o.bound.retain(|b| !theirs(b));
+                if o.bound.is_empty() {
+                    ids.push(id.clone());
+                }
+            }
             ids.into_iter().filter_map(|k| all.remove(&k).map(|o| (k, o))).collect()
         };
         for (id, owned) in gone {
@@ -706,9 +746,12 @@ impl Inner {
     /// A session of a module's, while it runs, for `who` (anyone, when None). One the HLS engine let go of for sitting
     /// idle is gone here too.
     fn session(&self, id: &str, who: Option<Watcher>) -> Option<Arc<Session>> {
-        let bound = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).get(id).map(|o| o.bound)?;
-        if who.is_some_and(|w| !bound.serves(w)) {
-            return None;
+        {
+            let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+            let o = all.get(id).filter(|o| matches!(o.kind, Kind::Film))?;
+            if who.is_some_and(|w| !o.bound.iter().any(|b| b.serves(w))) {
+                return None;
+            }
         }
         let s = self.transcoding.get()?.sessions.get(id);
         if s.is_none() {
@@ -723,6 +766,13 @@ impl Inner {
     /// The playlist, init segment or a segment of a module's session, for whom it is bound to: to anyone else it
     /// isn't there.
     pub(crate) async fn served(&self, id: &str, name: &str, who: Watcher) -> Result<Served, Problem> {
+        let live = {
+            let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+            all.get(id).is_some_and(|o| matches!(o.kind, Kind::Live) && o.bound.iter().any(|b| b.serves(who)))
+        };
+        if live {
+            return self.live_file(id, name).await;
+        }
         let s = self.session(id, Some(who)).ok_or_else(|| none("the stream"))?;
         let hls = |e: wms_play::hls::HlsError| match e.meaning() {
             wms_play::hls::Meaning::Retry => Problem::new(503, "WM3005", "Not ready yet", e.to_string()),

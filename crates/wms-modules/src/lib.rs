@@ -19,6 +19,7 @@
 mod data;
 mod events;
 mod host;
+mod live;
 mod transcode;
 
 use axum::{
@@ -66,6 +67,12 @@ pub fn area() -> wms_db::Area {
 
 /// The longest a route of a module may take to answer.
 const ROUTE_TIME: Duration = Duration::from_secs(30);
+
+/// The most live streams at once. Most only copy their picture, so the limit is there for what goes wrong.
+const MOST_LIVE: usize = 16;
+
+/// How long a live stream goes on once nobody asks for it: longer than a player in the background waits between looks.
+const LIVE_IDLE: Duration = Duration::from_secs(90);
 
 /// The longest a job may run when its manifest says nothing.
 const JOB_TIME: Duration = Duration::from_secs(3600);
@@ -157,6 +164,10 @@ pub(crate) struct Inner {
     command: Option<Vec<String>>,
     /// FFmpeg and the HLS engine, once the server gives them.
     transcoding: OnceLock<Transcoding>,
+    /// What makes live streams, with that FFmpeg.
+    live: OnceLock<wms_live::Engine>,
+    /// This, for what outlives a call.
+    me: std::sync::Weak<Inner>,
     /// The library, once the server gives it.
     library: OnceLock<Arc<dyn Library>>,
     /// The modules' transcode sessions, by id.
@@ -252,7 +263,7 @@ impl Modules {
         let run = tempfile::Builder::new().prefix("wms-").tempdir_in(base)?;
         let host = socket::address(run.path(), "host");
         let signer = Arc::new(Signer::default());
-        let m = Modules(Arc::new(Inner {
+        let m = Modules(Arc::new_cyclic(|me| Inner {
             notes: wms_notify::Notifications::new(db.clone()),
             db,
             root,
@@ -267,6 +278,8 @@ impl Modules {
             run,
             command,
             transcoding: OnceLock::new(),
+            live: OnceLock::new(),
+            me: me.clone(),
             library: OnceLock::new(),
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
@@ -723,6 +736,16 @@ impl Inner {
 impl Modules {
     /// Lets modules transcode, with FFmpeg and the HLS engine the library plays with. Given once.
     pub fn set_transcoding(&self, t: Transcoding) -> Result<(), Error> {
+        let cfg = t.sessions.config();
+        let live = wms_live::Config {
+            tools: t.tools.clone(),
+            root: cfg.root.clone(),
+            selector: cfg.selector.clone(),
+            small: cfg.small_machine.clone(),
+            most: MOST_LIVE,
+            idle: LIVE_IDLE,
+        };
+        let _ = self.0.live.set(wms_live::Engine::new(live));
         self.0.transcoding.set(t).map_err(|_| Error::Invalid("transcoding was given already".into()))
     }
 

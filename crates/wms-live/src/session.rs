@@ -630,8 +630,9 @@ pub(crate) async fn told(stop: &mut watch::Receiver<bool>) {
 
 /// Waits until the gate refuses a stream.
 async fn no(refused: &mut watch::Receiver<Option<End>>) -> End {
-    match refused.wait_for(Option::is_some).await {
-        Ok(why) => why.unwrap_or(End::Refused),
+    let why = refused.wait_for(Option::is_some).await.map(|why| why.unwrap_or(End::Refused));
+    match why {
+        Ok(why) => why,
         Err(_) => std::future::pending().await,
     }
 }

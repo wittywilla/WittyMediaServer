@@ -19,7 +19,7 @@ use witty_api::{
     host::{
         EmitEvent, GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ListStoreParams, Notification,
         PersonSettings, Progress, PutStoreParams, Secret, Settings, SettingsPut, StoreList, StorePut, StoreValue,
-        Token, TranscodeRequest, TranscodeStream,
+        Token, TranscodeLimits, TranscodeRequest, TranscodeStream,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -299,5 +299,9 @@ impl HostApi for Api {
 
     async fn end_transcode(&self, c: Call, session: String) -> Result<(), Problem> {
         self.inner()?.end_transcode(&c, &session).await
+    }
+
+    async fn change_transcode(&self, c: Call, session: String, b: TranscodeLimits) -> Result<(), Problem> {
+        self.inner()?.change_transcode(&c, &session, &b)
     }
 }

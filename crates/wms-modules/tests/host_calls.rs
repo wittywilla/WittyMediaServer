@@ -760,6 +760,13 @@ async fn a_module_notes_who_did_what_and_reads_only_its_own() {
     assert_eq!(code(h.list_audit(&page(1, Some("x".into()))).await), "WM3002");
     assert!(ear.list_audit(&page(50, None)).await.unwrap().rows.is_empty(), "each its own");
 
+    // They name people and what they did: for an administrator, and for nobody else.
+    let of = |id: &str| Person { id: id.into(), name: id.into(), ..Default::default() };
+    let sams = m.host_client("tv", Some(of("2"))).unwrap();
+    assert_eq!(code(sams.list_audit(&page(50, None)).await), "WM2003");
+    let adas = m.host_client("tv", Some(of("1"))).unwrap();
+    assert_eq!(adas.list_audit(&page(50, None)).await.unwrap().rows.len(), 3);
+
     // What was done stays when who did it goes, and only the newest 10,000 are kept.
     let c = rusqlite::Connection::open(dir.path().join("data").join(wms_db::FILE)).unwrap();
     c.pragma_update(None, "foreign_keys", true).unwrap();

@@ -65,7 +65,7 @@ pub enum Error {
     Db(#[from] wms_db::Error),
     /// A picture only FFmpeg may be able to read: [`Shares::picture_from`] takes what it makes of it.
     #[error("that picture needs FFmpeg")]
-    Foreign(PathBuf),
+    Foreign(PathBuf, u32),
     /// Something failed that isn't the caller's fault.
     #[error("{0}")]
     Broken(String),

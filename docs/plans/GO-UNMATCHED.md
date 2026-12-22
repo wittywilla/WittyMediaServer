@@ -14,254 +14,254 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 
 #### core route (unmatched, 69)
 
-- `DELETE /api/modules/{}/override` (internal/server/api_module_overrides.go:66)
-- `DELETE /api/modules/{}/pending` (internal/server/api_module_overrides.go:65)
-- `DELETE /api/modules/{}/pin` (internal/server/server.go:548)
-- `DELETE /api/modules/{}/source` (internal/server/server.go:552)
-- `DELETE /api/modulestore/run` (internal/server/api_modulestore.go:33)
-- `DELETE /api/modulestore/stores/{}` (internal/server/api_modulestore.go:38)
-- `DELETE /api/users/{}/activity` (internal/server/api_parental.go:34)
-- `GET /api/extensions` (internal/server/extensions.go:68)
-- `GET /api/extensions/features` (internal/server/extensions.go:71)
-- `GET /api/module-images/{}/{}` (internal/server/server.go:571)
-- `GET /api/module-store/{}/{}` (internal/server/server.go:555)
-- `GET /api/modules/audit` (internal/server/api_module_overrides.go:67)
-- `GET /api/modules/libraries` (internal/server/server.go:563)
-- `GET /api/modules/web` (internal/server/server.go:566)
-- `GET /api/modules/{}/icon` (internal/server/server.go:553)
-- `GET /api/modules/{}/notices` (internal/server/server.go:554)
-- `GET /api/modules/{}/secrets` (internal/server/api_module_secrets.go:27)
-- `GET /api/modules/{}/versions` (internal/server/server.go:546)
-- `GET /api/modules/{}/web/{}/{}` (internal/server/server.go:567)
-- `GET /api/modulestore` (internal/server/api_modulestore.go:26)
-- `GET /api/modulestore/item/{}/{}` (internal/server/api_modulestore.go:28)
-- `GET /api/modulestore/media/{}/{}` (internal/server/api_modulestore.go:35)
-- `GET /api/modulestore/modules/{}/log` (internal/server/api_modulestore.go:34)
-- `GET /api/modulestore/run` (internal/server/api_modulestore.go:31)
-- `GET /api/parental/ratings` (internal/server/api_parental.go:35)
-- `GET /api/prefs` (internal/server/server.go:386)
-- `GET /api/setup/state` (internal/server/setup_state.go:181)
-- `GET /api/share/{}` (internal/server/server.go:650)
-- `GET /api/share/{}/file/{}` (internal/server/server.go:654)
-- `GET /api/share/{}/hls/{}/playlist.m3u8` (internal/server/server.go:655)
-- `GET /api/share/{}/hls/{}/seg/{}` (internal/server/server.go:656)
-- `GET /api/share/{}/image/{}` (internal/server/server.go:651)
-- `GET /api/share/{}/original/{}` (internal/server/server.go:652)
-- `GET /api/share/{}/play/{}` (internal/server/server.go:653)
-- `GET /api/users/{}/activity` (internal/server/api_parental.go:33)
-- `GET /api/users/{}/stream-limits` (internal/server/server.go:302)
-- `POST /api/extensions/jobs/{}/{}` (internal/server/extensions.go:70)
-- `POST /api/extensions/run` (internal/server/extensions.go:69)
-- `POST /api/modules/check` (internal/server/server.go:543)
-- `POST /api/modules/{}/add` (internal/server/server.go:557)
-- `POST /api/modules/{}/failed` (internal/server/server.go:568)
-- `POST /api/modules/{}/install` (internal/server/server.go:544)
-- `POST /api/modules/{}/latest` (internal/server/server.go:550)
-- `POST /api/modules/{}/pin` (internal/server/server.go:547)
-- `POST /api/modules/{}/remove` (internal/server/server.go:558)
-- `POST /api/modules/{}/rollback` (internal/server/server.go:545)
-- `POST /api/modulestore/check` (internal/server/api_modulestore.go:27)
-- `POST /api/modulestore/install` (internal/server/api_modulestore.go:29)
-- `POST /api/modulestore/run/undo` (internal/server/api_modulestore.go:32)
-- `POST /api/modulestore/stores` (internal/server/api_modulestore.go:37)
-- `POST /api/modulestore/stores/preview` (internal/server/api_modulestore.go:36)
-- `POST /api/modulestore/stores/{}/check` (internal/server/api_modulestore.go:40)
-- `POST /api/modulestore/stores/{}/fork/{}` (internal/server/api_modulestore.go:41)
-- `POST /api/modulestore/update-all` (internal/server/api_modulestore.go:30)
-- `POST /api/setup/module-steps/skip` (internal/server/setup_state.go:184)
-- `POST /api/setup/post-update/modules/{}/keep-off` (internal/server/post_update.go:291)
-- `POST /api/setup/post-update/modules/{}/remove` (internal/server/post_update.go:290)
-- `POST /api/syncplay/rooms/{}/command` (internal/server/api_syncplay.go:194)
-- `POST /api/syncplay/rooms/{}/invite` (internal/server/api_syncplay.go:193)
-- `PUT /api/module-store/{}/{}` (internal/server/server.go:556)
-- `PUT /api/modules/installed` (internal/server/server.go:562)
-- `PUT /api/modules/libraries/{}/label` (internal/server/server.go:564)
-- `PUT /api/modules/{}/autoupdate` (internal/server/server.go:549)
-- `PUT /api/modules/{}/secrets/{}` (internal/server/api_module_secrets.go:28)
-- `PUT /api/modules/{}/source` (internal/server/server.go:551)
-- `PUT /api/modulestore/stores/{}/enabled` (internal/server/api_modulestore.go:39)
-- `PUT /api/setup/state` (internal/server/setup_state.go:182)
-- `PUT /api/syncplay/rooms/{}` (internal/server/api_syncplay.go:187)
-- `PUT /api/users/{}/stream-limits` (internal/server/server.go:303)
+- `DELETE /api/modules/{}/override` (internal/server/api_module_overrides.go:66) — covered by store.yaml takeBackAcceptance
+- `DELETE /api/modules/{}/pending` (internal/server/api_module_overrides.go:65) — covered by store.yaml declineUpdate
+- `DELETE /api/modules/{}/pin` (internal/server/server.go:548) — covered by store.yaml setModuleUpdates
+- `DELETE /api/modules/{}/source` (internal/server/server.go:552) — dropped: another maker's releases come from their own store (addModuleStore), not a per-module override
+- `DELETE /api/modulestore/run` (internal/server/api_modulestore.go:33) — covered by store.yaml forgetUpdateRun
+- `DELETE /api/modulestore/stores/{}` (internal/server/api_modulestore.go:38) — covered by store.yaml removeModuleStore
+- `DELETE /api/users/{}/activity` (internal/server/api_parental.go:34) — covered by accounts.yaml clearActivity
+- `GET /api/extensions` (internal/server/extensions.go:68) — left: titles' buttons and modules' own screen files are drawn (renderScreen, renderMenu); manifest menus, library actions and player controls are not read yet (wms-modules ui.rs)
+- `GET /api/extensions/features` (internal/server/extensions.go:71) — covered by modules.yaml listModules (state and why)
+- `GET /api/module-images/{}/{}` (internal/server/server.go:571) — left: a module's host area (wms-modules)
+- `GET /api/module-store/{}/{}` (internal/server/server.go:555) — covered by modules.yaml getModuleStorage
+- `GET /api/modules/audit` (internal/server/api_module_overrides.go:67) — covered by store.yaml listModuleEvents
+- `GET /api/modules/libraries` (internal/server/server.go:563) — covered by store.yaml listModuleKinds
+- `GET /api/modules/web` (internal/server/server.go:566) — dropped: web bundles are replaced by server-drawn pages and views (listViews)
+- `GET /api/modules/{}/icon` (internal/server/server.go:553) — covered by store.yaml getModuleIcon
+- `GET /api/modules/{}/notices` (internal/server/server.go:554) — covered by store.yaml getModuleNotices
+- `GET /api/modules/{}/secrets` (internal/server/api_module_secrets.go:27) — covered by modules.yaml getModuleSettings (set)
+- `GET /api/modules/{}/versions` (internal/server/server.go:546) — covered by store.yaml getStore (StoreModule.versions)
+- `GET /api/modules/{}/web/{}/{}` (internal/server/server.go:567) — dropped: web bundles are replaced by views (signViewAddress, files)
+- `GET /api/modulestore` (internal/server/api_modulestore.go:26) — covered by store.yaml getStore
+- `GET /api/modulestore/item/{}/{}` (internal/server/api_modulestore.go:28) — covered by store.yaml getStore
+- `GET /api/modulestore/media/{}/{}` (internal/server/api_modulestore.go:35) — left: Rust store catalogues carry no pictures (wms-modules stores.rs)
+- `GET /api/modulestore/modules/{}/log` (internal/server/api_modulestore.go:34) — covered by diag.yaml searchLogEntries (module) + store.yaml listModuleEvents (module)
+- `GET /api/modulestore/run` (internal/server/api_modulestore.go:31) — covered by store.yaml getUpdateRun
+- `GET /api/parental/ratings` (internal/server/api_parental.go:35) — covered by settings.yaml getRatings
+- `GET /api/prefs` (internal/server/server.go:386) — covered by settings.yaml getAppChoices
+- `GET /api/setup/state` (internal/server/setup_state.go:181) — covered by setup.yaml getFirstRun
+- `GET /api/share/{}` (internal/server/server.go:650) — covered by share.yaml openShare
+- `GET /api/share/{}/file/{}` (internal/server/server.go:654) — covered by share.yaml getSharedVideo
+- `GET /api/share/{}/hls/{}/playlist.m3u8` (internal/server/server.go:655) — covered by share.yaml getSharedPlaylist
+- `GET /api/share/{}/hls/{}/seg/{}` (internal/server/server.go:656) — covered by share.yaml getSharedSegment
+- `GET /api/share/{}/image/{}` (internal/server/server.go:651) — covered by share.yaml getSharedPicture
+- `GET /api/share/{}/original/{}` (internal/server/server.go:652) — covered by share.yaml getSharedOriginal
+- `GET /api/share/{}/play/{}` (internal/server/server.go:653) — covered by share.yaml getSharedPlayback
+- `GET /api/users/{}/activity` (internal/server/api_parental.go:33) — covered by accounts.yaml getActivity
+- `GET /api/users/{}/stream-limits` (internal/server/server.go:302) — covered by accounts.yaml getStreamLimits
+- `POST /api/extensions/jobs/{}/{}` (internal/server/extensions.go:70) — covered by tasks.yaml startModuleJob
+- `POST /api/extensions/run` (internal/server/extensions.go:69) — covered by screens.yaml runCommand
+- `POST /api/modules/check` (internal/server/server.go:543) — covered by store.yaml checkStores
+- `POST /api/modules/{}/add` (internal/server/server.go:557) — dropped: no modules ship inside the server (installFromStore, installUpload)
+- `POST /api/modules/{}/failed` (internal/server/server.go:568) — covered by store.yaml reportModulePage
+- `POST /api/modules/{}/install` (internal/server/server.go:544) — covered by store.yaml installFromStore
+- `POST /api/modules/{}/latest` (internal/server/server.go:550) — covered by store.yaml setModuleUpdates + installFromStore
+- `POST /api/modules/{}/pin` (internal/server/server.go:547) — covered by store.yaml setModuleUpdates
+- `POST /api/modules/{}/remove` (internal/server/server.go:558) — covered by store.yaml removeModule
+- `POST /api/modules/{}/rollback` (internal/server/server.go:545) — covered by store.yaml rollBackModule
+- `POST /api/modulestore/check` (internal/server/api_modulestore.go:27) — covered by store.yaml checkStores
+- `POST /api/modulestore/install` (internal/server/api_modulestore.go:29) — covered by store.yaml installFromStore
+- `POST /api/modulestore/run/undo` (internal/server/api_modulestore.go:32) — covered by store.yaml undoUpdateRun
+- `POST /api/modulestore/stores` (internal/server/api_modulestore.go:37) — covered by store.yaml addModuleStore
+- `POST /api/modulestore/stores/preview` (internal/server/api_modulestore.go:36) — covered by store.yaml previewModuleStore
+- `POST /api/modulestore/stores/{}/check` (internal/server/api_modulestore.go:40) — covered by store.yaml checkModuleStore
+- `POST /api/modulestore/stores/{}/fork/{}` (internal/server/api_modulestore.go:41) — dropped: a fork is its own store (previewModuleStore, addModuleStore)
+- `POST /api/modulestore/update-all` (internal/server/api_modulestore.go:30) — covered by store.yaml updateAllModules
+- `POST /api/setup/module-steps/skip` (internal/server/setup_state.go:184) — covered by setup.yaml setModuleStep
+- `POST /api/setup/post-update/modules/{}/keep-off` (internal/server/post_update.go:291) — covered by after-update.yaml keepModuleOff
+- `POST /api/setup/post-update/modules/{}/remove` (internal/server/post_update.go:290) — covered by after-update.yaml removeUnfitModule
+- `POST /api/syncplay/rooms/{}/command` (internal/server/api_syncplay.go:194) — covered by syncplay.yaml sendSyncCommand
+- `POST /api/syncplay/rooms/{}/invite` (internal/server/api_syncplay.go:193) — covered by syncplay.yaml inviteToSyncRoom
+- `PUT /api/module-store/{}/{}` (internal/server/server.go:556) — covered by modules.yaml putModuleStorage
+- `PUT /api/modules/installed` (internal/server/server.go:562) — covered by store.yaml installFromStore + removeModule
+- `PUT /api/modules/libraries/{}/label` (internal/server/server.go:564) — covered by store.yaml nameModuleKind
+- `PUT /api/modules/{}/autoupdate` (internal/server/server.go:549) — covered by store.yaml setModuleUpdates
+- `PUT /api/modules/{}/secrets/{}` (internal/server/api_module_secrets.go:28) — covered by modules.yaml saveModuleSettings
+- `PUT /api/modules/{}/source` (internal/server/server.go:551) — dropped: another maker's releases come from their own store (addModuleStore)
+- `PUT /api/modulestore/stores/{}/enabled` (internal/server/api_modulestore.go:39) — covered by store.yaml setModuleStore
+- `PUT /api/setup/state` (internal/server/setup_state.go:182) — covered by setup.yaml saveFirstRun
+- `PUT /api/syncplay/rooms/{}` (internal/server/api_syncplay.go:187) — covered by syncplay.yaml changeSyncRoom
+- `PUT /api/users/{}/stream-limits` (internal/server/server.go:303) — covered by accounts.yaml setStreamLimits
 
 #### core setting (unmatched, 29)
 
-- `activityEnabled` (internal/server/api_tasks.go:28)
-- `activityKeepCount` (internal/server/api_tasks.go:31)
-- `activityKeepDays` (internal/server/api_tasks.go:32)
-- `animeIn` (internal/server/api_admin.go:39)
-- `audioBitrate` (internal/server/api_admin.go:37)
-- `audioCodec` (internal/server/api_admin.go:36)
-- `audioLanguage` (internal/server/api_admin.go:35)
-- `crf` (internal/server/api_admin.go:37)
-- `directPlay` (internal/server/api_admin.go:37)
-- `episodeView` (internal/server/api_admin.go:36)
-- `ffmpegOutputArgs` (internal/server/api_admin.go:38)
-- `ffmpegVideoArgs` (internal/server/api_admin.go:37)
-- `lowPower` (internal/server/api_admin.go:36)
-- `maxBitrate` (internal/server/api_admin.go:37)
-- `maxHeight` (internal/server/api_admin.go:35)
-- `maxSpeed` (internal/server/api_admin.go:38)
-- `module.{}.secret.{}` (internal/server/api_module_secrets.go:116)
-- `moduleSetupDone` (internal/server/module_setup.go:46)
-- `modulestore.{}.{}.{}` (internal/server/api_modules.go:659)
-- `postUpdateKeptOff` (internal/server/post_update.go:353)
-- `postUpdateModules` (internal/server/post_update.go:363)
-- `qualityMode` (internal/server/api_admin.go:37)
-- `qualityProfile` (internal/server/api_admin.go:37)
-- `setupStep` (internal/server/setup_state.go:168)
-- `setupSteps` (internal/server/setup_state.go:172)
-- `subtitleLanguage` (internal/server/api_admin.go:35)
-- `theme` (internal/server/api_admin.go:38)
-- `whatsNewHidden.{}` (internal/server/post_update.go:574)
-- `x264Preset` (internal/server/api_admin.go:37)
+- `activityEnabled` (internal/server/api_tasks.go:28) — covered by the settings table (wms-settings), changeSettings values; used by wms-core tasks.rs
+- `activityKeepCount` (internal/server/api_tasks.go:31) — covered by the settings table (wms-settings), changeSettings values; used by wms-core tasks.rs
+- `activityKeepDays` (internal/server/api_tasks.go:32) — covered by the settings table (wms-settings), changeSettings values; used by wms-core tasks.rs
+- `animeIn` (internal/server/api_admin.go:39) — covered by the settings table (wms-settings), changeSettings values; used by wms-library items.rs
+- `audioBitrate` (internal/server/api_admin.go:37) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `audioCodec` (internal/server/api_admin.go:36) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `audioLanguage` (internal/server/api_admin.go:35) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `crf` (internal/server/api_admin.go:37) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `directPlay` (internal/server/api_admin.go:37) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `episodeView` (internal/server/api_admin.go:36) — covered by settings.yaml episodeLayout; per show setShowEpisodeLayout
+- `ffmpegOutputArgs` (internal/server/api_admin.go:38) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `ffmpegVideoArgs` (internal/server/api_admin.go:37) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `lowPower` (internal/server/api_admin.go:36) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `maxBitrate` (internal/server/api_admin.go:37) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `maxHeight` (internal/server/api_admin.go:35) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `maxSpeed` (internal/server/api_admin.go:38) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `module.{}.secret.{}` (internal/server/api_module_secrets.go:116) — covered by modules.yaml saveModuleSettings (secrets)
+- `moduleSetupDone` (internal/server/module_setup.go:46) — covered by setup.yaml listModuleSteps, setModuleStep
+- `modulestore.{}.{}.{}` (internal/server/api_modules.go:659) — covered by modules.yaml getModuleStorage, putModuleStorage
+- `postUpdateKeptOff` (internal/server/post_update.go:353) — covered by wms-modules after_update.rs (same ability, keepModuleOff)
+- `postUpdateModules` (internal/server/post_update.go:363) — dropped: the after-update page shows what still waits (getAfterUpdate); what was done is in listModuleEvents
+- `qualityMode` (internal/server/api_admin.go:37) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `qualityProfile` (internal/server/api_admin.go:37) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `setupStep` (internal/server/setup_state.go:168) — covered by setup.yaml saveFirstRun (wms-core first_run.rs)
+- `setupSteps` (internal/server/setup_state.go:172) — covered by setup.yaml saveFirstRun (wms-core first_run.rs)
+- `subtitleLanguage` (internal/server/api_admin.go:35) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
+- `theme` (internal/server/api_admin.go:38) — dropped: the look policy chooses the server's look (setLookPolicy); the unused setting is removed
+- `whatsNewHidden.{}` (internal/server/post_update.go:574) — covered by me.yaml getMyWhatsNew, setMyWhatsNew
+- `x264Preset` (internal/server/api_admin.go:37) — covered by settings.yaml PlaybackSettings (wms-core play_settings.rs) and the settings table
 
 #### core flag (unmatched, 1)
 
-- `wittymediaserver __module-sandbox` (internal/modules/sandbox.go:12)
+- `wittymediaserver __module-sandbox` (internal/modules/sandbox.go:12) — covered by wms-sandbox FLAG
 
 #### core env (unmatched, 9)
 
-- `JAVA_HOME` (internal/modules/proc.go:293)
-- `ProgramFiles(x86)` (internal/modules/proc.go:293)
-- `WITTYMODULE_DATA` (internal/modules/sandbox_linux.go:153)
-- `WITTYMODULE_WRITE` (internal/modules/sandbox_linux.go:156)
-- `WMS_FFMPEG` (internal/config/config.go:412)
-- `WMS_FFPROBE` (internal/config/config.go:413)
-- `WMS_MACHINE` (internal/pace/pace.go:85)
-- `WMS_NO_MODULE_FORKS` (internal/modules/manager.go:716)
-- `WMS_TUNER_COMMANDS` (internal/server/host_api.go:156)
+- `JAVA_HOME` (internal/modules/proc.go:293) — dropped: the server looks for no Java; a module brings what it runs
+- `ProgramFiles(x86)` (internal/modules/proc.go:293) — dropped: the server looks for no Java; a module brings what it runs
+- `WITTYMODULE_DATA` (internal/modules/sandbox_linux.go:153) — covered by wms-sandbox (a module's data folder)
+- `WITTYMODULE_WRITE` (internal/modules/sandbox_linux.go:156) — covered by wms-sandbox (a module's writable folders)
+- `WMS_FFMPEG` (internal/config/config.go:412) — covered by wms-media tools.rs (same name)
+- `WMS_FFPROBE` (internal/config/config.go:413) — covered by wms-media tools.rs (same name)
+- `WMS_MACHINE` (internal/pace/pace.go:85) — covered by WITTY_MACHINE (wms-config, wms-diag pace.rs)
+- `WMS_NO_MODULE_FORKS` (internal/modules/manager.go:716) — covered by WITTY_NO_MODULE_FORKS (wms-config started.rs)
+- `WMS_TUNER_COMMANDS` (internal/server/host_api.go:156) — covered by wms-config started.rs (same name)
 
 #### core hostcall (unmatched, 12)
 
-- `doctor.Check` (internal/server/features_state.go:88)
-- `feature.call` (internal/server/extensions.go:375)
-- `lifecycle.install` (internal/modules/service.go:518)
-- `lifecycle.uninstall` (internal/modules/service.go:556)
-- `lifecycle.upgrade` (internal/modules/service.go:520)
-- `list` (internal/modules/filebrowser.go:142)
-- `places` (internal/modules/filebrowser.go:107)
-- `sdui.image` (internal/modules/sdui.go:177)
-- `sdui.items` (internal/modules/sdui.go:160)
-- `service` (internal/modules/service.go:105)
-- `service.busy` (internal/modules/service.go:249)
-- `task` (internal/modules/tasks.go:34)
+- `doctor.Check` (internal/server/features_state.go:88) — left: a module host call, not looked at here (wms-modules)
+- `feature.call` (internal/server/extensions.go:375) — left: a module host call, not looked at here (wms-modules)
+- `lifecycle.install` (internal/modules/service.go:518) — left: a module host call, not looked at here (wms-modules)
+- `lifecycle.uninstall` (internal/modules/service.go:556) — left: a module host call, not looked at here (wms-modules)
+- `lifecycle.upgrade` (internal/modules/service.go:520) — left: a module host call, not looked at here (wms-modules)
+- `list` (internal/modules/filebrowser.go:142) — left: a module host call, not looked at here (wms-modules)
+- `places` (internal/modules/filebrowser.go:107) — left: a module host call, not looked at here (wms-modules)
+- `sdui.image` (internal/modules/sdui.go:177) — left: a module host call, not looked at here (wms-modules)
+- `sdui.items` (internal/modules/sdui.go:160) — left: a module host call, not looked at here (wms-modules)
+- `service` (internal/modules/service.go:105) — left: a module host call, not looked at here (wms-modules)
+- `service.busy` (internal/modules/service.go:249) — left: a module host call, not looked at here (wms-modules)
+- `task` (internal/modules/tasks.go:34) — left: a module host call, not looked at here (wms-modules)
 
 #### core event (unmatched, 12)
 
-- `closed` (internal/server/api_syncplay.go:743)
-- `room` (internal/server/api_syncplay.go:732)
-- `server.started` (internal/server/host_api.go:127)
-- `session.stop` (internal/server/host_sessions.go:165)
-- `syncplay.command:next` (internal/syncplay/engine.go:86)
-- `syncplay.command:pause` (internal/syncplay/engine.go:84)
-- `syncplay.command:play` (internal/syncplay/engine.go:83)
-- `syncplay.command:previous` (internal/syncplay/engine.go:87)
-- `syncplay.command:queue` (internal/syncplay/engine.go:90)
-- `syncplay.command:rate` (internal/syncplay/engine.go:89)
-- `syncplay.command:seek` (internal/syncplay/engine.go:85)
-- `syncplay.command:select` (internal/syncplay/engine.go:88)
+- `closed` (internal/server/api_syncplay.go:743) — covered by syncplay.yaml streamSyncRoom
+- `room` (internal/server/api_syncplay.go:732) — covered by syncplay.yaml streamSyncRoom
+- `server.started` (internal/server/host_api.go:127) — left: a module event (wms-modules)
+- `session.stop` (internal/server/host_sessions.go:165) — covered by the session.stopped module event (wms-modules plays.rs)
+- `syncplay.command:next` (internal/syncplay/engine.go:86) — covered by syncplay.yaml sendSyncCommand (type next)
+- `syncplay.command:pause` (internal/syncplay/engine.go:84) — covered by syncplay.yaml sendSyncCommand (type pause)
+- `syncplay.command:play` (internal/syncplay/engine.go:83) — covered by syncplay.yaml sendSyncCommand (type play)
+- `syncplay.command:previous` (internal/syncplay/engine.go:87) — covered by syncplay.yaml sendSyncCommand (type previous)
+- `syncplay.command:queue` (internal/syncplay/engine.go:90) — covered by syncplay.yaml sendSyncCommand (type queue)
+- `syncplay.command:rate` (internal/syncplay/engine.go:89) — covered by syncplay.yaml sendSyncCommand (type rate)
+- `syncplay.command:seek` (internal/syncplay/engine.go:85) — covered by syncplay.yaml sendSyncCommand (type seek)
+- `syncplay.command:select` (internal/syncplay/engine.go:88) — covered by syncplay.yaml sendSyncCommand (type select)
 
 ### Unmatched: library (62)
 
 #### library route (unmatched, 47)
 
-- `DELETE /api/annotations/{}` (internal/server/server.go:430); planned by RT1-006, which isn't a parity row todo or partial
-- `DELETE /api/karaoke/separator` (internal/server/api_separator_install.go:85); planned by RT1-182, which isn't a parity row todo or partial
-- `DELETE /api/media/{}/canvas` (internal/server/api_media_extras.go:35); planned by RT2-106, which isn't a parity row todo or partial
-- `DELETE /api/media/{}/canvas/loop` (internal/server/api_media_extras.go:42); planned by RT2-111, which isn't a parity row todo or partial
-- `DELETE /api/media/{}/stems/{}` (internal/server/api_media_extras.go:43); planned by RT2-119, which isn't a parity row todo or partial
-- `DELETE /api/music/lyrics-cache` (internal/server/server.go:450); planned by RT3-037, which isn't a parity row todo or partial
-- `DELETE /api/music/lyrics/{}` (internal/server/server.go:449); planned by RT3-036, which isn't a parity row todo or partial
-- `DELETE /api/views/{}` (internal/server/server.go:337); planned by LAY-168, which isn't a parity row todo or partial
-- `GET /api/dictionary` (internal/server/server.go:432); planned by RT1-113, which isn't a parity row todo or partial
-- `GET /api/discover/where-to-watch` (internal/server/api_media_extras.go:48); planned by RT1-114, which isn't a parity row todo or partial
-- `GET /api/items/{}/annotations` (internal/server/server.go:427); planned by RT1-149, which isn't a parity row todo or partial
-- `GET /api/items/{}/epub/{}` (internal/server/server.go:426); planned by RT1-161, which isn't a parity row todo or partial
-- `GET /api/items/{}/search` (internal/server/server.go:431); planned by RT1-177, which isn't a parity row todo or partial
-- `GET /api/karaoke/separator` (internal/server/api_separator_install.go:83); planned by RT1-183, which isn't a parity row todo or partial
-- `GET /api/karaoke/status` (internal/server/api_karaoke_auto.go:60); planned by RT1-185, which isn't a parity row todo or partial
-- `GET /api/media/{}/canvas` (internal/server/api_media_extras.go:31); planned by RT2-107, which isn't a parity row todo or partial
-- `GET /api/media/{}/canvas/file` (internal/server/api_media_extras.go:33); planned by RT2-109, which isn't a parity row todo or partial
-- `GET /api/media/{}/karaoke` (internal/server/api_karaoke_auto.go:58); planned by RT2-114, which isn't a parity row todo or partial
-- `GET /api/media/{}/stems` (internal/server/api_media_extras.go:36); planned by RT2-118, which isn't a parity row todo or partial
-- `GET /api/media/{}/stems/{}` (internal/server/api_media_extras.go:37); planned by RT2-120, which isn't a parity row todo or partial
-- `GET /api/music/artist` (internal/server/server.go:443); planned by RT3-028, which isn't a parity row todo or partial
-- `GET /api/music/artist-photo` (internal/server/server.go:444); planned by RT3-029, which isn't a parity row todo or partial
-- `GET /api/music/extras/{}` (internal/server/server.go:441); planned by RT3-030, which isn't a parity row todo or partial
-- `GET /api/music/extras/{}/file` (internal/server/server.go:442); planned by RT3-031, which isn't a parity row todo or partial
-- `GET /api/music/home` (internal/server/server.go:436); planned by RT3-026, which isn't a parity row todo or partial
-- `GET /api/music/likes` (internal/server/server.go:438); planned by RT3-027, which isn't a parity row todo or partial
-- `GET /api/music/loudness/{}` (internal/server/server.go:440); planned by RT3-032, which isn't a parity row todo or partial
-- `GET /api/music/radio/{}` (internal/server/server.go:439); planned by RT3-033, which isn't a parity row todo or partial
-- `GET /api/music/songs` (internal/server/server.go:437); planned by RT3-025, which isn't a parity row todo or partial
-- `GET /api/views/{}/titles` (internal/server/server.go:338); planned by LAY-169, which isn't a parity row todo or partial
-- `POST /api/items/{}/annotations` (internal/server/server.go:428); planned by RT1-150, which isn't a parity row todo or partial
-- `POST /api/karaoke/separator/install` (internal/server/api_separator_install.go:84); planned by RT1-184, which isn't a parity row todo or partial
-- `POST /api/libraries/{}/upload` (internal/server/server.go:589); planned by RT2-015, which isn't a parity row todo or partial
-- `POST /api/media/{}/karaoke/prepare` (internal/server/api_karaoke_auto.go:59); planned by RT2-115, which isn't a parity row todo or partial
-- `POST /api/music/lyrics/{}/search` (internal/server/server.go:447); planned by RT3-039, which isn't a parity row todo or partial
-- `POST /api/views` (internal/server/server.go:335); planned by LAY-166, which isn't a parity row todo or partial
-- `PUT /api/annotations/{}` (internal/server/server.go:429); planned by RT1-007, which isn't a parity row todo or partial
-- `PUT /api/libraries/{}/main` (internal/server/api_channels.go:51); planned by RT2-009, which isn't a parity row todo or partial
-- `PUT /api/media/{}/canvas` (internal/server/api_media_extras.go:34); planned by RT2-108, which isn't a parity row todo or partial
-- `PUT /api/media/{}/canvas/loop` (internal/server/api_media_extras.go:41); planned by RT2-112, which isn't a parity row todo or partial
-- `PUT /api/media/{}/canvas/source` (internal/server/api_media_extras.go:40); planned by RT2-113, which isn't a parity row todo or partial
-- `PUT /api/media/{}/markers` (internal/server/api_media_extras.go:45); planned by RT2-117, which isn't a parity row todo or partial
-- `PUT /api/media/{}/stems/{}` (internal/server/api_media_extras.go:38); planned by RT2-121, which isn't a parity row todo or partial
-- `PUT /api/music/lyrics/{}` (internal/server/server.go:448); planned by RT3-035, which isn't a parity row todo or partial
-- `PUT /api/music/lyrics/{}/offset` (internal/server/server.go:446); planned by RT3-038, which isn't a parity row todo or partial
-- `PUT /api/shows/{}/view` (internal/server/server.go:396); planned by RT4-055, which isn't a parity row todo or partial
-- `PUT /api/views/{}` (internal/server/server.go:336); planned by RT4-160, which isn't a parity row todo or partial
+- `DELETE /api/annotations/{}` (internal/server/server.go:430); planned by RT1-006, which isn't a parity row todo or partial → covered by the WittyEbook module route DELETE /api/modules/wittyebook/reader/{item}/annotations/{id} (RT1-006)
+- `DELETE /api/karaoke/separator` (internal/server/api_separator_install.go:85); planned by RT1-182, which isn't a parity row todo or partial → covered by karaoke.yaml removeKaraokeSeparator
+- `DELETE /api/media/{}/canvas` (internal/server/api_media_extras.go:35); planned by RT2-106, which isn't a parity row todo or partial → covered by playback.yaml deleteCanvas
+- `DELETE /api/media/{}/canvas/loop` (internal/server/api_media_extras.go:42); planned by RT2-111, which isn't a parity row todo or partial → covered by playback.yaml clearCanvasLoop
+- `DELETE /api/media/{}/stems/{}` (internal/server/api_media_extras.go:43); planned by RT2-119, which isn't a parity row todo or partial → covered by karaoke.yaml deleteStem
+- `DELETE /api/music/lyrics-cache` (internal/server/server.go:450); planned by RT3-037, which isn't a parity row todo or partial → covered by lyrics.yaml clearLyricsCache
+- `DELETE /api/music/lyrics/{}` (internal/server/server.go:449); planned by RT3-036, which isn't a parity row todo or partial → covered by lyrics.yaml forgetLyrics
+- `DELETE /api/views/{}` (internal/server/server.go:337); planned by LAY-168, which isn't a parity row todo or partial → covered by saved-views.yaml deleteSavedView
+- `GET /api/dictionary` (internal/server/server.go:432); planned by RT1-113, which isn't a parity row todo or partial → covered by the WittyEbook module route reader/define (RT1-113)
+- `GET /api/discover/where-to-watch` (internal/server/api_media_extras.go:48); planned by RT1-114, which isn't a parity row todo or partial → covered by library-extras.yaml findWatchOffers
+- `GET /api/items/{}/annotations` (internal/server/server.go:427); planned by RT1-149, which isn't a parity row todo or partial → covered by the WittyEbook module route (RT1-149)
+- `GET /api/items/{}/epub/{}` (internal/server/server.go:426); planned by RT1-161, which isn't a parity row todo or partial → covered by items.yaml getReaderChapter
+- `GET /api/items/{}/search` (internal/server/server.go:431); planned by RT1-177, which isn't a parity row todo or partial → covered by items.yaml searchReader
+- `GET /api/karaoke/separator` (internal/server/api_separator_install.go:83); planned by RT1-183, which isn't a parity row todo or partial → covered by karaoke.yaml getKaraokeSeparator
+- `GET /api/karaoke/status` (internal/server/api_karaoke_auto.go:60); planned by RT1-185, which isn't a parity row todo or partial → covered by karaoke.yaml getKaraokeStatus
+- `GET /api/media/{}/canvas` (internal/server/api_media_extras.go:31); planned by RT2-107, which isn't a parity row todo or partial → covered by playback.yaml getCanvas
+- `GET /api/media/{}/canvas/file` (internal/server/api_media_extras.go:33); planned by RT2-109, which isn't a parity row todo or partial → covered by playback.yaml getCanvasFile
+- `GET /api/media/{}/karaoke` (internal/server/api_karaoke_auto.go:58); planned by RT2-114, which isn't a parity row todo or partial → covered by karaoke.yaml getKaraoke
+- `GET /api/media/{}/stems` (internal/server/api_media_extras.go:36); planned by RT2-118, which isn't a parity row todo or partial → covered by karaoke.yaml listStems
+- `GET /api/media/{}/stems/{}` (internal/server/api_media_extras.go:37); planned by RT2-120, which isn't a parity row todo or partial → covered by karaoke.yaml playStem
+- `GET /api/music/artist` (internal/server/server.go:443); planned by RT3-028, which isn't a parity row todo or partial → covered by music-browse.yaml getMusicArtist
+- `GET /api/music/artist-photo` (internal/server/server.go:444); planned by RT3-029, which isn't a parity row todo or partial → covered by music-browse.yaml getMusicArtistPhoto
+- `GET /api/music/extras/{}` (internal/server/server.go:441); planned by RT3-030, which isn't a parity row todo or partial → covered by music-browse.yaml listSongExtras
+- `GET /api/music/extras/{}/file` (internal/server/server.go:442); planned by RT3-031, which isn't a parity row todo or partial → covered by music-browse.yaml getSongExtra
+- `GET /api/music/home` (internal/server/server.go:436); planned by RT3-026, which isn't a parity row todo or partial → covered by music-browse.yaml getMusicHome
+- `GET /api/music/likes` (internal/server/server.go:438); planned by RT3-027, which isn't a parity row todo or partial → covered by music-browse.yaml listLikedSongs
+- `GET /api/music/loudness/{}` (internal/server/server.go:440); planned by RT3-032, which isn't a parity row todo or partial → covered by music-browse.yaml getSongLoudness
+- `GET /api/music/radio/{}` (internal/server/server.go:439); planned by RT3-033, which isn't a parity row todo or partial → covered by music-browse.yaml getSongRadio
+- `GET /api/music/songs` (internal/server/server.go:437); planned by RT3-025, which isn't a parity row todo or partial → covered by music-browse.yaml listMusicSongs
+- `GET /api/views/{}/titles` (internal/server/server.go:338); planned by LAY-169, which isn't a parity row todo or partial → covered by the screens source savedView (screens.yaml getSectionItems)
+- `POST /api/items/{}/annotations` (internal/server/server.go:428); planned by RT1-150, which isn't a parity row todo or partial → covered by the WittyEbook module route (RT1-150)
+- `POST /api/karaoke/separator/install` (internal/server/api_separator_install.go:84); planned by RT1-184, which isn't a parity row todo or partial → covered by karaoke.yaml installKaraokeSeparator
+- `POST /api/libraries/{}/upload` (internal/server/server.go:589); planned by RT2-015, which isn't a parity row todo or partial → covered by library-scan.yaml uploadToLibrary
+- `POST /api/media/{}/karaoke/prepare` (internal/server/api_karaoke_auto.go:59); planned by RT2-115, which isn't a parity row todo or partial → covered by karaoke.yaml prepareKaraoke
+- `POST /api/music/lyrics/{}/search` (internal/server/server.go:447); planned by RT3-039, which isn't a parity row todo or partial → covered by lyrics.yaml searchLyrics
+- `POST /api/views` (internal/server/server.go:335); planned by LAY-166, which isn't a parity row todo or partial → covered by saved-views.yaml saveView
+- `PUT /api/annotations/{}` (internal/server/server.go:429); planned by RT1-007, which isn't a parity row todo or partial → covered by the WittyEbook module route (RT1-007)
+- `PUT /api/libraries/{}/main` (internal/server/api_channels.go:51); planned by RT2-009, which isn't a parity row todo or partial → covered by library-scan.yaml setLibraryMain
+- `PUT /api/media/{}/canvas` (internal/server/api_media_extras.go:34); planned by RT2-108, which isn't a parity row todo or partial → covered by playback.yaml uploadCanvas
+- `PUT /api/media/{}/canvas/loop` (internal/server/api_media_extras.go:41); planned by RT2-112, which isn't a parity row todo or partial → covered by playback.yaml setCanvasLoop
+- `PUT /api/media/{}/canvas/source` (internal/server/api_media_extras.go:40); planned by RT2-113, which isn't a parity row todo or partial → covered by playback.yaml cutCanvasFromUpload
+- `PUT /api/media/{}/markers` (internal/server/api_media_extras.go:45); planned by RT2-117, which isn't a parity row todo or partial → covered by playback.yaml setMarkers, resetMarkers
+- `PUT /api/media/{}/stems/{}` (internal/server/api_media_extras.go:38); planned by RT2-121, which isn't a parity row todo or partial → covered by karaoke.yaml uploadStem
+- `PUT /api/music/lyrics/{}` (internal/server/server.go:448); planned by RT3-035, which isn't a parity row todo or partial → covered by lyrics.yaml saveLyrics
+- `PUT /api/music/lyrics/{}/offset` (internal/server/server.go:446); planned by RT3-038, which isn't a parity row todo or partial → covered by lyrics.yaml setLyricsOffset
+- `PUT /api/shows/{}/view` (internal/server/server.go:396); planned by RT4-055, which isn't a parity row todo or partial → covered by shows.yaml setShowEpisodeLayout
+- `PUT /api/views/{}` (internal/server/server.go:336); planned by RT4-160, which isn't a parity row todo or partial → covered by saved-views.yaml changeSavedView
 
 #### library setting (unmatched, 9)
 
-- `httpsEnabled` (internal/server/api_summary.go:29)
-- `karaokeAuto` (internal/server/api_karaoke_auto.go:48); planned by BIM-294, which isn't a parity row todo or partial
-- `karaokeCacheMB` (internal/server/api_karaoke_auto.go:49); planned by SET-157, which isn't a parity row todo or partial
-- `karaokeDevice` (internal/server/api_separator_install.go:47); planned by SET-158, which isn't a parity row todo or partial
-- `karaokeLibrary` (internal/server/api_karaoke_library.go:33); planned by SET-155, which isn't a parity row todo or partial
-- `lyricsMirror` (internal/server/api_lyrics.go:244); planned by SET-163, which isn't a parity row todo or partial
-- `lyricsMusixmatchKey` (internal/server/api_lyrics.go:249); planned by SET-164, which isn't a parity row todo or partial
-- `musicInfoOnline` (internal/server/api_lyrics.go:40); planned by SET-165, which isn't a parity row todo or partial
-- `remoteMode` (internal/server/api_summary.go:29)
+- `httpsEnabled` (internal/server/api_summary.go:29) → covered by remote.yaml getRemote
+- `karaokeAuto` (internal/server/api_karaoke_auto.go:48); planned by BIM-294, which isn't a parity row todo or partial → covered by crates/wms-settings (karaokeAuto, getSettings/changeSettings)
+- `karaokeCacheMB` (internal/server/api_karaoke_auto.go:49); planned by SET-157, which isn't a parity row todo or partial → covered by crates/wms-settings (karaokeCacheMB, getSettings/changeSettings)
+- `karaokeDevice` (internal/server/api_separator_install.go:47); planned by SET-158, which isn't a parity row todo or partial → covered by crates/wms-settings (karaokeDevice, getSettings/changeSettings)
+- `karaokeLibrary` (internal/server/api_karaoke_library.go:33); planned by SET-155, which isn't a parity row todo or partial → covered by crates/wms-settings (karaokeLibrary, getSettings/changeSettings)
+- `lyricsMirror` (internal/server/api_lyrics.go:244); planned by SET-163, which isn't a parity row todo or partial → covered by crates/wms-settings (lyricsMirror, getSettings/changeSettings)
+- `lyricsMusixmatchKey` (internal/server/api_lyrics.go:249); planned by SET-164, which isn't a parity row todo or partial → covered by crates/wms-settings (lyricsMusixmatchKey, getSettings/changeSettings)
+- `musicInfoOnline` (internal/server/api_lyrics.go:40); planned by SET-165, which isn't a parity row todo or partial → covered by crates/wms-settings (musicInfoOnline, getSettings/changeSettings)
+- `remoteMode` (internal/server/api_summary.go:29) → covered by remote.yaml getRemote
 
 #### library hostcall (unmatched, 1)
 
-- `scan.describe` (internal/library/scan_hooks.go:644); planned by PLAY-566, which isn't a parity row todo or partial
+- `scan.describe` (internal/library/scan_hooks.go:644); planned by PLAY-566, which isn't a parity row todo or partial → covered by the module scan call in crates/wms-modules/src/scan.rs (crates/wms-library/src/module_describe.rs)
 
 #### library job (unmatched, 5)
 
-- `task-type:analysis` (internal/tasks/tasks.go:57)
-- `task-type:scan` (internal/library/scan.go:164); planned by RT4-078, which isn't a parity row todo or partial
-- `task-type:tdarr` (internal/libtranscode/tdarrlink.go:302)
-- `task-type:thumbnails` (internal/tasks/tasks.go:59)
-- `task-type:transcode` (internal/server/streams_live.go:143); planned by RT4-078, which isn't a parity row todo or partial
+- `task-type:analysis` (internal/tasks/tasks.go:57) → covered by the task kinds intros, loudness and credits (tasks.yaml listTasks)
+- `task-type:scan` (internal/library/scan.go:164); planned by RT4-078, which isn't a parity row todo or partial → covered by the task kind scan
+- `task-type:tdarr` (internal/libtranscode/tdarrlink.go:302) → covered by transcode-manager.yaml sendToTranscodeManager
+- `task-type:thumbnails` (internal/tasks/tasks.go:59) → dropped: pictures are made as part of a scan or when first asked for, not as a job of their own
+- `task-type:transcode` (internal/server/streams_live.go:143); planned by RT4-078, which isn't a parity row todo or partial → covered by the task kinds transcode and convert-library
 
 ### Unmatched: system (14)
 
 #### system route (unmatched, 7)
 
-- `DELETE /api/system/tasks/history` (internal/server/api_tasks.go:46); planned by RT4-079, which isn't a parity row todo or partial
-- `DELETE /api/system/tasks/history/{}` (internal/server/api_tasks.go:47); planned by RT4-081, which isn't a parity row todo or partial
-- `GET /api/licenses` (internal/server/server.go:489); planned by RT2-036, which isn't a parity row todo or partial
-- `GET /api/time` (internal/server/api_tvextras.go:33); planned by RT4-103, which isn't a parity row todo or partial
-- `POST /api/system/tasks/{}/pause` (internal/server/api_tasks.go:48); planned by RT4-084, which isn't a parity row todo or partial
-- `POST /api/system/tasks/{}/resume` (internal/server/api_tasks.go:49); planned by RT4-085, which isn't a parity row todo or partial
-- `POST /api/system/tasks/{}/retry` (internal/server/api_tasks.go:51); planned by RT4-086, which isn't a parity row todo or partial
+- `DELETE /api/system/tasks/history` (internal/server/api_tasks.go:46); planned by RT4-079, which isn't a parity row todo or partial → covered by tasks.yaml clearTaskHistory
+- `DELETE /api/system/tasks/history/{}` (internal/server/api_tasks.go:47); planned by RT4-081, which isn't a parity row todo or partial → covered by tasks.yaml forgetTask
+- `GET /api/licenses` (internal/server/server.go:489); planned by RT2-036, which isn't a parity row todo or partial → covered by about.yaml listLicenses
+- `GET /api/time` (internal/server/api_tvextras.go:33); planned by RT4-103, which isn't a parity row todo or partial → covered by server.yaml getTime
+- `POST /api/system/tasks/{}/pause` (internal/server/api_tasks.go:48); planned by RT4-084, which isn't a parity row todo or partial → covered by tasks.yaml pauseTask
+- `POST /api/system/tasks/{}/resume` (internal/server/api_tasks.go:49); planned by RT4-085, which isn't a parity row todo or partial → covered by tasks.yaml resumeTask
+- `POST /api/system/tasks/{}/retry` (internal/server/api_tasks.go:51); planned by RT4-086, which isn't a parity row todo or partial → covered by tasks.yaml retryTask
 
 #### system setting (unmatched, 5)
 
-- `noPoster` (cmd/wittymediaserver/serve_cmd.go:283); planned by SET-143, which isn't a parity row todo or partial
-- `saveMetadata` (cmd/wittymediaserver/serve_cmd.go:282); planned by SET-103, which isn't a parity row todo or partial
-- `tmdbKey` (cmd/wittymediaserver/serve_cmd.go:268); planned by SET-079, which isn't a parity row todo or partial
-- `tvdbKey` (cmd/wittymediaserver/serve_cmd.go:273); planned by SET-080, which isn't a parity row todo or partial
-- `tvdbPin` (cmd/wittymediaserver/serve_cmd.go:273); planned by SET-081, which isn't a parity row todo or partial
+- `noPoster` (cmd/wittymediaserver/serve_cmd.go:283); planned by SET-143, which isn't a parity row todo or partial → covered by crates/wms-settings (noPoster, getSettings/changeSettings)
+- `saveMetadata` (cmd/wittymediaserver/serve_cmd.go:282); planned by SET-103, which isn't a parity row todo or partial → covered by crates/wms-settings (saveMetadata, getSettings/changeSettings)
+- `tmdbKey` (cmd/wittymediaserver/serve_cmd.go:268); planned by SET-079, which isn't a parity row todo or partial → covered by crates/wms-settings (tmdbKey, getSettings/changeSettings)
+- `tvdbKey` (cmd/wittymediaserver/serve_cmd.go:273); planned by SET-080, which isn't a parity row todo or partial → covered by crates/wms-settings (tvdbKey, getSettings/changeSettings)
+- `tvdbPin` (cmd/wittymediaserver/serve_cmd.go:273); planned by SET-081, which isn't a parity row todo or partial → covered by crates/wms-settings (tvdbPin, getSettings/changeSettings)
 
 #### system job (unmatched, 2)
 
-- `task-type:diagnose` (internal/diagnose/job.go:259); planned by RT4-078, which isn't a parity row todo or partial
-- `task-type:update` (internal/tasks/tasks.go:65); planned by RT4-078, which isn't a parity row todo or partial
+- `task-type:diagnose` (internal/diagnose/job.go:259); planned by RT4-078, which isn't a parity row todo or partial → covered by diag.yaml listDiagnoserJobs
+- `task-type:update` (internal/tasks/tasks.go:65); planned by RT4-078, which isn't a parity row todo or partial → covered by update.yaml getUpdate, applyUpdate
 
 ### Unmatched: sdui (52)
 
@@ -330,7 +330,7 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 
 #### wittyplay job (unmatched, 1)
 
-- `task-type:games` (internal/tasks/tasks.go:61)
+- `task-type:games` (internal/tasks/tasks.go:61) → covered by tasks.yaml listModuleJobs, startModuleJob
 
 ## Planned: being built, not answered yet (11)
 
@@ -338,31 +338,31 @@ When one is built, give it a `covered-by` line in [go-inventory-map.json](go-inv
 
 #### library route (planned, 7)
 
-- `GET /api/items/{}/book` (internal/server/server.go:424); readers: a book's reading information (RT1-153)
-- `GET /api/items/{}/image` (internal/server/server.go:586); photos: a picture at a chosen width (RT1-163)
-- `GET /api/items/{}/original` (internal/server/server.go:587); photos: the untouched original, held to the download limits (RT1-165)
-- `GET /api/items/{}/page/{}` (internal/server/server.go:425); readers: one page as a picture (RT1-166)
-- `GET /api/media-types` (internal/server/server.go:415); library: which formats and codecs the server plays (RT2-105)
-- `GET /api/photos/ai` (internal/server/server.go:584); photos: the report on local picture recognition (RT3-089)
-- `POST /api/items/{}/download` (internal/server/server.go:464); podcasts: keeping an episode in its library (RT1-159)
+- `GET /api/items/{}/book` (internal/server/server.go:424); readers: a book's reading information (RT1-153) → covered by items.yaml getReader
+- `GET /api/items/{}/image` (internal/server/server.go:586); photos: a picture at a chosen width (RT1-163) → written: originals.yaml getItemImage
+- `GET /api/items/{}/original` (internal/server/server.go:587); photos: the untouched original, held to the download limits (RT1-165) → written: originals.yaml getItemOriginal
+- `GET /api/items/{}/page/{}` (internal/server/server.go:425); readers: one page as a picture (RT1-166) → covered by items.yaml getReaderPage
+- `GET /api/media-types` (internal/server/server.go:415); library: which formats and codecs the server plays (RT2-105) → covered by about.yaml getMediaTypes
+- `GET /api/photos/ai` (internal/server/server.go:584); photos: the report on local picture recognition (RT3-089) → dropped: a placeholder that only said nothing is looked at
+- `POST /api/items/{}/download` (internal/server/server.go:464); podcasts: keeping an episode in its library (RT1-159) → left: episodes belong to the WittyRadio module, which needs a way through the module host to write into a library folder
 
 #### library env (planned, 1)
 
-- `WMS_GAMING_TESTCORE` (internal/server/scan_modules.go:192); module WittyPlay: showing the test game console (SET-066)
+- `WMS_GAMING_TESTCORE` (internal/server/scan_modules.go:192); module WittyPlay: showing the test game console (SET-066) → dropped: a test console is for the WittyPlay module's own tests, not a server switch
 
 #### library hostcall (planned, 1)
 
-- `scan.choices` (internal/server/scan_modules.go:122); library: the values a module's library can be held to, such as a console (RT2-007)
+- `scan.choices` (internal/server/scan_modules.go:122); library: the values a module's library can be held to, such as a console (RT2-007) → left: needs a host call in crates/wms-modules (the games library's console, RT2-007)
 
 ### Planned: system (2)
 
 #### system route (planned, 1)
 
-- `GET /api/licenses/{}` (internal/server/server.go:490); system: one licence's text (RT2-037)
+- `GET /api/licenses/{}` (internal/server/server.go:490); system: one licence's text (RT2-037) → covered by about.yaml getLicenseText
 
 #### system setting (planned, 1)
 
-- `musicbrainz` (cmd/wittymediaserver/serve_cmd.go:278); system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings) (SET-127)
+- `musicbrainz` (cmd/wittymediaserver/serve_cmd.go:278); system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings) (SET-127) → written: crates/wms-metadata/src/musicbrainz.rs, crates/wms-library/src/album_lookups.rs
 
 ## Parity rows still open (1440)
 

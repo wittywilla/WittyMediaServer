@@ -104,12 +104,13 @@ impl Runner {
     }
 
     /// The pictures beside a title (LIB-059): its poster and backdrop.
-    pub(crate) fn pictures_beside(&self, pics: &FolderPictures, base: &str) -> Vec<Pic> {
+    /// `shaped` is for a film: its poster has to be upright and its backdrop wide. Other covers are any shape.
+    pub(crate) fn pictures_beside(&self, pics: &FolderPictures, base: &str, shaped: bool) -> Vec<Pic> {
         let mut out = Vec::new();
-        if let Some(p) = pics.find(Role::Poster, base) {
+        if let Some(p) = if shaped { pics.poster(base) } else { pics.find(Role::Poster, base) } {
             out.push(Pic { role: "poster", source: "beside", location: p.to_string_lossy().into_owned() });
         }
-        if let Some(p) = pics.find(Role::Backdrop, base) {
+        if let Some(p) = if shaped { pics.backdrop(base) } else { pics.find(Role::Backdrop, base) } {
             out.push(Pic { role: "backdrop", source: "beside", location: p.to_string_lossy().into_owned() });
         }
         out
@@ -221,10 +222,10 @@ impl Runner {
         if first.folder.is_none() {
             d.subtitles = Some(subtitle_rows(&first.path));
         }
-        let mut found = self.pictures_beside(pics, &base);
+        let mut found = self.pictures_beside(pics, &base, true);
         if first.folder.is_some() && found.is_empty() {
             let up = FolderPictures::read(first.path.parent().unwrap_or(&dir));
-            found = self.pictures_beside(&up, &base);
+            found = self.pictures_beside(&up, &base, true);
         }
         d.pictures = Some(found);
         let mut job = Job::of(d);

@@ -54,10 +54,10 @@ fn show_pictures(show_dir: &Path) -> Vec<Pic> {
     let f = FolderPictures::read(show_dir);
     let base = show_dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let mut out = Vec::new();
-    if let Some(p) = f.find(Role::Poster, &base) {
+    if let Some(p) = f.poster(&base) {
         out.push(Pic { role: "poster", source: "beside", location: p.to_string_lossy().into_owned() });
     }
-    if let Some(p) = f.find(Role::Backdrop, &base) {
+    if let Some(p) = f.backdrop(&base) {
         out.push(Pic { role: "backdrop", source: "beside", location: p.to_string_lossy().into_owned() });
     }
     out
@@ -65,12 +65,12 @@ fn show_pictures(show_dir: &Path) -> Vec<Pic> {
 
 /// A season's poster: its own file in the show's folder ("season01-poster"), or one in the season's folder.
 fn season_pictures(show_dir: &Path, season_dir: &Path, n: u32) -> Vec<Pic> {
-    let generic = ["poster", "folder", "cover", "movie"];
     let name = if n == 0 { "season-specials".to_owned() } else { format!("season{n:02}") };
-    let mut found = FolderPictures::read(show_dir).find(Role::Poster, &name).map(Path::to_path_buf);
-    found = found.filter(|p| !generic.contains(&stem_lower(p).as_str()));
+    // Never the show's own `poster` or `folder` picture.
+    let own = [format!("{name}-poster"), name.clone()];
+    let mut found = FolderPictures::read(show_dir).poster_named(&own).map(Path::to_path_buf);
     if found.is_none() && season_dir != show_dir {
-        found = FolderPictures::read(season_dir).find(Role::Poster, "").map(Path::to_path_buf);
+        found = FolderPictures::read(season_dir).poster("").map(Path::to_path_buf);
     }
     found
         .map(|p| vec![Pic { role: "poster", source: "beside", location: p.to_string_lossy().into_owned() }])

@@ -4,7 +4,7 @@
 //! The modules' part of the pages: their own pages, sections, sources, commands and menu entries.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::{Arc, PoisonError},
 };
 
@@ -56,6 +56,31 @@ impl ItemOffer {
     }
 }
 
+/// Puts the buttons modules add to a library's page above what is on it.
+pub(crate) fn with_library_buttons(page: &mut ws::Page, offers: &[ItemOffer], library: i64, kind: &str, admin: bool) {
+    let fits = |o: &&ItemOffer| {
+        (admin || !o.admin) && (o.library_kinds.is_empty() || o.library_kinds.iter().any(|k| k == kind))
+    };
+    let buttons: Vec<ws::Section> = offers
+        .iter()
+        .filter(fits)
+        .map(|o| {
+            let mut props = serde_json::Map::new();
+            props.insert("label".into(), o.label.clone().into());
+            if o.action.kind == "navigate" {
+                props.insert("to".into(), format!("{}?library={library}", o.action.to).into());
+            } else {
+                props.insert("op".into(), o.action.op.clone().into());
+                props.insert("item".into(), library.to_string().into());
+                props.insert("confirm".into(), o.action.confirm.clone().into());
+            }
+            let id = format!("module-{}", o.id.replace('.', "-"));
+            ws::Section { id, component: "Button".into(), props, ..ws::Section::default() }
+        })
+        .collect();
+    page.sections.splice(0..0, buttons);
+}
+
 /// The title with the buttons modules add to its page after its own.
 pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool) -> ws::Item {
     let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin)).collect();
@@ -76,6 +101,8 @@ pub struct Brought {
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
     pub actions: Vec<ItemOffer>,
+    /// What it adds to libraries' pages.
+    pub library_actions: Vec<ItemOffer>,
 }
 
 /// The words of the features a profile is kept from.
@@ -87,6 +114,26 @@ fn kept_from(viewer: &Viewer) -> Vec<&'static str> {
 /// for `games` is where games are.
 pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
     kept_from(viewer).iter().any(|f| categories.iter().any(|c| c == f))
+}
+
+/// Whether a module lists or plays channels this person's limits turn off. The module is asked to hold to that too;
+/// this holds for one that doesn't. WittyTuner's channels come from tuners, WittyTV's are made from the libraries.
+pub fn kept_from_channels(viewer: &Viewer, module: &str) -> bool {
+    match module {
+        "wittytuner" => !viewer.limits.allows_channels(true),
+        "wittytv" => !viewer.limits.allows_channels(false),
+        _ => false,
+    }
+}
+
+/// The kinds of item these modules say they give: what their sources yield, and games for a module about games.
+fn gives(brought: &[Brought]) -> BTreeSet<String> {
+    let sources = brought.iter().flat_map(|b| b.screens.iter().filter(|ui| ui.module == b.module));
+    let mut kinds: BTreeSet<String> = sources.flat_map(|ui| &ui.sources).flat_map(|s| s.yields.clone()).collect();
+    if brought.iter().any(|b| b.categories.iter().any(|c| c == "games")) {
+        kinds.insert("game".into());
+    }
+    kinds
 }
 
 /// A module's step in setting the server up that is still to do.
@@ -129,6 +176,10 @@ pub(crate) struct InUse {
     pub on: Vec<String>,
     /// What modules add to titles' pages, by module.
     pub actions: Vec<ItemOffer>,
+    /// The kinds of item the modules say they give.
+    pub gives: BTreeSet<String>,
+    /// What modules add to libraries' pages, by module.
+    pub library_actions: Vec<ItemOffer>,
 }
 
 impl std::ops::Deref for InUse {
@@ -202,7 +253,10 @@ impl Screens {
                 set = set.with_views(&b.module, b.views.iter().map(|(n, t)| (n, t)));
             }
             let actions = brought.iter().flat_map(|b| b.actions.clone()).collect();
-            let set = Arc::new(InUse { set, on: brought.into_iter().map(|b| b.module).collect(), actions });
+            let gives = gives(&brought);
+            let library_actions = brought.iter().flat_map(|b| b.library_actions.clone()).collect();
+            let on = brought.into_iter().map(|b| b.module).collect();
+            let set = Arc::new(InUse { set, on, actions, gives, library_actions });
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
@@ -211,6 +265,12 @@ impl Screens {
             set
         };
         tokio::task::spawn_blocking(make).await.map_err(looks::failed)
+    }
+
+    /// The kinds of item (`channel`, `recording`, `game` and so on) that the modules that are on say they give, whoever
+    /// asks. It is kept until a module is turned on or off.
+    pub async fn modules_give(&self) -> Result<BTreeSet<String>, crate::Error> {
+        Ok(self.ui().await?.gives.clone())
     }
 
     /// The command of a module that is on, when the module itself runs it: one with an address of its own is called
@@ -369,6 +429,23 @@ mod tests {
 
     fn offer(id: &str, action: ws::Action) -> ItemOffer {
         ItemOffer { id: id.into(), label: id.into(), action, ..ItemOffer::default() }
+    }
+
+    #[test]
+    fn what_modules_give_is_what_they_declare() {
+        let brings = |module: &str, yields: &[&str], categories: &[&str]| Brought {
+            module: module.into(),
+            screens: vec![
+                serde_json::from_value(json!({"sdui": ws::VERSION, "module": module, "sources": [
+                    {"type": format!("{module}.all"), "label": "All", "yields": yields}]}))
+                .expect("a module's screens"),
+            ],
+            categories: categories.iter().map(|c| (*c).to_owned()).collect(),
+            ..Brought::default()
+        };
+        assert!(gives(&[]).is_empty());
+        let all = gives(&[brings("aerial", &["channel"], &["tv"]), brings("arcade", &["movie"], &["games"])]);
+        assert_eq!(all.iter().map(String::as_str).collect::<Vec<_>>(), ["channel", "game", "movie"]);
     }
 
     #[test]

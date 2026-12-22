@@ -351,6 +351,7 @@ components:
       required: [type]
       properties:
         v: { type: integer, format: int32 }
+        id: { type: string, description: 'The command''s id, made by the server: every command on a device''s channel has one, and the device answers with it. Not sent by a controller (one that is sent is replaced).' }
         type: { type: string }
         itemId: { type: string, description: 'play: the item. A show is played by its next episode.' }
         queue: { type: array, items: { type: string }, description: 'play: the queue.' }

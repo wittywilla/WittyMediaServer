@@ -249,6 +249,8 @@ fn trak(b: &[u8], index: u32) -> Option<StreamInfo> {
         default: flags & 1 != 0,
         forced: false,
         accessibility: false,
+        hearing_impaired: false,
+        commentary: false,
         video: None,
         audio: None,
         filename: None,

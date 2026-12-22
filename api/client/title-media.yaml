@@ -30,8 +30,8 @@ paths:
       tags: [titlemedia]
       summary: The untouched file of a photo or a video, to keep. Range requests are answered.
       description: >-
-        Takes the downloads feature (403 without it). Away from home, a file above the limits set for watching there
-        is refused (403). A video counts against the account's screen time.
+        Takes the downloads feature (403 without it). Away from home, a video above the limits set for watching there,
+        or whose size can't be told, is refused (403). A video counts against the account's screen time.
       x-witty-auth: user
       x-witty-raw: true
       parameters:

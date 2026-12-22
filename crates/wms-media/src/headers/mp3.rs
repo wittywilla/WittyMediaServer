@@ -131,6 +131,8 @@ pub(super) fn read(src: &mut Src) -> Option<MediaInfo> {
         default: false,
         forced: false,
         accessibility: false,
+        hearing_impaired: false,
+        commentary: false,
         video: None,
         audio: Some(AudioFacts {
             channels: frame.channels,

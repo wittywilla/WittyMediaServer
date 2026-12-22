@@ -11,13 +11,27 @@ use witty_api::{
     host::{
         ActivityPut, Allowed, AllowedRequest, Library, PlayStartKind, RatingValue, RatingsAllowed,
         RatingsAllowedRequest, ServerInfo, StatsAccess, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport,
-        User,
+        TaskPatchState, User,
     },
     module::Person,
 };
 
 /// An answer of the server, once it has it.
 pub type Answer<'a, T> = Pin<Box<dyn Future<Output = Result<T, Problem>> + Send + 'a>>;
+
+/// What the Tasks page's cancel button does for a module's task.
+pub type Cancel = Arc<dyn Fn() + Send + Sync>;
+
+/// Where a library is on disk.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LibraryFolders {
+    /// Its number.
+    pub id: i64,
+    /// What it holds, in the word modules know: `movies`, `discs` and so on.
+    pub kind: String,
+    /// Its folders.
+    pub folders: Vec<String>,
+}
 
 /// The server, as the Host API asks it for modules. Whether the module may ask is settled before.
 pub trait Server: Send + Sync + 'static {
@@ -46,7 +60,7 @@ pub trait Server: Send + Sync + 'static {
     fn time_left(&self, person: i64) -> Answer<'_, ()>;
 
     /// The folders of every library.
-    fn library_folders(&self) -> Answer<'_, Vec<String>>;
+    fn library_folders(&self) -> Answer<'_, Vec<LibraryFolders>>;
 
     /// Starts playing something of a kind for a person, counted against their screen time until it's dropped. Refused
     /// when their time is up (WM4012), that kind is off for them (WM4013) or they aren't signed in anywhere (WM4014).
@@ -80,6 +94,19 @@ pub trait Server: Send + Sync + 'static {
     /// What a module was doing broke off, as its process crashed: it goes from what is being done, and is kept as
     /// failed, with why. It must not wait.
     fn activity_failed(&self, module: &str, key: &str, why: &str);
+
+    /// Shows a task of a module's on the Tasks page, or what changed of it; with `cancel`, someone may stop it. It
+    /// must not wait.
+    fn task(&self, module: &str, id: &str, now: ActivityPut, cancel: Option<Cancel>) {
+        let _ = cancel;
+        self.activity(module, &format!("task/{id}"), Some(now));
+    }
+
+    /// A module's task ended: done, failed or cancelled, with the line that says how. It must not wait.
+    fn task_ended(&self, module: &str, id: &str, how: TaskPatchState, result: Option<String>) {
+        let _ = (how, result);
+        self.activity(module, &format!("task/{id}"), None);
+    }
 }
 
 /// The account of a person, by the id modules know them by. An id that isn't an account's number is nobody's.

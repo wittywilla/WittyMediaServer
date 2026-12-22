@@ -37,6 +37,7 @@ mod diag;
 mod diagnoser;
 pub(crate) use diag::KeptFigures;
 mod editor;
+mod frames;
 mod fs;
 mod genres;
 mod health;
@@ -53,9 +54,11 @@ mod lyrics;
 mod markers;
 mod me;
 mod me_extra;
+mod menu_extras;
 mod meta;
 mod metafolder;
 mod module_export;
+mod module_menus;
 pub(crate) mod module_pages;
 mod module_steps;
 mod modules;
@@ -66,6 +69,7 @@ mod notifications;
 mod offline;
 mod p2p;
 mod people;
+mod photos;
 mod playback;
 mod player_settings;
 mod playing_extra;
@@ -79,6 +83,7 @@ mod repair;
 mod reset;
 mod saved_views;
 mod scan;
+mod screen_diff;
 mod screens;
 pub(crate) mod security;
 mod server;
@@ -87,6 +92,7 @@ mod setup;
 mod share;
 mod shows;
 mod signed;
+mod song_videos;
 mod stations;
 mod store;
 pub(crate) use store::TASK as MODULE_TASK;
@@ -282,7 +288,12 @@ pub(crate) fn task(t: core::Task) -> Task {
         core::TaskState::Cancelled => TaskState::Cancelled,
         core::TaskState::Interrupted => TaskState::Interrupted,
     };
+    let can_resume = t.can_resume();
+    let can_cancel = t.can_cancel && matches!(t.state, core::TaskState::Running | core::TaskState::Paused);
     Task {
+        can_resume,
+        can_cancel,
+        fix: t.fix,
         id: t.id.to_string(),
         kind: t.kind,
         title: t.title,

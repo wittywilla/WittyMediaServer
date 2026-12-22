@@ -432,6 +432,82 @@ impl Library {
             .await
     }
 
+    /// The video each of these songs is tied to (the one tied by hand first), where the viewer may see it.
+    pub async fn videos_of(&self, viewer: &Viewer, songs: Vec<i64>) -> Result<HashMap<i64, i64>, Error> {
+        if songs.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                use wms_db::rusqlite::types::Value;
+                let marks = |n: usize| vec!["?"; n].join(", ");
+                let mut tied: Vec<(i64, i64)> = Vec::new();
+                for some in songs.chunks(500) {
+                    let mut st = c.prepare(&format!(
+                        "SELECT song_id, video_id FROM music_links WHERE state = 'tied' AND song_id IN ({})
+                         ORDER BY by = '', created_at, video_id",
+                        marks(some.len())
+                    ))?;
+                    let rows =
+                        st.query_map(wms_db::rusqlite::params_from_iter(some), |r| Ok((r.get(0)?, r.get(1)?)))?;
+                    for row in rows {
+                        tied.push(row?);
+                    }
+                }
+                let videos: Vec<i64> = tied.iter().map(|(_, v)| *v).collect();
+                let mut seen: HashSet<i64> = HashSet::new();
+                for some in videos.chunks(500) {
+                    let (limits_sql, mut args) = crate::items::limits(&viewer);
+                    args.extend(some.iter().map(|id| Value::Integer(*id)));
+                    let sql = format!(
+                        "SELECT i.id FROM {} WHERE ({limits_sql}) AND i.missing = 0 AND i.hidden = 0 AND i.id IN ({})",
+                        crate::items::FROM,
+                        marks(some.len())
+                    );
+                    let mut st = c.prepare(&sql)?;
+                    let rows = st.query_map(wms_db::rusqlite::params_from_iter(&args), |r| r.get::<_, i64>(0))?;
+                    for row in rows {
+                        seen.insert(row?);
+                    }
+                }
+                let mut all = HashMap::new();
+                for (song, video) in tied {
+                    if seen.contains(&video) {
+                        all.entry(song).or_insert(video);
+                    }
+                }
+                Ok::<_, Error>(all)
+            })
+            .await
+    }
+
+    /// Makes `video` the song's one video by hand, or with `None` says it has none. What it was tied to before is
+    /// untied, and no match ties it again.
+    pub async fn set_song_video(&self, song: i64, video: Option<i64>, by: &str) -> Result<(), Error> {
+        let by = if by.is_empty() { "admin".to_owned() } else { by.to_owned() };
+        let who = by.clone();
+        self.db
+            .write(move |tx| {
+                match video {
+                    Some(video) => check_pair(tx, song, video)?,
+                    None if role_of(tx, song)? == Some(MusicRole::Song) => {}
+                    None => return Err(not_a_pair()),
+                }
+                tx.execute(
+                    "UPDATE music_links SET state = 'untied', by = ?1, updated_at = ?2
+                     WHERE song_id = ?3 AND video_id IS NOT ?4 AND state IN ('tied', 'suggested')",
+                    params![who, now(), song, video],
+                )?;
+                Ok::<_, Error>(())
+            })
+            .await?;
+        match video {
+            Some(video) => self.tie_music(song, video, None, true, &by).await,
+            None => Ok(()),
+        }
+    }
+
     /// Items on the other side of a link to choose from by hand: videos for a song, songs for a video, whose title or
     /// artist has `q` in it.
     pub async fn music_candidates(&self, item: i64, q: &str, limit: usize) -> Result<Vec<i64>, Error> {

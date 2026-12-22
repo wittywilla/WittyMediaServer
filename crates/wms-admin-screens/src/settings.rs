@@ -109,8 +109,7 @@ fn index() -> Page {
         links("content", "Playing and content", content),
         links("care", "Looking after the server", care),
         links("reach", "Reaching the server", reach),
-        // An early version says so itself: "0.10.0-alpha".
-        text("version", "caption", concat!("WittyMediaServer ", env!("CARGO_PKG_VERSION"))),
+        version(),
     ];
     document("admin-settings", "Server settings", "settings", sections)
 }

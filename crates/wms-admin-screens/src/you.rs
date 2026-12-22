@@ -143,6 +143,7 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
         parts.push(("parent", "Ask a parent", ask_a_parent(ask)));
     }
     s.push(tabs("parts", parts));
+    s.push(version());
     document("you-account", "You", "user", s)
 }
 

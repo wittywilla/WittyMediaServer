@@ -25,6 +25,7 @@ use witty_hostkit::{
     withdrawals::{Severity, withdrawn},
 };
 use witty_manifest::{Manifest, Permission, fits};
+use wms_words::{counted, isolate};
 
 use crate::{
     Error, Inner, Installed, Modules, Row,
@@ -47,6 +48,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(60);
 /// When the server first looks for updates after it starts, and how often after that.
 const FIRST_LOOK: Duration = Duration::from_secs(3 * 60);
 const EVERY: Duration = Duration::from_secs(12 * 3600);
+/// The looks before that, in minutes, while a module that is on waits for a version made for this server.
+const SOON: [u64; 5] = [15, 15, 30, 60, 120];
 /// How many times administrators' browsers may say a version fails, within a day, before it makes way.
 const REPORTS: usize = 3;
 const REPORTS_WITHIN: Duration = Duration::from_secs(24 * 3600);
@@ -120,6 +123,8 @@ pub enum Refusal {
     OlderServer,
     /// Its makers took it back because it isn't safe.
     Withdrawn,
+    /// It's by someone else than the maker this server knows, and whoever runs this computer allows no forks.
+    Fork,
 }
 
 impl Refusal {
@@ -129,6 +134,9 @@ impl Refusal {
             Refusal::NewerServer => "It needs a newer version of the server.",
             Refusal::OlderServer => "It was made for an older server, and doesn't run on this one.",
             Refusal::Withdrawn => "Its makers took it back because it isn't safe.",
+            Refusal::Fork => {
+                "It's by someone else than the maker this server knows, and whoever runs this computer allows no such modules."
+            }
         }
     }
 }
@@ -210,6 +218,15 @@ impl Plan {
     pub fn title(&self) -> String {
         format!("{} {}", self.module.name, self.version)
     }
+}
+
+/// A module installed again, or updated, at the server's own computer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Renewed {
+    /// The version there is now.
+    pub version: String,
+    /// Whether it was on and is off now, as it can't do without more than was agreed to.
+    pub off: bool,
 }
 
 /// What a module's update brings that wasn't agreed to.
@@ -547,6 +564,8 @@ impl Modules {
         let unsafe_now = taken_back.as_ref().is_some_and(|e| e.severity == Severity::Security);
         let refused = if unsafe_now {
             Some(Refusal::Withdrawn)
+        } else if self.0.no_forks && !store.official() && installed.is_some_and(|(_, by)| by != module.publisher) {
+            Some(Refusal::Fork)
         } else {
             api_refusal(&v.api).or_else(|| package.is_none().then_some(Refusal::NoBuild))
         };
@@ -940,6 +959,30 @@ impl Modules {
         self.bring(staged, Origin { store: Some(plan.store.id), accepted }, by).await
     }
 
+    /// Installs the newest version for this server of a module that is, or was, installed, from its own maker, with what
+    /// it needs. For someone at the server's own computer: there is nobody to ask, so a version that can't do without
+    /// more than was agreed to is off until an administrator turns it on.
+    pub async fn renew(&self, id: &str, by: &Actor) -> Result<Renewed, Error> {
+        self.check().await?;
+        let on = self.get(id).await.is_ok_and(|m| m.enabled);
+        let plan = self.plan(Wanted { module: id.into(), with_needed: true, ..Wanted::default() }).await?;
+        let to = plan.version.clone();
+        let mut now = self.carry_out(plan, by, &|_, _| {}).await?;
+        if now.version != to {
+            let _one = self.0.changing.lock().await;
+            if self.kept(id).await?.is_some_and(|k| k.pending.as_deref() == Some(&to)) {
+                // Only what was agreed to goes along.
+                self.run_version(id, &to, Some(now.version)).await?;
+                let (row, by, version) = (id.to_owned(), by.clone(), to.clone());
+                let write = self.0.db.write(move |tx| note(tx, &row, "updated", Some(&version), &by, None));
+                write.await?;
+                self.start_if_on(id).await?;
+            }
+            now = self.get(id).await?;
+        }
+        Ok(Renewed { version: now.version, off: on && !now.enabled })
+    }
+
     /// Installs the modules a module needs, or says which they are.
     async fn bring_needed(
         &self,
@@ -1211,6 +1254,14 @@ impl Modules {
 
     /// Runs a module: its data first, then every process.
     pub(crate) async fn launch(&self, row: &Row) -> Result<(), Error> {
+        if self.0.still {
+            return Ok(());
+        }
+        if let Some(k) = self.kept(&row.id).await?
+            && self.is_kept_out(&row.id, &k.signed_by).await?
+        {
+            return Err(Error::Invalid(Refusal::Fork.words().into()));
+        }
         let now = self.build(row)?;
         if let Err(e) = self.move_data(row, &now).await {
             now.stop().await;
@@ -1244,6 +1295,7 @@ impl Modules {
     pub(crate) async fn halt(&self, id: &str) {
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
+            self.0.turned.send_replace(());
             self.0.halt(id, &r).await;
             self.0.say(crate::Changed::Module(id.to_owned()));
         }
@@ -1257,6 +1309,16 @@ impl Modules {
             Some(r) if r.enabled => self.launch(&r).await,
             _ => Ok(()),
         }
+    }
+
+    /// Whether a package signed by `by` is a fork that is kept out: the maker this project's own store names comes
+    /// first, and then whoever made what this server has, or had.
+    async fn is_fork(&self, id: &str, by: &str) -> Result<bool, Error> {
+        if !self.0.no_forks || self.is_kept_out(id, by).await? {
+            return Ok(self.0.no_forks);
+        }
+        let ours = |c: &(Store, catalog::Catalog)| c.0.official() && c.1.modules.iter().any(|m| m.id == id);
+        Ok(!self.catalogs().await?.iter().any(ours) && self.kept(id).await?.is_some_and(|k| k.signed_by != by))
     }
 
     // Files an administrator sends.
@@ -1275,6 +1337,14 @@ impl Modules {
             .or((!platforms.is_empty() && !platforms.contains(&platform())).then_some(Refusal::NoBuild))
         {
             return Err(Error::Package(format!("{} {} can't be installed. {}", m.name, m.version, r.words())));
+        }
+        if self.is_fork(&m.id, &by).await? {
+            return Err(Error::Package(format!(
+                "{} {} can't be installed. {}",
+                m.name,
+                m.version,
+                Refusal::Fork.words()
+            )));
         }
         let mut warnings = Vec::new();
         let mut warn = |risk, words| warnings.push(Warning { risk, words });
@@ -1367,6 +1437,9 @@ impl Modules {
         if let Some(k) = self.kept(id).await? {
             if k.signed_by != staged.0.by && !accepted.contains(&Risk::Key) {
                 return Err(Error::Package("it's signed by someone else than the one this server has, or had".into()));
+            }
+            if self.is_fork(id, &staged.0.by).await? {
+                return Err(Error::Package(Refusal::Fork.words().into()));
             }
             let there = self.get(id).await.map(|t| t.version).unwrap_or_default();
             if newer(&there, version) && !accepted.contains(&Risk::Older) {
@@ -1490,33 +1563,15 @@ impl Modules {
     /// Fails when libraries, or modules that are on, can't do without this one.
     pub(crate) async fn not_needed(&self, id: &str) -> Result<(), Error> {
         let mine = self.get(id).await?;
-        let mut kinds = Vec::new();
-        for k in self.kinds().await? {
-            if k.module == id {
-                kinds.push(k.id);
-            }
-        }
         for other in self.list().await?.into_iter().filter(|o| o.enabled && o.id != id) {
-            let m = self.manifest(&other.id, &other.version)?;
-            if m.requires.contains_key(id) {
+            if self.manifest(&other.id, &other.version)?.requires.contains_key(id) {
                 return Err(Error::Needed(format!(
                     "{} needs {}. Turn it off or remove it first.",
                     other.name, mine.name
                 )));
             }
-            // Another module looks after that kind too.
-            kinds.retain(|k| !m.declares.library_kinds.iter().any(|t| t.id == *k));
         }
-        if kinds.is_empty() {
-            return Ok(());
-        }
-        let read = self.0.db.read(move |c| {
-            let mut q = c.prepare("SELECT name, kind FROM libraries ORDER BY name")?;
-            let all = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-            let all: Vec<_> = all.collect::<Result<_, _>>()?;
-            Ok::<_, Error>(all.into_iter().filter(|(_, k)| kinds.contains(k)).map(|(n, _)| n).collect::<Vec<_>>())
-        });
-        let libraries = read.await?;
+        let libraries = self.libraries_of(id).await?;
         if libraries.is_empty() {
             return Ok(());
         }
@@ -1527,11 +1582,48 @@ impl Modules {
         )))
     }
 
+    /// The libraries nothing else that is on can look after.
+    async fn libraries_of(&self, id: &str) -> Result<Vec<String>, Error> {
+        let mut kinds = Vec::new();
+        for k in self.kinds().await? {
+            if k.module == id {
+                kinds.push(k.id);
+            }
+        }
+        for other in self.list().await?.into_iter().filter(|o| o.enabled && o.id != id) {
+            let m = self.manifest(&other.id, &other.version)?;
+            // Another module looks after that kind too.
+            kinds.retain(|k| !m.declares.library_kinds.iter().any(|t| t.id == *k));
+        }
+        if kinds.is_empty() {
+            return Ok(kinds);
+        }
+        let read = self.0.db.read(move |c| {
+            let mut q = c.prepare("SELECT name, kind FROM libraries ORDER BY name")?;
+            let all = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+            let all: Vec<_> = all.collect::<Result<_, _>>()?;
+            Ok::<_, Error>(all.into_iter().filter(|(_, k)| kinds.contains(k)).map(|(n, _)| n).collect::<Vec<_>>())
+        });
+        read.await
+    }
+
     /// Takes a module off the server. Its data stays for when it comes back, unless `keep_data` is off.
     pub async fn remove(&self, id: &str, keep_data: bool, by: &Actor) -> Result<(), Error> {
         let _one = self.0.changing.lock().await;
-        let was = self.get(id).await?;
         self.not_needed(id).await?;
+        self.remove_now(id, keep_data, by).await
+    }
+
+    /// Takes a module off the server whatever needs it, and keeps its data. Answers the libraries that wait for it.
+    pub(crate) async fn remove_needed(&self, id: &str, by: &Actor) -> Result<Vec<String>, Error> {
+        let _one = self.0.changing.lock().await;
+        let waiting = self.libraries_of(id).await?;
+        self.remove_now(id, true, by).await?;
+        Ok(waiting)
+    }
+
+    async fn remove_now(&self, id: &str, keep_data: bool, by: &Actor) -> Result<(), Error> {
+        let was = self.get(id).await?;
         self.halt(id).await;
         let (row, by) = (id.to_owned(), by.clone());
         let write = self.0.db.write(move |tx| {
@@ -1582,6 +1674,45 @@ impl Modules {
         });
     }
 
+    /// Tells the administrators something about modules, once for each `about`. Names in it are [`isolate`]d.
+    async fn tell(&self, title: String, body: String, about: &str) {
+        let admins = match self.0.db.read(|c| Ok::<_, Error>(crate::administrators(c)?)).await {
+            Ok(admins) => admins,
+            Err(error) => {
+                tracing::warn!(target: "modules", %error, "administrators couldn't be told about modules");
+                return;
+            }
+        };
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Modules, title);
+        note.body = body;
+        note.link = "/page/admin%2Fsettings%2Fmodules".into();
+        if let Err(error) = self.0.notes.send(&admins, note, about).await {
+            tracing::warn!(target: "modules", %error, "administrators couldn't be told about modules");
+        }
+    }
+
+    /// Tells the administrators which modules have an update that waits for them, once for each set of versions.
+    async fn tell_of_updates(&self) -> Result<(), Error> {
+        let names = self.list().await?;
+        let mut waiting: Vec<(String, String)> = Vec::new();
+        for (id, m) in self.managed().await? {
+            let Some(to) = m.latest.filter(|_| !m.pinned) else { continue };
+            let Some(now) = names.iter().find(|n| n.id == id) else { continue };
+            waiting.push((isolate(&format!("{} {to}", now.name)), format!("{id}@{to}")));
+        }
+        waiting.sort();
+        let title = match waiting.as_slice() {
+            [] => return Ok(()),
+            [one] => format!("An update for a module: {}", one.0),
+            all => counted("An update for {count} module", "Updates for {count} modules", all.len() as u64),
+        };
+        let body = waiting.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(", ");
+        let which = waiting.iter().map(|w| w.1.as_str()).collect::<Vec<_>>().join(",");
+        let which: String = <sha2::Sha256 as sha2::Digest>::digest(which).iter().map(|b| format!("{b:02x}")).collect();
+        self.tell(title, body, &format!("module-updates:{which}")).await;
+        Ok(())
+    }
+
     /// Puts the version before in place of one that keeps failing, when there is one, and remembers that it failed.
     async fn make_way(&self, id: &str, version: &str, why: &str) -> Result<(), Error> {
         let to = self.previous(id).await?;
@@ -1600,6 +1731,13 @@ impl Modules {
             Ok::<_, Error>(())
         });
         write.await?;
+        let name = self.get(id).await?.name;
+        let body = match &to {
+            Some(back) => format!("Version {version} kept failing here, so version {back} is back in its place."),
+            None => format!("Version {version} kept failing here, so it was stopped."),
+        };
+        let about = format!("module-failed:{id}@{version}:{}", Timestamp::now().as_second());
+        self.tell(format!("{} stopped working", isolate(&name)), body, &about).await;
         // With nothing to go back to it stays as it is: stopped, until someone turns it on again.
         let Some(to) = to else { return Ok(()) };
         self.run_version(id, &to, None).await?;
@@ -1673,11 +1811,15 @@ impl Modules {
                 "a module was taken back as unsafe, and is off now"
             );
             self.halt(&m.id).await;
+            let name = isolate(&m.name);
+            let body = format!("Version {} was taken back as unsafe: {}", m.version, isolate(&e.reason));
+            let about = format!("module-unsafe:{}@{}", m.id, m.version);
             let write = self.0.db.write(move |tx| {
                 tx.execute("UPDATE modules SET enabled = 0 WHERE id = ?1", [&m.id])?;
                 note(tx, &m.id, "unsafe", Some(&m.version), &Actor::default(), Some(&e.reason))
             });
             write.await?;
+            self.tell(format!("{name} was turned off"), body, &about).await;
         }
         Ok(())
     }
@@ -1685,7 +1827,10 @@ impl Modules {
     /// Updates every module that has a newer version and isn't pinned: all of them, or those that update themselves.
     pub async fn update_all(&self, only_auto: bool, by: &Actor, report: &Report<'_>) -> Result<Run, Error> {
         let names = self.list().await?;
-        let due = self.managed().await?.into_iter().filter(|(_, m)| !m.pinned && (m.auto_update || !only_auto));
+        let all = only_auto && self.setting("moduleAutoInstall").await?.as_deref() == Some("1");
+        let due = self.managed().await?.into_iter();
+        let due = due
+            .filter(|(_, m)| !m.pinned && (m.auto_update || !only_auto || (all && !m.accepted.contains(&Risk::Key))));
         let steps = due.filter_map(|(id, m)| {
             let to = m.latest?;
             // It waits for an administrator already.
@@ -1828,17 +1973,56 @@ impl Modules {
         Ok(())
     }
 
-    /// Looks for updates a few minutes after the server starts and twice a day after that, while `on` says so, and
-    /// installs those of modules that update themselves. It sleeps in between.
-    pub async fn look_after(&self, on: impl Fn() -> bool) {
+    async fn setting(&self, key: &'static str) -> Result<Option<String>, Error> {
+        let sql = "SELECT value FROM settings WHERE key = ?1";
+        let read = self.0.db.read(move |c| Ok::<_, Error>(c.query_row(sql, [key], |r| r.get(0)).optional()?));
+        read.await
+    }
+
+    /// Whether the server looks for modules' updates by itself: `server` is what it does for its own, which counts
+    /// until modules have a choice of their own.
+    pub async fn looks(&self, server: bool) -> Result<bool, Error> {
+        Ok(match self.setting("moduleUpdateCheck").await?.as_deref() {
+            Some("1") => true,
+            Some("0") => false,
+            _ => server,
+        })
+    }
+
+    /// Whether a module that is on doesn't run on this server, and no version that does is known.
+    pub async fn waits_for_a_version(&self) -> Result<bool, Error> {
+        let managed = self.managed().await?;
+        for m in self.list().await?.into_iter().filter(|m| m.enabled) {
+            let there = managed.iter().find(|(id, _)| *id == m.id);
+            if there.is_some_and(|(_, k)| k.latest.is_none())
+                && !self.runs_here(&self.manifest(&m.id, &m.version)?, &self.accepted(&m.id).await?)
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Looks for updates a few minutes after the server starts and twice a day after that, and installs those of
+    /// modules that update themselves. It looks more often at first while a module waits for a version made for this
+    /// server, and sleeps in between. `server` says whether the server looks for its own updates.
+    pub async fn look_after(&self, server: impl Fn() -> bool) {
         let mut wait = FIRST_LOOK;
+        let mut soon = SOON.into_iter();
         loop {
             tokio::time::sleep(wait).await;
             wait = EVERY;
-            if on()
-                && let Err(error) = self.look_once().await
-            {
-                tracing::warn!(%error, "looking for modules' updates failed");
+            let look = async {
+                if !self.looks(server()).await? {
+                    return Ok(false);
+                }
+                self.look_once().await?;
+                self.waits_for_a_version().await
+            };
+            match look.await {
+                Ok(true) => wait = soon.next().map_or(EVERY, |m| Duration::from_secs(m * 60)),
+                Ok(false) => soon = SOON.into_iter(),
+                Err(error) => tracing::warn!(%error, "looking for modules' updates failed"),
             }
         }
     }
@@ -1852,7 +2036,7 @@ impl Modules {
         self.check().await?;
         self.bring_back().await?;
         self.update_all(true, &Actor::default(), &|_, _| {}).await?;
-        Ok(())
+        self.tell_of_updates().await
     }
 }
 

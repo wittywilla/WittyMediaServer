@@ -69,6 +69,8 @@ jobs:
       - run: cargo fmt --all --check
       - name: The generated code is what the contract says
         run: cargo run --locked -p wms-contract -- --check
+      - name: The list of the server's texts is current (docs/TRANSLATION.md)
+        run: cargo run --locked -p wms-words-scan
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Every source file has its licence header, and scripts can be run
         run: python3 scripts/license-headers.py && bash scripts/check-executable.sh
@@ -133,16 +135,17 @@ jobs:
         run: sudo apt-get install -y --no-install-recommends musl-tools
       - run: rustup target add x86_64-unknown-linux-musl
       # Built with its symbol table, which the areas need; the budgets below measure a stripped copy, as shipped.
-      - run: cargo build --locked --release --target x86_64-unknown-linux-musl -p wms-server
+      - run: cargo build --locked --release --target x86_64-unknown-linux-musl -p wms-server -p wittymediaserver-connect
         env:
           CARGO_PROFILE_RELEASE_STRIP: none
       - name: Areas
         run: python3 scripts/rust/areas.py target/x86_64-unknown-linux-musl/release/wittymediaserver
       - run: strip --strip-all -o "$RUNNER_TEMP/wittymediaserver" target/x86_64-unknown-linux-musl/release/wittymediaserver
+      - run: strip --strip-all -o "$RUNNER_TEMP/wittymediaserver-connect" target/x86_64-unknown-linux-musl/release/wittymediaserver-connect
       - name: Budgets
         run: |
           # Our machine's runner has no sudo, and sets the same limits through its own systemd.
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then scope=(systemd-run --user); else scope=(sudo systemd-run); fi
           "${scope[@]}" --scope --quiet -p CPUQuota=100% -p MemoryMax=256M -p MemorySwapMax=0 \
             env "GITHUB_STEP_SUMMARY=$GITHUB_STEP_SUMMARY" \
-            python3 scripts/rust/budgets.py "$RUNNER_TEMP/wittymediaserver"
+            python3 scripts/rust/budgets.py "$RUNNER_TEMP/wittymediaserver" "$RUNNER_TEMP/wittymediaserver-connect"

@@ -46,7 +46,7 @@ Measured on 4 November 2026, a server with no libraries and then with the demo m
 
 ## Small machines
 
-The server looks at the machine when it starts, and holds itself back on a small one so that playing stays smooth. Nothing needs setting.
+The server looks at the machine when it starts, and sorts it into one of these. Nothing needs setting.
 
 | | What counts | Examples |
 |---|---|---|
@@ -56,16 +56,11 @@ The server looks at the machine when it starts, and holds itself back on a small
 
 In a container the limits you gave it count: a NAS with 8 GB that gives the server 1 GB is a tiny machine, and one held to two processors counts two, however many the NAS has.
 
-On a tiny or small machine:
-
-- **Memory.** The server keeps its own memory within about a quarter of what the machine has (128 to 384 MB on a tiny one, 256 MB to 1 GB on a small one), and tidies up more often, so there's room left for FFmpeg and for the system to keep the film being played in memory. If you set `GOMEMLIMIT` or `GOGC` yourself, yours are used.
-- **Scanning gives way to watching.** While a video is being transcoded or a channel is running, a scan reads the next file only every 20 seconds on a tiny machine and every 5 on a small one, and carries on at full speed when the stream ends. A scan started during a long film still finishes. The files a scan reads are read at a lower priority at all times.
-- **Less at once.** A tiny machine reads the details of two files at a time and makes one thumbnail at a time; a small one up to four and two. A scan reads the next film's details while it adds one, on two processors or more.
-- **Quiet while idle.** Go's execution trace, kept for developers' crash reports, is off unless you turn it on in **Logs** ([Logging](LOGGING.md)): it wakes an idle server about 3,500 times a minute. Without it, an idle server wakes about 500 times a minute, mostly for the watchdog's check every two seconds.
+Today the class decides only whether the execution trace kept for developers' crash reports is on: it is on a roomy machine, and you can change that in **Logs** ([Logging](LOGGING.md)).
 
 A film that plays without transcoding is sent by the system itself, straight from the disk to the network, on every size of machine, with or without a speed limit for viewers [away from home](REMOTE.md). The server doesn't read the file, which is why a Raspberry Pi can send several at once. That holds for plain HTTP, which is what a home network and a reverse proxy use; where the server does the HTTPS itself it has to read the file to encrypt it.
 
-The log says what it decided when the server starts: `this is a small machine, so the server holds itself back`, with the class and the limits. To try another class, set `WMS_MACHINE` to `tiny`, `small` or `roomy` ([configuration](CONFIG.md)).
+To try another class, set [`WITTY_MACHINE`](CONFIG.md#variables-with-no-setting) to `tiny`, `small`, `roomy` or `large`.
 
 ## Playing
 
@@ -81,7 +76,7 @@ These are FFmpeg's figures, for one viewer, in addition to the server's own. **C
 | Subtitles drawn into the picture | 1.6 to 2.0 | 870 to 990 MB | Text and picture subtitles, while converting |
 | A 4K HDR film mapped to an ordinary 1080p picture | 15 | 2.4 GB | Not practical without hardware encoding |
 
-A machine converting for two viewers at once needs twice that. The server converts at most four at once unless told otherwise (`maxTranscodes` in [Config](CONFIG.md)): lower it on a small machine. FFmpeg uses more memory on a machine with more cores, as it starts a thread for each; these figures are from a 20-thread laptop, so a 4-core machine should need less, but that hasn't been measured.
+A machine converting for two viewers at once needs twice that. FFmpeg uses more memory on a machine with more cores, as it starts a thread for each; these figures are from a 20-thread laptop, so a 4-core machine should need less, but that hasn't been measured.
 
 ## DVDs and Blu-rays
 

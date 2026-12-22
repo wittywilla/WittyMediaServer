@@ -16,10 +16,12 @@ use std::{
 use regex_lite::Regex;
 use wms_db::rusqlite::Connection;
 
+use wms_words::counted;
+
 use super::{
-    Area, Check, DoctorEnv, FixContext, FixData, FixError, Issue, Safety, Severity, count_of,
+    Area, Check, DoctorEnv, FixContext, FixData, FixError, Issue, Safety, Severity,
     env::OpenError,
-    not_checked,
+    not_checked, number,
     recover::{recover_database, remove_parentless},
     safety::{backups_dir, older_than},
 };
@@ -97,10 +99,18 @@ fn check_accounts(env: &DoctorEnv) -> Vec<Issue> {
     let (accounts, admins) = match read {
         Err(OpenError::NoDatabase) => return vec![],
         Err(OpenError::Failed(e)) => {
-            return not_checked("accounts:failed", "accounts", format!("The database couldn't be read: {e}."));
+            return not_checked(
+                "accounts:failed",
+                "Not checked: accounts",
+                format!("The database couldn't be read: {e}."),
+            );
         }
         Ok(Err(e)) => {
-            return not_checked("accounts:failed", "accounts", format!("The accounts couldn't be read: {e}."));
+            return not_checked(
+                "accounts:failed",
+                "Not checked: accounts",
+                format!("The accounts couldn't be read: {e}."),
+            );
         }
         Ok(Ok(n)) => n,
     };
@@ -257,7 +267,11 @@ fn check_links(env: &DoctorEnv) -> Vec<Issue> {
     let list = match counted {
         Err(_) => return vec![],
         Ok(Err(e)) => {
-            return not_checked("database-links:failed", "links between rows", format!("The check couldn't run: {e}."));
+            return not_checked(
+                "database-links:failed",
+                "Not checked: links between rows",
+                format!("The check couldn't run: {e}."),
+            );
         }
         Ok(Ok(l)) => l,
     };
@@ -438,12 +452,13 @@ fn check_temp_files(env: &DoctorEnv) -> Vec<Issue> {
     if n == 0 {
         return vec![];
     }
-    let mut what = format!(
-        "{} left behind by something that stopped partway.",
-        count_of(n, "temporary file or folder", "temporary files and folders")
+    let mut what = counted(
+        "{count} temporary file or folder left behind by something that stopped partway.",
+        "{count} temporary files and folders left behind by something that stopped partway.",
+        number(n),
     );
     if size >= 1 << 20 {
-        what.push_str(&format!(" {} MB of them are converted video.", size >> 20));
+        what.push_str(&format!(" · {} MB of them are converted video.", size >> 20));
     }
     vec![
         Issue::new("temp-files", Severity::Warn, Safety::Safe, "Leftover temporary files")
@@ -468,9 +483,10 @@ fn fix_temp_files(env: &DoctorEnv, issue: &Issue, ctx: &mut FixContext) -> Resul
     for p in remove {
         fs::remove_dir_all(p)?;
     }
-    Ok(format!(
-        "{} cleared.",
-        count_of(moved.len() + remove.len(), "temporary file or folder", "temporary files and folders")
+    Ok(counted(
+        "{count} temporary file or folder cleared.",
+        "{count} temporary files and folders cleared.",
+        number(moved.len() + remove.len()),
     ))
 }
 
@@ -593,7 +609,11 @@ fn check_reset_state(env: &DoctorEnv) -> Vec<Issue> {
                     "Copies from earlier resets are taking up space",
                 )
                 .count(copies.len())
-                .what(format!("{}, {} MB in all.", count_of(copies.len(), "copy", "copies"), total >> 20))
+                .what(format!(
+                    "{} · {} MB in all.",
+                    counted("{count} copy", "{count} copies", number(copies.len())),
+                    total >> 20
+                ))
                 .fix("Delete the ones you don't need under Settings, Reset. Nothing here removes them by itself."),
             );
         }

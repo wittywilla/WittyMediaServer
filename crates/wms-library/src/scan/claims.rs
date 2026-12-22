@@ -252,7 +252,7 @@ fn draft(r: &Runner, it: &Ready, pictures: Option<&FolderPictures>) -> Draft {
         d.title = name.title;
     }
     d.year = d.year.or(name.year.map(i64::from));
-    d.hidden = r.kind == LibraryKind::Commercials;
+    d.hidden = r.kind == LibraryKind::Commercials && !r.opts.show_main;
     if let Some(id) = &name.id {
         d.extra.insert("nameId".into(), json!({"source": id.source, "id": id.id}));
     }

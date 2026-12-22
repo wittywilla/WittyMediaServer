@@ -3,10 +3,14 @@
 
 //! The web app's files, and which address shows what.
 
-use std::io::Read;
+use std::{
+    io::Read,
+    path::{Component, Path, PathBuf},
+    sync::Arc,
+};
 
 use axum::{
-    extract::{Path, Request},
+    extract::{Path as Named, Request},
     response::{IntoResponse, Response},
 };
 use flate2::read::GzDecoder;
@@ -46,12 +50,57 @@ pub(crate) async fn answer(request: Request) -> Response {
 }
 
 /// `/api/kit/{file}`: a script every view may load, such as hls.js. They come with the web app.
-pub(crate) async fn kit(Path(name): Path<String>, request: Request) -> Response {
+pub(crate) async fn kit(Named(name): Named<String>, request: Request) -> Response {
     let Some(file) = wms_web::file(&format!("kit/{name}")) else { return Problem::not_found().into_response() };
     let mut answer = send(file, request.headers());
     // A view's frame has an origin of its own.
     answer.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     answer
+}
+
+/// Answers from the web app built in a folder, for working on it: read again at each request, and never kept.
+pub(crate) async fn answer_from(folder: Arc<PathBuf>, request: Request) -> Response {
+    let path = request.uri().path().trim_start_matches('/');
+    let read = matches!(*request.method(), Method::GET | Method::HEAD);
+    if !read || path == "api" || path.starts_with("api/") {
+        return Problem::not_found().into_response();
+    }
+    if let Some(bytes) = on_disk(&folder, path).await {
+        return fresh(path, bytes);
+    }
+    if path.rsplit('/').next().unwrap_or_default().contains('.') {
+        return Problem::not_found().into_response();
+    }
+    match on_disk(&folder, "index.html").await {
+        Some(page) => fresh("index.html", page),
+        None => {
+            let words = format!("There's no web app in {}. Build it first: npm run build, in web.\n", folder.display());
+            (StatusCode::NOT_FOUND, words).into_response()
+        }
+    }
+}
+
+/// A file of the folder by its plain name; nothing that leads out of it, through a link either.
+async fn on_disk(folder: &Path, name: &str) -> Option<Vec<u8>> {
+    let name = Path::new(name);
+    if name.as_os_str().is_empty() || !name.components().all(|c| matches!(c, Component::Normal(_))) {
+        return None;
+    }
+    let folder = tokio::fs::canonicalize(folder).await.ok()?;
+    let file = tokio::fs::canonicalize(folder.join(name)).await.ok()?;
+    if !file.starts_with(&folder) || !tokio::fs::metadata(&file).await.ok()?.is_file() {
+        return None;
+    }
+    tokio::fs::read(file).await.ok()
+}
+
+fn fresh(name: &str, bytes: Vec<u8>) -> Response {
+    let headers = [
+        (header::CACHE_CONTROL, "no-store"),
+        (header::CONTENT_SECURITY_POLICY, POLICY),
+        (header::CONTENT_TYPE, kind(name)),
+    ];
+    (headers, bytes).into_response()
 }
 
 fn send(file: &'static File, asked: &HeaderMap) -> Response {
@@ -132,6 +181,39 @@ mod tests {
 
     async fn body(response: Response) -> Vec<u8> {
         axum::body::to_bytes(response.into_body(), 1000).await.expect("a body").to_vec()
+    }
+
+    #[tokio::test]
+    async fn a_folder_is_read_at_each_request_and_never_left() {
+        let outer = tempfile::tempdir().expect("a folder");
+        std::fs::write(outer.path().join("secret.txt"), "no").expect("writes");
+        let web = outer.path().join("web");
+        std::fs::create_dir_all(web.join("assets")).expect("makes");
+        let get = |path: &str| {
+            let request = Request::builder().uri(path).body(axum::body::Body::empty()).expect("a request");
+            answer_from(Arc::new(web.clone()), request)
+        };
+        let nothing = get("/").await;
+        assert_eq!(nothing.status(), StatusCode::NOT_FOUND);
+        std::fs::write(web.join("index.html"), "<p>one").expect("writes");
+        std::fs::write(web.join("assets/a.js"), "1").expect("writes");
+        for page in ["/", "/settings/network"] {
+            let page = get(page).await;
+            assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+            assert!(page.headers().contains_key(header::CONTENT_SECURITY_POLICY));
+            assert_eq!(body(page).await, b"<p>one");
+        }
+        let script = get("/assets/a.js").await;
+        assert_eq!(script.headers()[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
+        std::fs::write(web.join("index.html"), "<p>two").expect("writes");
+        assert_eq!(body(get("/").await).await, b"<p>two");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(outer.path().join("secret.txt"), web.join("link.txt")).expect("links");
+        for path in
+            ["/../secret.txt", "/assets/../../secret.txt", "/link.txt", "/missing.js", "/api/v1/me", "/assets/a.js/x.y"]
+        {
+            assert_eq!(get(path).await.status(), StatusCode::NOT_FOUND, "{path}");
+        }
     }
 
     #[tokio::test]

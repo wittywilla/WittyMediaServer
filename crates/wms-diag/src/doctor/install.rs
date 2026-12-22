@@ -12,8 +12,10 @@ use std::{
     time::Duration,
 };
 
+use wms_words::counted;
+
 use super::{
-    Area, Check, DoctorEnv, FixContext, FixData, FixError, Issue, Safety, Severity, count_of,
+    Area, Check, DoctorEnv, FixContext, FixData, FixError, Issue, Safety, Severity, number,
     proc::{self, OwnedProcess},
     safety::backups_dir,
     size_words,
@@ -272,9 +274,10 @@ fn check_folders(env: &DoctorEnv) -> Vec<Issue> {
             Issue::new("folders:missing", Severity::Warn, Safety::Safe, "Some of the server's folders are missing")
                 .count(missing.len())
                 .details(missing.iter().map(|p| p.display().to_string()).collect())
-                .what(format!(
-                    "{} exist. If one was on a drive that's away, plug it in first.",
-                    count_of(missing.len(), "folder doesn't", "folders don't")
+                .what(counted(
+                    "{count} folder doesn't exist. If one was on a drive that's away, plug it in first.",
+                    "{count} folders don't exist. If one was on a drive that's away, plug it in first.",
+                    number(missing.len()),
                 ))
                 .fix("Makes the folders, empty.")
                 .data(FixData::Paths(missing)),
@@ -318,7 +321,7 @@ fn fix_folders(_: &DoctorEnv, issue: &Issue, _: &mut FixContext) -> Result<Strin
     for d in dirs {
         fs::create_dir_all(d)?;
     }
-    Ok(format!("{} made.", count_of(dirs.len(), "folder was", "folders were")))
+    Ok(counted("{count} folder was made.", "{count} folders were made.", number(dirs.len())))
 }
 
 // --------------------------------------------------------------- disk space
@@ -413,12 +416,15 @@ fn check_port(env: &DoctorEnv) -> Vec<Issue> {
 
 fn port_busy(port: u16, extra: &str) -> Vec<Issue> {
     let who = proc::port_owner(port);
-    let mut what = format!("Something else on this computer is using port {port}, so the server can't start there.");
-    if !who.is_empty() {
-        what.push_str(&format!(" It looks like: {who}."));
-    }
+    let mut what = if who.is_empty() {
+        format!("Something else on this computer is using port {port}, so the server can't start there.")
+    } else {
+        format!(
+            "Something else on this computer is using port {port}, so the server can't start there. It looks like: {who}."
+        )
+    };
     if !extra.is_empty() {
-        what.push(' ');
+        what.push_str(" · ");
         what.push_str(extra);
     }
     vec![
@@ -487,10 +493,7 @@ fn check_leftover_ffmpeg(env: &DoctorEnv) -> Vec<Issue> {
         Issue::new("leftover-processes", Severity::Warn, Safety::Safe, "FFmpeg is still converting for a server that stopped")
             .count(found.len())
             .names(names_of(&found))
-            .what(format!(
-                "{} running with this server's folders on the command line, and no server is running. They use the processor and hold files open.",
-                count_of(found.len(), "FFmpeg is", "FFmpegs are")
-            ))
+            .what(counted("{count} FFmpeg is running with this server's folders on the command line, and no server is running. They use the processor and hold files open.", "{count} FFmpegs are running with this server's folders on the command line, and no server is running. They use the processor and hold files open.", number(found.len())))
             .fix("Ends them. Only an FFmpeg naming this server's own folders is touched, and each is checked again just before.")
             .data(FixData::Procs(found)),
     ]
@@ -517,7 +520,7 @@ pub(super) fn fix_processes(env: &DoctorEnv, issue: &Issue, _: &mut FixContext) 
         }
         ended += 1;
     }
-    Ok(format!("{} ended.", count_of(ended, "process was", "processes were")))
+    Ok(counted("{count} process was ended.", "{count} processes were ended.", number(ended)))
 }
 
 // --------------------------------------------------------------- layout
@@ -576,13 +579,10 @@ fn check_smart_app_control(env: &DoctorEnv) -> Vec<Issue> {
     // Only the versions in use: one kept for going back can't be blocked from running.
     let dir = env.modules_dir();
     let mut files = vec![];
-    for (id, st) in env.module_store.read_state(&dir).unwrap_or_default() {
-        if st.active.is_empty() {
-            continue;
-        }
-        let version_dir = dir.join(&id).join("versions").join(&st.active);
+    for m in super::installed::read(env).unwrap_or_default() {
+        let version_dir = dir.join(&m.id).join(&m.version);
         if let Ok(found) = control.unsigned(&version_dir) {
-            files.extend(found.into_iter().map(|f| format!("{id} {}: {f}", st.active)));
+            files.extend(found.into_iter().map(|f| format!("{} {}: {f}", m.id, m.version)));
         }
     }
     files.sort();
@@ -599,7 +599,7 @@ fn check_smart_app_control(env: &DoctorEnv) -> Vec<Issue> {
         KEY,
         Severity::Problem,
         Safety::Manual,
-        if n == 1 { "1 module program isn't signed, so Smart App Control blocks it".to_string() } else { format!("{n} module programs aren't signed, so Smart App Control blocks them") },
+        counted("{count} module program isn't signed, so Smart App Control blocks it", "{count} module programs aren't signed, so Smart App Control blocks them", number(n)),
     )
     .count(n)
     .names(files)

@@ -8,20 +8,16 @@
 //! be undone, or lets a backup out of the server, takes a session confirmed with the password.
 
 use std::{
-    io::SeekFrom,
     sync::{Arc, atomic::Ordering},
     time::Duration,
 };
 
 use axum::{
-    body::Body,
     extract::{Request, State},
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use futures_util::StreamExt;
 use http::{HeaderValue, Method, StatusCode, header};
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_client_api::types::*;
 use wms_api::{Host, OPERATIONS, Outcome, Problem, server::BackupApi};
 use wms_backup as backup;
@@ -188,7 +184,7 @@ impl App {
             return Err(Problem::signed_out());
         }
         // The same rule as making the first account: its own computer, or the setup code.
-        let trusted = caller.origin.here || (self.setup_from_home && caller.origin.home);
+        let trusted = self.sets_up_freely(caller);
         if !trusted {
             let code = caller.setup_code.as_deref().ok_or_else(|| problem(core::Error::SetupCode))?;
             self.core.check_setup_code(code, caller.origin.address).map_err(problem)?;
@@ -241,11 +237,11 @@ impl App {
     }
 
     /// Asks the server to start again a moment from now, so the answer arrives first.
-    fn restart_soon(&self) {
+    pub(super) fn restart_soon(&self, reason: wms_instance::StopReason, what: &'static str) {
         let network = self.network.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(500)).await;
-            network.ask_restart();
+            network.ask_restart(reason, what);
         });
     }
 
@@ -402,6 +398,7 @@ impl BackupApi for App {
     async fn set_backup_folder(&self, caller: Caller, body: BackupFolder) -> Outcome<BackupView> {
         let service = self.backups()?;
         caller.viewer()?.confirmed().map_err(problem)?;
+        self.admin_path(&caller, &body.folder, "/folder")?;
         service.set_folder(&body.folder).await.map_err(|e| match e {
             backup::Error::Failed(_) => {
                 Problem::new(StatusCode::BAD_REQUEST, "folder_refused", "That folder can't be used")
@@ -462,7 +459,7 @@ impl BackupApi for App {
             .run_job("Restoring a backup", slot, move |slot, observer| async move {
                 service.restore(slot, body.parts, Some(observer)).await?;
                 service.restarting();
-                app.restart_soon();
+                app.restart_soon(wms_instance::StopReason::RestartSetting, "restoring a backup");
                 Ok("Ready. The server restarts to bring it in.".into())
             })
             .await?;
@@ -511,7 +508,7 @@ impl BackupApi for App {
         caller.viewer()?.confirmed().map_err(problem)?;
         service.ask_undo(&body.copy).map_err(|_| Problem::not_found())?;
         tracing::warn!(copy = %body.copy, by = caller.viewer()?.account.id, "a restore is being undone");
-        self.restart_soon();
+        self.restart_soon(wms_instance::StopReason::RestartSetting, "restoring a backup");
         Ok(Restarting { restarting: true }.into())
     }
 
@@ -522,68 +519,25 @@ impl BackupApi for App {
         request.copy = body.copy.clone();
         backup::reset::ask(&service.folders().data, request).map_err(|_| Problem::not_found())?;
         tracing::warn!(copy = %body.copy, by = caller.viewer()?.account.id, "the server was asked to bring back a copy");
-        self.restart_soon();
+        self.restart_soon(wms_instance::StopReason::RestartSetting, "bringing back a copy");
         Ok(Restarting { restarting: true }.into())
     }
 }
 
-/// A file as an attachment, in ranges when asked, read in pieces and never held whole.
+/// A backup as an attachment, in ranges when asked, read in pieces and never held whole.
 async fn file_answer(path: std::path::PathBuf, name: &str, range: Option<&str>) -> Result<Response, Problem> {
-    let mut file = tokio::fs::File::open(&path).await.map_err(|_| Problem::not_found())?;
-    let length = file.metadata().await.map_err(|_| Problem::not_found())?.len();
-    let (status, start, end) = match range.map(|r| parse_range(r, length)) {
-        None => (StatusCode::OK, 0, length.saturating_sub(1)),
-        Some(Some((start, end))) => (StatusCode::PARTIAL_CONTENT, start, end),
-        Some(None) => {
-            let mut answer =
-                Problem::new(StatusCode::RANGE_NOT_SATISFIABLE, "bad_range", "That part of the file isn't there")
-                    .into_response();
-            if let Ok(v) = HeaderValue::from_str(&format!("bytes */{length}")) {
-                answer.headers_mut().insert(header::CONTENT_RANGE, v);
-            }
-            return Ok(answer);
-        }
-    };
-    let count = if length == 0 { 0 } else { end - start + 1 };
-    file.seek(SeekFrom::Start(start)).await.map_err(|e| Problem::internal(&e))?;
-    let stream =
-        futures_util::stream::unfold((file.take(count), vec![0u8; 64 << 10]), |(mut file, mut buffer)| async move {
-            match file.read(&mut buffer).await {
-                Ok(0) | Err(_) => None,
-                Ok(n) => Some((Ok::<_, std::io::Error>(bytes::Bytes::copy_from_slice(&buffer[..n])), (file, buffer))),
-            }
-        });
-    let mut answer = (status, Body::from_stream(stream)).into_response();
+    let mut answer = crate::files::send(path, range, 0).await.map_err(|_| Problem::not_found())?;
+    if !answer.status().is_success() {
+        return Ok(answer);
+    }
     let headers = answer.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/zip"));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    headers.insert(header::CONTENT_LENGTH, HeaderValue::from(count));
     // The name was checked to be letters, digits, dots and dashes.
     if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
         headers.insert(header::CONTENT_DISPOSITION, v);
     }
-    if status == StatusCode::PARTIAL_CONTENT
-        && let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{end}/{length}"))
-    {
-        headers.insert(header::CONTENT_RANGE, v);
-    }
     Ok(answer)
-}
-
-/// One range of `bytes=a-b`, `bytes=a-` or `bytes=-n`, inside a file of `length`. More than one isn't offered.
-fn parse_range(text: &str, length: u64) -> Option<(u64, u64)> {
-    let spec = text.trim().strip_prefix("bytes=")?;
-    if spec.contains(',') || length == 0 {
-        return None;
-    }
-    let (from, to) = spec.split_once('-')?;
-    let (start, end) = match (from.trim(), to.trim()) {
-        ("", n) => (length.saturating_sub(n.parse::<u64>().ok().filter(|n| *n > 0)?), length - 1),
-        (a, "") => (a.parse().ok()?, length - 1),
-        (a, b) => (a.parse().ok()?, b.parse::<u64>().ok()?.min(length - 1)),
-    };
-    (start <= end && start < length).then_some((start, end))
 }
 
 /// Takes a backup's upload before the router does: the generated routes can only hand a handler a JSON body, and this
@@ -592,28 +546,33 @@ pub(crate) async fn upload_before_router(State(app): State<App>, request: Reques
     if request.method() != Method::POST {
         return next.run(request).await;
     }
-    let answer = match request.uri().path() {
-        path if path.ends_with("/backup/restore/upload") => app.upload(request).await,
-        path if path.ends_with("/store/uploads") => app.hold_module(request).await,
-        _ => return next.run(request).await,
-    };
-    answer.unwrap_or_else(IntoResponse::into_response)
+    let path = request.uri().path();
+    if path.ends_with("/store/uploads") {
+        return app.hold_module(request).await.unwrap_or_else(IntoResponse::into_response);
+    }
+    if !path.ends_with("/backup/restore/upload") {
+        return next.run(request).await;
+    }
+    let (parts, body) = request.into_parts();
+    let length = parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
+    let mut body = wms_api::rt::Upload::of(String::new(), body, length, Duration::from_secs(60));
+    match app.upload(&parts, &mut body).await {
+        Ok(answer) => answer,
+        Err(problem) => body.refuse(problem).await.into_response(),
+    }
 }
 
 impl App {
-    async fn upload(&self, request: Request) -> Result<Response, Problem> {
-        let (parts, body) = request.into_parts();
+    async fn upload(&self, parts: &http::request::Parts, body: &mut wms_api::rt::Upload) -> Result<Response, Problem> {
         let operation =
             OPERATIONS.iter().find(|o| o.id == "uploadBackup").ok_or_else(|| Problem::internal(&"no upload"))?;
-        let caller = self.authorize(operation, &parts).await?;
+        let caller = self.authorize(operation, parts).await?;
         let service = self.backups()?;
         let viewer = self.admin_or_first_run(&caller).await?;
         let length =
             parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
         let mut upload = service.begin_upload(viewer.is_none(), length).map_err(upload_problem)?;
-        let mut stream = body.into_data_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|_| upload_problem(backup::UploadError::Stopped))?;
+        while let Some(chunk) = body.chunk().await? {
             upload.write(&chunk).await.map_err(upload_problem)?;
         }
         let (file, written) = upload.finish().await.map_err(upload_problem)?;
@@ -622,5 +581,28 @@ impl App {
         answer.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
         answer.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         Ok(answer)
+    }
+
+    /// Keeps a backup sent through the backup screen's upload action: an administrator's. The backups folder makes
+    /// its own copy of the temporary file, a piece at a time, as an upload kept there; the temporary file goes when
+    /// its command is done. Answers the copy's file name, for checking it.
+    pub(crate) async fn keep_backup(&self, caller: &Caller, sent: &crate::uploads::Taken) -> Result<String, Problem> {
+        use tokio::io::AsyncReadExt;
+        if !caller.viewer()?.is_admin() {
+            return Err(Problem::forbidden());
+        }
+        let service = self.backups()?;
+        let mut upload = service.begin_upload(false, Some(sent.size)).map_err(upload_problem)?;
+        let mut from = tokio::fs::File::open(sent.path()).await.map_err(|e| Problem::internal(&e))?;
+        let mut piece = vec![0u8; 64 << 10];
+        loop {
+            let n = from.read(&mut piece).await.map_err(|e| Problem::internal(&e))?;
+            if n == 0 {
+                break;
+            }
+            upload.write(&piece[..n]).await.map_err(upload_problem)?;
+        }
+        let (file, _) = upload.finish().await.map_err(upload_problem)?;
+        Ok(file)
     }
 }

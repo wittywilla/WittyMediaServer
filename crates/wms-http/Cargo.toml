@@ -26,6 +26,7 @@ hyper-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 socket2.workspace = true
+wms-notify.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
 tower.workspace = true
 tower-http.workspace = true
@@ -35,10 +36,12 @@ witty-client-api.workspace = true
 witty-doc.workspace = true
 witty-hostkit.workspace = true
 witty-manifest.workspace = true
+wms-admin-screens.workspace = true
 wms-api.workspace = true
 wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
+wms-settings.workspace = true
 wms-guard.workspace = true
 wms-library.workspace = true
 wms-library-screens.workspace = true
@@ -46,33 +49,42 @@ wms-media.workspace = true
 wms-metadata.workspace = true
 wms-update.workspace = true
 wms-diag.workspace = true
+wms-instance.workspace = true
+wms-log.workspace = true
+wms-play.workspace = true
 wms-modules.workspace = true
 wms-pictures.workspace = true
-wms-play.workspace = true
 wms-scan.workspace = true
 wms-screens.workspace = true
 witty-screens.workspace = true
+wms-remote.workspace = true
+wms-together.workspace = true
+wms-p2p.workspace = true
+wms-share.workspace = true
 wms-web.workspace = true
+wms-words.workspace = true
 
 [dev-dependencies]
+wittymediaserver-tray = { path = "../wittymediaserver-tray" }
 witty.workspace = true
 witty-api.workspace = true
 tokio-tungstenite = "0.29"
 witty-engine.workspace = true
-zip.workspace = true
-tracing-subscriber.workspace = true
 image.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1", "http2"] }
+hyper = { workspace = true, features = ["client"] }
+rustls.workspace = true
+tokio-rustls.workspace = true
 http-body-util.workspace = true
+# The page checker, for the tests of the administrator's screens.
+witty-screens = { workspace = true, features = ["tools"] }
 jsonschema.workspace = true
-tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "test-util"] }
+rcgen.workspace = true
 wms-db.workspace = true
-wms-net.workspace = true
-wms-media.workspace = true
-wms-metadata.workspace = true
 ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
-wms-diag.workspace = true
-wms-log.workspace = true
+tracing-subscriber.workspace = true
+wms-net.workspace = true
 sha2.workspace = true
-wms-modules.workspace = true
+zip.workspace = true

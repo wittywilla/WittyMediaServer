@@ -16,6 +16,21 @@ fn signed_in(s: core::SignedIn) -> SignedIn {
     SignedIn { token: s.token.into(), account: account(s.account) }
 }
 
+fn feature(f: core::Feature) -> LimitFeature {
+    match f {
+        core::Feature::Games => LimitFeature::Games,
+        core::Feature::Recordings => LimitFeature::Recordings,
+        core::Feature::Downloads => LimitFeature::Downloads,
+        core::Feature::Sharing => LimitFeature::Sharing,
+        core::Feature::Comments => LimitFeature::Comments,
+        core::Feature::WatchParties => LimitFeature::WatchParties,
+        core::Feature::RemoteControl => LimitFeature::RemoteControl,
+        core::Feature::Away => LimitFeature::Away,
+        core::Feature::EditProfile => LimitFeature::EditProfile,
+        core::Feature::EditLayout => LimitFeature::EditLayout,
+    }
+}
+
 pub(super) fn shown_limits(l: core::Limits) -> Limits {
     let ages = |a: core::AgeLimit| AgeLimit { age: a.age.into(), unrated: a.unrated };
     let ids = |set: &std::collections::BTreeSet<i64>| set.iter().map(i64::to_string).collect::<Vec<_>>();
@@ -27,18 +42,6 @@ pub(super) fn shown_limits(l: core::Limits) -> Limits {
         })
     };
     let k = l.kinds;
-    let feature = |f: core::Feature| match f {
-        core::Feature::Games => LimitFeature::Games,
-        core::Feature::Recordings => LimitFeature::Recordings,
-        core::Feature::Downloads => LimitFeature::Downloads,
-        core::Feature::Sharing => LimitFeature::Sharing,
-        core::Feature::Comments => LimitFeature::Comments,
-        core::Feature::WatchParties => LimitFeature::WatchParties,
-        core::Feature::RemoteControl => LimitFeature::RemoteControl,
-        core::Feature::Away => LimitFeature::Away,
-        core::Feature::EditProfile => LimitFeature::EditProfile,
-        core::Feature::EditLayout => LimitFeature::EditLayout,
-    };
     Limits {
         ages: l.ages.map(ages),
         kinds: (!k.is_none()).then(|| KindAges {
@@ -146,14 +149,58 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
 }
 
 /// Screen time as the contract says it.
+fn reason(r: core::Reason) -> ScreenTimeReason {
+    match r {
+        core::Reason::Allowance => ScreenTimeReason::Allowance,
+        core::Reason::Bedtime => ScreenTimeReason::Bedtime,
+        core::Reason::Early => ScreenTimeReason::Early,
+    }
+}
+
+/// 20261222 as 2026-12-22.
+fn day(number: i32) -> String {
+    format!("{:04}-{:02}-{:02}", number / 10_000, number / 100 % 100, number % 100)
+}
+
+fn activity(a: core::Activity) -> Activity {
+    let refused = |r: core::RefusedThen| {
+        let (times, at) = (r.times, when(r.at));
+        let blank = |kind| RefusedRequest { kind, item_id: None, title: None, feature: None, reason: None, times, at };
+        match r.what {
+            core::Refused::Title { item, title } => {
+                RefusedRequest { item_id: Some(item.to_string()), title: Some(title), ..blank(RefusedKind::Title) }
+            }
+            core::Refused::Feature(f) => RefusedRequest { feature: Some(feature(f)), ..blank(RefusedKind::Feature) },
+            core::Refused::Time(r) => RefusedRequest { reason: Some(reason(r)), ..blank(RefusedKind::Time) },
+        }
+    };
+    let watched = |w: core::Watched| WatchedTitle {
+        day: day(w.day),
+        item_id: w.item.to_string(),
+        title: w.title,
+        show: w.show,
+        seconds: w.seconds,
+        at: when(w.at),
+    };
+    let days = |d: core::DayTime| ActivityDay { day: day(d.day), used_seconds: d.used, extra_seconds: d.extra };
+    Activity {
+        screen_time: screen_time(a.now),
+        days: a.days.into_iter().map(days).collect(),
+        watched: a.watched.into_iter().map(watched).collect(),
+        refused: a.refused.into_iter().map(refused).collect(),
+    }
+}
+
+fn shown_stream_limits(l: core::StreamLimits) -> StreamLimits {
+    // The rules keep both far below what an i32 holds.
+    let number = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+    StreamLimits { max_height: number(l.max_height), max_kbps: number(l.max_kbps) }
+}
+
 pub(crate) fn screen_time(v: core::Verdict) -> ScreenTime {
     ScreenTime {
         allowed: v.allowed,
-        reason: v.reason.map(|r| match r {
-            core::Reason::Allowance => ScreenTimeReason::Allowance,
-            core::Reason::Bedtime => ScreenTimeReason::Bedtime,
-            core::Reason::Early => ScreenTimeReason::Early,
-        }),
+        reason: v.reason.map(reason),
         message: v.reason.map(|_| v.message().to_owned()),
         allowance_seconds: v.allowance.map(i64::from),
         used_seconds: v.used.into(),
@@ -164,14 +211,25 @@ pub(crate) fn screen_time(v: core::Verdict) -> ScreenTime {
     }
 }
 
+/// The same choices in the contract's words: the two are written alike.
+fn preferences(kept: &wms_core::Preferences) -> Result<Preferences, Problem> {
+    serde_json::to_value(kept).and_then(serde_json::from_value).map_err(|e| Problem::internal(&e))
+}
+
+impl App {
+    /// Whether the first account can be made without the setup code: at the server's own computer, and on the home
+    /// network when the config file says so.
+    pub(super) fn sets_up_freely(&self, caller: &Caller) -> bool {
+        caller.origin.here || (self.setup_from_home && caller.origin.home)
+    }
+}
+
 impl AccountsApi for App {
     async fn create_first_account(&self, caller: Caller, body: FirstAccount) -> Outcome<SignedIn> {
         let code = body.setup_code.unwrap_or_default();
-        // At the server's own computer nobody needs it, and nor does the home network when the config file says so.
-        let trusted = caller.origin.here || (self.setup_from_home && caller.origin.home);
-        let code = (!trusted).then_some(code.as_str());
+        let code = (!self.sets_up_freely(&caller)).then_some(code.as_str());
         let password = text(body.password);
-        let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin.address);
+        let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin);
         Ok(signed_in(made.await.map_err(problem)?).into())
     }
 
@@ -180,9 +238,17 @@ impl AccountsApi for App {
         let sessions = self.core.sessions(viewer).await.map_err(problem)?.into_iter().map(|s| Session {
             current: s.id == viewer.session,
             id: s.id.to_string(),
+            account_id: s.account.to_string(),
+            account_name: s.account_name,
             device: s.device,
             created_at: when(s.created_at),
             last_seen_at: when(s.last_seen_at),
+            expires_at: when(s.expires_at),
+            address: s.address,
+            place: s.place,
+            via: s.via,
+            streaming: s.streaming,
+            plain_away: s.plain_away,
         });
         Ok(SessionList { sessions: sessions.collect() }.into())
     }
@@ -254,6 +320,73 @@ impl AccountsApi for App {
         Ok(().into())
     }
 
+    async fn delete_other_sessions(&self, caller: Caller) -> Outcome<EndedCount> {
+        let ended = self.core.sign_out_others(caller.viewer()?).await.map_err(problem)?;
+        Ok(EndedCount { ended: i32::try_from(ended).unwrap_or(i32::MAX) }.into())
+    }
+
+    async fn create_stream_token(&self, caller: Caller, body: StreamTokenRequest) -> Outcome<StreamToken> {
+        let (token, ends) = self.core.stream_token(caller.viewer()?, &body.scope).map_err(problem)?;
+        Ok(StreamToken { token: token.into(), expires_at: when(ends) }.into())
+    }
+
+    async fn set_my_corner(&self, caller: Caller, body: CornerChoice) -> Outcome<Account> {
+        let chosen = self.core.set_my_corner(caller.viewer()?, body.show_username).await;
+        Ok(account(chosen.map_err(problem)?).into())
+    }
+
+    async fn get_my_preferences(&self, caller: Caller) -> Outcome<Preferences> {
+        Ok(preferences(&self.core.my_preferences(caller.viewer()?).await.map_err(problem)?)?.into())
+    }
+
+    async fn change_my_preferences(&self, caller: Caller, body: PreferencesChange) -> Outcome<Preferences> {
+        let change = match serde_json::to_value(&body) {
+            Ok(serde_json::Value::Object(change)) => change,
+            _ => serde_json::Map::new(),
+        };
+        let now = self.core.change_my_preferences(caller.viewer()?, change).await.map_err(problem)?;
+        Ok(preferences(&now)?.into())
+    }
+
+    async fn get_my_ui(&self, caller: Caller) -> Outcome<UiDocument> {
+        Ok(UiDocument { document: self.core.my_ui(caller.viewer()?).await.map_err(problem)? }.into())
+    }
+
+    async fn set_my_ui(&self, caller: Caller, body: UiDocument) -> Outcome<UiDocument> {
+        let kept = self.core.set_my_ui(caller.viewer()?, body.document).await.map_err(problem)?;
+        Ok(UiDocument { document: kept }.into())
+    }
+
+    async fn get_security(&self, caller: Caller) -> Outcome<SecurityReport> {
+        let s = self.core.security(caller.viewer()?).await.map_err(problem)?;
+        let count = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+        let weak_accounts = s
+            .weak
+            .into_iter()
+            .map(|w| WeakAccount { id: w.id.to_string(), name: w.name, admin: w.admin, unknown: w.unknown })
+            .collect();
+        let (admins, plain) = (count(s.admins_without_two_factor), count(s.plain_sessions));
+        let now = jiff::Timestamp::now();
+        let lockouts = s
+            .lockouts
+            .into_iter()
+            .map(|l| Lockout {
+                address: l.address.map(|a| a.to_string()),
+                name: l.name,
+                tries: count(l.tries),
+                until: now.checked_add(l.wait).unwrap_or(now).to_string(),
+            })
+            .collect();
+        Ok(SecurityReport {
+            weak_accounts,
+            admins_without_two_factor: admins,
+            plain_sessions: plain,
+            lockouts,
+            refused_lately: count(s.refused),
+        }
+        .into())
+    }
+
     async fn get_me(&self, caller: Caller) -> Outcome<Account> {
         Ok(account(caller.viewer()?.account.clone()).into())
     }
@@ -286,13 +419,20 @@ impl AccountsApi for App {
 
     async fn delete_account(&self, caller: Caller, account_id: String) -> Outcome<()> {
         self.core.delete_account(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
+        // Its devices went with it: private connections read their list again.
+        if let Some(p2p) = &self.p2p {
+            p2p.accounts_changed().await;
+        }
         Ok(().into())
     }
 
     async fn update_account(&self, caller: Caller, account_id: String, body: AccountInput) -> Outcome<Account> {
         let id = number(&account_id)?;
         let picture = kept_picture(body.picture)?;
-        let changed = self.core.update_account(caller.viewer()?, id, &body.name, body.display_name, picture).await;
+        let changed = self
+            .core
+            .update_account(caller.viewer()?, id, &body.name, body.display_name, picture, body.show_username)
+            .await;
         Ok(account(changed.map_err(problem)?).into())
     }
 
@@ -355,29 +495,114 @@ impl AccountsApi for App {
         Ok(screen_time(verdict.map_err(problem)?).into())
     }
 
+    async fn get_activity(&self, caller: Caller, account_id: String, query: GetActivityQuery) -> Outcome<Activity> {
+        let days = u16::try_from(query.days.unwrap_or(14)).map_err(|e| Problem::internal(&e))?;
+        let report = self.core.activity(caller.viewer()?, number(&account_id)?, days).await;
+        Ok(activity(report.map_err(problem)?).into())
+    }
+
+    async fn clear_activity(&self, caller: Caller, account_id: String) -> Outcome<()> {
+        self.core.clear_activity(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn get_stream_limits(&self, caller: Caller, account_id: String) -> Outcome<StreamLimits> {
+        let limits = self.core.stream_limits(caller.viewer()?, number(&account_id)?).await;
+        Ok(shown_stream_limits(limits.map_err(problem)?).into())
+    }
+
+    async fn set_stream_limits(&self, caller: Caller, account_id: String, body: StreamLimits) -> Outcome<StreamLimits> {
+        let count = |n: i32| u32::try_from(n).map_err(|e| Problem::internal(&e));
+        let limits = core::StreamLimits { max_height: count(body.max_height)?, max_kbps: count(body.max_kbps)? };
+        let set = self.core.set_stream_limits(caller.viewer()?, number(&account_id)?, limits).await;
+        Ok(shown_stream_limits(set.map_err(problem)?).into())
+    }
+
     async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {
         let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).map_err(problem)?;
-        let core::Pairing { id, code, secret, expires_at } = made;
-        Ok(Pairing { id, code, secret: secret.into(), expires_at: when(expires_at) }.into())
+        let core::Pairing { id, code, secret, pin, expires_at } = made;
+        Ok(Pairing { id, code, secret: secret.into(), pin, expires_at: when(expires_at) }.into())
     }
 
     async fn claim_pairing(&self, _: Caller, pairing_id: String, body: PairingClaim) -> Outcome<PairingState> {
         let claimed = self.core.claim_pairing(&pairing_id, body.secret.expose()).await.map_err(problem)?;
-        Ok(PairingState { approved: claimed.is_some(), signed_in: claimed.map(signed_in) }.into())
+        let state = match claimed {
+            core::Claim::Waiting(pin) => PairingState { approved: false, pin, signed_in: None },
+            core::Claim::SignedIn(s) => PairingState { approved: true, pin: None, signed_in: Some(signed_in(*s)) },
+        };
+        Ok(state.into())
     }
 
     async fn find_pairing(&self, caller: Caller, body: PairingCode) -> Outcome<PairingRequest> {
         let asking = self.core.find_pairing(&body.code, caller.origin.address).map_err(problem)?;
         let core::Asking { id, device, platform, address, expires_at } = asking;
         let address = address.to_string();
-        Ok(PairingRequest { id, device, platform, address, expires_at: when(expires_at) }.into())
+        let pin_needed = self.core.pairing_needs_pin();
+        Ok(PairingRequest { id, device, platform, address, pin_needed, expires_at: when(expires_at) }.into())
     }
 
     async fn answer_pairing(&self, caller: Caller, pairing_id: String, body: PairingAnswer) -> Outcome<()> {
         let account = body.account_id.as_deref().map(number).transpose()?;
         let (viewer, address) = (caller.viewer()?, caller.origin.address);
-        let answer = self.core.answer_pairing(viewer, &pairing_id, &body.code, body.approve, account, address);
-        answer.await.map_err(problem)?;
+        let answer = core::Answer { code: &body.code, pin: body.pin.as_deref(), approve: body.approve, account };
+        self.core.answer_pairing(viewer, &pairing_id, answer, address).await.map_err(problem)?;
         Ok(().into())
     }
+
+    async fn invite_device(&self, caller: Caller, body: NewDeviceInvite) -> Outcome<DeviceInvite> {
+        let account = body.account_id.as_deref().map(number).transpose()?;
+        let core::Invite { id, code, expires_at } =
+            self.core.invite_device(caller.viewer()?, account).await.map_err(problem)?;
+        Ok(DeviceInvite { id, code, expires_at: when(expires_at) }.into())
+    }
+
+    async fn get_device_invite(&self, caller: Caller, invite_id: String) -> Outcome<DeviceInviteState> {
+        let core::InviteState { used_by, expires_at } =
+            self.core.invite_state(caller.viewer()?, &invite_id).map_err(problem)?;
+        Ok(DeviceInviteState { used_by, expires_at: when(expires_at) }.into())
+    }
+
+    async fn cancel_device_invite(&self, caller: Caller, invite_id: String) -> Outcome<()> {
+        self.core.cancel_invite(caller.viewer()?, &invite_id).map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn challenge_invite(&self, _: Caller, body: InviteQuestion) -> Outcome<InviteChallenge> {
+        let (find, nonce) = (key(&body.find, "/find")?, key(&body.nonce, "/nonce")?);
+        let made = self.core.challenge_invite(&find, &nonce).map_err(problem)?;
+        let server_id = self.core.server_id().to_owned();
+        Ok(InviteChallenge { server_id, nonce: in_hex(&made.nonce), proof: in_hex(&made.proof) }.into())
+    }
+
+    async fn answer_invite(&self, caller: Caller, body: InviteProof) -> Outcome<SignedIn> {
+        let InviteProof { find, nonce, server_nonce, proof, device, platform } = body;
+        let (find, proof) = (key(&find, "/find")?, key(&proof, "/proof")?);
+        let nonces = (&key(&nonce, "/nonce")?, &key(&server_nonce, "/serverNonce")?);
+        let made = self.core.answer_invite(&find, nonces, &proof, (&device, &platform), caller.origin.address);
+        Ok(signed_in(made.await.map_err(problem)?).into())
+    }
+
+    async fn redeem_invite(&self, caller: Caller, body: InviteCode) -> Outcome<SignedIn> {
+        let InviteCode { code, device, platform } = body;
+        let made = self.core.redeem_invite(&code, &device, &platform, caller.origin.address);
+        Ok(signed_in(made.await.map_err(problem)?).into())
+    }
+}
+
+/// 32 bytes in hex, as a field has them.
+fn key(text: &str, field: &str) -> Result<[u8; 32], Problem> {
+    let wrong =
+        || Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "That isn't 32 bytes in hex.").field(field);
+    let mut out = [0; 32];
+    if text.len() != 64 || !text.is_ascii() {
+        return Err(wrong());
+    }
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).map_err(|_| wrong())?;
+    }
+    Ok(out)
+}
+
+fn in_hex(bytes: &[u8; 32]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

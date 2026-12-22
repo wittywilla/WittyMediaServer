@@ -271,9 +271,10 @@ impl App {
         self.watch_of(library).await
     }
 
-    /// Sets the watches up again once a library is gone.
-    pub(super) fn library_gone(&self) {
+    /// Ends the scan of a library that is gone, and sets the watches up again.
+    pub(super) fn library_gone(&self, library: i64) {
         if let Ok(scan) = self.scan() {
+            scan.scanner.cancel(library);
             scan.rewatch();
         }
     }
@@ -512,6 +513,7 @@ impl App {
     ) -> Result<api::IntroStarted, Problem> {
         use std::sync::atomic::Ordering;
         let shared = &self.scan.shared;
+        let again = serde_json::to_string(&(show, &body)).ok();
         let show = number(show)?;
         let season = body.season.map(i64::from);
         let (episodes, seasons) = self.library.listenable(show, season).await.map_err(library_problem)?;
@@ -540,6 +542,8 @@ impl App {
         let spec = wms_core::TaskSpec {
             by: Some(viewer.account.id),
             library: self.core.library(viewer, library_id).await.ok().map(|l| (l.id, l.name)),
+            can_pause: true,
+            again,
             ..wms_core::TaskSpec::new("intros", "Finding intros and credits")
         };
         let started = self

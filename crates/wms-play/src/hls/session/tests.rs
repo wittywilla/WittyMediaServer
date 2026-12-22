@@ -514,7 +514,7 @@ async fn the_playlists_and_what_the_work_says() {
 
 fn real_ffmpeg() -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(p) = std::env::var_os("WMS_FFMPEG") {
+    if let Some(p) = std::env::var_os("WITTY_FFMPEG") {
         candidates.push(PathBuf::from(p));
     }
     candidates.extend(["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].map(PathBuf::from));

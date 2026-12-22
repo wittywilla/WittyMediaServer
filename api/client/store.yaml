@@ -449,7 +449,7 @@ components:
     ModuleRefusal:
       type: string
       description: 'Why a version can''t be installed here at all.'
-      enum: [no-build, newer-server, older-server, withdrawn]
+      enum: [no-build, newer-server, older-server, withdrawn, fork]
     ModuleReleaseStatus:
       type: string
       enum: [stable, beta, experimental, incomplete]

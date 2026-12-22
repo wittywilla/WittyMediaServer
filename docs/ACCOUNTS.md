@@ -136,7 +136,7 @@ To turn it off, press **Turn off**, then give your password and a code.
 - **For an administrator:** it can only be done on the server itself. Stop the server, then run this, using the username:
 
 ```bash
-wittymediaserver reset-2fa -data <your data folder> <username>
+wittymediaserver reset-2fa --data <your data folder> <username>
 ```
 
 `wittymediaserver config path` shows your data folder.
@@ -205,17 +205,15 @@ It asks for the new password twice, without showing it. The old one stops workin
 - **Forgotten the username too?** `wittymediaserver reset-password --list` shows every account.
 - **Rather not choose one now?** Add `--generate`. It makes a long random password and shows it once. Sign in with it, then change it.
 - **In a script?** Add `--password-stdin` to read it from one line of input. A password can't be given on the command line, because other programs and your shell's history could keep it.
-- **Not the usual data folder?** Add `-data <folder>`. `wittymediaserver config path` shows which is in use, and for a service [Folders the server uses](CONFIG.md#folders-the-server-uses) has its folder.
+- **Not the usual data folder?** Add `--data <folder>`. `wittymediaserver config path` shows which is in use, and for a service [Folders the server uses](CONFIG.md#folders-the-server-uses) has its folder.
 - **Two-factor sign-in stays on.** If your phone and recovery codes are gone too, run `wittymediaserver reset-2fa <username>` as well.
 - **"Too many wrong tries"** can still show for a while afterwards. Wait for the time it gives, or restart the server.
-
-`wittymediaserver doctor reset-password <username>` is the same command, for anyone already in [Repair](REPAIR.md).
 
 | Where the server runs | How to run it |
 |---|---|
 | Your own account, on Windows, Mac or Linux | As written above |
 | The Windows service | In a terminal opened with **Run as administrator**, add `-data C:\ProgramData\WittyMediaServer` |
-| A Linux service | `sudo -u wms wittymediaserver reset-password -data /var/lib/wittymediaserver <username>`. Plain `sudo` is refused, because the files it would leave behind would stop the server opening its database |
+| A Linux service | `sudo -u wms wittymediaserver reset-password --data /var/lib/wittymediaserver <username>`. Plain `sudo` is refused, because the files it would leave behind would stop the server opening its database |
 | A FreeBSD service | The same, with `-data /var/db/wittymediaserver` |
 | Docker | `docker exec -it wittymediaserver wittymediaserver reset-password <username>` |
 
@@ -223,7 +221,7 @@ It asks for the new password twice, without showing it. The old one stops workin
 
 ### Starting again instead
 
-If you'd rather start from nothing, `wittymediaserver reset` puts the server back to a new install at its next start. It removes **every account, the list of libraries, watch progress, settings and game saves**. Your media files and what's saved beside them stay. It keeps a copy unless you add `-delete`, and `wittymediaserver reset -list`, `-restore <copy>` and `-cancel` work with those. Bringing a copy back, or restoring a backup with its accounts, also brings back the old password. See [Starting again](REPAIR.md#starting-again-the-reset-page) and [Backup and restore](BACKUP.md).
+If you'd rather start from nothing, `wittymediaserver reset` puts the server back to a new install at its next start. It removes **every account, the list of libraries, watch progress, settings and game saves**. Your media files and what's saved beside them stay. It keeps a copy unless you add `--delete`, and `wittymediaserver reset --list`, `--restore <copy>` and `--cancel` work with those. Bringing a copy back, or restoring a backup with its accounts, also brings back the old password. See [Starting again](REPAIR.md#starting-again-the-reset-page) and [Backup and restore](BACKUP.md).
 
 ## Setting up from another device
 
@@ -238,7 +236,7 @@ Find the code in any of these places:
 
 It's kept out of the log files. Wrong codes count, and too many makes you wait.
 
-**If you trust everyone on your network,** you can turn this off for your home network. Set `setupFromHome` in the config file, or start the server with `-setup-from-home` or `WMS_SETUP_FROM_HOME=1`. Anyone on your network could then claim a fresh server, so the code is the safer choice. See [Config file](CONFIG.md).
+**If you trust everyone on your network,** you can turn this off for your home network. Set `setup-from-home = true` in the config file, or start the server with `--setup-from-home` or `WITTY_SETUP_FROM_HOME=1`. Anyone on your network could then claim a fresh server, so the code is the safer choice. See [Config file](CONFIG.md).
 
 Restoring a backup during setup from another device asks for the same code.
 

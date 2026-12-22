@@ -1,0 +1,51 @@
+[package]
+name = "wittymediaserver-connect"
+description = "The peer to peer helper: holds the server's libp2p node, and is the same node for the desktop app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "wms_connect"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wittymediaserver-connect"
+path = "src/main.rs"
+
+[dependencies]
+base64.workspace = true
+futures.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+# Only seconds since 1970 are needed: no time zone data in this program.
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+libp2p.workspace = true
+libp2p-autonat.workspace = true
+libp2p-stream.workspace = true
+# AutoNAT picks the servers it asks at random.
+rand = "0.10"
+# IPv6 pinholes: the same UPnP library libp2p's port mapping uses, asked for the router's IPv6 firewall service, which
+# libp2p doesn't ask for; its HTTP client for the router's description, and the parts it is read with.
+igd-next = { version = "0.17", features = ["aio_tokio"] }
+hyper-util = { workspace = true, features = ["client-legacy"] }
+http-body-util.workspace = true
+bytes.workspace = true
+xmltree = "0.10"
+if-addrs = "0.15"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util"] }
+tokio-util.workspace = true
+wms-p2p.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-std", "io-util"] }

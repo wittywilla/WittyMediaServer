@@ -12,6 +12,8 @@ use wms_db::Db;
 use wms_library::{ItemKind, ItemModules, Library, ProgressInput, Query, Sort};
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const ORIGIN: wms_core::Origin =
+    wms_core::Origin { address: HERE, here: true, home: true, secure: false, proxied: false };
 
 struct World {
     _dir: tempfile::TempDir,
@@ -26,7 +28,7 @@ async fn world() -> World {
     let db = Db::open(&dir.path().join("data")).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
     let signed =
-        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, ORIGIN).await.unwrap();
     let admin = core.viewer(&signed.token).await.unwrap().unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
     World { _dir: dir, db, core, library, admin }
@@ -63,11 +65,7 @@ async fn add(db: &Db, rows: &[(&str, &str, Option<i64>, Option<i64>)]) -> Vec<i6
 
 async fn child(w: &World) -> Viewer {
     w.core.create_account(&w.admin, "Little", Role::Kids, None, None).await.unwrap();
-    let signed = w
-        .core
-        .sign_in("Little", None, None, "test".into(), wms_core::Origin { address: HERE, here: true, home: true })
-        .await
-        .unwrap();
+    let signed = w.core.sign_in("Little", None, None, "test".into(), ORIGIN).await.unwrap();
     w.core.viewer(&signed.token).await.unwrap().unwrap()
 }
 
@@ -185,4 +183,51 @@ async fn the_module_that_identified_an_item_and_its_play_route() {
 
     assert!(matches!(l.item_modules(999_999).await, Err(wms_library::Error::NotFound)));
     assert!(matches!(l.set_play_route(999_999, None).await, Err(wms_library::Error::NotFound)));
+}
+
+#[tokio::test]
+async fn what_a_child_watches_and_is_refused_is_kept_for_whoever_looks_after_them() {
+    let w = world().await;
+    let ids = add(&w.db, &[("show", "Garden Friends", Some(0), None), ("movie", "Night Shift", Some(18), None)]).await;
+    let (show, hidden) = (ids[0], ids[1]);
+    let season = add(&w.db, &[("season", "Season 1", Some(0), Some(show))]).await[0];
+    let episode = add(&w.db, &[("episode", "The Pond", Some(0), Some(season))]).await[0];
+    let kid = child(&w).await;
+    let at = |position_ms| ProgressInput { position_ms, watched: None };
+    for position in [10_000, 20_000, 30_000] {
+        w.library.save_progress(&kid, episode, at(position)).await.unwrap();
+        w.library.save_progress(&w.admin, episode, at(position)).await.unwrap();
+    }
+    // A jump ahead isn't time watched, and neither is a mark made by hand.
+    w.library.save_progress(&kid, episode, at(1_800_000)).await.unwrap();
+    w.library.save_progress(&kid, episode, ProgressInput { position_ms: 0, watched: Some(true) }).await.unwrap();
+    for _ in 0..2 {
+        assert!(matches!(w.library.item(&kid, hidden).await, Err(wms_library::Error::NotFound)));
+        assert!(matches!(w.library.item(&kid, 999).await, Err(wms_library::Error::NotFound)));
+    }
+
+    let mut report = w.core.activity(&w.admin, kid.account.id, 14).await.unwrap();
+    for _ in 0..200 {
+        if report.refused.first().is_some_and(|r| r.times == 2) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        report = w.core.activity(&w.admin, kid.account.id, 14).await.unwrap();
+    }
+    let watched: Vec<_> =
+        report.watched.iter().map(|t| (t.item, t.title.as_str(), t.show.as_deref(), t.seconds)).collect();
+    assert_eq!(watched, [(episode, "The Pond", Some("Garden Friends"), 30)]);
+    let refused: Vec<_> = report.refused.iter().map(|r| (r.what.clone(), r.times)).collect();
+    assert_eq!(refused, [(wms_core::Refused::Title { item: hidden, title: "Night Shift".into() }, 2)]);
+
+    // Nothing is kept about someone without limits.
+    let kept: i64 =
+        w.db.read(|c| {
+            let sql =
+                "SELECT count(*) FROM profile_watched w JOIN accounts a ON a.id = w.account_id WHERE a.role = 'admin'";
+            c.query_row(sql, [], |r| r.get(0)).map_err(wms_library::Error::from)
+        })
+        .await
+        .unwrap();
+    assert_eq!(kept, 0);
 }

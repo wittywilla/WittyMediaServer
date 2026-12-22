@@ -61,6 +61,52 @@ call (the hub sweeps before it answers), so a missed wake-up can only delay a no
 - SET-148, SET-149, SET-159: the crate declares the keys, defaults, value checks and rules; registering them in the core's
   settings table and screens is the core's (its `Settings` struct has fixed fields).
 
+## Routes
+
+RT3-130 to RT3-140 (remote control) and RT4-060 and RT4-065 (ending a room, leaving it). The contract is
+`api/client/remote-control.yaml` (tag `remoteControl`) and `api/client/syncplay.yaml` (tag `syncplay`); the handlers are
+`crates/wms-http/src/api/remote_control.rs` and `syncplay.rs`; the tests are `crates/wms-http/tests/together.rs`.
+
+`wms_together::Service` is what `App` holds (`App::together`). It owns the hub and the rooms, and decides who may control
+which device, what a controller is shown of it, and whether a command may go. The handlers translate. Without the service
+every operation answers 503 `unavailable`. `Service::start` starts the two driver tasks, which sleep until something is due.
+
+| Decision | Why |
+|---|---|
+| The server's switches come in through the `Switches` trait (`read()` answers the three settings as they are now) and the server's titles through `Items` | The settings table and the library aren't in this branch. `wms-server` passes `Fixed::default()` and `NoItems` |
+| Which accounts may steer others' devices is kept by `wms-core` (`together.rs`, key `remoteControl.others`, `{id: created-at}` as before) | The core owns the settings table and the accounts. It also lets the PUT rewrite the list from the accounts that exist |
+| Screen time of the device's own account is read with a new `Core::screen_time_guarding(account)` | `screen_time` answers only for accounts the caller looks after, and this check guards the device's account whoever asks |
+| Ids are strings in the contract (`userId`, `itemId`, queues); the area keeps numbers | Every other id in the contract is a string. The handler converts in one place (`worded`, `numbered`) |
+| Problem codes are snake_case: `disabled`, `no_device`, `too_many`, `rate`, `bad_command`, `offline`, `unsupported`, `refused`, `busy`, `timeout`, `nothing_playing`, `no_item`, `not_allowed_there`, `screen_time`, `screen_time_there`, `version`, `no_command`; rooms: `no_room`, `not_member`, `not_host`, `host_only`, ... | The house style of `Problem`. The statuses are Go's |
+| Forget, answer and the two room routes answer 204; state answers `{serverTimeMs}`; the account PUT answers the account | Go answered `{ok: true}` for these. Nothing in them is worth reading |
+| The account list has `role` where Go had `kind` and `isAdmin` | `role` says both |
+| A device announced without a name is "A <kind> device" (the hub's rule) | Go built a name from the browser's description, which the handlers aren't given |
+| No `no-session` refusal | Go had media addresses (stream tokens) that stood in for a sign-in. Every request here is a sign-in, so the case can't come up |
+| A stream is a task that writes into a channel the response reads (`events::fed`); it ends when the reader goes (`tx.closed()`), so a closed tab costs nothing | No polling. The only timers are the keep-alive beat (20 s) and the controller pace (250 ms, only while there is news) |
+| A stream watches its sign-in through one of the core's own live-event streams | That is how the core already ends a stream when its session ends or an account changes. The core allows eight of them per session, so a ninth channel or controller stream from one sign-in answers 429 `too_many` |
+| A controller's stream looks again at everything when an administrator changes who may steer whom, when the account changes, and at each beat | Go nudged the open streams too. Here it is a `watch` counter in the service |
+| `PUT /remote-control/accounts/{id}` with an id that isn't a number is 400 `invalid`; an unknown one is 404 | As Go |
+| Closing a room takes the seat in the `member` query; an administrator needs none | As Go |
+
+## Partial
+
+- RT3-139: the screen-time refusals are built (`screen_time` for the caller, `screen_time_there` for the device's account)
+  but no test sets time rules, so they are untested; Go also put its `screenTime` view in the 403, which `Problem` has no
+  place for.
+- RT3-140: the profile's own `remoteControl` limit is checked when the stream opens and the server's switch at each beat; a
+  limit changed while the stream is open is not seen until the stream is opened again. The 429 for too many streams is
+  tested.
+- Titles and kinds of items, and what an account may see, come from `Items`, which the server fills with `NoItems` until the
+  library is wired in. Until then a play command answers 404 `no_item` and a playing device is shown as playing something
+  hidden. The tests use a small `Items` of their own.
+- The other watch party routes (RT4-057 to RT4-059, 061 to 064, 066 to 069) are not in this branch.
+- TODO (branch `rust-system/http-update`): its core settings add `remoteControl` and `syncplayCreate`. When it lands,
+  replace `Fixed::default()` in `wms-server` with a `Switches` that reads them, and let `syncplayCreate` decide who may start
+  a room.
+- Devices of a sign-in that ended with no stream open are forgotten by the hub's own timers (30 s to open the channel, 75 s
+  quiet), not at once. Wiring `remove_session` and `remove_user` to the core's sign-out and account deletion is left to the
+  core's events.
+
 ## Windows handoff
 
 Nothing here is platform specific (no files, no sockets, no processes). On Windows run `cargo test -p wms-together`; the

@@ -26,6 +26,7 @@ tracing.workspace = true
 witty-client-api.workspace = true
 wms-db.workspace = true
 wms-net.workspace = true
+wms-words.workspace = true
 
 [dev-dependencies]
 rcgen.workspace = true

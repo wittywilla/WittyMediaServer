@@ -82,3 +82,21 @@ The crate no longer has an HTTP or TLS stack of its own (the decisions above abo
 Nothing here is platform specific. On Windows run `cargo test -p wms-notify`: the fake mail and web servers bind
 `127.0.0.1:0`, and the TLS tests make a certificate in memory with rcgen. Check that the Windows firewall prompt does not
 appear for the test binary (it should not: only loopback is used).
+
+## Routes
+
+Contract `api/client/notifications.yaml` (tag `notifications`), handlers in `crates/wms-http/src/api/notifications.rs`, rows RT2-088 to RT2-094 and RT3-051 to RT3-053. `Service` (in this crate) joins `Notifications` and `Sender`, wiring `set_out` to `Sender::enqueue`; the server builds it in `commands/areas.rs`, hands it to `App::notify` and runs `Service::run` on a task that sleeps on the queue. Without it every operation answers 503 `unavailable`.
+
+| Decision | Why |
+|---|---|
+| Ids are strings in the contract (`id`, `latest`, `before`, `ids`, `notificationId`) | As every other id in the contract. `latest` is `"0"` when there are none |
+| `before` or an id that isn't a number is 400 `invalid`, with the field | Go ignored a `before` it couldn't read and read the whole list; the contract says what is wrong |
+| An empty or missing `ids` marks all as read | As Go. More than 200 ids is refused by the contract |
+| Deleting an id that isn't the caller's does nothing and answers the caller's count | As Go: another profile's notification is never touched or said to exist |
+| Setting a kind for administrators as a plain account is 403 `not_allowed` for the whole change | As Go: nothing is saved |
+| Choices are a list of `{kind, on}`; kinds not named stay | As Go. Unknown kinds are refused by the contract's enum |
+| A secret or password is `format: password` on the way in and only `passwordSet` / `secretSet` on the way out | Never read back |
+| `PUT /notifications/channels` takes the mail server as `smtp` only when it is to change; the channel replaces the administrator's whole channel | As Go. 400 says what to change, with the field `/smtp` or `/channel` |
+| The test route answers 204, not `{ok: true}` | Nothing to say. 400 `nothing_saved` without an address, 502 `delivery_failed` when sending fails |
+| The test's title is `A test from <server name>`, from the core's setting | As Go |
+| The request body limit is the contract's field limits, not one 16 KB cap | The router checks each field before the handler runs |

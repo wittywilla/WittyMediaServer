@@ -36,6 +36,7 @@ wms-net.workspace = true
 wms-guard.workspace = true
 wms-media.workspace = true
 wms-notify.workspace = true
+wms-words.workspace = true
 wms-play.workspace = true
 
 [dev-dependencies]

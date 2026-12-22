@@ -7,10 +7,13 @@
 use serde::{Deserialize, Serialize};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Core, Error, Viewer, events::Change, now};
+use crate::{
+    Core, Error, Viewer,
+    events::Change,
+    now,
+    settings::{OWNER_CONTACT, OWNER_NOTICE},
+};
 
-const OWNER_NOTICE: &str = "legal-owner-notice";
-const OWNER_CONTACT: &str = "legal-owner-contact";
 const LEGAL_ACK: &str = "legal-ack";
 /// The setting wms-remote keeps the owner's remote access choices in.
 const REMOTE_ACCESS: &str = "remoteAccess";

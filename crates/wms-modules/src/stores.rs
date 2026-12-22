@@ -16,7 +16,7 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use witty_hostkit::{
-    catalog::{Catalog, LARGEST, read_catalog},
+    catalog::{Catalog, LARGEST, Module, read_catalog},
     withdrawals::{Withdrawals, read_withdrawals},
 };
 
@@ -264,11 +264,7 @@ impl Modules {
     }
 
     /// Fetches a module's list of withdrawn versions, checks it, and keeps it.
-    pub(crate) async fn look_withdrawn(
-        &self,
-        store: &Store,
-        module: &witty_hostkit::catalog::Module,
-    ) -> Result<Option<Withdrawals>, Error> {
+    pub(crate) async fn look_withdrawn(&self, store: &Store, module: &Module) -> Result<Option<Withdrawals>, Error> {
         let Some(url) = &module.withdrawn else { return Ok(None) };
         let bytes = self.0.fetcher.small(url, Reach::of(&store.url, store.private), WITHDRAWN).await?;
         let sig = self.0.fetcher.small(&format!("{url}.sig"), Reach::of(&store.url, store.private), SIGNATURE).await?;
@@ -282,7 +278,7 @@ impl Modules {
     }
 
     /// The list of withdrawn versions kept from the last look, when there is one.
-    pub(crate) fn withdrawn(&self, store: &str, module: &witty_hostkit::catalog::Module) -> Option<Withdrawals> {
+    pub(crate) fn withdrawn(&self, store: &str, module: &Module) -> Option<Withdrawals> {
         let file = self.store_folder(store).join(format!("{}.withdrawn.json", module.id));
         let (bytes, sig) = both(&file).ok()??;
         read_withdrawals(&bytes, &sig, Some(&module.publisher)).ok().filter(|w| w.module == module.id)
@@ -307,7 +303,24 @@ impl Modules {
                 None
             }
         };
-        Ok(stores.into_iter().filter(|s| s.enabled).filter_map(read).collect())
+        let mut all: Vec<_> = stores.into_iter().filter(|s| s.enabled).filter_map(read).collect();
+        if self.0.no_forks
+            && let Some(ours) = all.iter().find(|(s, _)| s.official()).map(|(_, c)| c.clone())
+        {
+            let fork = |m: &Module| ours.modules.iter().any(|o| o.id == m.id && o.publisher != m.publisher);
+            all.iter_mut().for_each(|(_, c)| c.modules.retain(|m| !fork(m)));
+        }
+        Ok(all)
+    }
+
+    /// Whether this project's own store has this module from someone else than `by`, and forks are kept out.
+    pub(crate) async fn is_kept_out(&self, id: &str, by: &str) -> Result<bool, Error> {
+        if !self.0.no_forks {
+            return Ok(false);
+        }
+        let catalogs = self.catalogs().await?;
+        let ours = catalogs.iter().find(|(s, _)| s.official());
+        Ok(ours.is_some_and(|(_, c)| c.modules.iter().any(|m| m.id == id && m.publisher != by)))
     }
 
     async fn fetch_catalog(&self, url: &str, private: bool) -> Result<(Vec<u8>, Vec<u8>), Error> {

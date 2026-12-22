@@ -21,7 +21,19 @@ use wms_api::{
 use wms_diag::service::{self as diag, Diag};
 
 use super::{problem, unavailable};
-use crate::{App, Caller};
+use crate::{App, Caller, watching};
+
+/// The parts of the statistics an account may see without the whole machine.
+const OWN: [&str; 3] = ["server", "streams", "libraries"];
+/// How long the libraries' figures are kept.
+const FIGURES_KEEP: std::time::Duration = std::time::Duration::from_secs(60);
+/// The libraries' figures by account, and when they were added up.
+pub(crate) type KeptFigures =
+    std::collections::HashMap<i64, (std::time::Instant, std::sync::Arc<wms_library::Figures>)>;
+
+fn whole(n: u64) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
 
 /// What the service says went wrong, as the contract says it.
 fn failed(error: diag::Error) -> Problem {
@@ -114,7 +126,7 @@ impl App {
     async fn metrics_now(&self, caller: &Caller, full: bool, sections: &Option<String>) -> Result<MetricsNow, Problem> {
         let diag = self.system()?;
         let asked: Vec<&str> = sections.as_deref().unwrap_or_default().split(',').filter(|s| !s.is_empty()).collect();
-        let want = |id: &str| (full || id == "server") && (asked.is_empty() || asked.contains(&id));
+        let want = |id: &str| (full || OWN.contains(&id)) && (asked.is_empty() || asked.contains(&id));
         let sample = if full
             && ["cpu", "temperature", "memory", "disks", "diskio", "network", "process"].iter().any(|s| want(s))
         {
@@ -162,8 +174,211 @@ impl App {
                 }
             }
         }
-        let _ = caller;
-        serde_json::from_value(out).map_err(|e| Problem::internal(&e))
+        let mut out: MetricsNow = serde_json::from_value(out).map_err(|e| Problem::internal(&e))?;
+        if want("streams") {
+            let (streams, transcodes) = self.streams_now(caller.viewer()?, full).await?;
+            (out.streams, out.transcodes) = (Some(streams), transcodes);
+        }
+        if want("modules")
+            && let Some(modules) = &self.modules
+        {
+            let list = modules.list().await.map_err(|e| Problem::internal(&e))?;
+            let view = |m: wms_modules::Installed| ModuleNow {
+                id: m.id,
+                name: m.name,
+                version: m.version,
+                enabled: m.enabled,
+                trouble: m.state.map(|(_, why)| why).filter(|why| !why.is_empty()),
+            };
+            out.modules = Some(list.into_iter().map(view).collect());
+        }
+        Ok(out)
+    }
+
+    /// Who is watching what: everyone for the whole machine's view, and otherwise the account's own.
+    async fn streams_now(
+        &self,
+        viewer: &wms_core::Viewer,
+        full: bool,
+    ) -> Result<(Vec<StreamNow>, Option<TranscodesNow>), Problem> {
+        let me = viewer.account.id;
+        let list = self.playbacks.watching.now();
+        let names = self.account_names(viewer, full && !list.is_empty()).await?;
+        let streams = list
+            .iter()
+            .filter(|s| full || s.account == me)
+            .map(|s| {
+                let shown = s.shown();
+                StreamNow {
+                    id: s.id.clone(),
+                    account_id: s.account.to_string(),
+                    account: names.get(&s.account).cloned().unwrap_or_default(),
+                    device: Some(shown.device).filter(|d| !d.is_empty()),
+                    home: shown.home,
+                    item_id: s.item.map(|i| i.to_string()),
+                    title: shown.title,
+                    method: match shown.method {
+                        watching::DIRECT => StreamMethod::Direct,
+                        watching::REMUX => StreamMethod::Remux,
+                        watching::LIVE => StreamMethod::Live,
+                        _ => StreamMethod::Transcode,
+                    },
+                    reasons: shown.reasons,
+                    width: shown.width.and_then(|n| i32::try_from(n).ok()),
+                    height: shown.height.and_then(|n| i32::try_from(n).ok()),
+                    file_kbps: shown.file_kbps.map(whole),
+                    sending_kbps: whole(s.sending_kbps()),
+                    bytes: whole(s.bytes()),
+                    started_at: s.started_at,
+                }
+            })
+            .collect();
+        let transcodes = self.engine.get().filter(|_| full).map(|e| TranscodesNow {
+            active: i32::try_from(e.sessions.active_count()).unwrap_or(i32::MAX),
+            max: i32::try_from(e.sessions.config().max_transcodes).unwrap_or(i32::MAX),
+        });
+        Ok((streams, transcodes))
+    }
+
+    /// The names of the accounts: everyone's, or only the caller's own.
+    async fn account_names(&self, viewer: &wms_core::Viewer, all: bool) -> Result<BTreeMap<i64, String>, Problem> {
+        let mut names = BTreeMap::from([(viewer.account.id, viewer.account.name.clone())]);
+        if all {
+            names.extend(self.core.accounts(viewer).await.map_err(problem)?.into_iter().map(|a| (a.id, a.name)));
+        }
+        Ok(names)
+    }
+
+    /// The libraries' figures for an account, kept for a minute.
+    async fn figures(
+        &self,
+        viewer: &wms_core::Viewer,
+        fresh: bool,
+    ) -> Result<std::sync::Arc<wms_library::Figures>, Problem> {
+        let kept = || self.figures.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !fresh
+            && let Some((at, figures)) = kept().get(&viewer.account.id)
+            && at.elapsed() < FIGURES_KEEP
+        {
+            return Ok(figures.clone());
+        }
+        let made = std::sync::Arc::new(self.library.figures(viewer).await.map_err(super::library_problem)?);
+        let mut kept = kept();
+        kept.retain(|_, (at, _)| at.elapsed() < FIGURES_KEEP);
+        kept.insert(viewer.account.id, (std::time::Instant::now(), made.clone()));
+        Ok(made)
+    }
+
+    /// The report without the server's upkeep: what there is, and what was watched.
+    async fn report(&self, viewer: &wms_core::Viewer, full: bool, fresh: bool) -> Result<MetricsReport, Problem> {
+        let figures = self.figures(viewer, fresh).await?;
+        let libraries = self.core.libraries(viewer).await.map_err(problem)?;
+        let amounts = |list: &[wms_library::Amount]| {
+            list.iter().map(|a| ReportAmount { name: a.name.clone(), items: a.items, bytes: a.bytes }).collect()
+        };
+        let watched = wms_library::WatchQuery {
+            account: (!full).then_some(viewer.account.id),
+            from_day: 0,
+            library: None,
+            by: wms_library::WatchBy::Title,
+            limit: 20,
+        };
+        let watched = self.library.most_watched(viewer, watched).await.map_err(super::library_problem)?;
+        let mut report = MetricsReport {
+            generated_at: jiff::Timestamp::now().as_second(),
+            libraries: libraries
+                .iter()
+                .map(|l| {
+                    let size = figures.libraries.iter().find(|f| f.id == l.id).cloned().unwrap_or_default();
+                    ReportLibrary {
+                        id: l.id.to_string(),
+                        name: l.name.clone(),
+                        kind: l.kind.word().to_owned(),
+                        items: size.items,
+                        bytes: size.bytes,
+                        missing: size.missing,
+                        last_scan_at: size.last_scan_at,
+                    }
+                })
+                .collect(),
+            kinds: amounts(&figures.kinds),
+            codecs: amounts(&figures.codecs),
+            resolutions: amounts(&figures.resolutions),
+            most_watched: watched
+                .into_iter()
+                .map(|w| ReportWatched {
+                    item_id: w.id.to_string(),
+                    title: w.name,
+                    seconds: w.seconds.round() as i64,
+                    people: w.people,
+                })
+                .collect(),
+            duplicates: None,
+            savings: None,
+            sent: None,
+            peak: None,
+            database: None,
+            caches: None,
+            logs: None,
+            scans: None,
+        };
+        if full {
+            let diag = self.system()?;
+            let twice = self.library.duplicates(viewer).await.map_err(super::library_problem)?;
+            report.duplicates = Some(ReportDuplicates {
+                groups: twice.groups,
+                wasted_bytes: twice.wasted_bytes,
+                top: twice
+                    .top
+                    .into_iter()
+                    .map(|d| ReportDuplicate {
+                        title: d.title,
+                        year: d.year.and_then(|y| i32::try_from(y).ok()),
+                        copies: d.copies,
+                        bytes: d.bytes,
+                        wasted_bytes: d.wasted,
+                    })
+                    .collect(),
+            });
+            report.savings = Some(ReportSavings {
+                items: figures.older.items,
+                bytes: figures.older.bytes,
+                // Newer formats manage about the same picture in 40% less.
+                estimated_bytes: figures.older.bytes / 5 * 2,
+            });
+            self.playbacks.watching.save().await;
+            let names = self.account_names(viewer, true).await?;
+            report.sent = Some(
+                diag.sent()
+                    .await
+                    .map_err(failed)?
+                    .into_iter()
+                    .map(|s| ReportSent {
+                        account_id: s.account.to_string(),
+                        account: names.get(&s.account).cloned().unwrap_or_default(),
+                        bytes: whole(s.bytes),
+                    })
+                    .collect(),
+            );
+            let peak = diag.peak().await.map_err(failed)?;
+            report.peak = peak.map(|p| ReportPeak { streams: i32::try_from(p.streams).unwrap_or(i32::MAX), at: p.at });
+            let upkeep = diag.upkeep(fresh).await;
+            report.database = Some(same(&upkeep.database)?);
+            report.caches = Some(same(&upkeep.caches)?);
+            report.logs = Some(same(&upkeep.logs)?);
+            let scans = wms_core::TaskQuery { kind: Some("scan".into()), limit: Some(30), ..Default::default() };
+            // The owner may have turned the list of tasks off.
+            let scans = self.core.task_history(viewer, scans).await.map(|(scans, _)| scans).unwrap_or_default();
+            let scan = |t: wms_core::Task| ReportScan {
+                library: t.library.map(|(_, name)| name).unwrap_or_default(),
+                state: t.state.word().to_owned(),
+                files: t.done.unwrap_or(0),
+                seconds: t.ended_at.map_or(0, |end| (end - t.started_at).max(0)),
+                ended_at: t.ended_at.unwrap_or(t.started_at),
+            };
+            report.scans = Some(scans.into_iter().map(scan).collect());
+        }
+        Ok(report)
     }
 }
 
@@ -210,6 +425,51 @@ fn open_folder(dir: &std::path::Path) -> std::io::Result<()> {
 }
 
 impl App {
+    /// What Repair found and how the modules are, for a support bundle. Without Repair the bundle has none of it.
+    async fn bundle_files(&self) -> Vec<wms_log::bundle::BundleFile> {
+        let Some(service) = self.repair.clone() else { return Vec::new() };
+        tokio::task::spawn_blocking(move || service.bundle_files()).await.unwrap_or_default()
+    }
+
+    /// How things are logged now, with every module that is on and what it can log in more detail.
+    pub(super) async fn log_settings(&self, caller: &Caller) -> Result<LogSettings, Problem> {
+        let view = self.logs()?.logs(caller.origin.here).await.map_err(failed)?;
+        let mut settings: LogSettings = same(&view)?;
+        for m in self.modules.iter().flat_map(wms_modules::Modules::log_topics) {
+            let offers = m
+                .topics
+                .into_iter()
+                .map(|t| LogTopic {
+                    id: t.id,
+                    label: t.label,
+                    description: Some(t.description).filter(|d| !d.is_empty()),
+                })
+                .collect();
+            let known = settings.modules.iter().position(|l| l.id.eq_ignore_ascii_case(&m.module));
+            let at = known.unwrap_or_else(|| {
+                let (level, topics) = (None, Vec::new());
+                let new = LogModule {
+                    id: m.module,
+                    name: None,
+                    level,
+                    topics,
+                    offers: None,
+                    lines: 0,
+                    warnings: 0,
+                    errors: 0,
+                };
+                settings.modules.push(new);
+                settings.modules.len() - 1
+            });
+            if let Some(l) = settings.modules.get_mut(at) {
+                l.name = Some(m.name);
+                l.offers = Some(offers);
+            }
+        }
+        settings.modules.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(settings)
+    }
+
     async fn known(&self, caller: &Caller) -> diag::Known {
         let mut known = diag::Known::default();
         let Ok(viewer) = caller.viewer() else { return known };
@@ -225,12 +485,12 @@ impl App {
 
 impl LogsApi for App {
     async fn get_log_settings(&self, caller: Caller) -> Outcome<LogSettings> {
-        let view = self.logs()?.logs(caller.origin.here).await.map_err(failed)?;
-        Ok(same::<_, LogSettings>(&view)?.into())
+        Ok(self.log_settings(&caller).await?.into())
     }
 
     async fn change_log_settings(&self, caller: Caller, body: LogSettingsChange) -> Outcome<LogSettings> {
         let diag = self.logs()?;
+        self.admin_path(&caller, body.dir.as_deref().unwrap_or_default(), "/dir")?;
         let change = diag::LogChange {
             on: body.on,
             level: body.level,
@@ -248,8 +508,7 @@ impl LogsApi for App {
             trace: body.trace,
         };
         diag.change(change).await.map_err(failed)?;
-        let view = diag.logs(caller.origin.here).await.map_err(failed)?;
-        Ok(same::<_, LogSettings>(&view)?.into())
+        Ok(self.log_settings(&caller).await?.into())
     }
 
     async fn download_log_bundle(&self, caller: Caller, query: DownloadLogBundleQuery) -> Outcome<Response> {
@@ -257,6 +516,7 @@ impl LogsApi for App {
             days: query.days.and_then(|d| u32::try_from(d).ok()).unwrap_or(3),
             sanitize: query.sanitize.unwrap_or(true),
             known: self.known(&caller).await,
+            extra: self.bundle_files().await,
         };
         let (name, zip) = self.logs()?.bundle(asked).await.map_err(failed)?;
         let mut response = (StatusCode::OK, zip).into_response();
@@ -274,6 +534,7 @@ impl LogsApi for App {
             days: query.days.and_then(|d| u32::try_from(d).ok()).unwrap_or(3),
             sanitize: query.sanitize.unwrap_or(true),
             known: self.known(&caller).await,
+            extra: self.bundle_files().await,
         };
         let preview = self.logs()?.bundle_preview(asked).await.map_err(failed)?;
         Ok(same::<_, BundlePreview>(&preview)?.into())
@@ -444,22 +705,7 @@ impl SystemApi for App {
 
     async fn get_metrics_report(&self, caller: Caller, query: GetMetricsReportQuery) -> Outcome<MetricsReport> {
         let full = self.metrics_visible(&caller).await?;
-        let diag = self.system()?;
-        let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
-        let mut report = serde_json::json!({
-            "generatedAt": jiff::Timestamp::now().as_second(),
-            "libraries": libraries.iter().map(|l| serde_json::json!({
-                "id": l.id.to_string(), "name": l.name, "kind": l.kind.word(),
-            })).collect::<Vec<_>>(),
-        });
-        if full {
-            let upkeep =
-                serde_json::to_value(diag.upkeep(flag(query.fresh)).await).map_err(|e| Problem::internal(&e))?;
-            for key in ["database", "caches", "logs"] {
-                report[key] = upkeep[key].clone();
-            }
-        }
-        Ok(serde_json::from_value::<MetricsReport>(report).map_err(|e| Problem::internal(&e))?.into())
+        Ok(self.report(caller.viewer()?, full, flag(query.fresh)).await?.into())
     }
 
     async fn stream_metrics(&self, caller: Caller, query: StreamMetricsQuery) -> Outcome<Response> {

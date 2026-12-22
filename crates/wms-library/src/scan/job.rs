@@ -30,6 +30,7 @@ type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 trait DynHooks: Send + Sync {
     fn describe(&self, library: i64, items: Vec<i64>, full: bool) -> Boxed<()>;
     fn pictures(&self, library: i64, items: Vec<i64>) -> Boxed<()>;
+    fn grown(&self, library: i64, after: i64) -> Boxed<()>;
     fn finished(&self, library: i64) -> Boxed<()>;
 }
 
@@ -43,6 +44,10 @@ impl<H: ScanHooks> DynHooks for Adapter<H> {
     fn pictures(&self, library: i64, items: Vec<i64>) -> Boxed<()> {
         let h = Arc::clone(&self.0);
         Box::pin(async move { h.pictures(library, items).await })
+    }
+    fn grown(&self, library: i64, after: i64) -> Boxed<()> {
+        let h = Arc::clone(&self.0);
+        Box::pin(async move { h.grown(library, after).await })
     }
     fn finished(&self, library: i64) -> Boxed<()> {
         let h = Arc::clone(&self.0);
@@ -266,6 +271,7 @@ impl Scanner {
                 progress: None,
                 problems: vec![],
                 result: None,
+                files: 0,
             }),
         });
         {
@@ -290,6 +296,7 @@ impl Scanner {
         let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
         runner.scope = scope.filter(|_| module.is_none());
         runner.module = module;
+        (inner.cfg.began)(self, library, mode, runner.scope.is_some());
         tokio::spawn(runner.go());
         Ok(Started::Started)
     }
@@ -315,6 +322,11 @@ impl Scanner {
         true
     }
 
+    /// Whether a scan is to be paused: it is at its next file or folder.
+    pub fn paused(&self, library: i64) -> bool {
+        self.handle(library).is_some_and(|h| h.ctl.paused.load(Ordering::SeqCst))
+    }
+
     /// Ends a scan. What it did stays.
     pub fn cancel(&self, library: i64) -> bool {
         let Some(h) = self.handle(library) else { return false };
@@ -338,6 +350,7 @@ impl Scanner {
             progress: None,
             problems: vec![],
             result: None,
+            files: 0,
         })
     }
 
@@ -418,6 +431,8 @@ pub(crate) struct Runner {
     pub(crate) rules: RuleSet,
     pub(crate) opts: Options,
     pub(crate) budget: Budget,
+    /// How many files are read ahead: one on a server that spares its processor.
+    pub(crate) lookahead: usize,
     pub(crate) offline: Vec<PathBuf>,
     pub(crate) cache: HashMap<(String, String), i64>,
     permit: Option<OwnedSemaphorePermit>,
@@ -440,6 +455,7 @@ pub(crate) struct Runner {
 impl Runner {
     fn new(inner: Arc<Inner>, handle: Arc<Handle>, lib: wms_core::Library, kind: Kind, run: Run) -> Runner {
         let roots: Vec<PathBuf> = lib.folders.iter().map(PathBuf::from).collect();
+        let lookahead = inner.cfg.lookahead;
         Runner {
             inner,
             handle,
@@ -451,6 +467,7 @@ impl Runner {
             run,
             opts: Options::default(),
             budget: Budget::default(),
+            lookahead,
             offline: Vec::new(),
             cache: HashMap::new(),
             permit: None,
@@ -742,7 +759,6 @@ impl Runner {
             Err(Fail::Error(_)) if stopping => Ending::Stopped,
             Err(Fail::Error(e)) => Ending::Failed(e.to_string()),
         };
-        let _ = files;
         // What a restart cut short carries on at the next start; anything else is over.
         if ending != Ending::Stopped {
             let _ = inner.library.db.write(move |tx| store::end_run(tx, library)).await;
@@ -750,6 +766,7 @@ impl Runner {
         let mut status = lock(&handle.status).clone();
         status.state = State::Idle;
         status.progress = None;
+        status.files = files;
         match &ending {
             Ending::Done => {}
             Ending::Cancelled => status.result = Some("The scan was cancelled. What it had done is kept.".into()),
@@ -789,7 +806,11 @@ impl Runner {
         let opts = self.read(move |c| store::options(c, library)).await?;
         self.rules = store::rule_set(&opts, &self.roots);
         self.opts = opts;
+        if self.core().settings().await.is_ok_and(|s| s.playback.low_power) {
+            self.lookahead = 1;
+        }
         self.phase(Phase::Looking);
+        let before = self.read(move |c| store::newest_before(c, library)).await?;
         if let Some(m) = self.module.take() {
             // It may have been turned off or removed while the scan waited for its turn.
             let now = self.inner.scan_module(self.word).await?;
@@ -822,6 +843,9 @@ impl Runner {
         let scan = self.run.token.to_string();
         self.inner.library.emit(|| LibraryEvent::ScanFinished { library, scan, added, changed, removed });
         self.permit = None;
+        if let Some(after) = before.filter(|_| added > 0) {
+            self.inner.hooks.grown(library, after).await;
+        }
         self.inner.hooks.finished(library).await;
         let took = self.started.elapsed();
         let msg = result_words(self.done, self.failed + self.problems_count(), took);

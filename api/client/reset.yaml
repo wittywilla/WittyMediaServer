@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /reset:
+    get:
+      operationId: getReset
+      tags: [reset]
+      summary: "Starting over: the copies kept, a reset that waits, how the last went and why one can't run."
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The page's state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResetView' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: requestReset
+      tags: [reset]
+      summary: "Start the server's data over, and restart."
+      description: >-
+        confirm must be exactly RESET. Takes a confirmed session. Media files, the program and the config file stay. 409 when a backup or repair runs, or when this install can't be reset.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetAsk' }
+      responses:
+        '202':
+          description: Asked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Restarting' }
+        default: { $ref: '#/components/responses/Problem' }
+  /reset/copies/{name}:
+    delete:
+      operationId: deleteResetCopy
+      tags: [reset]
+      summary: Delete a copy kept by an earlier reset for good. Takes a confirmed session.
+      x-witty-auth: admin
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: 'Deleted.' }
+        default: { $ref: '#/components/responses/Problem' }
+  /reset/request:
+    delete:
+      operationId: cancelReset
+      tags: [reset]
+      summary: Take back a reset that waits for the next start.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: Whether there was one.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cancelled' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ResetMode:
+      type: string
+      enum: [keep-copy, delete, restore]
+    ResetCopy:
+      type: object
+      required: [name, at, bytes]
+      properties:
+        name: { type: string }
+        at: { type: string, format: date-time }
+        bytes: { type: integer, format: int64 }
+    ResetWaiting:
+      type: object
+      required: [mode, at]
+      properties:
+        mode: { $ref: '#/components/schemas/ResetMode' }
+        copy: { type: string }
+        at: { type: string, format: date-time }
+    ResetOutcome:
+      type: object
+      required: [ok, mode, notes, at]
+      properties:
+        ok: { type: boolean }
+        mode: { $ref: '#/components/schemas/ResetMode' }
+        copy: { type: string }
+        error: { type: string }
+        notes: { type: array, items: { type: string } }
+        at: { type: string, format: date-time }
+    ResetView:
+      type: object
+      required: [dataDir, outside, copies, canRestart, twoFactor]
+      properties:
+        dataDir: { type: string }
+        outside: { type: array, items: { type: string }, description: 'Folders set elsewhere. A reset moves what is in them into a folder of their own there, and deletes none of it.' }
+        copies: { type: array, items: { $ref: '#/components/schemas/ResetCopy' }, description: 'Newest first.' }
+        pending: { $ref: '#/components/schemas/ResetWaiting' }
+        last: { $ref: '#/components/schemas/ResetOutcome' }
+        canRestart: { type: boolean }
+        twoFactor: { type: boolean, description: 'Whether confirming takes a code too.' }
+        blocked: { type: string, description: 'Why a reset can''t run now.' }
+    ResetAsk:
+      type: object
+      additionalProperties: false
+      required: [confirm, delete]
+      properties:
+        confirm: { type: string, maxLength: 20, description: 'Must be exactly RESET.' }
+        delete: { type: boolean, description: 'False keeps everything in a copy in the data folder. True deletes everything, earlier copies too.' }

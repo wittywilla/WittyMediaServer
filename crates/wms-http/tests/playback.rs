@@ -1964,6 +1964,64 @@ async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     assert_eq!(status, 201, "{played}");
 }
 
+#[tokio::test]
+async fn the_servers_languages_and_top_speed_are_for_whoever_did_not_choose() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("two languages.mp4");
+    let ff = ffmpeg_path().await;
+    let two = [
+        "-map",
+        "0:v",
+        "-map",
+        "1:a",
+        "-map",
+        "1:a",
+        "-metadata:s:a:0",
+        "language=jpn",
+        "-metadata:s:a:1",
+        "language=ger",
+    ];
+    make_film(&ff, &film, "320x180", "2", &two);
+    std::fs::write(film.with_extension("en.srt"), "1\n00:00:00,500 --> 00:00:01,000\nA line\n").unwrap();
+    let id = seed_film(&server, 2000, &[&film]).await;
+    let srt = film.with_extension("en.srt").to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            let sql = "INSERT INTO side_files (item_id, role, path, facts) VALUES (?1, 'subtitle', ?2, '{\"language\":\"en\"}')";
+            tx.execute(sql, wms_db::rusqlite::params![id, srt]).map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let device = web_device(&server, token).await;
+    let start = async |body: Value| {
+        let (status, played) = post(&server, &format!("/api/v2/items/{id}/playback"), token, &body).await;
+        assert_eq!(status, 201, "{played}");
+        (played["audioTrack"].as_i64(), played["subtitleTrack"].as_i64(), played["maxSpeedPercent"].as_i64())
+    };
+    let plain = json!({ "device": device });
+    assert_eq!(start(plain.clone()).await, (Some(0), None, Some(400)));
+
+    let set = |audio: &str, subtitles: &str| PlaybackSettingsChange {
+        audio_language: Some(audio.into()),
+        subtitle_language: Some(subtitles.into()),
+        max_speed_percent: Some(200),
+        ..Default::default()
+    };
+    choose(&owner, set("de", "en")).await;
+    assert_eq!(start(plain.clone()).await, (Some(1), Some(0), Some(200)), "sound in German, so English is shown");
+    // What the viewer asks for comes first.
+    let asked = json!({ "device": device, "audioLanguage": "ja", "subtitleTrack": -1 });
+    assert_eq!(start(asked).await, (Some(0), None, Some(200)));
+    // Nobody needs subtitles in the language they hear.
+    choose(&owner, set("de", "de")).await;
+    assert_eq!(start(plain).await, (Some(1), None, Some(200)));
+}
+
 /// Changes the playback settings through the API, as the settings page does.
 async fn choose(owner: &witty_client_api::Client<support::Wire>, change: PlaybackSettingsChange) {
     owner.change_settings(&SettingsChange { playback: Some(change), ..Default::default() }).await.unwrap();
@@ -1971,7 +2029,8 @@ async fn choose(owner: &witty_client_api::Client<support::Wire>, change: Playbac
 
 /// Starts a playback from away from home: a request that was passed on.
 async fn post_away(server: &Server, path: &str, token: &str, body: &Value) -> Value {
-    let headers = [("x-forwarded-for", "192.0.2.1"), ("content-type", "application/json")];
+    let headers =
+        [("x-forwarded-for", "192.0.2.1"), ("x-forwarded-proto", "https"), ("content-type", "application/json")];
     let (status, _, bytes) = server.bytes("POST", path, Some(token), &headers, body.to_string().into()).await;
     let text = String::from_utf8_lossy(&bytes).into_owned();
     assert_eq!(status, 201, "{text}");
@@ -2045,10 +2104,9 @@ async fn the_owners_limits_hold_viewers_away_from_home() {
     assert!(command.contains("-maxrate 472k"), "{command}");
 }
 
-/// What the account saved as its streaming choice counts where the device asks for nothing, apart for home and away
-/// (RT2-100, SET-225).
+/// What an administrator lets one account stream holds that account and nobody else.
 #[tokio::test]
-async fn a_saved_streaming_choice_counts_when_the_device_asks_for_nothing() {
+async fn an_accounts_own_limits_hold_only_that_account() {
     logged();
     let Some(server) = Server::start_media_roomy().await else { return };
     let owner = server.owner().await;
@@ -2059,16 +2117,78 @@ async fn a_saved_streaming_choice_counts_when_the_device_asks_for_nothing() {
     let device = web_device(&server, token).await;
     let path = format!("/api/v2/items/{film}/playback");
     let body = json!({ "device": device });
-    let low = json!({ "home": { "mode": "limits", "maxHeight": 240 } });
-    let low: StreamingPrefs = serde_json::from_value(low).unwrap();
-    owner.set_my_streaming(&low).await.unwrap();
+    let me = owner.get_me().await.unwrap().id;
+    assert_eq!(post(&server, &path, token, &body).await.1["method"], "direct");
 
+    let low = witty_client_api::types::StreamLimits { max_height: 240, max_kbps: 0 };
+    let sure = witty_client_api::types::Confirmation { password: PASSWORD.into_secret(), code: None };
+    owner.confirm_me(&sure).await.unwrap();
+    owner.set_stream_limits(&me, &low).await.unwrap();
     let played = post(&server, &path, token, &body).await.1;
     assert_eq!(played["method"], "transcode", "{played}");
-    assert!(command_of(&server, &played).await.contains("min(ih,240)"));
-    assert_eq!(post_away(&server, &path, token, &body).await["method"], "direct", "away has its own choice");
-    let original = json!({ "device": device, "quality": "original" });
-    assert_eq!(post(&server, &path, token, &original).await.1["method"], "direct", "the device's own choice wins");
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("min(ih,240)"), "{command}");
+
+    // The lower of the server's limit and the account's own holds.
+    choose(&owner, PlaybackSettingsChange { max_height: Some(144), ..Default::default() }).await;
+    let command = command_of(&server, &post(&server, &path, token, &body).await.1).await;
+    assert!(command.contains("min(ih,144)"), "{command}");
+    choose(&owner, PlaybackSettingsChange { max_height: Some(0), ..Default::default() }).await;
+
+    let other = witty_client_api::types::NewAccount {
+        name: "other".into(),
+        password: Some(PASSWORD.into_secret()),
+        role: witty_client_api::types::Role::Admin,
+        picture: None,
+    };
+    owner.create_account(&other).await.unwrap();
+    let theirs = server.token("other").await;
+    let device = web_device(&server, theirs.expose()).await;
+    let body = json!({ "device": device });
+    assert_eq!(post(&server, &path, theirs.expose(), &body).await.1["method"], "direct");
+}
+
+/// What a person chose for home and for away is what plays, unless the player's own menu says otherwise. Away from
+/// home, remote access's limits hold over both.
+#[tokio::test]
+async fn a_persons_own_streaming_choices_are_played() {
+    use witty_client_api::types::{StreamingChoice, StreamingChoiceMode, StreamingPrefs};
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = noisy_film(&server, folder.path(), "640x360").await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device });
+    let choice = |lines| StreamingChoice {
+        mode: StreamingChoiceMode::Limits,
+        max_height: Some(lines),
+        max_kbps: None,
+        video_codec: None,
+        audio_kbps: None,
+        audio_channels: None,
+    };
+    let prefs = StreamingPrefs { home: Some(choice(240)), away: Some(choice(180)) };
+    owner.set_my_streaming(&prefs).await.unwrap();
+    let played = post(&server, &path, token, &body).await.1;
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("min(ih,240)"), "{command}");
+
+    let menu = json!({ "device": device, "quality": "original" });
+    assert_eq!(post(&server, &path, token, &menu).await.1["method"], "direct", "the menu goes before the choice kept");
+    let menu = json!({ "device": device, "quality": "h144" });
+    let command = command_of(&server, &post(&server, &path, token, &menu).await.1).await;
+    assert!(command.contains("min(ih,144)"), "{command}");
+
+    let command = command_of(&server, &post_away(&server, &path, token, &body).await).await;
+    assert!(command.contains("min(ih,180)"), "{command}");
+    server.set_setting("remoteAccess", r#"{"maxHeight":160}"#).await;
+    let menu = json!({ "device": device, "quality": "original" });
+    let command = command_of(&server, &post_away(&server, &path, token, &menu).await).await;
+    assert!(command.contains("min(ih,160)"), "{command}");
 }
 
 /// The server's robust mode gives viewers away from home a ladder; at home, and where the device chose for itself, it
@@ -2131,6 +2251,9 @@ async fn the_owners_quality_settings_reach_ffmpeg() {
     };
 
     has(&command(PlaybackSettingsChange::default()).await, &["-preset veryfast -crf 21", "-c:a aac", "-b:a 192k"]);
+    let low = |on| PlaybackSettingsChange { low_power: Some(on), ..Default::default() };
+    has(&command(low(true)).await, &["-preset ultrafast -crf 23", "-b:a 160k"]);
+    command(low(false)).await;
     let profile = |p| PlaybackSettingsChange { quality_profile: Some(p), ..Default::default() };
     has(&command(profile(QualityProfile::Speed)).await, &["-preset superfast -crf 23", "-b:a 160k"]);
     has(&command(profile(QualityProfile::Quality)).await, &["-preset medium -crf 19", "-b:a 256k"]);

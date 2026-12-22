@@ -28,8 +28,8 @@ use witty_api::{
     module::{Event, JobRun, Person},
 };
 use wms_modules::{
-    Actor, Error, Folders, Found, Identified, Identify, JobRunWhy, Library, Modules, Place, ScanClaims, ScannedBy,
-    Served, Transcoding, Unidentified, Watcher,
+    Actor, CheckResult, Error, Folders, Found, Identified, Identify, JobRunWhy, Library, Modules, Place, ScanClaims,
+    ScannedBy, Served, Transcoding, Unidentified, Watcher,
 };
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
@@ -66,6 +66,11 @@ async fn child() {
         .event("library.item.added", record)
         .event("transcode.ended", record)
         .job("sync", sync)
+        .check("up", |_| async { Ok(CheckResult { ok: true, ..Default::default() }) })
+        .check("tuner", |_| async {
+            let (detail, fix) = (Some("The tuner is gone.".into()), Some("Plug it in.".into()));
+            Ok(CheckResult { ok: false, detail, fix })
+        })
         .identify(identify)
         .feature("disc.playback", "titles", disc_titles)
         .feature("disc.playback", "media", disc_media);
@@ -131,7 +136,7 @@ async fn open(dir: &Path) -> (wms_db::Db, Modules) {
     let db = wms_db::Db::open(&data).unwrap();
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();
+    let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command), false).await.unwrap();
     (db, m)
 }
 
@@ -198,6 +203,28 @@ async fn a_module_is_installed_turned_on_and_called() {
     assert!(!m.set("echo", false, vec!["library.read".into()], &Actor::default()).await.unwrap().enabled);
     assert_eq!(call(&m, Some(&admin), "GET", "/hello").await.0, 404, "turned off");
     assert_eq!(m.list().await.unwrap().len(), 1);
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_own_checks_are_asked_while_it_is_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let check = |id: &str| json!({"id": id, "label": format!("Is {id} well"), "process": "main"});
+    // The module answers the first two; the last it only declares.
+    let checks = json!({"extends": {"checks": [check("up"), check("tuner"), check("lost")]}});
+    m.install(&package(dir.path(), &manifest("echo", &[], checks), &[]), &Actor::default()).await.unwrap();
+    assert!(m.run_checks("echo").await.is_empty(), "it is off");
+    assert!(m.run_checks("nobody").await.is_empty());
+
+    m.set("echo", true, vec![], &Actor::default()).await.unwrap();
+    let answers = m.run_checks("echo").await;
+    let asked: Vec<_> = answers.iter().map(|a| (a.id.as_str(), a.label.as_str())).collect();
+    assert_eq!(asked, [("up", "Is up well"), ("tuner", "Is tuner well"), ("lost", "Is lost well")]);
+    assert!(answers[0].answer.as_ref().unwrap().ok);
+    let tuner = answers[1].answer.as_ref().unwrap();
+    assert_eq!((tuner.ok, tuner.fix.as_deref()), (false, Some("Plug it in.")));
+    assert!(answers[2].answer.is_err(), "it declares a check it doesn't answer");
     m.stop().await;
 }
 
@@ -379,14 +406,22 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     module.notify(&Notification { link: Some("discs/7".into()), ..note("done", vec![2]) }).await.unwrap();
     let notes = wms_notify::Notifications::new(db.clone());
     let to_ada = notes.list(1, 0, 0).await.unwrap();
-    assert_eq!((to_ada.len(), to_ada[0].kind, to_ada[0].title.as_str()), (1, wms_notify::Kind::Messages, "Synced"));
+    assert_eq!((to_ada.len(), to_ada[0].kind), (1, wms_notify::Kind::Messages));
+    // The module's words are its own: marked, so that nothing translates them.
+    assert_eq!(to_ada[0].title, wms_words::isolate("Synced"));
     assert_eq!(notes.list(2, 0, 0).await.unwrap()[0].link, "/modules/echo/discs/7");
 
     // A job, as a task of the server's, with what the module says of how far it got.
     let stray = Progress { run: "sync-nope".into(), done: Some(0.5), note: None };
     assert_eq!(code(module.job_progress(&stray).await), "WM4001");
     let core = wms_core::Core::new(db.clone()).await.unwrap();
-    let origin = wms_core::Origin { address: std::net::Ipv4Addr::LOCALHOST.into(), here: true, home: true };
+    let origin = wms_core::Origin {
+        address: std::net::Ipv4Addr::LOCALHOST.into(),
+        here: true,
+        home: true,
+        secure: false,
+        proxied: false,
+    };
     let signed_in = core.sign_in("ada", None, None, "test".into(), origin).await.unwrap();
     let viewer = core.viewer(&signed_in.token).await.unwrap().unwrap();
     let modules = m.clone();

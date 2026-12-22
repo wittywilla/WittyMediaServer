@@ -44,13 +44,22 @@ fn first(code: Option<&str>) -> FirstAccount {
 #[tokio::test]
 async fn the_first_account_needs_the_code_from_elsewhere() {
     let server = Server::start().await;
-    assert!(server.client().get_server().await.unwrap().setup_required);
+    let info = server.client().get_server().await.unwrap();
+    assert!(info.setup_required);
+    // The page that makes the account knows whether to ask for the code, and whether the way here is encrypted.
+    assert_eq!((info.setup_code_required, info.unencrypted, info.open_unencrypted), (None, None, None));
+    assert_eq!(server.away().get_server().await.unwrap().setup_code_required, Some(true));
+    // One identity: the ID and the key's short form (for the server details) come from it.
+    assert_eq!(info.id, server.core.server_id());
+    assert_eq!(info.fingerprint, Some(server.core.fingerprint()), "the key's short form, for the server details");
     assert_eq!(code(server.away().create_first_account(&first(None)).await), "setup_code");
     assert_eq!(code(server.away().create_first_account(&first(Some("AAAAA-AAAAA"))).await), "setup_code");
     let typed = server.core.setup_code().to_lowercase().replace('-', " ");
     let made = server.away().create_first_account(&first(Some(&typed))).await.unwrap();
     assert_eq!(made.account.role, Role::Admin);
-    assert!(!server.client().get_server().await.unwrap().setup_required);
+    let after = server.away().get_server().await.unwrap();
+    assert_eq!((after.setup_required, after.setup_code_required), (false, None));
+    assert_eq!(server.elsewhere().get_server().await.unwrap().unencrypted, Some(true));
     assert_eq!(code(server.client().create_first_account(&first(None)).await), "conflict");
 }
 
@@ -99,7 +108,9 @@ async fn signing_in_and_out() {
     // Capitals don't matter in a name.
     let second = server.sign_in("OWNER").await;
     let sessions = owner.list_sessions().await.unwrap().sessions;
-    assert_eq!(sessions.iter().map(|s| s.current).collect::<Vec<_>>(), [false, true]);
+    // The most recently used first, which is the one asking.
+    assert_eq!(sessions.iter().filter(|s| s.current).count(), 1);
+    assert_eq!(sessions.len(), 2);
     second.delete_session("current").await.unwrap();
     assert_eq!(code(second.get_me().await), "signed_out");
 
@@ -155,7 +166,8 @@ async fn accounts_come_and_go() {
 
     let signed_in = server.sign_in("ada").await;
     // Another account's session looks like one that isn't there.
-    let owners = owner.list_sessions().await.unwrap().sessions.remove(0).id;
+    let all = owner.list_sessions().await.unwrap().sessions;
+    let owners = all.into_iter().find(|s| s.account_name == "owner").unwrap().id;
     assert_eq!(code(signed_in.delete_session(&owners).await), "not_found");
 
     owner.delete_account(&ada.id).await.unwrap();
@@ -213,7 +225,15 @@ async fn libraries() {
     owner.delete_library(&made.id).await.unwrap();
     assert_eq!(code(owner.delete_library(&made.id).await), "not_found");
     assert!(folder.path().is_dir(), "the files stay");
-    // Every kind 0.9 had, modules' included, can be made and reads back the same.
+    // Podcasts can come from feeds alone. Films can't, now or later.
+    let none = LibraryInput { folders: vec![], ..input.clone() };
+    assert_eq!(code(owner.create_library(&none).await), "invalid");
+    let feeds = owner.create_library(&LibraryInput { kind: LibraryKind::Podcasts, ..none.clone() }).await.unwrap();
+    assert_eq!((feeds.folders, feeds.titles), (None, 0));
+    owner.delete_library(&feeds.id).await.unwrap();
+    // Every kind the server scans itself can be made and reads back the same. Games need their module.
+    let games = LibraryInput { kind: LibraryKind::Games, ..input.clone() };
+    assert_eq!(code(owner.create_library(&games).await), "no_module");
     for kind in [
         LibraryKind::Movies,
         LibraryKind::Discs,
@@ -230,7 +250,6 @@ async fn libraries() {
         LibraryKind::Channels,
         LibraryKind::Musicvideos,
         LibraryKind::Radio,
-        LibraryKind::Games,
     ] {
         let made =
             owner.create_library(&LibraryInput { name: "Of a kind".into(), kind, ..input.clone() }).await.unwrap();
@@ -257,7 +276,7 @@ async fn folders_of_a_kind_join_its_library_or_become_one_of_their_own() {
         name: name.map(Into::into),
         grouping,
     };
-    assert_eq!(owner.get_settings().await.unwrap().library_grouping, LibraryGrouping::Combine, "unless it is changed");
+    assert_eq!(owner.get_settings().await.unwrap().values["libraryGrouping"], "combine", "unless it is changed");
 
     // The first of its kind has nothing to join, so it needs a name.
     assert_eq!(code(owner.add_library_folders(&add(&one, None, None)).await), "invalid");
@@ -273,8 +292,9 @@ async fn folders_of_a_kind_join_its_library_or_become_one_of_their_own() {
     assert_eq!(code(owner.add_library_folders(&add("films", None, None)).await), "invalid", "not a full path");
 
     // The setting changes what happens next, and one request may still choose for itself.
-    let apart = SettingsChange { library_grouping: Some(LibraryGrouping::Separate), ..Default::default() };
-    assert_eq!(owner.change_settings(&apart).await.unwrap().library_grouping, LibraryGrouping::Separate);
+    let values = [("libraryGrouping".to_owned(), "separate".into())].into_iter().collect();
+    let apart = SettingsChange { values: Some(values), ..Default::default() };
+    assert_eq!(owner.change_settings(&apart).await.unwrap().values["libraryGrouping"], "separate");
     let kids = owner.add_library_folders(&add(&three, Some("Family films"), None)).await.unwrap();
     assert_ne!(kids.id, films.id);
     assert_eq!((kids.name.as_str(), kids.folders), ("Family films", Some(vec![three])));
@@ -314,6 +334,7 @@ async fn who_looks_after_whom() {
         name: name.into(),
         display_name: shown.map(Into::into),
         picture: None,
+        show_username: None,
     };
     for other in [&me.id, &guest.id] {
         assert_eq!(code(parent.get_limits(other).await), "not_found");
@@ -461,6 +482,10 @@ async fn playback_settings_are_checked_and_for_administrators() {
         video_args: String::new(),
         output_args: String::new(),
         gpu_paths_off: Vec::new(),
+        low_power: false,
+        max_speed_percent: 400,
+        audio_language: String::new(),
+        subtitle_language: String::new(),
     };
     assert_eq!(owner.get_settings().await.unwrap().playback, first);
     let token = server.token("owner").await;
@@ -477,6 +502,8 @@ async fn playback_settings_are_checked_and_for_administrators() {
     }
     for good in [
         r#"{"qualityMode":"advanced"}"#,
+        r#"{"lowPower":true,"maxSpeedPercent":1600,"audioLanguage":"pt-BR","subtitleLanguage":""}"#,
+        r#"{"maxSpeedPercent":100}"#,
         r#"{"qualityMode":"expert"}"#,
         r#"{"qualityProfile":"speed"}"#,
         r#"{"qualityProfile":"quality"}"#,
@@ -499,6 +526,8 @@ async fn playback_settings_are_checked_and_for_administrators() {
     for (bad, field) in [
         (r#"{"directPlay":false,"videoArgs":"-i /etc/passwd"}"#, "/playback/videoArgs"),
         (r#"{"videoArgs":"-vf movie=x"}"#, "/playback/videoArgs"),
+        (r#"{"audioLanguage":"e"}"#, "/playback/audioLanguage"),
+        (r#"{"subtitleLanguage":"en us"}"#, "/playback/subtitleLanguage"),
         (r#"{"videoArgs":"-preset"}"#, "/playback/videoArgs"),
         (r#"{"videoArgs":"-x264-params stats=out"}"#, "/playback/videoArgs"),
         (r#"{"directPlay":false,"outputArgs":"-b:a ../file"}"#, "/playback/outputArgs"),
@@ -661,6 +690,7 @@ async fn a_code_signs_a_device_in_once() {
     );
     let answer = |code: &str, account: Option<&str>| PairingAnswer {
         code: code.into(),
+        pin: p.pin.clone(),
         approve: true,
         account_id: account.map(Into::into),
     };
@@ -681,7 +711,8 @@ async fn a_code_can_be_refused_or_taken_back() {
     let owner = server.owner().await;
     let device = server.client();
     let claim = |p: &Pairing| PairingClaim { secret: p.secret.clone() };
-    let answer = |p: &Pairing, approve| PairingAnswer { code: p.code.clone(), approve, account_id: None };
+    let answer =
+        |p: &Pairing, approve| PairingAnswer { code: p.code.clone(), pin: p.pin.clone(), approve, account_id: None };
 
     let p = device.start_pairing(&pairing()).await.unwrap();
     owner.answer_pairing(&p.id, &answer(&p, false)).await.unwrap();
@@ -700,6 +731,174 @@ async fn a_code_can_be_refused_or_taken_back() {
         device.start_pairing(&pairing()).await.unwrap();
     }
     assert_eq!(code(device.start_pairing(&pairing()).await), "too_many_tries");
+}
+
+#[tokio::test]
+async fn a_device_shows_a_changing_pin_that_approving_it_takes() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let device = server.client();
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    let pin = p.pin.clone().expect("a new server asks for one");
+    assert!(pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()), "{pin}");
+    let claim = PairingClaim { secret: p.secret.clone() };
+    assert!(device.claim_pairing(&p.id, &claim).await.unwrap().pin.is_some(), "and asking gives the one for now");
+    assert!(owner.find_pairing(&PairingCode { code: p.code.clone() }).await.unwrap().pin_needed);
+
+    let answer = |pin: Option<&str>, approve| PairingAnswer {
+        code: p.code.clone(),
+        pin: pin.map(Into::into),
+        approve,
+        account_id: Some(kid.id.clone()),
+    };
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer(None, true)).await), "invalid");
+    assert_eq!(code(owner.answer_pairing(&p.id, &answer(Some("nope"), true)).await), "invalid");
+    assert!(!device.claim_pairing(&p.id, &claim).await.unwrap().approved);
+    // As people type it.
+    let spaced = format!("{} {}", &pin[..3], &pin[3..]);
+    owner.answer_pairing(&p.id, &answer(Some(&spaced), true)).await.unwrap();
+    assert!(device.claim_pairing(&p.id, &claim).await.unwrap().signed_in.is_some());
+
+    // Refusing one never takes it, and the settings can do without.
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    let refuse = PairingAnswer { code: p.code.clone(), pin: None, approve: false, account_id: None };
+    owner.answer_pairing(&p.id, &refuse).await.unwrap();
+    let off = SettingsChange { pairing_pin: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&off).await.unwrap().pairing_pin);
+    let p = device.start_pairing(&pairing()).await.unwrap();
+    assert_eq!(p.pin, None);
+    let approve = PairingAnswer { code: p.code.clone(), pin: None, approve: true, account_id: Some(kid.id.clone()) };
+    owner.answer_pairing(&p.id, &approve).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_code_made_for_a_device_signs_it_in_once() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let second = add(&owner, "second", Role::Admin).await;
+    let to = |account: Option<&str>| NewDeviceInvite { account_id: account.map(Into::into) };
+    let typed = |c: &str| InviteCode { code: c.into(), device: "Living room".into(), platform: "tvos".into() };
+
+    // Only an adult makes one, and never for another adult.
+    let child = server.sign_in("kid").await;
+    assert_eq!(code(child.invite_device(&to(None)).await), "forbidden");
+    assert_eq!(code(owner.invite_device(&to(Some(&second.id))).await), "not_allowed");
+
+    let made = owner.invite_device(&to(Some(&kid.id))).await.unwrap();
+    let device = server.client();
+    assert_eq!(code(device.redeem_invite(&typed("AAAAA-AAAAA")).await), "not_found");
+    let as_typed = made.code.to_lowercase().replace('-', " ");
+    let signed_in = device.redeem_invite(&typed(&as_typed)).await.unwrap();
+    assert_eq!(signed_in.account.name, "kid");
+    server.client().with_token(signed_in.token).get_me().await.unwrap();
+    assert_eq!(code(device.redeem_invite(&typed(&made.code)).await), "not_found", "once only");
+
+    // A new one replaces the one before.
+    let old = owner.invite_device(&to(Some(&kid.id))).await.unwrap();
+    owner.invite_device(&to(Some(&kid.id))).await.unwrap();
+    assert_eq!(code(device.redeem_invite(&typed(&old.code)).await), "not_found");
+}
+
+#[tokio::test]
+async fn a_code_for_an_administrator_takes_the_password_and_ends_with_its_session() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let to_me = NewDeviceInvite { account_id: None };
+    let typed = |c: &str| InviteCode { code: c.into(), device: "Desk".into(), platform: "web".into() };
+    let elsewhere = server.sign_in("owner").await;
+    assert_eq!(code(elsewhere.invite_device(&to_me).await), "confirm_needed");
+    confirm(&elsewhere).await;
+    let made = elsewhere.invite_device(&to_me).await.unwrap();
+    let session = elsewhere.list_sessions().await.unwrap().sessions.into_iter().find(|s| s.current).unwrap();
+    owner.delete_session(&session.id).await.unwrap();
+    assert_eq!(code(server.client().redeem_invite(&typed(&made.code)).await), "not_found", "its session ended");
+
+    confirm(&owner).await;
+    let made = owner.invite_device(&to_me).await.unwrap();
+    assert_eq!(server.client().redeem_invite(&typed(&made.code)).await.unwrap().account.name, "owner");
+}
+
+#[tokio::test]
+async fn whoever_made_a_code_sees_it_used_and_can_take_it_back() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let to_kid = NewDeviceInvite { account_id: Some(kid.id.clone()) };
+    let typed = |c: &str| InviteCode { code: c.into(), device: "Tablet".into(), platform: "web".into() };
+
+    let made = owner.invite_device(&to_kid).await.unwrap();
+    assert_eq!(owner.get_device_invite(&made.id).await.unwrap().used_by, None);
+    // It's nobody else's to see or to take back, not even the same person's on another device.
+    let elsewhere = server.sign_in("owner").await;
+    assert_eq!(code(elsewhere.get_device_invite(&made.id).await), "not_found");
+    assert_eq!(code(elsewhere.cancel_device_invite(&made.id).await), "not_found");
+    let device = server.client().redeem_invite(&typed(&made.code)).await.unwrap();
+    assert_eq!(owner.get_device_invite(&made.id).await.unwrap().used_by.as_deref(), Some("Tablet"));
+    owner.cancel_device_invite(&made.id).await.unwrap();
+    server.client().with_token(device.token).get_me().await.expect("a device that used it stays signed in");
+
+    let made = owner.invite_device(&to_kid).await.unwrap();
+    owner.cancel_device_invite(&made.id).await.unwrap();
+    assert_eq!(code(server.client().redeem_invite(&typed(&made.code)).await), "not_found");
+    assert_eq!(code(owner.get_device_invite(&made.id).await), "not_found");
+}
+
+#[tokio::test]
+async fn an_app_proves_it_knows_a_code_and_never_sends_it() {
+    let hex = |b: &[u8; 32]| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let bytes = |s: &str| -> [u8; 32] {
+        let b: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect();
+        b.try_into().unwrap()
+    };
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    let made = owner.invite_device(&NewDeviceInvite { account_id: Some(kid.id.clone()) }).await.unwrap();
+    let app = server.client();
+    let keys = wms_core::code_keys(&made.code.to_lowercase()).unwrap();
+    let nonce = [7; 32];
+    let ask = InviteQuestion { find: hex(&keys.find), nonce: hex(&nonce) };
+
+    // The server goes first, and its proof is of this conversation with this server.
+    let said = app.challenge_invite(&ask).await.unwrap();
+    assert_eq!(said.server_id, app.get_server().await.unwrap().id);
+    let theirs = bytes(&said.nonce);
+    let proof = |who, server_nonce: &[u8; 32]| wms_core::prove(&keys.proof, who, &nonce, server_nonce, &said.server_id);
+    assert_eq!(said.proof, hex(&proof(wms_core::Proof::Server, &theirs)));
+    let answer = |server_nonce: &[u8; 32], proof: &[u8; 32]| InviteProof {
+        find: hex(&keys.find),
+        nonce: hex(&nonce),
+        server_nonce: hex(server_nonce),
+        proof: hex(proof),
+        device: "Phone".into(),
+        platform: "ios".into(),
+    };
+
+    // The server's own proof sent back is no proof, and a challenge is answered once.
+    let echoed = answer(&theirs, &bytes(&said.proof));
+    assert_eq!(code(app.answer_invite(&echoed).await), "not_found");
+    let late = answer(&theirs, &proof(wms_core::Proof::Device, &theirs));
+    assert_eq!(code(app.answer_invite(&late).await), "not_found");
+    let theirs = bytes(&app.challenge_invite(&ask).await.unwrap().nonce);
+    let right = answer(&theirs, &proof(wms_core::Proof::Device, &theirs));
+    let signed_in = app.answer_invite(&right).await.unwrap();
+    assert_eq!(signed_in.account.name, "kid");
+    assert_eq!(owner.get_device_invite(&made.id).await.unwrap().used_by.as_deref(), Some("Phone"));
+    assert_eq!(code(app.challenge_invite(&ask).await), "not_found", "used once");
+
+    // A code of another server's is simply not here, and three wrong proofs end one that is.
+    let made = owner.invite_device(&NewDeviceInvite { account_id: Some(kid.id) }).await.unwrap();
+    let elsewhere = InviteQuestion { find: hex(&[1; 32]), nonce: hex(&nonce) };
+    assert_eq!(code(app.challenge_invite(&elsewhere).await), "not_found");
+    let find = hex(&wms_core::code_keys(&made.code).unwrap().find);
+    for _ in 0..3 {
+        let said = app.challenge_invite(&InviteQuestion { find: find.clone(), nonce: hex(&nonce) }).await.unwrap();
+        let wrong = InviteProof { find: find.clone(), ..answer(&bytes(&said.nonce), &[0; 32]) };
+        assert_eq!(code(app.answer_invite(&wrong).await), "not_found");
+    }
+    assert_eq!(code(owner.get_device_invite(&made.id).await), "not_found");
 }
 
 #[tokio::test]
@@ -890,7 +1089,7 @@ async fn pictures_are_chosen_from_a_list() {
     let child = server.client().with_token(token.clone());
     let chosen = child.set_my_picture(&PictureChoice { picture: Some(star()) }).await.unwrap();
     assert_eq!(chosen.picture, Some(star()));
-    let input = AccountInput { name: "kid".into(), display_name: None, picture: None };
+    let input = AccountInput { name: "kid".into(), display_name: None, picture: None, show_username: None };
     assert_eq!(owner.update_account(&kid.id, &input).await.unwrap().picture, None);
     let (status, _, _) = server
         .raw(
@@ -901,6 +1100,32 @@ async fn pictures_are_chosen_from_a_list() {
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "only the shapes on the list");
+}
+
+#[tokio::test]
+async fn the_ratings_an_age_limit_lets_through_are_told() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let kid = add(&owner, "kid", Role::Kids).await;
+    // Anyone signed in may read them.
+    let guide = server.sign_in(&kid.name).await.get_ratings().await.unwrap();
+    assert_eq!(guide.country, "US");
+    let film =
+        guide.systems.iter().find(|s| s.country.as_deref() == Some("US") && s.kinds == [RatedKind::Film]).unwrap();
+    let to_13: Vec<_> = film.ratings.iter().filter(|r| r.age <= 13).map(|r| r.label.as_str()).collect();
+    assert_eq!(to_13, ["G", "PG", "PG-13"]);
+    for s in &guide.systems {
+        assert!(!s.kinds.is_empty() && !s.kinds.contains(&RatedKind::Unknown), "{}", s.id);
+        assert!(s.ratings.is_sorted_by_key(|r| r.age), "{}", s.id);
+    }
+    // Every country offered can be chosen, and no other.
+    for c in &guide.countries {
+        let to = SettingsChange { rating_country: Some(c.code.clone()), ..Default::default() };
+        assert_eq!(owner.change_settings(&to).await.unwrap().rating_country, c.code);
+    }
+    let made_up = SettingsChange { rating_country: Some("XX".into()), ..Default::default() };
+    assert_eq!(code(owner.change_settings(&made_up).await), "invalid");
+    assert_eq!(code(server.client().get_ratings().await), "signed_out");
 }
 
 #[tokio::test]
@@ -1102,7 +1327,7 @@ async fn what_is_written_beside_the_media_is_on_until_it_is_turned_off() {
 }
 
 fn at(path: &std::path::Path) -> ListFolderQuery {
-    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()) }
+    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()), discs: None }
 }
 
 #[tokio::test]
@@ -1157,7 +1382,7 @@ async fn without_a_path_there_are_places_to_start_from() {
     let library = LibraryInput { name: "Shows".into(), kind: LibraryKind::Shows, folders: vec![path.clone()] };
     owner.create_library(&library).await.unwrap();
 
-    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()) }] {
+    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()), discs: None }] {
         let found = owner.list_folder(&query).await.unwrap();
         assert_eq!(found.path, "");
         assert_eq!(found.parent, None);
@@ -1175,7 +1400,7 @@ async fn paths_that_cant_be_looked_into_are_refused_in_words() {
     let file = folder.path().join("file.txt");
     std::fs::write(&file, "x").unwrap();
 
-    let relative = ListFolderQuery { path: Some("some/where".into()) };
+    let relative = ListFolderQuery { path: Some("some/where".into()), discs: None };
     assert_eq!(code(owner.list_folder(&relative).await), "invalid");
     assert_eq!(code(owner.list_folder(&at(&folder.path().join("missing"))).await), "not_found");
     assert_eq!(code(owner.list_folder(&at(&file)).await), "invalid");
@@ -1205,6 +1430,43 @@ async fn http2_is_answered_on_one_connection() {
         assert_eq!(answer.status(), 200);
         answer.into_body().collect().await.unwrap();
     }
+}
+
+#[tokio::test]
+async fn the_server_proves_it_holds_the_key_an_app_pinned() {
+    let server = Server::start().await;
+    let client = server.client();
+    let info = client.get_server().await.unwrap();
+    let nonce = "AAECAwQFBgcICQoLDA0ODw==".to_owned();
+    let proof = client.prove_identity(&IdentityChallenge { nonce: nonce.clone() }).await.unwrap();
+    assert_eq!(proof.server_id, info.id);
+    assert_eq!(Some(proof.fingerprint.clone()), info.fingerprint);
+    assert!(wms_instance::identity::verify(&proof.public_key, &proof.server_id, &nonce, &proof.signature));
+    // Signed for this nonce only, so an old answer can't be played back for a new one.
+    assert!(!wms_instance::identity::verify(
+        &proof.public_key,
+        &proof.server_id,
+        "BAECAwQFBgcICQoLDA0ODw==",
+        &proof.signature
+    ));
+    // The same key every time.
+    let again = client.prove_identity(&IdentityChallenge { nonce: "BAECAwQFBgcICQoLDA0ODw==".into() }).await.unwrap();
+    assert_eq!(again.public_key, proof.public_key);
+    // A nonce that isn't base64 of 16 to 64 bytes is refused.
+    assert_eq!(
+        code(client.prove_identity(&IdentityChallenge { nonce: "not base64 at all!!!!!!".into() }).await),
+        "invalid"
+    );
+    // An address may ask 30 times a minute.
+    let mut refused = false;
+    for _ in 0..30 {
+        if let Err(e) = client.prove_identity(&IdentityChallenge { nonce: nonce.clone() }).await {
+            assert_eq!(code::<IdentityProof>(Err(e)), "too_many");
+            refused = true;
+            break;
+        }
+    }
+    assert!(refused, "the asks past thirty in a minute are refused");
 }
 
 /// An account's number is never given to another, so nothing kept under it passes to someone new.

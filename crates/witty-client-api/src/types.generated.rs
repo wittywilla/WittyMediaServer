@@ -103,6 +103,84 @@ impl Validate for LegalNotices {
     }
 }
 
+/// `LegalText`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LegalText {
+    /// When the words last changed, as a day.
+    pub updated: String,
+    /// `sections`
+    pub sections: Vec<LegalSection>,
+    /// Outside services and what each one receives.
+    pub services: Vec<LegalService>,
+    /// The address of the legal page on this server.
+    pub page: String,
+    /// `owner`
+    pub owner: OwnerNotice,
+}
+
+impl Validate for LegalText {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.sections;
+        {
+            let at = &format!("{at}/sections");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.services;
+        {
+            let at = &format!("{at}/services");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.owner;
+        v.validate(&format!("{at}/owner"))?;
+
+        Ok(())
+    }
+}
+
+/// `LegalSection`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LegalSection {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// Paragraphs. One that starts with "- " is a bullet. The only markup is **bold** and [text](address).
+    pub body: Vec<String>,
+}
+
+impl Validate for LegalSection {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LegalService`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LegalService {
+    /// `name`
+    pub name: String,
+    /// The addresses the server contacts.
+    pub hosts: Vec<String>,
+    /// What it receives.
+    pub gets: String,
+    /// `when`
+    pub when: String,
+    /// How to turn it off or on.
+    pub control: String,
+}
+
+impl Validate for LegalService {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `LegalNotice`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LegalNotice {
@@ -499,6 +577,9 @@ pub struct Account {
     /// Whether it signs in with a code from an authenticator app as well as its password.
     #[serde(rename = "twoFactor")]
     pub two_factor: bool,
+    /// Whether the corner of the screen shows the name it signs in with, and not its display name.
+    #[serde(rename = "showUsername")]
+    pub show_username: bool,
     /// `createdAt`
     #[serde(rename = "createdAt")]
     pub created_at: String,
@@ -842,7 +923,7 @@ pub struct FirstAccount {
 impl Validate for FirstAccount {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.name;
-        check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
+        check::length(v, Some(1), Some(40), &format!("{at}/name"))?;
 
         let v = &self.password;
         check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
@@ -915,7 +996,7 @@ impl Validate for SignedIn {
 pub struct NewAccount {
     /// `name`
     pub name: String,
-    /// Left out only for kids and guests, who then sign in with a tap at home.
+    /// At least 8 characters for an adult or administrator, 4 for kids and guests. Left out only for kids and guests, who then sign in with a tap at home.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<Secret>,
     /// `role`
@@ -928,10 +1009,10 @@ pub struct NewAccount {
 impl Validate for NewAccount {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.name;
-        check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
+        check::length(v, Some(1), Some(40), &format!("{at}/name"))?;
 
         if let Some(v) = &self.password {
-            check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
+            check::length(v.expose(), Some(4), Some(256), &format!("{at}/password"))?;
         }
         let v = &self.role;
         v.validate(&format!("{at}/role"))?;
@@ -949,7 +1030,7 @@ impl Validate for NewAccount {
 pub struct PasswordChange {
     /// `current`
     pub current: Secret,
-    /// `new`
+    /// At least 8 characters for an adult or administrator, 4 for kids and guests.
     pub new: Secret,
 }
 
@@ -959,7 +1040,7 @@ impl Validate for PasswordChange {
         check::length(v.expose(), Some(1), Some(256), &format!("{at}/current"))?;
 
         let v = &self.new;
-        check::length(v.expose(), Some(8), Some(256), &format!("{at}/new"))?;
+        check::length(v.expose(), Some(4), Some(256), &format!("{at}/new"))?;
 
         Ok(())
     }
@@ -970,6 +1051,12 @@ impl Validate for PasswordChange {
 pub struct Session {
     /// `id`
     pub id: String,
+    /// `accountId`
+    #[serde(rename = "accountId")]
+    pub account_id: String,
+    /// `accountName`
+    #[serde(rename = "accountName")]
+    pub account_name: String,
     /// `device`
     pub device: String,
     /// `createdAt`
@@ -978,6 +1065,20 @@ pub struct Session {
     /// `lastSeenAt`
     #[serde(rename = "lastSeenAt")]
     pub last_seen_at: String,
+    /// When it ends unless it is used again.
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    /// Where it was last used from; empty when not known.
+    pub address: String,
+    /// machine, home, vpn or internet; empty when not known.
+    pub place: String,
+    /// http, https or proxy; empty when not known.
+    pub via: String,
+    /// Whether it asked for video or sound in the last 30 seconds.
+    pub streaming: bool,
+    /// Whether its token crossed the internet without encryption, so it ends within a day.
+    #[serde(rename = "plainAway")]
+    pub plain_away: bool,
     /// Whether this is the session asking.
     pub current: bool,
 }
@@ -1004,6 +1105,600 @@ impl Validate for SessionList {
                 v.validate(&format!("{at}/{i}"))?;
             }
         }
+
+        Ok(())
+    }
+}
+
+/// `EndedCount`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EndedCount {
+    /// `ended`
+    pub ended: i32,
+}
+
+impl Validate for EndedCount {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.ended;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/ended"))?;
+
+        Ok(())
+    }
+}
+
+/// `StreamTokenRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamTokenRequest {
+    /// The start of the addresses it opens, under the API, such as /items/12/stream.
+    pub scope: String,
+}
+
+impl Validate for StreamTokenRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.scope;
+        check::length(v, Some(1), Some(512), &format!("{at}/scope"))?;
+
+        Ok(())
+    }
+}
+
+/// `StreamToken`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StreamToken {
+    /// `token`
+    pub token: Secret,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for StreamToken {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `CornerChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CornerChoice {
+    /// `showUsername`
+    #[serde(rename = "showUsername")]
+    pub show_username: bool,
+}
+
+impl Validate for CornerChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `UiDocument`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiDocument {
+    /// The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal, preferences) out of what the apps write.
+    pub document: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Validate for UiDocument {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What a person chose about watching and playing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preferences {
+    /// `autoSkip`
+    #[serde(rename = "autoSkip")]
+    pub auto_skip: AutoSkip,
+    /// `content`
+    pub content: ContentChoices,
+    /// `gameTitles`
+    #[serde(rename = "gameTitles")]
+    pub game_titles: GameTitleChoice,
+    /// Show moving pictures behind music.
+    pub canvases: bool,
+    /// Posters tilt under the pointer.
+    #[serde(rename = "posterTilt")]
+    pub poster_tilt: bool,
+    /// Show which keys do what.
+    #[serde(rename = "keyLegend")]
+    pub key_legend: bool,
+    /// Spell out the legal notices beside content.
+    #[serde(rename = "legalNotes")]
+    pub legal_notes: bool,
+    /// Show the activity button, for those the server lets see it.
+    #[serde(rename = "activityButton")]
+    pub activity_button: bool,
+    /// The version of a server update to say nothing more about. Empty: none.
+    #[serde(rename = "updateLater")]
+    pub update_later: String,
+}
+
+impl Validate for Preferences {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.auto_skip;
+        v.validate(&format!("{at}/autoSkip"))?;
+
+        let v = &self.content;
+        v.validate(&format!("{at}/content"))?;
+
+        let v = &self.game_titles;
+        v.validate(&format!("{at}/gameTitles"))?;
+
+        let v = &self.update_later;
+        check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
+
+        Ok(())
+    }
+}
+
+/// The choices to change. What is left out stays as it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PreferencesChange {
+    /// `autoSkip`
+    #[serde(rename = "autoSkip")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_skip: Option<AutoSkipChange>,
+    /// `content`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<ContentChoicesChange>,
+    /// `gameTitles`
+    #[serde(rename = "gameTitles")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_titles: Option<GameTitleChoice>,
+    /// Show moving pictures behind music.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvases: Option<bool>,
+    /// Posters tilt under the pointer.
+    #[serde(rename = "posterTilt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster_tilt: Option<bool>,
+    /// Show which keys do what.
+    #[serde(rename = "keyLegend")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_legend: Option<bool>,
+    /// Spell out the legal notices beside content.
+    #[serde(rename = "legalNotes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_notes: Option<bool>,
+    /// Show the activity button, for those the server lets see it.
+    #[serde(rename = "activityButton")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity_button: Option<bool>,
+    /// The version of a server update to say nothing more about. Empty: none.
+    #[serde(rename = "updateLater")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_later: Option<String>,
+}
+
+impl Validate for PreferencesChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.auto_skip {
+            v.validate(&format!("{at}/autoSkip"))?;
+        }
+        if let Some(v) = &self.content {
+            v.validate(&format!("{at}/content"))?;
+        }
+        if let Some(v) = &self.game_titles {
+            v.validate(&format!("{at}/gameTitles"))?;
+        }
+        if let Some(v) = &self.update_later {
+            check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What the player skips without being asked. Each time it offers to undo, and a part someone went back to is left to play.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AutoSkip {
+    /// Jump to where the intro ends.
+    pub intros: bool,
+    /// Skip the look back before an episode.
+    pub recaps: bool,
+    /// Go on to the next episode when the credits start, after a countdown that can be stopped.
+    pub credits: bool,
+    /// Skip advert breaks left in a recording.
+    pub adverts: bool,
+    /// Skip the look at the next episode.
+    pub previews: bool,
+    /// Skip anything else someone marked to skip.
+    pub others: bool,
+    /// Skip the parts a video's own file says to skip by itself. On until it is turned off.
+    #[serde(rename = "asFileSays")]
+    pub as_file_says: bool,
+}
+
+impl Validate for AutoSkip {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The kinds of part to change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct AutoSkipChange {
+    /// Jump to where the intro ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intros: Option<bool>,
+    /// Skip the look back before an episode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recaps: Option<bool>,
+    /// Go on to the next episode when the credits start, after a countdown that can be stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<bool>,
+    /// Skip advert breaks left in a recording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adverts: Option<bool>,
+    /// Skip the look at the next episode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previews: Option<bool>,
+    /// Skip anything else someone marked to skip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub others: Option<bool>,
+    /// Skip the parts a video's own file says to skip by itself. On until it is turned off.
+    #[serde(rename = "asFileSays")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_file_says: Option<bool>,
+}
+
+impl Validate for AutoSkipChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What the player does at parts of a video someone marked. Videos without such marks play as they are.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContentChoices {
+    /// `violence`
+    pub violence: ContentAct,
+    /// `language`
+    pub language: ContentAct,
+    /// `nudity`
+    pub nudity: ContentAct,
+    /// `sex`
+    pub sex: ContentAct,
+    /// `drugs`
+    pub drugs: ContentAct,
+    /// `frightening`
+    pub frightening: ContentAct,
+    /// `flashing`
+    pub flashing: ContentAct,
+    /// `discrimination`
+    pub discrimination: ContentAct,
+    /// `other`
+    pub other: ContentAct,
+    /// `atLeast`
+    #[serde(rename = "atLeast")]
+    pub at_least: ContentStrength,
+}
+
+impl Validate for ContentChoices {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.violence;
+        v.validate(&format!("{at}/violence"))?;
+
+        let v = &self.language;
+        v.validate(&format!("{at}/language"))?;
+
+        let v = &self.nudity;
+        v.validate(&format!("{at}/nudity"))?;
+
+        let v = &self.sex;
+        v.validate(&format!("{at}/sex"))?;
+
+        let v = &self.drugs;
+        v.validate(&format!("{at}/drugs"))?;
+
+        let v = &self.frightening;
+        v.validate(&format!("{at}/frightening"))?;
+
+        let v = &self.flashing;
+        v.validate(&format!("{at}/flashing"))?;
+
+        let v = &self.discrimination;
+        v.validate(&format!("{at}/discrimination"))?;
+
+        let v = &self.other;
+        v.validate(&format!("{at}/other"))?;
+
+        let v = &self.at_least;
+        v.validate(&format!("{at}/atLeast"))?;
+
+        Ok(())
+    }
+}
+
+/// The kinds of content to change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ContentChoicesChange {
+    /// `violence`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub violence: Option<ContentAct>,
+    /// `language`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<ContentAct>,
+    /// `nudity`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nudity: Option<ContentAct>,
+    /// `sex`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sex: Option<ContentAct>,
+    /// `drugs`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drugs: Option<ContentAct>,
+    /// `frightening`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frightening: Option<ContentAct>,
+    /// `flashing`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flashing: Option<ContentAct>,
+    /// `discrimination`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discrimination: Option<ContentAct>,
+    /// `other`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other: Option<ContentAct>,
+    /// `atLeast`
+    #[serde(rename = "atLeast")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_least: Option<ContentStrength>,
+}
+
+impl Validate for ContentChoicesChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.violence {
+            v.validate(&format!("{at}/violence"))?;
+        }
+        if let Some(v) = &self.language {
+            v.validate(&format!("{at}/language"))?;
+        }
+        if let Some(v) = &self.nudity {
+            v.validate(&format!("{at}/nudity"))?;
+        }
+        if let Some(v) = &self.sex {
+            v.validate(&format!("{at}/sex"))?;
+        }
+        if let Some(v) = &self.drugs {
+            v.validate(&format!("{at}/drugs"))?;
+        }
+        if let Some(v) = &self.frightening {
+            v.validate(&format!("{at}/frightening"))?;
+        }
+        if let Some(v) = &self.flashing {
+            v.validate(&format!("{at}/flashing"))?;
+        }
+        if let Some(v) = &self.discrimination {
+            v.validate(&format!("{at}/discrimination"))?;
+        }
+        if let Some(v) = &self.other {
+            v.validate(&format!("{at}/other"))?;
+        }
+        if let Some(v) = &self.at_least {
+            v.validate(&format!("{at}/atLeast"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What the player does at a marked part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ContentAct {
+    /// `play`
+    #[serde(rename = "play")]
+    Play,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `mute`
+    #[serde(rename = "mute")]
+    Mute,
+    /// `skip`
+    #[serde(rename = "skip")]
+    Skip,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ContentAct {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Play => "play",
+            Self::Warn => "warn",
+            Self::Mute => "mute",
+            Self::Skip => "skip",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ContentAct {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of play, warn, mute, skip")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ContentStrength {
+    /// `any`
+    #[serde(rename = "any")]
+    Any,
+    /// `moderate`
+    #[serde(rename = "moderate")]
+    Moderate,
+    /// `strong`
+    #[serde(rename = "strong")]
+    Strong,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ContentStrength {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::Moderate => "moderate",
+            Self::Strong => "strong",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ContentStrength {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of any, moderate, strong")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Which of a game's names to show. romanized is the title as listed, native its name in its own script, english its English release's, and both the native name with the English one under it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GameTitleChoice {
+    /// `romanized`
+    #[serde(rename = "romanized")]
+    Romanized,
+    /// `native`
+    #[serde(rename = "native")]
+    Native,
+    /// `english`
+    #[serde(rename = "english")]
+    English,
+    /// `both`
+    #[serde(rename = "both")]
+    Both,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl GameTitleChoice {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Romanized => "romanized",
+            Self::Native => "native",
+            Self::English => "english",
+            Self::Both => "both",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for GameTitleChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of romanized, native, english, both")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `WeakAccount`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WeakAccount {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `admin`
+    pub admin: bool,
+    /// Nobody has set its password since passwords were judged, so it is not known whether it is weak.
+    pub unknown: bool,
+}
+
+impl Validate for WeakAccount {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// Someone who has to wait before signing in again: an address, or a name from every address.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lockout {
+    /// An IPv6 one stands for the whole home it is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// How many wrong tries.
+    pub tries: i32,
+    /// `until`
+    pub until: String,
+}
+
+impl Validate for Lockout {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SecurityReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecurityReport {
+    /// `weakAccounts`
+    #[serde(rename = "weakAccounts")]
+    pub weak_accounts: Vec<WeakAccount>,
+    /// `adminsWithoutTwoFactor`
+    #[serde(rename = "adminsWithoutTwoFactor")]
+    pub admins_without_two_factor: i32,
+    /// `plainSessions`
+    #[serde(rename = "plainSessions")]
+    pub plain_sessions: i32,
+    /// The longest wait first, up to 100.
+    pub lockouts: Vec<Lockout>,
+    /// How many sign-ins were refused in the last day, since the server started, up to 500.
+    #[serde(rename = "refusedLately")]
+    pub refused_lately: i32,
+}
+
+impl Validate for SecurityReport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.weak_accounts;
+        {
+            let at = &format!("{at}/weakAccounts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.admins_without_two_factor;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/adminsWithoutTwoFactor"))?;
+
+        let v = &self.plain_sessions;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/plainSessions"))?;
+
+        let v = &self.lockouts;
+        {
+            let at = &format!("{at}/lockouts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.refused_lately;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/refusedLately"))?;
 
         Ok(())
     }
@@ -1040,6 +1735,9 @@ pub struct Pairing {
     pub code: String,
     /// Proves later that this device asked. Never show it.
     pub secret: Secret,
+    /// Show it beside the code, when it's there. It changes every 30 seconds: claimPairing gives the one for now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// `expiresAt`
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
@@ -1073,6 +1771,9 @@ impl Validate for PairingClaim {
 pub struct PairingState {
     /// `approved`
     pub approved: bool,
+    /// The PIN to show now, while nobody has answered and the settings ask for one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// `signedIn`
     #[serde(rename = "signedIn")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1116,6 +1817,9 @@ pub struct PairingRequest {
     pub platform: String,
     /// Where it's asking from, so a stranger's device stands out.
     pub address: String,
+    /// Approving it takes the PIN it shows.
+    #[serde(rename = "pinNeeded")]
+    pub pin_needed: bool,
     /// `expiresAt`
     #[serde(rename = "expiresAt")]
     pub expires_at: String,
@@ -1133,6 +1837,9 @@ impl Validate for PairingRequest {
 pub struct PairingAnswer {
     /// The code again, so an id alone approves nothing.
     pub code: String,
+    /// The PIN the device shows now, to approve it when pinNeeded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
     /// `approve`
     pub approve: bool,
     /// Sign it in to this kids or guest account instead, which the person asked looks after.
@@ -1145,6 +1852,171 @@ impl Validate for PairingAnswer {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.code;
         check::length(v, Some(1), Some(20), &format!("{at}/code"))?;
+
+        if let Some(v) = &self.pin {
+            check::length(v, None, Some(12), &format!("{at}/pin"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NewDeviceInvite`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NewDeviceInvite {
+    /// Sign it in to this kids or guest account instead, which the person asked looks after.
+    #[serde(rename = "accountId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+}
+
+impl Validate for NewDeviceInvite {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DeviceInvite`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceInvite {
+    /// To see whether it was used, and to take it back.
+    pub id: String,
+    /// The code to type on the device.
+    pub code: String,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for DeviceInvite {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DeviceInviteState`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DeviceInviteState {
+    /// The device that signed in with it, once one did.
+    #[serde(rename = "usedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_by: Option<String>,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+}
+
+impl Validate for DeviceInviteState {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `InviteQuestion`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteQuestion {
+    /// The code's first key, in hex.
+    pub find: String,
+    /// 32 random bytes of the device's, in hex.
+    pub nonce: String,
+}
+
+impl Validate for InviteQuestion {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.find;
+        check::length(v, Some(64), Some(64), &format!("{at}/find"))?;
+
+        let v = &self.nonce;
+        check::length(v, Some(64), Some(64), &format!("{at}/nonce"))?;
+
+        Ok(())
+    }
+}
+
+/// `InviteChallenge`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InviteChallenge {
+    /// The id that is in the proof.
+    #[serde(rename = "serverId")]
+    pub server_id: String,
+    /// The server's 32 random bytes, in hex.
+    pub nonce: String,
+    /// The server's proof, in hex.
+    pub proof: String,
+}
+
+impl Validate for InviteChallenge {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `InviteProof`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteProof {
+    /// The code's first key, in hex.
+    pub find: String,
+    /// What the device sent to challengeInvite.
+    pub nonce: String,
+    /// What the server answered.
+    #[serde(rename = "serverNonce")]
+    pub server_nonce: String,
+    /// The device's proof, in hex.
+    pub proof: String,
+    /// `device`
+    pub device: String,
+    /// `platform`
+    pub platform: String,
+}
+
+impl Validate for InviteProof {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.find;
+        check::length(v, Some(64), Some(64), &format!("{at}/find"))?;
+
+        let v = &self.nonce;
+        check::length(v, Some(64), Some(64), &format!("{at}/nonce"))?;
+
+        let v = &self.server_nonce;
+        check::length(v, Some(64), Some(64), &format!("{at}/serverNonce"))?;
+
+        let v = &self.proof;
+        check::length(v, Some(64), Some(64), &format!("{at}/proof"))?;
+
+        let v = &self.device;
+        check::length(v, Some(1), Some(100), &format!("{at}/device"))?;
+
+        let v = &self.platform;
+        check::length(v, Some(1), Some(40), &format!("{at}/platform"))?;
+
+        Ok(())
+    }
+}
+
+/// `InviteCode`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InviteCode {
+    /// `code`
+    pub code: String,
+    /// `device`
+    pub device: String,
+    /// `platform`
+    pub platform: String,
+}
+
+impl Validate for InviteCode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.code;
+        check::length(v, Some(1), Some(20), &format!("{at}/code"))?;
+
+        let v = &self.device;
+        check::length(v, Some(1), Some(100), &format!("{at}/device"))?;
+
+        let v = &self.platform;
+        check::length(v, Some(1), Some(40), &format!("{at}/platform"))?;
 
         Ok(())
     }
@@ -1160,6 +2032,10 @@ pub struct AccountInput {
     #[serde(rename = "displayName")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// Left out keeps what it is.
+    #[serde(rename = "showUsername")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_username: Option<bool>,
     /// Left out shows the first letter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<Picture>,
@@ -1168,10 +2044,10 @@ pub struct AccountInput {
 impl Validate for AccountInput {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.name;
-        check::length(v, Some(1), Some(64), &format!("{at}/name"))?;
+        check::length(v, Some(1), Some(40), &format!("{at}/name"))?;
 
         if let Some(v) = &self.display_name {
-            check::length(v, None, Some(64), &format!("{at}/displayName"))?;
+            check::length(v, None, Some(60), &format!("{at}/displayName"))?;
         }
         if let Some(v) = &self.picture {
             v.validate(&format!("{at}/picture"))?;
@@ -1184,14 +2060,14 @@ impl Validate for AccountInput {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PasswordReset {
-    /// `password`
+    /// At least 8 characters for an adult or administrator, 4 for kids and guests.
     pub password: Secret,
 }
 
 impl Validate for PasswordReset {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.password;
-        check::length(v.expose(), Some(8), Some(256), &format!("{at}/password"))?;
+        check::length(v.expose(), Some(4), Some(256), &format!("{at}/password"))?;
 
         Ok(())
     }
@@ -1553,6 +2429,198 @@ impl Validate for ScreenTime {
         if let Some(v) = &self.reason {
             v.validate(&format!("{at}/reason"))?;
         }
+        Ok(())
+    }
+}
+
+/// `Activity`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Activity {
+    /// `screenTime`
+    #[serde(rename = "screenTime")]
+    pub screen_time: ScreenTime,
+    /// Its screen time on each day it played.
+    pub days: Vec<ActivityDay>,
+    /// What it watched, once for each day.
+    pub watched: Vec<WatchedTitle>,
+    /// What it asked for and was refused, once for each day.
+    pub refused: Vec<RefusedRequest>,
+}
+
+impl Validate for Activity {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.screen_time;
+        v.validate(&format!("{at}/screenTime"))?;
+
+        let v = &self.days;
+        {
+            let at = &format!("{at}/days");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.watched;
+        {
+            let at = &format!("{at}/watched");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.refused;
+        {
+            let at = &format!("{at}/refused");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ActivityDay`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActivityDay {
+    /// The day on the server's calendar, such as 2026-12-22.
+    pub day: String,
+    /// `usedSeconds`
+    #[serde(rename = "usedSeconds")]
+    pub used_seconds: i64,
+    /// Extra time a parent gave that day.
+    #[serde(rename = "extraSeconds")]
+    pub extra_seconds: i64,
+}
+
+impl Validate for ActivityDay {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WatchedTitle`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchedTitle {
+    /// `day`
+    pub day: String,
+    /// It may be gone since.
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `title`
+    pub title: String,
+    /// The show an episode is from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// `seconds`
+    pub seconds: i64,
+    /// When it was last watched that day.
+    pub at: String,
+}
+
+impl Validate for WatchedTitle {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// title: something its limits hide. feature: something turned off for it. time: playing, with no screen time left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RefusedKind {
+    /// `title`
+    #[serde(rename = "title")]
+    Title,
+    /// `feature`
+    #[serde(rename = "feature")]
+    Feature,
+    /// `time`
+    #[serde(rename = "time")]
+    Time,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RefusedKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Title => "title",
+            Self::Feature => "feature",
+            Self::Time => "time",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RefusedKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of title, feature, time")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RefusedRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RefusedRequest {
+    /// `kind`
+    pub kind: RefusedKind,
+    /// For title.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// For title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `feature`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<LimitFeature>,
+    /// `reason`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<ScreenTimeReason>,
+    /// How often that day.
+    pub times: i64,
+    /// The last time.
+    pub at: String,
+}
+
+impl Validate for RefusedRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        if let Some(v) = &self.feature {
+            v.validate(&format!("{at}/feature"))?;
+        }
+        if let Some(v) = &self.reason {
+            v.validate(&format!("{at}/reason"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `StreamLimits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamLimits {
+    /// Lines, such as 1080. 0 for no limit.
+    #[serde(rename = "maxHeight")]
+    pub max_height: i32,
+    /// Picture and sound together. 0 for no limit.
+    #[serde(rename = "maxKbps")]
+    pub max_kbps: i32,
+}
+
+impl Validate for StreamLimits {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.max_height;
+        check::range(i64::from(*v), Some(0), Some(8640), &format!("{at}/maxHeight"))?;
+
+        let v = &self.max_kbps;
+        check::range(i64::from(*v), Some(0), Some(1000000), &format!("{at}/maxKbps"))?;
+
         Ok(())
     }
 }
@@ -1968,6 +3036,125 @@ impl Validate for RememberedSearch {
         let v = &self.q;
         check::length(v, Some(1), Some(200), &format!("{at}/q"))?;
 
+        Ok(())
+    }
+}
+
+/// `AfterUpdate`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AfterUpdate {
+    /// Only administrators can use the server for now.
+    pub waiting: bool,
+    /// The version updated from, while it waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The server's version.
+    pub version: String,
+    /// Every module that is on and doesn't run on this version. Later on there can be some without anyone being kept out.
+    pub modules: Vec<UnfitModule>,
+    /// How many still need a choice.
+    pub left: i32,
+}
+
+impl Validate for AfterUpdate {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `UnfitModule`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnfitModule {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// The version installed.
+    pub version: String,
+    /// `situation`
+    pub situation: UnfitSituation,
+    /// The version to update to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<String>,
+    /// A version that is here and waits, as it asks for more than was agreed to: agreeToUpdate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<String>,
+    /// Why its makers took its version back, or why its store can't be reached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// An administrator keeps it off for now, so it doesn't count as left.
+    #[serde(rename = "keptOff")]
+    pub kept_off: bool,
+}
+
+impl Validate for UnfitModule {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.situation;
+        v.validate(&format!("{at}/situation"))?;
+
+        Ok(())
+    }
+}
+
+/// needs-update: there is a version for this server. not-ready: there is none yet. withdrawn: its makers took its version back. offline: its store can't be reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UnfitSituation {
+    /// `needs-update`
+    #[serde(rename = "needs-update")]
+    NeedsUpdate,
+    /// `not-ready`
+    #[serde(rename = "not-ready")]
+    NotReady,
+    /// `withdrawn`
+    #[serde(rename = "withdrawn")]
+    Withdrawn,
+    /// `offline`
+    #[serde(rename = "offline")]
+    Offline,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl UnfitSituation {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NeedsUpdate => "needs-update",
+            Self::NotReady => "not-ready",
+            Self::Withdrawn => "withdrawn",
+            Self::Offline => "offline",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for UnfitSituation {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of needs-update, not-ready, withdrawn, offline")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemovedModule`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemovedModule {
+    /// The libraries that wait for it to be installed again, by name.
+    pub waiting: Vec<String>,
+}
+
+impl Validate for RemovedModule {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -3352,6 +4539,35 @@ impl Validate for BrowseShelves {
     }
 }
 
+/// `PortCheckRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortCheckRequest {
+    /// `port`
+    pub port: i64,
+}
+
+impl Validate for PortCheckRequest {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PortCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PortCheck {
+    /// Why the server couldn't answer there. Empty when it could.
+    pub problems: Vec<String>,
+    /// Worth knowing, though it would work.
+    pub warnings: Vec<String>,
+}
+
+impl Validate for PortCheck {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `CollectionKind`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CollectionKind {
@@ -4325,6 +5541,732 @@ impl Validate for Subscription {
     }
 }
 
+/// The Documents folder, the folder the program is installed in, or a folder of one's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DataPlaceChoice {
+    /// `documents`
+    #[serde(rename = "documents")]
+    Documents,
+    /// `install`
+    #[serde(rename = "install")]
+    Install,
+    /// `custom`
+    #[serde(rename = "custom")]
+    Custom,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DataPlaceChoice {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Documents => "documents",
+            Self::Install => "install",
+            Self::Custom => "custom",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DataPlaceChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of documents, install, custom")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `DataChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DataChoice {
+    /// `choice`
+    pub choice: DataPlaceChoice,
+    /// The whole path, for custom.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl Validate for DataChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.choice;
+        v.validate(&format!("{at}/choice"))?;
+
+        if let Some(v) = &self.path {
+            check::length(v, None, Some(4096), &format!("{at}/path"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `DataPlaceOption`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataPlaceOption {
+    /// `choice`
+    pub choice: DataPlaceChoice,
+    /// Empty when there is no such folder.
+    pub path: String,
+    /// `available`
+    pub available: bool,
+    /// Why it can't be used, in a sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// The data is there now.
+    pub current: bool,
+    /// Missing when the system can't say.
+    #[serde(rename = "freeBytes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_bytes: Option<i64>,
+    /// The cloud storage program that looks after the folder.
+    #[serde(rename = "syncedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_by: Option<String>,
+}
+
+impl Validate for DataPlaceOption {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.choice;
+        v.validate(&format!("{at}/choice"))?;
+
+        Ok(())
+    }
+}
+
+/// `DataMoveResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataMoveResult {
+    /// `from`
+    pub from: String,
+    /// `to`
+    pub to: String,
+    /// `ok`
+    pub ok: bool,
+    /// `files`
+    pub files: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// What went wrong, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl Validate for DataMoveResult {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DataLocation`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataLocation {
+    /// The data folder.
+    pub path: String,
+    /// `movable`
+    pub movable: bool,
+    /// Why it can't be moved from here, in a sentence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Setup should ask where to keep the data: the server is new and nothing chose.
+    pub ask: bool,
+    /// `files`
+    pub files: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// The cloud storage program that looks after the folder.
+    #[serde(rename = "syncedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_by: Option<String>,
+    /// `options`
+    pub options: Vec<DataPlaceOption>,
+    /// Folders set outside the data folder, which don't move.
+    pub apart: Vec<String>,
+    /// Where the data moves at the next start, when a move waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<String>,
+    /// `last`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<DataMoveResult>,
+    /// The old folder the last move kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old: Option<String>,
+}
+
+impl Validate for DataLocation {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.options;
+        {
+            let at = &format!("{at}/options");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.last {
+            v.validate(&format!("{at}/last"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `DataTarget`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataTarget {
+    /// `path`
+    pub path: String,
+    /// Why it can't be used, in a sentence. Missing when it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// The data is there now.
+    pub current: bool,
+    /// `freeBytes`
+    #[serde(rename = "freeBytes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_bytes: Option<i64>,
+    /// The cloud storage program that looks after the folder.
+    #[serde(rename = "syncedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced_by: Option<String>,
+}
+
+impl Validate for DataTarget {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DataMove`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataMove {
+    /// False when the data was there already.
+    pub restarting: bool,
+    /// Where the data will be.
+    pub path: String,
+}
+
+impl Validate for DataMove {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `OldDataDeleted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OldDataDeleted {
+    /// The folder it was in.
+    pub path: String,
+}
+
+impl Validate for OldDataDeleted {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DataMoveProgress`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataMoveProgress {
+    /// `moving`
+    pub moving: bool,
+    /// Bytes copied, while it moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<i64>,
+    /// Bytes to copy, while it moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
+    /// The data folder, once the server is back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// `last`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<DataMoveResult>,
+}
+
+impl Validate for DataMoveProgress {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.last {
+            v.validate(&format!("{at}/last"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What a folder is to the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiagnoserRole {
+    /// `library`
+    #[serde(rename = "library")]
+    Library,
+    /// `data`
+    #[serde(rename = "data")]
+    Data,
+    /// `transcode`
+    #[serde(rename = "transcode")]
+    Transcode,
+    /// `cache`
+    #[serde(rename = "cache")]
+    Cache,
+    /// `images`
+    #[serde(rename = "images")]
+    Images,
+    /// `logs`
+    #[serde(rename = "logs")]
+    Logs,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiagnoserRole {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Library => "library",
+            Self::Data => "data",
+            Self::Transcode => "transcode",
+            Self::Cache => "cache",
+            Self::Images => "images",
+            Self::Logs => "logs",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiagnoserRole {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of library, data, transcode, cache, images, logs")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `DiagnoserTarget`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserTarget {
+    /// What chooses it in checkStorage.
+    pub id: String,
+    /// `role`
+    pub role: DiagnoserRole,
+    /// What to call it.
+    pub name: String,
+    /// `path`
+    pub path: String,
+    /// For a library folder, its library.
+    #[serde(rename = "libraryId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_id: Option<String>,
+}
+
+impl Validate for DiagnoserTarget {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.role;
+        v.validate(&format!("{at}/role"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserTargets`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserTargets {
+    /// The libraries' folders first, then the server's own.
+    pub targets: Vec<DiagnoserTarget>,
+}
+
+impl Validate for DiagnoserTargets {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.targets;
+        {
+            let at = &format!("{at}/targets");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `StorageCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StorageCheck {
+    /// Ids from listDiagnoserTargets.
+    pub targets: Vec<String>,
+    /// Measure how fast it reads.
+    #[serde(rename = "readTest")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_test: Option<bool>,
+    /// Try a small write, only in the server's own folders.
+    #[serde(rename = "writeTest")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_test: Option<bool>,
+    /// Go through every file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk: Option<bool>,
+}
+
+impl Validate for StorageCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.targets;
+        check::count(v.len(), Some(1), Some(64), &format!("{at}/targets"))?;
+        {
+            let at = &format!("{at}/targets");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(100), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `DiscCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscCheck {
+    /// A disc folder or disc image, as listFolder gives it.
+    pub path: String,
+    /// Follow every title and menu, not only the main ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crawl: Option<bool>,
+    /// Read every sector, to find damage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage: Option<bool>,
+}
+
+impl Validate for DiscCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.path;
+        check::length(v, Some(1), Some(4096), &format!("{at}/path"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiagnoserKind {
+    /// `storage`
+    #[serde(rename = "storage")]
+    Storage,
+    /// `disc`
+    #[serde(rename = "disc")]
+    Disc,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiagnoserKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Storage => "storage",
+            Self::Disc => "disc",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiagnoserKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of storage, disc")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `DiagnoserState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiagnoserState {
+    /// `queued`
+    #[serde(rename = "queued")]
+    Queued,
+    /// `running`
+    #[serde(rename = "running")]
+    Running,
+    /// `done`
+    #[serde(rename = "done")]
+    Done,
+    /// `cancelled`
+    #[serde(rename = "cancelled")]
+    Cancelled,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiagnoserState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::Cancelled => "cancelled",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiagnoserState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of queued, running, done, cancelled")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Worst first: problem, warn, info, ok.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiagnoserSeverity {
+    /// `problem`
+    #[serde(rename = "problem")]
+    Problem,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `info`
+    #[serde(rename = "info")]
+    Info,
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiagnoserSeverity {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Problem => "problem",
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Ok => "ok",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiagnoserSeverity {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of problem, warn, info, ok")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The parts that were asked for. Each is there only for the kind of check that has it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct DiagnoserOptions {
+    /// `readTest`
+    #[serde(rename = "readTest")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_test: Option<bool>,
+    /// `writeTest`
+    #[serde(rename = "writeTest")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_test: Option<bool>,
+    /// `walk`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk: Option<bool>,
+    /// `crawl`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crawl: Option<bool>,
+    /// `damage`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage: Option<bool>,
+}
+
+impl Validate for DiagnoserOptions {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DiagnoserCounts`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserCounts {
+    /// `problem`
+    pub problem: i32,
+    /// `warn`
+    pub warn: i32,
+    /// `info`
+    pub info: i32,
+    /// `ok`
+    pub ok: i32,
+}
+
+impl Validate for DiagnoserCounts {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DiagnoserFinding`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserFinding {
+    /// `severity`
+    pub severity: DiagnoserSeverity,
+    /// `title`
+    pub title: String,
+    /// What was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// What to do about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+    /// `details`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Vec<String>>,
+    /// File names, at most 50. Left out of a redacted report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<Vec<String>>,
+    /// How many more names there were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<i32>,
+    /// The folder or disc it is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+impl Validate for DiagnoserFinding {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.severity;
+        v.validate(&format!("{at}/severity"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserReport {
+    /// `id`
+    pub id: String,
+    /// `kind`
+    pub kind: DiagnoserKind,
+    /// `state`
+    pub state: DiagnoserState,
+    /// What was checked, in a few words.
+    pub subject: String,
+    /// The name of what was checked. Left out of a redacted report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// For a disc, the module that checked it.
+    #[serde(rename = "checkedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_by: Option<String>,
+    /// `options`
+    pub options: DiagnoserOptions,
+    /// The server version that made it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// `queued`
+    pub queued: String,
+    /// `started`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started: Option<String>,
+    /// `finished`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<String>,
+    /// `worst`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worst: Option<DiagnoserSeverity>,
+    /// `counts`
+    pub counts: DiagnoserCounts,
+    /// Worst first. Empty in a list.
+    pub findings: Vec<DiagnoserFinding>,
+    /// Findings left out past the limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dropped: Option<i32>,
+    /// Names were taken out of this copy.
+    pub redacted: bool,
+}
+
+impl Validate for DiagnoserReport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        let v = &self.options;
+        v.validate(&format!("{at}/options"))?;
+
+        if let Some(v) = &self.worst {
+            v.validate(&format!("{at}/worst"))?;
+        }
+        let v = &self.counts;
+        v.validate(&format!("{at}/counts"))?;
+
+        let v = &self.findings;
+        {
+            let at = &format!("{at}/findings");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserJob`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserJob {
+    /// `report`
+    pub report: DiagnoserReport,
+    /// Which part is under way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    /// How far along, from 0 to 1.
+    pub fraction: f64,
+    /// For a waiting check, its place in the queue: 1 is next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<i32>,
+    /// Its report is saved and can be downloaded.
+    pub saved: bool,
+}
+
+impl Validate for DiagnoserJob {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.report;
+        v.validate(&format!("{at}/report"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserJobList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserJobList {
+    /// `jobs`
+    pub jobs: Vec<DiagnoserJob>,
+}
+
+impl Validate for DiagnoserJobList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.jobs;
+        {
+            let at = &format!("{at}/jobs");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// An area of the log with a level of its own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogCategory {
@@ -4396,16 +6338,40 @@ impl Validate for LogFile {
     }
 }
 
+/// Something a module can log in more detail.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogTopic {
+    /// `id`
+    pub id: String,
+    /// `label`
+    pub label: String,
+    /// `description`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+impl Validate for LogTopic {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// How one module is logged, and what it wrote lately.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogModule {
     /// `id`
     pub id: String,
+    /// What it is called, while it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     /// Its own level, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<String>,
-    /// `topics`
+    /// The advanced options that are on.
     pub topics: Vec<String>,
+    /// The advanced options it has, while it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offers: Option<Vec<LogTopic>>,
     /// `lines`
     pub lines: i64,
     /// `warnings`
@@ -4415,7 +6381,15 @@ pub struct LogModule {
 }
 
 impl Validate for LogModule {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.offers {
+            {
+                let at = &format!("{at}/offers");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
         Ok(())
     }
 }
@@ -4789,6 +6763,21 @@ impl Validate for BundleReplaced {
     }
 }
 
+/// What sanitizing does to one line of the log.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BundleChanged {
+    /// As it is in the log, never with a secret in it.
+    pub before: String,
+    /// `after`
+    pub after: String,
+}
+
+impl Validate for BundleChanged {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What a support bundle would hold.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BundlePreview {
@@ -4798,11 +6787,13 @@ pub struct BundlePreview {
     pub total: i64,
     /// `sanitized`
     pub sanitized: bool,
-    /// `replaced`
+    /// Counted in the newest lines only.
     pub replaced: Vec<BundleReplaced>,
     /// `leftOut`
     #[serde(rename = "leftOut")]
     pub left_out: i32,
+    /// A few of the newest lines that change.
+    pub changed: Vec<BundleChanged>,
 }
 
 impl Validate for BundlePreview {
@@ -4818,6 +6809,14 @@ impl Validate for BundlePreview {
         let v = &self.replaced;
         {
             let at = &format!("{at}/replaced");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.changed;
+        {
+            let at = &format!("{at}/changed");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
@@ -5621,6 +7620,15 @@ pub struct MetricsNow {
     /// `process`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub process: Option<ProcessNow>,
+    /// `modules`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modules: Option<Vec<ModuleNow>>,
+    /// Who is watching or listening to what. Without the whole machine only the account's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streams: Option<Vec<StreamNow>>,
+    /// `transcodes`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcodes: Option<TranscodesNow>,
 }
 
 impl Validate for MetricsNow {
@@ -5669,6 +7677,158 @@ impl Validate for MetricsNow {
         if let Some(v) = &self.process {
             v.validate(&format!("{at}/process"))?;
         }
+        if let Some(v) = &self.modules {
+            {
+                let at = &format!("{at}/modules");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.streams {
+            {
+                let at = &format!("{at}/streams");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.transcodes {
+            v.validate(&format!("{at}/transcodes"))?;
+        }
+        Ok(())
+    }
+}
+
+/// An installed module and how it stands.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleNow {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `version`
+    pub version: String,
+    /// `enabled`
+    pub enabled: bool,
+    /// What is wrong with it, in words to show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<String>,
+}
+
+impl Validate for ModuleNow {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How busy the converting is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscodesNow {
+    /// `active`
+    pub active: i32,
+    /// How many the server runs at once.
+    pub max: i32,
+}
+
+impl Validate for TranscodesNow {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How a stream is sent: as the file is, in another container, converted, or as it is broadcast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum StreamMethod {
+    /// `direct`
+    #[serde(rename = "direct")]
+    Direct,
+    /// `remux`
+    #[serde(rename = "remux")]
+    Remux,
+    /// `transcode`
+    #[serde(rename = "transcode")]
+    Transcode,
+    /// `live`
+    #[serde(rename = "live")]
+    Live,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl StreamMethod {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Remux => "remux",
+            Self::Transcode => "transcode",
+            Self::Live => "live",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for StreamMethod {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of direct, remux, transcode, live")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Someone playing something. The file's place on the server is never told.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StreamNow {
+    /// Its name in the statistics. It is not the playback's id.
+    pub id: String,
+    /// `accountId`
+    #[serde(rename = "accountId")]
+    pub account_id: String,
+    /// `account`
+    pub account: String,
+    /// `device`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// Whether the device is on the home network.
+    pub home: bool,
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// `title`
+    pub title: String,
+    /// `method`
+    pub method: StreamMethod,
+    /// Why it isn't sent as it is: the codes of the playback's reasons.
+    pub reasons: Vec<String>,
+    /// `width`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    /// `height`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    /// What the file needs, on average.
+    #[serde(rename = "fileKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_kbps: Option<i64>,
+    /// What is going out now.
+    #[serde(rename = "sendingKbps")]
+    pub sending_kbps: i64,
+    /// What was sent so far.
+    pub bytes: i64,
+    /// `startedAt`
+    #[serde(rename = "startedAt")]
+    pub started_at: i64,
+}
+
+impl Validate for StreamNow {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.method;
+        v.validate(&format!("{at}/method"))?;
+
         Ok(())
     }
 }
@@ -5682,9 +7842,156 @@ pub struct ReportLibrary {
     pub name: String,
     /// `kind`
     pub kind: String,
+    /// Titles with a file, of what this account may see.
+    pub items: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// Titles whose file is gone.
+    pub missing: i64,
+    /// `lastScanAt`
+    #[serde(rename = "lastScanAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_scan_at: Option<i64>,
 }
 
 impl Validate for ReportLibrary {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How many of something, and how big they are together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportAmount {
+    /// `name`
+    pub name: String,
+    /// `items`
+    pub items: i64,
+    /// `bytes`
+    pub bytes: i64,
+}
+
+impl Validate for ReportAmount {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// A title that is there more than once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportDuplicate {
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// `copies`
+    pub copies: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// `wastedBytes`
+    #[serde(rename = "wastedBytes")]
+    pub wasted_bytes: i64,
+}
+
+impl Validate for ReportDuplicate {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// Films and videos that are there more than once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportDuplicates {
+    /// `groups`
+    pub groups: i64,
+    /// What would be left over if only the largest of each stayed.
+    #[serde(rename = "wastedBytes")]
+    pub wasted_bytes: i64,
+    /// The ones that waste the most, up to fifty.
+    pub top: Vec<ReportDuplicate>,
+}
+
+impl Validate for ReportDuplicates {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.top;
+        {
+            let at = &format!("{at}/top");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// A rough idea of what converting videos in older formats could save.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportSavings {
+    /// `items`
+    pub items: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// An estimate, and a screen should say so.
+    #[serde(rename = "estimatedBytes")]
+    pub estimated_bytes: i64,
+}
+
+impl Validate for ReportSavings {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// One title and how long it has been played.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportWatched {
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `title`
+    pub title: String,
+    /// `seconds`
+    pub seconds: i64,
+    /// `people`
+    pub people: i64,
+}
+
+impl Validate for ReportWatched {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How much one account was sent over the last thirty days.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportSent {
+    /// `accountId`
+    #[serde(rename = "accountId")]
+    pub account_id: String,
+    /// `account`
+    pub account: String,
+    /// `bytes`
+    pub bytes: i64,
+}
+
+impl Validate for ReportSent {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The most streams there have been at once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportPeak {
+    /// `streams`
+    pub streams: i32,
+    /// `at`
+    pub at: i64,
+}
+
+impl Validate for ReportPeak {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -5743,7 +8050,29 @@ impl Validate for ReportLogHour {
     }
 }
 
-/// The libraries and the server's upkeep.
+/// A finished scan of a library.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportScan {
+    /// The library's name.
+    pub library: String,
+    /// How it ended: done, failed, cancelled or interrupted.
+    pub state: String,
+    /// How many files it looked at.
+    pub files: i64,
+    /// How long it took.
+    pub seconds: i64,
+    /// `endedAt`
+    #[serde(rename = "endedAt")]
+    pub ended_at: i64,
+}
+
+impl Validate for ReportScan {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MetricsReport {
     /// `generatedAt`
@@ -5751,6 +8080,27 @@ pub struct MetricsReport {
     pub generated_at: i64,
     /// `libraries`
     pub libraries: Vec<ReportLibrary>,
+    /// By kind of title, largest first.
+    pub kinds: Vec<ReportAmount>,
+    /// Videos by codec, largest first.
+    pub codecs: Vec<ReportAmount>,
+    /// Videos by picture size, largest first.
+    pub resolutions: Vec<ReportAmount>,
+    /// `mostWatched`
+    #[serde(rename = "mostWatched")]
+    pub most_watched: Vec<ReportWatched>,
+    /// `duplicates`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicates: Option<ReportDuplicates>,
+    /// `savings`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub savings: Option<ReportSavings>,
+    /// `sent`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<Vec<ReportSent>>,
+    /// `peak`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak: Option<ReportPeak>,
     /// `database`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<ReportDatabase>,
@@ -5760,6 +8110,9 @@ pub struct MetricsReport {
     /// `logs`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logs: Option<Vec<ReportLogHour>>,
+    /// The latest scans, the newest first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scans: Option<Vec<ReportScan>>,
 }
 
 impl Validate for MetricsReport {
@@ -5772,6 +8125,55 @@ impl Validate for MetricsReport {
             }
         }
 
+        let v = &self.kinds;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.codecs;
+        {
+            let at = &format!("{at}/codecs");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.resolutions;
+        {
+            let at = &format!("{at}/resolutions");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.most_watched;
+        {
+            let at = &format!("{at}/mostWatched");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.duplicates {
+            v.validate(&format!("{at}/duplicates"))?;
+        }
+        if let Some(v) = &self.savings {
+            v.validate(&format!("{at}/savings"))?;
+        }
+        if let Some(v) = &self.sent {
+            {
+                let at = &format!("{at}/sent");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.peak {
+            v.validate(&format!("{at}/peak"))?;
+        }
         if let Some(v) = &self.database {
             v.validate(&format!("{at}/database"))?;
         }
@@ -5791,6 +8193,28 @@ impl Validate for MetricsReport {
                 }
             }
         }
+        if let Some(v) = &self.scans {
+            {
+                let at = &format!("{at}/scans");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `PickedFolder`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PickedFolder {
+    /// Its whole path. Left out when the window was closed without choosing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl Validate for PickedFolder {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -5845,11 +8269,58 @@ pub struct FolderEntry {
     pub path: String,
     /// Whether it is a folder.
     pub dir: bool,
+    /// `disc`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc: Option<DiscShape>,
+    /// For a disc image, its size in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<i64>,
 }
 
 impl Validate for FolderEntry {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.disc {
+            v.validate(&format!("{at}/disc"))?;
+        }
         Ok(())
+    }
+}
+
+/// With discs: a DVD folder (VIDEO_TS, or a folder holding one), a Blu-ray folder (BDMV, or a folder holding one), or a disc image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiscShape {
+    /// `dvd`
+    #[serde(rename = "dvd")]
+    Dvd,
+    /// `bluray`
+    #[serde(rename = "bluray")]
+    Bluray,
+    /// `image`
+    #[serde(rename = "image")]
+    Image,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiscShape {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dvd => "dvd",
+            Self::Bluray => "bluray",
+            Self::Image => "image",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiscShape {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of dvd, bluray, image")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -6548,6 +9019,8 @@ pub struct Library {
     /// Only for administrators.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folders: Option<Vec<String>>,
+    /// How many titles this account finds in it. A series counts once.
+    pub titles: i64,
     /// `createdAt`
     #[serde(rename = "createdAt")]
     pub created_at: String,
@@ -6557,6 +9030,9 @@ impl Validate for Library {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         let v = &self.kind;
         v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.titles;
+        check::range(*v, Some(0), None, &format!("{at}/titles"))?;
 
         Ok(())
     }
@@ -6591,7 +9067,7 @@ pub struct LibraryInput {
     pub name: String,
     /// `kind`
     pub kind: LibraryKind,
-    /// Full paths of folders on the server's computer. At least one, but for podcasts, anime and radio, which may have none.
+    /// Full paths of folders on the server's computer. A library of anime, podcasts or radio may have none, and every other kind has at least one.
     pub folders: Vec<String>,
 }
 
@@ -9531,6 +12007,21 @@ impl Validate for SuggestRun {
     }
 }
 
+/// `UploadedFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UploadedFile {
+    /// What the file is called in the library.
+    pub name: String,
+    /// Its size in bytes.
+    pub size: i64,
+}
+
+impl Validate for UploadedFile {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScanMode {
@@ -10016,6 +12507,41 @@ pub struct NfoChoice {
 }
 
 impl Validate for NfoChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LibrarySwitches`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LibrarySwitches {
+    /// Nothing is ever written into its folders.
+    #[serde(rename = "readOnly")]
+    pub read_only: bool,
+    /// NFO files this server did not write are used.
+    #[serde(rename = "useNfo")]
+    pub use_nfo: bool,
+    /// Its folders are watched, and changes are scanned as they happen.
+    pub watch: bool,
+    /// It is shown in the menus, on Home and in searches. Only a library of commercials can be kept off them.
+    #[serde(rename = "showMain")]
+    pub show_main: bool,
+}
+
+impl Validate for LibrarySwitches {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MainChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MainChoice {
+    /// `show`
+    pub show: bool,
+}
+
+impl Validate for MainChoice {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -13824,6 +16350,420 @@ impl Validate for ModuleSettingsChange {
     }
 }
 
+/// What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NotificationKind {
+    /// `episodes`
+    #[serde(rename = "episodes")]
+    Episodes,
+    /// `recordings`
+    #[serde(rename = "recordings")]
+    Recordings,
+    /// `scans`
+    #[serde(rename = "scans")]
+    Scans,
+    /// `modules`
+    #[serde(rename = "modules")]
+    Modules,
+    /// `server`
+    #[serde(rename = "server")]
+    Server,
+    /// `messages`
+    #[serde(rename = "messages")]
+    Messages,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NotificationKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Episodes => "episodes",
+            Self::Recordings => "recordings",
+            Self::Scans => "scans",
+            Self::Modules => "modules",
+            Self::Server => "server",
+            Self::Messages => "messages",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NotificationKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of episodes, recordings, scans, modules, server, messages"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Notification`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Notification {
+    /// `id`
+    pub id: String,
+    /// `kind`
+    pub kind: NotificationKind,
+    /// The headline.
+    pub title: String,
+    /// More words, when there are any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// A path in the app, such as /show/12.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// `createdAt`
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    /// `read`
+    pub read: bool,
+}
+
+impl Validate for Notification {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `NotificationList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationList {
+    /// `notifications`
+    pub notifications: Vec<Notification>,
+    /// How many you haven't read, on every page.
+    pub unread: i32,
+    /// The id of your newest notification, 0 when there are none.
+    pub latest: String,
+}
+
+impl Validate for NotificationList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.notifications;
+        {
+            let at = &format!("{at}/notifications");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `NotificationCount`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationCount {
+    /// `unread`
+    pub unread: i32,
+    /// The id of your newest notification, 0 when there are none.
+    pub latest: String,
+}
+
+impl Validate for NotificationCount {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `NotificationsRead`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationsRead {
+    /// The notifications to mark. Empty or left out marks them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ids: Option<Vec<String>>,
+}
+
+impl Validate for NotificationsRead {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.ids {
+            check::count(v.len(), None, Some(200), &format!("{at}/ids"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NotificationChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationChoice {
+    /// `kind`
+    pub kind: NotificationKind,
+    /// `on`
+    pub on: bool,
+}
+
+impl Validate for NotificationChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `NotificationChoices`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationChoices {
+    /// `choices`
+    pub choices: Vec<NotificationChoice>,
+}
+
+impl Validate for NotificationChoices {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.choices;
+        check::count(v.len(), None, Some(6), &format!("{at}/choices"))?;
+        {
+            let at = &format!("{at}/choices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// starttls starts encryption on the usual port, tls is encrypted from the first byte, none is only for a mail server on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MailSecurity {
+    /// `starttls`
+    #[serde(rename = "starttls")]
+    Starttls,
+    /// `tls`
+    #[serde(rename = "tls")]
+    Tls,
+    /// `none`
+    #[serde(rename = "none")]
+    None,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl MailSecurity {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Starttls => "starttls",
+            Self::Tls => "tls",
+            Self::None => "none",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for MailSecurity {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of starttls, tls, none")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `MailServer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MailServer {
+    /// The mail server's name. Empty means there is none.
+    pub host: String,
+    /// `port`
+    pub port: i32,
+    /// `security`
+    pub security: MailSecurity,
+    /// `user`
+    pub user: String,
+    /// The address mail is sent from. The user is used when this is empty.
+    pub from: String,
+    /// Whether there is a password. It is never sent back.
+    #[serde(rename = "passwordSet")]
+    pub password_set: bool,
+}
+
+impl Validate for MailServer {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.security;
+        v.validate(&format!("{at}/security"))?;
+
+        Ok(())
+    }
+}
+
+/// `MailServerSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailServerSave {
+    /// The mail server's name. Empty means there is none, and nothing is checked.
+    pub host: String,
+    /// 0 or left out is the usual one: 587 for starttls, 465 for tls, 25 for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<i32>,
+    /// `security`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security: Option<MailSecurity>,
+    /// `user`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    /// `from`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Left empty keeps the one there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// Takes the password away.
+    #[serde(rename = "clearPassword")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_password: Option<bool>,
+}
+
+impl Validate for MailServerSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.host;
+        check::length(v, None, Some(253), &format!("{at}/host"))?;
+
+        if let Some(v) = &self.port {
+            check::range(i64::from(*v), Some(0), Some(65535), &format!("{at}/port"))?;
+        }
+        if let Some(v) = &self.security {
+            v.validate(&format!("{at}/security"))?;
+        }
+        if let Some(v) = &self.user {
+            check::length(v, None, Some(200), &format!("{at}/user"))?;
+        }
+        if let Some(v) = &self.from {
+            check::length(v, None, Some(254), &format!("{at}/from"))?;
+        }
+        if let Some(v) = &self.password {
+            check::length(v.expose(), None, Some(500), &format!("{at}/password"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NotificationChannel`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationChannel {
+    /// `emailOn`
+    #[serde(rename = "emailOn")]
+    pub email_on: bool,
+    /// `emailTo`
+    #[serde(rename = "emailTo")]
+    pub email_to: String,
+    /// `webhookOn`
+    #[serde(rename = "webhookOn")]
+    pub webhook_on: bool,
+    /// `webhookUrl`
+    #[serde(rename = "webhookUrl")]
+    pub webhook_url: String,
+    /// Whether the webhook signs what it sends with a secret. The secret is never sent back.
+    #[serde(rename = "secretSet")]
+    pub secret_set: bool,
+}
+
+impl Validate for NotificationChannel {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `NotificationChannelSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationChannelSave {
+    /// `emailOn`
+    #[serde(rename = "emailOn")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_on: Option<bool>,
+    /// `emailTo`
+    #[serde(rename = "emailTo")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_to: Option<String>,
+    /// `webhookOn`
+    #[serde(rename = "webhookOn")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_on: Option<bool>,
+    /// `webhookUrl`
+    #[serde(rename = "webhookUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_url: Option<String>,
+    /// Left empty keeps the one there.
+    #[serde(rename = "webhookSecret")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_secret: Option<Secret>,
+    /// Takes the secret away.
+    #[serde(rename = "clearSecret")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_secret: Option<bool>,
+}
+
+impl Validate for NotificationChannelSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.email_to {
+            check::length(v, None, Some(254), &format!("{at}/emailTo"))?;
+        }
+        if let Some(v) = &self.webhook_url {
+            check::length(v, None, Some(2000), &format!("{at}/webhookUrl"))?;
+        }
+        if let Some(v) = &self.webhook_secret {
+            check::length(v.expose(), None, Some(200), &format!("{at}/webhookSecret"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `NotificationChannels`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotificationChannels {
+    /// `smtp`
+    pub smtp: MailServer,
+    /// `channel`
+    pub channel: NotificationChannel,
+}
+
+impl Validate for NotificationChannels {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.smtp;
+        v.validate(&format!("{at}/smtp"))?;
+
+        let v = &self.channel;
+        v.validate(&format!("{at}/channel"))?;
+
+        Ok(())
+    }
+}
+
+/// `NotificationChannelsSave`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationChannelsSave {
+    /// `smtp`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub smtp: Option<MailServerSave>,
+    /// `channel`
+    pub channel: NotificationChannelSave,
+}
+
+impl Validate for NotificationChannelsSave {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.smtp {
+            v.validate(&format!("{at}/smtp"))?;
+        }
+        let v = &self.channel;
+        v.validate(&format!("{at}/channel"))?;
+
+        Ok(())
+    }
+}
+
 /// `OfflineSize`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OfflineSize {
@@ -14016,6 +16956,1077 @@ impl Validate for OfflineRenewals {
         let v = &self.items;
         {
             let at = &format!("{at}/items");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// How a device was put on the list. signed-in means an app did it while signed in; invite means it showed an invite or a code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pHow {
+    /// `signed-in`
+    #[serde(rename = "signed-in")]
+    SignedIn,
+    /// `invite`
+    #[serde(rename = "invite")]
+    Invite,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pHow {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SignedIn => "signed-in",
+            Self::Invite => "invite",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pHow {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of signed-in, invite")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// ok is fine, warn works but could be better or isn't known yet, fail doesn't work, off was turned off by the owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pCheckState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pCheckState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+            Self::Off => "off",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pCheckState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, warn, fail, off")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// wait means it is too soon to say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pVerdictState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+    /// `wait`
+    #[serde(rename = "wait")]
+    Wait,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pVerdictState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+            Self::Wait => "wait",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pVerdictState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, warn, fail, wait")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `P2pTestState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pTestState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pTestState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pTestState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, warn, fail")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// What the device was doing. connect is an ordinary connection from a device on the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum P2pAttemptKind {
+    /// `invite`
+    #[serde(rename = "invite")]
+    Invite,
+    /// `code`
+    #[serde(rename = "code")]
+    Code,
+    /// `connect`
+    #[serde(rename = "connect")]
+    Connect,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl P2pAttemptKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Invite => "invite",
+            Self::Code => "code",
+            Self::Connect => "connect",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for P2pAttemptKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of invite, code, connect")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Which routes a connection may take. With all off only addresses already known are tried.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pLayers {
+    /// Look the server up on the public address book. The server announces its ID and IP address there.
+    pub dht: bool,
+    /// Public relays may pass connections.
+    pub relay: bool,
+    /// Turn a relayed connection into a direct one. Arranged through a relay, so off when relay is.
+    #[serde(rename = "holePunch")]
+    pub hole_punch: bool,
+    /// Ask the router to forward the port.
+    #[serde(rename = "portMap")]
+    pub port_map: bool,
+    /// Ask the router to let IPv6 in.
+    pub ipv6: bool,
+}
+
+impl Validate for P2pLayers {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pInfo {
+    /// `enabled`
+    pub enabled: bool,
+    /// The server's connection ID, which apps dial.
+    #[serde(rename = "serverId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
+    /// Where the server was last reachable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub addrs: Option<Vec<String>>,
+    /// `devicesOnly`
+    #[serde(rename = "devicesOnly")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices_only: Option<bool>,
+    /// `layers`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<P2pLayers>,
+    /// `staticRelays`
+    #[serde(rename = "staticRelays")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub static_relays: Option<Vec<String>>,
+    /// `serverName`
+    #[serde(rename = "serverName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_name: Option<String>,
+    /// Whether the device asked about is on the list for this profile. Only with the device query.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enrolled: Option<bool>,
+}
+
+impl Validate for P2pInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.layers {
+            v.validate(&format!("{at}/layers"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pDevice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pDevice {
+    /// The ID of its key.
+    pub id: String,
+    /// `accountId`
+    #[serde(rename = "accountId")]
+    pub account_id: String,
+    /// The profile's name. Only when an administrator lists everyone's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// `name`
+    pub name: String,
+    /// `platform`
+    pub platform: String,
+    /// `how`
+    pub how: P2pHow,
+    /// `createdAt`
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    /// Left out until its first request.
+    #[serde(rename = "lastSeen")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<String>,
+    /// How it last connected: local, direct or relayed.
+    #[serde(rename = "lastPath")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_path: Option<String>,
+    /// Requests get through now.
+    pub connected: bool,
+    /// How it is connected now: local, direct or relayed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// It has never made a request: showing an invite is not connecting.
+    pub pending: bool,
+    /// Why it isn't connected, when there is something to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// It belongs to whoever asked.
+    pub mine: bool,
+}
+
+impl Validate for P2pDevice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.how;
+        v.validate(&format!("{at}/how"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pDeviceList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pDeviceList {
+    /// `devices`
+    pub devices: Vec<P2pDevice>,
+}
+
+impl Validate for P2pDeviceList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.devices;
+        {
+            let at = &format!("{at}/devices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `P2pDeviceNew`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pDeviceNew {
+    /// The ID of the device's key.
+    pub id: String,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `platform`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+}
+
+impl Validate for P2pDeviceNew {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.id;
+        check::length(v, None, Some(100), &format!("{at}/id"))?;
+
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(200), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.platform {
+            check::length(v, None, Some(100), &format!("{at}/platform"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pInviteRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct P2pInviteRequest {
+    /// The profile the device will sign in as. Left out for your own.
+    #[serde(rename = "userId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    /// Your password again, when the device will sign in as an administrator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// `twoFactorCode`
+    #[serde(rename = "twoFactorCode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_factor_code: Option<String>,
+}
+
+impl Validate for P2pInviteRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.password {
+            check::length(v.expose(), None, Some(256), &format!("{at}/password"))?;
+        }
+        if let Some(v) = &self.two_factor_code {
+            check::length(v, None, Some(32), &format!("{at}/twoFactorCode"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pInvite`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pInvite {
+    /// wittymedia://p2p/... For a QR code. It is a way in for fifteen minutes: keep it out of logs.
+    pub link: String,
+    /// `expiresInSec`
+    #[serde(rename = "expiresInSec")]
+    pub expires_in_sec: i32,
+    /// `user`
+    pub user: Account,
+    /// The end of the server's ID, to compare by eye with what the device shows.
+    #[serde(rename = "idEnding")]
+    pub id_ending: String,
+}
+
+impl Validate for P2pInvite {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.user;
+        v.validate(&format!("{at}/user"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pJoinRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pJoinRequest {
+    /// What the device shows: eight letters and digits, in either case, with or without the dash.
+    pub code: String,
+    /// `userId`
+    #[serde(rename = "userId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    /// `password`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// `twoFactorCode`
+    #[serde(rename = "twoFactorCode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_factor_code: Option<String>,
+}
+
+impl Validate for P2pJoinRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.code;
+        check::length(v, None, Some(40), &format!("{at}/code"))?;
+
+        if let Some(v) = &self.password {
+            check::length(v.expose(), None, Some(256), &format!("{at}/password"))?;
+        }
+        if let Some(v) = &self.two_factor_code {
+            check::length(v, None, Some(32), &format!("{at}/twoFactorCode"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pJoin`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pJoin {
+    /// `expiresInSec`
+    #[serde(rename = "expiresInSec")]
+    pub expires_in_sec: i32,
+    /// `user`
+    pub user: Account,
+}
+
+impl Validate for P2pJoin {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.user;
+        v.validate(&format!("{at}/user"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pOwnRelay`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pOwnRelay {
+    /// `addr`
+    pub addr: String,
+    /// Whether an access key is kept. It is never sent back.
+    #[serde(rename = "hasKey")]
+    pub has_key: bool,
+}
+
+impl Validate for P2pOwnRelay {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pOwnRelayChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pOwnRelayChange {
+    /// `addr`
+    pub addr: String,
+    /// Left out or empty keeps the one saved for the same address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<Secret>,
+}
+
+impl Validate for P2pOwnRelayChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.addr;
+        check::length(v, None, Some(300), &format!("{at}/addr"))?;
+
+        if let Some(v) = &self.key {
+            check::length(v.expose(), None, Some(200), &format!("{at}/key"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pSettings`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pSettings {
+    /// `enabled`
+    pub enabled: bool,
+    /// UDP and TCP. 0 until it is chosen, once, when this is first turned on.
+    pub port: i32,
+    /// `layers`
+    pub layers: P2pLayers,
+    /// Only devices on the list may connect. Off, anyone who has the server's ID reaches the sign-in page.
+    #[serde(rename = "devicesOnly")]
+    pub devices_only: bool,
+    /// The most sent through a relay, in kilobits a second. 0 for no limit.
+    #[serde(rename = "relayKbps")]
+    pub relay_kbps: i32,
+    /// This server is offered as a relay to others while it can be reached from outside.
+    #[serde(rename = "relayForOthers")]
+    pub relay_for_others: bool,
+    /// `staticRelays`
+    #[serde(rename = "staticRelays")]
+    pub static_relays: Vec<String>,
+    /// What is lent others as a relay, in kilobits a second. 0 for no limit.
+    #[serde(rename = "shareKbps")]
+    pub share_kbps: i32,
+    /// The picture size through this server's relay, in lines. 0 for any.
+    #[serde(rename = "shareMaxHeight")]
+    pub share_max_height: i32,
+    /// `ownRelays`
+    #[serde(rename = "ownRelays")]
+    pub own_relays: Vec<P2pOwnRelay>,
+}
+
+impl Validate for P2pSettings {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.layers;
+        v.validate(&format!("{at}/layers"))?;
+
+        let v = &self.own_relays;
+        {
+            let at = &format!("{at}/ownRelays");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `P2pSettingsChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct P2pSettingsChange {
+    /// `enabled`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// 1024 to 65535, or 0 to keep the one chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<i32>,
+    /// `layers`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<P2pLayers>,
+    /// `devicesOnly`
+    #[serde(rename = "devicesOnly")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub devices_only: Option<bool>,
+    /// 0, or 250 to 1000000.
+    #[serde(rename = "relayKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_kbps: Option<i32>,
+    /// `relayForOthers`
+    #[serde(rename = "relayForOthers")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_for_others: Option<bool>,
+    /// Each ends in /p2p/ and the relay's ID.
+    #[serde(rename = "staticRelays")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub static_relays: Option<Vec<String>>,
+    /// 0, or 500 to 1000000.
+    #[serde(rename = "shareKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_kbps: Option<i32>,
+    /// 0, or 144 to 4320.
+    #[serde(rename = "shareMaxHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_max_height: Option<i32>,
+    /// `ownRelays`
+    #[serde(rename = "ownRelays")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_relays: Option<Vec<P2pOwnRelayChange>>,
+    /// The owner read who is contacted. Needed to turn it on, and to let any device reach the sign-in page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept: Option<bool>,
+}
+
+impl Validate for P2pSettingsChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.port {
+            check::range(i64::from(*v), Some(0), Some(65535), &format!("{at}/port"))?;
+        }
+        if let Some(v) = &self.layers {
+            v.validate(&format!("{at}/layers"))?;
+        }
+        if let Some(v) = &self.relay_kbps {
+            check::range(i64::from(*v), Some(0), Some(1000000), &format!("{at}/relayKbps"))?;
+        }
+        if let Some(v) = &self.static_relays {
+            check::count(v.len(), None, Some(8), &format!("{at}/staticRelays"))?;
+            {
+                let at = &format!("{at}/staticRelays");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(300), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.share_kbps {
+            check::range(i64::from(*v), Some(0), Some(1000000), &format!("{at}/shareKbps"))?;
+        }
+        if let Some(v) = &self.share_max_height {
+            check::range(i64::from(*v), Some(0), Some(4320), &format!("{at}/shareMaxHeight"))?;
+        }
+        if let Some(v) = &self.own_relays {
+            check::count(v.len(), None, Some(4), &format!("{at}/ownRelays"))?;
+            {
+                let at = &format!("{at}/ownRelays");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// One outside party the feature talks to, and which switch stops it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pThirdParty {
+    /// `layer`
+    pub layer: String,
+    /// `who`
+    pub who: String,
+    /// `sees`
+    pub sees: String,
+}
+
+impl Validate for P2pThirdParty {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pSettingsView`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pSettingsView {
+    /// `settings`
+    pub settings: P2pSettings,
+    /// `running`
+    pub running: bool,
+    /// `serverId`
+    #[serde(rename = "serverId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
+    /// Why the helper couldn't be started or told, when it couldn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `thirdParties`
+    #[serde(rename = "thirdParties")]
+    pub third_parties: Vec<P2pThirdParty>,
+}
+
+impl Validate for P2pSettingsView {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.settings;
+        v.validate(&format!("{at}/settings"))?;
+
+        let v = &self.third_parties;
+        {
+            let at = &format!("{at}/thirdParties");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `P2pCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pCheck {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `state`
+    pub state: P2pCheckState,
+    /// `detail`
+    pub detail: String,
+    /// What to do about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+impl Validate for P2pCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pVerdict`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pVerdict {
+    /// `state`
+    pub state: P2pVerdictState,
+    /// `title`
+    pub title: String,
+    /// `detail`
+    pub detail: String,
+    /// `todo`
+    pub todo: Vec<String>,
+}
+
+impl Validate for P2pVerdict {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// What the node has done since it started.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pCounters {
+    /// `streamsDirect`
+    #[serde(rename = "streamsDirect")]
+    pub streams_direct: i64,
+    /// `streamsRelayed`
+    #[serde(rename = "streamsRelayed")]
+    pub streams_relayed: i64,
+    /// `refusedNotListed`
+    #[serde(rename = "refusedNotListed")]
+    pub refused_not_listed: i64,
+    /// `refusedTooMany`
+    #[serde(rename = "refusedTooMany")]
+    pub refused_too_many: i64,
+    /// `enrols`
+    pub enrols: i64,
+    /// `enrolsRefused`
+    #[serde(rename = "enrolsRefused")]
+    pub enrols_refused: i64,
+    /// `pathChanges`
+    #[serde(rename = "pathChanges")]
+    pub path_changes: i64,
+    /// `relayedBytesSent`
+    #[serde(rename = "relayedBytesSent")]
+    pub relayed_bytes_sent: i64,
+    /// `registrations`
+    pub registrations: i64,
+    /// `registrationsFailed`
+    #[serde(rename = "registrationsFailed")]
+    pub registrations_failed: i64,
+}
+
+impl Validate for P2pCounters {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What the helper reported about the node.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pNode {
+    /// unknown, public or private.
+    pub reachability: String,
+    /// open, strict or unknown.
+    #[serde(rename = "natUdp")]
+    pub nat_udp: String,
+    /// `natTcp`
+    #[serde(rename = "natTcp")]
+    pub nat_tcp: String,
+    /// `dhtPeers`
+    #[serde(rename = "dhtPeers")]
+    pub dht_peers: i32,
+    /// How many relays hold a place for this server.
+    pub relays: i32,
+    /// How many devices are connected now.
+    pub connected: i32,
+    /// `startedAt`
+    #[serde(rename = "startedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+    /// This server lends its connection to others as a relay now.
+    #[serde(rename = "relayService")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_service: Option<bool>,
+    /// What it allows others as a relay, in words, while it lends.
+    #[serde(rename = "relayOffer")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_offer: Option<String>,
+}
+
+impl Validate for P2pNode {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pStatus`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pStatus {
+    /// `running`
+    pub running: bool,
+    /// `serverId`
+    #[serde(rename = "serverId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<String>,
+    /// `addrs`
+    pub addrs: Vec<String>,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `node`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<P2pNode>,
+    /// `counters`
+    pub counters: P2pCounters,
+    /// `steps`
+    pub steps: Vec<P2pCheck>,
+    /// `verdict`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<P2pVerdict>,
+}
+
+impl Validate for P2pStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.node {
+            v.validate(&format!("{at}/node"))?;
+        }
+        let v = &self.counters;
+        v.validate(&format!("{at}/counters"))?;
+
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.verdict {
+            v.validate(&format!("{at}/verdict"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pCheckResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pCheckResult {
+    /// `checks`
+    pub checks: Vec<P2pCheck>,
+    /// `at`
+    pub at: String,
+    /// `verdict`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<P2pVerdict>,
+}
+
+impl Validate for P2pCheckResult {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.checks;
+        {
+            let at = &format!("{at}/checks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.verdict {
+            v.validate(&format!("{at}/verdict"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pTestStep`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pTestStep {
+    /// `name`
+    pub name: String,
+    /// `state`
+    pub state: P2pTestState,
+    /// `detail`
+    pub detail: String,
+}
+
+impl Validate for P2pTestStep {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pTestResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pTestResult {
+    /// `steps`
+    pub steps: Vec<P2pTestStep>,
+    /// `failed`
+    pub failed: i32,
+    /// `verdict`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<P2pVerdict>,
+}
+
+impl Validate for P2pTestResult {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.verdict {
+            v.validate(&format!("{at}/verdict"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `P2pRelayCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct P2pRelayCheck {
+    /// `addr`
+    pub addr: String,
+}
+
+impl Validate for P2pRelayCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.addr;
+        check::length(v, None, Some(300), &format!("{at}/addr"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pRelayCheckResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pRelayCheckResult {
+    /// `ok`
+    pub ok: bool,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// What the relay allows, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allows: Option<String>,
+}
+
+impl Validate for P2pRelayCheckResult {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pStep`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pStep {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+}
+
+impl Validate for P2pStep {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `P2pAttempt`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pAttempt {
+    /// The latest, when count is above 1.
+    pub at: String,
+    /// `device`
+    pub device: String,
+    /// The end of its ID.
+    pub short: String,
+    /// What it is called on the list, or what it called itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// It is on the list.
+    pub listed: bool,
+    /// `kind`
+    pub kind: P2pAttemptKind,
+    /// `ok`
+    pub ok: bool,
+    /// The step that failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// The step that failed, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// A stable name for why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// `reason`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// `path`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// The same try repeated within a minute.
+    pub count: i32,
+}
+
+impl Validate for P2pAttempt {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `P2pAttemptList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct P2pAttemptList {
+    /// `attempts`
+    pub attempts: Vec<P2pAttempt>,
+    /// `steps`
+    pub steps: Vec<P2pStep>,
+}
+
+impl Validate for P2pAttemptList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.attempts;
+        {
+            let at = &format!("{at}/attempts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
@@ -14807,6 +18818,10 @@ pub struct Playback {
     pub subtitle_tracks: Vec<Track>,
     /// `chapters`
     pub chapters: Vec<PlaybackChapter>,
+    /// The fastest this may be played, in hundredths of the usual speed. Offer no faster one.
+    #[serde(rename = "maxSpeedPercent")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_speed_percent: Option<i32>,
 }
 
 impl Validate for Playback {
@@ -15326,6 +19341,8 @@ impl Validate for PlaybackProfile {
 pub struct PlaybackProfiles {
     /// `profiles`
     pub profiles: Vec<PlaybackProfile>,
+    /// The picture sizes a player's quality menu offers, largest first.
+    pub qualities: Vec<PictureQuality>,
 }
 
 impl Validate for PlaybackProfiles {
@@ -15338,6 +19355,31 @@ impl Validate for PlaybackProfiles {
             }
         }
 
+        let v = &self.qualities;
+        {
+            let at = &format!("{at}/qualities");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `PictureQuality`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PictureQuality {
+    /// `name`
+    pub name: String,
+    /// `height`
+    pub height: i32,
+    /// Picture and sound together, at most.
+    pub kbps: i32,
+}
+
+impl Validate for PictureQuality {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -15383,6 +19425,245 @@ pub struct Track {
 }
 
 impl Validate for Track {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The kind of library an agent is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MetadataAgentKind {
+    /// `movies`
+    #[serde(rename = "movies")]
+    Movies,
+    /// `discs`
+    #[serde(rename = "discs")]
+    Discs,
+    /// `videos`
+    #[serde(rename = "videos")]
+    Videos,
+    /// `books`
+    #[serde(rename = "books")]
+    Books,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl MetadataAgentKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Movies => "movies",
+            Self::Discs => "discs",
+            Self::Videos => "videos",
+            Self::Books => "books",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for MetadataAgentKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of movies, discs, videos, books")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `MetadataAgent`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetadataAgent {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// The address, with {title}, {year} and {type} where those go.
+    pub url: String,
+    /// The name of the header its key goes in, when it has one. The key itself is never shown.
+    #[serde(rename = "headerName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_name: Option<String>,
+    /// `kinds`
+    pub kinds: Vec<MetadataAgentKind>,
+    /// `enabled`
+    pub enabled: bool,
+}
+
+impl Validate for MetadataAgent {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kinds;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetadataAgentList {
+    /// `agents`
+    pub agents: Vec<MetadataAgent>,
+}
+
+impl Validate for MetadataAgentList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.agents;
+        {
+            let at = &format!("{at}/agents");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetadataAgentInput {
+    /// Lower case letters, digits and hyphens.
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `url`
+    pub url: String,
+    /// A header with its key, as "Name: value". Left out keeps the saved one, as long as the address stays on the same host; empty takes it away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<Secret>,
+    /// `kinds`
+    pub kinds: Vec<MetadataAgentKind>,
+    /// `enabled`
+    pub enabled: bool,
+}
+
+impl Validate for MetadataAgentInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.id;
+        check::length(v, Some(1), Some(40), &format!("{at}/id"))?;
+
+        let v = &self.name;
+        check::length(v, Some(1), Some(60), &format!("{at}/name"))?;
+
+        let v = &self.url;
+        check::length(v, Some(1), Some(2000), &format!("{at}/url"))?;
+
+        if let Some(v) = &self.header {
+            check::length(v.expose(), None, Some(2048), &format!("{at}/header"))?;
+        }
+        let v = &self.kinds;
+        check::count(v.len(), None, Some(10), &format!("{at}/kinds"))?;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentsInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetadataAgentsInput {
+    /// `agents`
+    pub agents: Vec<MetadataAgentInput>,
+}
+
+impl Validate for MetadataAgentsInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.agents;
+        check::count(v.len(), None, Some(20), &format!("{at}/agents"))?;
+        {
+            let at = &format!("{at}/agents");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentTest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetadataAgentTest {
+    /// `agent`
+    pub agent: MetadataAgentInput,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// `kind`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<MetadataAgentKind>,
+}
+
+impl Validate for MetadataAgentTest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.agent;
+        v.validate(&format!("{at}/agent"))?;
+
+        let v = &self.title;
+        check::length(v, Some(1), Some(200), &format!("{at}/title"))?;
+
+        if let Some(v) = &self.year {
+            check::range(i64::from(*v), Some(1800), Some(3000), &format!("{at}/year"))?;
+        }
+        if let Some(v) = &self.kind {
+            v.validate(&format!("{at}/kind"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `MetadataAgentFinding`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetadataAgentFinding {
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// `overview`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overview: Option<String>,
+    /// `tagline`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tagline: Option<String>,
+    /// `genres`
+    pub genres: Vec<String>,
+    /// `rating`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f64>,
+    /// `contentRating`
+    #[serde(rename = "contentRating")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_rating: Option<String>,
+    /// `studio`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub studio: Option<String>,
+    /// `runtimeMinutes`
+    #[serde(rename = "runtimeMinutes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_minutes: Option<i32>,
+    /// Whether it has a poster for it.
+    pub picture: bool,
+}
+
+impl Validate for MetadataAgentFinding {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -15870,6 +20151,2215 @@ impl Validate for QueueList {
     }
 }
 
+/// `RemoteControlInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteControlInfo {
+    /// Whether the server has remote control on.
+    pub enabled: bool,
+    /// Whether this profile may play on and steer devices. False when the server has it off, or the profile's limits do.
+    #[serde(rename = "canControl")]
+    pub can_control: bool,
+    /// The protocol version the server speaks.
+    pub v: i32,
+    /// The oldest it accepts.
+    #[serde(rename = "minV")]
+    pub min_v: i32,
+    /// Whether this account may control devices signed in as other accounts.
+    #[serde(rename = "controlOthers")]
+    pub control_others: bool,
+    /// The kinds of device.
+    pub kinds: Vec<String>,
+    /// The features a device can say it has.
+    pub features: Vec<String>,
+    /// The kinds of item a device can say it plays.
+    #[serde(rename = "mediaKinds")]
+    pub media_kinds: Vec<String>,
+    /// The keys a navigate command can press.
+    #[serde(rename = "navigateKeys")]
+    pub navigate_keys: Vec<String>,
+    /// `limits`
+    pub limits: RemoteLimits,
+}
+
+impl Validate for RemoteControlInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.limits;
+        v.validate(&format!("{at}/limits"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteLimits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteLimits {
+    /// `devicesPerAccount`
+    #[serde(rename = "devicesPerAccount")]
+    pub devices_per_account: i32,
+    /// How many controllers an account may have watching.
+    #[serde(rename = "watchersPerAccount")]
+    pub watchers_per_account: i32,
+    /// How many commands may wait for one device.
+    #[serde(rename = "commandQueue")]
+    pub command_queue: i32,
+    /// `stateBytes`
+    #[serde(rename = "stateBytes")]
+    pub state_bytes: i32,
+    /// `commandBytes`
+    #[serde(rename = "commandBytes")]
+    pub command_bytes: i32,
+    /// The shortest time between a device's reports, on average.
+    #[serde(rename = "stateEveryMs")]
+    pub state_every_ms: i32,
+    /// The shortest time between an account's commands, on average.
+    #[serde(rename = "commandEveryMs")]
+    pub command_every_ms: i32,
+    /// How often a device must report.
+    #[serde(rename = "heartbeatSec")]
+    pub heartbeat_sec: i32,
+    /// How long a device may be quiet before it is forgotten.
+    #[serde(rename = "idleSec")]
+    pub idle_sec: i32,
+    /// How long a device has to open its channel, or to come back to it.
+    #[serde(rename = "reconnectSec")]
+    pub reconnect_sec: i32,
+    /// How long a command waits for the device's answer.
+    #[serde(rename = "ackTimeoutMs")]
+    pub ack_timeout_ms: i32,
+    /// The most items in a queue.
+    #[serde(rename = "queueItems")]
+    pub queue_items: i32,
+}
+
+impl Validate for RemoteLimits {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteAccount`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAccount {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// What other people are shown for it.
+    #[serde(rename = "displayName")]
+    pub display_name: String,
+    /// `role`
+    pub role: Role,
+    /// `controlOthers`
+    #[serde(rename = "controlOthers")]
+    pub control_others: bool,
+}
+
+impl Validate for RemoteAccount {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.role;
+        v.validate(&format!("{at}/role"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteAccountList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAccountList {
+    /// `enabled`
+    pub enabled: bool,
+    /// `accounts`
+    pub accounts: Vec<RemoteAccount>,
+}
+
+impl Validate for RemoteAccountList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.accounts;
+        {
+            let at = &format!("{at}/accounts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RemoteAccountChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteAccountChange {
+    /// `controlOthers`
+    #[serde(rename = "controlOthers")]
+    pub control_others: bool,
+}
+
+impl Validate for RemoteAccountChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What a device can do. A word the server doesn't know is left out of what is agreed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RemoteCapabilities {
+    /// `mediaKinds`
+    #[serde(rename = "mediaKinds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media_kinds: Option<Vec<String>>,
+    /// `features`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub features: Option<Vec<String>>,
+}
+
+impl Validate for RemoteCapabilities {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteAnnounce`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RemoteAnnounce {
+    /// The protocol version it speaks. Left out means the server's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<i32>,
+    /// The id it had before, to come back as the same device.
+    #[serde(rename = "deviceId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
+    /// What to call it. Left out means a name made from the request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// web, tv, phone, tablet, desktop or other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// `capabilities`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capabilities: Option<RemoteCapabilities>,
+}
+
+impl Validate for RemoteAnnounce {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.capabilities {
+            v.validate(&format!("{at}/capabilities"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteAnnounced`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAnnounced {
+    /// `v`
+    pub v: i32,
+    /// `minV`
+    #[serde(rename = "minV")]
+    pub min_v: i32,
+    /// `deviceId`
+    #[serde(rename = "deviceId")]
+    pub device_id: String,
+    /// `name`
+    pub name: String,
+    /// `kind`
+    pub kind: String,
+    /// `capabilities`
+    pub capabilities: RemoteCapabilities,
+    /// `heartbeatSec`
+    #[serde(rename = "heartbeatSec")]
+    pub heartbeat_sec: i32,
+    /// `openWithinSec`
+    #[serde(rename = "openWithinSec")]
+    pub open_within_sec: i32,
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+}
+
+impl Validate for RemoteAnnounced {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.capabilities;
+        v.validate(&format!("{at}/capabilities"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteTrack`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteTrack {
+    /// `id`
+    pub id: String,
+    /// `label`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// `lang`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+}
+
+impl Validate for RemoteTrack {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What a device is doing. A report is tidied, never refused for being a little wrong. A field a newer protocol adds is ignored.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RemoteDeviceState {
+    /// `v`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<i32>,
+    /// idle, playing, paused or buffering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// What it is playing.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// `positionSec`
+    #[serde(rename = "positionSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_sec: Option<f64>,
+    /// `durationSec`
+    #[serde(rename = "durationSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_sec: Option<f64>,
+    /// `rate`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<f64>,
+    /// 0 to 1, when it has a volume.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
+    /// `muted`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muted: Option<bool>,
+    /// The sound track in use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// The subtitle track in use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// `audioTracks`
+    #[serde(rename = "audioTracks")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_tracks: Option<Vec<RemoteTrack>>,
+    /// `subtitleTracks`
+    #[serde(rename = "subtitleTracks")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_tracks: Option<Vec<RemoteTrack>>,
+    /// `queue`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<Vec<String>>,
+    /// `queueIndex`
+    #[serde(rename = "queueIndex")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_index: Option<i32>,
+    /// Where in its interface it is, when it isn't playing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen: Option<String>,
+}
+
+impl Validate for RemoteDeviceState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.audio_tracks {
+            {
+                let at = &format!("{at}/audioTracks");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.subtitle_tracks {
+            {
+                let at = &format!("{at}/subtitleTracks");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteDevice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteDevice {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `kind`
+    pub kind: String,
+    /// The account it is signed in as.
+    #[serde(rename = "userId")]
+    pub user_id: String,
+    /// That account's name, as others are shown it.
+    #[serde(rename = "userName")]
+    pub user_name: String,
+    /// `v`
+    pub v: i32,
+    /// `capabilities`
+    pub capabilities: RemoteCapabilities,
+    /// Its channel is open, so a command can reach it.
+    pub online: bool,
+    /// `state`
+    pub state: RemoteDeviceState,
+    /// When it reported, in server milliseconds. A controller works out where a playing device is now from this and the state.
+    #[serde(rename = "stateAt")]
+    pub state_at: i64,
+    /// It is signed in as the caller's own account.
+    pub mine: bool,
+    /// And from this very sign-in, which is how an app finds itself in the list.
+    #[serde(rename = "thisSession")]
+    pub this_session: bool,
+    /// What it is playing, when the caller may see that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `itemKind`
+    #[serde(rename = "itemKind")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_kind: Option<String>,
+    /// It is playing something the caller may not see. The state then says only how it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+}
+
+impl Validate for RemoteDevice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.capabilities;
+        v.validate(&format!("{at}/capabilities"))?;
+
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteDeviceList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteDeviceList {
+    /// `devices`
+    pub devices: Vec<RemoteDevice>,
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+}
+
+impl Validate for RemoteDeviceList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.devices;
+        {
+            let at = &format!("{at}/devices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RemoteStateTaken`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteStateTaken {
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+}
+
+impl Validate for RemoteStateTaken {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteAnswer`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAnswer {
+    /// The command's id, as the channel gave it.
+    pub id: String,
+    /// `ok`
+    pub ok: bool,
+    /// Why it couldn't, when it couldn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl Validate for RemoteAnswer {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteCommand {
+    /// `v`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<i32>,
+    /// `type`
+    pub r#type: String,
+    /// play: the item.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// play: the queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<Vec<String>>,
+    /// play: where in the queue to start.
+    #[serde(rename = "queueIndex")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_index: Option<i32>,
+    /// play and seek: where, in seconds from the start.
+    #[serde(rename = "positionSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_sec: Option<f64>,
+    /// seek: this far from where it is now.
+    #[serde(rename = "bySec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_sec: Option<f64>,
+    /// play and audio: a track's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio: Option<String>,
+    /// play and subtitle: a track's id, or off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// volume: 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<f64>,
+    /// mute: on or off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muted: Option<bool>,
+    /// rate: 1 is normal speed, 0.25 to 4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<f64>,
+    /// navigate: up, down, left, right, select, back, home, menu or playpause.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// cast: the device to take over from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+}
+
+impl Validate for RemoteCommand {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteCommandDone`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RemoteCommandDone {
+    /// cast: whether the device that was taken over from stopped. When it didn't, the hand-over still happened.
+    #[serde(rename = "sourceStopped")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_stopped: Option<bool>,
+}
+
+impl Validate for RemoteCommandDone {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// off: no encrypted port. acme: a certificate from Let's Encrypt. cert: the certificate and key files you give.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HttpsMode {
+    /// `off`
+    #[serde(rename = "off")]
+    Off,
+    /// `acme`
+    #[serde(rename = "acme")]
+    Acme,
+    /// `cert`
+    #[serde(rename = "cert")]
+    Cert,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl HttpsMode {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Acme => "acme",
+            Self::Cert => "cert",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for HttpsMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of off, acme, cert")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteSettings`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSettings {
+    /// Devices away from home may connect.
+    pub enabled: bool,
+    /// How the way in is made: tailscale or netbird (a VPN), router (a forwarded port), proxy (a reverse proxy), vps (a rented server in front). Empty means none is chosen.
+    pub method: String,
+    /// The address people use from away, https only, such as https://media.example.com.
+    #[serde(rename = "publicUrl")]
+    pub public_url: String,
+    /// Reverse proxies whose forwarded addresses are believed: addresses or networks, separated by commas.
+    #[serde(rename = "trustedProxies")]
+    pub trusted_proxies: String,
+    /// Extra networks that count as home, separated by commas.
+    #[serde(rename = "homeNets")]
+    pub home_nets: String,
+    /// Networks that count as away even when they look like home, separated by commas.
+    #[serde(rename = "awayNets")]
+    pub away_nets: String,
+    /// The tallest picture sent to devices away from home: 360, 480, 720, 1080, 1440 or 2160. 0 is no limit.
+    #[serde(rename = "maxHeight")]
+    pub max_height: i32,
+    /// The most sent to devices away from home, such as 4M. Empty is no limit.
+    #[serde(rename = "maxBitrate")]
+    pub max_bitrate: String,
+    /// `httpsMode`
+    #[serde(rename = "httpsMode")]
+    pub https_mode: HttpsMode,
+    /// The port of the encrypted listener.
+    #[serde(rename = "httpsPort")]
+    pub https_port: i32,
+    /// The domain a Let's Encrypt certificate is for.
+    pub domain: String,
+    /// Where Let's Encrypt writes about the certificate. Optional.
+    pub email: String,
+    /// Whether Let's Encrypt's subscriber agreement is accepted.
+    #[serde(rename = "acceptTerms")]
+    pub accept_terms: bool,
+    /// The full path of your own certificate.
+    #[serde(rename = "certFile")]
+    pub cert_file: String,
+    /// The full path of its key.
+    #[serde(rename = "keyFile")]
+    pub key_file: String,
+    /// Ask the home router to forward the encrypted port.
+    #[serde(rename = "portMapping")]
+    pub port_mapping: bool,
+    /// The port people use from outside.
+    #[serde(rename = "externalPort")]
+    pub external_port: i32,
+    /// Let the internet in without encryption. Anyone on the way can read passwords and what is watched.
+    #[serde(rename = "allowPlainAway")]
+    pub allow_plain_away: bool,
+}
+
+impl Validate for RemoteSettings {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.https_mode;
+        v.validate(&format!("{at}/httpsMode"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteChange {
+    /// `enabled`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// One of tailscale, netbird, router, proxy and vps, or empty for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    /// `publicUrl`
+    #[serde(rename = "publicUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_url: Option<String>,
+    /// `trustedProxies`
+    #[serde(rename = "trustedProxies")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trusted_proxies: Option<String>,
+    /// `homeNets`
+    #[serde(rename = "homeNets")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_nets: Option<String>,
+    /// `awayNets`
+    #[serde(rename = "awayNets")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away_nets: Option<String>,
+    /// `maxHeight`
+    #[serde(rename = "maxHeight")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<i32>,
+    /// `maxBitrate`
+    #[serde(rename = "maxBitrate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_bitrate: Option<String>,
+    /// `httpsMode`
+    #[serde(rename = "httpsMode")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub https_mode: Option<HttpsMode>,
+    /// 0 is the usual 9443.
+    #[serde(rename = "httpsPort")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub https_port: Option<i32>,
+    /// `domain`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
+    /// `email`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// `acceptTerms`
+    #[serde(rename = "acceptTerms")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_terms: Option<bool>,
+    /// `certFile`
+    #[serde(rename = "certFile")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cert_file: Option<String>,
+    /// `keyFile`
+    #[serde(rename = "keyFile")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_file: Option<String>,
+    /// `portMapping`
+    #[serde(rename = "portMapping")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port_mapping: Option<bool>,
+    /// 0 is the usual 443.
+    #[serde(rename = "externalPort")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_port: Option<i32>,
+    /// Turning this on takes acceptPlainAway, and a session confirmed with the password a little while ago (confirmMe). Turning it off signs out the sessions made without encryption.
+    #[serde(rename = "allowPlainAway")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_plain_away: Option<bool>,
+    /// You accept what an unencrypted way in risks. Needed to turn allowPlainAway on.
+    #[serde(rename = "acceptPlainAway")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept_plain_away: Option<bool>,
+}
+
+impl Validate for RemoteChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.method {
+            check::length(v, None, Some(20), &format!("{at}/method"))?;
+        }
+        if let Some(v) = &self.public_url {
+            check::length(v, None, Some(300), &format!("{at}/publicUrl"))?;
+        }
+        if let Some(v) = &self.trusted_proxies {
+            check::length(v, None, Some(2000), &format!("{at}/trustedProxies"))?;
+        }
+        if let Some(v) = &self.home_nets {
+            check::length(v, None, Some(2000), &format!("{at}/homeNets"))?;
+        }
+        if let Some(v) = &self.away_nets {
+            check::length(v, None, Some(2000), &format!("{at}/awayNets"))?;
+        }
+        if let Some(v) = &self.max_height {
+            check::range(i64::from(*v), Some(0), Some(2160), &format!("{at}/maxHeight"))?;
+        }
+        if let Some(v) = &self.max_bitrate {
+            check::length(v, None, Some(20), &format!("{at}/maxBitrate"))?;
+        }
+        if let Some(v) = &self.https_mode {
+            v.validate(&format!("{at}/httpsMode"))?;
+        }
+        if let Some(v) = &self.https_port {
+            check::range(i64::from(*v), Some(0), Some(65535), &format!("{at}/httpsPort"))?;
+        }
+        if let Some(v) = &self.domain {
+            check::length(v, None, Some(253), &format!("{at}/domain"))?;
+        }
+        if let Some(v) = &self.email {
+            check::length(v, None, Some(254), &format!("{at}/email"))?;
+        }
+        if let Some(v) = &self.cert_file {
+            check::length(v, None, Some(1000), &format!("{at}/certFile"))?;
+        }
+        if let Some(v) = &self.key_file {
+            check::length(v, None, Some(1000), &format!("{at}/keyFile"))?;
+        }
+        if let Some(v) = &self.external_port {
+            check::range(i64::from(*v), Some(0), Some(65535), &format!("{at}/externalPort"))?;
+        }
+        Ok(())
+    }
+}
+
+/// good is working as chosen, waiting is asked for and not working yet, fault is something broken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum StandingLevel {
+    /// `good`
+    #[serde(rename = "good")]
+    Good,
+    /// `waiting`
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// `fault`
+    #[serde(rename = "fault")]
+    Fault,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl StandingLevel {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Good => "good",
+            Self::Waiting => "waiting",
+            Self::Fault => "fault",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for StandingLevel {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of good, waiting, fault")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteStanding`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteStanding {
+    /// `level`
+    pub level: StandingLevel,
+    /// What it is about, with the short answer.
+    pub subject: String,
+    /// The whole answer, in a sentence or two.
+    pub summary: String,
+    /// Devices at home.
+    pub home: String,
+    /// Devices away from home.
+    pub away: String,
+    /// How that is known.
+    pub checked: String,
+    /// Stays while the internet is let in unencrypted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+impl Validate for RemoteStanding {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.level;
+        v.validate(&format!("{at}/level"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteStatus`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteStatus {
+    /// `standing`
+    pub standing: RemoteStanding,
+    /// Empty until there is one.
+    #[serde(rename = "publicUrl")]
+    pub public_url: String,
+}
+
+impl Validate for RemoteStatus {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.standing;
+        v.validate(&format!("{at}/standing"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteRouteKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RemoteRouteKind {
+    /// `home`
+    #[serde(rename = "home")]
+    Home,
+    /// `vpn`
+    #[serde(rename = "vpn")]
+    Vpn,
+    /// `https`
+    #[serde(rename = "https")]
+    Https,
+    /// `plain`
+    #[serde(rename = "plain")]
+    Plain,
+    /// `proxy`
+    #[serde(rename = "proxy")]
+    Proxy,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RemoteRouteKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Vpn => "vpn",
+            Self::Https => "https",
+            Self::Plain => "plain",
+            Self::Proxy => "proxy",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RemoteRouteKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of home, vpn, https, plain, proxy")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// ok has been seen working or proven, waiting is set up and not seen yet, problem has a detail that says what is wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RouteState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `waiting`
+    #[serde(rename = "waiting")]
+    Waiting,
+    /// `problem`
+    #[serde(rename = "problem")]
+    Problem,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RouteState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Waiting => "waiting",
+            Self::Problem => "problem",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RouteState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, waiting, problem")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteRoute`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteRoute {
+    /// `kind`
+    pub kind: RemoteRouteKind,
+    /// `label`
+    pub label: String,
+    /// `state`
+    pub state: RouteState,
+    /// `urls`
+    pub urls: Vec<String>,
+    /// `detail`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+impl Validate for RemoteRoute {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `NoticeLevel`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NoticeLevel {
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `info`
+    #[serde(rename = "info")]
+    Info,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl NoticeLevel {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for NoticeLevel {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of warn, info")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteNotice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteNotice {
+    /// `level`
+    pub level: NoticeLevel,
+    /// `text`
+    pub text: String,
+    /// A path in the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+}
+
+impl Validate for RemoteNotice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.level;
+        v.validate(&format!("{at}/level"))?;
+
+        Ok(())
+    }
+}
+
+/// Where a request came from: machine is the server's own computer, home the home network, vpn a VPN, internet anywhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ClientPlace {
+    /// `machine`
+    #[serde(rename = "machine")]
+    Machine,
+    /// `home`
+    #[serde(rename = "home")]
+    Home,
+    /// `vpn`
+    #[serde(rename = "vpn")]
+    Vpn,
+    /// `internet`
+    #[serde(rename = "internet")]
+    Internet,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ClientPlace {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Machine => "machine",
+            Self::Home => "home",
+            Self::Vpn => "vpn",
+            Self::Internet => "internet",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ClientPlace {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of machine, home, vpn, internet")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteYou`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteYou {
+    /// `place`
+    pub place: ClientPlace,
+    /// http or https.
+    pub via: String,
+    /// `ip`
+    pub ip: String,
+}
+
+impl Validate for RemoteYou {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.place;
+        v.validate(&format!("{at}/place"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteVpn`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteVpn {
+    /// Tailscale, NetBird or VPN.
+    pub kind: String,
+    /// `ip`
+    pub ip: String,
+}
+
+impl Validate for RemoteVpn {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteCertificate`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteCertificate {
+    /// `names`
+    pub names: Vec<String>,
+    /// `issuer`
+    pub issuer: String,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    /// Whole days left. Negative once it has ended.
+    #[serde(rename = "daysLeft")]
+    pub days_left: i64,
+    /// `selfSigned`
+    #[serde(rename = "selfSigned")]
+    pub self_signed: bool,
+}
+
+impl Validate for RemoteCertificate {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteHttps`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteHttps {
+    /// `mode`
+    pub mode: HttpsMode,
+    /// The encrypted port is open.
+    pub running: bool,
+    /// `port`
+    pub port: i32,
+    /// What is wrong, when something is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// A certificate is being asked for now.
+    pub obtaining: bool,
+    /// `certificate`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<RemoteCertificate>,
+}
+
+impl Validate for RemoteHttps {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.mode;
+        v.validate(&format!("{at}/mode"))?;
+
+        if let Some(v) = &self.certificate {
+            v.validate(&format!("{at}/certificate"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteMapping`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteMapping {
+    /// The router is being asked to forward the port.
+    pub on: bool,
+    /// `protocol`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    /// `externalIp`
+    #[serde(rename = "externalIp")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_ip: Option<String>,
+    /// The router's outside address is shared with others, so nothing from the internet can reach it.
+    pub shared: bool,
+    /// Every port is forwarded and the outside address is a public one.
+    pub working: bool,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl Validate for RemoteMapping {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteRouter`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteRouter {
+    /// A router answered.
+    pub found: bool,
+    /// `protocol`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    /// `externalIp`
+    #[serde(rename = "externalIp")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_ip: Option<String>,
+    /// `shared`
+    pub shared: bool,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `checkedAt`
+    #[serde(rename = "checkedAt")]
+    pub checked_at: String,
+}
+
+impl Validate for RemoteRouter {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RemoteHit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteHit {
+    /// `at`
+    pub at: String,
+    /// `place`
+    pub place: ClientPlace,
+    /// `via`
+    pub via: String,
+    /// `ip`
+    pub ip: String,
+    /// It really came from outside the house.
+    pub proof: bool,
+}
+
+impl Validate for RemoteHit {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.place;
+        v.validate(&format!("{at}/place"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteTest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteTest {
+    /// The address to visit from outside.
+    pub url: String,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    pub expires_at: String,
+    /// `hit`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hit: Option<RemoteHit>,
+}
+
+impl Validate for RemoteTest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.hit {
+            v.validate(&format!("{at}/hit"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteTestStart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteTestStart {
+    /// One of the status's addresses.
+    pub address: String,
+}
+
+impl Validate for RemoteTestStart {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.address;
+        check::length(v, None, Some(300), &format!("{at}/address"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteView`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteView {
+    /// `settings`
+    pub settings: RemoteSettings,
+    /// A flag, a variable or the config file turns remote access on, and outranks the settings.
+    pub forced: bool,
+    /// `standing`
+    pub standing: RemoteStanding,
+    /// Where the server is reached from outside, as far as known.
+    #[serde(rename = "publicUrl")]
+    pub public_url: String,
+    /// `routes`
+    pub routes: Vec<RemoteRoute>,
+    /// `notices`
+    pub notices: Vec<RemoteNotice>,
+    /// `you`
+    pub you: RemoteYou,
+    /// The VPNs found on this computer.
+    pub vpns: Vec<RemoteVpn>,
+    /// `https`
+    pub https: RemoteHttps,
+    /// `mapping`
+    pub mapping: RemoteMapping,
+    /// `router`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub router: Option<RemoteRouter>,
+    /// `test`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<RemoteTest>,
+    /// `lastProof`
+    #[serde(rename = "lastProof")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_proof: Option<RemoteHit>,
+    /// What an outside test can try.
+    pub addresses: Vec<String>,
+    /// `homePort`
+    #[serde(rename = "homePort")]
+    pub home_port: String,
+    /// Why the saved settings could not be put to use, when they could not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// How many sessions were made without encryption from away.
+    #[serde(rename = "plainSessions")]
+    pub plain_sessions: i32,
+    /// After a change: how many sessions it signed out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<i32>,
+}
+
+impl Validate for RemoteView {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.settings;
+        v.validate(&format!("{at}/settings"))?;
+
+        let v = &self.standing;
+        v.validate(&format!("{at}/standing"))?;
+
+        let v = &self.routes;
+        {
+            let at = &format!("{at}/routes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.notices;
+        {
+            let at = &format!("{at}/notices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.you;
+        v.validate(&format!("{at}/you"))?;
+
+        let v = &self.vpns;
+        {
+            let at = &format!("{at}/vpns");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.https;
+        v.validate(&format!("{at}/https"))?;
+
+        let v = &self.mapping;
+        v.validate(&format!("{at}/mapping"))?;
+
+        if let Some(v) = &self.router {
+            v.validate(&format!("{at}/router"))?;
+        }
+        if let Some(v) = &self.test {
+            v.validate(&format!("{at}/test"))?;
+        }
+        if let Some(v) = &self.last_proof {
+            v.validate(&format!("{at}/lastProof"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemoteStepState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RemoteStepState {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `fail`
+    #[serde(rename = "fail")]
+    Fail,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RemoteStepState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Warn => "warn",
+            Self::Fail => "fail",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RemoteStepState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, warn, fail")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RemoteStep`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteStep {
+    /// `name`
+    pub name: String,
+    /// `state`
+    pub state: RemoteStepState,
+    /// `detail`
+    pub detail: String,
+}
+
+impl Validate for RemoteStep {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemoteCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteCheck {
+    /// `steps`
+    pub steps: Vec<RemoteStep>,
+}
+
+impl Validate for RemoteCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.steps;
+        {
+            let at = &format!("{at}/steps");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RemoteEnded`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteEnded {
+    /// `ended`
+    pub ended: i32,
+}
+
+impl Validate for RemoteEnded {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RepairArea`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepairArea {
+    /// `data`
+    #[serde(rename = "data")]
+    Data,
+    /// `metadata`
+    #[serde(rename = "metadata")]
+    Metadata,
+    /// `modules`
+    #[serde(rename = "modules")]
+    Modules,
+    /// `install`
+    #[serde(rename = "install")]
+    Install,
+    /// `features`
+    #[serde(rename = "features")]
+    Features,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RepairArea {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Data => "data",
+            Self::Metadata => "metadata",
+            Self::Modules => "modules",
+            Self::Install => "install",
+            Self::Features => "features",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RepairArea {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of data, metadata, modules, install, features")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RepairSeverity`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepairSeverity {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `info`
+    #[serde(rename = "info")]
+    Info,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `problem`
+    #[serde(rename = "problem")]
+    Problem,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RepairSeverity {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Info => "info",
+            Self::Warn => "warn",
+            Self::Problem => "problem",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RepairSeverity {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, info, warn, problem")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// safe loses nothing. careful changes data after a safety copy. manual is for a person to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepairSafety {
+    /// `safe`
+    #[serde(rename = "safe")]
+    Safe,
+    /// `careful`
+    #[serde(rename = "careful")]
+    Careful,
+    /// `manual`
+    #[serde(rename = "manual")]
+    Manual,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RepairSafety {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Safe => "safe",
+            Self::Careful => "careful",
+            Self::Manual => "manual",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RepairSafety {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of safe, careful, manual")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RepairDoing`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepairDoing {
+    /// `check`
+    #[serde(rename = "check")]
+    Check,
+    /// `fix`
+    #[serde(rename = "fix")]
+    Fix,
+    /// `remap`
+    #[serde(rename = "remap")]
+    Remap,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RepairDoing {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Check => "check",
+            Self::Fix => "fix",
+            Self::Remap => "remap",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RepairDoing {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of check, fix, remap")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RepairRunning`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairRunning {
+    /// `doing`
+    pub doing: RepairDoing,
+    /// What it is looking at, in words.
+    pub step: String,
+    /// `percent`
+    pub percent: i32,
+}
+
+impl Validate for RepairRunning {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.doing;
+        v.validate(&format!("{at}/doing"))?;
+
+        Ok(())
+    }
+}
+
+/// `RepairCheckInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairCheckInfo {
+    /// `id`
+    pub id: String,
+    /// `area`
+    pub area: RepairArea,
+    /// A question in plain words.
+    pub title: String,
+}
+
+impl Validate for RepairCheckInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.area;
+        v.validate(&format!("{at}/area"))?;
+
+        Ok(())
+    }
+}
+
+/// `RepairChecked`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairChecked {
+    /// `id`
+    pub id: String,
+    /// `area`
+    pub area: RepairArea,
+    /// `title`
+    pub title: String,
+    /// `found`
+    pub found: i32,
+}
+
+impl Validate for RepairChecked {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.area;
+        v.validate(&format!("{at}/area"))?;
+
+        Ok(())
+    }
+}
+
+/// `RepairOption`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairOption {
+    /// `id`
+    pub id: String,
+    /// `label`
+    pub label: String,
+    /// `what`
+    pub what: String,
+    /// It goes online.
+    pub network: bool,
+}
+
+impl Validate for RepairOption {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RepairIssue`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairIssue {
+    /// The same trouble has the same key on the next check.
+    pub key: String,
+    /// `check`
+    pub check: String,
+    /// `area`
+    pub area: RepairArea,
+    /// `severity`
+    pub severity: RepairSeverity,
+    /// `title`
+    pub title: String,
+    /// What was found.
+    pub what: String,
+    /// What the fix does, or what is wanted of the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+    /// `safety`
+    pub safety: RepairSafety,
+    /// `canFix`
+    #[serde(rename = "canFix")]
+    pub can_fix: bool,
+    /// The check couldn't run.
+    #[serde(rename = "notChecked")]
+    pub not_checked: bool,
+    /// The fix needs an answer; remap is the new place of a folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+    /// `steps`
+    pub steps: Vec<String>,
+    /// `details`
+    pub details: Vec<String>,
+    /// `names`
+    pub names: Vec<String>,
+    /// `count`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<i64>,
+    /// How many names and details were left out.
+    pub more: i64,
+    /// `options`
+    pub options: Vec<RepairOption>,
+}
+
+impl Validate for RepairIssue {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.area;
+        v.validate(&format!("{at}/area"))?;
+
+        let v = &self.severity;
+        v.validate(&format!("{at}/severity"))?;
+
+        let v = &self.safety;
+        v.validate(&format!("{at}/safety"))?;
+
+        let v = &self.options;
+        {
+            let at = &format!("{at}/options");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RepairReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairReport {
+    /// `at`
+    pub at: String,
+    /// `tookMs`
+    #[serde(rename = "tookMs")]
+    pub took_ms: i64,
+    /// `checks`
+    pub checks: Vec<RepairChecked>,
+    /// Worst first.
+    pub issues: Vec<RepairIssue>,
+    /// `problems`
+    pub problems: i32,
+    /// `warnings`
+    pub warnings: i32,
+    /// `notes`
+    pub notes: i32,
+    /// `fixable`
+    pub fixable: i32,
+}
+
+impl Validate for RepairReport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.checks;
+        {
+            let at = &format!("{at}/checks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.issues;
+        {
+            let at = &format!("{at}/issues");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RepairFixResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairFixResult {
+    /// `key`
+    pub key: String,
+    /// `title`
+    pub title: String,
+    /// `ok`
+    pub ok: bool,
+    /// What was done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<String>,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Where the safety copy is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// It takes over at the next start.
+    pub restart: bool,
+}
+
+impl Validate for RepairFixResult {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RepairOutcome`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairOutcome {
+    /// `ok`
+    pub ok: bool,
+    /// Where the old files are, in the data folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `at`
+    pub at: String,
+}
+
+impl Validate for RepairOutcome {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RepairView`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairView {
+    /// The checks there are.
+    pub available: Vec<RepairCheckInfo>,
+    /// `running`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running: Option<RepairRunning>,
+    /// `report`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<RepairReport>,
+    /// `results`
+    pub results: Vec<RepairFixResult>,
+    /// A rebuilt database waits for the next start.
+    #[serde(rename = "restartNeeded")]
+    pub restart_needed: bool,
+    /// `lastRepair`
+    #[serde(rename = "lastRepair")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_repair: Option<RepairOutcome>,
+    /// The safety copies kept in the backups folder, newest first.
+    pub copies: Vec<String>,
+}
+
+impl Validate for RepairView {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.available;
+        {
+            let at = &format!("{at}/available");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.running {
+            v.validate(&format!("{at}/running"))?;
+        }
+        if let Some(v) = &self.report {
+            v.validate(&format!("{at}/report"))?;
+        }
+        let v = &self.results;
+        {
+            let at = &format!("{at}/results");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.last_repair {
+            v.validate(&format!("{at}/lastRepair"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RepairCheckRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RepairCheckRequest {
+    /// Check ids or areas. Left out or empty, every check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<Vec<String>>,
+}
+
+impl Validate for RepairCheckRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.only {
+            check::count(v.len(), None, Some(100), &format!("{at}/only"))?;
+            {
+                let at = &format!("{at}/only");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(60), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `RepairFixRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RepairFixRequest {
+    /// `keys`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<Vec<String>>,
+    /// Every fix that loses nothing too.
+    #[serde(rename = "allSafe")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all_safe: Option<bool>,
+    /// Another way of fixing that the one issue named offers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
+}
+
+impl Validate for RepairFixRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.keys {
+            check::count(v.len(), None, Some(500), &format!("{at}/keys"))?;
+            {
+                let at = &format!("{at}/keys");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(1000), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.option {
+            check::length(v, None, Some(60), &format!("{at}/option"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemapRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemapRequest {
+    /// `from`
+    pub from: String,
+    /// `to`
+    pub to: String,
+    /// False only shows what would change.
+    pub apply: bool,
+}
+
+impl Validate for RemapRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.from;
+        check::length(v, Some(1), Some(4096), &format!("{at}/from"))?;
+
+        let v = &self.to;
+        check::length(v, Some(1), Some(4096), &format!("{at}/to"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemapPlan`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemapPlan {
+    /// `from`
+    pub from: String,
+    /// `to`
+    pub to: String,
+    /// Library folders that change.
+    pub roots: i64,
+    /// Every value that would change.
+    pub rows: i64,
+    /// `checked`
+    pub checked: i64,
+    /// `found`
+    pub found: i64,
+    /// `sample`
+    pub sample: Vec<String>,
+    /// `notFound`
+    #[serde(rename = "notFound")]
+    pub not_found: Vec<String>,
+    /// `canApply`
+    #[serde(rename = "canApply")]
+    pub can_apply: bool,
+    /// `why`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// `applied`
+    pub applied: bool,
+    /// Where the safety copy is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+}
+
+impl Validate for RemapPlan {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ResetMode`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ResetMode {
+    /// `keep-copy`
+    #[serde(rename = "keep-copy")]
+    KeepCopy,
+    /// `delete`
+    #[serde(rename = "delete")]
+    Delete,
+    /// `restore`
+    #[serde(rename = "restore")]
+    Restore,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ResetMode {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::KeepCopy => "keep-copy",
+            Self::Delete => "delete",
+            Self::Restore => "restore",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ResetMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of keep-copy, delete, restore")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ResetCopy`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResetCopy {
+    /// `name`
+    pub name: String,
+    /// `at`
+    pub at: String,
+    /// `bytes`
+    pub bytes: i64,
+}
+
+impl Validate for ResetCopy {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ResetWaiting`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResetWaiting {
+    /// `mode`
+    pub mode: ResetMode,
+    /// `copy`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// `at`
+    pub at: String,
+}
+
+impl Validate for ResetWaiting {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.mode;
+        v.validate(&format!("{at}/mode"))?;
+
+        Ok(())
+    }
+}
+
+/// `ResetOutcome`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResetOutcome {
+    /// `ok`
+    pub ok: bool,
+    /// `mode`
+    pub mode: ResetMode,
+    /// `copy`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `notes`
+    pub notes: Vec<String>,
+    /// `at`
+    pub at: String,
+}
+
+impl Validate for ResetOutcome {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.mode;
+        v.validate(&format!("{at}/mode"))?;
+
+        Ok(())
+    }
+}
+
+/// `ResetView`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResetView {
+    /// `dataDir`
+    #[serde(rename = "dataDir")]
+    pub data_dir: String,
+    /// Folders set elsewhere. A reset moves what is in them into a folder of their own there, and deletes none of it.
+    pub outside: Vec<String>,
+    /// Newest first.
+    pub copies: Vec<ResetCopy>,
+    /// `pending`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<ResetWaiting>,
+    /// `last`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<ResetOutcome>,
+    /// `canRestart`
+    #[serde(rename = "canRestart")]
+    pub can_restart: bool,
+    /// Whether confirming takes a code too.
+    #[serde(rename = "twoFactor")]
+    pub two_factor: bool,
+    /// Why a reset can't run now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<String>,
+}
+
+impl Validate for ResetView {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.copies;
+        {
+            let at = &format!("{at}/copies");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.pending {
+            v.validate(&format!("{at}/pending"))?;
+        }
+        if let Some(v) = &self.last {
+            v.validate(&format!("{at}/last"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ResetAsk`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetAsk {
+    /// Must be exactly RESET.
+    pub confirm: String,
+    /// False keeps everything in a copy in the data folder. True deletes everything, earlier copies too.
+    pub delete: bool,
+}
+
+impl Validate for ResetAsk {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.confirm;
+        check::length(v, None, Some(20), &format!("{at}/confirm"))?;
+
+        Ok(())
+    }
+}
+
+/// `UploadMade`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadMade {
+    /// What the command is given as params.upload.
+    pub upload: String,
+}
+
+impl Validate for UploadMade {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.upload;
+        check::length(v, Some(1), Some(100), &format!("{at}/upload"))?;
+
+        Ok(())
+    }
+}
+
 /// `CommandRequest`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15947,6 +22437,9 @@ pub struct ScreenParams {
     /// What is searched for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
+    /// The tab that is open, by its id: what selectTab asks for. The page's first tab when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
 }
 
 impl Validate for ScreenParams {
@@ -15977,6 +22470,9 @@ impl Validate for ScreenParams {
         }
         if let Some(v) = &self.q {
             check::length(v, Some(1), Some(300), &format!("{at}/q"))?;
+        }
+        if let Some(v) = &self.tab {
+            check::length(v, Some(1), Some(100), &format!("{at}/tab"))?;
         }
         Ok(())
     }
@@ -16170,9 +22666,91 @@ pub struct Health {
     pub ok: bool,
     /// Made fresh at every start. It says nothing about the server.
     pub instance: String,
+    /// A newer version the server knows of, for programs on its own computer only, such as the tray app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<String>,
 }
 
 impl Validate for Health {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `AboutModule`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AboutModule {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `version`
+    pub version: String,
+    /// What it does, in a sentence.
+    pub summary: String,
+}
+
+impl Validate for AboutModule {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `About`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct About {
+    /// The server's version.
+    pub version: String,
+    /// The modules turned on.
+    pub modules: Vec<AboutModule>,
+}
+
+impl Validate for About {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `IdentityChallenge`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IdentityChallenge {
+    /// Base64 of 16 to 64 random bytes the app chose.
+    pub nonce: String,
+}
+
+impl Validate for IdentityChallenge {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.nonce;
+        check::length(v, Some(22), Some(88), &format!("{at}/nonce"))?;
+
+        Ok(())
+    }
+}
+
+/// `IdentityProof`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IdentityProof {
+    /// The server's ID.
+    #[serde(rename = "serverId")]
+    pub server_id: String,
+    /// The Ed25519 key to pin, in base64.
+    #[serde(rename = "publicKey")]
+    pub public_key: String,
+    /// The short form of the key, ABCD-EF01-2345, for people to compare by eye.
+    pub fingerprint: String,
+    /// The Ed25519 signature of the challenge, in base64.
+    pub signature: String,
+}
+
+impl Validate for IdentityProof {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -16192,6 +22770,9 @@ pub struct ServerInfo {
     pub mark: NameBadge,
     /// Stays the same for as long as the server keeps its data.
     pub id: String,
+    /// The short form of the server's key, such as ABCD-EF01-2345, for people to compare by eye in the app's server details. Left out when the server has no key yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
     /// The version of this contract.
     pub api: String,
     /// The server's version. Only for someone signed in.
@@ -16200,6 +22781,24 @@ pub struct ServerInfo {
     /// True until the first account exists.
     #[serde(rename = "setupRequired")]
     pub setup_required: bool,
+    /// True when making the first account from here takes the code the server shows at its own computer. Left out otherwise.
+    #[serde(rename = "setupCodeRequired")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_code_required: Option<bool>,
+    /// True when this very connection crosses the internet without encryption, so a sign-in page warns before a password is typed. Left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unencrypted: Option<bool>,
+    /// True while the server lets the internet in without encryption, for its administrators to see on every page. Left out otherwise, and for everyone else.
+    #[serde(rename = "openUnencrypted")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_unencrypted: Option<bool>,
+    /// The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own.
+    #[serde(rename = "uiLanguage")]
+    pub ui_language: String,
+    /// True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise.
+    #[serde(rename = "afterUpdate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_update: Option<bool>,
 }
 
 impl Validate for ServerInfo {
@@ -16355,6 +22954,9 @@ pub struct NameBadge {
     pub kind: NameMarkKind,
     /// What the badge shows, unless it's the picture.
     pub shown: String,
+    /// For image: where the owner's own picture is on this server. Left out when there is none, and the app shows its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 impl Validate for NameBadge {
@@ -16443,297 +23045,6 @@ impl Validate for PortChange {
     }
 }
 
-/// Which sources titles are looked up in. A change counts from the next lookup. Nothing is asked in between.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MetadataSettings {
-    /// Whether shows are looked up at TVmaze, which needs no key. On until it is turned off.
-    pub tvmaze: bool,
-    /// Whether films are looked up at Wikidata and Wikipedia when there is no TMDB key. On until it is turned off.
-    pub wikidata: bool,
-    /// `animeTitles`
-    #[serde(rename = "animeTitles")]
-    pub anime_titles: AnimeTitles,
-    /// The owner's own agents, in the order they are asked: before the built-in sources, and only for what a title is missing.
-    pub agents: Vec<MetadataAgent>,
-}
-
-impl Validate for MetadataSettings {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.anime_titles;
-        v.validate(&format!("{at}/animeTitles"))?;
-
-        let v = &self.agents;
-        {
-            let at = &format!("{at}/agents");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        Ok(())
-    }
-}
-
-/// The metadata settings to change. The others stay.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct MetadataSettingsChange {
-    /// `tvmaze`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tvmaze: Option<bool>,
-    /// `wikidata`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wikidata: Option<bool>,
-    /// `animeTitles`
-    #[serde(rename = "animeTitles")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anime_titles: Option<AnimeTitles>,
-    /// The whole list, in the order they are asked.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agents: Option<Vec<MetadataAgentInput>>,
-}
-
-impl Validate for MetadataSettingsChange {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        if let Some(v) = &self.anime_titles {
-            v.validate(&format!("{at}/animeTitles"))?;
-        }
-        if let Some(v) = &self.agents {
-            check::count(v.len(), None, Some(20), &format!("{at}/agents"))?;
-            {
-                let at = &format!("{at}/agents");
-                for (i, v) in v.iter().enumerate() {
-                    v.validate(&format!("{at}/{i}"))?;
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Which name an anime is shown by. english: the English one, where there is one. romaji: the Japanese one in Latin letters. native: the one in its own script.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum AnimeTitles {
-    /// `english`
-    #[serde(rename = "english")]
-    English,
-    /// `romaji`
-    #[serde(rename = "romaji")]
-    Romaji,
-    /// `native`
-    #[serde(rename = "native")]
-    Native,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl AnimeTitles {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::English => "english",
-            Self::Romaji => "romaji",
-            Self::Native => "native",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for AnimeTitles {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of english, romaji, native")),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// A kind of library an agent answers for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum AgentKind {
-    /// `movies`
-    #[serde(rename = "movies")]
-    Movies,
-    /// `discs`
-    #[serde(rename = "discs")]
-    Discs,
-    /// `videos`
-    #[serde(rename = "videos")]
-    Videos,
-    /// A value from a newer server.
-    #[serde(other, rename = "unknown")]
-    Unknown,
-}
-
-impl AgentKind {
-    /// The word on the wire.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Movies => "movies",
-            Self::Discs => "discs",
-            Self::Videos => "videos",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-impl Validate for AgentKind {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of movies, discs, videos")),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// A web service of the owner's own that titles are looked up in.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MetadataAgent {
-    /// Its short id.
-    pub id: String,
-    /// Its name, for people.
-    pub name: String,
-    /// Its address, with {title}, {year} and {type} where those go.
-    pub url: String,
-    /// The name of the header its key is sent in, when it has one. The key itself is never shown.
-    #[serde(rename = "headerName")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub header_name: Option<String>,
-    /// `kinds`
-    pub kinds: Vec<AgentKind>,
-    /// `enabled`
-    pub enabled: bool,
-}
-
-impl Validate for MetadataAgent {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.kinds;
-        {
-            let at = &format!("{at}/kinds");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        Ok(())
-    }
-}
-
-/// `MetadataAgentInput`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MetadataAgentInput {
-    /// Lower case letters, digits and dashes.
-    pub id: String,
-    /// `name`
-    pub name: String,
-    /// http:// or https://, with {title} where the title goes. {year} and {type} may be there too. It may be on the home network.
-    pub url: String,
-    /// A header such as "X-Key: value", or empty for none. Left out, the one that is kept for this id stays, as long as the address is on the same server.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub header: Option<Secret>,
-    /// `kinds`
-    pub kinds: Vec<AgentKind>,
-    /// `enabled`
-    pub enabled: bool,
-}
-
-impl Validate for MetadataAgentInput {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.id;
-        check::length(v, Some(1), Some(40), &format!("{at}/id"))?;
-
-        let v = &self.name;
-        check::length(v, Some(1), Some(60), &format!("{at}/name"))?;
-
-        let v = &self.url;
-        check::length(v, Some(1), Some(2000), &format!("{at}/url"))?;
-
-        if let Some(v) = &self.header {
-            check::length(v.expose(), None, Some(1000), &format!("{at}/header"))?;
-        }
-        let v = &self.kinds;
-        check::count(v.len(), Some(1), Some(3), &format!("{at}/kinds"))?;
-        {
-            let at = &format!("{at}/kinds");
-            for (i, v) in v.iter().enumerate() {
-                v.validate(&format!("{at}/{i}"))?;
-            }
-        }
-
-        Ok(())
-    }
-}
-
-/// `MetadataAgentTry`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MetadataAgentTry {
-    /// `agent`
-    pub agent: MetadataAgentInput,
-    /// `title`
-    pub title: String,
-    /// `year`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub year: Option<i32>,
-}
-
-impl Validate for MetadataAgentTry {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.agent;
-        v.validate(&format!("{at}/agent"))?;
-
-        let v = &self.title;
-        check::length(v, Some(1), Some(300), &format!("{at}/title"))?;
-
-        if let Some(v) = &self.year {
-            check::range(i64::from(*v), Some(1800), Some(3000), &format!("{at}/year"))?;
-        }
-        Ok(())
-    }
-}
-
-/// What an agent says about a title. What it left out is empty.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MetadataAgentAnswer {
-    /// Its own id for the title.
-    pub id: String,
-    /// `title`
-    pub title: String,
-    /// `year`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub year: Option<i32>,
-    /// `overview`
-    pub overview: String,
-    /// `tagline`
-    pub tagline: String,
-    /// `genres`
-    pub genres: Vec<String>,
-    /// 0 to 10.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rating: Option<f64>,
-    /// `contentRating`
-    #[serde(rename = "contentRating")]
-    pub content_rating: String,
-    /// `studio`
-    pub studio: String,
-    /// `runtimeMinutes`
-    #[serde(rename = "runtimeMinutes")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub runtime_minutes: Option<i32>,
-    /// Its address, or empty.
-    pub poster: String,
-    /// Its address, or empty.
-    pub backdrop: String,
-}
-
-impl Validate for MetadataAgentAnswer {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
-        Ok(())
-    }
-}
-
 /// What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NoPosterChoice {
@@ -16796,6 +23107,9 @@ pub struct Settings {
     /// Whether the sign-in screen shows profiles away from home too. There, every profile needs its password.
     #[serde(rename = "profilesAway")]
     pub profiles_away: bool,
+    /// Whether a device that asks to be approved also shows a PIN that changes every 30 seconds, which approving it takes.
+    #[serde(rename = "pairingPin")]
+    pub pairing_pin: bool,
     /// Whether there's a parents' PIN. The PIN itself is never shown.
     #[serde(rename = "parentsPinSet")]
     pub parents_pin_set: bool,
@@ -16844,13 +23158,34 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
-    /// `libraryGrouping`
-    #[serde(rename = "libraryGrouping")]
-    pub library_grouping: LibraryGrouping,
+    /// Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them.
+    #[serde(rename = "lanDiscovery")]
+    pub lan_discovery: bool,
+    /// The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own.
+    #[serde(rename = "uiLanguage")]
+    pub ui_language: String,
+    /// What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none.
+    #[serde(rename = "ownerNotice")]
+    pub owner_notice: String,
+    /// How to reach whoever runs this server. Empty for none.
+    #[serde(rename = "ownerContact")]
+    pub owner_contact: String,
+    /// The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, and how long activity is kept.
+    pub values: serde_json::Map<String, serde_json::Value>,
+    /// The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown.
+    #[serde(rename = "secretsSet")]
+    pub secrets_set: Vec<String>,
+    /// The time now in the zone the timeZone setting names, or in the computer's own when none is chosen, such as 2026-12-18T10:00:00+00:00[Europe/London].
+    #[serde(rename = "timeZoneNow")]
+    pub time_zone_now: String,
+    /// The name of the computer's own time zone, such as Europe/London.
+    #[serde(rename = "timeZoneComputer")]
+    pub time_zone_computer: String,
+    /// Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it.
+    #[serde(rename = "timeZoneRestart")]
+    pub time_zone_restart: bool,
     /// `playback`
     pub playback: PlaybackSettings,
-    /// `metadata`
-    pub metadata: MetadataSettings,
 }
 
 impl Validate for Settings {
@@ -16884,15 +23219,187 @@ impl Validate for Settings {
         let v = &self.syncplay_create;
         v.validate(&format!("{at}/syncplayCreate"))?;
 
-        let v = &self.library_grouping;
-        v.validate(&format!("{at}/libraryGrouping"))?;
-
         let v = &self.playback;
         v.validate(&format!("{at}/playback"))?;
 
-        let v = &self.metadata;
-        v.validate(&format!("{at}/metadata"))?;
+        Ok(())
+    }
+}
 
+/// `AppChoices`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AppChoices {
+    /// A disc or an album is shown going in when it starts.
+    #[serde(rename = "insertFx")]
+    pub insert_fx: bool,
+    /// With its sound.
+    #[serde(rename = "insertSound")]
+    pub insert_sound: bool,
+    /// The fastest anyone may play, in hundredths of the usual speed.
+    #[serde(rename = "maxSpeedPercent")]
+    pub max_speed_percent: i32,
+    /// Links that share with someone without an account can be made.
+    #[serde(rename = "shareLinks")]
+    pub share_links: bool,
+    /// Adults may send pictures and videos into photo and short libraries.
+    pub uploads: bool,
+    /// The largest file they may send, in megabytes.
+    #[serde(rename = "uploadMaxMb")]
+    pub upload_max_mb: i32,
+    /// The server keeps the errors apps report, so an app needn't send them when this is off.
+    #[serde(rename = "clientLogs")]
+    pub client_logs: bool,
+}
+
+impl Validate for AppChoices {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RatingGuide`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RatingGuide {
+    /// The server's ratingCountry.
+    pub country: String,
+    /// What ratingCountry can be, by name.
+    pub countries: Vec<RatingCountry>,
+    /// `systems`
+    pub systems: Vec<RatingSystem>,
+}
+
+impl Validate for RatingGuide {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.countries;
+        {
+            let at = &format!("{at}/countries");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.systems;
+        {
+            let at = &format!("{at}/systems");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RatingCountry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RatingCountry {
+    /// `code`
+    pub code: String,
+    /// In English. Apps can name the code in their own language.
+    pub name: String,
+}
+
+impl Validate for RatingCountry {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RatingSystem`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RatingSystem {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// Left out when more than one country uses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    /// `kinds`
+    pub kinds: Vec<RatedKind>,
+    /// The youngest first.
+    pub ratings: Vec<RatingStep>,
+}
+
+impl Validate for RatingSystem {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kinds;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.ratings;
+        {
+            let at = &format!("{at}/ratings");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RatedKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RatedKind {
+    /// `film`
+    #[serde(rename = "film")]
+    Film,
+    /// `tv`
+    #[serde(rename = "tv")]
+    Tv,
+    /// `game`
+    #[serde(rename = "game")]
+    Game,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `book`
+    #[serde(rename = "book")]
+    Book,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RatedKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Film => "film",
+            Self::Tv => "tv",
+            Self::Game => "game",
+            Self::Music => "music",
+            Self::Book => "book",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RatedKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of film, tv, game, music, book")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RatingStep`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RatingStep {
+    /// `label`
+    pub label: String,
+    /// The youngest age it's meant for. An age limit lets it through at this age or above.
+    pub age: i32,
+}
+
+impl Validate for RatingStep {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -17035,6 +23542,10 @@ pub struct SettingsChange {
     #[serde(rename = "profilesAway")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profiles_away: Option<bool>,
+    /// `pairingPin`
+    #[serde(rename = "pairingPin")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing_pin: Option<bool>,
     /// Four to twelve digits. Empty takes it away.
     #[serde(rename = "parentsPin")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17099,16 +23610,28 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
-    /// `libraryGrouping`
-    #[serde(rename = "libraryGrouping")]
+    /// `lanDiscovery`
+    #[serde(rename = "lanDiscovery")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub library_grouping: Option<LibraryGrouping>,
+    pub lan_discovery: Option<bool>,
+    /// One of the languages the server speaks, or empty for each device's own.
+    #[serde(rename = "uiLanguage")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_language: Option<String>,
+    /// Empty takes it away.
+    #[serde(rename = "ownerNotice")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_notice: Option<String>,
+    /// Empty takes it away.
+    #[serde(rename = "ownerContact")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_contact: Option<String>,
+    /// Other settings to change, by name, with the kind of value the setting holds (a switch is true or false, a count a number, a choice a word). A key or PIN is sent as text, and empty text takes it away. Every value is checked first: one the server can't use, or a name it doesn't have, refuses the whole change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<serde_json::Map<String, serde_json::Value>>,
     /// `playback`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playback: Option<PlaybackSettingsChange>,
-    /// `metadata`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<MetadataSettingsChange>,
 }
 
 impl Validate for SettingsChange {
@@ -17167,14 +23690,17 @@ impl Validate for SettingsChange {
         if let Some(v) = &self.syncplay_create {
             v.validate(&format!("{at}/syncplayCreate"))?;
         }
-        if let Some(v) = &self.library_grouping {
-            v.validate(&format!("{at}/libraryGrouping"))?;
+        if let Some(v) = &self.ui_language {
+            check::length(v, None, Some(5), &format!("{at}/uiLanguage"))?;
+        }
+        if let Some(v) = &self.owner_notice {
+            check::length(v, None, Some(4000), &format!("{at}/ownerNotice"))?;
+        }
+        if let Some(v) = &self.owner_contact {
+            check::length(v, None, Some(300), &format!("{at}/ownerContact"))?;
         }
         if let Some(v) = &self.playback {
             v.validate(&format!("{at}/playback"))?;
-        }
-        if let Some(v) = &self.metadata {
-            v.validate(&format!("{at}/metadata"))?;
         }
         Ok(())
     }
@@ -17226,6 +23752,18 @@ pub struct PlaybackSettings {
     /// Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.
     #[serde(rename = "gpuPathsOff")]
     pub gpu_paths_off: Vec<String>,
+    /// For a weak computer: conversions take the least work and scans read one file at a time.
+    #[serde(rename = "lowPower")]
+    pub low_power: bool,
+    /// The fastest anyone may play, in hundredths of the usual speed: 400 is four times.
+    #[serde(rename = "maxSpeedPercent")]
+    pub max_speed_percent: i32,
+    /// The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice.
+    #[serde(rename = "audioLanguage")]
+    pub audio_language: String,
+    /// The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none.
+    #[serde(rename = "subtitleLanguage")]
+    pub subtitle_language: String,
 }
 
 impl Validate for PlaybackSettings {
@@ -17277,6 +23815,15 @@ impl Validate for PlaybackSettings {
                 check::length(v, None, Some(40), &format!("{at}/{i}"))?;
             }
         }
+
+        let v = &self.max_speed_percent;
+        check::range(i64::from(*v), Some(100), Some(1600), &format!("{at}/maxSpeedPercent"))?;
+
+        let v = &self.audio_language;
+        check::length(v, None, Some(35), &format!("{at}/audioLanguage"))?;
+
+        let v = &self.subtitle_language;
+        check::length(v, None, Some(35), &format!("{at}/subtitleLanguage"))?;
 
         Ok(())
     }
@@ -17344,6 +23891,22 @@ pub struct PlaybackSettingsChange {
     #[serde(rename = "gpuPathsOff")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu_paths_off: Option<Vec<String>>,
+    /// For a weak computer: conversions take the least work and scans read one file at a time.
+    #[serde(rename = "lowPower")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_power: Option<bool>,
+    /// The fastest anyone may play, in hundredths of the usual speed: 400 is four times.
+    #[serde(rename = "maxSpeedPercent")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_speed_percent: Option<i32>,
+    /// The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice.
+    #[serde(rename = "audioLanguage")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_language: Option<String>,
+    /// The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none.
+    #[serde(rename = "subtitleLanguage")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_language: Option<String>,
 }
 
 impl Validate for PlaybackSettingsChange {
@@ -17395,6 +23958,15 @@ impl Validate for PlaybackSettingsChange {
                     check::length(v, None, Some(40), &format!("{at}/{i}"))?;
                 }
             }
+        }
+        if let Some(v) = &self.max_speed_percent {
+            check::range(i64::from(*v), Some(100), Some(1600), &format!("{at}/maxSpeedPercent"))?;
+        }
+        if let Some(v) = &self.audio_language {
+            check::length(v, None, Some(35), &format!("{at}/audioLanguage"))?;
+        }
+        if let Some(v) = &self.subtitle_language {
+            check::length(v, None, Some(35), &format!("{at}/subtitleLanguage"))?;
         }
         Ok(())
     }
@@ -17763,6 +24335,341 @@ impl Validate for NameMark {
     }
 }
 
+/// item: one picture or video. photos: a set of them under a title.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ShareKind {
+    /// `item`
+    #[serde(rename = "item")]
+    Item,
+    /// `photos`
+    #[serde(rename = "photos")]
+    Photos,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ShareKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Item => "item",
+            Self::Photos => "photos",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ShareKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of item, photos")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `NewShare`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewShare {
+    /// `kind`
+    pub kind: ShareKind,
+    /// One id for kind item.
+    #[serde(rename = "itemIds")]
+    pub item_ids: Vec<String>,
+    /// One line. Needed for kind photos, left out for kind item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// How long it lasts. 0 is no end.
+    pub days: i32,
+    /// Whether the original picture files may be downloaded.
+    #[serde(rename = "allowDownload")]
+    pub allow_download: bool,
+}
+
+impl Validate for NewShare {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.item_ids;
+        check::count(v.len(), Some(1), Some(2000), &format!("{at}/itemIds"))?;
+        {
+            let at = &format!("{at}/itemIds");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(20), &format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.title {
+            check::length(v, None, Some(200), &format!("{at}/title"))?;
+        }
+        let v = &self.days;
+        check::range(i64::from(*v), Some(0), Some(3650), &format!("{at}/days"))?;
+
+        Ok(())
+    }
+}
+
+/// `ShareMaker`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShareMaker {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+}
+
+impl Validate for ShareMaker {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `Share`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Share {
+    /// `id`
+    pub id: String,
+    /// `kind`
+    pub kind: ShareKind,
+    /// Left out when the one title it shares can no longer be seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// How many titles it holds.
+    pub items: i32,
+    /// `allowDownload`
+    #[serde(rename = "allowDownload")]
+    pub allow_download: bool,
+    /// `createdAt`
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    /// Left out when it has no end.
+    #[serde(rename = "expiresAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// How often its page was opened.
+    pub opened: i32,
+    /// `by`
+    pub by: ShareMaker,
+}
+
+impl Validate for Share {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.items;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/items"))?;
+
+        let v = &self.opened;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/opened"))?;
+
+        let v = &self.by;
+        v.validate(&format!("{at}/by"))?;
+
+        Ok(())
+    }
+}
+
+/// `ShareList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShareList {
+    /// `shares`
+    pub shares: Vec<Share>,
+}
+
+impl Validate for ShareList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.shares;
+        {
+            let at = &format!("{at}/shares");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ShareMade`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShareMade {
+    /// What goes in the link. Shown only now.
+    pub secret: Secret,
+    /// `share`
+    pub share: Share,
+}
+
+impl Validate for ShareMade {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.share;
+        v.validate(&format!("{at}/share"))?;
+
+        Ok(())
+    }
+}
+
+/// `SharedItemKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SharedItemKind {
+    /// `picture`
+    #[serde(rename = "picture")]
+    Picture,
+    /// `video`
+    #[serde(rename = "video")]
+    Video,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SharedItemKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Picture => "picture",
+            Self::Video => "video",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SharedItemKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of picture, video")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `SharedItem`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SharedItem {
+    /// `id`
+    pub id: String,
+    /// `kind`
+    pub kind: SharedItemKind,
+    /// `title`
+    pub title: String,
+    /// Where its picture is, in this API. Takes w.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    /// Where the original picture file is. Only when downloads are allowed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<String>,
+    /// For a video: where to ask how it plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback: Option<String>,
+}
+
+impl Validate for SharedItem {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `SharedLink`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SharedLink {
+    /// `kind`
+    pub kind: ShareKind,
+    /// `title`
+    pub title: String,
+    /// `allowDownload`
+    #[serde(rename = "allowDownload")]
+    pub allow_download: bool,
+    /// `expiresAt`
+    #[serde(rename = "expiresAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<String>,
+    /// `items`
+    pub items: Vec<SharedItem>,
+}
+
+impl Validate for SharedLink {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.items;
+        {
+            let at = &format!("{at}/items");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SharedPlaybackState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SharedPlaybackState {
+    /// `file`
+    #[serde(rename = "file")]
+    File,
+    /// `stream`
+    #[serde(rename = "stream")]
+    Stream,
+    /// `unavailable`
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SharedPlaybackState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::File => "file",
+            Self::Stream => "stream",
+            Self::Unavailable => "unavailable",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SharedPlaybackState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of file, stream, unavailable")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `SharedPlayback`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SharedPlayback {
+    /// `state`
+    pub state: SharedPlaybackState,
+    /// Where the video is, in this API, when state is file or stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Words to show when state is unavailable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl Validate for SharedPlayback {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
 /// What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModuleRisk {
@@ -17828,6 +24735,9 @@ pub enum ModuleRefusal {
     /// `withdrawn`
     #[serde(rename = "withdrawn")]
     Withdrawn,
+    /// `fork`
+    #[serde(rename = "fork")]
+    Fork,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -17841,6 +24751,7 @@ impl ModuleRefusal {
             Self::NewerServer => "newer-server",
             Self::OlderServer => "older-server",
             Self::Withdrawn => "withdrawn",
+            Self::Fork => "fork",
             Self::Unknown => "unknown",
         }
     }
@@ -17849,7 +24760,9 @@ impl ModuleRefusal {
 impl Validate for ModuleRefusal {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of no-build, newer-server, older-server, withdrawn")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of no-build, newer-server, older-server, withdrawn, fork"))
+            }
             _ => Ok(()),
         }
     }
@@ -18691,6 +25604,689 @@ impl Validate for UploadInstall {
     }
 }
 
+/// `SyncplayInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncplayInfo {
+    /// Whether the server has watch parties on.
+    pub enabled: bool,
+    /// Whether this profile may start one now.
+    #[serde(rename = "canStart")]
+    pub can_start: bool,
+    /// Whether this profile may join one now.
+    #[serde(rename = "canJoin")]
+    pub can_join: bool,
+    /// `limits`
+    pub limits: SyncLimits,
+    /// `rooms`
+    pub rooms: Vec<SyncListing>,
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+}
+
+impl Validate for SyncplayInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.limits;
+        v.validate(&format!("{at}/limits"))?;
+
+        let v = &self.rooms;
+        {
+            let at = &format!("{at}/rooms");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `SyncLimits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncLimits {
+    /// Rooms open on the server at once.
+    pub rooms: i32,
+    /// Rooms one account may host at once.
+    #[serde(rename = "roomsPerAccount")]
+    pub rooms_per_account: i32,
+    /// Members in one room.
+    pub members: i32,
+    /// Titles in a queue.
+    pub queue: i32,
+    /// Open invitations in one room, links and accounts together.
+    pub invites: i32,
+    /// How long an invitation lasts.
+    #[serde(rename = "inviteSec")]
+    pub invite_sec: i32,
+    /// `codeLength`
+    #[serde(rename = "codeLength")]
+    pub code_length: i32,
+    /// The shortest time between a seat's commands, on average.
+    #[serde(rename = "commandEveryMs")]
+    pub command_every_ms: i32,
+    /// How many commands a seat may send at once.
+    #[serde(rename = "commandBurst")]
+    pub command_burst: i32,
+    /// How often a member pings.
+    #[serde(rename = "pingEverySec")]
+    pub ping_every_sec: i32,
+    /// A member not heard from this long is away and doesn't hold the room up.
+    #[serde(rename = "awaySec")]
+    pub away_sec: i32,
+    /// After this long unheard the seat is given up.
+    #[serde(rename = "seatGraceSec")]
+    pub seat_grace_sec: i32,
+    /// How long the room waits for members still loading.
+    #[serde(rename = "waitTimeoutSec")]
+    pub wait_timeout_sec: i32,
+    /// How long a room emptied by seats running out stays open.
+    #[serde(rename = "emptyCloseSec")]
+    pub empty_close_sec: i32,
+    /// The soonest a start is set ahead.
+    #[serde(rename = "minLeadMs")]
+    pub min_lead_ms: i32,
+    /// `maxLeadMs`
+    #[serde(rename = "maxLeadMs")]
+    pub max_lead_ms: i32,
+    /// A player this close to the room is left alone.
+    #[serde(rename = "driftStillSec")]
+    pub drift_still_sec: f64,
+    /// Once nudging, a player carries on until this close.
+    #[serde(rename = "driftSettledSec")]
+    pub drift_settled_sec: f64,
+    /// This far off or more, a player jumps.
+    #[serde(rename = "driftSeekSec")]
+    pub drift_seek_sec: f64,
+    /// How much faster or slower a player goes to catch up or fall back.
+    #[serde(rename = "driftRate")]
+    pub drift_rate: f64,
+}
+
+impl Validate for SyncLimits {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncListing`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncListing {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `hostName`
+    #[serde(rename = "hostName")]
+    pub host_name: String,
+    /// `members`
+    pub members: i32,
+    /// The caller's seat, when it has one from this sign-in.
+    #[serde(rename = "memberId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_id: Option<String>,
+    /// The account is invited, and may join by the room's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited: Option<bool>,
+}
+
+impl Validate for SyncListing {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// Who may play, pause and seek: the host only, or everyone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SyncPolicy {
+    /// `host`
+    #[serde(rename = "host")]
+    Host,
+    /// `everyone`
+    #[serde(rename = "everyone")]
+    Everyone,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SyncPolicy {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Host => "host",
+            Self::Everyone => "everyone",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SyncPolicy {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of host, everyone")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// ready: loaded and able to play; loading: hasn't said it is ready since the last change; buffering: said it stalled; lagging: the room stopped waiting for it; away: not heard from lately; blocked: may not see what is playing; time-up: its screen time is over for now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SyncMemberState {
+    /// `ready`
+    #[serde(rename = "ready")]
+    Ready,
+    /// `loading`
+    #[serde(rename = "loading")]
+    Loading,
+    /// `buffering`
+    #[serde(rename = "buffering")]
+    Buffering,
+    /// `lagging`
+    #[serde(rename = "lagging")]
+    Lagging,
+    /// `away`
+    #[serde(rename = "away")]
+    Away,
+    /// `blocked`
+    #[serde(rename = "blocked")]
+    Blocked,
+    /// `time-up`
+    #[serde(rename = "time-up")]
+    TimeUp,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SyncMemberState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Loading => "loading",
+            Self::Buffering => "buffering",
+            Self::Lagging => "lagging",
+            Self::Away => "away",
+            Self::Blocked => "blocked",
+            Self::TimeUp => "time-up",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SyncMemberState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of ready, loading, buffering, lagging, away, blocked, time-up"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// ready: loaded at the room's place and able to play. buffering: stalled, or still loading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SyncPlayerState {
+    /// `ready`
+    #[serde(rename = "ready")]
+    Ready,
+    /// `buffering`
+    #[serde(rename = "buffering")]
+    Buffering,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl SyncPlayerState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Buffering => "buffering",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for SyncPlayerState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ready, buffering")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `SyncRoomDraft`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncRoomDraft {
+    /// The queue; the first plays first.
+    pub items: Vec<String>,
+    /// Where in the queue to start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<i32>,
+    /// Where in that title to start.
+    #[serde(rename = "positionSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_sec: Option<f64>,
+    /// Cut to 60 characters. Left out: named after the host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `policy`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<SyncPolicy>,
+    /// Whether to wait for everyone to load. Yes when left out.
+    #[serde(rename = "waitForAll")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_for_all: Option<bool>,
+    /// Tells apart two windows of one sign-in, each with its own seat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+}
+
+impl Validate for SyncRoomDraft {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.items;
+        check::count(v.len(), Some(1), Some(200), &format!("{at}/items"))?;
+
+        if let Some(v) = &self.index {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/index"))?;
+        }
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(200), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.policy {
+            v.validate(&format!("{at}/policy"))?;
+        }
+        if let Some(v) = &self.window {
+            check::length(v, None, Some(64), &format!("{at}/window"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SyncJoin`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SyncJoin {
+    /// The room's code. Case, spaces and dashes don't matter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// An invitation link's secret.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite: Option<String>,
+    /// For an invited account, or one coming back to its seat.
+    #[serde(rename = "roomId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_id: Option<String>,
+    /// `window`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<String>,
+}
+
+impl Validate for SyncJoin {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.code {
+            check::length(v, None, Some(32), &format!("{at}/code"))?;
+        }
+        if let Some(v) = &self.invite {
+            check::length(v, None, Some(128), &format!("{at}/invite"))?;
+        }
+        if let Some(v) = &self.room_id {
+            check::length(v, None, Some(64), &format!("{at}/roomId"))?;
+        }
+        if let Some(v) = &self.window {
+            check::length(v, None, Some(64), &format!("{at}/window"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SyncRoomChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncRoomChange {
+    /// `member`
+    pub member: String,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `policy`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<SyncPolicy>,
+    /// `waitForAll`
+    #[serde(rename = "waitForAll")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_for_all: Option<bool>,
+}
+
+impl Validate for SyncRoomChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(200), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.policy {
+            v.validate(&format!("{at}/policy"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SyncSeat`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncSeat {
+    /// The caller's seat in the room, as joining gave it.
+    pub member: String,
+}
+
+impl Validate for SyncSeat {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncHandOver`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncHandOver {
+    /// The caller's seat. An administrator needs none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+    /// The member to become host.
+    pub to: String,
+}
+
+impl Validate for SyncHandOver {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncKick`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncKick {
+    /// The caller's seat. An administrator needs none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+    /// The member whose seat is taken away.
+    pub whom: String,
+}
+
+impl Validate for SyncKick {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncInviteDraft`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncInviteDraft {
+    /// `member`
+    pub member: String,
+    /// Accounts to invite in their own list, besides the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accounts: Option<Vec<String>>,
+}
+
+impl Validate for SyncInviteDraft {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.accounts {
+            check::count(v.len(), None, Some(64), &format!("{at}/accounts"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SyncInvite`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncInvite {
+    /// The invitation link's secret, for joinSyncRoom's invite. Shown only now.
+    pub secret: String,
+    /// When the link and the accounts' invitations run out, in server milliseconds.
+    #[serde(rename = "expiresAtMs")]
+    pub expires_at_ms: i64,
+}
+
+impl Validate for SyncInvite {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncCommand`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncCommand {
+    /// `member`
+    pub member: String,
+    /// play, pause, seek, next, previous, select, rate or queue.
+    pub r#type: String,
+    /// seek: where.
+    #[serde(rename = "positionSec")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_sec: Option<f64>,
+    /// select: the place in the queue. queue: where in the new queue to start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<i32>,
+    /// rate: 0.5 to 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<f64>,
+    /// queue: the new queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<Vec<String>>,
+    /// Refuse it unless the room is still at this seq.
+    #[serde(rename = "ifSeq")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub if_seq: Option<i64>,
+}
+
+impl Validate for SyncCommand {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.index {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/index"))?;
+        }
+        if let Some(v) = &self.queue {
+            check::count(v.len(), None, Some(200), &format!("{at}/queue"))?;
+        }
+        if let Some(v) = &self.if_seq {
+            check::range(*v, Some(0), None, &format!("{at}/ifSeq"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `SyncReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncReport {
+    /// `member`
+    pub member: String,
+    /// `state`
+    pub state: SyncPlayerState,
+    /// The room's rev the player has caught up with.
+    pub rev: i64,
+}
+
+impl Validate for SyncReport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        let v = &self.rev;
+        check::range(*v, Some(0), None, &format!("{at}/rev"))?;
+
+        Ok(())
+    }
+}
+
+/// `SyncPing`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncPing {
+    /// `member`
+    pub member: String,
+    /// The client's clock when it sent this, in milliseconds.
+    pub t0: f64,
+    /// The round trip the last ping measured.
+    #[serde(rename = "rttMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_ms: Option<f64>,
+}
+
+impl Validate for SyncPing {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncPong`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncPong {
+    /// The client's time, back.
+    pub t0: f64,
+    /// The server's clock when the ping arrived.
+    pub t1: i64,
+    /// The server's clock when it answered.
+    pub t2: i64,
+}
+
+impl Validate for SyncPong {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncMember`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncMember {
+    /// Their seat.
+    pub id: String,
+    /// `userId`
+    #[serde(rename = "userId")]
+    pub user_id: String,
+    /// `name`
+    pub name: String,
+    /// `host`
+    pub host: bool,
+    /// This is the one looking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub you: Option<bool>,
+    /// `state`
+    pub state: SyncMemberState,
+    /// `rttMs`
+    #[serde(rename = "rttMs")]
+    pub rtt_ms: i64,
+}
+
+impl Validate for SyncMember {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
+/// `SyncRoomState`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncRoomState {
+    /// Goes up with every change.
+    pub rev: i64,
+    /// Goes up with every command; send it back as ifSeq.
+    pub seq: i64,
+    /// What is playing. Left out for a member who may not see it.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// The place in the queue.
+    pub index: i32,
+    /// Was, or will be, the position at atMs.
+    #[serde(rename = "positionSec")]
+    pub position_sec: f64,
+    /// A server time. While playing, the position is positionSec plus the time since this, times rate; before it, positionSec.
+    #[serde(rename = "atMs")]
+    pub at_ms: i64,
+    /// `paused`
+    pub paused: bool,
+    /// It wants to play and is holding for members still loading.
+    pub waiting: bool,
+    /// `rate`
+    pub rate: f64,
+}
+
+impl Validate for SyncRoomState {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SyncRoom`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncRoom {
+    /// `id`
+    pub id: String,
+    /// The short code people type.
+    pub code: String,
+    /// `name`
+    pub name: String,
+    /// `policy`
+    pub policy: SyncPolicy,
+    /// `waitForAll`
+    #[serde(rename = "waitForAll")]
+    pub wait_for_all: bool,
+    /// The host's seat.
+    #[serde(rename = "hostId")]
+    pub host_id: String,
+    /// The viewer's seat.
+    pub you: String,
+    /// Whether the viewer may play, pause and seek.
+    #[serde(rename = "canControl")]
+    pub can_control: bool,
+    /// The viewer may not see what is playing now.
+    pub blocked: bool,
+    /// The viewer's screen time is over: the room goes on without them.
+    #[serde(rename = "timeUp")]
+    pub time_up: bool,
+    /// `members`
+    pub members: Vec<SyncMember>,
+    /// Title ids, with an empty string for one the viewer may not see.
+    pub queue: Vec<String>,
+    /// `state`
+    pub state: SyncRoomState,
+    /// `serverTimeMs`
+    #[serde(rename = "serverTimeMs")]
+    pub server_time_ms: i64,
+    /// How far ahead a start is set now.
+    #[serde(rename = "leadMs")]
+    pub lead_ms: i64,
+}
+
+impl Validate for SyncRoom {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.policy;
+        v.validate(&format!("{at}/policy"))?;
+
+        let v = &self.members;
+        {
+            let at = &format!("{at}/members");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        Ok(())
+    }
+}
+
 /// The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Job {
@@ -18738,12 +26334,15 @@ impl Validate for TaskStart {
     }
 }
 
-/// interrupted means the server stopped before the task was finished.
+/// paused is one that somebody holds. interrupted means the server stopped before the task was finished.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TaskState {
     /// `running`
     #[serde(rename = "running")]
     Running,
+    /// `paused`
+    #[serde(rename = "paused")]
+    Paused,
     /// `done`
     #[serde(rename = "done")]
     Done,
@@ -18766,6 +26365,7 @@ impl TaskState {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Running => "running",
+            Self::Paused => "paused",
             Self::Done => "done",
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
@@ -18778,7 +26378,9 @@ impl TaskState {
 impl Validate for TaskState {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of running, done, failed, cancelled, interrupted")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of running, paused, done, failed, cancelled, interrupted"))
+            }
             _ => Ok(()),
         }
     }
@@ -18826,6 +26428,12 @@ pub struct Task {
     /// Only administrators see it.
     #[serde(rename = "adminOnly")]
     pub admin_only: bool,
+    /// Whether this account can pause it, or let it go on.
+    #[serde(rename = "canPause")]
+    pub can_pause: bool,
+    /// Whether it ended unfinished and this account can have it done again.
+    #[serde(rename = "canRetry")]
+    pub can_retry: bool,
 }
 
 impl Validate for Task {
@@ -18858,6 +26466,29 @@ impl Validate for TaskLibrary {
     }
 }
 
+/// `TaskHistory`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskHistory {
+    /// `tasks`
+    pub tasks: Vec<Task>,
+    /// Whether there are older ones: ask again with before.
+    pub more: bool,
+}
+
+impl Validate for TaskHistory {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.tasks;
+        {
+            let at = &format!("{at}/tasks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `TaskList`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TaskList {
@@ -18870,6 +26501,60 @@ impl Validate for TaskList {
         let v = &self.tasks;
         {
             let at = &format!("{at}/tasks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleJob`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleJob {
+    /// `moduleId`
+    #[serde(rename = "moduleId")]
+    pub module_id: String,
+    /// The module's name.
+    pub module: String,
+    /// `id`
+    pub id: String,
+    /// What it does, in the module's words.
+    pub title: String,
+    /// Whether an administrator may start it.
+    #[serde(rename = "byHand")]
+    pub by_hand: bool,
+    /// `running`
+    pub running: bool,
+    /// When it last began.
+    #[serde(rename = "lastAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_at: Option<String>,
+    /// When it runs next by itself. Left out for one that only runs when someone starts it.
+    #[serde(rename = "nextAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_at: Option<String>,
+}
+
+impl Validate for ModuleJob {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ModuleJobList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleJobList {
+    /// `jobs`
+    pub jobs: Vec<ModuleJob>,
+}
+
+impl Validate for ModuleJobList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.jobs;
+        {
+            let at = &format!("{at}/jobs");
             for (i, v) in v.iter().enumerate() {
                 v.validate(&format!("{at}/{i}"))?;
             }
@@ -19288,6 +26973,21 @@ impl Validate for InstallerPhase {
     }
 }
 
+/// `UpdateChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateChange {
+    /// `version`
+    pub version: String,
+    /// What is new in it, in Markdown.
+    pub notes: String,
+}
+
+impl Validate for UpdateChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `UpdateRelease`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateRelease {
@@ -19297,6 +26997,8 @@ pub struct UpdateRelease {
     pub title: String,
     /// The release notes, in Markdown.
     pub notes: String,
+    /// What changed in each version after the running one, newest first. Empty when no release says.
+    pub changes: Vec<UpdateChange>,
     /// The release's page.
     pub url: String,
     /// `publishedAt`
@@ -19312,7 +27014,15 @@ pub struct UpdateRelease {
 }
 
 impl Validate for UpdateRelease {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.changes;
+        {
+            let at = &format!("{at}/changes");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }
@@ -19471,6 +27181,24 @@ impl Validate for UpdateStatus {
         }
         if let Some(v) = &self.before_update {
             v.validate(&format!("{at}/beforeUpdate"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getActivity` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetActivityQuery {
+    /// How many days, today included. 14 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<i32>,
+}
+
+impl Validate for GetActivityQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.days {
+            check::range(i64::from(*v), Some(1), Some(90), &format!("{at}/days"))?;
         }
         Ok(())
     }
@@ -20232,6 +27960,39 @@ impl Validate for StreamMetricsQuery {
     }
 }
 
+/// What `getDiagnoserReport` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetDiagnoserReportQuery {
+    /// Take out file names, labels and paths, to share it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redact: Option<bool>,
+}
+
+impl Validate for GetDiagnoserReportQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getDiagnoserReportText` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetDiagnoserReportTextQuery {
+    /// Take out file names, labels and paths, to share it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redact: Option<bool>,
+    /// Send it as a file to save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download: Option<bool>,
+}
+
+impl Validate for GetDiagnoserReportTextQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What `listFolder` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -20239,6 +28000,9 @@ pub struct ListFolderQuery {
     /// An absolute path on the server's computer. Left out, it lists only the places to start from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// List only folders and disc images, and mark the discs, to pick one for checkDisc.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discs: Option<bool>,
 }
 
 impl Validate for ListFolderQuery {
@@ -20796,6 +28560,23 @@ impl Validate for GetWittyinfoFileQuery {
     }
 }
 
+/// What `uploadToLibrary` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadToLibraryQuery {
+    /// What the file is called, with its ending.
+    pub name: String,
+}
+
+impl Validate for UploadToLibraryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(500), &format!("{at}/name"))?;
+
+        Ok(())
+    }
+}
+
 /// What `getLibraryHealth` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -21071,6 +28852,81 @@ impl Validate for SaveModuleSettingsQuery {
         let v = &self.scope;
         v.validate(&format!("{at}/scope"))?;
 
+        Ok(())
+    }
+}
+
+/// What `listNotifications` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListNotificationsQuery {
+    /// The id of the oldest one you have, to get the ones before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for ListNotificationsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.before {
+            check::length(v, None, Some(20), &format!("{at}/before"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(100), &format!("{at}/limit"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getP2p` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetP2pQuery {
+    /// A device's connection ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+}
+
+impl Validate for GetP2pQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.device {
+            check::length(v, None, Some(100), &format!("{at}/device"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listP2pDevices` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListP2pDevicesQuery {
+    /// Every profile's devices. Administrators only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<bool>,
+}
+
+impl Validate for ListP2pDevicesQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `listP2pAttempts` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListP2pAttemptsQuery {
+    /// Only this device's tries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+}
+
+impl Validate for ListP2pAttemptsQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.device {
+            check::length(v, None, Some(100), &format!("{at}/device"))?;
+        }
         Ok(())
     }
 }
@@ -21412,6 +29268,71 @@ impl Validate for GetPictureQuery {
     }
 }
 
+/// What `uploadForCommand` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadForCommandQuery {
+    /// `action`
+    pub action: String,
+}
+
+impl Validate for UploadForCommandQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.action;
+        check::length(v, Some(3), Some(300), &format!("{at}/action"))?;
+
+        Ok(())
+    }
+}
+
+/// What `getServerLogo` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetServerLogoQuery {
+    /// Which picture. ServerInfo's mark carries it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v: Option<String>,
+}
+
+impl Validate for GetServerLogoQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.v {
+            check::length(v, None, Some(40), &format!("{at}/v"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listShares` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListSharesQuery {
+    /// Everyone's links. Administrators only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<bool>,
+}
+
+impl Validate for ListSharesQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getSharedPicture` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetSharedPictureQuery {
+    /// The width wanted, at most 1920.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub w: Option<i32>,
+}
+
+impl Validate for GetSharedPictureQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What `removeModule` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -21453,6 +29374,91 @@ impl Validate for ListModuleEventsQuery {
         }
         if let Some(v) = &self.limit {
             check::range(i64::from(*v), Some(1), Some(1000), &format!("{at}/limit"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getSyncRoom` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetSyncRoomQuery {
+    /// The caller's seat.
+    pub member: String,
+}
+
+impl Validate for GetSyncRoomQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.member;
+        check::length(v, Some(1), Some(64), &format!("{at}/member"))?;
+
+        Ok(())
+    }
+}
+
+/// What `closeSyncRoom` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct CloseSyncRoomQuery {
+    /// The caller's seat in the room. An administrator needs none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+}
+
+impl Validate for CloseSyncRoomQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `streamSyncRoom` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamSyncRoomQuery {
+    /// The caller's seat.
+    pub member: String,
+}
+
+impl Validate for StreamSyncRoomQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.member;
+        check::length(v, Some(1), Some(64), &format!("{at}/member"))?;
+
+        Ok(())
+    }
+}
+
+/// What `listTaskHistory` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListTaskHistoryQuery {
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// The id of the last task of the page before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    /// Only this sort of work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Only those that ended this way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<TaskState>,
+    /// Only those about this library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for ListTaskHistoryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
+        }
+        if let Some(v) = &self.kind {
+            check::length(v, None, Some(60), &format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.state {
+            v.validate(&format!("{at}/state"))?;
         }
         Ok(())
     }

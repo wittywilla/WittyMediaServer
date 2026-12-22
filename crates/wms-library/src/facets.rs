@@ -148,7 +148,7 @@ pub(crate) fn facts(c: &Connection, viewer: &Viewer, library: Option<i64>) -> Re
     let place = match library {
         Some(l) => {
             args.push(Value::Integer(l));
-            format!("i.library_id = ?{}", args.len())
+            items::listed_in(c, l)?.replace('?', &format!("?{}", args.len()))
         }
         None => "1".to_owned(),
     };

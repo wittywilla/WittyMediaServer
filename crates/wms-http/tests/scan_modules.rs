@@ -17,8 +17,8 @@ use axum::http::HeaderMap;
 use serde_json::json;
 use support::{Server, Wire};
 use witty::{Cx, Module, Problem, host::ReadScanFileParams};
-use witty_client_api::{Client, types::*};
-use wms_modules::{Actor, Identified, Identify};
+use witty_client_api::{Client, Error, types::*};
+use wms_modules::{Identified, Identify};
 
 /// Not a test: the module. Without the variable it does nothing.
 #[tokio::test]
@@ -68,7 +68,7 @@ async fn server() -> Server {
     let folder = tempfile::tempdir().unwrap();
     let scan = json!({"extends": {"scan": {"libraryKinds": ["games"], "process": "main", "identify": true}}});
     let play = package::package(folder.path(), &package::manifest("play", &[], scan), &[]);
-    server.modules.install(&play, &Actor::default()).await.unwrap();
+    server.modules.install(&play, &wms_modules::Actor::default()).await.unwrap();
     server
 }
 
@@ -97,6 +97,14 @@ async fn scan(owner: &Client<Wire>, library: &str) -> ScanStatus {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("the scan did not end");
+}
+
+/// Why a request was refused.
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Problem(problem)) => problem.code,
+        other => panic!("expected a problem, not {other:?}"),
+    }
 }
 
 /// The items that are there, each its title, the module's word for it and its files' names in order.
@@ -133,7 +141,7 @@ fn item(title: &str, kind: &str, files: &[&str]) -> (String, String, Vec<String>
 async fn a_games_library_is_scanned_by_its_module_and_a_group_of_files_is_one_item() {
     let server = server().await;
     let owner = server.sign_in("owner").await;
-    server.modules.set("play", true, vec![], &Actor::default()).await.unwrap();
+    server.modules.set("play", true, vec![], &wms_modules::Actor::default()).await.unwrap();
     let folder = tempfile::tempdir().unwrap();
     let discs = ["discs/one/Quay 1.bin", "discs/one/Quay 1.cue", "discs/two/Quay 2.bin", "discs/two/Quay 2.cue"];
     write(folder.path(), &["Harbour Run.rom", "notes.txt"]);
@@ -173,18 +181,25 @@ async fn a_scan_whose_module_is_off_says_which_one_and_keeps_the_items() {
     assert_eq!((module.id.as_str(), module.name.as_str()), ("play", "Echo"));
     assert!(!owner.get_scan(&id).await.unwrap().scanning);
 
-    server.modules.set("play", true, vec![], &Actor::default()).await.unwrap();
+    server.modules.set("play", true, vec![], &wms_modules::Actor::default()).await.unwrap();
     scan(&owner, &id).await;
     let kept = [item("Harbour Run the Game", "rom", &["Harbour Run.rom"])];
     assert_eq!(items(&server).await, kept);
-    server.modules.set("play", false, vec![], &Actor::default()).await.unwrap();
+    server.modules.set("play", false, vec![], &wms_modules::Actor::default()).await.unwrap();
     assert_eq!(owner.start_scan(&id, &ask).await.unwrap().outcome, ScanOutcome::ModuleOff);
     assert_eq!(items(&server).await, kept);
 
     // With no module that scans games, there is nothing to turn on.
-    server.modules.remove("play", false, &Actor::default()).await.unwrap();
+    server.modules.remove("play", false, &wms_modules::Actor::default()).await.unwrap();
     let none = owner.start_scan(&id, &ask).await.unwrap();
     assert_eq!((none.outcome, none.module.is_none()), (ScanOutcome::NothingToScan, true));
+    // Nor is another such library made, by itself or by its folders. Kinds the server knows need no module.
+    let folders = vec![folder.path().to_string_lossy().into_owned()];
+    let games = LibraryInput { name: "More".into(), kind: LibraryKind::Games, folders: folders.clone() };
+    assert_eq!(code(owner.create_library(&games).await), "no_module");
+    let adding = LibraryFoldersInput { kind: LibraryKind::Games, folders, name: None, grouping: None };
+    assert_eq!(code(owner.add_library_folders(&adding).await), "no_module");
+    owner.create_library(&LibraryInput { kind: LibraryKind::Books, ..games }).await.unwrap();
     server.modules.stop().await;
 }
 
@@ -192,7 +207,7 @@ async fn a_scan_whose_module_is_off_says_which_one_and_keeps_the_items() {
 async fn a_file_the_module_fails_on_is_left_and_the_scan_finishes() {
     let server = server().await;
     let owner = server.sign_in("owner").await;
-    server.modules.set("play", true, vec![], &Actor::default()).await.unwrap();
+    server.modules.set("play", true, vec![], &wms_modules::Actor::default()).await.unwrap();
     let folder = tempfile::tempdir().unwrap();
     // The one the module fails on was fine once, under a name it could read.
     write(folder.path(), &["Harbour Run.rom", "Kite Club.rom", "Paper Boat.rom"]);
@@ -288,9 +303,9 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
     // One that lists no endings is offered nothing, though it would take everything.
     for (id, endings) in [("discs", json!([".iso"])), ("anything", json!([]))] {
         let file = package::package(made.path(), &package::manifest(id, &asks, hook(endings)), &[]);
-        server.modules.install(&file, &Actor::default()).await.unwrap();
+        server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
     }
-    server.modules.set("anything", true, vec!["media.read".into()], &Actor::default()).await.unwrap();
+    server.modules.set("anything", true, vec!["media.read".into()], &wms_modules::Actor::default()).await.unwrap();
 
     let folder = tempfile::tempdir().unwrap();
     let film = std::fs::File::create(folder.path().join("Kite Flyers (2014).mkv")).unwrap();
@@ -309,7 +324,7 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
     let alone = [own("Glass Harbour"), own("Kite Flyers"), own("Paper Lantern"), own("Torn Map")];
     assert_eq!(titles(&server).await, alone);
 
-    server.modules.set("discs", true, vec!["media.read".into()], &Actor::default()).await.unwrap();
+    server.modules.set("discs", true, vec!["media.read".into()], &wms_modules::Actor::default()).await.unwrap();
     let status = scan(&owner, &id).await;
     let mut expected = alone.clone();
     expected[2] = ("Paper Lantern".into(), Some("discs".into()), Some("dvd-iso".into()));
@@ -323,7 +338,7 @@ async fn a_disc_module_takes_the_images_it_knows_in_a_film_library_and_the_rest_
     );
 
     // Off again, the image is the server's again.
-    server.modules.set("discs", false, vec![], &Actor::default()).await.unwrap();
+    server.modules.set("discs", false, vec![], &wms_modules::Actor::default()).await.unwrap();
     scan(&owner, &id).await;
     assert_eq!(titles(&server).await, alone);
     server.modules.stop().await;

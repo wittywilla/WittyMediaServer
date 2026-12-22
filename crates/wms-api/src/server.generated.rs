@@ -670,16 +670,16 @@ pub static OPERATIONS: &[Operation] = &[
         method: "POST",
         path: "/screens/{screenId}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
-    Operation { id: "renderMenu", method: "POST", path: "/menu", auth: Auth::User, planned: true, max_body: None },
+    Operation { id: "renderMenu", method: "POST", path: "/menu", auth: Auth::User, planned: false, max_body: None },
     Operation {
         id: "getPagePersonal",
         method: "GET",
         path: "/screens/{screenId}/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -687,7 +687,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PUT",
         path: "/screens/{screenId}/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -695,7 +695,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "DELETE",
         path: "/screens/{screenId}/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -703,7 +703,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/menu/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -711,7 +711,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PUT",
         path: "/menu/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -719,7 +719,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "DELETE",
         path: "/menu/personal",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -743,7 +743,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "POST",
         path: "/commands/{op}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation { id: "getHealth", method: "GET", path: "/health", auth: Auth::Public, planned: false, max_body: None },
@@ -1250,25 +1250,16 @@ pub trait ScreensApi: Host {
         ctx: Self::Ctx,
         screen_id: String,
         body: ScreenRequest,
-    ) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, screen_id, body);
-        async { Err(rt::Problem::planned("renderScreen")) }
-    }
+    ) -> impl Future<Output = Outcome<Response>> + Send;
     /// The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
-    fn render_menu(&self, ctx: Self::Ctx, body: ScreenRequest) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, body);
-        async { Err(rt::Problem::planned("renderMenu")) }
-    }
+    fn render_menu(&self, ctx: Self::Ctx, body: ScreenRequest) -> impl Future<Output = Outcome<Response>> + Send;
     /// How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
     fn get_page_personal(
         &self,
         ctx: Self::Ctx,
         screen_id: String,
         query: GetPagePersonalQuery,
-    ) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, screen_id, query);
-        async { Err(rt::Problem::planned("getPagePersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
     fn save_page_personal(
         &self,
@@ -1276,48 +1267,33 @@ pub trait ScreensApi: Host {
         screen_id: String,
         query: SavePagePersonalQuery,
         body: PersonalChange,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, screen_id, query, body);
-        async { Err(rt::Problem::planned("savePagePersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// Put a page back as it was, for me or (an administrator) for everyone.
     fn reset_page_personal(
         &self,
         ctx: Self::Ctx,
         screen_id: String,
         query: ResetPagePersonalQuery,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, screen_id, query);
-        async { Err(rt::Problem::planned("resetPagePersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
     fn get_menu_personal(
         &self,
         ctx: Self::Ctx,
         query: GetMenuPersonalQuery,
-    ) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, query);
-        async { Err(rt::Problem::planned("getMenuPersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<Response>> + Send;
     /// Arrange the main menu. Only what the menu allows is kept.
     fn save_menu_personal(
         &self,
         ctx: Self::Ctx,
         query: SaveMenuPersonalQuery,
         body: PersonalChange,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, query, body);
-        async { Err(rt::Problem::planned("saveMenuPersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// Put the main menu back as it was, for me or (an administrator) for everyone.
     fn reset_menu_personal(
         &self,
         ctx: Self::Ctx,
         query: ResetMenuPersonalQuery,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, query);
-        async { Err(rt::Problem::planned("resetMenuPersonal")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// Choose a look (one of the menu's experiences), for me or (an administrator) for everyone.
     fn choose_look(&self, ctx: Self::Ctx, body: LookChoice) -> impl Future<Output = Outcome<()>> + Send {
         let _ = (ctx, body);
@@ -1339,10 +1315,7 @@ pub trait ScreensApi: Host {
         ctx: Self::Ctx,
         op: String,
         body: CommandRequest,
-    ) -> impl Future<Output = Outcome<Response>> + Send {
-        let _ = (ctx, op, body);
-        async { Err(rt::Problem::planned("runCommand")) }
-    }
+    ) -> impl Future<Output = Outcome<Response>> + Send;
 }
 
 /// The `server` operations.

@@ -2527,78 +2527,42 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
 
-/**
- * A page built for this person and this device, as an SDUI document. The first page is called home.
- *
- * Not built yet.
- */
+/** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
-/**
- * The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
- *
- * Not built yet.
- */
+/** The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks). */
 export const renderMenu = (http: Http, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', '/menu', body, options)
 
 /**
  * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getPagePersonalPath = (screenId: string, query: GetPagePersonalQuery): string => `/screens/${segment(screenId)}/personal${search(query)}`
 
-/**
- * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
- *
- * Not built yet.
- */
+/** How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view). */
 export const getPagePersonal = (http: Http, screenId: string, query: GetPagePersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getPagePersonalPath(screenId, query), undefined, options)
 
-/**
- * Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
- *
- * Not built yet.
- */
+/** Arrange a page. Only what the page allows is kept, checked with the witty-screens crate. */
 export const savePagePersonal = (http: Http, screenId: string, body: PersonalChange, query: SavePagePersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/screens/${segment(screenId)}/personal${search(query)}`, body, options)
 
-/**
- * Put a page back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put a page back as it was, for me or (an administrator) for everyone. */
 export const resetPagePersonal = (http: Http, screenId: string, query: ResetPagePersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/screens/${segment(screenId)}/personal${search(query)}`, undefined, options)
 
 /**
  * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getMenuPersonalPath = (query: GetMenuPersonalQuery): string => `/menu/personal${search(query)}`
 
-/**
- * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
- *
- * Not built yet.
- */
+/** How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal. */
 export const getMenuPersonal = (http: Http, query: GetMenuPersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getMenuPersonalPath(query), undefined, options)
 
-/**
- * Arrange the main menu. Only what the menu allows is kept.
- *
- * Not built yet.
- */
+/** Arrange the main menu. Only what the menu allows is kept. */
 export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMenuPersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/menu/personal${search(query)}`, body, options)
 
-/**
- * Put the main menu back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put the main menu back as it was, for me or (an administrator) for everyone. */
 export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
 
 /**
@@ -2624,11 +2588,7 @@ export const getPicturePath = (pictureId: string, query: GetPictureQuery): strin
  */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
-/**
- * Run a button's command from a page, and answer with what the app should do next.
- *
- * Not built yet.
- */
+/** Run a button's command from a page, and answer with what the app should do next. */
 export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)
 
 /** Whether the server is up. */

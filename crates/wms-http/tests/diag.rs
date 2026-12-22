@@ -166,6 +166,12 @@ async fn log_files_are_downloaded_by_name_only() {
             server.raw("GET", &format!("/api/v2/logs/files/{}", file.name), Some(&a), None).await;
         assert_eq!(status, StatusCode::OK);
         assert!(headers["content-disposition"].to_str().unwrap().contains(&file.name));
+        // A browser asks for it compressed, and gets all of it.
+        let path = format!("/api/v2/logs/files/{}", file.name);
+        let gzip = [("accept-encoding", "gzip")];
+        let (status, headers, body) = server.bytes("GET", &path, Some(&a), &gzip, Default::default()).await;
+        assert_eq!((status, headers["content-encoding"].to_str().unwrap()), (StatusCode::OK, "gzip"));
+        assert!(!body.is_empty());
     }
     assert_eq!(server.raw("GET", "/api/v2/logs/files/missing.log", Some(&a), None).await.0, StatusCode::BAD_REQUEST);
     let old = "/api/v2/logs/files/server-2000-01-01.log";
@@ -210,6 +216,8 @@ async fn devices_report_their_errors_within_limits() {
     };
     bea.report_client_errors(&report).await.unwrap();
     owner.report_client_errors(&report).await.unwrap();
+    let modules = owner.get_log_settings().await.unwrap().modules;
+    assert!(modules.iter().all(|m| !m.id.is_empty()), "a report that names no module is not one");
     assert_eq!(code(server.client().report_client_errors(&report).await), "signed_out");
     let empty = ClientReport { events: Vec::new(), ..report.clone() };
     bea.report_client_errors(&empty).await.ok();

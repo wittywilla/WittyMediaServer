@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use bytes::Bytes;
-use futures_util::stream;
+use futures_util::{StreamExt as _, stream};
 use http::{HeaderName, HeaderValue, StatusCode, header};
 use serde::{Serialize, de::DeserializeOwned};
 use witty_client_api::types::*;
@@ -365,9 +365,10 @@ impl LogsApi for App {
 
     async fn download_log_file(&self, _: Caller, name: String) -> Outcome<Response> {
         let rx = self.logs()?.log_file(&name).await.map_err(failed)?;
-        let body = Body::from_stream(stream::unfold(rx, |mut rx| async move {
-            rx.recv().await.map(|chunk| (chunk.map(Bytes::from), rx))
-        }));
+        // Fused: compressing asks once more after the end, which `unfold` alone answers by panicking.
+        let pieces =
+            stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|chunk| (chunk.map(Bytes::from), rx)) });
+        let body = Body::from_stream(pieces.fuse());
         let headers = [
             (header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8")),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),

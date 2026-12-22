@@ -81,7 +81,9 @@ export function Bundle() {
         </div>
       </div>
       <Row label={t('How far back')}>
-        <Segmented label={t('How far back')} value={String(days)} onChange={(d) => setDays(Number(d))} options={DAYS.map((d) => ({ value: String(d), label: tn('{count} day', '{count} days', d) }))} />
+        <div className="lg-days">
+          <Segmented label={t('How far back')} value={String(days)} onChange={(d) => setDays(Number(d))} options={DAYS.map((d) => ({ value: String(d), label: tn('{count} day', '{count} days', d) }))} />
+        </div>
       </Row>
       <div className="app-pad">
         <h3>{t('What will be in it')}</h3>

@@ -19,6 +19,14 @@ export type Send = (name: string, proof: { password?: string; pin?: string; code
 
 type Problems = { password?: string; pin?: string; code?: string }
 
+/** Scrolls a row of tiles that is wider than its box, sideways only, so this one is in its middle (or at an end). */
+function centreInRow(tile: HTMLElement) {
+  const row = tile.closest<HTMLElement>('.who-grid')
+  if (!row || row.scrollWidth <= row.clientWidth) return
+  const a = tile.getBoundingClientRect(), b = row.getBoundingClientRect()
+  row.scrollLeft += (a.left + a.right - b.left - b.right) / 2
+}
+
 /**
  * "Who's watching?": a tile for each profile. A tap signs in to one with no password; one with a password asks for it.
  * Leaving a child's account kept on its device asks for the parents' PIN too.
@@ -112,7 +120,10 @@ export function Choose({ title, profiles, send, done, current, links, foot, star
     return (
       <>
         <h1>{title}</h1>
-        <ProfileGrid profiles={profiles} pick={pick} current={current} />
+        {/* One group to a remote; on a TV its row scrolls, and the focused account stays in the middle of it. */}
+        <div data-nav-group onFocus={(e) => centreInRow(e.target)}>
+          <ProfileGrid profiles={profiles} pick={pick} current={current} />
+        </div>
         {failure && <div className="error" role="alert">{failure}</div>}
         {lock.note}
         {(links || foot) && <div className="sa-links">{links}{foot}</div>}

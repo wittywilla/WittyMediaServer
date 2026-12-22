@@ -20,6 +20,10 @@ html.tv-mode .sm-go { inline-size: calc(var(--tvu) * 24); block-size: calc(var(-
 
 /* Who's watching. */
 html.tv-mode .who-card .avatar-tile { inline-size: calc(var(--tvu) * var(--tv-card-circle)); block-size: calc(var(--tvu) * var(--tv-card-circle)); font-size: calc(var(--tvu) * 86); }
+/* More accounts than fit stay one row, which scrolls inside the card (Choose.tsx keeps the focused one in the middle).
+   The room around the tiles holds the focused one's lift and ring, which a scrolling box would cut off. */
+html.tv-mode .who-card .who-grid { justify-content: safe center; overflow-x: auto; scrollbar-width: none; min-inline-size: 0; padding: calc(var(--tvu) * 24) calc(var(--tvu) * 16) calc(var(--tvu) * 12); }
+html.tv-mode .who-card .who-grid > li { flex: none; }
 
 /* Back for a mouse or a finger, on a screen opened from a tab. With no pointer it isn't there. */
 .tv-back { display: none; }

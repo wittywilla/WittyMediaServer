@@ -84,7 +84,7 @@ html.tv-mode .sa-card .spec-dock .dock-btn { min-height: 56px; }
 /* Who's watching: the profiles in a row (or rows) across the wide card. */
 .who-card .who-grid { max-width: none; gap: clamp(var(--sp-2), 2vw, var(--sp-6)); }
 .who-card .avatar-tile.big { width: clamp(72px, 11vw, 112px); height: clamp(72px, 11vw, 112px); font-size: clamp(30px, 4.5vw, 48px); }
-.who-card .who-name { font-size: var(--text-md); }
+.who-card .who-name { font-size: var(--text-md); max-width: 8.75rem; }
 @media (max-height: 820px) { .who-card .avatar-tile.big { width: clamp(64px, 9vw, 96px); height: clamp(64px, 9vw, 96px); } }
 /* A chosen profile's picture over its password. */
 .sa-card .auth-profile { margin: 0; }

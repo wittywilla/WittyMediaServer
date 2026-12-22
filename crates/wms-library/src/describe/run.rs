@@ -73,13 +73,14 @@ fn media_of(c: &Connection, id: i64) -> Result<Option<PathBuf>, Error> {
 }
 
 /// The folder a show lives in: its key when that is a folder, else under a library folder, else above its first file.
-fn show_dir_of(c: &Connection, t: &Title, lib: &LibCtx) -> Result<Option<PathBuf>, Error> {
-    let key = Path::new(&t.key);
+pub(crate) fn show_dir_of(c: &Connection, show: i64, key: &str, roots: &[PathBuf]) -> Result<Option<PathBuf>, Error> {
+    let relative = key;
+    let key = Path::new(key);
     if key.is_absolute() && key.is_dir() {
         return Ok(Some(key.to_path_buf()));
     }
-    for r in &lib.roots {
-        let p = r.join(&t.key);
+    for r in roots {
+        let p = r.join(relative);
         if p.is_dir() {
             return Ok(Some(p));
         }
@@ -89,7 +90,7 @@ fn show_dir_of(c: &Connection, t: &Title, lib: &LibCtx) -> Result<Option<PathBuf
             "SELECT m.path FROM media_files m JOIN items e ON e.id = m.item_id
              LEFT JOIN items s ON s.id = e.parent_id
              WHERE (e.parent_id = ?1 OR s.parent_id = ?1) AND m.missing = 0 ORDER BY m.path LIMIT 1",
-            [t.id],
+            [show],
             |r| r.get(0),
         )
         .optional()?;
@@ -126,7 +127,7 @@ pub(crate) fn read_inputs(c: &Connection, id: i64) -> Result<Inputs, Error> {
             file_name = n;
             file_year = y;
             named_id = names::id_tag(&base);
-            at.show_dir = show_dir_of(c, &title, &lib)?;
+            at.show_dir = show_dir_of(c, title.id, &title.key, &lib.roots)?;
             let mut stmt = c.prepare_cached(
                 "SELECT e.id, coalesce(s.number, 0), coalesce(e.number, 0) FROM items e JOIN items s ON s.id = e.parent_id
                  WHERE s.parent_id = ?1 AND e.kind = 'episode' AND e.number IS NOT NULL AND s.kind = 'season'",

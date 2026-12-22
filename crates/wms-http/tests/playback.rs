@@ -2339,3 +2339,100 @@ async fn a_3d_film_is_flattened_to_one_eye_when_asked() {
     let picture = info.video().unwrap().video.as_ref().unwrap();
     assert_eq!((picture.width, picture.height), (320, 180));
 }
+
+/// Puts a title's library over a folder, so that what lies beside its file is inside it.
+async fn keep_in(server: &Server, folder: &Path) {
+    let folder = folder.to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO library_folders (library_id, position, path) VALUES (1, 0, ?1)", [folder])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+}
+
+async fn canvas_of(server: &Server, token: &str, film: i64) -> Value {
+    let (status, _, text) = server.raw("GET", &format!("/api/v2/items/{film}/canvas"), Some(token), None).await;
+    assert_eq!(status, 200, "{text}");
+    serde_json::from_str(&text).unwrap()
+}
+
+#[tokio::test]
+async fn a_canvas_beside_the_media_is_offered_and_wins_over_a_cut_one() {
+    let server = Server::start().await;
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let outside = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let film_file = folder.path().join("Made Film.mkv");
+    std::fs::write(&film_file, b"film").unwrap();
+    let film = seed_film(&server, 12_000, &[&film_file]).await;
+    keep_in(&server, folder.path()).await;
+    let url = format!("/api/v2/items/{film}/canvas/file");
+    let fetch = |range: &'static str| server.bytes("GET", &url, Some(token), &[("range", range)], bytes::Bytes::new());
+    assert_eq!(canvas_of(&server, token, film).await["available"], false);
+
+    // The folder's own, then the title's own, which is wanted more.
+    std::fs::write(folder.path().join("canvas.webm"), b"the folder's clip").unwrap();
+    let info = canvas_of(&server, token, film).await;
+    assert_eq!((info["available"].clone(), info["sizeBytes"].clone()), (json!(true), json!(17)), "{info}");
+    let (status, headers, body) = fetch("bytes=4-11").await;
+    assert_eq!((status.as_u16(), &body[..]), (206, &b"folder's"[..]));
+    assert_eq!(headers["content-type"], "video/webm");
+    std::fs::write(folder.path().join("Made Film.canvas.mp4"), b"the film's own clip").unwrap();
+    let (status, headers, body) = fetch("bytes=4-9").await;
+    assert_eq!((status.as_u16(), &body[..]), (206, &b"film's"[..]));
+    assert_eq!(headers["content-type"], "video/mp4");
+    let tag = headers["etag"].to_str().unwrap().to_owned();
+    let (status, ..) = server.bytes("GET", &url, Some(token), &[("if-none-match", &tag)], bytes::Bytes::new()).await;
+    assert_eq!(status.as_u16(), 304);
+    // Removing is only for a cut one: the file beside the media stays.
+    let (status, ..) = server.raw("DELETE", &format!("/api/v2/items/{film}/canvas"), Some(token), None).await;
+    assert_eq!(status.as_u16(), 404);
+    assert!(folder.path().join("Made Film.canvas.mp4").exists());
+
+    // A link that leads out of the library is not followed.
+    std::fs::remove_file(folder.path().join("Made Film.canvas.mp4")).unwrap();
+    std::fs::remove_file(folder.path().join("canvas.webm")).unwrap();
+    #[cfg(unix)]
+    {
+        std::fs::write(outside.path().join("secret.mp4"), b"not the library's").unwrap();
+        std::os::unix::fs::symlink(outside.path().join("secret.mp4"), folder.path().join("canvas.mp4")).unwrap();
+        assert_eq!(canvas_of(&server, token, film).await["available"], false);
+        let (status, ..) = fetch("bytes=0-1").await;
+        assert_eq!(status.as_u16(), 404);
+    }
+    let _ = &outside;
+}
+
+#[tokio::test]
+async fn a_cut_canvas_gives_way_to_one_beside_the_media_and_a_long_one_is_not_taken() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    let film_file = folder.path().join("Made Film.mp4");
+    make_film(&ff, &film_file, "320x180", "12", &[]);
+    let film = seed_film(&server, 12_000, &[&film_file]).await;
+    keep_in(&server, folder.path()).await;
+    let task = canvas_task(&server, token, film, &json!({ "startMs": 2000, "durationMs": 3000 })).await;
+    assert_eq!(task["state"], "done", "{task} {}", logged());
+    assert_eq!(canvas_of(&server, token, film).await["width"], 320);
+
+    // Too long to be a canvas: the cut one stays.
+    let beside = folder.path().join("Made Film.canvas.mp4");
+    make_film(&ff, &beside, "160x90", "61", &[]);
+    assert_eq!(canvas_of(&server, token, film).await["width"], 320);
+    make_film(&ff, &beside, "128x72", "2", &[]);
+    let info = canvas_of(&server, token, film).await;
+    assert_eq!((info["width"].clone(), info["height"].clone()), (json!(128), json!(72)), "{info}");
+    let url = info["url"].as_str().unwrap();
+    let (status, _, body) = server.bytes("GET", url, Some(token), &[], bytes::Bytes::new()).await;
+    assert_eq!(status.as_u16(), 200);
+    assert_eq!(body.len() as u64, std::fs::metadata(&beside).unwrap().len());
+}

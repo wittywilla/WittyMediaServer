@@ -5548,8 +5548,11 @@ name = "wms-modules"
 version = "0.10.0-alpha"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "jiff",
  "rusqlite",
+ "semver",
+ "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
@@ -5565,6 +5568,7 @@ dependencies = [
  "witty-manifest",
  "witty-schemas",
  "wms-db",
+ "wms-net",
  "zip",
 ]
 

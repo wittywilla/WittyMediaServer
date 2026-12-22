@@ -17,7 +17,7 @@ use witty::{
     web::{Json, Router, get, post},
 };
 use witty_api::module::Person;
-use wms_modules::{Error, Modules};
+use wms_modules::{Actor, Error, Modules};
 
 /// Not a test: the module. Without the variable it does nothing.
 #[tokio::test]
@@ -96,7 +96,7 @@ async fn a_module_is_installed_turned_on_and_called() {
     let admin = Person { id: 1, name: "Ada".into(), admin: true, ..Default::default() };
     let sam = Person { id: 2, name: "Sam".into(), ..Default::default() };
 
-    let installed = m.install(&package(dir.path())).await.unwrap();
+    let installed = m.install(&package(dir.path()), &Actor::default()).await.unwrap();
     assert_eq!((installed.id.as_str(), installed.version.as_str(), installed.enabled), ("echo", "1.0.0", false));
     assert_eq!(
         installed.asks.iter().map(|a| (a.capability.as_str(), a.optional)).collect::<Vec<_>>(),
@@ -104,12 +104,15 @@ async fn a_module_is_installed_turned_on_and_called() {
     );
     assert_eq!(call(&m, Some(&admin), "GET", "/hello").await, (404, json!({"code": "WM5004"})), "installed off");
 
-    assert!(matches!(m.set("echo", true, vec![]).await, Err(Error::Invalid(_))), "it can't run without library.read");
     assert!(
-        matches!(m.set("echo", true, vec!["users.read".into()]).await, Err(Error::Invalid(_))),
+        matches!(m.set("echo", true, vec![], &Actor::default()).await, Err(Error::Invalid(_))),
+        "it can't run without library.read"
+    );
+    assert!(
+        matches!(m.set("echo", true, vec!["users.read".into()], &Actor::default()).await, Err(Error::Invalid(_))),
         "it doesn't ask for that"
     );
-    let on = m.set("echo", true, vec!["library.read".into()]).await.unwrap();
+    let on = m.set("echo", true, vec!["library.read".into()], &Actor::default()).await.unwrap();
     assert!(on.enabled);
 
     let (status, hello) = call(&m, Some(&sam), "GET", "/hello").await;
@@ -122,7 +125,7 @@ async fn a_module_is_installed_turned_on_and_called() {
     assert_eq!(call(&m, Some(&admin), "POST", "/admin").await.0, 200);
     assert_eq!(call(&m, Some(&admin), "GET", "/not/there").await.0, 404);
 
-    assert!(!m.set("echo", false, vec!["library.read".into()]).await.unwrap().enabled);
+    assert!(!m.set("echo", false, vec!["library.read".into()], &Actor::default()).await.unwrap().enabled);
     assert_eq!(call(&m, Some(&admin), "GET", "/hello").await.0, 404, "turned off");
     assert_eq!(m.list().await.unwrap().len(), 1);
     m.stop().await;

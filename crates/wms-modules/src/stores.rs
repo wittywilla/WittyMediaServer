@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Module stores: signed catalogues, this project's own and those an administrator adds.
+//!
+//! A catalogue is kept as it arrived, with its signature, in `<data>/module-stores/<id>`, and is read and checked
+//! again whenever it's asked for, so nothing about a store stays in memory and a changed file is never believed.
+
+use std::path::{Path, PathBuf};
+
+use base64::prelude::{BASE64_STANDARD, Engine};
+use jiff::Timestamp;
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+use witty_hostkit::{
+    catalog::{Catalog, LARGEST, read_catalog},
+    withdrawals::{Withdrawals, read_withdrawals},
+};
+
+use crate::{
+    Error, Modules,
+    fetch::address,
+    manage::{Actor, note},
+    said,
+};
+
+/// The id of this project's own store.
+pub const OFFICIAL: &str = "official";
+const OFFICIAL_NAME: &str = "WittyMediaServer modules";
+/// Format 7 has a release of its own, as servers before 0.10 read the older format at the older address.
+const OFFICIAL_URL: &str = "https://github.com/wittywilla/WittyModuleCatalog/releases/download/catalog-7/catalog.json";
+/// The key that signs modules, and can't sign a server.
+const OFFICIAL_KEY: &str = "ed25519:oITeMfo/k0yM4l5saoL1ypTfXxdacZTfa0kg5PNmf6s=";
+
+/// The most stores.
+const MOST: usize = 20;
+/// The most of a signature that is read.
+const SIGNATURE: usize = 4 << 10;
+/// The most of a list of withdrawn versions that is read.
+const WITHDRAWN: usize = 2 << 20;
+
+/// A place modules come from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Store {
+    /// Its id.
+    pub id: String,
+    /// What it's called.
+    pub name: String,
+    /// Its catalogue's address.
+    pub url: String,
+    /// The keys its catalogue may be signed with.
+    pub keys: Vec<String>,
+    /// Whether it may be on the home network, or this computer.
+    pub private: bool,
+    /// Whether it's used.
+    pub enabled: bool,
+    /// When it was last looked at.
+    pub checked_at: Option<i64>,
+    /// Why the last look failed.
+    pub problem: Option<String>,
+}
+
+impl Store {
+    /// Whether it's this project's own.
+    pub fn official(&self) -> bool {
+        self.id == OFFICIAL
+    }
+
+    /// Its first key, short enough to compare by eye.
+    pub fn fingerprint(&self) -> String {
+        self.keys.first().map(|k| fingerprint(k)).unwrap_or_default()
+    }
+}
+
+/// A key in a form to compare by eye: groups of four of its digest.
+pub fn fingerprint(key: &str) -> String {
+    let hex: String = Sha256::digest(key.as_bytes()).iter().take(12).map(|b| format!("{b:02X}")).collect();
+    let groups: Vec<&str> = (0..hex.len()).step_by(4).filter_map(|i| hex.get(i..i + 4)).collect();
+    groups.join(" ")
+}
+
+/// What adding a store would mean.
+#[derive(Debug, Clone)]
+pub struct Preview {
+    /// The key its catalogue is signed with.
+    pub key: String,
+    /// The same, to compare by eye.
+    pub fingerprint: String,
+    /// The modules it offers, by name.
+    pub modules: Vec<String>,
+}
+
+/// A store to add.
+#[derive(Debug, Clone, Default)]
+pub struct NewStore {
+    /// What to call it.
+    pub name: String,
+    /// Its catalogue's address.
+    pub url: String,
+    /// The key it has to be signed with.
+    pub key: String,
+    /// Whether it may be on the home network, or this computer.
+    pub private: bool,
+}
+
+fn read(c: &Connection, id: Option<&str>) -> Result<Vec<Store>, Error> {
+    let mut q = c.prepare(
+        "SELECT id, name, url, keys, private, enabled, checked_at, problem FROM module_stores
+         WHERE ?1 IS NULL OR id = ?1 ORDER BY id <> 'official', name, id",
+    )?;
+    let rows = q.query_map([id], |r| {
+        let keys: String = r.get(3)?;
+        Ok(Store {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            url: r.get(2)?,
+            keys: keys.split(' ').filter(|k| !k.is_empty()).map(str::to_owned).collect(),
+            private: r.get(4)?,
+            enabled: r.get(5)?,
+            checked_at: r.get(6)?,
+            problem: r.get(7)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// The key that signed something, from its signature line, without believing it.
+fn key_of(sig: &[u8]) -> Option<String> {
+    let key = std::str::from_utf8(sig).ok()?.split_whitespace().next()?;
+    good_key(key).then(|| key.to_owned())
+}
+
+fn good_key(key: &str) -> bool {
+    key.strip_prefix("ed25519:").is_some_and(|k| BASE64_STANDARD.decode(k).is_ok_and(|b| b.len() == 32))
+}
+
+impl Modules {
+    /// Puts this project's own store in place, at the address and key this version of the server knows.
+    pub(crate) async fn keep_official_store(&self) -> Result<(), Error> {
+        let write = self.0.db.write(|tx| {
+            tx.execute(
+                "INSERT INTO module_stores (id, name, url, keys) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (id) DO UPDATE SET name = ?2, url = ?3, keys = ?4",
+                params![OFFICIAL, OFFICIAL_NAME, OFFICIAL_URL, OFFICIAL_KEY],
+            )?;
+            Ok::<_, Error>(())
+        });
+        write.await
+    }
+
+    /// Every store, this project's own first.
+    pub async fn stores(&self) -> Result<Vec<Store>, Error> {
+        self.0.db.read(|c| read(c, None)).await
+    }
+
+    /// One store.
+    pub async fn store(&self, id: &str) -> Result<Store, Error> {
+        let asked = id.to_owned();
+        let found = self.0.db.read(move |c| read(c, Some(&asked))).await?.pop();
+        found.ok_or_else(|| Error::NotFound(id.into()))
+    }
+
+    /// Looks at a store without adding it: who signs it, and what it offers.
+    pub async fn preview_store(&self, url: &str, private: bool) -> Result<Preview, Error> {
+        let (bytes, sig) = self.fetch_catalog(url, private).await?;
+        let key = key_of(&sig).ok_or_else(|| Error::Package("the store's catalogue isn't signed".into()))?;
+        let catalog = read_catalog(&bytes, &sig, &[&key]).map_err(said)?;
+        let modules = catalog.modules.into_iter().map(|m| m.name).collect();
+        Ok(Preview { fingerprint: fingerprint(&key), key, modules })
+    }
+
+    /// Adds a store, once its catalogue could be read and is signed with the key given.
+    pub async fn add_store(&self, new: NewStore, by: Actor) -> Result<Store, Error> {
+        let url = address(&new.url, new.private)?.to_string();
+        let (name, key) = (new.name.trim().to_owned(), new.key.trim().to_owned());
+        if name.is_empty() || name.chars().count() > 100 {
+            return Err(Error::Invalid("Give the store a name of 1 to 100 characters.".into()));
+        }
+        if !good_key(&key) {
+            return Err(Error::Invalid("A store's key looks like ed25519: and 44 letters and digits.".into()));
+        }
+        let there = self.stores().await?;
+        if there.len() >= MOST {
+            return Err(Error::Invalid(format!("There are {MOST} stores already, which is the most there can be.")));
+        }
+        if there.iter().any(|s| s.url == url) {
+            return Err(Error::Invalid("That store is on the list already.".into()));
+        }
+        let (bytes, sig) = self.fetch_catalog(&url, new.private).await?;
+        read_catalog(&bytes, &sig, &[&key]).map_err(said)?;
+        let id = format!("s{}", &witty_hostkit::secret()[..10]);
+        self.keep_catalog(&id, &bytes, &sig)?;
+        let row = id.clone();
+        let write = self.0.db.write(move |tx| {
+            tx.execute(
+                "INSERT INTO module_stores (id, name, url, keys, private, checked_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![row, name, url, key, new.private, Timestamp::now().as_second()],
+            )?;
+            note(tx, "", "store-added", None, &by, Some(&url))
+        });
+        write.await?;
+        self.store(&id).await
+    }
+
+    /// Uses a store, or stops using it. What came from it stays.
+    pub async fn set_store(&self, id: &str, enabled: bool, by: Actor) -> Result<Store, Error> {
+        let store = self.store(id).await?;
+        let write = self.0.db.write(move |tx| {
+            tx.execute("UPDATE module_stores SET enabled = ?2 WHERE id = ?1", params![store.id, enabled])?;
+            note(tx, "", if enabled { "store-on" } else { "store-off" }, None, &by, Some(&store.url))
+        });
+        write.await?;
+        self.store(id).await
+    }
+
+    /// Takes a store off the list. What came from it stays, and isn't updated any more.
+    pub async fn remove_store(&self, id: &str, by: Actor) -> Result<(), Error> {
+        let store = self.store(id).await?;
+        if store.official() {
+            return Err(Error::Invalid("This store comes with the server. It can be turned off.".into()));
+        }
+        let row = id.to_owned();
+        let write = self.0.db.write(move |tx| {
+            tx.execute("DELETE FROM module_stores WHERE id = ?1", [&row])?;
+            tx.execute("UPDATE modules SET store = NULL, auto_update = 0 WHERE store = ?1", [&row])?;
+            note(tx, "", "store-removed", None, &by, Some(&store.url))
+        });
+        write.await?;
+        gone(&self.store_folder(id))
+    }
+
+    /// Looks at a store now. Why it failed, when it does, is kept with the store.
+    pub async fn check_store(&self, id: &str) -> Result<Store, Error> {
+        let store = self.store(id).await?;
+        let problem = self.look(&store).await.err().map(|e| e.to_string());
+        if let Some(why) = &problem {
+            tracing::warn!(store = store.url, why, "a module store couldn't be read");
+        }
+        let (row, now) = (id.to_owned(), Timestamp::now().as_second());
+        let write = self.0.db.write(move |tx| {
+            let sql = "UPDATE module_stores SET checked_at = ?2, problem = ?3 WHERE id = ?1";
+            tx.execute(sql, params![row, now, problem])?;
+            Ok::<_, Error>(())
+        });
+        write.await?;
+        self.store(id).await
+    }
+
+    async fn look(&self, store: &Store) -> Result<(), Error> {
+        let (bytes, sig) = self.fetch_catalog(&store.url, store.private).await?;
+        let keys: Vec<&str> = store.keys.iter().map(String::as_str).collect();
+        let catalog = read_catalog(&bytes, &sig, &keys).map_err(said)?;
+        self.keep_catalog(&store.id, &bytes, &sig)?;
+        // Only of what is installed: the rest is asked for when it's installed.
+        for module in catalog.modules.iter().filter(|m| self.0.root.join(&m.id).is_dir()) {
+            if let Err(error) = self.look_withdrawn(store, module).await {
+                tracing::warn!(module = module.id, %error, "a module's list of withdrawn versions couldn't be read");
+            }
+        }
+        Ok(())
+    }
+
+    /// Fetches a module's list of withdrawn versions, checks it, and keeps it.
+    pub(crate) async fn look_withdrawn(
+        &self,
+        store: &Store,
+        module: &witty_hostkit::catalog::Module,
+    ) -> Result<Option<Withdrawals>, Error> {
+        let Some(url) = &module.withdrawn else { return Ok(None) };
+        let bytes = self.0.fetcher.small(url, store.private, WITHDRAWN).await?;
+        let sig = self.0.fetcher.small(&format!("{url}.sig"), store.private, SIGNATURE).await?;
+        let list = read_withdrawals(&bytes, &sig, Some(&module.publisher)).map_err(said)?;
+        if list.module != module.id {
+            return Err(Error::Package(format!("the list of withdrawn versions is of {}", list.module)));
+        }
+        let name = format!("{}.withdrawn.json", module.id);
+        self.keep(&store.id, &[(name.clone(), &bytes), (format!("{name}.sig"), &sig)])?;
+        Ok(Some(list))
+    }
+
+    /// The list of withdrawn versions kept from the last look, when there is one.
+    pub(crate) fn withdrawn(&self, store: &str, module: &witty_hostkit::catalog::Module) -> Option<Withdrawals> {
+        let file = self.store_folder(store).join(format!("{}.withdrawn.json", module.id));
+        let (bytes, sig) = both(&file).ok()??;
+        read_withdrawals(&bytes, &sig, Some(&module.publisher)).ok().filter(|w| w.module == module.id)
+    }
+
+    /// A store's catalogue as of the last look. Empty before the first.
+    pub(crate) fn catalog(&self, store: &Store) -> Result<Catalog, Error> {
+        let Some((bytes, sig)) = both(&self.store_folder(&store.id).join("catalog.json"))? else {
+            return Ok(Catalog::new());
+        };
+        let keys: Vec<&str> = store.keys.iter().map(String::as_str).collect();
+        read_catalog(&bytes, &sig, &keys).map_err(said)
+    }
+
+    /// The catalogues of every store in use. One that can't be read is logged and left out.
+    pub(crate) async fn catalogs(&self) -> Result<Vec<(Store, Catalog)>, Error> {
+        let stores = self.stores().await?;
+        let read = |s: Store| match self.catalog(&s) {
+            Ok(c) => Some((s, c)),
+            Err(error) => {
+                tracing::warn!(store = s.url, %error, "a module store's catalogue can't be read");
+                None
+            }
+        };
+        Ok(stores.into_iter().filter(|s| s.enabled).filter_map(read).collect())
+    }
+
+    async fn fetch_catalog(&self, url: &str, private: bool) -> Result<(Vec<u8>, Vec<u8>), Error> {
+        let bytes = self.0.fetcher.small(url, private, LARGEST).await?;
+        let sig = self.0.fetcher.small(&format!("{url}.sig"), private, SIGNATURE).await?;
+        Ok((bytes, sig))
+    }
+
+    fn keep_catalog(&self, id: &str, bytes: &[u8], sig: &[u8]) -> Result<(), Error> {
+        self.keep(id, &[("catalog.json".into(), bytes), ("catalog.json.sig".into(), sig)])
+    }
+
+    /// Writes files whole: a file half written is never read, as the signature wouldn't match.
+    fn keep(&self, id: &str, files: &[(String, &[u8])]) -> Result<(), Error> {
+        let folder = self.store_folder(id);
+        std::fs::create_dir_all(&folder)?;
+        for (name, bytes) in files {
+            let mut f = tempfile::NamedTempFile::new_in(&folder)?;
+            std::io::Write::write_all(&mut f, bytes)?;
+            f.persist(folder.join(name)).map_err(|e| e.error)?;
+        }
+        Ok(())
+    }
+
+    fn store_folder(&self, id: &str) -> PathBuf {
+        self.0.stores.join(id)
+    }
+}
+
+/// A file and its signature, when both are there.
+fn both(file: &Path) -> Result<Option<(Vec<u8>, Vec<u8>)>, Error> {
+    let mut sig = file.as_os_str().to_owned();
+    sig.push(".sig");
+    match (std::fs::read(file), std::fs::read(sig)) {
+        (Ok(a), Ok(b)) => Ok(Some((a, b))),
+        (Err(e), _) | (_, Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        (Err(e), _) | (_, Err(e)) => Err(e.into()),
+    }
+}
+
+/// Removes a folder, if it's there.
+pub(crate) fn gone(folder: &Path) -> Result<(), Error> {
+    match std::fs::remove_dir_all(folder) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+/// The name an administrator gave a kind of library, when there is one.
+pub(crate) fn label(c: &Connection, kind: &str) -> Result<Option<String>, Error> {
+    let sql = "SELECT label FROM module_kind_labels WHERE kind = ?1";
+    Ok(c.query_row(sql, [kind], |r| r.get(0)).optional()?)
+}

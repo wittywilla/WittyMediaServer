@@ -21,6 +21,7 @@ mod playback;
 mod screens;
 mod server;
 mod settings;
+mod store;
 mod tasks;
 mod update;
 

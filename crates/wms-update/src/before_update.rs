@@ -28,12 +28,9 @@ pub struct UpdateImpact {
     pub line: String,
 }
 
-/// What the module host knows, without going online.
-pub trait ModuleHost: Send + Sync {
-    /// The modules in use that a server of version `next` would turn off. `to` is the newest known version made for
-    /// that server that isn't withdrawn, when there is one. The host leaves `ready` and `line` to this crate.
-    fn modules_turned_off_by(&self, next: &str) -> Vec<(String, String, String, Option<String>)>;
-}
+/// A module that a server of another version would turn off: its id, its name, the version in use, and the newest known
+/// version made for that server that isn't withdrawn, when there is one.
+pub type TurnedOff = (String, String, String, Option<String>);
 
 /// The "Before you update" list, in the words people see.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -60,14 +57,13 @@ fn series(version: &str) -> String {
     Version::parse(version).map_or_else(|| version.to_owned(), |v| format!("{}.{}.x", v.minor().0, v.minor().1))
 }
 
-/// Lists the modules a server of version `next` would turn off. `None` when there are none, or `next` can't be read.
-/// Each tuple the host gives is (id, name, version in use, newest version for `next`).
-pub fn before_update(host: &dyn ModuleHost, next: &str) -> Option<BeforeUpdate> {
+/// Puts the modules a server of version `next` would turn off in words. `None` when there are none, or `next` can't be
+/// read.
+pub fn before_update(turned_off: Vec<TurnedOff>, next: &str) -> Option<BeforeUpdate> {
     if !valid(next) {
         return None;
     }
-    let mut modules: Vec<UpdateImpact> = host
-        .modules_turned_off_by(next)
+    let mut modules: Vec<UpdateImpact> = turned_off
         .into_iter()
         .map(|(id, name, from, to)| {
             let ready = to.is_some();
@@ -112,12 +108,6 @@ pub fn before_update(host: &dyn ModuleHost, next: &str) -> Option<BeforeUpdate> 
 mod tests {
     use super::*;
 
-    struct Host(Vec<(String, String, String, Option<String>)>);
-    impl ModuleHost for Host {
-        fn modules_turned_off_by(&self, _next: &str) -> Vec<(String, String, String, Option<String>)> {
-            self.0.clone()
-        }
-    }
 
     fn m(id: &str, to: Option<&str>) -> (String, String, String, Option<String>) {
         (id.into(), id.to_uppercase(), "0.7.20".into(), to.map(str::to_owned))
@@ -125,18 +115,18 @@ mod tests {
 
     #[test]
     fn nothing_to_say_when_no_module_is_affected_or_the_version_is_unreadable() {
-        assert!(before_update(&Host(vec![]), "0.10.0").is_none());
-        assert!(before_update(&Host(vec![m("a", None)]), "dev").is_none());
+        assert!(before_update(vec![], "0.10.0").is_none());
+        assert!(before_update(vec![m("a", None)], "dev").is_none());
     }
 
     #[test]
     fn ready_ones_come_first_and_a_missing_one_changes_the_words() {
-        let host = Host(vec![m("late", None), m("ready", Some("0.8.0"))]);
-        let b = before_update(&host, "0.10.0-alpha").expect("list");
+        let off = vec![m("late", None), m("ready", Some("0.8.0"))];
+        let b = before_update(off, "0.10.0-alpha").expect("list");
         assert_eq!(b.modules[0].id, "ready");
         assert!(b.modules[0].line.ends_with("0.8.0") && b.modules[1].line.ends_with("not ready yet"));
         assert!(!b.all_ready && b.button == "Update anyway" && b.message.contains("0.10.x"));
-        let all = before_update(&Host(vec![m("ready", Some("0.8.0"))]), "0.10.0").expect("list");
+        let all = before_update(vec![m("ready", Some("0.8.0"))], "0.10.0").expect("list");
         assert!(all.all_ready && all.button == "Update everything");
     }
 }

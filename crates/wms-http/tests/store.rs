@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The module manager's operations, against a store on this computer. Nothing here reaches the internet.
+
+#![allow(clippy::unwrap_used)]
+
+mod support;
+
+use std::{collections::BTreeMap, io::Write, path::Path, time::Duration};
+
+use axum::{Router, extract::State, http::Uri};
+use bytes::Bytes;
+use http::StatusCode;
+use serde_json::{Value, json};
+use support::{IntoSecret, PASSWORD, Server, Wire};
+use tempfile::TempDir;
+use witty_client_api::{Client, Error, types::*};
+
+fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result.unwrap_err() {
+        Error::Problem(problem) => problem.code,
+        other => panic!("not a problem: {other:?}"),
+    }
+}
+
+/// Which risks an answer asks to accept.
+fn asked<T: std::fmt::Debug>(result: Result<T, Error>) -> Vec<String> {
+    match result.unwrap_err() {
+        Error::Problem(p) if p.code == "risky" => p.errors.unwrap().into_iter().map(|e| e.field).collect(),
+        other => panic!("nothing to accept: {other:?}"),
+    }
+}
+
+/// A module without programs, packed and signed.
+fn pack(to: &Path, key: &Path, version: &str, status: &str) {
+    let manifest = json!({"id": "one", "name": "One", "version": version, "publisher": "someone", "license": "MIT",
+        "summary": "Does something.", "api": "7", "server": ">=0.10.0-alpha", "status": status,
+        "statusNote": "No sound yet.", "icon": "icon.svg",
+        "permissions": [{"capability": "library.read", "why": "To show it.", "optional": true}]});
+    let mut files = BTreeMap::from([
+        ("LICENSE".to_owned(), "Do as you like.".to_owned()),
+        ("icon.svg".to_owned(), "<svg xmlns='http://www.w3.org/2000/svg'/>".to_owned()),
+        ("witty.json".to_owned(), manifest.to_string()),
+    ]);
+    let line = |(n, b): (&String, &String)| format!("{}  {n}\n", wms_update::verify::sha256_hex(b.as_bytes()));
+    let list: String = files.iter().map(line).collect();
+    files.insert("META-INF/DIGESTS".into(), list);
+    let mut z = zip::ZipWriter::new(std::fs::File::create(to).unwrap());
+    for (name, text) in &files {
+        z.start_file(name.as_str(), zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(text.as_bytes()).unwrap();
+    }
+    z.finish().unwrap();
+    witty_engine::pack::sign(to, key).unwrap();
+}
+
+/// A store whose files are in a folder.
+struct Shop {
+    dir: TempDir,
+    base: String,
+    public: String,
+}
+
+impl Shop {
+    async fn open() -> Shop {
+        let dir = tempfile::tempdir().unwrap();
+        let (private, public) = witty_engine::pack::keygen();
+        std::fs::write(dir.path().join("key"), private).unwrap();
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let file = async |State(dir): State<std::path::PathBuf>, uri: Uri| {
+            std::fs::read(dir.join(uri.path().trim_start_matches('/'))).map_err(|_| StatusCode::NOT_FOUND)
+        };
+        let app = Router::new().fallback(file).with_state(dir.path().to_owned());
+        tokio::spawn(async move { axum::serve(l, app).await });
+        Shop { dir, base, public }
+    }
+
+    fn key(&self) -> std::path::PathBuf {
+        self.dir.path().join("key")
+    }
+
+    fn offer(&self, versions: &[(&str, &str)]) {
+        let version = |(version, status): &(&str, &str)| -> Value {
+            let name = format!("{version}.wmod");
+            let file = self.dir.path().join(&name);
+            pack(&file, &self.key(), version, status);
+            let bytes = std::fs::read(&file).unwrap();
+            json!({"version": version, "api": "7", "server": ">=0.10.0-alpha", "status": status,
+                "capabilities": ["library.read"], "published": "2026-12-01T10:00:00Z",
+                "packages": [{"platform": "any-any", "url": format!("{}/{name}", self.base), "size": bytes.len(),
+                    "sha256": wms_update::verify::sha256_hex(&bytes)}]})
+        };
+        let versions: Vec<_> = versions.iter().map(version).collect();
+        let text = json!({"format": 7, "modules": [{"id": "one", "name": "One", "summary": "Does something.",
+            "publisher": self.public, "repo": "someone/one", "categories": [], "versions": versions}]})
+        .to_string();
+        let file = self.dir.path().join("catalog.json");
+        std::fs::write(&file, &text).unwrap();
+        let (line, _) = witty_engine::pack::sign_bytes(text.as_bytes(), &self.key()).unwrap();
+        std::fs::write(self.dir.path().join("catalog.json.sig"), line).unwrap();
+    }
+}
+
+async fn done(owner: &Client<Wire>, started: Task) -> Task {
+    for _ in 0..400 {
+        let now = owner.get_task(&started.id).await.unwrap();
+        if now.state != TaskState::Running {
+            return now;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("it never ended")
+}
+
+fn wanted(version: Option<&str>, accept: &[ModuleRisk]) -> StoreInstall {
+    StoreInstall { store: None, version: version.map(Into::into), accept: Some(accept.to_vec()), with_needed: None }
+}
+
+#[tokio::test]
+async fn a_module_comes_from_a_store_and_goes() {
+    let (server, shop) = (Server::start().await, Shop::open().await);
+    let owner = server.owner().await;
+    shop.offer(&[("1.0.0", "stable")]);
+
+    // This project's own store is there, and can only be turned off.
+    let official = owner.list_module_stores().await.unwrap().stores.remove(0);
+    assert!(official.official && official.enabled);
+    assert_eq!(code(owner.remove_module_store(&official.id).await), "invalid");
+    owner.set_module_store(&official.id, &ModuleStoreChange { enabled: false }).await.unwrap();
+
+    let at = ModuleStoreAddress { url: format!("{}/catalog.json", shop.base), private: Some(true) };
+    let seen = owner.preview_module_store(&at).await.unwrap();
+    assert_eq!(seen.modules, ["One"]);
+    let new = NewModuleStore { name: "Shop".into(), url: at.url, key: seen.key, private: Some(true) };
+    assert_eq!(code(owner.add_module_store(&new).await), "confirm_needed");
+    owner.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    let store = owner.add_module_store(&new).await.unwrap();
+    assert_eq!(store.fingerprint, seen.fingerprint);
+    assert!(owner.check_module_store(&store.id).await.unwrap().problem.is_none());
+
+    let offered = owner.get_store().await.unwrap().modules.remove(0);
+    assert_eq!((offered.store, offered.versions.len(), offered.installed), (store.id.clone(), 1, None));
+    let ended = done(&owner, owner.install_from_store("one", &wanted(None, &[])).await.unwrap()).await;
+    assert_eq!((ended.state, ended.detail.as_deref()), (TaskState::Done, Some("One 1.0.0 is installed.")));
+    let there = owner.list_modules().await.unwrap().modules.remove(0);
+    assert!(!there.enabled && !there.asks[0].means.is_empty(), "a permission is said in plain words");
+
+    shop.offer(&[("2.0.0", "incomplete"), ("1.1.0", "stable"), ("1.0.0", "stable")]);
+    owner.check_module_store(&store.id).await.unwrap();
+    assert_eq!(owner.get_store().await.unwrap().installed[0].latest.as_deref(), Some("1.1.0"));
+    assert_eq!(done(&owner, owner.update_all_modules().await.unwrap()).await.state, TaskState::Done);
+    let run = owner.get_update_run().await.unwrap().run.unwrap();
+    assert_eq!((run.steps[0].to.as_str(), run.steps[0].state), ("1.1.0", UpdateStepState::Done));
+    done(&owner, owner.undo_update_run().await.unwrap()).await;
+    assert_eq!(owner.list_modules().await.unwrap().modules[0].version, "1.0.0");
+    owner.forget_update_run().await.unwrap();
+    assert_eq!(code(owner.undo_update_run().await), "not_found");
+
+    assert_eq!(asked(owner.install_from_store("one", &wanted(Some("2.0.0"), &[])).await), ["/accept/unfinished"]);
+    let task = owner.install_from_store("one", &wanted(Some("2.0.0"), &[ModuleRisk::Unfinished])).await.unwrap();
+    assert_eq!(done(&owner, task).await.state, TaskState::Done);
+    assert_eq!(owner.roll_back_module("one").await.unwrap().version, "1.0.0");
+    let change = ModuleUpdatesChange { pinned: Some(false), auto_update: Some(true) };
+    let now = owner.set_module_updates("one", &change).await.unwrap();
+    assert!(!now.pinned && now.auto_update);
+
+    assert_eq!(owner.get_module_notices("one").await.unwrap().text, "Do as you like.");
+    let token = server.token("owner").await;
+    let icon = server.raw("GET", "/api/v2/store/installed/one/icon", Some(token.expose()), None).await;
+    assert_eq!((icon.0, icon.1["content-type"].to_str().unwrap()), (StatusCode::OK, "image/svg+xml"));
+    assert!(icon.1["content-security-policy"].to_str().unwrap().contains("sandbox"));
+
+    owner.remove_module("one", &RemoveModuleQuery { keep_data: Some(false) }).await.unwrap();
+    owner.remove_module_store(&store.id).await.unwrap();
+    let query = ListModuleEventsQuery { module: Some("one".into()), before: None, limit: None };
+    let events = owner.list_module_events(&query).await.unwrap().events;
+    assert_eq!((events[0].what.as_str(), events[0].actor.as_deref()), ("removed", Some("owner")));
+}
+
+#[tokio::test]
+async fn a_package_is_sent_looked_at_and_installed() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let dir = tempfile::tempdir().unwrap();
+    let make = |version: &str, name: &str| {
+        let (key, file) = (dir.path().join(name), dir.path().join("package"));
+        if !key.exists() {
+            std::fs::write(&key, witty_engine::pack::keygen().0).unwrap();
+        }
+        pack(&file, &key, version, "stable");
+        Bytes::from(std::fs::read(&file).unwrap())
+    };
+    let token = server.token("owner").await;
+    let send = async |token: Option<&str>, body: Bytes| {
+        let (status, _, body) = server.bytes("POST", "/api/v2/store/uploads", token, &[], body).await;
+        (status, serde_json::from_slice::<Value>(&body).unwrap())
+    };
+    assert_eq!(send(None, make("1.0.0", "a")).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(send(Some(token.expose()), Bytes::from_static(b"no")).await.1["code"], "package");
+
+    let install = |accept: &[ModuleRisk]| UploadInstall { accept: Some(accept.to_vec()) };
+    let (status, held) = send(Some(token.expose()), make("1.0.0", "a")).await;
+    assert_eq!((status, held["warnings"].as_array().unwrap().len()), (StatusCode::CREATED, 0));
+    let held: ModuleUpload = serde_json::from_value(held).unwrap();
+    assert_eq!(owner.install_upload(&held.token, &install(&[])).await.unwrap().version, "1.0.0");
+    assert_eq!(code(owner.discard_upload(&held.token).await), "not_found", "it's used");
+
+    // Someone else's version of it takes the password again.
+    let held: ModuleUpload = serde_json::from_value(send(Some(token.expose()), make("1.1.0", "b")).await.1).unwrap();
+    assert_eq!(asked(owner.install_upload(&held.token, &install(&[])).await), ["/accept/key"]);
+    assert_eq!(code(owner.install_upload(&held.token, &install(&[ModuleRisk::Key])).await), "confirm_needed");
+    owner.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    let now = owner.install_upload(&held.token, &install(&[ModuleRisk::Key])).await.unwrap();
+    assert_eq!((now.version.as_str(), now.enabled), ("1.1.0", false));
+
+    let held: ModuleUpload = serde_json::from_value(send(Some(token.expose()), make("1.2.0", "b")).await.1).unwrap();
+    owner.discard_upload(&held.token).await.unwrap();
+    assert_eq!(code(owner.install_upload(&held.token, &install(&[])).await), "not_found");
+}

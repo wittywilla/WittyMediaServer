@@ -283,6 +283,12 @@ async fn settings_are_the_servers_or_a_persons_and_secrets_stay() {
     let all = change(json!({"folder": "/y", "key": PASSWORD}));
     let kept = owner.save_module_settings("echo", &now, &all).await.unwrap();
     assert_eq!((kept.values, kept.set), (map(json!({"folder": "/y"})), vec!["folder".to_owned(), "key".to_owned()]));
+    assert!(!wms_log::redact::redact(&format!("it said {PASSWORD}")).contains(PASSWORD), "nor is it in the log");
     let kept = owner.save_module_settings("echo", &now, &change(json!({"key": null, "folder": null}))).await.unwrap();
     assert_eq!((kept.values, kept.set.len()), (map(json!({"folder": "/x"})), 0));
+    let asked = ListModuleEventsQuery { module: Some("echo".into()), before: None, limit: Some(2) };
+    let events = owner.list_module_events(&asked).await.unwrap().events;
+    let said = |i: usize| (events[i].what.as_str(), events[i].detail.as_deref(), events[i].actor.as_deref());
+    assert_eq!(said(0), ("secret-removed", Some("key"), Some("owner")), "which one, never its value");
+    assert_eq!(said(1), ("secret-set", Some("key"), Some("owner")));
 }

@@ -34,6 +34,7 @@ witty-schemas.workspace = true
 wms-db.workspace = true
 wms-net.workspace = true
 wms-guard.workspace = true
+wms-log.workspace = true
 wms-media.workspace = true
 wms-notify.workspace = true
 wms-words.workspace = true

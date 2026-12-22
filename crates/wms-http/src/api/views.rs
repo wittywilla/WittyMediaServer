@@ -136,8 +136,8 @@ impl App {
             let title = "The settings are too large";
             return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", title));
         }
-        let values = change.values.into_iter().collect();
-        Ok(sheet(self.running_modules()?.change_sheet(id, account, values).await.map_err(said)?)?.into())
+        let (values, by) = (change.values.into_iter().collect(), super::store::actor(caller)?);
+        Ok(sheet(self.running_modules()?.change_sheet(id, account, values, by).await.map_err(said)?)?.into())
     }
 
     /// Who an address was made for, as they are now.

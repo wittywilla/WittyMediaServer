@@ -99,6 +99,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+png = "0.18"
 serde-saphyr = "3"
 # Safe wrappers for process priority and the parent-death signal (no unsafe in our code).
 rustix = { version = "1", features = ["process"] }

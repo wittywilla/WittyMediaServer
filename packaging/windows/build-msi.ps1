@@ -41,9 +41,10 @@ try {
   Push-Location $root
   try {
     $env:GOOS = $null; $env:GOARCH = $null
-    go run ./scripts/genicon (Join-Path $res "icon.ico")
-    go run ./scripts/genicon -bitmaps $res
+    $brand = Join-Path $work "brand"
+    cargo run --locked --release -q -p witty-icons -- --target server-package -o $brand
     if ($LASTEXITCODE -ne 0) { throw "making the installer's pictures failed" }
+    foreach ($f in "icon.ico", "banner.bmp", "welcome.bmp") { Copy-Item -Force (Join-Path $brand $f) $res }
     # A folder built without settings.ini beside the program (CI's build job) gets one.
     if (-not (Test-Path (Join-Path $pkg "settings.ini"))) {
       go run ./scripts/settingsini -crlf (Join-Path $pkg "settings.ini")

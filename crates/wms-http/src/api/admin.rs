@@ -207,8 +207,9 @@ impl App {
             Read::Settings => value(self.get_settings(c).await),
             Read::Backup => value(self.get_backup(c).await),
             Read::LogSettings => value(self.get_log_settings(c).await),
-            Read::LogLines { level, limit } => {
-                let query = SearchLogEntriesQuery { level: Some(level), limit: Some(limit), ..Default::default() };
+            Read::LogLines { level, session, kind, limit } => {
+                let level = Some(level);
+                let query = SearchLogEntriesQuery { level, session, kind, limit: Some(limit), ..Default::default() };
                 value(self.search_log_entries(c, query).await)
             }
             Read::Crashes => value(self.list_crashes(c).await),

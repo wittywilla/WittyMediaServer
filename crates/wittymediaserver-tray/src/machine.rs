@@ -385,8 +385,8 @@ impl Machine {
         let url = |path: &str| Effect::OpenUrl(format!("{}{path}", self.place.url));
         match item {
             Item::Open => out.push(url("")),
-            Item::Remote => out.push(url("/admin/connect")),
-            Item::Update => out.push(url("/admin/update")),
+            Item::Remote => out.push(url("/page/admin%2Fconnect")),
+            Item::Update => out.push(url("/page/admin%2Fupdate")),
             Item::About => out.push(url("/settings/about")),
             Item::DataFolder => out.push(Effect::OpenFolder(self.place.data_dir.clone())),
             Item::Log => out.push(Effect::OpenFile(self.place.log_file.clone())),
@@ -807,8 +807,8 @@ mod tests {
             pages,
             [
                 "http://localhost:9797",
-                "http://localhost:9797/admin/connect",
-                "http://localhost:9797/admin/update",
+                "http://localhost:9797/page/admin%2Fconnect",
+                "http://localhost:9797/page/admin%2Fupdate",
                 "http://localhost:9797/settings/about"
             ]
         );

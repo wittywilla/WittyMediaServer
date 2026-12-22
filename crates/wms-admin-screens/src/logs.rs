@@ -4,8 +4,8 @@
 //! Logs and crash reports: what the server has been doing, how much of it is kept, and what went wrong.
 
 use serde_json::json;
-use witty_client_api::types::{BundlePreview, CrashList, LogPage, LogSettings, LogSummary};
-use witty_screens::{Item, Page, Props, PropsExt};
+use witty_client_api::types::{BundlePreview, CrashList, LogEntry, LogPage, LogSettings, LogSummary};
+use witty_screens::{Action, Item, Page, Props, PropsExt};
 use wms_screens::Ask;
 
 use crate::{
@@ -83,6 +83,12 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         )
         .collect(),
     ));
+    if !settings.kinds.is_empty() {
+        let kinds = settings.kinds.iter().filter(|k| plain_name(&k.id));
+        let rows =
+            kinds.map(|k| go(&format!("follow-{}", k.id), &k.label, "", &format!("admin/logs/kind/{}", k.id), ""));
+        s.push(links("follow", "Follow", rows.collect()));
+    }
     s.push(heading("crash-heading", "Crash reports"));
     s.push(list("crashes", "", "server.logCrashes", json!({}), "No crashes. Good."));
     s.push(heading("bundle-heading", "A bundle for a bug report"));
@@ -109,6 +115,46 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
     document(ID, TITLE, "list", s)
 }
 
+/// Whether a name can be in a page's address: what the server's own session ids are made of.
+fn plain_name(name: &str) -> bool {
+    (1..=80).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+}
+
+/// The page that follows one session (`session/<id>`), or every session of one kind of work (`kind/<id>`).
+pub(crate) async fn follow(backend: &dyn Backend, ask: &Ask, rest: &str) -> Option<Page> {
+    let (what, name) = rest.split_once('/').filter(|(_, name)| plain_name(name))?;
+    let (title, about) = match what {
+        "session" => (name.to_owned(), "Everything logged about this one piece of work, from its start, newest first."),
+        "kind" => {
+            let settings: LogSettings = match get(backend, &ask.viewer, Read::LogSettings).await {
+                Ok(v) => v,
+                Err(fault) => {
+                    return Some(fault_page(ID, TITLE, "list", &fault, "Logs aren't available on this server."));
+                }
+            };
+            let kind = settings.kinds.into_iter().find(|k| k.id == name)?;
+            (kind.label, "The newest lines of this kind of work. Open a line to follow only what it belongs to.")
+        }
+        _ => return None,
+    };
+    let lines = json!({"level": "debug", what: name});
+    let s = vec![
+        text("about", "body", about),
+        list("lines", "", "server.logLines", lines, "Nothing has been logged about this yet."),
+    ];
+    Some(document(ID, &title, "list", s))
+}
+
+/// One line of the log. With `follow`, a line that belongs to a session opens that session.
+fn line(e: &LogEntry, follow: bool) -> Item {
+    let mut it = item(&format!("line-{}", e.seq), &e.msg, &format!("{} · {}", e.cat, when(&e.time)));
+    it.trailing = e.level.clone();
+    if let Some(session) = e.session.as_deref().filter(|s| follow && plain_name(s)) {
+        it.action = Some(Action::navigate(to_page(&format!("admin/logs/session/{session}"))));
+    }
+    it
+}
+
 /// The rows of one of the logs page's lists.
 pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: &Props) -> Result<Listing, Fault> {
     Ok(match kind {
@@ -132,18 +178,15 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
         }
         "server.logLines" => {
             let level = source.text_or("level", "info").to_owned();
-            let page: LogPage = get(backend, &ask.viewer, Read::LogLines { level, limit: LINES }).await?;
+            let named = |name| Some(source.text_or(name, "").to_owned()).filter(|v| !v.is_empty());
+            let (session, kind) = (named("session"), named("kind"));
+            // A page about one piece of work keeps up with it.
+            let refresh_sec = if session.is_some() || kind.is_some() { 3 } else { 0 };
+            let alone = session.is_some();
+            let page: LogPage =
+                get(backend, &ask.viewer, Read::LogLines { level, session, kind, limit: LINES }).await?;
             // Newest first, so the latest line is the one in view.
-            page.entries
-                .iter()
-                .rev()
-                .map(|e| {
-                    let mut it = item(&format!("line-{}", e.seq), &e.msg, &format!("{} · {}", e.cat, when(&e.time)));
-                    it.trailing = e.level.clone();
-                    it
-                })
-                .collect::<Vec<_>>()
-                .into()
+            Listing { items: page.entries.iter().rev().map(|e| line(e, !alone)).collect(), refresh_sec }
         }
         "server.logCrashes" => {
             let v: CrashList = get(backend, &ask.viewer, Read::Crashes).await?;

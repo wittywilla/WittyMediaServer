@@ -23,6 +23,10 @@ pub enum Read {
     LogLines {
         /// `debug`, `info`, `warn` or `error`.
         level: String,
+        /// Only one session's: a game, a watch party, a private connection and so on. The files are looked in too.
+        session: Option<String>,
+        /// Only the sessions of one kind of work, from the log settings' kinds.
+        kind: Option<String>,
         /// The most lines.
         limit: i32,
     },

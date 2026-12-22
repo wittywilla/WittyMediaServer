@@ -169,6 +169,7 @@ impl Pages for Admin {
             Ok(match rest {
                 "backup" => Some(backup::page(backend, ask).await),
                 "logs" => Some(logs::page(backend, ask).await),
+                other if other.starts_with("logs/") => logs::follow(backend, ask, &other["logs/".len()..]).await,
                 "health" => Some(health::page(backend, ask).await),
                 "update" => Some(update::page(backend, ask).await),
                 "data" => Some(data::page(backend, ask).await),

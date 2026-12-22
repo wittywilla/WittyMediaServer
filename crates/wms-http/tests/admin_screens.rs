@@ -328,6 +328,26 @@ async fn tabs_say_which_is_open_and_draw_only_it() {
 }
 
 #[tokio::test]
+async fn one_piece_of_work_is_followed_through_the_log() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    tracing::info!(target: "p2p", session = "p2p-follow-me", "a device asked to connect");
+    tracing::info!(target: "p2p", session = "p2p-someone-else", "another device asked");
+    let (status, body) = page(&server, &token, "admin/logs").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("/page/admin%2Flogs%2Fkind%2Fp2p"), "{body}");
+    let (status, body) = page(&server, &token, "admin/logs/kind/p2p").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("/page/admin%2Flogs%2Fsession%2Fp2p-follow-me") && body.contains("another device asked"));
+    let (status, body) = page(&server, &token, "admin/logs/session/p2p-follow-me").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("a device asked to connect") && !body.contains("another device asked"), "{body}");
+    for nothing in ["admin/logs/kind/made-up", "admin/logs/session/a$b", "admin/logs/else/x"] {
+        assert_eq!(page(&server, &token, nothing).await.0, StatusCode::NOT_FOUND, "{nothing}");
+    }
+}
+
+#[tokio::test]
 async fn the_log_bundle_is_shown_before_it_is_made() {
     let (server, _) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;

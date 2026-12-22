@@ -453,6 +453,31 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["creators", creator_id, "subscribe"])?, Some(body)).await
     }
 
+    /// The short videos, channel videos and music videos this account may see.
+    pub async fn list_videos(&self, query: &ListVideosQuery) -> Result<VideoPage, Error> {
+        self.send(Method::GET, with_query(path(&["videos"])?, query)?, None::<&()>).await
+    }
+
+    /// The thirty tags most of a library's videos have, the most used first.
+    pub async fn list_video_tags(&self, query: &ListVideoTagsQuery) -> Result<VideoTags, Error> {
+        self.send(Method::GET, with_query(path(&["videos", "tags"])?, query)?, None::<&()>).await
+    }
+
+    /// One creator's video, with who made it and how it did.
+    pub async fn get_video(&self, item_id: &str) -> Result<Video, Error> {
+        self.send(Method::GET, path(&["videos", item_id])?, None::<&()>).await
+    }
+
+    /// Change what a creator's video has on top of a title. What is left out stays, and a scan keeps what was changed.
+    pub async fn edit_video(&self, item_id: &str, body: &VideoChange) -> Result<Video, Error> {
+        self.send(Method::PUT, path(&["videos", item_id])?, Some(body)).await
+    }
+
+    /// What to watch after a video.
+    pub async fn list_related_videos(&self, item_id: &str, query: &ListRelatedVideosQuery) -> Result<VideoPage, Error> {
+        self.send(Method::GET, with_query(path(&["videos", item_id, "related"])?, query)?, None::<&()>).await
+    }
+
     /// The log settings, files and crash reports, and what is being recorded.
     pub async fn get_log_settings(&self) -> Result<LogSettings, Error> {
         self.send(Method::GET, path(&["logs"])?, None::<&()>).await

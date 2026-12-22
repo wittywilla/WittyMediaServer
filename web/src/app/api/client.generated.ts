@@ -885,6 +885,66 @@ export interface CommentText {
   body: string
 }
 
+export type VideoOrder = 'latest' | 'oldest' | 'popular' | 'title' | 'creator' | (string & {})
+
+export interface VideoDetail {
+  name: string
+  value: string
+}
+
+export interface Video {
+  item: Item
+  creatorId: string
+  creator: string
+  /** Whether the creator has a picture. */
+  hasAvatar: boolean
+  /** Where it came from. */
+  platform?: string
+  /** Its page there. */
+  sourceUrl?: string
+  /** The day it was first shown, such as 2024-05-31. */
+  uploadDate?: string
+  playlist?: string
+  /** It is taller than it is wide. */
+  vertical: boolean
+  /** Plays on this server. */
+  views: number
+  /** Plays where it came from, when it was archived. */
+  origViews: number
+  /** Likes on this server. */
+  likes: number
+  origLikes: number
+  comments: number
+  /** What this account said: 1 liked, -1 disliked, 0 neither. */
+  reaction: number
+  /** Free details. */
+  custom?: VideoDetail[]
+}
+
+export interface VideoPage {
+  videos: Video[]
+  more: boolean
+}
+
+export interface VideoTags {
+  tags: string[]
+}
+
+export interface VideoChange {
+  platform?: string
+  /** A web address starting with http:// or https://, or empty. */
+  sourceUrl?: string
+  /** Such as 2024-05-31, or empty. */
+  uploadDate?: string
+  /** Forty are kept. */
+  tags?: string[]
+  playlist?: string
+  /** Who made it, by name. One the library doesn't know yet is added. */
+  creator?: string
+  /** Free details, all of them. */
+  custom?: VideoDetail[]
+}
+
 export interface Creator {
   id: string
   libraryId: string
@@ -4259,6 +4319,19 @@ export const LIMITS = {
   CommentText: {
     body: { minLength: 1, maxLength: 2000 },
   },
+  VideoDetail: {
+    name: { minLength: 1, maxLength: 100 },
+    value: { maxLength: 2000 },
+  },
+  VideoChange: {
+    platform: { maxLength: 80 },
+    sourceUrl: { maxLength: 2000 },
+    uploadDate: { maxLength: 40 },
+    tags: { maxItems: 200 },
+    playlist: { maxLength: 200 },
+    creator: { minLength: 1, maxLength: 200 },
+    custom: { maxItems: 100 },
+  },
   CreatorChange: {
     name: { minLength: 1, maxLength: 200 },
     handle: { maxLength: 200 },
@@ -4779,6 +4852,47 @@ export interface ListCreatorsQuery {
   search?: string
   /** Only those this account follows. */
   subscribed?: boolean
+}
+
+/** What `listVideos` can be asked. */
+export interface ListVideosQuery {
+  /** Only this library. It must hold creators' videos. */
+  library?: string
+  /** Only this creator. */
+  creator?: string
+  /** Only this playlist. Empty for those in none. */
+  playlist?: string
+  tag?: string
+  /** Only from this place. */
+  platform?: string
+  /** Words in the title, the description, the tags or the creator's name. */
+  search?: string
+  /** Only upright (true) or only wide (false) videos. */
+  vertical?: boolean
+  /** Only of 20 minutes or more (true) or only shorter (false). */
+  long?: boolean
+  /** Only of creators this account follows. */
+  subscribed?: boolean
+  /** Only those this account liked. */
+  liked?: boolean
+  /** Only those this account played, the last first. */
+  history?: boolean
+  /** latest when left out. */
+  sort?: VideoOrder
+  /** 40 when left out. */
+  limit?: number
+  offset?: number
+}
+
+/** What `listVideoTags` can be asked. */
+export interface ListVideoTagsQuery {
+  library: string
+}
+
+/** What `listRelatedVideos` can be asked. */
+export interface ListRelatedVideosQuery {
+  /** 20 when left out. */
+  limit?: number
 }
 
 /** What `downloadLogBundle` can be asked. */
@@ -5522,6 +5636,21 @@ export const getCreatorArt = (http: Http, creatorId: string, kind: string, optio
 
 /** Follow a creator, or stop following. Guests can't. */
 export const subscribeToCreator = (http: Http, creatorId: string, body: SubscribeInput, options?: Options): Promise<Subscription> => http.json('PUT', `/creators/${segment(creatorId)}/subscribe`, body, options)
+
+/** The short videos, channel videos and music videos this account may see. */
+export const listVideos = (http: Http, query?: ListVideosQuery, options?: Options): Promise<VideoPage> => http.json('GET', `/videos${search(query)}`, undefined, options)
+
+/** The thirty tags most of a library's videos have, the most used first. */
+export const listVideoTags = (http: Http, query: ListVideoTagsQuery, options?: Options): Promise<VideoTags> => http.json('GET', `/videos/tags${search(query)}`, undefined, options)
+
+/** One creator's video, with who made it and how it did. */
+export const getVideo = (http: Http, itemId: string, options?: Options): Promise<Video> => http.json('GET', `/videos/${segment(itemId)}`, undefined, options)
+
+/** Change what a creator's video has on top of a title. What is left out stays, and a scan keeps what was changed. */
+export const editVideo = (http: Http, itemId: string, body: VideoChange, options?: Options): Promise<Video> => http.json('PUT', `/videos/${segment(itemId)}`, body, options)
+
+/** What to watch after a video. */
+export const listRelatedVideos = (http: Http, itemId: string, query?: ListRelatedVideosQuery, options?: Options): Promise<VideoPage> => http.json('GET', `/videos/${segment(itemId)}/related${search(query)}`, undefined, options)
 
 /** The log settings, files and crash reports, and what is being recorded. */
 export const getLogSettings = (http: Http, options?: Options): Promise<LogSettings> => http.json('GET', '/logs', undefined, options)

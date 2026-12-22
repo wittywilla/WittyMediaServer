@@ -3599,6 +3599,243 @@ impl Validate for CommentText {
     }
 }
 
+/// `VideoOrder`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum VideoOrder {
+    /// `latest`
+    #[serde(rename = "latest")]
+    Latest,
+    /// `oldest`
+    #[serde(rename = "oldest")]
+    Oldest,
+    /// `popular`
+    #[serde(rename = "popular")]
+    Popular,
+    /// `title`
+    #[serde(rename = "title")]
+    Title,
+    /// `creator`
+    #[serde(rename = "creator")]
+    Creator,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl VideoOrder {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Latest => "latest",
+            Self::Oldest => "oldest",
+            Self::Popular => "popular",
+            Self::Title => "title",
+            Self::Creator => "creator",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for VideoOrder {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of latest, oldest, popular, title, creator")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `VideoDetail`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VideoDetail {
+    /// `name`
+    pub name: String,
+    /// `value`
+    pub value: String,
+}
+
+impl Validate for VideoDetail {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(100), &format!("{at}/name"))?;
+
+        let v = &self.value;
+        check::length(v, None, Some(2000), &format!("{at}/value"))?;
+
+        Ok(())
+    }
+}
+
+/// `Video`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Video {
+    /// `item`
+    pub item: Item,
+    /// `creatorId`
+    #[serde(rename = "creatorId")]
+    pub creator_id: String,
+    /// `creator`
+    pub creator: String,
+    /// Whether the creator has a picture.
+    #[serde(rename = "hasAvatar")]
+    pub has_avatar: bool,
+    /// Where it came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    /// Its page there.
+    #[serde(rename = "sourceUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    /// The day it was first shown, such as 2024-05-31.
+    #[serde(rename = "uploadDate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload_date: Option<String>,
+    /// `playlist`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist: Option<String>,
+    /// It is taller than it is wide.
+    pub vertical: bool,
+    /// Plays on this server.
+    pub views: i64,
+    /// Plays where it came from, when it was archived.
+    #[serde(rename = "origViews")]
+    pub orig_views: i64,
+    /// Likes on this server.
+    pub likes: i64,
+    /// `origLikes`
+    #[serde(rename = "origLikes")]
+    pub orig_likes: i64,
+    /// `comments`
+    pub comments: i64,
+    /// What this account said: 1 liked, -1 disliked, 0 neither.
+    pub reaction: i32,
+    /// Free details.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom: Option<Vec<VideoDetail>>,
+}
+
+impl Validate for Video {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.item;
+        v.validate(&format!("{at}/item"))?;
+
+        if let Some(v) = &self.custom {
+            {
+                let at = &format!("{at}/custom");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `VideoPage`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VideoPage {
+    /// `videos`
+    pub videos: Vec<Video>,
+    /// `more`
+    pub more: bool,
+}
+
+impl Validate for VideoPage {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.videos;
+        {
+            let at = &format!("{at}/videos");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `VideoTags`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VideoTags {
+    /// `tags`
+    pub tags: Vec<String>,
+}
+
+impl Validate for VideoTags {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `VideoChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct VideoChange {
+    /// `platform`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    /// A web address starting with http:// or https://, or empty.
+    #[serde(rename = "sourceUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    /// Such as 2024-05-31, or empty.
+    #[serde(rename = "uploadDate")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload_date: Option<String>,
+    /// Forty are kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
+    /// `playlist`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist: Option<String>,
+    /// Who made it, by name. One the library doesn't know yet is added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creator: Option<String>,
+    /// Free details, all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom: Option<Vec<VideoDetail>>,
+}
+
+impl Validate for VideoChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.platform {
+            check::length(v, None, Some(80), &format!("{at}/platform"))?;
+        }
+        if let Some(v) = &self.source_url {
+            check::length(v, None, Some(2000), &format!("{at}/sourceUrl"))?;
+        }
+        if let Some(v) = &self.upload_date {
+            check::length(v, None, Some(40), &format!("{at}/uploadDate"))?;
+        }
+        if let Some(v) = &self.tags {
+            check::count(v.len(), None, Some(200), &format!("{at}/tags"))?;
+            {
+                let at = &format!("{at}/tags");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(200), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.playlist {
+            check::length(v, None, Some(200), &format!("{at}/playlist"))?;
+        }
+        if let Some(v) = &self.creator {
+            check::length(v, Some(1), Some(200), &format!("{at}/creator"))?;
+        }
+        if let Some(v) = &self.custom {
+            check::count(v.len(), None, Some(100), &format!("{at}/custom"))?;
+            {
+                let at = &format!("{at}/custom");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// `Creator`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Creator {
@@ -17026,6 +17263,113 @@ impl Validate for ListCreatorsQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.search {
             check::length(v, None, Some(200), &format!("{at}/search"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listVideos` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListVideosQuery {
+    /// Only this library. It must hold creators' videos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// Only this creator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creator: Option<String>,
+    /// Only this playlist. Empty for those in none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist: Option<String>,
+    /// `tag`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+    /// Only from this place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+    /// Words in the title, the description, the tags or the creator's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
+    /// Only upright (true) or only wide (false) videos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertical: Option<bool>,
+    /// Only of 20 minutes or more (true) or only shorter (false).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub long: Option<bool>,
+    /// Only of creators this account follows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subscribed: Option<bool>,
+    /// Only those this account liked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub liked: Option<bool>,
+    /// Only those this account played, the last first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<bool>,
+    /// latest when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<VideoOrder>,
+    /// 40 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+    /// `offset`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i32>,
+}
+
+impl Validate for ListVideosQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.playlist {
+            check::length(v, None, Some(200), &format!("{at}/playlist"))?;
+        }
+        if let Some(v) = &self.tag {
+            check::length(v, None, Some(100), &format!("{at}/tag"))?;
+        }
+        if let Some(v) = &self.platform {
+            check::length(v, None, Some(80), &format!("{at}/platform"))?;
+        }
+        if let Some(v) = &self.search {
+            check::length(v, None, Some(200), &format!("{at}/search"))?;
+        }
+        if let Some(v) = &self.sort {
+            v.validate(&format!("{at}/sort"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
+        }
+        if let Some(v) = &self.offset {
+            check::range(i64::from(*v), Some(0), None, &format!("{at}/offset"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listVideoTags` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListVideoTagsQuery {
+    /// `library`
+    pub library: String,
+}
+
+impl Validate for ListVideoTagsQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `listRelatedVideos` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListRelatedVideosQuery {
+    /// 20 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for ListRelatedVideosQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(60), &format!("{at}/limit"))?;
         }
         Ok(())
     }

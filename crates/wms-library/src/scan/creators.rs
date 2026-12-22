@@ -94,7 +94,7 @@ fn read_folder(who: &mut Who, dir: &Path) {
         .and_then(|(_, p)| read_sidecar(p, MAX_JSON).ok())
         .and_then(|b| serde_json::from_slice::<Channel>(&b).ok());
     let Some(said) = said else { return };
-    let mut take = |to: &mut String, from: String| {
+    let take = |to: &mut String, from: String| {
         if !from.is_empty() {
             *to = from;
         }

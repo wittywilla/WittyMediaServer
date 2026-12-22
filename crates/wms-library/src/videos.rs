@@ -261,6 +261,8 @@ fn list(c: &Connection, viewer: &Viewer, q: &VideoQuery) -> Result<(Vec<Video>, 
 /// is played most.
 fn related(c: &Connection, viewer: &Viewer, id: i64, limit: usize) -> Result<Vec<Video>, Error> {
     let own = one(c, viewer, id)?;
+    let tags: String = c.query_row("SELECT tags FROM items WHERE id = ?1", [id], |r| r.get(0))?;
+    let tags: Vec<String> = serde_json::from_str(&tags).unwrap_or_default();
     let mut seen = HashSet::from([id]);
     let mut out: Vec<Video> = Vec::new();
     let base = VideoQuery { library: Some(own.item.library_id), limit: limit as u32 + 1, ..VideoQuery::default() };
@@ -277,7 +279,7 @@ fn related(c: &Connection, viewer: &Viewer, id: i64, limit: usize) -> Result<Vec
     if !own.playlist.is_empty() {
         take(VideoQuery { playlist: Some(own.playlist.clone()), sort: VideoSort::Oldest, ..base.clone() }, limit)?;
     }
-    for tag in &own.item.tags {
+    for tag in &tags {
         take(VideoQuery { tag: Some(tag.clone()), ..base.clone() }, limit / 2)?;
     }
     take(VideoQuery { creator: Some(own.creator_id), ..base.clone() }, limit)?;

@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "模块没有返回图片，或返回的图片太大。",
   "the UI configuration changed since it was read": "界面配置在读取之后已更改。",
   "no such revision is kept": "没有保留这个修订。",
-  "sduistore: no data folder": "sduistore：没有数据文件夹。",
   "the UI configuration has something after its end": "界面配置结尾之后还有其他内容。",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "该文件夹位于另一台机器上，服务器会用自己的账户登录到那里，因此无法从此设备选择。请在服务器自己的桌面上添加，为它指定盘符或挂载到服务器上；如果这是你自己的存储，请在服务器的配置文件中设置 allowNetworkPaths。",
   "unknown encoder preset": "未知的编码器预设。",

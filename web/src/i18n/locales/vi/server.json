@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "Mô-đun không trả về ảnh, hoặc trả về ảnh quá lớn.",
   "the UI configuration changed since it was read": "Cấu hình giao diện đã thay đổi kể từ khi được đọc.",
   "no such revision is kept": "Không có phiên bản sửa đổi nào như vậy được giữ lại.",
-  "sduistore: no data folder": "sduistore: không có thư mục dữ liệu.",
   "the UI configuration has something after its end": "Cấu hình giao diện có thứ gì đó sau phần kết thúc.",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "Thư mục đó nằm trên một máy khác, và máy chủ sẽ đăng nhập vào đó bằng tài khoản của chính nó, nên không thể chọn từ thiết bị này. Hãy thêm nó trên màn hình máy tính của chính máy chủ, gán cho nó một ký tự ổ đĩa hoặc gắn kết nó trên máy chủ, hoặc, nếu đây là bộ nhớ của riêng bạn, hãy đặt allowNetworkPaths trong tệp cấu hình của máy chủ.",
   "unknown encoder preset": "Mẫu bộ mã hóa không rõ.",

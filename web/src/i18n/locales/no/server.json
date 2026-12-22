@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "Modulen svarte uten bilde, eller med et for stort.",
   "the UI configuration changed since it was read": "Grensesnittkonfigurasjonen er endret siden den ble lest.",
   "no such revision is kept": "Ingen slik revisjon er lagret.",
-  "sduistore: no data folder": "sduistore: ingen datamappe.",
   "the UI configuration has something after its end": "Grensesnittkonfigurasjonen har noe etter slutten.",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "Den mappen ligger på en annen maskin, og serveren ville logget inn der med sin egen konto, så den kan ikke velges fra denne enheten. Legg den til på serverens eget skrivebord, gi den en stasjonsbokstav eller monter den på serveren, eller, hvis det er din egen lagring, sett allowNetworkPaths i serverens konfigurasjonsfil.",
   "unknown encoder preset": "Ukjent forhåndsinnstilling for koder.",

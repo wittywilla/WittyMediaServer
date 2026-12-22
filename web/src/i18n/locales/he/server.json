@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "המודול לא החזיר תמונה, או שהיא גדולה מדי.",
   "the UI configuration changed since it was read": "תצורת הממשק השתנתה מאז שנקראה.",
   "no such revision is kept": "אין גרסה כזו שנשמרה.",
-  "sduistore: no data folder": "sduistore: אין תיקיית נתונים.",
   "the UI configuration has something after its end": "בתצורת הממשק יש משהו אחרי סופה.",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "התיקייה הזו נמצאת במחשב אחר, והשרת היה מתחבר אליה עם החשבון של עצמו, ולכן אי אפשר לבחור אותה ממכשיר זה. הוסף אותה בשולחן העבודה של השרת עצמו, תן לה אות כונן או חבר אותה לשרת, או, אם זה האחסון שלך, הגדר את allowNetworkPaths בקובץ התצורה של השרת.",
   "unknown encoder preset": "ערכת קידוד לא מוכרת.",

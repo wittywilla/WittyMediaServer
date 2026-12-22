@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "모듈이 그림을 응답하지 않았거나 너무 큰 그림을 응답했습니다.",
   "the UI configuration changed since it was read": "구성을 읽은 이후 UI 구성이 변경되었습니다.",
   "no such revision is kept": "해당하는 수정본이 보관되어 있지 않습니다.",
-  "sduistore: no data folder": "sduistore: 데이터 폴더가 없습니다.",
   "the UI configuration has something after its end": "UI 구성의 끝 뒤에 다른 내용이 있습니다.",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "해당 폴더는 다른 컴퓨터에 있으며 서버가 자체 계정으로 그곳에 로그인하게 되므로, 이 기기에서는 선택할 수 없습니다. 서버의 자체 데스크톱에서 추가하거나, 드라이브 문자를 지정하거나 서버에 마운트하세요. 본인의 스토리지라면 서버 설정 파일에서 allowNetworkPaths를 설정하세요.",
   "unknown encoder preset": "알 수 없는 인코더 프리셋입니다.",

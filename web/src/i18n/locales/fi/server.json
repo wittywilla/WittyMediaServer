@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "Moduuli vastasi ilman kuvaa tai liian suurella kuvalla.",
   "the UI configuration changed since it was read": "Käyttöliittymän konfiguraatio on muuttunut sen lukemisen jälkeen.",
   "no such revision is kept": "Tuollaista versiota ei ole tallessa.",
-  "sduistore: no data folder": "sduistore: ei datakansiota.",
   "the UI configuration has something after its end": "Käyttöliittymän konfiguraatiossa on jotain lopun jälkeen.",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "Tuo kansio on toisella koneella, ja palvelin kirjautuisi sinne omalla tilillään, joten sitä ei voi valita tältä laitteelta. Lisää se palvelimen omalla työpöydällä, anna sille asemakirjain tai liitä se palvelimeen, tai jos kyse on omasta tallennustilastasi, aseta allowNetworkPaths palvelimen asetustiedostossa.",
   "unknown encoder preset": "Tuntematon enkooderin esiasetus.",

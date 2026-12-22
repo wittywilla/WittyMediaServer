@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "Modül resim yanıtlamadı veya çok büyük bir resim yanıtladı.",
   "the UI configuration changed since it was read": "Arayüz yapılandırması okunduktan sonra değişti.",
   "no such revision is kept": "Böyle bir düzeltme tutulmuyor.",
-  "sduistore: no data folder": "sduistore: veri klasörü yok.",
   "the UI configuration has something after its end": "Arayüz yapılandırmasının sonunda fazladan bir şey var.",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "Bu klasör başka bir makinede ve sunucu orada kendi hesabıyla oturum açacağından, bu cihazdan seçilemez. Sunucunun kendi masaüstünde ekleyin, ona bir sürücü harfi verin veya sunucuya bağlayın ya da bu sizin kendi depolamanızsa sunucunun yapılandırma dosyasında allowNetworkPaths ayarlayın.",
   "unknown encoder preset": "Bilinmeyen kodlayıcı hazır ayarı.",

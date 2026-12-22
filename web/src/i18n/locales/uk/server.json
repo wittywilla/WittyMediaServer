@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "Модуль не відповів зображенням або відповів завеликим.",
   "the UI configuration changed since it was read": "Конфігурація інтерфейсу змінилася з часу її прочитання.",
   "no such revision is kept": "Такої редакції не збережено.",
-  "sduistore: no data folder": "sduistore: немає папки даних.",
   "the UI configuration has something after its end": "Після кінця конфігурації інтерфейсу є щось зайве.",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "Ця папка на іншому комп’ютері, і сервер входив би туди з власним обліковим записом, тож її не можна вибрати з цього пристрою. Додайте її на власному робочому столі сервера, дайте їй літеру диска або змонтуйте на сервері, або, якщо це ваше власне сховище, задайте allowNetworkPaths у файлі конфігурації сервера.",
   "unknown encoder preset": "Невідомий пресет кодувальника.",

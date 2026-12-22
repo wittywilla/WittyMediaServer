@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "El módulo no respondió con imagen, o con una demasiado grande.",
   "the UI configuration changed since it was read": "La configuración de la interfaz ha cambiado desde que se leyó.",
   "no such revision is kept": "No se conserva esa revisión.",
-  "sduistore: no data folder": "sduistore: no hay carpeta de datos.",
   "the UI configuration has something after its end": "La configuración de la interfaz tiene algo después de su final.",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "Esa carpeta está en otra máquina, y el servidor iniciaría sesión allí con su propia cuenta, así que no se puede elegir desde este dispositivo. Añádela en el escritorio del propio servidor, dale una letra de unidad o móntala en el servidor, o, si es tu propio almacenamiento, activa allowNetworkPaths en el archivo de configuración del servidor.",
   "unknown encoder preset": "Preajuste de codificador desconocido.",

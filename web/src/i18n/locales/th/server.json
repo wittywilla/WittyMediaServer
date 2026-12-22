@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "โมดูลไม่ได้ตอบกลับรูปภาพ หรือรูปภาพใหญ่เกินไป",
   "the UI configuration changed since it was read": "การกำหนดค่าส่วนติดต่อผู้ใช้เปลี่ยนแปลงตั้งแต่ถูกอ่าน",
   "no such revision is kept": "ไม่มีการแก้ไขนี้เก็บไว้",
-  "sduistore: no data folder": "sduistore: ไม่มีโฟลเดอร์ข้อมูล",
   "the UI configuration has something after its end": "การกำหนดค่าส่วนติดต่อผู้ใช้มีบางอย่างต่อท้ายหลังจุดสิ้นสุด",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "โฟลเดอร์นั้นอยู่บนเครื่องอื่น และเซิร์ฟเวอร์จะลงชื่อเข้าใช้ที่นั่นด้วยบัญชีของตัวเอง จึงเลือกจากอุปกรณ์นี้ไม่ได้ ให้เพิ่มบนเดสก์ท็อปของเซิร์ฟเวอร์เอง กำหนดอักษรไดรฟ์หรือเมานต์บนเซิร์ฟเวอร์ หรือถ้าเป็นที่เก็บข้อมูลของคุณเอง ให้ตั้งค่า allowNetworkPaths ในไฟล์กำหนดค่าของเซิร์ฟเวอร์",
   "unknown encoder preset": "ไม่รู้จักค่าที่ตั้งไว้ล่วงหน้าของตัวเข้ารหัส",

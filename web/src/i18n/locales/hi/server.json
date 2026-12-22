@@ -831,7 +831,6 @@
   "the module answered no picture, or one too large": "मॉड्यूल ने कोई तस्वीर नहीं दी, या बहुत बड़ी दी।",
   "the UI configuration changed since it was read": "पढ़े जाने के बाद UI कॉन्फ़िगरेशन बदल गया।",
   "no such revision is kept": "ऐसा कोई संशोधन नहीं रखा गया है।",
-  "sduistore: no data folder": "sduistore: कोई डेटा फ़ोल्डर नहीं।",
   "the UI configuration has something after its end": "UI कॉन्फ़िगरेशन के अंत के बाद कुछ और है।",
   "That folder is on another machine, and the server would sign in there with its own account, so it can't be chosen from this device. Add it on the server's own desktop, give it a drive letter or mount it on the server, or, if this is your own storage, set allowNetworkPaths in the server's config file.": "वह फ़ोल्डर दूसरी मशीन पर है, और सर्वर वहाँ अपने खाते से साइन इन करेगा, इसलिए इस डिवाइस से उसे चुना नहीं जा सकता। उसे सर्वर के अपने डेस्कटॉप पर जोड़ें, उसे ड्राइव अक्षर दें या सर्वर पर माउंट करें, या, अगर यह आपका अपना स्टोरेज है, तो सर्वर की कॉन्फ़िग फ़ाइल में allowNetworkPaths सेट करें।",
   "unknown encoder preset": "अज्ञात एन्कोडर प्रीसेट।",

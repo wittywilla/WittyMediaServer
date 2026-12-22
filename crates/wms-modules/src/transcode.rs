@@ -892,7 +892,7 @@ impl Inner {
             self.server().await?.time_left(account(&person.id)?).await?;
         }
         let file = match picture {
-            Some(o) => Some(self.picture_file(c, o).await?),
+            Some(o) => Some(self.picture_to(c, o).await?),
             None => None,
         };
         let to = length.map(|l| start + l);
@@ -997,7 +997,7 @@ impl Inner {
     }
 
     /// Where a picture a module keeps goes: a new file of its data folder, of the format asked for.
-    async fn picture_file(&self, c: &Call, o: &TranscodeOutput) -> Result<PathBuf, Problem> {
+    async fn picture_to(&self, c: &Call, o: &TranscodeOutput) -> Result<PathBuf, Problem> {
         if o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some() || o.append.is_some() {
             return Err(mismatch("sampleRate, bits, channels and append are not for a picture"));
         }

@@ -122,7 +122,7 @@ impl Catalogue for Folders {
     fn delete_library(&self, _: String) -> Answer<'_, ()> {
         unused()
     }
-    fn put_items(&self, _: String, _: Vec<LibraryEntry>) -> Answer<'_, Vec<String>> {
+    fn put_items(&self, _: String, _: String, _: Vec<LibraryEntry>) -> Answer<'_, Vec<String>> {
         unused()
     }
 }

@@ -2954,3 +2954,77 @@ async fn a_film_a_module_takes_only_part_of_stays_what_the_rest_is() {
     scan(&w.scanner(ScanConfig::default()), id, ScanMode::Changes).await;
     assert_eq!(taken(&w).await, whole);
 }
+
+/// A games module that gives each file the kind `game` and its own word `rom`.
+struct Roms(Mutex<Vec<ModuleFile>>);
+
+impl ScanModules for Roms {
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let module = (kind == "games").then(|| ModuleInfo {
+            id: "play".into(),
+            name: "The play module".into(),
+            on: true,
+            ..ModuleInfo::default()
+        });
+        Box::pin(async move { Ok(module) })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        _folder: &'a str,
+        files: Vec<ModuleFile>,
+        done: bool,
+        _heard: &'a dyn ScanNotes,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        let seen = {
+            let mut held = self.0.lock().unwrap();
+            held.extend(files);
+            if done { std::mem::take(&mut *held) } else { Vec::new() }
+        };
+        let items = seen
+            .into_iter()
+            .map(|f| ModuleItem {
+                kind: "game".into(),
+                module_kind: Some("rom".into()),
+                title: f.path.file_stem().unwrap().to_string_lossy().into_owned(),
+                files: vec![f.path],
+                size: f.size,
+                mtime: f.mtime,
+                ..ModuleItem::default()
+            })
+            .collect();
+        Box::pin(async move { Ok(items) })
+    }
+}
+
+#[tokio::test]
+async fn a_scanned_game_is_told_with_its_module_and_word_and_announced() {
+    let w = world().await;
+    let games = w.folder("games");
+    big(&games.join("Harbour Run.rom"), 100);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let module = Arc::new(Roms(Mutex::default()));
+    let s = w.scanner(ScanConfig { modules: Some(module), ..ScanConfig::default() });
+    let mut events = w.library.events();
+    scan(&s, id, ScanMode::Changes).await;
+    let mut added = vec![];
+    while let Ok(e) = events.try_recv() {
+        if let wms_library::LibraryEvent::Items { library, change: wms_library::ItemChange::Added, items } = &*e {
+            added.extend(items.iter().map(|i| (*library, i.kind.clone())));
+        }
+    }
+    assert_eq!(added, [(id, "game".to_owned())]);
+    let asked = wms_library::Asked {
+        kind: Some("game".into()),
+        module: Some(("play".into(), vec![])),
+        module_kind: Some("rom".into()),
+        limit: 10,
+        ..wms_library::Asked::default()
+    };
+    let game = w.library.told(asked).await.unwrap().remove(0);
+    assert_eq!(
+        (game.kind.as_str(), game.identified_by.as_deref(), game.module_kind.as_deref()),
+        ("game", Some("play"), Some("rom"))
+    );
+}

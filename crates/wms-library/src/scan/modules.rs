@@ -68,8 +68,10 @@ pub struct ModuleArtwork {
 /// An item a module says is in the library.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ModuleItem {
-    /// The module's word for what it is (a game's kind).
+    /// The kind it is, as the module gave it, or the library's when it gave none (a game's kind).
     pub kind: String,
+    /// The module's own word for what it is, when it gave one beside the kind.
+    pub module_kind: Option<String>,
     /// Its title.
     pub title: String,
     /// The title for sorting; empty to derive it.

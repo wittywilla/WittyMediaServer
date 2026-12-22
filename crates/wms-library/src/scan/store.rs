@@ -537,7 +537,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
             }
             if d.reidentify {
                 // What a module said of it goes with the module.
-                for key in ["moduleKind", "moduleGroup", "facets"] {
+                for key in ["moduleKind", "toldKind", "moduleGroup", "facets"] {
                     found.insert(key.into(), Value::Null);
                 }
             }

@@ -119,6 +119,12 @@ pub struct ItemsAsked {
     pub reaction: Option<i64>,
     /// Only what has, for each of these facets, one of its values. The names have been checked.
     pub wanted: Vec<(String, Vec<String>)>,
+    /// Only the items of this module.
+    pub module: Option<String>,
+    /// The libraries `module` holds: what is in them is its too.
+    pub held: Vec<String>,
+    /// Only the items with this word of their module.
+    pub module_kind: Option<String>,
 }
 
 /// How many items fit, and for each facet asked for, in that order, its values with how many items have each.
@@ -276,7 +282,7 @@ pub trait Catalogue: Send + Sync + 'static {
 
     /// Makes these entries all that a library holds: each stays the item it was, by its path. Gives their ids, in the
     /// same order.
-    fn put_items(&self, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>>;
+    fn put_items(&self, module: String, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>>;
 }
 
 fn missing(what: &str, id: &str) -> Problem {
@@ -496,6 +502,30 @@ impl Inner {
         Ok(read.await?)
     }
 
+    /// The libraries a module holds, by their numbers in text.
+    async fn held_by(&self, module: Option<&str>) -> Result<Vec<String>, Problem> {
+        let Some(module) = module.map(str::to_owned) else { return Ok(vec![]) };
+        let read = self.db.read(move |c| {
+            let mut q = c.prepare_cached("SELECT library FROM module_libraries WHERE module = ?1")?;
+            let all = q.query_map([module], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
+            Ok::<_, Failed>(all)
+        });
+        Ok(read.await?.into_iter().map(|l| l.to_string()).collect())
+    }
+
+    /// An item no module claimed is the module's that holds its library.
+    pub(crate) async fn add_holders(&self, items: &mut [Item]) -> Result<(), Problem> {
+        let mut holders: BTreeMap<String, Option<String>> = BTreeMap::new();
+        for item in items.iter_mut().filter(|i| i.module.is_none()) {
+            if !holders.contains_key(&item.library) {
+                let holder = self.holder(&item.library).await?;
+                holders.insert(item.library.clone(), holder);
+            }
+            item.module = holders.get(&item.library).cloned().flatten();
+        }
+        Ok(())
+    }
+
     /// Whether the calling module holds a library.
     pub(crate) async fn check_holds(&self, c: &Call, library: &str) -> Result<(), Problem> {
         match self.holder(library).await? {
@@ -575,10 +605,6 @@ impl Inner {
     /// `listItems`. The detail of a disc is only there once `getItem` or a page asked for it: a list doesn't start a
     /// disc module for each of its rows.
     pub(crate) async fn list_items(&self, c: &Call, q: ListItemsParams) -> Result<ItemPage, Problem> {
-        if q.module.is_some() || q.module_kind.is_some() {
-            // Items don't say yet whose they are: a list without the filter would hold everybody's.
-            return Err(Problem::not_answered("listItems with module or moduleKind"));
-        }
         let reaction = q.reaction.map(|v| reaction_filter(c, v)).transpose()?;
         let wanted = wanted(q.r#where.as_deref())?;
         let sort = q
@@ -600,7 +626,11 @@ impl Inner {
         let limit = usize::try_from(q.limit.unwrap_or(50).clamp(1, 500)).unwrap_or(50);
         let wrong = || Problem::mismatch("cursor isn't one of the host's");
         let detail = q.detail == Some(true);
+        let held = self.held_by(q.module.as_deref()).await?;
         let mut asked = ItemsAsked {
+            module: q.module,
+            held,
+            module_kind: q.module_kind,
             person: c.person.as_ref().map(|p| account(&p.id)).transpose()?,
             library: q.library,
             kind: q.kind,
@@ -665,6 +695,7 @@ impl Inner {
                 }
             }
         }
+        self.add_holders(&mut items).await?;
         self.add_watched(&mut items, people).await?;
         self.add_reactions(c, &mut items).await?;
         Ok(ItemPage { items, next })
@@ -695,11 +726,11 @@ impl Inner {
         if q.min_score.is_some_and(|s| !(0.0..=10.0).contains(&s)) {
             return Err(Problem::mismatch("minScore is 0 to 10"));
         }
-        if q.module.is_some() || q.module_kind.is_some() {
-            // As in listItems: without the filter everybody's would be counted.
-            return Err(Problem::not_answered("listFacets with module or moduleKind"));
-        }
+        let held = self.held_by(q.module.as_deref()).await?;
         let asked = ItemsAsked {
+            module: q.module,
+            held,
+            module_kind: q.module_kind,
             person: c.person.as_ref().map(|p| account(&p.id)).transpose()?,
             library: q.library,
             kind: q.kind,
@@ -885,7 +916,7 @@ impl Inner {
         self.check_holds(c, &id).await?;
         check_entries(&c.module, &mut entries)?;
         let paths: Vec<String> = entries.iter().map(|e| e.path.clone()).collect();
-        let ids = self.catalogue()?.put_items(id, entries).await?;
+        let ids = self.catalogue()?.put_items(c.module.clone(), id, entries).await?;
         Ok(paths.into_iter().zip(ids).map(|(path, id)| LibraryItemId { path, id }).collect())
     }
 

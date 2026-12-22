@@ -260,14 +260,14 @@ async fn what_a_module_sets_is_kept_and_what_is_the_same_is_not_written() {
         title: title.into(),
         ..Entry::default()
     };
-    let ids = w.library.put_entries(1, vec![entry("a://1", "One"), entry("a://2", "Two")]).await.unwrap();
+    let ids = w.library.put_entries(1, "shelf", vec![entry("a://1", "One"), entry("a://2", "Two")]).await.unwrap();
     // As if they had been put long ago.
     let old = |tx: &wms_db::rusqlite::Transaction<'_>| {
         tx.execute("UPDATE items SET updated_at = 5", [])?;
         Ok::<_, wms_library::Error>(())
     };
     w.db.write(old).await.unwrap();
-    let again = w.library.put_entries(1, vec![entry("a://1", "One"), entry("a://2", "Second")]).await.unwrap();
+    let again = w.library.put_entries(1, "shelf", vec![entry("a://1", "One"), entry("a://2", "Second")]).await.unwrap();
     assert_eq!(again, ids);
     let all = w.library.told(Asked { library: Some(1), limit: 10, ..Asked::default() }).await.unwrap();
     let (same, changed) = (&all[0], &all[1]);

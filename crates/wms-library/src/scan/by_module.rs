@@ -226,7 +226,8 @@ pub(super) fn draft(ready: &Ready, kind: &str) -> Draft {
     d.year = it.year.filter(|y| *y > 0 && *y < 3000).map(i64::from);
     d.describe = true;
     d.pictures = Some(ready.pictures.clone());
-    d.extra.insert("moduleKind".into(), json!(it.kind));
+    d.extra.insert("moduleKind".into(), json!(it.module_kind.as_ref().unwrap_or(&it.kind)));
+    d.extra.insert("toldKind".into(), json!(it.module_kind.as_ref().map(|_| &it.kind)));
     d.extra.insert("moduleGroup".into(), json!(it.group));
     d.extra.insert("container".into(), json!(it.container.to_lowercase()));
     d.extra.insert("facets".into(), json!(it.facets));
@@ -333,7 +334,6 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
     let items = Box::pin(r.raced(modules.identify(&m.id, library, "", Vec::new(), true, &notes))).await?;
     let items = items.map_err(said)?;
     let left = left.into_inner().unwrap_or_else(PoisonError::into_inner);
-    r.found += items.len() as u64;
     let (items, refused) = {
         let roots = r.roots.clone();
         Box::pin(r.blocking(move || ready(super::modules::apply_claims(items, &roots), &roots))).await?
@@ -349,21 +349,24 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
         tracing::debug!(module = m.id.as_str(), file = %file.display(), outcome, "a module answered about a file");
     }
     let (run, module) = (r.run, m.id.clone());
-    r.write(move |tx| {
-        let items: Vec<_> = items.into_iter().map(|it| (draft(&it, "video"), it.item)).collect();
-        save(tx, library, &run, &module, &items)?;
-        // A file the module had no answer for is still there, and so is the item it belongs to, as it was.
-        for path in left {
-            tx.execute(
-                "UPDATE media_files SET seen = ?1 WHERE missing = 0 AND item_id IN (
+    let saved = r
+        .write(move |tx| {
+            let items: Vec<_> = items.into_iter().map(|it| (draft(&it, "video"), it.item)).collect();
+            let saved = save(tx, library, &run, &module, &items)?;
+            // A file the module had no answer for is still there, and so is the item it belongs to, as it was.
+            for path in left {
+                tx.execute(
+                    "UPDATE media_files SET seen = ?1 WHERE missing = 0 AND item_id IN (
                    SELECT m.item_id FROM media_files m JOIN items i ON i.id = m.item_id
                    WHERE m.path = ?2 AND i.library_id = ?3)",
-                params![run.token, path.to_string_lossy(), library],
-            )?;
-        }
-        Ok::<_, Error>(())
-    })
-    .await?;
+                    params![run.token, path.to_string_lossy(), library],
+                )?;
+            }
+            Ok::<_, Error>(saved)
+        })
+        .await?;
+    // Counted, and told to those listening (`library.item.added` and `changed`).
+    r.took_in(saved).await;
     say_refused(r, &m.name, refused);
     Ok(())
 }

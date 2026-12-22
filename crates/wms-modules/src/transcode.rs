@@ -628,6 +628,7 @@ impl Inner {
         let found = self.found(c, id).await?;
         let disc = if detail { self.disc_detail(c, id, &found).await } else { None };
         let mut item = found.item;
+        self.add_holders(std::slice::from_mut(&mut item)).await?;
         if !detail {
             item.detail = None;
         } else if let Some(d) = disc {

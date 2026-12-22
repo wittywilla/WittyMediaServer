@@ -122,7 +122,7 @@ async fn a_module_is_never_told_of_a_list_someone_else_keeps_to_themselves() {
 #[tokio::test]
 async fn marks_are_told_for_a_page_at_once_and_what_a_person_set_goes_first() {
     let w = world().await;
-    let ids = w.library.put_entries(1, vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
+    let ids = w.library.put_entries(1, "shelf", vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
     w.run(&format!(
         "INSERT INTO markers (item_id, kind, start_ms, end_ms, source) VALUES
            ({0}, 'intro', 1000, 2000, 'chapters'), ({0}, 'intro', 5000, 9000, 'manual'),
@@ -147,7 +147,7 @@ async fn an_entry_is_held_to_its_rating_and_an_unknown_one_is_refused() {
         entry("5", "Not rated", Some(("mpaa", "NR"))),
         entry("6", "No rating", None),
     ];
-    let ids = w.library.put_entries(1, entries.clone()).await.unwrap();
+    let ids = w.library.put_entries(1, "shelf", entries.clone()).await.unwrap();
     let ages = |age, unrated| Some(AgeLimit { age, unrated });
     let all = ["For all", "For teens", "Odd value", "Odd system", "Not rated", "No rating"];
     assert_eq!(w.told_to(&Limits::default()).await, all);
@@ -169,7 +169,7 @@ async fn an_entry_is_held_to_its_rating_and_an_unknown_one_is_refused() {
     let mut entries = entries;
     entries[0].rating = Some(("us-tv".into(), "TV-MA".into()));
     entries[1].rating = None;
-    assert_eq!(w.library.put_entries(1, entries).await.unwrap(), ids);
+    assert_eq!(w.library.put_entries(1, "shelf", entries).await.unwrap(), ids);
     assert_eq!(w.told_to(&lax).await, ["For all", "For teens", "No rating"]);
     assert!(w.told_to(&strict).await.is_empty());
 }
@@ -190,9 +190,10 @@ async fn filling_a_library_tells_each_title_that_came_changed_or_went_once() {
     let of = |ids: &[i64]| -> Vec<ChangedItem> {
         ids.iter().map(|i| ChangedItem { id: i.to_string(), kind: "program".into() }).collect()
     };
-    let ids = w.library.put_entries(1, vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
+    let ids = w.library.put_entries(1, "shelf", vec![entry("1", "One", None), entry("2", "Two", None)]).await.unwrap();
     assert_eq!(heard(), [(ItemChange::Added, of(&ids))]);
-    let now = w.library.put_entries(1, vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
+    let now =
+        w.library.put_entries(1, "shelf", vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
     assert_eq!(
         heard(),
         [
@@ -201,7 +202,7 @@ async fn filling_a_library_tells_each_title_that_came_changed_or_went_once() {
             (ItemChange::Changed, of(&now[..1]))
         ]
     );
-    w.library.put_entries(1, vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
+    w.library.put_entries(1, "shelf", vec![entry("2", "Second", None), entry("3", "Three", None)]).await.unwrap();
     assert!(heard().is_empty(), "the same again is no news");
 }
 
@@ -320,4 +321,36 @@ async fn only_a_module_that_was_asked_gives_a_route_and_never_over_anothers() {
     assert!(set("dvd", Some("/c"), false).await, "its own");
     assert!(set("holder", Some("/h"), true).await, "who owns the item may");
     assert!(!set("dvd", None, false).await);
+}
+
+/// What a module puts in its library says whose it is and its word for it, and is asked for by those.
+#[tokio::test]
+async fn an_entry_says_whose_it_is_and_is_picked_by_the_modules_word() {
+    let w = world().await;
+    let worded = Entry { module_kind: Some("cd".into()), ..entry("1", "One", None) };
+    let ids = w.library.put_entries(1, "shelf", vec![worded, entry("2", "Two", None)]).await.unwrap();
+    w.run(
+        "INSERT INTO items (id, library_id, kind, key, title, sort_title, extra, identified_by, added_at, updated_at)
+         VALUES (90, 1, 'video', 'o', 'Other', 'other', '{\"moduleKind\":\"cd\"}', 'another', 0, 0)",
+    )
+    .await;
+    let told = async |asked: Asked| w.library.told(Asked { limit: 10, ..asked }).await.unwrap();
+    let one = told(Asked { ids: Some(vec![ids[0]]), ..Asked::default() }).await.remove(0);
+    assert_eq!(
+        (one.kind.as_str(), one.identified_by.as_deref(), one.module_kind.as_deref()),
+        ("program", Some("shelf"), Some("cd")),
+        "its kind stays the one it was put with"
+    );
+    let word = Some("cd".to_owned());
+    let of = |module: &str, held: Vec<i64>| Some((module.to_owned(), held));
+    let picked: Vec<i64> = told(Asked { module: of("shelf", vec![1]), module_kind: word.clone(), ..Asked::default() })
+        .await
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(picked, [ids[0]]);
+    assert_eq!(told(Asked { module: of("shelf", vec![1]), ..Asked::default() }).await.len(), 2, "not another's");
+    assert_eq!(told(Asked { module_kind: word, ..Asked::default() }).await.len(), 2, "every module's");
+    let theirs = told(Asked { ids: Some(vec![90]), ..Asked::default() }).await.remove(0);
+    assert_eq!(theirs.identified_by.as_deref(), Some("another"), "not relabelled");
 }

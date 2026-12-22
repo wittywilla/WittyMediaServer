@@ -17,7 +17,7 @@ use wms_core::{Change, Core};
 use wms_media::Budget;
 use wms_scan::names::LibraryKind as Kind;
 use wms_scan::names::{RuleSet, ScanProfile};
-use wms_scan::walk::{WalkItem, WalkOptions, Walker};
+use wms_scan::walk::{FileStamp, WalkItem, WalkOptions, Walker};
 
 use super::hooks::ScanHooks;
 use super::store::{self, Options, Run};
@@ -204,6 +204,32 @@ impl Scanner {
     /// same one-at-a-time slot as every scan. A library a module scans is scanned whole, as the module reads it whole.
     pub async fn start_in(&self, library: i64, scope: Vec<Scope>) -> Result<Started, Error> {
         self.begin(library, ScanMode::Changes, Some(scope)).await
+    }
+
+    /// Which of these paths are as the library has them: a file with the size and the time it was last read with,
+    /// or a folder, whose own time says nothing of the files in it. A path that is gone is not.
+    pub(crate) async fn as_known(&self, paths: Vec<PathBuf>) -> Result<HashSet<PathBuf>, Error> {
+        let on_disk = tokio::task::spawn_blocking(move || {
+            let mut folders = Vec::new();
+            let mut files = Vec::new();
+            for path in paths {
+                match std::fs::metadata(&path) {
+                    Ok(m) if m.is_dir() => folders.push(path),
+                    Ok(m) => files.push((path, FileStamp::of(&m))),
+                    Err(_) => {}
+                }
+            }
+            (folders, files)
+        });
+        let (folders, files) = on_disk.await.map_err(|e| Error::invalid("path", e.to_string()))?;
+        let keys: Vec<String> = files.iter().map(|(path, _)| path.to_string_lossy().into_owned()).collect();
+        let known = self.inner.library.db.read(move |c| store::known(c, &keys)).await?;
+        let same = files.into_iter().filter(|(path, stamp)| {
+            known
+                .get(path.to_string_lossy().as_ref())
+                .is_some_and(|k| k.read_at > 0 && k.size == stamp.size as i64 && k.modified == stamp.mtime_ns)
+        });
+        Ok(folders.into_iter().chain(same.map(|(path, _)| path)).collect())
     }
 
     async fn begin(&self, library: i64, mode: ScanMode, scope: Option<Vec<Scope>>) -> Result<Started, Error> {

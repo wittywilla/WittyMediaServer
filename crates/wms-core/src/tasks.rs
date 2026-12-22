@@ -883,6 +883,13 @@ impl Core {
         });
     }
 
+    /// The task of this kind and key that is running now, when there is one: what a title's page shows of work on it.
+    /// Its detail can name files, so it is for administrators' eyes.
+    pub fn running_task(&self, kind: &str, key: &str) -> Option<Task> {
+        let slot: Slot = (Arc::from(kind), Some(key.to_owned()));
+        self.inner.tasks.with(|running| running.get(&slot).and_then(|r| r.task.clone()))
+    }
+
     /// Asks a task to stop at its next safe place.
     pub async fn cancel_task(&self, viewer: &Viewer, id: i64) -> Result<(), Error> {
         self.find_task(id).await?;

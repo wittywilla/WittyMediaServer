@@ -119,7 +119,7 @@ impl App {
     }
 
     /// Everything the editor shows of a title.
-    async fn editor(&self, id: i64) -> Result<TitleEditor, Problem> {
+    pub(super) async fn editor(&self, id: i64) -> Result<TitleEditor, Problem> {
         let info = self.library.title_info(id).await.map_err(library_problem)?;
         let page = self.library.match_page(id).await.map_err(library_problem)?;
         let moves = self.library.move_options(id).await.map_err(library_problem)?;

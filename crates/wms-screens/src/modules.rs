@@ -23,6 +23,8 @@ pub struct ItemOffer {
     pub label: String,
     /// Only an administrator gets it.
     pub admin: bool,
+    /// A child's profile never gets it, such as a disc's settings.
+    pub grown_ups: bool,
     /// The kinds of title it is for; empty for any.
     pub media_kinds: Vec<String>,
     /// The kinds of library it is for; empty for any.
@@ -33,12 +35,12 @@ pub struct ItemOffer {
 
 impl ItemOffer {
     /// The button for this title, when it is for it and for who asks.
-    fn button(&self, about: &Subject, admin: bool) -> Option<ws::ItemAction> {
+    fn button(&self, about: &Subject, admin: bool, child: bool) -> Option<ws::ItemAction> {
         let any = |wanted: &[String], is: &[&str]| wanted.is_empty() || wanted.iter().any(|w| is.contains(&w.as_str()));
         let mut kinds = vec![about.media_kind.as_str(), about.item.kind.as_str()];
         kinds.extend(about.kinds.iter().map(String::as_str));
-        if self.admin && !admin || !any(&self.media_kinds, &kinds) || !any(&self.library_kinds, &[&about.library_kind])
-        {
+        let kept = self.admin && !admin || self.grown_ups && child;
+        if kept || !any(&self.media_kinds, &kinds) || !any(&self.library_kinds, &[&about.library_kind]) {
             return None;
         }
         let mut action = self.action.clone();
@@ -57,9 +59,16 @@ impl ItemOffer {
 }
 
 /// Puts the buttons modules add to a library's page above what is on it.
-pub(crate) fn with_library_buttons(page: &mut ws::Page, offers: &[ItemOffer], library: i64, kind: &str, admin: bool) {
+pub(crate) fn with_library_buttons(
+    page: &mut ws::Page,
+    offers: &[ItemOffer],
+    (library, kind): (i64, &str),
+    (admin, child): (bool, bool),
+) {
     let fits = |o: &&ItemOffer| {
-        (admin || !o.admin) && (o.library_kinds.is_empty() || o.library_kinds.iter().any(|k| k == kind))
+        (admin || !o.admin)
+            && !(o.grown_ups && child)
+            && (o.library_kinds.is_empty() || o.library_kinds.iter().any(|k| k == kind))
     };
     let buttons: Vec<ws::Section> = offers
         .iter()
@@ -82,8 +91,8 @@ pub(crate) fn with_library_buttons(page: &mut ws::Page, offers: &[ItemOffer], li
 }
 
 /// The title with the buttons modules add to its page after its own.
-pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool) -> ws::Item {
-    let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin)).collect();
+pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool, child: bool) -> ws::Item {
+    let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin, child)).collect();
     about.item.actions.extend(buttons);
     about.item
 }
@@ -147,6 +156,23 @@ fn gives(brought: &[Brought]) -> BTreeSet<String> {
         kinds.insert("game".into());
     }
     kinds
+}
+
+/// Whether a module's views, and the buttons that open them, are for grown-ups alone: the dialogs of a module about
+/// discs, such as a disc's settings.
+pub fn views_for_grown_ups(categories: &[String]) -> bool {
+    categories.iter().any(|c| c == "discs")
+}
+
+/// Whether a profile is a child's.
+pub(crate) fn is_child(viewer: &Viewer) -> bool {
+    viewer.account.role == wms_core::Role::Kids
+}
+
+/// Whether a profile is kept from a module's views: it is kept from the module, or the views are for grown-ups and it
+/// is a child's. The module's other routes, which play a disc, are not views.
+pub fn kept_from_views(viewer: &Viewer, categories: &[String]) -> bool {
+    kept_from_module(viewer, categories) || is_child(viewer) && views_for_grown_ups(categories)
 }
 
 /// A module's step in setting the server up that is still to do.
@@ -255,6 +281,11 @@ impl Screens {
     /// Lets the installed modules bring their pages. Given once: later ones are passed over.
     pub fn set_modules(&self, modules: Arc<dyn Modules>) {
         let _ = self.0.modules.set(modules);
+    }
+
+    /// Lets cards play streams from outside, by addresses of this server's. Given once, as the modules are.
+    pub fn set_outside_streams(&self, outside: Arc<dyn crate::OutsideStreams>) {
+        let _ = self.0.outside.set(outside);
     }
 
     /// Lets the installed modules' settings be drawn. Given once, as the modules are.
@@ -507,6 +538,7 @@ mod tests {
         let offers = [
             ItemOffer {
                 media_kinds: vec!["dvd-iso".into()],
+                grown_ups: true,
                 ..offer("discs.view", ws::Action::navigate("/views/discs/names"))
             },
             ItemOffer { admin: true, ..offer("discs.forget", ws::Action::command("discs:forget", "")) },
@@ -527,12 +559,21 @@ mod tests {
             ..Subject::default()
         };
         let ids = |item: &ws::Item| item.actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
-        let all = with_buttons(film(&["dvd-iso"]), &offers, true);
+        let all = with_buttons(film(&["dvd-iso"]), &offers, true, false);
         assert_eq!(ids(&all), ["own", "discs.view", "discs.forget"]);
         let does = |at: usize| all.actions[at].action.clone().unwrap_or_default();
         assert_eq!(does(1).to, "/views/discs/names?item=7");
         assert_eq!((does(2).op.as_str(), does(2).item.as_str()), ("discs:forget", "7"));
-        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false)), ["own", "discs.view"]);
-        assert_eq!(ids(&with_buttons(film(&[]), &offers, false)), ["own"]);
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false, false)), ["own", "discs.view"]);
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false, true)), ["own"], "not for a child");
+        assert_eq!(ids(&with_buttons(film(&[]), &offers, false, false)), ["own"]);
+
+        // The same on a library's page.
+        let shown = |child: bool| {
+            let mut page = ws::Page::default();
+            with_library_buttons(&mut page, &offers[..1], (1, "movies"), (false, child));
+            page.sections.len()
+        };
+        assert_eq!((shown(false), shown(true)), (1, 0), "nor there for a child");
     }
 }

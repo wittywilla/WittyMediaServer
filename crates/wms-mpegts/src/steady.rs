@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
 //! Keep a programme's streams where they started through a commercial break.
 //!
 //! A channel made from separate feeds can bring a commercial break on streams of its

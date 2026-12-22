@@ -243,7 +243,7 @@ components:
       enum: [stopped, starting, running, waiting, disabled]
     Module:
       type: object
-      required: [id, version, name, summary, enabled, asks, grants, builtOn, usedBy]
+      required: [id, version, name, summary, enabled, asks, grants, exportsData, builtOn, usedBy]
       properties:
         builtOn: { type: array, items: { type: string }, description: 'The ids of the modules it depends on.' }
         usedBy: { type: array, items: { type: string }, description: 'The ids of the installed modules that depend on it.' }
@@ -256,6 +256,7 @@ components:
         grants: { type: array, items: { type: string }, description: 'The capabilities agreed to.' }
         state: { $ref: '#/components/schemas/ModuleState' }
         why: { type: string, description: 'Why it is in that state, when that says more.' }
+        exportsData: { type: boolean, description: 'Whether exportModuleData would give its data as a file now: it is on, and can.' }
     ModuleList:
       type: object
       required: [modules, unprotected]

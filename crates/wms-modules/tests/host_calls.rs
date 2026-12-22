@@ -651,6 +651,7 @@ async fn a_module_is_told_of_backups_and_restores_and_gives_what_it_keeps() {
     assert_eq!(&zip[..], b"all it keeps");
     assert_eq!(code(m.export("ear").await.map(drop)), "WM3007", "its manifest doesn't say that it can");
     assert_eq!(code(m.export("nope").await.map(drop)), "WM5004");
+    assert!(m.get("tv").await.unwrap().exports_data && !m.get("ear").await.unwrap().exports_data);
     assert_eq!(code(h.get_store("restored").await), "WM4001", "nothing was restored yet");
 
     // A restore marks the module; it hears of it once, when it next starts.

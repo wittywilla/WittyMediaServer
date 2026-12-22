@@ -299,6 +299,34 @@ function makeView(x: Node, depth: number, parent: Node | undefined, l: Layout, p
       say('title', p.title, 1); say('subtitle', p.subtitle); say('details', p.details)
       break
     }
+    case 'Table': case 'LogView': heading(x.props || {}); e.label = tx(x.props?.title) || pageTitle; break
+    case 'TableRow': {
+      const p = x.props || {}
+      const cells = p.cells || []
+      e.label = join(tx(p.title), ...(cells[0] === p.title ? cells.slice(1) : cells))
+      say('title', tx(p.title), 1)
+      break
+    }
+    case 'LogLine': {
+      const p = x.props || {}
+      e.label = join(p.time, p.from, tx(p.text))
+      say('time', p.time); say('from', p.from); say('text', tx(p.text))
+      break
+    }
+    case 'Progress': {
+      const p = x.props || {}
+      e.label = join(tx(p.label), tx(p.phase), p.text)
+      say('label', tx(p.label)); say('phase', tx(p.phase)); say('text', p.text)
+      break
+    }
+    case 'Countdown': e.label = tx(x.props?.label); say('label', e.label); break
+    case 'Code': {
+      const p = x.props || {}
+      // A covered code is never part of what is read out.
+      e.label = join(tx(p.label), p.covered ? undefined : p.text)
+      say('label', tx(p.label))
+      break
+    }
     // The app's frame is the app's to draw (witty_screens::Frame); no page holds one.
     case 'KeyLegend': case 'Divider': case 'Spacer': case 'Stack': case 'Split': case 'Frame': break
     default: x satisfies never

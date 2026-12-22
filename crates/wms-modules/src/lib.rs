@@ -23,6 +23,7 @@
 
 mod activities;
 mod after_update;
+mod ailing;
 mod audit;
 mod boxed;
 mod channels;
@@ -41,9 +42,11 @@ mod jobs;
 mod library_calls;
 mod lifecycle;
 mod live;
+mod local_store;
 mod manage;
 mod menus;
 mod native;
+mod pictures;
 mod plays;
 mod reader;
 mod registry;
@@ -67,9 +70,11 @@ mod views;
 mod wakes;
 
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
+pub use ailing::Ailing;
 pub use channels::{Channels, Due, Followed, Installs, Moved, Newest, Wait, WaitReason};
 pub use copies::Prepared;
 pub use jobs::ModuleJob;
+pub use local_store::{LOCAL, LocalStore};
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
@@ -364,6 +369,9 @@ pub struct Installed {
     pub grants: Vec<String>,
     /// How its main process is, while it's on, and why.
     pub state: Option<(State, String)>,
+    /// Whether all it keeps can be taken away as a file now: it is on, and its manifest says it can
+    /// ([`Modules::export`]).
+    pub exports_data: bool,
 }
 
 /// The parental switches an installed module, on or off, declares in its manifest.
@@ -390,6 +398,8 @@ pub struct Setup {
     pub no_forks: bool,
     /// Modules only change on disk, as the server isn't running: none is started.
     pub still: bool,
+    /// A module store that is a folder on this computer. Only whoever starts the server names one.
+    pub local_store: Option<LocalStore>,
     /// The server's own tools a module may ask to start, by name, such as its FFmpeg.
     pub tools: BTreeMap<String, PathBuf>,
     /// WittyTuner may run a program of the owner's as a tuner. Only the server's own environment says so.
@@ -699,8 +709,18 @@ impl Modules {
 
     /// The same, set up as the server is.
     pub async fn open_with(db: Db, folder: &Path, version: &str, setup: Setup) -> Result<Modules, Error> {
-        let Setup { launcher, only_official, no_forks, still, command, tools, tuner_commands, tuner_files, knows } =
-            setup;
+        let Setup {
+            launcher,
+            only_official,
+            no_forks,
+            still,
+            local_store,
+            command,
+            tools,
+            tuner_commands,
+            tuner_files,
+            knows,
+        } = setup;
         std::fs::create_dir_all(folder)?;
         let tuner_files = tuner_folders(&tuner_files, folder);
         db.area(wms_notify::area()).await?;
@@ -791,6 +811,7 @@ impl Modules {
             uploads: RwLock::default(),
         }));
         m.keep_official_store().await?;
+        m.keep_local_store(local_store, !still).await?;
         m.0.db.read(data::hide_kept).await?;
         m.end_cut_off_run().await?;
         if still {
@@ -905,6 +926,10 @@ impl Modules {
             }
         };
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(&r.id).cloned();
+        let exports_data = running.as_ref().is_some_and(|m| {
+            let main = m.manifest.main().unwrap_or("main");
+            m.manifest.data.as_ref().is_some_and(|d| d.export) && m.processes.contains_key(main)
+        });
         let state = running.and_then(|m| m.main().map(|p| (p.state(), p.why())));
         let state = state.or_else(|| self.held(&r.id).map(|why| (State::Stopped, why)));
         Some(Installed {
@@ -916,6 +941,7 @@ impl Modules {
             asks: asks(&manifest),
             grants: r.grants,
             state,
+            exports_data,
         })
     }
 

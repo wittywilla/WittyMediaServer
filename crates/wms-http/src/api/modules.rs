@@ -171,7 +171,7 @@ impl App {
     }
 
     /// Who is calling a route that isn't in the contract, by the same rules as one that is.
-    async fn caller(&self, request: &http::request::Parts, auth: Auth) -> Result<Caller, Problem> {
+    pub(super) async fn caller(&self, request: &http::request::Parts, auth: Auth) -> Result<Caller, Problem> {
         // Built here, as the contract can't describe these routes.
         static OPEN: Operation = Operation {
             id: "moduleRoute",
@@ -458,6 +458,7 @@ pub(super) fn module(m: modules::Installed) -> Module {
         why,
         built_on: Vec::new(),
         used_by: Vec::new(),
+        exports_data: m.exports_data,
     }
 }
 

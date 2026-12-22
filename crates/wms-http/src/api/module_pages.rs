@@ -15,7 +15,7 @@ use wms_core::{Core, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
 use wms_modules::{Asker, ModuleCommand, Modules, Want};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
-    kept_from_channels, kept_from_module,
+    kept_from_channels, kept_from_module, kept_from_views, views_for_grown_ups,
 };
 
 use crate::{
@@ -102,7 +102,8 @@ impl wms_screens::Modules for ModulePages {
     }
 
     fn brought(&self, off: &[String]) -> Vec<Brought> {
-        let offer = |o: wms_modules::ItemOffer| ItemOffer {
+        let offer = |o: wms_modules::ItemOffer, grown_ups: bool| ItemOffer {
+            grown_ups: grown_ups && o.action.to.starts_with("/views/"),
             id: o.id,
             label: o.label,
             admin: o.admin,
@@ -110,14 +111,17 @@ impl wms_screens::Modules for ModulePages {
             library_kinds: o.library_kinds,
             action: o.action,
         };
-        let one = |b: wms_modules::Brought| Brought {
-            module: b.module,
-            screens: b.screens,
-            views: b.views,
-            library_kinds: b.library_kinds,
-            categories: b.categories,
-            actions: b.actions.into_iter().map(offer).collect(),
-            library_actions: b.library_actions.into_iter().map(offer).collect(),
+        let one = |b: wms_modules::Brought| {
+            let grown_ups = views_for_grown_ups(&b.categories);
+            Brought {
+                module: b.module,
+                screens: b.screens,
+                views: b.views,
+                library_kinds: b.library_kinds,
+                categories: b.categories,
+                actions: b.actions.into_iter().map(|o| offer(o, grown_ups)).collect(),
+                library_actions: b.library_actions.into_iter().map(|o| offer(o, grown_ups)).collect(),
+            }
         };
         self.0.brought(off).into_iter().map(one).collect()
     }
@@ -280,6 +284,18 @@ impl App {
         let Some((module, name)) = op.split_once(':') else { return Ok(()) };
         self.may_use_module(viewer, module).await?;
         self.modules_for(viewer, module)?.may_use(module, &acting(viewer), Want::Command(name)).map_err(said)
+    }
+
+    /// The modules, for someone opening or signing a view of `module`: one they are kept from isn't there.
+    pub(super) fn views_for(&self, viewer: &Viewer, module: &str) -> Result<&Modules, Problem> {
+        let modules = self.running_modules()?;
+        if kept_from_channels(viewer, module) {
+            return Err(Problem::not_found());
+        }
+        match modules.categories(module) {
+            Some(c) if kept_from_views(viewer, &c) => Err(Problem::not_found()),
+            _ => Ok(modules),
+        }
     }
 
     /// Passes a module's command to it, for whoever pressed the button.

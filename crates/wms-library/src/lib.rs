@@ -55,6 +55,7 @@ mod rules;
 mod scan;
 mod search;
 mod songs;
+mod stock;
 mod title_cast;
 mod title_reactions;
 mod told;
@@ -70,7 +71,7 @@ pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal,
 pub use album_extras::AlbumExtraOpened;
 pub use artist_facts::{ArtistFacts, Online};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
-pub use bookmarks::Bookmark;
+pub use bookmarks::{Bookmark, Place as BookmarkPlace};
 pub use browse::{
     Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, Person, SeasonRow, credit_group,
     credit_in_part,
@@ -125,7 +126,7 @@ pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle}
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
-    Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue,
+    Advance, CollectionPlay, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, PlayAll, Queue,
     QueueCurrent, QueueEntry, Reason, Repeat, Start as QueueStart,
 };
 pub use repair::Repair;
@@ -137,6 +138,7 @@ pub use scan::{
     Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use stock::TitleExtras;
 pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;
 pub use told::{DescribedBy, Told as ItemTold};
@@ -290,6 +292,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0023_bookmarks.sql"),
     include_str!("../migrations/0024_album_lookups.sql"),
     include_str!("../migrations/0025_module_routes.sql"),
+    include_str!("../migrations/0026_timed_bookmarks.sql"),
 ];
 
 /// Seconds since 1970.

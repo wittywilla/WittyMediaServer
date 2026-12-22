@@ -14,7 +14,7 @@
 #            restart  the server restarts between the invite (or the code shown) and the claim
 #   only     on|off   "Only paired devices" (devicesOnly)
 #   phone    fresh | upgrade | previous   (phone.py says what each carries)
-#   way      link | code | paste | retry | newcode | three   (lab.sh says what each is)
+#   way      link | code | paste | retry | newcode | three | removed   (lab.sh says what each is)
 # The build folder holds bin/wittymediaserver, bin/wittymediaserver-connect, bin/wittyrelay and bin/public-relay. Exit 0: paired.
 set -uo pipefail
 BUILD=$(cd "${1:?build folder}" && pwd)
@@ -346,7 +346,7 @@ print(json.dumps({"addrs": a, "relayed": any("p2p-circuit" in x for x in a), "by
 case "$WAY" in
   # link: the invite's QR code, scanned. paste: the same link, pasted. retry: the QR code, and if that fails, a new one
   # scanned within 30 s. newcode: a QR code shown, then another made, and the first one scanned.
-  link | paste | retry | newcode | three) LINKWAY=yes ;;
+  link | paste | retry | newcode | three | removed) LINKWAY=yes ;;
   *) LINKWAY= ;;
 esac
 if [ -n "$LINKWAY" ]; then
@@ -371,6 +371,7 @@ if [ -n "$LINKWAY" ]; then
   else
     retry=()
     [ "$WAY" = retry ] && retry=(--retry "$PHONE/retry-link.txt")
+    [ "$WAY" = removed ] && retry=(--shutout "$PHONE/removed")
     phone --link "$LINK" --state "$CSTATE" "${retry[@]}" >"$OUT/phone.log" 2>&1 &
     PPID_=$!
     if [ "$WAY" = retry ]; then
@@ -379,6 +380,20 @@ if [ -n "$LINKWAY" ]; then
         if [ -f "$PHONE/retry-link.txt.ask" ]; then
           L2=$(make_invite a); link_step retry-invite-made "$L2"
           echo "$L2" >"$PHONE/retry-link.txt.tmp"; chown "$RUNAS" "$PHONE/retry-link.txt.tmp"; mv "$PHONE/retry-link.txt.tmp" "$PHONE/retry-link.txt"
+          break
+        fi
+        sleep 0.2
+      done
+    fi
+    if [ "$WAY" = removed ]; then
+      # Once the phone has paired and used the server, its owner takes it off the list.
+      while kill -0 "$PPID_" 2>/dev/null; do
+        if [ -f "$PHONE/removed.ask" ]; then
+          DEV=$(api a GET /p2p/devices | jget "[x['id'] for x in d['devices'] if x.get('name') == 'Lab phone'][0]")
+          [ -n "$DEV" ] || die "the paired phone isn't on the device list"
+          api a DELETE "/p2p/devices/$DEV" >"$OUT/removed.json"
+          sstep device-removed true null
+          echo 1 >"$PHONE/removed"; chown "$RUNAS" "$PHONE/removed"
           break
         fi
         sleep 0.2

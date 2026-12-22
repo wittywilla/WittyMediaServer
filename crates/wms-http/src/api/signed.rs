@@ -165,6 +165,12 @@ impl Signed {
         Some(format!("{BASE_PATH}/streams/outside/{ticket}"))
     }
 
+    /// [`Signed::outside`], unless what the request said names its host.
+    fn unasked(&self, holder: Holder, url: &str, asked: &[&str]) -> Option<String> {
+        let echoed = asked.iter().any(|a| names_host_of(a, url));
+        self.outside(holder, url).filter(|_| !echoed)
+    }
+
     /// Puts a signed address in place of every outside one that a `play` action names. One that can't be fetched loses
     /// its address. `asked` is what the request itself said: an address on a host named there may be the asker's own and
     /// not the page's source's, so it is not signed.
@@ -175,8 +181,7 @@ impl Signed {
                 let play = map.get("type").and_then(Value::as_str) == Some("play");
                 let outside = map.get("url").and_then(Value::as_str).filter(|u| play && is_outside(u));
                 if let Some(url) = outside.map(str::to_owned) {
-                    let echoed = asked.iter().any(|a| names_host_of(a, &url));
-                    match self.outside(holder, &url).filter(|_| !echoed) {
+                    match self.unasked(holder, &url, asked) {
                         Some(signed) => drop(map.insert("url".into(), signed.into())),
                         None => drop(map.remove("url")),
                     }
@@ -185,6 +190,12 @@ impl Signed {
             }
             _ => {}
         }
+    }
+}
+
+impl wms_screens::OutsideStreams for Signed {
+    fn address(&self, viewer: &wms_core::Viewer, url: &str, asked: &[&str]) -> Option<String> {
+        self.unasked(Holder::of(viewer), url, asked)
     }
 }
 

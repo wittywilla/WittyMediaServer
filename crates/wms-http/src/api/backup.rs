@@ -125,7 +125,6 @@ fn inspection(i: &backup::Inspection) -> BackupInspection {
         server_version: i.server_version.clone(),
         created_at: when(i.created),
         protected: i.protected,
-        older: i.older,
         parts: i
             .parts
             .iter()

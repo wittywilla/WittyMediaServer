@@ -243,9 +243,14 @@ fn split<'a>(text: &'a str, between: &'static str) -> impl Iterator<Item = &'a s
     let mut rest = Some(text);
     std::iter::from_fn(move || {
         let text = rest?;
+        // Counted on from one place to the next: a long text that was sent here must not be gone over again for each.
+        let (mut seen, mut opened, mut closed) = (0, 0, 0);
         let end = text.match_indices(between).map(|(at, _)| at).find(|at| {
-            let before = &text[..*at];
-            before.matches(FSI).count() == before.matches(PDI).count()
+            let since = &text[seen..*at];
+            seen = *at;
+            opened += since.matches(FSI).count();
+            closed += since.matches(PDI).count();
+            opened == closed
         });
         rest = end.map(|at| &text[at + between.len()..]);
         Some(end.map_or(text, |at| &text[..at]))

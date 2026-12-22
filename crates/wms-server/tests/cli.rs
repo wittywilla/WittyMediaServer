@@ -559,7 +559,20 @@ fn the_options_of_every_start_work_after_a_command() {
 fn a_backup_is_made_looked_into_and_restored_from_the_command_line() {
     use std::io::Write as _;
     let dir = tempfile::tempdir().expect("folder");
-    in_data(dir.path()).args(["reset-2fa", "nobody"]).output().expect("the program runs");
+    // A server makes the whole database, as on any install; then it stops.
+    let address = free_address();
+    let mut server = in_data(dir.path())
+        .args(["--listen", &address])
+        .stdin(std::process::Stdio::null())
+        .spawn()
+        .expect("the server starts");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while run(&["health", "--listen", &address]).status.code() != Some(0) {
+        assert!(std::time::Instant::now() < until, "it never answered");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    server.kill().expect("our own server is ended");
+    server.wait().expect("its end");
     let secret = "a long enough test password";
     let password_file = dir.path().join("password.txt");
     std::fs::write(&password_file, format!("{secret}\n")).expect("write");

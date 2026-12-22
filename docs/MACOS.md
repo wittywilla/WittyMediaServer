@@ -80,7 +80,7 @@ Without Homebrew, use the macOS `.pkg` from [adoptium.net](https://adoptium.net/
 ```bash
 gh auth login            # GitHub.com, HTTPS, log in with a web browser
 mkdir -p ~/projects && cd ~/projects
-for r in WittyModule WittyMediaServer; do gh repo clone wittywilla/$r; done
+for r in WittyMediaSDK WittyMediaServer; do gh repo clone wittywilla/$r; done
 cd WittyMediaServer
 ```
 

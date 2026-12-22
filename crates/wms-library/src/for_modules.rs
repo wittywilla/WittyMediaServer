@@ -309,7 +309,8 @@ fn edit(tx: &Connection, id: i64, e: &Edit, now: i64) -> Result<i64, Error> {
         lock("title");
     }
     if e.year.is_some() {
-        year = e.year;
+        // 0 takes the year away.
+        year = e.year.filter(|y| *y != 0);
         lock("year");
     }
     let mut extra: serde_json::Map<String, Value> = json(&extra);

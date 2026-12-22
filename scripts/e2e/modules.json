@@ -1,7 +1,7 @@
 {
   "about": "The modules the end-to-end run installs, each pinned to a commit of its Rust branch, as modules pin the SDK. Move a pin with build-modules.py --bump (scripts/e2e/README.md). owner is the area told about its failures (scripts/e2e/harness/owners.py). A module with pending is listed in the report as pending, with why, and isn't built.",
   "sdk": {
-    "repo": "wittywilla/WittyModule",
+    "repo": "wittywilla/WittyMediaSDK",
     "rev": "aaad5d970984f03726cc780135fd0bbcae41db5f",
     "why": "The witty CLI that packs and signs, from the commit the server's module host is built against (Cargo.toml on rs5a-modules)."
   },

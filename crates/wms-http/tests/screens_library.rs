@@ -1484,12 +1484,11 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
     // The rows of the page, on either of its tabs.
     let rows = async |tab: &str| {
         let page = me.page("activity", json!({"query": {"tab": tab}})).await;
-        let refresh = page["meta"]["refreshSec"].as_i64().unwrap_or_default();
         let mut found = Vec::new();
         let tabs = page["root"]["children"][0]["children"].as_array().unwrap();
         let shown = tabs.iter().find(|t| t["id"] == tab).unwrap_or_else(|| panic!("no tab {tab}: {page}"));
         collect(shown, "Counting kites", &mut found);
-        (found, refresh)
+        (found, live(shown))
     };
     let gate = std::sync::Arc::new(tokio::sync::Notify::new());
     let wait = std::sync::Arc::clone(&gate);
@@ -1513,7 +1512,13 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
     }
     assert!(!now.0.is_empty(), "nothing is running: {}", me.page("activity", json!({})).await);
     assert_eq!((&now.0[0]["subtitle"], &now.0[0]["trailing"]), (&json!("Over the hill"), &json!("40%")));
-    assert!(now.1 > 0, "the page asks again while it goes on");
+    let (every, url) = now.1.clone().expect("the section asks again while it goes on");
+    assert!(every > 0 && url.starts_with("/api/v2/screens/activity/sections/"), "{every} {url}");
+    let (status, _, again) = w.server.send("GET", &url, &[("authorization", me.token.as_str())]).await;
+    assert_eq!(status, http::StatusCode::OK, "{again}");
+    let again: Value = serde_json::from_str(&again).unwrap();
+    assert_eq!((&again["replace"], &again["live"]["url"]), (&json!(true), &json!(url)), "{again}");
+    assert!(again["items"].to_string().contains("Over the hill"), "the section as it is now: {again}");
     gate.notify_one();
     for _ in 0..100 {
         if now.0.is_empty() {
@@ -1522,11 +1527,18 @@ async fn the_servers_own_pages_say_what_it_is_doing() {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         now = rows("now").await;
     }
-    assert_eq!((now.0.len(), now.1), (0, 0), "it is over, and the page rests");
+    assert!(now.0.is_empty(), "it is over: {:?}", now.0);
     let done = rows("history").await;
     assert_eq!(done.0[0]["subtitle"], "12 kites \u{b7} Just now");
     let canvas = me.page("canvas", json!({"item": w.ids.kite.to_string()})).await.to_string();
     assert!(canvas.contains("Canvas video") && canvas.contains("None"), "{canvas}");
+}
+
+/// How often the first live section in a node is asked for again, in seconds, and where.
+fn live(node: &Value) -> Option<(i64, String)> {
+    let own =
+        node["live"]["url"].as_str().map(|u| (node["live"]["everySec"].as_i64().unwrap_or_default(), u.to_owned()));
+    own.or_else(|| node["children"].as_array().into_iter().flatten().find_map(live))
 }
 
 /// The properties of every node with this title.

@@ -78,7 +78,7 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         env:
           REV: ${{ needs.plan.outputs.sdk }}
-        run: cargo install --locked --git https://github.com/wittywilla/WittyModule --rev "$REV" witty-cli --root witty
+        run: cargo install --locked --git https://github.com/wittywilla/WittyMediaSDK --rev "$REV" witty-cli --root witty
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: witty-cli
@@ -197,7 +197,7 @@ jobs:
           node-version: 26
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: web/package-lock.json
-      # The app draws pages through witty-screens' frame, built as WebAssembly from the pinned WittyModule.
+      # The app draws pages through witty-screens' frame, built as WebAssembly from the pinned WittyMediaSDK.
       - uses: ./.github/actions/frame-wasm
       - name: The web app, which is part of the program
         run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build:app

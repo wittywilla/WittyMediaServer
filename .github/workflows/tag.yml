@@ -1,4 +1,4 @@
-# The same in every repository that releases: a copy of WittyModule's kit/templates/tag.yml. Change it there.
+# The same in every repository that releases: a copy of WittyMediaSDK's kit/templates/tag.yml. Change it there.
 #
 # The only way a version tag is made. The repository's rules refuse a v* tag pushed from anywhere
 # else, and refuse moving or deleting one for everyone; only this workflow's deploy key may create

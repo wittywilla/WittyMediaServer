@@ -405,6 +405,10 @@ impl Inner {
             // Nobody reacts to items on this server yet: a list without the filter would say that they did.
             return Err(Problem::not_answered("listItems with reaction"));
         }
+        if q.module.is_some() || q.module_kind.is_some() {
+            // Items don't say yet whose they are: a list without the filter would hold everybody's.
+            return Err(Problem::not_answered("listItems with module or moduleKind"));
+        }
         let people = self.watched_by(c, q.watched_by.as_deref()).await?;
         let limit = usize::try_from(q.limit.unwrap_or(50).clamp(1, 500)).unwrap_or(50);
         let wrong = || Problem::mismatch("cursor isn't one of the host's");
@@ -467,8 +471,8 @@ impl Inner {
                 return Err(Problem::mismatch("title is 1 to 500 characters"));
             }
         }
-        if b.year.is_some_and(|y| !(1..=9999).contains(&y)) {
-            return Err(Problem::mismatch("year is 1 to 9999"));
+        if b.year.is_some_and(|y| !(0..=9999).contains(&y)) {
+            return Err(Problem::mismatch("year is 1 to 9999, or 0 for none"));
         }
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;

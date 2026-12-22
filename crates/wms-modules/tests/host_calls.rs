@@ -667,14 +667,19 @@ async fn a_play_goes_on_only_while_its_person_may() {
 
     let first = as_sam.start_session(&play("Blocks", 2)).await.unwrap().session;
     let adas = h.start_session(&play("Maze", 1)).await.unwrap().session;
-    let change = PlayChange { position: Some(12.5), state: Some(PlayChangeState::Paused) };
+    let change = PlayChange { position: Some(12.5), state: Some(PlayChangeState::Paused), ..PlayChange::default() };
     h.change_session(&first, &change).await.unwrap();
     assert_eq!(code(as_sam.change_session(&adas, &change).await), "WM4001", "not theirs to change");
     assert_eq!(code(as_sam.end_session(&adas).await), "WM4001", "nor to end");
-    let back = PlayChange { position: Some(-1.0), state: None };
+    let back = PlayChange { position: Some(-1.0), ..PlayChange::default() };
     assert_eq!(code(h.change_session(&first, &back).await), "WM3002");
     let now = m.now_playing().into_iter().find(|p| p.session == first).unwrap();
     assert_eq!((now.person, now.title.as_str(), now.position, now.paused), (2, "Blocks", Some(12.5), true));
+    let named = |title: &str| PlayChange { title: Some(title.into()), ..PlayChange::default() };
+    assert_eq!(code(h.change_session(&first, &named(" ")).await), "WM3002");
+    h.change_session(&first, &named("Blocks, level 2")).await.unwrap();
+    let now = m.now_playing().into_iter().find(|p| p.session == first).unwrap();
+    assert_eq!((now.title.as_str(), now.position, now.paused), ("Blocks, level 2", Some(12.5), true), "the rest stays");
 
     // Someone changes what Sam may do: nothing against it, and it goes on; games are turned off, and it ends.
     m.person_changed(2);

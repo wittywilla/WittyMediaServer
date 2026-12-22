@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The web app's copies of what WittyModule generates for SDUI: the TypeScript types (src/sdui/screens.ts) and the
+// The web app's copies of what WittyMediaSDK generates for SDUI: the TypeScript types (src/sdui/screens.ts) and the
 // table of card styles (src/sdui/cardStyles.ts), the icons' shapes (src/sdui/iconPaths.ts), and the one Inter every app
 // measures and draws with (public/fonts/Inter.woff2, with its licence). Nobody edits the copies. web/sdui-sdk.json says which commit they
 // are from, and the golden cases (test-screens.mjs) are read from the same commit.
@@ -9,7 +9,7 @@
 //   node scripts/sdui-sdk.mjs --check --latest   also fails when the branch has moved on to something different
 //   node scripts/sdui-sdk.mjs --update           copies the branch's latest, and writes its commit down
 //
-// WITTY_MODULE=<a WittyModule checkout> reads that checkout instead of GitHub; its HEAD then stands for the branch.
+// WITTY_MODULE=<a WittyMediaSDK checkout> reads that checkout instead of GitHub; its HEAD then stands for the branch.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'

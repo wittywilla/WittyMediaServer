@@ -6,7 +6,7 @@
 # Build stages run on the build machine's own architecture and cross-compile,
 # so multi-arch images (amd64, arm64, armv7) don't build under emulation.
 
-# The app's frame (WebAssembly), from the WittyModule commit web/sdui-sdk.json pins. It is fetched and built
+# The app's frame (WebAssembly), from the WittyMediaSDK commit web/sdui-sdk.json pins. It is fetched and built
 # here because the web stage has no Rust.
 FROM --platform=$BUILDPLATFORM rust:1.96-slim-trixie@sha256:31ee7fc65186be7e0e0ccb3f2ca305f14e4739e7642a1ae65753aa5d7b874523 AS frame
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git nodejs

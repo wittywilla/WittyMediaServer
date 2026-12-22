@@ -89,6 +89,8 @@ pub struct Brought {
     pub screens: Vec<ws::ModuleUi>,
     /// The views its manifest declares: each one's name and title.
     pub views: Vec<(String, String)>,
+    /// The kinds of library it looks after, the server's own among them.
+    pub library_kinds: Vec<String>,
     /// What it is about, by its manifest: games, discs, music and so on.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
@@ -119,6 +121,15 @@ pub struct Asker {
     pub session: i64,
     /// Their app's language, a BCP 47 tag; "" when it didn't say.
     pub locale: String,
+}
+
+/// The kinds of library a module looks after: those it adds and those it scans.
+fn library_kinds(m: &Manifest) -> Vec<String> {
+    let added = m.declares.library_kinds.iter().map(|k| k.id.clone());
+    let mut kinds: Vec<String> = added.chain(m.extends.scan.iter().flat_map(|s| s.library_kinds.clone())).collect();
+    kinds.sort();
+    kinds.dedup();
+    kinds
 }
 
 /// What a module's manifest adds to titles' pages. `commands` gives the command that calls an operation.
@@ -220,6 +231,7 @@ impl Modules {
                 Brought {
                     screens,
                     views: m.manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
+                    library_kinds: library_kinds(&m.manifest),
                     categories: m.manifest.categories.clone(),
                     actions: item_offers(&id, &m.manifest, &commands),
                     module: id,

@@ -220,6 +220,25 @@ pub(crate) fn later(what: &str) -> Problem {
     Problem::new(501, "WM3001", "Not answered here", format!("this server doesn't play {what} yet"))
 }
 
+/// Refuses what this server can't do to a picture or a sound yet, which a module must hear of rather than miss.
+fn not_offered(b: &TranscodeRequest) -> Result<(), Problem> {
+    let seconds = b.second_audio.is_some() || b.second_video.is_some();
+    if seconds && (b.media.is_none() || b.still == Some(true)) {
+        return Err(mismatch("secondAudio and secondVideo go with media, and not with still"));
+    }
+    let what = if b.second_audio.is_some() {
+        "secondAudio"
+    } else if b.second_video.is_some() {
+        "secondVideo"
+    } else if b.hdr.is_some() {
+        "hdr"
+    } else {
+        return Ok(());
+    };
+    Err(Problem::new(501, "WM4061", "This server doesn't offer that", format!("this server can't do {what} yet"))
+        .fix("Ask again without it, and tell the person what is missing."))
+}
+
 /// The guard's refusal, in the words every disc module uses for an encrypted disc.
 fn refused(r: &wms_guard::Refused) -> Problem {
     Problem::new(403, "DISC403", "This media is copy-protected", r.message())
@@ -611,6 +630,7 @@ impl Inner {
         if sources.iter().filter(|x| **x).count() != 1 {
             return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
         }
+        not_offered(&b)?;
         if crate::live::is_live(&b) {
             return self.go_live(c, b).await;
         }
@@ -719,7 +739,13 @@ impl Inner {
             Owned { module: c.module.clone(), bound: vec![bound], lists: s.lists, kind: Kind::Film, channel: None };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         tracing::info!(module = c.module, session = id, "a module's transcode started");
-        Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
+        let copied = (b.copy_video == Some(true)).then_some(false);
+        Ok(TranscodeStream {
+            url: format!("{SERVED_AT}/{id}/{PLAYLIST}"),
+            session: Some(id),
+            video_copied: copied,
+            video_not_copied: copied.map(|_| "this server makes the picture of a film or a disc anew".into()),
+        })
     }
 
     /// Ends one session and what went with it.

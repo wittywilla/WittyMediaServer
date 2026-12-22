@@ -143,6 +143,7 @@ impl ScreensApi for App {
             album,
             artist,
             name,
+            of,
             q,
             query: rest,
             platform,
@@ -157,8 +158,20 @@ impl ScreensApi for App {
                 .map(|(k, v)| (k.into_owned(), Value::from(v.into_owned())))
                 .collect()
         });
-        let params =
-            params(ScreenParams { item, show, library, collection, person, album, artist, name, q, tab: None, query });
+        let params = params(ScreenParams {
+            item,
+            show,
+            library,
+            collection,
+            person,
+            album,
+            artist,
+            name,
+            of,
+            q,
+            tab: None,
+            query,
+        });
         // A device that doesn't say what it is gets a web browser's items.
         let ask = Ask {
             viewer,
@@ -681,7 +694,7 @@ const QUERY_VALUES: usize = 40;
 /// What a page is about, by the routes table's names, and the rest of its address (tab, sort, a filter), which never
 /// replaces those. A value that isn't a text, or is too long, is left out.
 pub(crate) fn params(p: ScreenParams) -> BTreeMap<String, String> {
-    let ScreenParams { item, show, library, collection, person, album, artist, name, q, tab, query } = p;
+    let ScreenParams { item, show, library, collection, person, album, artist, name, of, q, tab, query } = p;
     let mut all: BTreeMap<String, String> = query
         .unwrap_or_default()
         .into_iter()
@@ -700,6 +713,7 @@ pub(crate) fn params(p: ScreenParams) -> BTreeMap<String, String> {
         ("album", album),
         ("artist", artist),
         ("name", name),
+        ("of", of),
         ("q", q),
         ("tab", tab),
     ];

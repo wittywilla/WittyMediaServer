@@ -3,7 +3,7 @@
 # branch, which is where nightly builds come from. Every push to `nightly` runs them too (their own triggers). Nothing
 # here makes a tag: only the Release workflow (tag.yml) makes a v* tag.
 #
-# From WittyModule's kit (kit/module-kit.sh), changed here to start rust.yml as well.
+# From WittyMediaSDK's kit (kit/module-kit.sh), changed here to start rust.yml as well.
 name: nightly
 on:
   schedule:

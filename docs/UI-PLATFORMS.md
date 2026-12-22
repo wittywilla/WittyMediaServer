@@ -69,8 +69,7 @@ not a bug.
 Native clients read tokens from `web/src/tokens.json` and render pages from the same SDUI specs. When a bug is
 fixed in a token or in a spec, the client needs no change. When it is fixed in a shared web part, the client
 should have the part of the same name (card, row, header and hero, skeleton, empty state); if it draws its own,
-copy the rule above that the web fix is based on rather than the web's CSS. `docs/audits/ui-audit-0.8.1.md` lists
-what has to be checked on iOS, tvOS, macOS and Android.
+copy the rule above that the web fix is based on rather than the web's CSS.
 
 ---
 

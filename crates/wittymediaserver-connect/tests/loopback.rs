@@ -1119,3 +1119,54 @@ async fn community_relays_are_left_alone_while_the_owners_own_relay_works() {
         assert_eq!(ids, [own_id.to_string()], "{state:?}");
     }
 }
+
+#[tokio::test]
+async fn a_device_comes_back_when_the_server_does_and_when_its_network_changes() {
+    // The server's place stays the same through its restart, as a home's does.
+    let port = TcpListener::bind("127.0.0.1:0").await.expect("binds").local_addr().expect("address").port();
+    let at = |port: u16| server::Options {
+        version: "test".into(),
+        listen: Some(vec![format!("/ip4/127.0.0.1/tcp/{port}").parse().expect("address")]),
+        local: true,
+        bootstrap: Vec::new(),
+    };
+    let (http, _seen) = tiny_http().await;
+    let device = seed_of(56);
+    let mut helper = start_helper_with("s", at(port)).await;
+    let addr = helper.up(settings(&seed_of(1), http, vec![device.id()])).await;
+
+    let (mut input, theirs) = tokio::io::duplex(1 << 16);
+    let (ours, output) = tokio::io::duplex(1 << 16);
+    let mut out = json_lines(output);
+    let options = client::ClientOptions { version: "test".into(), local: true, bootstrap: Vec::new() };
+    let _running = tokio::spawn(client::run(BufReader::new(theirs), ours, options));
+    let hello = serde_json::json!({
+        "key": device.text(), "server": seed_of(1).id(), "addrs": [addr.to_string()], "layers": off(),
+    });
+    input.write_all(format!("{hello}\n").as_bytes()).await.expect("writes");
+    path_is(&mut out, "local").await;
+    // What to try first next time: where the server was reached.
+    let known = next_of(&mut out, "addrs", 10).await;
+    let known = known["addrs"].as_array().expect("a list").clone();
+    assert!(known.len() <= 12 && known.iter().any(|a| a.as_str().is_some_and(|a| a.contains(&port.to_string()))));
+
+    // The server goes away, and the app is told so.
+    helper.send(&Command::Quit).await;
+    timeout(Duration::from_secs(10), helper.done).await.expect("it ended").expect("joins").expect("no error");
+    path_is(&mut out, "offline").await;
+
+    // It comes back. The device moving to another network doesn't wait for the next try.
+    let mut helper = start_helper_with("s", at(port)).await;
+    helper.up(settings(&seed_of(1), http, vec![device.id()])).await;
+    input.write_all(b"{\"type\":\"networkChanged\"}\n").await.expect("writes");
+    path_is(&mut out, "local").await;
+}
+
+/// Waits until the app is told that the way to the server is this one.
+async fn path_is(rx: &mut mpsc::UnboundedReceiver<serde_json::Value>, path: &str) {
+    loop {
+        if next_of(rx, "state", 60).await["path"] == path {
+            return;
+        }
+    }
+}

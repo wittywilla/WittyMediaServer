@@ -188,6 +188,25 @@ mod tests {
         }
     }
 
+    /// Who may start a watch party, and playing on other devices, are the server's settings as they are saved.
+    #[tokio::test]
+    async fn who_may_start_a_party_and_remote_control_come_from_the_settings() {
+        use wms_together::{Switches, WhoMayStart};
+        let (_folder, db, core) = rig().await;
+        let now = CoreSwitches { core, db: db.clone() }.read().await;
+        assert!(now.remote_control && now.syncplay_create == WhoMayStart::Everyone, "the defaults");
+        db.write(|tx| {
+            let sql = "INSERT OR REPLACE INTO settings (key, value) VALUES ('syncplayCreate', 'admins'), ('remoteControl', '0')";
+            tx.execute(sql, []).map(|_| ()).map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+        // A server started on what was saved.
+        let core = wms_core::Core::new(db.clone()).await.unwrap();
+        let now = CoreSwitches { core, db }.read().await;
+        assert!(!now.remote_control && now.syncplay_create == WhoMayStart::Admins);
+    }
+
     /// A server that answers on this computer only has no network to be found on, so nothing starts.
     #[tokio::test]
     async fn a_server_on_loopback_is_not_announced() {

@@ -139,7 +139,7 @@ async fn call(server: &Server, method: &str, path: &str, auth: &[(&str, &str)], 
 
 #[tokio::test]
 async fn only_an_administrator_reads_or_changes_everyones_arrangement() {
-    use witty_client_api::types::{LibraryInput, LibraryKind, Limits, NewAccount, Role};
+    use witty_client_api::types::{NewAccount, Role};
     let server = Server::start().await;
     let owner = server.owner().await;
     let password = support::IntoSecret::into_secret(support::PASSWORD);
@@ -345,7 +345,7 @@ async fn the_top_shelf_has_what_the_person_is_in_the_middle_of() {
 #[tokio::test]
 async fn tv_summary_lines_show_only_what_the_asker_may_see() {
     use support::IntoSecret;
-    use witty_client_api::types::{LibraryInput, LibraryKind, Limits, NewAccount, Role};
+    use witty_client_api::types::{NewAccount, Role};
     let server = Server::start().await;
     let owner = server.owner().await;
     owner

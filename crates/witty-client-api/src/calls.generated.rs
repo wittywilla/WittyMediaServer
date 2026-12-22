@@ -9,6 +9,41 @@ use crate::{
 };
 
 impl<T: Transport> Client<T> {
+    /// The short legal notices, and the owner's own notice. Anyone may ask, signed in or not.
+    pub async fn get_legal_notices(&self) -> Result<LegalNotices, Error> {
+        self.send(Method::GET, path(&["legal", "notices"])?, None::<&()>).await
+    }
+
+    /// Write the notice and contact details shown to the people using this server. Anyone can read them.
+    pub async fn set_owner_notice(&self, body: &OwnerNotice) -> Result<OwnerNotice, Error> {
+        self.send(Method::PUT, path(&["legal", "owner"])?, Some(body)).await
+    }
+
+    /// Whether an administrator still has to read the current legal notice.
+    pub async fn get_legal_acknowledgement(&self) -> Result<LegalAcknowledgement, Error> {
+        self.send(Method::GET, path(&["legal", "acknowledge"])?, None::<&()>).await
+    }
+
+    /// Record that an administrator read the current legal notice. It stays on this server.
+    pub async fn acknowledge_legal_notice(&self) -> Result<LegalAcknowledgement, Error> {
+        self.send(Method::POST, path(&["legal", "acknowledge"])?, None::<&()>).await
+    }
+
+    /// Everything in this server that someone else made, with its licence.
+    pub async fn list_licenses(&self) -> Result<LicenseList, Error> {
+        self.send(Method::GET, path(&["licenses"])?, None::<&()>).await
+    }
+
+    /// One component's full licence text. 404 when there's no such component, or no text of it here.
+    pub async fn get_license_text(&self, license_id: &str) -> Result<LicenseText, Error> {
+        self.send(Method::GET, path(&["licenses", license_id])?, None::<&()>).await
+    }
+
+    /// The file formats and codecs this server knows, and which of them work on this computer.
+    pub async fn get_media_types(&self) -> Result<MediaTypes, Error> {
+        self.send(Method::GET, path(&["media-types"])?, None::<&()>).await
+    }
+
     /// Make the first account, an administrator, and sign it in.
     pub async fn create_first_account(&self, body: &FirstAccount) -> Result<SignedIn, Error> {
         self.send(Method::POST, path(&["setup", "account"])?, Some(body)).await
@@ -418,6 +453,41 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries", library_id, "scan"])?, None::<&()>).await
     }
 
+    /// Your own limits, so that an app can hide what is off. No title is named.
+    pub async fn get_my_limits(&self) -> Result<MyLimits, Error> {
+        self.send(Method::GET, path(&["me", "limits"])?, None::<&()>).await
+    }
+
+    /// Change a kids' or guest profile's own time rules and age limits, on its own device, with a parent's consent.
+    pub async fn change_my_limits(&self, body: &MyLimitsChange) -> Result<MyLimits, Error> {
+        self.send(Method::PUT, path(&["me", "limits"])?, Some(body)).await
+    }
+
+    /// Get more screen time today, on your own device, with a parent's consent.
+    pub async fn ask_for_extra_time(&self, body: &ExtraTimeRequest) -> Result<ScreenTime, Error> {
+        self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
+    }
+
+    /// Your streaming quality choices, and what applies where you are now.
+    pub async fn get_my_streaming(&self) -> Result<MyStreaming, Error> {
+        self.send(Method::GET, path(&["me", "streaming"])?, None::<&()>).await
+    }
+
+    /// Save your streaming quality choices for home and away.
+    pub async fn set_my_streaming(&self, body: &StreamingPrefs) -> Result<StreamingPrefs, Error> {
+        self.send(Method::PUT, path(&["me", "streaming"])?, Some(body)).await
+    }
+
+    /// Whether the "what's new" notice is hidden for you.
+    pub async fn get_my_whats_new(&self) -> Result<WhatsNewChoice, Error> {
+        self.send(Method::GET, path(&["me", "whatsnew"])?, None::<&()>).await
+    }
+
+    /// Hide or show the "what's new" notice for you.
+    pub async fn set_my_whats_new(&self, body: &WhatsNewChoice) -> Result<WhatsNewChoice, Error> {
+        self.send(Method::PUT, path(&["me", "whatsnew"])?, Some(body)).await
+    }
+
     /// Every installed module, with what it asks for and what was agreed to.
     pub async fn list_modules(&self) -> Result<ModuleList, Error> {
         self.send(Method::GET, path(&["modules"])?, None::<&()>).await
@@ -494,6 +564,11 @@ impl<T: Transport> Client<T> {
     /// Planned: the server answers 501 for now.
     pub async fn stop_playback(&self, playback_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["playbacks", playback_id])?, None::<&()>).await
+    }
+
+    /// Check a metadata provider's key before it is saved. The key is not kept.
+    pub async fn test_metadata_key(&self, body: &ProviderKey) -> Result<ProviderCheck, Error> {
+        self.send(Method::POST, path(&["metadata", "test"])?, Some(body)).await
     }
 
     /// A page built for this person and this device, as an SDUI document. The first page is called home.

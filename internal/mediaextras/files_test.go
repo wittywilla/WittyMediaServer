@@ -55,52 +55,6 @@ func TestMagic(t *testing.T) {
 	}
 }
 
-func TestCanvasCandidates(t *testing.T) {
-	got := CanvasCandidates("/m/Album/01 Song.flac", false, "")
-	want := []string{"/m/Album/01 Song.canvas.mp4", "/m/Album/01 Song.canvas.webm", "/m/Album/.canvas/01 Song.mp4", "/m/Album/.canvas/01 Song.webm",
-		"/m/Album/canvas.mp4", "/m/Album/canvas.webm", "/m/Album/.canvas/canvas.mp4", "/m/Album/.canvas/canvas.webm"}
-	for i := range want {
-		want[i] = filepath.FromSlash(want[i])
-	}
-	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Errorf("%q", got)
-	}
-	ep := CanvasCandidates(filepath.FromSlash("/tv/Show/Season 1/E1.mkv"), false, filepath.FromSlash("/tv/Show"))
-	if ep[len(ep)-4] != filepath.FromSlash("/tv/Show/canvas.mp4") {
-		t.Errorf("a show's canvas: %q", ep)
-	}
-	disc := CanvasCandidates(filepath.FromSlash("/m/Film"), true, "")
-	if disc[0] != filepath.FromSlash("/m/Film/canvas.mp4") {
-		t.Errorf("disc folder: %q", disc)
-	}
-}
-
-func TestFindInMetaFolder(t *testing.T) {
-	root := t.TempDir()
-	write(t, filepath.Join(root, "Movies", "My Film (2001) [item-12]-canvas.mp4"), mp4Head)
-	write(t, filepath.Join(root, "Movies", "Other [item-121]-canvas.mp4"), mp4Head)
-	write(t, filepath.Join(root, "Shows", "A Show [show-2]", "S01E01 [item-31]-canvas.webm"), webmHead)
-	if p := FindInMetaFolder(root, 12, "canvas", CanvasExts); filepath.Base(p) != "My Film (2001) [item-12]-canvas.mp4" {
-		t.Errorf("12: %q", p)
-	}
-	if p := FindInMetaFolder(root, 31, "canvas", CanvasExts); !strings.HasSuffix(p, "[item-31]-canvas.webm") {
-		t.Errorf("31: %q", p)
-	}
-	if p := FindInMetaFolder(root, 1, "canvas", CanvasExts); p != "" {
-		t.Errorf("1: %q", p)
-	}
-	if runtime.GOOS != "windows" {
-		outside := filepath.Join(t.TempDir(), "secret.mp4")
-		write(t, outside, mp4Head)
-		if err := os.Symlink(outside, filepath.Join(root, "Movies", "Linked [item-77]-canvas.mp4")); err != nil {
-			t.Fatal(err)
-		}
-		if p := FindInMetaFolder(root, 77, "canvas", CanvasExts); p != "" {
-			t.Errorf("a link was followed: %q", p)
-		}
-	}
-}
-
 func TestFindStems(t *testing.T) {
 	dir := t.TempDir()
 	song := filepath.Join(dir, "Album", "01 Song.flac")

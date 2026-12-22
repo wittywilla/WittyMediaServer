@@ -1165,5 +1165,79 @@
   "setting wittytvLookAsk": {
     "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",
     "differs": "renamed to tvLookAsked"
+  },
+  "route GET /api/music/links": {
+    "covered-by": "GET /api/v2/music/links: suggestions (BIM-265) + music_links_answer_for_any_title_and_only_the_owner_edits_them, crates/wms-http/tests/scan.rs + songs_are_tied_to_their_music_videos_and_what_a_person_decides_stays, crates/wms-library/tests/scan.rs"
+  },
+  "route PUT /api/music/links": {
+    "covered-by": "PUT /api/v2/music/links: tie by hand (BIM-262, BIM-267) + music_links_answer_for_any_title_and_only_the_owner_edits_them, crates/wms-http/tests/scan.rs + songs_are_tied_to_their_music_videos_and_what_a_person_decides_stays, crates/wms-library/tests/scan.rs"
+  },
+  "route DELETE /api/music/links": {
+    "covered-by": "DELETE /api/v2/music/links: untie for good (BIM-263) + songs_are_tied_to_their_music_videos_and_what_a_person_decides_stays, crates/wms-library/tests/scan.rs"
+  },
+  "route POST /api/music/links/match": {
+    "covered-by": "POST /api/v2/music/links/match (BIM-259) + music_links_answer_for_any_title_and_only_the_owner_edits_them, crates/wms-http/tests/scan.rs + songs_are_tied_to_their_music_videos_and_what_a_person_decides_stays, crates/wms-library/tests/scan.rs"
+  },
+  "route GET /api/music/links/{}": {
+    "covered-by": "GET /api/v2/music/links/{id} (BIM-265) + music_links_answer_for_any_title_and_only_the_owner_edits_them, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/music/links/{}/candidates": {
+    "covered-by": "GET /api/v2/music/links/{id}/candidates (BIM-264) + music_links_answer_for_any_title_and_only_the_owner_edits_them, crates/wms-http/tests/scan.rs + songs_are_tied_to_their_music_videos_and_what_a_person_decides_stays, crates/wms-library/tests/scan.rs"
+  },
+  "setting music.linksMatched": "compat",
+  "route GET /api/media/{}/canvas": {
+    "covered-by": "GET /api/v2/items/{id}/canvas (BIM-301, BIM-303) + a_canvas_is_found_beside_the_media_then_in_the_metadata_folder_and_one_that_was_sent_comes_first, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route GET /api/items/{}/canvas": {
+    "covered-by": "GET /api/v2/items/{id}/canvas (BIM-301, BIM-303) + a_canvas_is_found_beside_the_media_then_in_the_metadata_folder_and_one_that_was_sent_comes_first, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route GET /api/media/{}/canvas/file": {
+    "covered-by": "GET /api/v2/items/{id}/canvas/file, with ranges + a_canvas_is_cut_from_the_video_loops_and_goes_with_its_title, crates/wms-http/tests/playback.rs + a_canvas_is_found_beside_the_media_then_in_the_metadata_folder_and_one_that_was_sent_comes_first, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route PUT /api/media/{}/canvas": {
+    "covered-by": "PUT /api/v2/items/{id}/canvas: upload one + a_canvas_is_found_beside_the_media_then_in_the_metadata_folder_and_one_that_was_sent_comes_first, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route DELETE /api/media/{}/canvas": {
+    "covered-by": "DELETE /api/v2/items/{id}/canvas + a_canvas_is_found_beside_the_media_then_in_the_metadata_folder_and_one_that_was_sent_comes_first, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route POST /api/media/{}/canvas/generate": {
+    "covered-by": "POST /api/v2/items/{id}/canvas: cut from the title or from fromId (BIM-302) + a_canvas_is_cut_from_the_video_loops_and_goes_with_its_title, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}; no test of its own for fromId"
+  },
+  "route PUT /api/media/{}/canvas/source": {
+    "covered-by": "POST /api/v2/items/{id}/canvas/source: cut from a video that is sent + a_canvas_is_cut_from_a_video_that_is_sent_and_loops_where_it_is_told, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route PUT /api/media/{}/canvas/loop": {
+    "covered-by": "PUT /api/v2/items/{id}/canvas/loop + a_canvas_is_cut_from_a_video_that_is_sent_and_loops_where_it_is_told, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route DELETE /api/media/{}/canvas/loop": {
+    "covered-by": "DELETE /api/v2/items/{id}/canvas/loop + a_canvas_is_cut_from_a_video_that_is_sent_and_loops_where_it_is_told, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route GET /api/media/{}/markers": {
+    "covered-by": "GET /api/v2/items/{id}/markers (BIM-305..BIM-309) + markers_come_from_the_most_trusted_source_and_an_administrator_can_set_them, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route PUT /api/media/{}/markers": {
+    "covered-by": "PUT /api/v2/items/{id}/markers + markers_come_from_the_most_trusted_source_and_an_administrator_can_set_them, crates/wms-http/tests/playback.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route POST /api/shows/{}/detect-intros": {
+    "covered-by": "POST /api/v2/shows/{id}/detect-intros (BIM-310, BIM-311) + episodes_are_listened_to_one_run_at_a_time_and_a_cancelled_run_leaves_the_next_free, crates/wms-http/tests/scan.rs + episodes_of_a_season_are_listened_to_and_what_they_share_is_kept_once, crates/wms-library/tests/scan.rs"
+  },
+  "route GET /api/media/{}/where-to-watch": {
+    "covered-by": "GET /api/v2/items/{id}/watch-offers (BIM-314..BIM-317) + where_a_title_can_be_watched_is_answered_for_what_a_viewer_may_see, crates/wms-http/tests/scan.rs + a_title_says_which_copies_are_here_and_who_else_has_it, crates/wms-library/tests/describe.rs",
+    "differs": "the route is under /items/{id}"
+  },
+  "route GET /api/discover/where-to-watch": {
+    "covered-by": "GET /api/v2/listings/offers: a title that may not be here (BIM-314) + where_a_title_can_be_watched_is_answered_for_what_a_viewer_may_see, crates/wms-http/tests/scan.rs",
+    "differs": "under /listings"
   }
 }

@@ -100,23 +100,23 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1279 .go files left** in 84 folders, and go.mod and go.sum.
+**1249 .go files left** in 81 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
 | core | 395 | 114 | 54 | 0 | 52 | 175 |
-| library | 291 | 3 | 6 | 5 | 0 | 277 |
+| library | 291 | 23 | 6 | 5 | 1 | 256 |
 | system | 530 | 10 | 150 | 1 | 5 | 364 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **318** | **210** | **6** | **92** | **873** |
+| **All** | **1499** | **338** | **210** | **6** | **93** | **852** |
 
-By kind: route 514 unmatched of 749, setting 148 unmatched of 245, flag 111 unmatched of 233, env 24 unmatched of 68, hostcall 17 unmatched of 134, job 12 unmatched of 16, event 47 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 494 unmatched of 749, setting 147 unmatched of 245, flag 111 unmatched of 233, env 24 unmatched of 68, hostcall 17 unmatched of 134, job 12 unmatched of 16, event 47 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -125,13 +125,13 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
 | `internal/server` | 164 | core | 528 | 50 | 63 | 0 | 148 |  |
-| `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
+| `internal/library` | 147 | library | 119 | 6 | 7 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 17 |  |
-| `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 241 |  |
 | `internal/server` | 56 | system | 124 | 25 | 30 | 0 | 175 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
-| `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
+| `internal/server` | 51 | library | 231 | 3 | 4 | 0 | 220 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
+| `internal/server` | 40 | sdui | 114 | 5 | 3 | 0 | 56 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/ffmpeg` | 29 | library | 32 | 2 | 1 | 0 | 0 |  |
@@ -149,7 +149,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/themes` | 15 | sdui | 20 | 0 | 0 | 0 | 0 |  |
 | `internal/config` | 14 | core | 6 | 0 | 52 | 2 | 2 |  |
 | `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 0 |  |
-| `internal/mediaextras` | 14 | library | 18 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyinfo` | 14 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/remote` | 12 | system | 0 | 2 | 13 | 0 | 0 |  |
 | `internal/auth` | 11 | core | 27 | 0 | 7 | 0 | 0 |  |
@@ -157,6 +156,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/desktop` | 10 | system | 2 | 3 | 4 | 0 | 2 |  |
 | `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
+| `internal/mediaextras` | 8 | library | 18 | 0 | 0 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyconnect` | 8 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/lyrics` | 7 | library | 14 | 0 | 0 | 0 | 0 |  |
@@ -176,13 +176,10 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/tasks` | 5 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `cmd/wittymediaserver-tray` | 4 | system | 1 | 1 | 16 | 0 | 0 |  |
 | `cmd/wittymediaserver-uninstall` | 4 | system | 3 | 1 | 0 | 0 | 0 |  |
-| `internal/music` | 4 | library | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/notify` | 4 | system | 0 | 3 | 9 | 0 | 0 |  |
 | `internal/parental` | 4 | core | 1 | 1 | 7 | 0 | 0 |  |
-| `internal/watchxref` | 4 | library | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/brandname` | 3 | sdui | 0 | 1 | 5 | 0 | 0 |  |
 | `internal/discovery` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
-| `internal/introdetect` | 3 | library | 2 | 0 | 0 | 0 | 0 |  |
 | `internal/licenses` | 3 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `internal/metrics` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/sduistore` | 3 | sdui | 11 | 0 | 0 | 0 | 0 |  |

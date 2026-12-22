@@ -61,6 +61,7 @@ mod notifications;
 mod offline;
 mod p2p;
 mod people;
+mod photos;
 mod playback;
 mod player_settings;
 mod providers;

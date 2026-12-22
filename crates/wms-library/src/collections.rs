@@ -716,6 +716,12 @@ impl Library {
     }
 }
 
+/// All a collection the viewer may see holds, in its order.
+pub(crate) fn all(c: &Connection, viewer: &Viewer, id: i64) -> Result<Vec<Item>, Error> {
+    let found = visible(c, viewer, id)?;
+    page(c, viewer, &found, 1_000_000, 0)
+}
+
 /// A page of what a collection holds.
 fn page(c: &Connection, viewer: &Viewer, found: &Collection, limit: i64, offset: i64) -> Result<Vec<Item>, Error> {
     match (&found.kind, &found.rule) {

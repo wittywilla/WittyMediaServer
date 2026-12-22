@@ -190,6 +190,15 @@ fn bad_reaction() -> Problem {
         .fix("Send -1, 0 or 1 (and ask for 1 or -1 in the reaction filter).")
 }
 
+/// Where a library's files are, and whether anything may be written there.
+#[derive(Debug, Clone, Default)]
+pub struct LibraryPlace {
+    /// Its folders.
+    pub folders: Vec<String>,
+    /// Nothing is ever written into them.
+    pub read_only: bool,
+}
+
 /// The library as modules list and change it: the server gives one with [`Modules::set_catalogue`]. Who may do what
 /// is asked here first.
 pub trait Catalogue: Send + Sync + 'static {
@@ -228,8 +237,36 @@ pub trait Catalogue: Send + Sync + 'static {
     /// one before.
     fn set_picture(&self, item: String, kind: String, picture: Option<(&'static str, Bytes)>) -> Answer<'_, bool>;
 
-    /// Makes a library with no folders.
-    fn create_library(&self, name: String, kind: String) -> Answer<'_, Library>;
+    /// Makes a library, with a folder when one is given.
+    fn create_library(&self, name: String, kind: String, folder: Option<String>) -> Answer<'_, Library>;
+
+    /// A library's folders, if it is there.
+    fn place(&self, library: i64) -> Answer<'_, Option<LibraryPlace>>;
+
+    /// The item made of the file at this path, if a scan has made one.
+    fn item_at(&self, file: PathBuf) -> Answer<'_, Option<String>>;
+
+    /// Takes out the item that was made of a file which is gone.
+    fn take_out_at(&self, file: PathBuf) -> Answer<'_, ()>;
+
+    /// The file of an item, or the folder of one that is a disc; none for what is no file.
+    fn location(&self, item: String) -> Answer<'_, Option<PathBuf>>;
+
+    /// Writes a file beside an item, under a name one of `patterns` allows.
+    fn beside_put(
+        &self,
+        module: String,
+        patterns: Vec<String>,
+        item: String,
+        name: String,
+        data: Vec<u8>,
+    ) -> Answer<'_, ()>;
+
+    /// A file this module wrote beside an item.
+    fn beside_get(&self, module: String, patterns: Vec<String>, item: String, name: String) -> Answer<'_, Vec<u8>>;
+
+    /// Takes away a file this module wrote beside an item.
+    fn beside_delete(&self, module: String, patterns: Vec<String>, item: String, name: String) -> Answer<'_, ()>;
 
     /// Renames a library.
     fn rename_library(&self, id: String, name: String) -> Answer<'_, Library>;
@@ -334,7 +371,7 @@ fn check_route(module: &str, route: &str) -> Result<(), Problem> {
 }
 
 /// What type a picture is, from its first bytes: its media type and its extension.
-fn picture_type(b: &[u8]) -> Option<(&'static str, &'static str)> {
+pub(crate) fn picture_type(b: &[u8]) -> Option<(&'static str, &'static str)> {
     if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
         Some(("image/png", "png"))
     } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
@@ -433,7 +470,7 @@ pub(crate) async fn send_open(
 }
 
 impl Inner {
-    fn catalogue(&self) -> Result<Arc<dyn Catalogue>, Problem> {
+    pub(crate) fn catalogue(&self) -> Result<Arc<dyn Catalogue>, Problem> {
         self.catalogue.get().cloned().ok_or_else(|| Problem::not_answered("the library, on this server"))
     }
 
@@ -746,10 +783,6 @@ impl Inner {
         if !is_kind(&b.kind) {
             return Err(Problem::mismatch("a library's kind is lowercase letters, digits and dashes"));
         }
-        if b.folder == Some(true) {
-            // It would have nowhere to go: this server doesn't take a module's files into a library yet.
-            return Err(Problem::not_answered("createLibrary with folder"));
-        }
         let module = c.module.clone();
         let count = self.db.read(move |c| {
             let sql = "SELECT count(*) FROM module_libraries WHERE module = ?1";
@@ -759,7 +792,28 @@ impl Inner {
             return Err(Problem::mismatch(format!("a module holds at most {MOST_LIBRARIES} libraries")));
         }
         let catalogue = self.catalogue()?;
-        let made = catalogue.create_library(name, b.kind).await?;
+        // A folder of its own in the server's library storage, which an administrator may move later.
+        let folder = match b.folder {
+            Some(true) => Some(self.root.with_file_name("library-storage").join(&witty_hostkit::secret()[..16])),
+            _ => None,
+        };
+        if let Some(dir) = &folder {
+            tokio::fs::create_dir_all(dir).await.map_err(|error| {
+                tracing::error!(%error, "a module's library folder couldn't be made");
+                Problem::new(500, "WM3004", "Something went wrong inside", "the folder couldn't be made")
+            })?;
+        }
+        let given = folder.as_ref().map(|d| d.to_string_lossy().into_owned());
+        let mut made = match catalogue.create_library(name, b.kind, given).await {
+            Ok(made) => made,
+            Err(e) => {
+                if let Some(dir) = &folder {
+                    let _ = tokio::fs::remove_dir(dir).await;
+                }
+                return Err(e);
+            }
+        };
+        made.paths.clear();
         let id: i64 = made.id.parse().map_err(|_| Problem::mismatch("the library has no number"))?;
         let module = c.module.clone();
         let kept = self.db.write(move |tx| {

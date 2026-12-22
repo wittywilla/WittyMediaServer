@@ -10,6 +10,7 @@ use crate::{
     server_calls::account,
 };
 use axum::{
+    body::Body,
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -32,6 +33,7 @@ use witty_api::{
         Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport,
         StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest,
         TranscodeStream, Users, WakePut,
+        EncoderList, ItemLocation, LibraryFileWritten, TaskMade, TaskNew, TaskPatch, VersionReport,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -186,6 +188,14 @@ impl HostApi for Api {
         let server = self.inner()?.server().await?;
         let person = c.person.as_ref().map(|p| account(&p.id)).transpose()?;
         let mut libraries = server.libraries(person).await?;
+        // One it holds has no folder of its own to show.
+        let module = c.module.clone();
+        let held = self.inner()?.db.read(move |db| {
+            let mut q = db.prepare_cached("SELECT library FROM module_libraries WHERE module = ?1")?;
+            Ok::<_, Failed>(q.query_map([module], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?)
+        });
+        let held: Vec<String> = held.await?.iter().map(i64::to_string).collect();
+        libraries.iter_mut().filter(|l| held.contains(&l.id)).for_each(|l| l.paths.clear());
         // Where they are is only for who may change them.
         if !c.capabilities.iter().any(|x| x == "library.write") {
             libraries.iter_mut().for_each(|l| l.paths.clear());
@@ -594,5 +604,59 @@ impl HostApi for Api {
         q: ReadItemFileParams,
     ) -> Result<Response, Problem> {
         self.inner()?.read_item_file(&c, &headers, &id, index, q.path).await
+    }
+
+    async fn report_version(&self, c: Call, b: VersionReport) -> Result<(), Problem> {
+        self.inner()?.report_version(&c, b).await
+    }
+
+    async fn put_library_file(
+        &self,
+        c: Call,
+        headers: HeaderMap,
+        id: String,
+        path: String,
+        data: Body,
+    ) -> Result<(u16, LibraryFileWritten), Problem> {
+        self.inner()?.put_library_file(&c, &headers, &id, &path, data).await
+    }
+
+    async fn delete_library_file(&self, c: Call, id: String, path: String) -> Result<(), Problem> {
+        self.inner()?.delete_library_file(&c, &id, &path).await
+    }
+
+    async fn create_task(&self, c: Call, b: TaskNew) -> Result<TaskMade, Problem> {
+        self.inner()?.create_task(&c, b).await
+    }
+
+    async fn patch_task(&self, c: Call, id: String, b: TaskPatch) -> Result<(), Problem> {
+        self.inner()?.patch_task(&c, &id, b).await
+    }
+
+    async fn write_beside(
+        &self,
+        c: Call,
+        _: HeaderMap,
+        id: String,
+        name: String,
+        data: Vec<u8>,
+    ) -> Result<(), Problem> {
+        self.inner()?.write_beside(&c, id, name, data).await
+    }
+
+    async fn read_beside(&self, c: Call, _: HeaderMap, id: String, name: String) -> Result<Response, Problem> {
+        self.inner()?.read_beside(&c, id, name).await
+    }
+
+    async fn delete_beside(&self, c: Call, id: String, name: String) -> Result<(), Problem> {
+        self.inner()?.delete_beside(&c, id, name).await
+    }
+
+    async fn get_item_location(&self, c: Call, id: String) -> Result<ItemLocation, Problem> {
+        self.inner()?.item_location(&c, id).await
+    }
+
+    async fn get_encoders(&self, _: Call) -> Result<EncoderList, Problem> {
+        self.inner()?.encoders()
     }
 }

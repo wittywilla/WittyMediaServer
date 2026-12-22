@@ -14,9 +14,9 @@ use std::{
 
 use jiff::Timestamp;
 use wms_core::{Core, LibraryDraft, LibraryKind, Limits, Role};
-use wms_library::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldFacet, ToldSort, Watched};
+use wms_library::{Asked, BesidePatterns, Edit, Entry, ListsOf, Marks, Told, ToldFacet, ToldSort, Watched};
 use wms_modules::{
-    Answer, Catalogue, FacetCounts, Found, ItemsAsked, ModuleProblem, Person, Place, ScanAsker, SortBy,
+    Answer, Catalogue, FacetCounts, Found, ItemsAsked, LibraryPlace, ModuleProblem, Person, Place, ScanAsker, SortBy,
     host_api::{
         Item, ItemCollection, ItemDetail, ItemDetailSource, ItemFile, ItemMarkers, ItemPatch, ItemPictures, ItemShow,
         ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan,
@@ -27,6 +27,24 @@ use crate::module_host::{problem, unread};
 
 /// The most files told of one disc folder.
 const MOST_FILES: usize = 5000;
+
+fn unlisted() -> ModuleProblem {
+    let why = "the name isn't one the module's beside list allows";
+    ModuleProblem::new(403, "WM2010", "Not a file the module may write", why)
+}
+
+/// What went wrong beside an item. A read answers as for what isn't there, so it tells nothing of the folder.
+fn beside(reading: bool) -> impl FnOnce(wms_library::Error) -> ModuleProblem {
+    move |e| match e {
+        wms_library::Error::NotFound => ModuleProblem::new(404, "WM4001", "It isn't there", "there is no such file"),
+        wms_library::Error::Invalid { .. } if reading => {
+            ModuleProblem::new(404, "WM4001", "It isn't there", "there is no such file")
+        }
+        wms_library::Error::Invalid { .. } => unlisted(),
+        wms_library::Error::Conflict(why) => ModuleProblem::new(409, "WM4035", "The file isn't the module's", why),
+        other => unread(other),
+    }
+}
 
 /// The library for modules.
 pub struct Shelves {
@@ -539,12 +557,78 @@ impl Catalogue for Shelves {
         })
     }
 
-    fn create_library(&self, name: String, kind: String) -> Answer<'_, Library> {
+    fn create_library(&self, name: String, kind: String, folder: Option<String>) -> Answer<'_, Library> {
         Box::pin(async move {
             let kind = LibraryKind::from_word(&kind)
                 .ok_or_else(|| ModuleProblem::mismatch(format!("this server has no libraries of the kind {kind}")))?;
-            let draft = LibraryDraft { name, kind, folders: vec![] };
+            let draft = LibraryDraft { name, kind, folders: folder.into_iter().collect() };
             Ok(told_library(self.core.create_library(draft).await.map_err(problem)?, &BTreeMap::new()))
+        })
+    }
+
+    fn place(&self, library: i64) -> Answer<'_, Option<LibraryPlace>> {
+        Box::pin(async move {
+            let found = match self.core.library_for_server(library).await {
+                Ok(l) => l,
+                Err(wms_core::Error::NotFound) => return Ok(None),
+                Err(e) => return Err(problem(e)),
+            };
+            let read_only = self.library.switches(library).await.map_err(unread)?.read_only;
+            Ok(Some(LibraryPlace { folders: found.folders, read_only }))
+        })
+    }
+
+    fn item_at(&self, file: PathBuf) -> Answer<'_, Option<String>> {
+        Box::pin(async move {
+            let found = self.library.item_at(file.to_string_lossy().into_owned()).await.map_err(unread)?;
+            Ok(found.map(|id| id.to_string()))
+        })
+    }
+
+    fn take_out_at(&self, file: PathBuf) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let found = self.library.item_at(file.to_string_lossy().into_owned()).await.map_err(unread)?;
+            let Some(id) = found else { return Ok(()) };
+            self.library.take_out(id).await.map_err(of("item", &id.to_string()))
+        })
+    }
+
+    fn location(&self, item: String) -> Answer<'_, Option<PathBuf>> {
+        Box::pin(async move {
+            let Some(n) = number(&item) else { return Ok(None) };
+            let found = self.library.item_path(n).await.map_err(unread)?;
+            Ok(found.map(PathBuf::from).filter(|p| p.is_absolute()))
+        })
+    }
+
+    fn beside_put(
+        &self,
+        module: String,
+        patterns: Vec<String>,
+        item: String,
+        name: String,
+        data: Vec<u8>,
+    ) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let n = number(&item).ok_or_else(|| missing("item", &item))?;
+            let patterns = BesidePatterns::new(&patterns).map_err(|_| unlisted())?;
+            self.library.beside_put(&module, &patterns, n, &name, data).await.map_err(beside(false))
+        })
+    }
+
+    fn beside_get(&self, module: String, patterns: Vec<String>, item: String, name: String) -> Answer<'_, Vec<u8>> {
+        Box::pin(async move {
+            let n = number(&item).ok_or_else(|| missing("item", &item))?;
+            let patterns = BesidePatterns::new(&patterns).map_err(|_| missing("file", &name))?;
+            self.library.beside_get(&module, &patterns, n, &name).await.map_err(beside(true))
+        })
+    }
+
+    fn beside_delete(&self, module: String, patterns: Vec<String>, item: String, name: String) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let n = number(&item).ok_or_else(|| missing("item", &item))?;
+            let patterns = BesidePatterns::new(&patterns).map_err(|_| unlisted())?;
+            self.library.beside_delete(&module, &patterns, n, &name).await.map_err(beside(false))
         })
     }
 

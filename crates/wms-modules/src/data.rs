@@ -130,7 +130,7 @@ fn person_kept(c: &Connection, module: &str, account: i64) -> Result<BTreeMap<St
 }
 
 /// The settings a module reads: the server's with their defaults, the defaults of what each person sets, and, when
-/// the call acts for someone, what they set. Secrets are left out.
+/// the call acts for someone, what they set; and which of them were really set. Secrets are left out.
 pub(crate) fn settings(
     c: &Connection,
     module: &str,
@@ -140,17 +140,22 @@ pub(crate) fn settings(
     let Some(s) = schema else { return Ok(witty_api::host::Settings::default()) };
     let mut values = s.defaults(true);
     values.extend(s.defaults(false));
-    let kept = server_kept(c, module)?;
-    values.extend(kept.into_iter().filter(|(k, _)| s.property(k).is_some() && !s.is_person(k) && !s.is_secret(k)));
-    let person = match person {
+    let mut kept = server_kept(c, module)?;
+    kept.retain(|k, _| s.property(k).is_some() && !s.is_person(k));
+    // That a secret is set is no secret; what it is, only `getSecret` says.
+    let set = kept.keys().cloned().collect();
+    values.extend(kept.into_iter().filter(|(k, _)| !s.is_secret(k)));
+    let (person, person_set) = match person {
         Some(id) => {
-            let mut mine = s.defaults(true);
-            mine.extend(person_kept(c, module, id)?.into_iter().filter(|(k, _)| s.is_person(k)));
-            mine
+            let mut own = person_kept(c, module, id)?;
+            own.retain(|k, _| s.is_person(k));
+            let (own_set, mut mine) = (own.keys().cloned().collect(), s.defaults(true));
+            mine.extend(own);
+            (mine, own_set)
         }
-        None => BTreeMap::new(),
+        None => Default::default(),
     };
-    Ok(witty_api::host::Settings { values, person })
+    Ok(witty_api::host::Settings { values, set, person, person_set })
 }
 
 /// Changes the server's settings of a module. A null takes a value away, so the default applies again.

@@ -7,6 +7,7 @@ use crate::{
     Inner, Running,
     data::{self, Failed, Schema},
     events,
+    server_calls::account,
 };
 use axum::{http::HeaderMap, response::Response};
 use serde_json::{Value, json};
@@ -19,13 +20,13 @@ use witty_api::{
     Problem,
     host::{
         ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
-        Folder, FolderSpace, FoundLibrary, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants,
-        HistoryPut, HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds,
-        LibraryNew, LibraryRename, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile,
-        NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute,
-        PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
-        ReadItemFileParams, ReadScanFileParams, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog,
-        StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
+        Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut,
+        HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds, LibraryNew,
+        LibraryRename, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile, NativePath,
+        Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute, PlaySession,
+        PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams,
+        ReadScanFileParams, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives,
+        StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
         TranscodeRequest, TranscodeStream, Users, WakePut,
     },
 };
@@ -36,13 +37,11 @@ use crate::Changed;
 /// The Host API. It holds the modules only weakly, so they can go.
 pub(crate) struct Api(pub(crate) Weak<Inner>);
 
-/// Who calls, by their token, and what the SDK's types can't carry yet.
+/// Who calls, by their token.
 pub(crate) struct Call {
     pub(crate) claims: Claims,
     /// The app session of the person the call acts for, when the host made the token for one of their requests.
     pub(crate) session: Option<i64>,
-    /// `length` of a `transcode` request.
-    pub(crate) length: Option<f64>,
 }
 
 impl std::ops::Deref for Call {
@@ -153,7 +152,6 @@ impl HostApi for Api {
             programs: p.programs.clone(),
             devices: p.devices.clone(),
             features: p.features.clone(),
-            libraries: p.libraries.clone(),
             // The ports the manifest asked for; an administrator moving them comes with RS5d.
             ports: p
                 .ports
@@ -174,7 +172,13 @@ impl HostApi for Api {
 
     async fn list_libraries(&self, c: Call) -> Result<Libraries, Problem> {
         let server = self.inner()?.server().await?;
-        Ok(Libraries { libraries: server.libraries(c.person.as_ref().map(|p| p.id)).await? })
+        let person = c.person.as_ref().map(|p| account(&p.id)).transpose()?;
+        let mut libraries = server.libraries(person).await?;
+        // Where they are is only for who may change them.
+        if !c.capabilities.iter().any(|x| x == "library.write") {
+            libraries.iter_mut().for_each(|l| l.paths.clear());
+        }
+        Ok(Libraries { libraries })
     }
 
     async fn list_users(&self, _: Call) -> Result<Users, Problem> {
@@ -187,7 +191,8 @@ impl HostApi for Api {
 
     async fn get_settings(&self, Call { claims: c, .. }: Call) -> Result<Settings, Problem> {
         let (inner, m) = self.module(&c)?;
-        let (module, person) = (c.module, c.person.map(|p| p.id));
+        let person = c.person.as_ref().map(|p| account(&p.id)).transpose()?;
+        let module = c.module;
         let schema = m.settings.clone();
         Ok(inner.db.read(move |db| data::settings(db, &module, schema.as_deref(), person)).await?)
     }
@@ -201,7 +206,7 @@ impl HostApi for Api {
     }
 
     async fn put_my_settings(&self, Call { claims: c, .. }: Call, b: PersonSettings) -> Result<(), Problem> {
-        let Some(person) = c.person.as_ref().map(|p| p.id) else {
+        let Some(person) = &c.person else {
             return Err(Problem::new(
                 403,
                 "WM4003",
@@ -210,7 +215,7 @@ impl HostApi for Api {
             )
             .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
         };
-        let (inner, m) = self.module(&c)?;
+        let (person, (inner, m)) = (account(&person.id)?, self.module(&c)?);
         Ok(inner.set_person_settings(&c.module, m.settings.clone(), person, b.values).await?)
     }
 
@@ -407,10 +412,6 @@ impl HostApi for Api {
 
     async fn list_audit(&self, c: Call, q: ListAuditParams) -> Result<AuditPage, Problem> {
         self.inner()?.list_audit(&c, q).await
-    }
-
-    async fn find_library(&self, c: Call, name: String) -> Result<FoundLibrary, Problem> {
-        self.inner()?.find_library(&c, name).await
     }
 
     async fn items_allowed(&self, c: Call, b: AllowedRequest) -> Result<Allowed, Problem> {

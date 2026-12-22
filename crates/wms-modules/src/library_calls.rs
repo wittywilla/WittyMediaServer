@@ -19,21 +19,21 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use rusqlite::{OptionalExtension, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_api::{
     Problem,
     host::{
         HistoryPut, Item, ItemPage, ItemPatch, ItemWatched, Library, LibraryEntry, LibraryItemId, LibraryNew,
-        ListItemsParams, PictureMade, ReadScanFileParams, events,
+        ListItemsParams, PictureMade, ReadScanFileParams,
     },
 };
 
 use crate::{
-    Inner, Modules,
+    Inner, ItemChange, Modules,
     data::Failed,
     host::Call,
-    server_calls::Answer,
+    server_calls::{Answer, account},
     transcode::{Found, relative},
 };
 
@@ -340,8 +340,7 @@ impl Inner {
 
     /// Tells the modules that an item changed.
     fn item_changed(self: &Arc<Self>, item: &Item) {
-        let data = json!({ "item": item.id, "library": item.library, "kind": item.kind });
-        Modules(self.clone()).publish(events::LIBRARY_ITEM_CHANGED, data);
+        Modules(self.clone()).item_changed(&item.library, &item.kind, &item.id, ItemChange::Changed);
     }
 
     /// The people `watchedBy` names. A call that acts for someone who isn't an administrator may ask about them alone.
@@ -360,14 +359,12 @@ impl Inner {
         }
         let mut out = Vec::with_capacity(ids.len());
         for i in ids {
-            let wrong =
-                || Problem::mismatch(format!("watchedBy is people's ids with commas between, and {i:?} isn't one"));
-            let person: i64 = i.parse().map_err(|_| wrong())?;
+            let person = account(i)?;
             if out.contains(&person) {
                 continue;
             }
             match &c.person {
-                Some(p) if !p.admin => self.acting_for(c, person).await?,
+                Some(p) if !p.admin => self.acting_for(c, i).await?,
                 _ => self.server().await?.person(person).await?,
             };
             out.push(person);
@@ -404,12 +401,21 @@ impl Inner {
     /// `listItems`. The detail of a disc is only there once `getItem` or a page asked for it: a list doesn't start a
     /// disc module for each of its rows.
     pub(crate) async fn list_items(&self, c: &Call, q: ListItemsParams) -> Result<ItemPage, Problem> {
+        if q.reaction.is_some() {
+            if !c.capabilities.iter().any(|x| x == "reactions.read") {
+                let why = "reaction needs the capability reactions.read";
+                return Err(Problem::new(403, "WM2003", "The module may not do this", why)
+                    .fix("Ask for reactions.read in witty.json's permissions."));
+            }
+            // Nobody reacts to items on this server yet: a list without the filter would say that they did.
+            return Err(Problem::not_answered("listItems with reaction"));
+        }
         let people = self.watched_by(c, q.watched_by.as_deref()).await?;
         let limit = usize::try_from(q.limit.unwrap_or(50).clamp(1, 500)).unwrap_or(50);
         let wrong = || Problem::mismatch("cursor isn't one of the host's");
         let detail = q.detail == Some(true);
         let mut asked = ItemsAsked {
-            person: c.person.as_ref().map(|p| p.id),
+            person: c.person.as_ref().map(|p| account(&p.id)).transpose()?,
             library: q.library,
             kind: q.kind,
             words: q.q,
@@ -521,11 +527,11 @@ impl Inner {
         if b.position.is_some_and(|p| !(0.0..=1e9).contains(&p)) {
             return Err(Problem::mismatch("position is in seconds, 0 or more"));
         }
-        let person = self.acting_for(c, b.person).await?;
+        let person = self.acting_for(c, &b.person).await?;
         // What a person may not see isn't there for them.
         let seen = self.library("an item")?.item(&item, Some(&person)).await?;
         seen.ok_or_else(|| missing("item", &item))?;
-        self.catalogue()?.set_watched(person.id, item, b.position, b.done).await
+        self.catalogue()?.set_watched(account(&person.id)?, item, b.position, b.done).await
     }
 
     /// `createLibrary`.
@@ -533,6 +539,10 @@ impl Inner {
         let name = library_name(&b.name)?;
         if !is_kind(&b.kind) {
             return Err(Problem::mismatch("a library's kind is lowercase letters, digits and dashes"));
+        }
+        if b.folder == Some(true) {
+            // It would have nowhere to go: this server doesn't take a module's files into a library yet.
+            return Err(Problem::not_answered("createLibrary with folder"));
         }
         let module = c.module.clone();
         let count = self.db.read(move |c| {

@@ -22,9 +22,12 @@ use wms_modules::{
 };
 use wms_play::hls;
 
+use crate::library_host::{item_counts, told_library};
+
 /// The server, as its modules ask it.
 struct ForModules {
     core: Core,
+    db: wms_core::Db,
     /// Where it listens.
     listen: SocketAddr,
     /// The address its owner gives out, when they set one.
@@ -37,12 +40,13 @@ struct ForModules {
 /// The server, for [`Modules::set_server`].
 pub fn server(
     core: Core,
+    db: wms_core::Db,
     library: wms_library::Library,
     listen: SocketAddr,
     public_url: Option<String>,
     diag: Option<Diag>,
 ) -> Arc<dyn Server> {
-    Arc::new(ForModules { core, library, listen, public_url, diag })
+    Arc::new(ForModules { core, db, library, listen, public_url, diag })
 }
 
 /// What went wrong in the core, as a module is told it.
@@ -135,8 +139,9 @@ impl Server for ForModules {
                 None => Limits::default(),
             };
             let all = self.core.libraries_for_server().await.map_err(problem)?;
+            let items = item_counts(&self.db).await?;
             let seen = all.into_iter().filter(|l| limits.allows_library(l.id));
-            Ok(seen.map(|l| Library { id: l.id.to_string(), name: l.name, kind: l.kind.word().into() }).collect())
+            Ok(seen.map(|l| told_library(l, &items)).collect())
         })
     }
 
@@ -144,7 +149,7 @@ impl Server for ForModules {
         Box::pin(async move {
             let all = self.core.accounts_for_server().await.map_err(problem)?;
             let one = |a: wms_core::Account| User {
-                id: a.id,
+                id: a.id.to_string(),
                 name: a.shown_name().to_owned(),
                 admin: a.role == wms_core::Role::Admin,
                 avatar: a.picture,
@@ -160,7 +165,8 @@ impl Server for ForModules {
                 None => wms_diag::service::home_address(self.listen).await,
             };
             let name = self.core.settings().await.map_err(problem)?.server_name;
-            Ok(ServerInfo { address, name, version: env!("CARGO_PKG_VERSION").into() })
+            // Nothing here looks logos up outside yet, so nobody was asked whether it may.
+            Ok(ServerInfo { address, name, version: env!("CARGO_PKG_VERSION").into(), logo_consent: false })
         })
     }
 
@@ -309,7 +315,7 @@ pub fn listen(core: &Core, modules: &Modules) {
     let m = modules.clone();
     core.listen(move |h| match h {
         Happened::AccountChanged(id) => m.person_changed(*id),
-        Happened::AccountDeleted(id) => m.publish("user.deleted", serde_json::json!({ "user": id })),
+        Happened::AccountDeleted(id) => m.publish("user.deleted", serde_json::json!({ "user": id.to_string() })),
         Happened::SessionEnded(session) => {
             let (m, session) = (m.clone(), *session);
             tokio::spawn(async move { m.session_ended(session).await });
@@ -415,10 +421,10 @@ mod tests {
         let command = [&exe, "--exact", "module_host::tests::child", "--nocapture"].map(Into::into).to_vec();
         let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
-        let library = wms_library::Library::start(db, core.clone()).await.unwrap();
+        let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         listen(&core, &m);
         let at: SocketAddr = "192.168.1.20:9797".parse().unwrap();
-        m.set_server(server(core.clone(), library, at, None, None)).unwrap();
+        m.set_server(server(core.clone(), db, library, at, None, None)).unwrap();
 
         // People, libraries, and a child who may open one of them.
         let origin = Origin { address: IpAddr::V4(Ipv4Addr::LOCALHOST), here: true, home: true };
@@ -457,19 +463,25 @@ mod tests {
             .await
             .unwrap();
 
-        let as_ada = Person { id: ada.account.id, name: "Ada".into(), admin: true, ..Default::default() };
+        let as_ada = Person { id: ada.account.id.to_string(), name: "Ada".into(), admin: true, ..Default::default() };
         let seen = ask(&m, &as_ada).await;
         assert_eq!(
             seen["server"],
-            json!({"address": "http://192.168.1.20:9797", "name": "WittyMediaServer", "version": env!("CARGO_PKG_VERSION")})
+            json!({"address": "http://192.168.1.20:9797", "name": "WittyMediaServer", "version": env!("CARGO_PKG_VERSION"), "logoConsent": false})
         );
         assert_eq!(seen["libraries"].as_array().unwrap().len(), 2);
-        assert_eq!(seen["libraries"][0], json!({"id": home.id.to_string(), "name": "Home", "kind": "videos"}));
+        let first = &seen["libraries"][0];
+        assert_eq!(
+            [&first["id"], &first["name"], &first["kind"], &first["itemCount"], &first["scanning"], &first["readNfo"]],
+            [&json!(home.id.to_string()), &json!("Home"), &json!("videos"), &json!(0), &json!(false), &json!(false)]
+        );
+        assert_ne!(first["createdAt"], "1970-01-01T00:00:00Z");
+        assert!(first.get("paths").is_none_or(|p| p == &json!([])), "it can't change them, so not where they are");
         assert_eq!(
             seen["users"],
-            json!([{"id": ada.account.id, "name": "Ada", "admin": true}, {"id": kim.id, "name": "Kim", "admin": false, "avatar": "star:red"}])
+            json!([{"id": ada.account.id.to_string(), "name": "Ada", "admin": true}, {"id": kim.id.to_string(), "name": "Kim", "admin": false, "avatar": "star:red"}])
         );
-        let as_kim = Person { id: kim.id, name: "Kim".into(), ..Default::default() };
+        let as_kim = Person { id: kim.id.to_string(), name: "Kim".into(), ..Default::default() };
         let seen = ask(&m, &as_kim).await;
         assert_eq!(seen["libraries"].as_array().unwrap().len(), 1, "only what Kim may open");
         assert_eq!(seen["users"], "WM2003", "and nobody's names");
@@ -484,11 +496,11 @@ mod tests {
         core.set_limits(&ada, kim.id, limits).await.unwrap();
         let rating = |system: &str, value: &str| RatingValue { system: system.into(), value: value.into() };
         let ratings = vec![rating("mpaa", "PG"), rating("mpaa", "R"), rating("us-tv", "unheard of")];
-        let asked = RatingsAllowedRequest { person: kim.id, ratings: ratings.clone() };
+        let asked = RatingsAllowedRequest { person: kim.id.to_string(), ratings: ratings.clone() };
         assert_eq!(h.ratings_allowed(&asked).await.unwrap().allowed, [true, false, false]);
-        let asked = RatingsAllowedRequest { person: ada.account.id, ratings };
+        let asked = RatingsAllowedRequest { person: ada.account.id.to_string(), ratings };
         assert_eq!(h.ratings_allowed(&asked).await.unwrap().allowed, [true, true, true]);
-        let play = |kind| PlayStart { kind, item: None, title: "Blocks".into(), person: kim.id };
+        let play = |kind| PlayStart { kind, item: None, title: "Blocks".into(), person: kim.id.to_string() };
         let refused = async |kind| h.start_session(&play(kind)).await.unwrap_err().code;
         assert_eq!(refused(PlayStartKind::Video).await, "WM4014", "Kim isn't signed in anywhere");
         core.sign_in("Kim", None, None, "Tablet".into(), origin).await.unwrap();
@@ -546,10 +558,11 @@ mod tests {
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         listen(&core, &m);
         let pictures = data.join("module-pictures");
-        let shelves = Arc::new(crate::library_host::Shelves::new(core.clone(), library.clone(), pictures.clone()));
+        let shelves =
+            Arc::new(crate::library_host::Shelves::new(core.clone(), db.clone(), library.clone(), pictures.clone()));
         m.set_library(shelves.clone()).unwrap();
         m.set_catalogue(shelves).unwrap();
-        m.set_server(server(core.clone(), library, "127.0.0.1:9797".parse().unwrap(), None, None)).unwrap();
+        m.set_server(server(core.clone(), db.clone(), library, "127.0.0.1:9797".parse().unwrap(), None, None)).unwrap();
         let here = IpAddr::V4(Ipv4Addr::LOCALHOST);
         let code = Some(core.setup_code());
         let ada = core.create_first_account("Ada", "a long password".into(), "tests".into(), code, here).await.unwrap();
@@ -571,7 +584,7 @@ mod tests {
         let code = |p: Problem| p.code;
 
         // A library of the module's own: it fills it, and nobody else does.
-        let new = |kind: &str| LibraryNew { name: " Breaks ".into(), kind: kind.into() };
+        let new = |kind: &str| LibraryNew { name: " Breaks ".into(), kind: kind.into(), folder: None };
         assert_eq!(h.create_library(&new("moonbeams")).await.map_err(code).unwrap_err(), "WM3002");
         let made = h.create_library(&new("commercials")).await.unwrap();
         assert_eq!((made.name.as_str(), made.kind.as_str()), ("Breaks", "commercials"));
@@ -581,6 +594,7 @@ mod tests {
             title: title.into(),
             tags: vec!["short".into()],
             fields: [("shelf.n".to_owned(), json!(n))].into(),
+            ..Default::default()
         };
         let first = h.put_library_items(&made.id, &vec![entry(1, "Soap"), entry(2, "Tea")]).await.unwrap();
         let again = h.put_library_items(&made.id, &vec![entry(3, "Bread"), entry(2, "Green tea")]).await.unwrap();
@@ -594,6 +608,11 @@ mod tests {
         }
         assert_eq!(other.put_library_items(&made.id, &vec![]).await.map_err(code).unwrap_err(), "WM4009");
         assert_eq!(h.put_library_items("9999", &vec![]).await.map_err(code).unwrap_err(), "WM4001");
+
+        let mine = h.list_libraries().await.unwrap().libraries;
+        assert_eq!(mine.iter().map(|l| (l.name.as_str(), l.item_count)).collect::<Vec<_>>(), [("Breaks", 2)]);
+        let folder = LibraryNew { folder: Some(true), ..new("commercials") };
+        assert_eq!(h.create_library(&folder).await.map_err(|p| p.status).unwrap_err(), 501);
 
         // What is listed, page by page, searched, and in the order asked.
         let all = ListItemsParams { library: Some(made.id.clone()), limit: Some(1), ..Default::default() };
@@ -669,7 +688,7 @@ mod tests {
         let mut limits = core.limits(&ada, kim.id).await.unwrap();
         limits.ages = Some(wms_core::AgeLimit { age: 12, unrated: true });
         core.set_limits(&ada, kim.id, limits).await.unwrap();
-        let kims = Person { id: kim.id, name: "Kim".into(), ..Default::default() };
+        let kims = Person { id: kim.id.to_string(), name: "Kim".into(), ..Default::default() };
         let as_kim = m.host_client("shelf", Some(kims)).unwrap();
         assert_eq!(as_kim.get_item(&film, &GetItemParams::default()).await.map_err(code).unwrap_err(), "WM4001");
         let every = as_kim.list_items(&ListItemsParams::default()).await.unwrap().items;
@@ -679,7 +698,7 @@ mod tests {
             as_kim.read_item_file(&film, 0, &whole, Default::default()).await.map_err(code).unwrap_err(),
             "WM4001"
         );
-        let asked = AllowedRequest { person: kim.id, items: vec![film.clone(), tea.clone(), "x".into()] };
+        let asked = AllowedRequest { person: kim.id.to_string(), items: vec![film.clone(), tea.clone(), "x".into()] };
         assert_eq!(h.items_allowed(&asked).await.unwrap().allowed, [false, true, false]);
 
         // The module itself reads its bytes, a part at a time.
@@ -687,7 +706,7 @@ mod tests {
         let part = h.read_item_file(&film, 0, &whole, range.into_iter().collect()).await.unwrap();
         assert_eq!((part.status().as_u16(), &part.headers()["content-range"]), (206, &"bytes 2-4/10".parse().unwrap()));
         assert_eq!(axum::body::to_bytes(part.into_body(), 100).await.unwrap(), "234");
-        let out = ReadItemFileParams { path: Some("../Film.mkv".into()) };
+        let out = ReadItemFileParams { path: Some("../Film.mkv".into()), ..Default::default() };
         assert_eq!(h.read_item_file(&film, 0, &out, Default::default()).await.map_err(code).unwrap_err(), "WM4010");
         assert_eq!(h.update_item(&film, &ItemPatch::default()).await.unwrap().title, "Film");
         assert_eq!(h.delete_item(&film).await.map_err(code).unwrap_err(), "WM4009", "not in a library it holds");
@@ -715,15 +734,15 @@ mod tests {
         assert_eq!(read(&other, scanned("Film.mkv", "bytes=0-1")).await, "WM4001", "it was sent to another module");
 
         // Who watched what: a child is asked about alone, and only for themselves.
-        let to = |position, done| HistoryPut { person: kim.id, position, done };
+        let to = |position, done| HistoryPut { person: kim.id.to_string(), position, done };
         assert_eq!(h.put_history(&tea, &to(None, None)).await.map_err(code).unwrap_err(), "WM3002");
         assert_eq!(h.put_history(&film, &to(Some(1.0), None)).await.map_err(code).unwrap_err(), "WM4001");
         h.put_history(&tea, &to(Some(12.5), None)).await.unwrap();
         h.put_history(&tea, &to(None, Some(true))).await.unwrap();
         let by = |who: String| GetItemParams { watched_by: Some(who), ..Default::default() };
         let both = h.get_item(&tea, &by(format!("{},{}", ada.account.id, kim.id))).await.unwrap().watched;
-        let told: Vec<_> = both.iter().map(|w| (w.person, w.done, w.position)).collect();
-        assert_eq!(told, [(ada.account.id, false, None), (kim.id, true, Some(12.5))]);
+        let told: Vec<_> = both.iter().map(|w| (w.person.clone(), w.done, w.position)).collect();
+        assert_eq!(told, [(ada.account.id.to_string(), false, None), (kim.id.to_string(), true, Some(12.5))]);
         assert_eq!(as_kim.get_item(&tea, &by(kim.id.to_string())).await.unwrap().watched.len(), 1);
         assert_eq!(as_kim.get_item(&tea, &by(ada.account.id.to_string())).await.map_err(code).unwrap_err(), "WM2003");
         assert_eq!(h.get_item(&tea, &by("9999".into())).await.map_err(code).unwrap_err(), "WM4001");

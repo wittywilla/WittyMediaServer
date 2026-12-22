@@ -473,7 +473,6 @@ fn wider(old: &Permission, new: &Permission) -> bool {
     let ports = |p: &Permission| p.ports.iter().map(|r| (r.protocol.clone(), r.from, r.to)).collect::<Vec<_>>();
     (!old.any && (new.any || more(&old.hosts, &new.hosts)))
         || more(&old.programs, &new.programs)
-        || more(&old.libraries, &new.libraries)
         || more(&old.devices, &new.devices)
         || more(&old.features, &new.features)
         || more(&ports(old), &ports(new))
@@ -1566,6 +1565,7 @@ impl Modules {
         cleared(self.0.before.join(id)).await?;
         cleared(self.0.events.join(id)).await?;
         cleared(self.0.native.join(id)).await?;
+        cleared(self.0.cache.join(id)).await?;
         // Those that needed what it offered are held back now.
         self.settle().await?;
         if keep_data {

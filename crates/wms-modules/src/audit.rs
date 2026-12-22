@@ -3,7 +3,7 @@
 
 //! What a module notes of who did what in it (`addAudit`, `listAudit`). Each module reads only its own notes.
 
-use crate::{Inner, data::Failed, host::Call};
+use crate::{Inner, data::Failed, host::Call, server_calls::account};
 use jiff::Timestamp;
 use rusqlite::params;
 use witty_api::{
@@ -34,10 +34,11 @@ impl Inner {
         if b.detail.as_ref().is_some_and(|d| d.len() > 2048) {
             return Err(Problem::mismatch("detail is at most 2048 bytes"));
         }
-        let person = match b.person {
+        let person = match &b.person {
             Some(p) => Some(self.acting_for(c, p).await?.id),
-            None => c.person.as_ref().map(|p| p.id),
+            None => c.person.as_ref().map(|p| p.id.clone()),
         };
+        let person = person.as_deref().map(account).transpose()?;
         let (module, now) = (c.module.clone(), Timestamp::now().as_millisecond());
         let write = move |tx: &rusqlite::Transaction<'_>| -> Result<(), Failed> {
             tx.execute(
@@ -73,7 +74,7 @@ impl Inner {
                     action: r.get(2)?,
                     target: r.get(3)?,
                     detail: r.get(4)?,
-                    person: r.get(5)?,
+                    person: r.get::<_, Option<i64>>(5)?.map(|p| p.to_string()),
                 };
                 Ok((r.get::<_, i64>(0)?, row))
             };

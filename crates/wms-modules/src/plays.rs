@@ -6,7 +6,11 @@
 //! (`session.stopped`), once the person may not go on: their time is up, that kind was turned off for them, or they
 //! signed out.
 
-use crate::{Inner, Modules, host::Call, server_calls::Server};
+use crate::{
+    Inner, Modules,
+    host::Call,
+    server_calls::{Server, account},
+};
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -99,7 +103,8 @@ impl Inner {
 
     /// `startSession`.
     pub(crate) async fn start_session(self: Arc<Self>, c: &Call, b: PlayStart) -> Result<PlaySession, Problem> {
-        let person = self.acting_for(c, b.person).await?;
+        let person = self.acting_for(c, &b.person).await?;
+        let account = account(&person.id)?;
         if b.title.trim().is_empty() || b.title.chars().count() > 200 {
             return Err(Problem::mismatch("title is 1 to 200 characters"));
         }
@@ -110,12 +115,12 @@ impl Inner {
             }
         }
         let server = self.server().await?;
-        let play = server.play(person.id, b.kind).await?;
+        let play = server.play(account, b.kind).await?;
         let id = format!("play-{}", &witty_hostkit::secret()[..16]);
         let now = NowPlaying {
             session: id.clone(),
             module: c.module.clone(),
-            person: person.id,
+            person: account,
             kind: b.kind,
             item: b.item,
             title: b.title,
@@ -132,8 +137,7 @@ impl Inner {
         }
         let bell = Arc::new(Notify::new());
         // It takes the list to end a play, so it can't get ahead of its own entry.
-        let task =
-            tokio::spawn(follow(Arc::downgrade(&self), server, id.clone(), person.id, b.kind, play, bell.clone()));
+        let task = tokio::spawn(follow(Arc::downgrade(&self), server, id.clone(), account, b.kind, play, bell.clone()));
         let kept = Kept { now, process: c.process.clone(), session: c.session, bell, task: task.abort_handle() };
         plays.insert(id.clone(), kept);
         Ok(PlaySession { session: id })
@@ -142,7 +146,8 @@ impl Inner {
     /// Does something with one of the calling module's plays: a call for a person reaches only that person's.
     fn with_play<T>(&self, c: &Call, id: &str, f: impl FnOnce(&mut Plays) -> T) -> Result<T, Problem> {
         let mut plays = self.plays();
-        let theirs = |p: &Kept| p.now.module == c.module && c.person.as_ref().is_none_or(|a| a.id == p.now.person);
+        let theirs =
+            |p: &Kept| p.now.module == c.module && c.person.as_ref().is_none_or(|a| a.id == p.now.person.to_string());
         if !plays.get(id).is_some_and(theirs) {
             return Err(missing(id));
         }

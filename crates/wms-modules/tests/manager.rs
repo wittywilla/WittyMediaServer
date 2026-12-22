@@ -753,7 +753,7 @@ async fn a_package_that_isnt_what_the_catalogue_says_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn with_no_server_running_modules_are_updated_and_nothing_is_started() {
     let old = |id| Made { server: ">=0.10.0-alpha <0.11.0", ..made(id, "1.0.0") };
-    let new = |id| Made { server: ">=0.11.0", ..made(id, "2.0.0") };
+    let new = |id| Made { server: ">=0.10.1", ..made(id, "2.0.0") };
     let s = Server::with(&[old("one"), old("two"), old("three")]).await;
     for id in ["one", "two", "three"] {
         s.install_on(id).await;
@@ -853,7 +853,8 @@ async fn no_fork_gets_in_where_they_are_kept_out() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn modules_follow_the_settings_for_looking_and_installing() {
-    let s = Server::with(&[made("one", "1.0.0")]).await;
+    let one = |version| Made { server: ">=0.10.0-alpha <0.11.0", ..made("one", version) };
+    let s = Server::with(&[one("1.0.0")]).await;
     s.install_on("one").await;
     let set = async |key: &'static str, value: &'static str| {
         let sql = "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2";
@@ -865,7 +866,7 @@ async fn modules_follow_the_settings_for_looking_and_installing() {
     set("moduleUpdateCheck", "1").await;
     assert!(s.m.looks(false).await.unwrap());
 
-    s.shop.offer(&[made("one", "1.1.0"), made("one", "1.0.0")]);
+    s.shop.offer(&[one("1.1.0"), one("1.0.0")]);
     s.m.look_once().await.unwrap();
     assert_eq!(s.version("one").await, "1.0.0", "nobody asked for it");
     set("moduleAutoInstall", "1").await;

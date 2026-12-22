@@ -397,7 +397,6 @@ async fn tray_stop(watch: bool, recorder: wms_instance::RunRecorder) -> wms_inst
     }
 }
 
-/// Opens the setup page in the person's browser. A failure is only a missing convenience.
 /// What the modules hear of something that happened in the core, as Module API 7's event and its data.
 fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
     use wms_core::Happened;
@@ -410,6 +409,7 @@ fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
     }
 }
 
+/// Opens the setup page in the person's browser. A failure is only a missing convenience.
 fn open_browser(port: u16) {
     let url = format!("http://localhost:{port}/");
     let mut command = if cfg!(windows) {

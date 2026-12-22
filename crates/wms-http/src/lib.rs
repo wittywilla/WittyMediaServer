@@ -67,8 +67,6 @@ pub struct App {
     p2p: Option<wms_p2p::Service>,
     /// WittyDiagnoser's storage and disc checks. It runs nothing until a check is asked for.
     diagnoser: Option<wms_diag::diagnoser::Diagnoser>,
-    /// The installed modules, when they run.
-    modules: Option<wms_modules::Modules>,
     /// Who asked the server to prove who it is lately: a few a minute for each address.
     asks: std::sync::Arc<asks::Asks>,
     /// Files sent for pages' upload actions, waiting for their commands.
@@ -133,7 +131,6 @@ impl App {
             remote: None,
             together: None,
             p2p: None,
-            modules: None,
             asks: std::sync::Arc::default(),
             uploads: uploads::Uploads::default(),
         }

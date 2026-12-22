@@ -14,10 +14,12 @@ import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
 import { IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
 import { listen, voiceSearchAvailable } from '../../voice'
+import { Menu, type MenuEntry } from '../../ui/Menu'
 import { Pop } from '../../ui/Pop'
 import { tokenVar } from '../../themeOverrides'
 import { Tabs as TabStrip } from '../../ui/Choice'
 import { Select } from '../../ui/Field'
+import { menuPlace, splitActions, titleBar, useTitleActions } from './detailActions'
 import { DockView } from './DockView'
 import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
@@ -692,6 +694,19 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const standing = menuAfter ? buttons.slice(0, menuAfter) : buttons
   const inMenu = menuAfter ? buttons.slice(menuAfter) : []
   const overview = view.text.overview
+  // A film's, a show's, an episode's: Play, a few beside it, the rest and the app's own in one menu.
+  const bar = titleBar(p.kind)
+  const split = splitActions(buttons)
+  const ownActions = useTitleActions(bar && !page.inert)
+  // The ones known first (Play from the start, Play on…, Watch party, Download), whoever offers them; then the page's, then the app's.
+  const menu: MenuEntry[] = !bar ? [] : ([
+    ...split.rest.flatMap((b): MenuEntry[] => {
+      const step = plan(b.action, { externalLinks: page.layout.externalLinks })
+      if (step.do === 'nothing') return []
+      return step.do === 'go' && !page.inert ? [{ key: b.id, label: b.label, icon: sduiIcon(b.icon), to: step.to }] : [{ key: b.id, label: b.label, icon: sduiIcon(b.icon), onSelect: () => { if (!page.inert) page.act(b.action, view) } }]
+    }),
+    ...ownActions.map((o): MenuEntry => ({ key: 'own-' + o.key, label: o.label, icon: o.icon, to: o.to, onSelect: o.onSelect, danger: o.danger })),
+  ] as (MenuEntry & { key: string })[]).map((e, n) => ({ e, n, at: menuPlace(e.key.replace(/^own-/, '')) })).sort((x, y) => x.at - y.at || x.n - y.n).map((x) => x.e)
   // With no backdrop the header is short, and a title with no poster stands a placeholder of its own in the poster's
   // place. Without either column the words have the whole width, never the narrow poster column.
   const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact'))
@@ -723,6 +738,22 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
           <Facts facts={p.facts} detail={!!slot('detailExtras')} />
           {view.progress !== undefined && <div className="sdui-detail-progress" data-part="progress" role="progressbar" aria-label={t('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress}><i style={{ width: view.progress + '%' }} /></div>}
+          {bar ? (
+            /* A film, a show, an episode: Play, at most three actions beside it, and one "…" with all the rest, the
+               app's own included (detailActions.ts). One container, never more than five parts: none can stand alone. */
+            <div className="actions sdui-detail-actions sdui-detail-bar" data-nav-group>
+              {split.main && button(split.main)}
+              {/* The others are one group: where the line is too narrow (large text on a phone) the whole group goes under Play, never one of them. */}
+              <div className="sdui-detail-beside" style={{ '--beside': split.beside.length } as CSSProperties}>
+              {split.beside.map(button)}
+              {menu.length > 0 && (
+                <Menu label={t('More for {title}', { title: p.title || '' })} items={menu} align="start"
+                  trigger={(props) => <button type="button" className="sdui-action sdui-action-more" aria-label={t('More for {title}', { title: p.title || '' })} title={t('More')} {...props}><span className="sdui-action-icon"><IconMore /></span></button>} />
+              )}
+              </div>
+              {!page.inert && <Extras place="tools" header={view.node} doc={page.doc} />}
+            </div>
+          ) : (<>
           {/* The main action, then the rest (Watch later, Mark watched, Download, Share) as icons with their names, lined up
               under the title on a wide screen and centred under a full-width Play on a phone (sdui.css). */}
           <div className="actions sdui-detail-actions" data-nav-group>
@@ -749,6 +780,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
             )}
             {!page.inert && <Extras place="tools" header={view.node} doc={page.doc} />}
           </div>
+          </>)}
           {/* Where the app puts the page's own menu (Manage) on a phone, under the actions: over the picture's corner it lay on the artwork's lettering. */}
           {!page.inert && <div className="sdui-detail-manage" data-sdui-manage="" />}
           {overview && (

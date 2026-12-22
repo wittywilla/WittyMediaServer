@@ -7389,6 +7389,7 @@ dependencies = [
  "wms-db",
  "wms-instance",
  "wms-settings",
+ "wms-update",
  "wms-words",
 ]
 
@@ -7897,16 +7898,21 @@ dependencies = [
 name = "wms-server"
 version = "0.10.0-alpha"
 dependencies = [
+ "axum",
  "clap",
  "mimalloc",
  "rpassword",
  "rustix 1.1.6",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "windows-service",
+ "witty",
+ "witty-api",
+ "witty-engine",
  "wittymediaserver-tray",
  "wms-backup",
  "wms-config",
@@ -7922,11 +7928,13 @@ dependencies = [
  "wms-notify",
  "wms-p2p",
  "wms-pictures",
+ "wms-play",
  "wms-remote",
  "wms-scan",
  "wms-share",
  "wms-together",
  "wms-update",
+ "zip",
 ]
 
 [[package]]

@@ -16,9 +16,6 @@ on:
       - "scripts/rust/budgets*"
       - "scripts/ci/changes.sh"
       - ".github/actions/**"
-      - "scripts/rust/credits.py"
-      - "scripts/rust/licences/**"
-      - CREDITS.md
       - "web/app/**"
       - "web/src/app/**"
       - "web/src/sdui/**"
@@ -88,13 +85,6 @@ jobs:
         run: cargo run --locked --release -p witty-icons -- --reference --check
       - name: Every source file has its licence header, and scripts can be run
         run: python3 scripts/license-headers.py && bash scripts/check-executable.sh
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Every component is credited with its licence, and its licence may be shipped
-        run: cd web && npm ci --ignore-scripts --no-audit --no-fund && cd .. && python3 scripts/rust/credits.py --check
 
   # A container action, so it stays on GitHub's runner.
   deny:

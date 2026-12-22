@@ -66,6 +66,10 @@ pub(crate) fn page(rest: &str) -> Option<Page> {
             "secondary",
         ));
     }
+    if id == "metadata" {
+        let about = "Web services of your own that know about titles";
+        sections.push(links("agents", "", vec![go("custom-agents", "Custom agents", about, "admin/agents", "globe")]));
+    }
     sections.push(links("back", "", vec![go("all-settings", "All settings", "", "admin/settings", "settings")]));
     Some(document(&format!("admin-settings-{id}"), title, "settings", sections))
 }

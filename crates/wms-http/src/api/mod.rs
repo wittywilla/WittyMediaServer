@@ -16,6 +16,7 @@ mod accounts;
 mod activity;
 pub(crate) mod admin;
 pub(crate) mod after_update;
+mod agents;
 pub(crate) mod backup;
 mod canvas;
 mod checks;

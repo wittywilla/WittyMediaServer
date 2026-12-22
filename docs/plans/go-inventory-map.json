@@ -1518,8 +1518,7 @@
     "by": "SET-143"
   },
   "setting agents": {
-    "planned": "system: custom metadata agents",
-    "by": "SET-186"
+    "covered-by": "SET-186 + custom_agents_are_checked_tried_and_kept_with_their_keys_unseen, crates/wms-http/tests/providers.rs"
   },
   "flag wittymediaserver doctor --help": {
     "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"

@@ -12130,6 +12130,100 @@
         }
       }
     },
+    "/agents": {
+      "get": {
+        "operationId": "listMetadataAgents",
+        "tags": [
+          "providers"
+        ],
+        "summary": "The owner's own web services that are asked about titles, in the order they're asked.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The agents. Their keys are never shown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataAgentList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMetadataAgents",
+        "tags": [
+          "providers"
+        ],
+        "summary": "Save the whole list of agents, in the order they're asked.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetadataAgentsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The agents as saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataAgentList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/agents/test": {
+      "post": {
+        "operationId": "testMetadataAgent",
+        "tags": [
+          "providers"
+        ],
+        "summary": "Ask an agent about one title, before or after it is saved. Nothing is kept.",
+        "description": "404 (nothing_found) when it knows no such title, and 502 (agent_failed) when it can't be asked.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetadataAgentTest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What it said.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataAgentFinding"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/queue": {
       "get": {
         "operationId": "getQueue",
@@ -29836,6 +29930,199 @@
             "type": "string",
             "format": "password",
             "description": "For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url."
+          }
+        }
+      },
+      "MetadataAgentKind": {
+        "type": "string",
+        "description": "The kind of library an agent is asked for.",
+        "enum": [
+          "movies",
+          "discs",
+          "videos",
+          "books"
+        ]
+      },
+      "MetadataAgent": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "kinds",
+          "enabled"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The address, with {title}, {year} and {type} where those go."
+          },
+          "headerName": {
+            "type": "string",
+            "description": "The name of the header its key goes in, when it has one. The key itself is never shown."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataAgentKind"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MetadataAgentList": {
+        "type": "object",
+        "required": [
+          "agents"
+        ],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataAgent"
+            }
+          }
+        }
+      },
+      "MetadataAgentInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "url",
+          "kinds",
+          "enabled"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Lower case letters, digits and hyphens."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "header": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 2048,
+            "description": "A header with its key, as \"Name: value\". Left out keeps the saved one, as long as the address stays on the same host; empty takes it away."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataAgentKind"
+            },
+            "maxItems": 10
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MetadataAgentsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agents"
+        ],
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetadataAgentInput"
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "MetadataAgentTest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agent",
+          "title"
+        ],
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/MetadataAgentInput"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1800,
+            "maximum": 3000
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MetadataAgentKind"
+          }
+        }
+      },
+      "MetadataAgentFinding": {
+        "type": "object",
+        "required": [
+          "title",
+          "genres",
+          "picture"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rating": {
+            "type": "number"
+          },
+          "contentRating": {
+            "type": "string"
+          },
+          "studio": {
+            "type": "string"
+          },
+          "runtimeMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "picture": {
+            "type": "boolean",
+            "description": "Whether it has a poster for it."
           }
         }
       },

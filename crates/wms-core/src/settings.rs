@@ -34,6 +34,9 @@ const UI_LANGUAGE: &str = "uiLanguage";
 pub(crate) const OWNER_NOTICE: &str = "legalOwnerNotice";
 pub(crate) const OWNER_CONTACT: &str = "legalOwnerContact";
 
+/// The custom metadata agents, as JSON, their keys included.
+const AGENTS: &str = "agents";
+
 /// The most characters of the owner's own notice.
 pub const MAX_OWNER_NOTICE: usize = 4000;
 /// The most characters of the owner's contact details.
@@ -411,6 +414,19 @@ impl Core {
     /// Every setting.
     pub async fn settings(&self) -> Result<Settings, Error> {
         self.inner.db.read(Settings::read).await
+    }
+
+    /// The custom metadata agents, as the metadata sources write them. They hold keys: for the server's own work, never
+    /// to answer a person with.
+    pub async fn metadata_agents(&self) -> Result<String, Error> {
+        self.inner.db.read(|c| Ok(get(c, AGENTS)?.unwrap_or_default())).await
+    }
+
+    /// Keeps the custom metadata agents, which the caller has checked.
+    pub async fn set_metadata_agents(&self, agents: String) -> Result<(), Error> {
+        self.inner.db.write(move |tx| set(tx, AGENTS, &agents)).await?;
+        tracing::info!(target: "settings", audit = true, "the custom metadata agents were changed");
+        Ok(())
     }
 
     /// The keys of the services the server asks. For the server's own work; never answer a person with them.

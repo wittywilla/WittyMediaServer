@@ -448,6 +448,38 @@ async fn listings_networks_and_listening_answer_as_the_old_server_did() {
 }
 
 #[tokio::test]
+async fn a_scan_asks_the_owners_own_agents() {
+    let list = wms_metadata::FixtureFetch::new().status("Kite", 404, "{}").json(
+        "films.example.test",
+        serde_json::json!({"id": "7", "title": "Paper Lantern", "year": 2011, "overview": "From the club's list."}),
+    );
+    let server = Server::start_describing(list).await;
+    let owner = server.sign_in("owner").await;
+    let agent = MetadataAgentInput {
+        id: "club".into(),
+        name: "Film club".into(),
+        url: "http://films.example.test/find?t={title}&y={year}".into(),
+        header: None,
+        kinds: vec![MetadataAgentKind::Movies],
+        enabled: true,
+    };
+    owner.set_metadata_agents(&MetadataAgentsInput { agents: vec![agent] }).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let mut told = None;
+    for _ in 0..200 {
+        let page = owner.list_items(&query).await.unwrap();
+        told = page.items.iter().find(|i| i.title == "Paper Lantern").and_then(|i| i.overview.clone());
+        if told.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(told.as_deref(), Some("From the club's list."));
+}
+
+#[tokio::test]
 async fn listings_are_turned_on_once_accepted_and_asked_for_in_the_background() {
     let providers =
         serde_json::json!({"results": {"US": {"flatrate": [{"provider_id": 1, "provider_name": "Lantern Plus"}]}}});

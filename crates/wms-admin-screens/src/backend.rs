@@ -99,6 +99,8 @@ pub enum Read {
     Libraries,
     /// Whether private connections are on.
     P2pInfo,
+    /// The custom metadata agents.
+    Agents,
     /// The Legal page: its sections and the privacy list.
     Legal,
     /// The words of this server's owner, at the top of the Legal page.

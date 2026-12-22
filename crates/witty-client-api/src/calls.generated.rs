@@ -1857,6 +1857,21 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["metadata", "test"])?, Some(body)).await
     }
 
+    /// The owner's own web services that are asked about titles, in the order they're asked.
+    pub async fn list_metadata_agents(&self) -> Result<MetadataAgentList, Error> {
+        self.send(Method::GET, path(&["agents"])?, None::<&()>).await
+    }
+
+    /// Save the whole list of agents, in the order they're asked.
+    pub async fn set_metadata_agents(&self, body: &MetadataAgentsInput) -> Result<MetadataAgentList, Error> {
+        self.send(Method::PUT, path(&["agents"])?, Some(body)).await
+    }
+
+    /// Ask an agent about one title, before or after it is saved. Nothing is kept.
+    pub async fn test_metadata_agent(&self, body: &MetadataAgentTest) -> Result<MetadataAgentFinding, Error> {
+        self.send(Method::POST, path(&["agents", "test"])?, Some(body)).await
+    }
+
     /// The play queue of this sign-in.
     pub async fn get_queue(&self) -> Result<Queue, Error> {
         self.send(Method::GET, path(&["queue"])?, None::<&()>).await

@@ -3027,4 +3027,10 @@ async fn a_scanned_game_is_told_with_its_module_and_word_and_announced() {
         (game.kind.as_str(), game.identified_by.as_deref(), game.module_kind.as_deref()),
         ("game", Some("play"), Some("rom"))
     );
+    // The same files again are no news.
+    let mut events = w.library.events();
+    scan(&s, id, ScanMode::Changes).await;
+    while let Ok(e) = events.try_recv() {
+        assert!(!matches!(&*e, wms_library::LibraryEvent::Items { .. }), "{e:?}");
+    }
 }

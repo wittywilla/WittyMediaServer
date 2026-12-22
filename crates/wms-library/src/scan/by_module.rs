@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::json;
-use wms_db::rusqlite::params;
+use wms_db::rusqlite::{OptionalExtension, params};
 use wms_scan::names::kinds::FileClass;
 use wms_scan::walk::FileStamp;
 
@@ -235,6 +235,18 @@ pub(super) fn draft(ready: &Ready, kind: &str) -> Draft {
     d
 }
 
+/// What an item is, to tell whether a scan changed it: not when it was saved.
+fn as_it_is(tx: &wms_db::rusqlite::Connection, library: i64, key: &str) -> Result<Option<String>, Error> {
+    let sql = "SELECT json_array(i.id, i.title, i.sort_title, i.year, i.kind, i.missing, i.parent_id, i.identified_by,
+                 json(i.extra),
+                 (SELECT json_group_array(json_array(path, size, modified)) FROM
+                   (SELECT path, size, modified FROM media_files WHERE item_id = i.id AND missing = 0 ORDER BY part)),
+                 (SELECT json_group_array(json_array(role, location)) FROM
+                   (SELECT role, location FROM item_pictures WHERE item_id = i.id ORDER BY role)))
+               FROM items i WHERE i.library_id = ?1 AND i.key = ?2";
+    Ok(tx.prepare_cached(sql)?.query_row(params![library, key], |r| r.get(0)).optional()?)
+}
+
 /// Saves a module's items, and which are versions of which.
 pub(super) fn save(
     tx: &wms_db::rusqlite::Transaction<'_>,
@@ -248,13 +260,16 @@ pub(super) fn save(
     let mut versions = Vec::new();
     let mut all = Vec::with_capacity(items.len());
     for (d, it) in items {
-        let saved = store::save(tx, library, d, run, at)?;
+        let before = as_it_is(tx, library, &d.key)?;
+        let mut saved = store::save(tx, library, d, run, at)?;
         // The route another module played it by isn't this one's.
         tx.execute(
             "UPDATE items SET play_route = CASE WHEN identified_by IS ?2 THEN play_route END, identified_by = ?2
              WHERE id = ?1",
             params![saved.id, module],
         )?;
+        // An item that is as it was is saved again all the same, and is no news.
+        saved.changed = before.is_none() || before != as_it_is(tx, library, &d.key)?;
         all.push(saved);
         let Some(first) = it.files.first() else { continue };
         by_path.insert(first, saved.id);

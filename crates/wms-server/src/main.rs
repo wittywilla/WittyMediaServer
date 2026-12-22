@@ -189,6 +189,8 @@ async fn start(
         }
     };
     let core = Core::new(db).await?;
+    // Notices an update to a new minor version, whose setup an administrator then finishes.
+    core.post_update_from(env!("CARGO_PKG_VERSION")).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;

@@ -27,6 +27,7 @@ witty-hostkit.workspace = true
 witty-manifest.workspace = true
 witty-schemas.workspace = true
 wms-db.workspace = true
+wms-update.workspace = true
 
 [dev-dependencies]
 witty.workspace = true

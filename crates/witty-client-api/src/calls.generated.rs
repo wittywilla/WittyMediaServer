@@ -580,6 +580,51 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
+    /// Where first-run setup is.
+    pub async fn get_first_run(&self) -> Result<FirstRun, Error> {
+        self.send(Method::GET, path(&["setup"])?, None::<&()>).await
+    }
+
+    /// Save the step first-run setup is on, and the steps done.
+    pub async fn save_first_run(&self, body: &FirstRunSave) -> Result<FirstRun, Error> {
+        self.send(Method::PUT, path(&["setup"])?, Some(body)).await
+    }
+
+    /// Finish first-run setup. Once finished, asking again changes nothing.
+    pub async fn finish_first_run(&self) -> Result<FirstRun, Error> {
+        self.send(Method::POST, path(&["setup", "finish"])?, None::<&()>).await
+    }
+
+    /// The setup steps the installed modules declare, and what became of each.
+    pub async fn list_module_steps(&self) -> Result<ModuleStepList, Error> {
+        self.send(Method::GET, path(&["setup", "module-steps"])?, None::<&()>).await
+    }
+
+    /// Put a module's setup step off, or record it as done. 404 for a step no installed module declares.
+    pub async fn set_module_step(&self, module_id: &str, step_id: &str, body: &ModuleStepChange) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["setup", "module-steps", module_id, step_id])?, Some(body)).await
+    }
+
+    /// The setup after an update, with the modules that need a choice.
+    pub async fn get_post_update(&self) -> Result<PostUpdate, Error> {
+        self.send(Method::GET, path(&["setup", "update"])?, None::<&()>).await
+    }
+
+    /// Finish the setup after an update. 409, naming them, while modules still need a choice.
+    pub async fn finish_post_update(&self) -> Result<PostUpdate, Error> {
+        self.send(Method::POST, path(&["setup", "update", "finish"])?, None::<&()>).await
+    }
+
+    /// Remove a module that needs a choice. Its settings and data stay. 409 for any other module.
+    pub async fn remove_module_after_update(&self, module_id: &str) -> Result<PostUpdate, Error> {
+        self.send(Method::DELETE, path(&["setup", "update", "modules", module_id])?, None::<&()>).await
+    }
+
+    /// Keep a module turned off until there is a version for this server. 409 when it has an update, was withdrawn, or needs no choice.
+    pub async fn keep_module_off(&self, module_id: &str) -> Result<PostUpdate, Error> {
+        self.send(Method::POST, path(&["setup", "update", "modules", module_id, "keep-off"])?, None::<&()>).await
+    }
+
     /// The work the server is doing and has done lately, the newest first.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await

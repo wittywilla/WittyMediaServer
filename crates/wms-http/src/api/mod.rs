@@ -21,8 +21,11 @@ mod playback;
 mod screens;
 mod server;
 mod settings;
+mod setup;
 mod tasks;
 mod update;
+
+pub(crate) use setup::site;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

@@ -5376,6 +5376,7 @@ dependencies = [
  "tracing",
  "unicode-general-category",
  "wms-db",
+ "wms-update",
 ]
 
 [[package]]
@@ -5437,6 +5438,7 @@ dependencies = [
  "jsonschema",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "socket2",
  "tempfile",
  "tokio",
@@ -5445,6 +5447,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "witty-client-api",
+ "witty-engine",
  "wms-api",
  "wms-backup",
  "wms-config",
@@ -5455,6 +5458,7 @@ dependencies = [
  "wms-modules",
  "wms-update",
  "wms-web",
+ "zip",
 ]
 
 [[package]]
@@ -5565,6 +5569,7 @@ dependencies = [
  "witty-manifest",
  "witty-schemas",
  "wms-db",
+ "wms-update",
  "zip",
 ]
 

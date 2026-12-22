@@ -33,7 +33,7 @@ impl ModulesApi for App {
 }
 
 impl App {
-    fn running_modules(&self) -> Result<&modules::Modules, Problem> {
+    pub(crate) fn running_modules(&self) -> Result<&modules::Modules, Problem> {
         self.modules.as_ref().ok_or_else(|| {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "modules_off", "Modules aren't running on this server")
         })
@@ -151,7 +151,7 @@ fn module(m: modules::Installed) -> Module {
     }
 }
 
-fn trouble(e: modules::Error) -> Problem {
+pub(crate) fn trouble(e: modules::Error) -> Problem {
     match e {
         modules::Error::NotFound(_) => Problem::not_found(),
         modules::Error::Invalid(words) => {

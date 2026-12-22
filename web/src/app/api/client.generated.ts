@@ -128,6 +128,8 @@ export interface FirstAccount {
   /** What to call this device in the list of sessions. */
   device: string
   setupCode?: string
+  /** Whether the first-run notice was read and accepted. */
+  acknowledgedLegal?: boolean
 }
 
 export interface Credentials {
@@ -1515,6 +1517,79 @@ export interface NameMark {
   text?: string
 }
 
+/** A step of first-run setup. */
+export type SetupStep = 'welcome' | 'account' | 'modules' | 'media' | 'look' | 'ready' | (string & {})
+
+export interface FirstRun {
+  complete: boolean
+  /** Every step, in order. */
+  steps: SetupStep[]
+  step: SetupStep
+  /** The steps done, in order. */
+  done: SetupStep[]
+  /** The address of the setup page, on the name the request was sent to. */
+  url?: string
+}
+
+export interface FirstRunSave {
+  step: SetupStep
+  done: SetupStep[]
+}
+
+/** waiting: nothing was decided, or the step changed since. later: put off. done: gone through. */
+export type ModuleStepState = 'waiting' | 'later' | 'done' | (string & {})
+
+export type ModuleStepOutcome = 'later' | 'done' | (string & {})
+
+export interface ModuleStepChange {
+  state: ModuleStepOutcome
+}
+
+export interface ModuleStep {
+  module: string
+  moduleName: string
+  step: string
+  label: string
+  /** Where to find the step once it is put off, in the module's words. */
+  later?: string
+  /** A step with a new version is waiting again. */
+  version: number
+  state: ModuleStepState
+}
+
+export interface ModuleStepList {
+  steps: ModuleStep[]
+}
+
+/** needs-update: a version for this server is ready. not-ready: there is none yet. withdrawn: taken back by its publisher. refused: its signature or publisher is not accepted. offline: there is no way to check. */
+export type PostUpdateSituation = 'needs-update' | 'not-ready' | 'withdrawn' | 'refused' | 'offline' | (string & {})
+
+export interface PostUpdateModule {
+  id: string
+  name: string
+  /** The version installed. */
+  version: string
+  situation: PostUpdateSituation
+  /** The version that would replace it. */
+  offer?: string
+  why?: string
+  /** An administrator chose to keep it turned off for now. */
+  keptOff: boolean
+}
+
+export interface PostUpdate {
+  /** The server was updated, and nobody has finished the setup after it. */
+  pending: boolean
+  /** The version updated from, while pending. */
+  from?: string
+  version: string
+  /** The server's name. */
+  server: string
+  modules: PostUpdateModule[]
+  /** How many still need a choice. */
+  left: number
+}
+
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
 export type Job = 'housekeeping' | (string & {})
 
@@ -1872,6 +1947,9 @@ export const LIMITS = {
   },
   NameMark: {
     text: { maxLength: 8 },
+  },
+  FirstRunSave: {
+    done: { maxItems: 12 },
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
@@ -2478,6 +2556,33 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** Where first-run setup is. */
+export const getFirstRun = (http: Http, options?: Options): Promise<FirstRun> => http.json('GET', '/setup', undefined, options)
+
+/** Save the step first-run setup is on, and the steps done. */
+export const saveFirstRun = (http: Http, body: FirstRunSave, options?: Options): Promise<FirstRun> => http.json('PUT', '/setup', body, options)
+
+/** Finish first-run setup. Once finished, asking again changes nothing. */
+export const finishFirstRun = (http: Http, options?: Options): Promise<FirstRun> => http.json('POST', '/setup/finish', undefined, options)
+
+/** The setup steps the installed modules declare, and what became of each. */
+export const listModuleSteps = (http: Http, options?: Options): Promise<ModuleStepList> => http.json('GET', '/setup/module-steps', undefined, options)
+
+/** Put a module's setup step off, or record it as done. 404 for a step no installed module declares. */
+export const setModuleStep = (http: Http, moduleId: string, stepId: string, body: ModuleStepChange, options?: Options): Promise<void> => http.none('PUT', `/setup/module-steps/${segment(moduleId)}/${segment(stepId)}`, body, options)
+
+/** The setup after an update, with the modules that need a choice. */
+export const getPostUpdate = (http: Http, options?: Options): Promise<PostUpdate> => http.json('GET', '/setup/update', undefined, options)
+
+/** Finish the setup after an update. 409, naming them, while modules still need a choice. */
+export const finishPostUpdate = (http: Http, options?: Options): Promise<PostUpdate> => http.json('POST', '/setup/update/finish', undefined, options)
+
+/** Remove a module that needs a choice. Its settings and data stay. 409 for any other module. */
+export const removeModuleAfterUpdate = (http: Http, moduleId: string, options?: Options): Promise<PostUpdate> => http.json('DELETE', `/setup/update/modules/${segment(moduleId)}`, undefined, options)
+
+/** Keep a module turned off until there is a version for this server. 409 when it has an update, was withdrawn, or needs no choice. */
+export const keepModuleOff = (http: Http, moduleId: string, options?: Options): Promise<PostUpdate> => http.json('POST', `/setup/update/modules/${segment(moduleId)}/keep-off`, undefined, options)
 
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

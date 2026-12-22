@@ -64,6 +64,8 @@ pub struct Caller {
     range: Option<String>,
     /// What the program that asked calls itself.
     agent: Option<String>,
+    /// The server's address as the request named it, such as `http://media-box.lan:9797`.
+    site: Option<String>,
 }
 
 impl Caller {
@@ -169,7 +171,8 @@ impl Host for App {
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent })
+        let site = api::site(&request.headers);
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, site })
     }
 }
 

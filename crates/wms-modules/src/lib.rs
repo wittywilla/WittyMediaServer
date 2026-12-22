@@ -9,6 +9,7 @@
 //! server signed. A person's request to `/api/v2/modules/<id>/…` is checked against the module's own routes and
 //! passed on, acting for them.
 
+mod after_update;
 mod host;
 
 use axum::{
@@ -34,6 +35,7 @@ use witty_hostkit::{
 use witty_manifest::Manifest;
 use wms_db::Db;
 
+pub use after_update::{Answer, Catalogue, DeclaredStep, NeedsChoice, NoCatalogue, Unfit};
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::module::Person;
 pub use witty_hostkit::process::State;

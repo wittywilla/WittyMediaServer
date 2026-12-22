@@ -121,7 +121,8 @@ impl Screens {
             return Err(Error::NotFound);
         }
         let known = self.published_ids(viewer).await?;
-        let issues = |doc: Option<&Value>| doc.map(|d| examine(page, d.clone(), &known).1).unwrap_or_default();
+        let issues =
+            |doc: Option<&Value>| doc.map(|d| examine(page, d.clone(), &known, &self.0.declared).1).unwrap_or_default();
         let (issues, draft_issues) = (issues(published.as_ref().or(stock.as_ref())), issues(draft.as_ref()));
         Ok(Stored { head, published, draft, stock, revision, issues, draft_issues })
     }
@@ -145,7 +146,7 @@ impl Screens {
         let menu = menu.map(|m| (MENU_PAGE.to_owned(), "/menu".to_owned(), m));
         let pages = pages.into_iter().enumerate().map(|(i, p)| (id_of(&p), format!("/pages/{i}"), p));
         for (id, at, document) in pages.chain(menu) {
-            let issues = examine(&id, Value::Object(document), &known).1;
+            let issues = examine(&id, Value::Object(document), &known, &self.0.declared).1;
             found.extend(issues.into_iter().map(|i| ws::Issue { path: format!("{at}{}", i.path), ..i }));
         }
         Ok(found)
@@ -175,7 +176,7 @@ impl Screens {
         from: Option<String>,
     ) -> Result<i64, Error> {
         let known = self.published_ids(viewer).await?;
-        let page = checked(page, Value::Object(document), "/document", &known)?;
+        let page = checked(page, Value::Object(document), "/document", &known, &self.0.declared)?;
         Ok(self.0.core.save_page(viewer, page, note, publish, from).await?)
     }
 
@@ -246,7 +247,7 @@ impl Screens {
                 wrong.push((format!("{at}/id"), "is there twice".into()));
                 continue;
             }
-            match checked(&id, Value::Object(document), &at, &known) {
+            match checked(&id, Value::Object(document), &at, &known, &self.0.declared) {
                 Ok(page) => kept.push(page),
                 Err(Error::Invalid(w)) => wrong.extend(w),
                 Err(e) => return Err(e),
@@ -307,7 +308,12 @@ fn id_of(page: &Map<String, Value>) -> String {
 
 /// A page (or, for `:menu`, the menu) as witty-screens reads it and what's wrong with it: the JSON to keep, when it
 /// could be read, and the checker's findings, each path from the document's root.
-fn examine(page: &str, document: Value, known: &[String]) -> (Option<PageToSave>, Vec<ws::Issue>) {
+fn examine(
+    page: &str,
+    document: Value,
+    known: &[String],
+    declared: &ws::ModuleSet,
+) -> (Option<PageToSave>, Vec<ws::Issue>) {
     let error = |path: &str, message: String| ws::Issue {
         path: path.to_owned(),
         severity: ws::Severity::Error,
@@ -330,7 +336,7 @@ fn examine(page: &str, document: Value, known: &[String]) -> (Option<PageToSave>
         Ok(p) => p,
         Err(e) => return (None, vec![error("", format!("isn't a page: {e}"))]),
     };
-    let mut issues = ws::validate_page(&p, &ws::ModuleSet::default());
+    let mut issues = ws::validate_page(&p, declared);
     if p.id != page {
         issues.push(error("/id", format!("must be {page:?}, the page's ID")));
     }
@@ -346,8 +352,14 @@ fn examine(page: &str, document: Value, known: &[String]) -> (Option<PageToSave>
 }
 
 /// The page to keep, or everything that stops it being kept.
-fn checked(page: &str, document: Value, at: &str, known: &[String]) -> Result<PageToSave, Error> {
-    let (kept, issues) = examine(page, document, known);
+fn checked(
+    page: &str,
+    document: Value,
+    at: &str,
+    known: &[String],
+    declared: &ws::ModuleSet,
+) -> Result<PageToSave, Error> {
+    let (kept, issues) = examine(page, document, known, declared);
     let wrong: Vec<(String, String)> = issues
         .into_iter()
         .filter(|i| i.severity == ws::Severity::Error)

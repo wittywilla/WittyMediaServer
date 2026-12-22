@@ -146,6 +146,8 @@ impl App {
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
+        let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
+        let _ = scan.shared.playing.set(Arc::clone(&engine));
         App {
             core,
             library,
@@ -159,7 +161,7 @@ impl App {
             playbacks: Arc::default(),
             play_rules: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
-            engine: Arc::default(),
+            engine,
             module_reader: Arc::default(),
             modules: None,
             screens,
@@ -286,9 +288,7 @@ impl App {
     /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have
     /// finished, and nothing when no hardware encoder is allowed.
     pub fn working_encoders(&self) -> Vec<String> {
-        let Some(engine) = self.engine.get() else { return Vec::new() };
-        let (status, _) = engine.selector.hardware_status();
-        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
+        self.engine.get().map(|engine| engine.working_encoders()).unwrap_or_default()
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.

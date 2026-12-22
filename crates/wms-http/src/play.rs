@@ -106,6 +106,12 @@ impl std::fmt::Debug for Engine {
 }
 
 impl Engine {
+    /// The hardware encoders that were tried and work.
+    pub(crate) fn working_encoders(&self) -> Vec<String> {
+        let (status, _) = self.selector.hardware_status();
+        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
+    }
+
     /// Needs a runtime: the sessions keep their own watch, and the chip is tested in the background.
     pub(crate) fn start(p: Playback) -> Engine {
         let selector = HardwareSelector::from_tools(&p.tools);

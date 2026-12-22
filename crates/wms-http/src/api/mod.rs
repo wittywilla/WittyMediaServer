@@ -18,6 +18,7 @@ mod canvas;
 mod collections;
 mod comments;
 mod convert;
+mod convert_library;
 mod creators;
 mod diag;
 mod fs;

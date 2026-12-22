@@ -23,13 +23,25 @@ const SAME_AS: Record<string, string> = {
   '/settings/people': 'settings.users',
   '/settings/port': 'settings.network',
   '/settings/restore': 'settings.backup',
+  '/settings/matches': 'fix-matches',
+  '/settings/library-health': 'settings.health',
 }
+
+// Rows of the server's table (tvmode/tvlevels.json) that the copied SDK table doesn't have yet.
+const MORE: TvScreen[] = [
+  { id: 'settings.tuners', path: '/settings/tuners/*', level: 'desktopOnly', title: 'Tuners', summary: 'channels' },
+  { id: 'tv.channel-editor', path: '/tv/channels/:id', level: 'desktopOnly', title: 'Channel editor', summary: 'channels' },
+  { id: 'tv.channels', path: '/tv/channels', level: 'view', title: 'WittyTV channels', summary: 'channels' },
+  { id: 'design', path: '/design/*', level: 'desktopOnly', title: 'Design review' },
+  { id: 'wittyplay.libraries', path: '/wittyplay/settings/libraries', level: 'desktopOnly', title: 'Game libraries', summary: 'libraries' },
+]
 
 /** The table's row for an address; null where a television has the whole screen. The first that fits wins, as on the server. */
 export function screenFor(path: string): TvScreen | null {
   const clean = path.split(/[?#]/)[0].replace(/(.)\/+$/, '$1')
   const row = SAME_AS[clean]
-  return TV_LEVELS.screens.find((s) => (row ? s.id === row : fits(s.path, clean))) ?? null
+  const is = (s: TvScreen) => (row ? s.id === row : fits(s.path, clean))
+  return TV_LEVELS.screens.find(is) ?? MORE.find(is) ?? null
 }
 
 export const partOf = (id: string) => TV_LEVELS.parts.find((p) => p.id === id) ?? null
@@ -73,9 +85,20 @@ export function backFrom(at: { list: boolean; tab: Tab | null; inMenu: boolean; 
   return at.tab.id === at.first?.id ? 'leave' : 'first'
 }
 
+/** Where focus was on a page: what the control says it is, and its place among the page's controls. */
+export type Spot = { sig: string; at: number }
+/** The control a spot names, in the page as it is now: the one that says the same nearest its old place; -1 if none does. */
+export function findSpot(sigs: string[], spot: Spot): number {
+  let best = -1
+  sigs.forEach((s, i) => { if (s === spot.sig && (best < 0 || Math.abs(i - spot.at) < Math.abs(best - spot.at))) best = i })
+  return best
+}
+
 export type Key = 'back' | 'before' | 'after' | null
 /** The remote's keys beside the arrows and OK. Back comes as a name, or on some televisions only as a number (461, 10009). */
-export function keyOf(e: { key: string; keyCode?: number }, typing: boolean): Key {
+export function keyOf(e: { key: string; keyCode?: number; ctrlKey?: boolean }, typing: boolean): Key {
+  // A pad's shoulder buttons come as Ctrl+[ and Ctrl+] (ui/gamepad.ts).
+  if (e.ctrlKey) return typing ? null : e.key === '[' ? 'before' : e.key === ']' ? 'after' : null
   if (['Escape', 'GoBack', 'BrowserBack'].includes(e.key) || e.keyCode === 461 || e.keyCode === 10009) return 'back'
   if (typing) return null
   return e.key === 'Backspace' ? 'back' : e.key === 'PageUp' ? 'before' : e.key === 'PageDown' ? 'after' : null

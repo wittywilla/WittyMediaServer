@@ -147,6 +147,27 @@ jobs:
       - name: Every golden case, drawn by the browser
         run: cd web && WV_BROWSER=$(command -v google-chrome) WITTY_MODULE="$GITHUB_WORKSPACE/wittymodule" WITTY="$GITHUB_WORKSPACE/wittymodule/target/release/witty" npm run test:screens
 
+  # The legal words, licences, media types and uninstall texts are still checked by the Go tests beside them, which
+  # read the web app and the documents; and the guides and Help by scripts/docs-check.py. The docs job runs the same.
+  words:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache: false
+      - name: The guides and Help agree, and no other media server is named
+        run: python3 scripts/docs-check.py
+      - name: The Go tests that still build
+        run: go test -count=1 ./internal/legal/ ./internal/licenses/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
+
   # A pull request that changes only documentation (scripts/ci/changes.sh) runs this instead of the jobs above:
   # the tests that read the docs, the licence headers, and the web app's build, since in-app Help bundles the guides
   # and its download budget counts them.
@@ -179,7 +200,7 @@ jobs:
         run: python3 scripts/docs-check.py
       - name: Every test that reads the docs
         run: |
-          go test -count=1 ./internal/legal/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
+          go test -count=1 ./internal/legal/ ./internal/licenses/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
       # Here as well as in web: a pull request that only adds a changelog entry, or writes into CHANGELOG.md, is
       # documentation, and the web job doesn't run for it.
       - name: Changelog entries are one to a file, and nothing is written into CHANGELOG.md's Unreleased section
@@ -189,7 +210,7 @@ jobs:
 
   # One result for the whole workflow, whichever jobs ran: what failed, or that everything that ran passed.
   summary:
-    needs: [changes, docs, dependencies, executable-bits, web, web-screens]
+    needs: [changes, docs, dependencies, executable-bits, web, web-screens, words]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions: {}

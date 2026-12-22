@@ -1,6 +1,6 @@
 # Smoke tests
 
-End-to-end checks that a real server, built from the change being tested, does what people use it for. The workflow that ran them left with the Go server it started; the Rust server's journeys run in `e2e.yml`.
+End-to-end checks that a real server, built from the change being tested, does what people use it for. The workflow that ran them left with the Go server it started; the Rust server's journeys run in `e2e.yml`. Putting these checks back is required before 0.10.0 (`docs/plans/GO-REMOVAL.md`).
 
 They exist because broken features reached people while every unit test passed. Each test below names what it would have caught.
 

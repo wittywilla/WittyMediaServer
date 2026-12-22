@@ -9,6 +9,7 @@ is sent to GitHub, or to a file in the repository, for help.
 Run from anywhere; it reads the repository this file is in. It lists every problem it finds and fails when there is
 one. It reads text only: no server, no build.
 """
+import hashlib
 import pathlib
 import re
 import sys
@@ -287,6 +288,28 @@ def program_names_are_current():
             problem(f"{file.name} uses an old program name: {m.group(0)!r}")
 
 
+# The SHA-256 of each lowercase name the documents must not use, so the check doesn't write them out.
+OTHER_SERVERS = {
+    "cf6dd0b6bcff0572500cdd087008918592ada20f16f5d17c527c153bb4f63e78",
+    "28d81f2e7f99e2f862924d4748a4b71c4fd94e3ec26e0c6da17ce1252992af68",
+    "bb7b6e6a71481cc50663b3339cc71e07402012a002d13e09f73330b27a508bff",
+    "972e92b2ee3757ece2112bc17f21879ec2df77e7996338d07372beed0280f0ec",
+    "db6900cfa129905df4efb0332e5dbcc7c6322eee57fd4afd39425353f7d33b2a",
+}
+
+
+def no_other_server_is_named():
+    files = docs_files() + plan_files()
+    files += [ROOT / n for n in ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "docs/openapi.json",
+                                 "internal/legal/notices.json", "internal/legal/legal.json")]
+    for file in files:
+        if not file.is_file():
+            continue
+        for word in sorted(set(re.findall(r"[A-Za-z]+", read(file)))):
+            if hashlib.sha256(word.lower().encode()).hexdigest() in OTHER_SERVERS:
+                problem(f"{rel(file)} names another media server: {word!r}")
+
+
 def main():
     for check in (
         links_lead_somewhere,
@@ -297,6 +320,7 @@ def main():
         guide_pictures_are_complete,
         guides_are_tidy,
         program_names_are_current,
+        no_other_server_is_named,
     ):
         check()
     for p in problems:

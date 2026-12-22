@@ -33,6 +33,8 @@ type Props = {
   /** Put the remote away. */
   onClose: () => void
   style?: ViewPrefs['remoteStyle']
+  /** The player is the mini player: the remote lies in the page beside it, never inside the small picture, and never as a strip. */
+  docked?: boolean
 }
 
 export function VideoRemote(p: Props) {
@@ -70,7 +72,9 @@ export function VideoRemote(p: Props) {
     if (k === 'next' && !p.canNext) return tk('Nothing comes next.')
     return ''
   }
-  if (sheet) return <RemoteSheet onKey={onKey} enabled={enabled} onClose={p.onClose} form={form} note={note} why={why} />
+  if (sheet) return <RemoteSheet docked={p.docked} onKey={onKey} enabled={enabled} onClose={p.onClose} form={form} note={note} why={why} />
+  // From the mini player: the floating remote in a box that is the window less the mini player (.pbm-remote-box, bar.css).
+  if (p.docked) return <div className="pbm-remote-box"><RemoteFloat onKey={onKey} enabled={enabled} onClose={p.onClose} form={form} note={note} why={why} /></div>
   if ((p.style === 'bar' || p.style === 'barBelow') && barAllowed()) {
     return <div className="dp-remote remote-strip"><RemoteBar below={p.style === 'barBelow'} onKey={onKey} enabled={enabled} note={note} why={why} form={form} /></div>
   }

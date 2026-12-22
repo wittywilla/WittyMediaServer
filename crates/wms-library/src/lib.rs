@@ -8,6 +8,7 @@
 mod activity;
 mod beside;
 mod browse;
+mod categories;
 mod collections;
 mod comments;
 mod convert;
@@ -18,6 +19,7 @@ mod creators;
 mod credits;
 mod describe;
 mod events;
+mod facets;
 mod items;
 mod links;
 mod logos;
@@ -41,9 +43,10 @@ use std::time::SystemTime;
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use browse::{
-    Browse, BrowseSort, Counts, Credit, Facets, Found, Home, MAX_BROWSE, Marker, Person, SeasonRow, credit_group,
+    Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, Person, SeasonRow, credit_group,
     credit_in_part,
 };
+pub use categories::{Category, CategoryChange};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
@@ -65,6 +68,7 @@ pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use events::{ItemChange, LibraryEvent};
+pub use facets::{Facet, Facets, ShelfCard, Shelves};
 pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -220,6 +224,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0013_module_files.sql"),
     include_str!("../migrations/0014_convert_runs.sql"),
     include_str!("../migrations/0015_convert_files.sql"),
+    include_str!("../migrations/0016_categories.sql"),
 ];
 
 /// Seconds since 1970.

@@ -110,9 +110,9 @@ pub(crate) fn apply_probe(d: &mut Draft, info: &MediaInfo) {
             .collect()
     };
     d.extra.insert("audioLangs".into(), json!(langs(StreamKind::Audio)));
-    let mut subs = langs(StreamKind::Subtitle);
+    let subs = langs(StreamKind::Subtitle);
     d.extra.insert("embeddedSubs".into(), json!(subs.len()));
-    subs.clear();
+    d.extra.insert("subLangs".into(), json!(subs));
     if let Some(a) = info.audio().next() {
         d.extra.insert("audioFormat".into(), json!(wms_media::audio_format_name(a)));
     }

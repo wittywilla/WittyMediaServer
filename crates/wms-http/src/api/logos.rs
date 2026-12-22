@@ -38,7 +38,7 @@ fn some(text: String) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-fn logo_of(g: logo::Logo) -> Logo {
+pub(super) fn logo_of(g: logo::Logo) -> Logo {
     Logo {
         id: g.id.to_string(),
         kind: same(&g.kind.as_str()).unwrap_or(LogoKind::Unknown),

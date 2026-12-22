@@ -67,9 +67,14 @@ fn set_kv(c: &wms_db::rusqlite::Connection, key: &str, value: &str) -> Result<()
     Ok(())
 }
 
+/// Whether listings are used.
+pub(crate) fn listings_on(c: &wms_db::rusqlite::Connection) -> bool {
+    kv(c, "listingsOn").as_deref() == Some("1")
+}
+
 fn read_settings(c: &wms_db::rusqlite::Connection) -> ListingSettings {
     ListingSettings {
-        on: kv(c, "listingsOn").as_deref() == Some("1"),
+        on: listings_on(c),
         region: kv(c, "listingsRegion").unwrap_or_else(|| "US".into()),
         accepted: kv(c, "listingsAccepted").unwrap_or_default(),
         statements: ACKNOWLEDGEMENTS.to_vec(),

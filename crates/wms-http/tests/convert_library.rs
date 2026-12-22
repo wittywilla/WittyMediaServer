@@ -456,9 +456,9 @@ async fn every_choice_of_a_recipe_is_kept_and_a_bad_one_is_refused() {
     ];
     assert_eq!(kept(&owner, left.clone()).await, left);
     // A preset is kept by its name and says everything it does.
-    for (preset, container) in [("compatible", "mp4"), ("save-space", "mkv"), ("best-quality", "mkv")] {
+    for (preset, codec) in [("compatible", "h264"), ("save-space", "hevc"), ("best-quality", "keep")] {
         let saved = kept(&owner, vec![serde_json::json!({ "preset": preset })]).await.remove(0);
-        assert_eq!((&saved["preset"], &saved["container"]), (&preset.into(), &container.into()), "{saved}");
+        assert_eq!((&saved["preset"], &saved["video"]["codec"]), (&preset.into(), &codec.into()), "{saved}");
     }
     for (group, key, bad) in [
         ("video", "quality", serde_json::json!(37)),

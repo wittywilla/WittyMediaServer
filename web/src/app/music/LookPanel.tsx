@@ -1,26 +1,102 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// How Now playing looks, for every song or for this one.
-import { useState } from 'react'
+// How Now playing looks, for every song or for this one. Every choice is a small still picture to press, drawn from
+// the lists in look.ts: a look added there gets its tile here by itself (and its own drawing once lookpanel.css has one).
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { t } from '../../i18n'
-import { IconClose } from '../../icons'
+import { IconCheck, IconClose } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
-import { Select, Switch } from '../../ui/Field'
+import { Switch } from '../../ui/Field'
+import { Cover } from './cover'
 import { ART_STYLES, BACKDROPS, CANVAS_PLACES, setSongLook, VIZ_ART, VIZ_TEXT, type Look, type MusicPrefs } from './look'
+import './lookpanel.css'
 
-export function LookPanel({ prefs, change, songId, visualizer, close }: {
+type Group = 'art' | 'back' | 'place' | 'vizart' | 'viztext'
+type Opt = { id: string; name: string }
+
+// A list of look.ts, whichever way it is written: [id, name] pairs, or records with an id and a name.
+function opts(list: readonly unknown[]): Opt[] {
+  return list.flatMap((x): Opt[] => {
+    if (Array.isArray(x)) return typeof x[0] === 'string' ? [{ id: x[0], name: String(x[1] ?? x[0]) }] : []
+    if (!x || typeof x !== 'object') return []
+    const r = x as Record<string, unknown>
+    const id = r.id ?? r.value
+    return typeof id === 'string' ? [{ id, name: String(r.name ?? r.label ?? id) }] : []
+  })
+}
+
+// The still picture of one choice. Its class and data-look carry the id, and lookpanel.css draws from those.
+function Picture({ group, id, cover, small }: { group: Group; id: string; cover: string | undefined; small: string | undefined }) {
+  if (group === 'art') return (
+    <span className="lk-pic lk-art" data-look={id} aria-hidden="true">
+      <span className="lk-disc" /><Cover className="lk-cover" src={cover} /><span className="lk-extra" />
+    </span>
+  )
+  return (
+    <span className={'lk-pic lk-screen lk-' + group} data-look={id} aria-hidden="true">
+      {group === 'back' && (id === 'blur' || id === 'cover') && <Cover className="lk-fill" src={id === 'blur' ? small : cover} />}
+      <span className="lk-behind" />
+      {group === 'viztext' ? <span className="lk-lines" /> : <Cover className="lk-mini" src={cover} />}
+      <span className="lk-extra" />
+    </span>
+  )
+}
+
+// One choice out of a list, as pictures: a radio group with one Tab stop. The arrows move and choose, by row and by
+// column; at an edge an arrow isn't used, so a remote carries on to whatever is beside the group.
+function Tiles({ label, group, value, options, pick, cover, small }: {
+  label: string; group: Group; value: string; options: Opt[]; pick: (id: string) => void; cover: string | undefined; small: string | undefined
+}) {
+  const box = useRef<HTMLDivElement | null>(null)
+  const at = Math.max(0, options.findIndex((o) => o.id === value))
+  const onKey = (e: KeyboardEvent) => {
+    const tiles = Array.from(box.current?.querySelectorAll<HTMLElement>('[role=radio]') ?? [])
+    const here = tiles.indexOf(document.activeElement as HTMLElement)
+    if (here < 0 || !box.current) return
+    const rtl = getComputedStyle(box.current).direction === 'rtl'
+    const across = tiles.filter((x) => x.offsetTop === tiles[0].offsetTop).length || 1
+    let to = -1
+    if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) to = here % across === 0 ? -1 : here - 1
+    else if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight')) to = here % across === across - 1 ? -1 : here + 1
+    else if (e.key === 'ArrowUp') to = here - across
+    else if (e.key === 'ArrowDown') to = here + across
+    else if (e.key === 'Home') to = 0
+    else if (e.key === 'End') to = tiles.length - 1
+    if (to < 0 || to >= tiles.length || to === here) return
+    e.preventDefault()
+    pick(options[to].id)
+    tiles[to].focus()
+  }
+  return (
+    <div className="lk-group">
+      <h3 className="lk-label">{label}</h3>
+      <div ref={box} className="lk-tiles" role="radiogroup" aria-label={label} onKeyDown={onKey}>
+        {options.map((o, i) => (
+          <button key={o.id} type="button" role="radio" aria-checked={o.id === value} tabIndex={i === at ? 0 : -1} className="lk-tile" onClick={() => pick(o.id)}>
+            <Picture group={group} id={o.id} cover={cover} small={small} />
+            <span className="lk-name">{t(o.name)}</span>
+            {o.id === value && <span className="lk-on" aria-hidden="true"><IconCheck /></span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function LookPanel({ prefs, change, songId, visualizer, close, cover, smallCover }: {
   prefs: MusicPrefs; change: (to: Partial<MusicPrefs>) => void; songId: string | null; visualizer: boolean; close: () => void
+  /** The song's cover, as the player already shows it, and its tiny copy (the one behind "Blurred cover"). */
+  cover?: string; smallCover?: string
 }) {
   const [one, setOne] = useState(!!(songId && prefs.songLooks[songId]))
   const own = one && songId ? prefs.songLooks[songId] : undefined
   const look: Look = { ...prefs.look, ...own }
   const set = (to: Partial<Look>) => (one && songId ? change({ songLooks: setSongLook(prefs.songLooks, songId, to) }) : change({ look: { ...prefs.look, ...to } }))
-  const choose = <T extends string>(label: string, value: T, options: [T, string][], pick: (v: T) => void) => (
-    <label className="mu-set"><span>{label}</span>
-      <Select value={value} onChange={(e) => pick(e.target.value as T)} options={options.map(([v, name]) => ({ value: v, label: t(name) }))} /></label>
+  const tiles = (label: string, group: Group, value: string, list: readonly unknown[], pick: (id: string) => void) => (
+    <Tiles label={label} group={group} value={value} options={opts(list)} pick={pick} cover={cover || undefined} small={smallCover || cover || undefined} />
   )
   return (
-    <section className="mu-panel" aria-label={t('Look')}>
+    <section className="mu-panel lk" aria-label={t('Look')}>
       <header className="mu-panel-head">
         <h2>{t('Look')}</h2>
         <IconButton label={t('Hide the look settings')} hideTip onClick={close}><IconClose /></IconButton>
@@ -29,15 +105,15 @@ export function LookPanel({ prefs, change, songId, visualizer, close }: {
         <Button size="sm" aria-pressed={!one} onClick={() => setOne(false)}>{t('Every song')}</Button>
         <Button size="sm" aria-pressed={one} onClick={() => setOne(true)}>{t('This song')}</Button>
       </div>}
-      {choose(t('Cover shape'), look.art, ART_STYLES, (art) => set({ art }))}
-      {choose(t('Behind'), look.backdrop, BACKDROPS.filter(([id]) => id !== 'visualizer' || visualizer), (backdrop) => set({ backdrop }))}
-      {look.backdrop === 'canvas' && choose(t('Canvas place'), look.canvasPlace, CANVAS_PLACES, (canvasPlace) => set({ canvasPlace }))}
+      {tiles(t('Cover shape'), 'art', look.art, ART_STYLES, (art) => set({ art: art as Look['art'] }))}
+      {tiles(t('Behind'), 'back', look.backdrop, BACKDROPS.filter((x) => opts([x])[0]?.id !== 'visualizer' || visualizer), (backdrop) => set({ backdrop: backdrop as Look['backdrop'] }))}
+      {look.backdrop === 'canvas' && tiles(t('Canvas place'), 'place', look.canvasPlace, CANVAS_PLACES, (canvasPlace) => set({ canvasPlace: canvasPlace as Look['canvasPlace'] }))}
       <div className="mu-set"><span>{t('Reflection')}</span><Switch label={t('Reflection')} checked={look.reflection} onChange={(reflection) => set({ reflection })} /></div>
       <div className="mu-set"><span>{t('Pulse with the music')}</span><Switch label={t('Pulse with the music')} checked={look.pulse} onChange={(pulse) => set({ pulse })} /></div>
       {one && songId && !!prefs.songLooks[songId] && <Button size="sm" onClick={() => { change({ songLooks: setSongLook(prefs.songLooks, songId, null) }); setOne(false) }}>{t('Use the look of every song')}</Button>}
       {visualizer && look.backdrop === 'visualizer' && <>
-        {choose(t('Cover over the visualizer'), prefs.vizArt, VIZ_ART, (vizArt) => change({ vizArt }))}
-        {choose(t('Words and controls'), prefs.vizText, VIZ_TEXT, (vizText) => change({ vizText }))}
+        {tiles(t('Cover over the visualizer'), 'vizart', prefs.vizArt, VIZ_ART, (vizArt) => change({ vizArt: vizArt as MusicPrefs['vizArt'] }))}
+        {tiles(t('Words and controls'), 'viztext', prefs.vizText, VIZ_TEXT, (vizText) => change({ vizText: vizText as MusicPrefs['vizText'] }))}
       </>}
       <div className="mu-set"><span>{t('Fade the controls away')}</span><Switch label={t('Fade the controls away')} checked={prefs.fade} onChange={(fade) => change({ fade })} /></div>
     </section>

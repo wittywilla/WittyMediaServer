@@ -144,6 +144,23 @@ pub(crate) struct Known {
 
 const CHUNK: usize = 400;
 
+/// Which of these files are marked missing, or belong to a title that is.
+pub(crate) fn marked_missing(c: &Connection, paths: &[String]) -> Result<std::collections::HashSet<String>, Error> {
+    let mut out = std::collections::HashSet::new();
+    for chunk in paths.chunks(CHUNK) {
+        let marks = vec!["?"; chunk.len()].join(",");
+        let sql = format!(
+            "SELECT m.path FROM media_files m JOIN items i ON i.id = m.item_id
+             WHERE m.path IN ({marks}) AND (m.missing <> 0 OR i.missing <> 0)"
+        );
+        let mut q = c.prepare(&sql)?;
+        for row in q.query_map(params_from_iter(chunk.iter()), |r| r.get::<_, String>(0))? {
+            out.insert(row?);
+        }
+    }
+    Ok(out)
+}
+
 /// Looks up a folder's files in one go.
 pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, Known>, Error> {
     let mut out = HashMap::with_capacity(paths.len());

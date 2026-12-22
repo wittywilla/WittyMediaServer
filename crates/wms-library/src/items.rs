@@ -303,6 +303,7 @@ pub(crate) const LIMIT_COLUMNS: Columns<'static> = Columns {
     // everything in a games library, so that what is left there when its module is off or gone stays a game. What a
     // module put in its library with a rating is of the kind the rating is for.
     kind: "CASE WHEN json_extract(i.extra, '$.moduleKind') = 'game' \
+             OR json_extract(i.extra, '$.toldKind') = 'game' \
              OR i.library_id IN (SELECT id FROM libraries WHERE kind = 'games') THEN 'game' \
            WHEN json_extract(i.extra, '$.ratedAs') IN ('film', 'tv', 'game') THEN json_extract(i.extra, '$.ratedAs') \
            WHEN i.kind IN ('show', 'season', 'episode') \
@@ -325,9 +326,10 @@ pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
     limits_of(&viewer.limits)
 }
 
-/// An item's kind as modules are told it, over an `items` called `i`: the word of the module that identified it when it
-/// has one, so that a module meets its own kinds, and else the server's.
-pub(crate) const TOLD_KIND: &str = "coalesce(nullif(json_extract(i.extra, '$.moduleKind'), ''), i.kind)";
+/// An item's kind as modules are told it, over an `items` called `i`: the kind the module gave it when that is not its
+/// own word for it (`toldKind`), else that word, so that a module meets its own kinds, and else the server's.
+pub(crate) const TOLD_KIND: &str = "coalesce(nullif(json_extract(i.extra, '$.toldKind'), ''), \
+     nullif(json_extract(i.extra, '$.moduleKind'), ''), i.kind)";
 
 /// Someone's limits as SQL over [`FROM`], with its values.
 pub(crate) fn limits_of(limits: &Limits) -> (String, Vec<Value>) {
@@ -936,6 +938,7 @@ mod tests {
         for (library, extra, kind) in [
             (1, r#"{"moduleKind":"game"}"#, MediaKind::Game),
             (1, r#"{"moduleKind":"dvd-iso"}"#, MediaKind::Film),
+            (1, r#"{"moduleKind":"rom","toldKind":"game"}"#, MediaKind::Game),
             (2, r#"{"moduleKind":"rom"}"#, MediaKind::Game),
             (2, "{}", MediaKind::Game),
         ] {

@@ -154,6 +154,15 @@ fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetai
         told.push(ItemFile { index, mime: mime(&name), name, path, size, modified });
         places.push(Place { path: at, offset: 0 });
     };
+    // The folder that holds all of an item of several files: each is told by its path in it.
+    let mut held: Option<PathBuf> = None;
+    for (path, _) in &of {
+        let dir = Path::new(path).parent().unwrap_or(Path::new(""));
+        let mut common = held.unwrap_or_else(|| dir.to_owned());
+        while !dir.starts_with(&common) && common.pop() {}
+        held = Some(common);
+    }
+    let held = held.unwrap_or_default();
     for (path, size) in of {
         let at = PathBuf::from(&path);
         if may_be_folder(&at) && at.is_dir() {
@@ -161,7 +170,8 @@ fn files(of: Vec<(String, i64)>) -> (Vec<ItemFile>, Vec<Place>, Option<ItemDetai
             inside(&at).into_iter().for_each(|(path, at, size, modified)| add(path, at, size, modified));
             continue;
         }
-        let name = at.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let inside = at.strip_prefix(&held).unwrap_or(&at);
+        let name = inside.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
         let image = at.extension().is_some_and(|e| ["iso", "img"].iter().any(|i| e.eq_ignore_ascii_case(i)));
         source = Some(if image { ItemDetailSource::DiscImage } else { ItemDetailSource::File });
         // What the library knows of a plain file has no time in it, and the disk isn't asked: it may sleep.
@@ -245,6 +255,8 @@ fn item(t: &Told) -> Item {
     Item {
         library: t.library.to_string(),
         kind: t.kind.clone(),
+        module: t.identified_by.clone(),
+        module_kind: t.module_kind.clone(),
         title: t.title.clone(),
         year: t.year,
         added: time(t.added_at),
@@ -301,6 +313,8 @@ impl Shelves {
             limit: q.limit,
             reaction,
             wanted,
+            module: q.module.map(|m| (m, q.held.iter().filter_map(|l| number(l)).collect())),
+            module_kind: q.module_kind,
         };
         Ok(Some((asked, lists)))
     }
@@ -662,19 +676,20 @@ impl Catalogue for Shelves {
             let n = number(&id).ok_or_else(|| missing("library", &id))?;
             let pictures = self.library.module_pictures(n).await.map_err(unread)?;
             // Its items first, so they leave the search index too.
-            self.library.put_entries(n, vec![]).await.map_err(of("library", &id))?;
+            self.library.put_entries(n, "", vec![]).await.map_err(of("library", &id))?;
             self.core.delete_library(n).await.map_err(problem)?;
             self.forget(pictures).await;
             Ok(())
         })
     }
 
-    fn put_items(&self, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>> {
+    fn put_items(&self, module: String, library: String, entries: Vec<LibraryEntry>) -> Answer<'_, Vec<String>> {
         Box::pin(async move {
             let n = number(&library).ok_or_else(|| missing("library", &library))?;
             let one = |e: LibraryEntry| Entry {
                 path: e.path,
                 kind: e.kind,
+                module_kind: e.module_kind,
                 title: e.title,
                 tags: e.tags,
                 fields: e.fields,
@@ -682,7 +697,7 @@ impl Catalogue for Shelves {
             };
             let before = self.library.module_pictures(n).await.map_err(unread)?;
             let entries = entries.into_iter().map(one).collect();
-            let ids = self.library.put_entries(n, entries).await.map_err(of("library", &library))?;
+            let ids = self.library.put_entries(n, &module, entries).await.map_err(of("library", &library))?;
             if !before.is_empty() {
                 // Those of the items that went.
                 let kept: HashSet<String> =
@@ -774,6 +789,10 @@ mod tests {
         assert_eq!((told[0].path.as_str(), told[0].name.as_str(), told[0].size), ("Sample.mkv", "Sample.mkv", 9));
         assert_eq!(source, Some(ItemDetailSource::File));
         assert_eq!(files(vec![("/srv/discs/Sample.ISO".into(), 9)]).2, Some(ItemDetailSource::DiscImage));
+        let several = ["/srv/g/one/a.cue", "/srv/g/one/a.bin", "/srv/g/two/a.cue"].map(|p| (p.to_owned(), 1));
+        let told = files(several.into()).0;
+        let paths: Vec<_> = told.iter().map(|f| (f.name.as_str(), f.path.as_str())).collect();
+        assert_eq!(paths, [("a.cue", "one/a.cue"), ("a.bin", "one/a.bin"), ("a.cue", "two/a.cue")], "in their order");
         assert!(may_be_folder(Path::new("/srv/A film (2001) vol. 2")) && !may_be_folder(Path::new("/srv/a.mkv")));
     }
 }

@@ -312,7 +312,7 @@ impl Source {
 
 /// Every folder a backup takes from. Nothing else in the data folder is read: not logs, reports, caches, modules, keys
 /// or certificates.
-pub(crate) fn sources() -> [Source; 9] {
+pub(crate) fn sources() -> [Source; 8] {
     let data = |sub: &'static str| -> fn(&Folders) -> PathBuf {
         match sub {
             "branding" => |f| f.data.join("branding"),

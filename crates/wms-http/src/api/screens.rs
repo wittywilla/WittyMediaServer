@@ -606,6 +606,8 @@ impl App {
             // A module's setup step, gone through in first-run setup or put off (the Dismiss of its notice on Home).
             "setup.done" => self.end_setup_step(caller, body, false).await,
             "setup.skip" => self.end_setup_step(caller, body, true).await,
+            // "Later" on Home's notice of a newer server.
+            "update.later" => self.put_off_update(caller, body).await,
             // A module's settings when a module is named or the page is one's, and the server's otherwise.
             "settings.save" if self.for_a_module(body).await? => self.save_module_settings(caller, body).await,
             // The server's own areas' commands, declared with the screens; each handler checks permission again.

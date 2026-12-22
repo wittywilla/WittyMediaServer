@@ -4,7 +4,7 @@
 //! What a title's page is about, a show's seasons and the choices of a library's filters.
 
 use witty_screens as ws;
-use wms_library::{BrowseSort, ItemKind};
+use wms_library::{BrowseSort, ItemKind, Link};
 use wms_screens::{Ask, Facet, Item, SourceError, Subject, Titles};
 
 use crate::sources::collection_card;
@@ -143,6 +143,7 @@ impl LibrarySources {
                 }
             }
         }
+        item.actions.extend(self.title_buttons(ask, id, &item, library).await?);
         let mut about = subject(item, library);
         // Modules may be for discs alone, by how they are kept: `dvd-iso`, `bluray-folder`.
         if let Ok(from) = self.library.item_source(id).await
@@ -156,6 +157,71 @@ impl LibrarySources {
             };
         }
         Ok(about)
+    }
+
+    /// The server's own buttons on a title's page, after those of the header: the trailer and extras (CLI-307,
+    /// CLI-342), the way back to the show and the library (CLI-272), and for an administrator the tools for this title
+    /// (CLI-267, CLI-283, CLI-287). Extras are read under the viewer's limits; nothing to play is offered once screen
+    /// time is over.
+    async fn title_buttons(
+        &self,
+        ask: &Ask,
+        id: i64,
+        item: &Item,
+        library: i64,
+    ) -> Result<Vec<ws::ItemAction>, SourceError> {
+        /// How many extras stand as buttons, leaving room for the tools and the modules' buttons.
+        const MOST_EXTRAS: usize = 5;
+        let button = |id: &str, label: &str, action: ws::Action| ws::ItemAction {
+            id: id.into(),
+            label: label.into(),
+            action: Some(action),
+            ..ws::ItemAction::default()
+        };
+        let viewer = &ask.viewer;
+        let mut out = Vec::new();
+        let attached = self.library.attached_to(viewer, id, None).await.map_err(failed)?;
+        if !self.shown(ask).no_play().await {
+            let mut extras: Vec<_> = attached.iter().filter(|a| a.link == Link::Extra).collect();
+            // Trailers first, in the order they were attached.
+            extras.sort_by_key(|a| a.extra_type != "trailer");
+            for e in extras.into_iter().take(MOST_EXTRAS) {
+                let label = match (e.extra_type.as_str(), e.label.is_empty()) {
+                    (_, false) => e.label.clone(),
+                    ("trailer", true) => "Play trailer".to_owned(),
+                    _ => e.title.clone(),
+                };
+                out.push(button(&format!("extra-{}", e.id), &label, ws::Action::play(e.id.to_string())));
+            }
+        }
+        if attached.iter().any(|a| a.link == Link::Version) {
+            out.push(button("versions", "Versions", ws::Action::navigate(format!("/versions/{id}"))));
+        }
+        if item.kind == "episode" && !item.show_id.is_empty() {
+            out.push(button("toShow", "Go to the show", ws::Action::navigate(format!("/show/{}", item.show_id))));
+        }
+        if library > 0 {
+            out.push(button("toLibrary", "Go to the library", ws::Action::navigate(format!("/library/{library}"))));
+        }
+        if viewer.is_admin() {
+            let video = matches!(item.kind.as_str(), "movie" | "video" | "episode");
+            if video || item.kind == "show" {
+                let which = if item.kind == "show" { format!("show-{id}") } else { id.to_string() };
+                out.push(button("fixMatch", "Fix the match", ws::Action::navigate(format!("/manage/match/{which}"))));
+            }
+            if item.kind == "show" {
+                let find = ws::Action::command("intros.find", id.to_string());
+                out.push(button("findIntros", "Find intros and credits", find));
+            }
+            if video {
+                out.push(button("markers", "Intros and credits", ws::Action::navigate(format!("/markers/{id}"))));
+                out.push(button("canvas", "Make a canvas", ws::Action::navigate(format!("/canvas/{id}"))));
+            }
+            if library > 0 {
+                out.push(button("scan", "Scan the library", ws::Action::command("library.scan", library.to_string())));
+            }
+        }
+        Ok(out)
     }
 
     async fn seasons_of(&self, ask: &Ask, show: String) -> Result<Vec<Item>, SourceError> {
@@ -218,9 +284,13 @@ impl LibrarySources {
                 })
                 .collect());
         }
-        let Ok(id) = library.parse::<i64>() else { return Ok(Vec::new()) };
+        let Ok(id) = library.parse::<i64>() else {
+            return Ok(Vec::new());
+        };
         let kinds = self.shown(ask).library_kinds().await;
-        let Some(kind) = kinds.get(&id) else { return Ok(Vec::new()) };
+        let Some(kind) = kinds.get(&id) else {
+            return Ok(Vec::new());
+        };
         let found = self.library.facets(&ask.viewer, Some(id)).await.map_err(failed)?;
         let list = |values: &[wms_library::Facet], most: usize| -> Vec<ws::EnumOption> {
             values.iter().take(most).map(|v| option(&v.value, &v.label)).collect()
@@ -312,7 +382,9 @@ impl LibrarySources {
                 views.into_iter().filter(|v| v.pinned).map(|v| each(&v.id.to_string(), &v.name)).collect()
             }
             "searchGroups" => self.search_groups(ask, &kinds).await?,
-            _ => return Err(SourceError::Failed(format!("This server doesn't answer {over} yet."))),
+            _ => {
+                return Err(SourceError::Failed(format!("This server doesn't answer {over} yet.")));
+            }
         };
         if limit > 0 {
             out.truncate(limit);
@@ -337,7 +409,9 @@ impl LibrarySources {
         let wanted = |key: &str| kinds.is_empty() || kinds.iter().any(|k| k == key);
         let mut out = Vec::new();
         for (key, label, ..) in crate::sources::GROUPS.iter().filter(|(key, ..)| wanted(key)) {
-            let Some((item_kinds, ids)) = crate::sources::group_query(key, &libraries) else { continue };
+            let Some((item_kinds, ids)) = crate::sources::group_query(key, &libraries) else {
+                continue;
+            };
             let query = wms_library::Browse {
                 search: Some(term.clone()),
                 kinds: item_kinds,

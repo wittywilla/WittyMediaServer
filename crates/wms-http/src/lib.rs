@@ -18,6 +18,7 @@ mod midi;
 pub mod module_jobs;
 mod module_watching;
 mod network;
+mod newer_notice;
 mod offline;
 mod page_sources;
 mod pages;
@@ -302,6 +303,7 @@ impl App {
         });
         let page_sources = PageSources(rows, channels);
         let screens = page_sources.add_to(library_screens(&core, &library, &scan)).build();
+        screens.set_newer_server(Arc::new(newer_notice::Newer { updater: Arc::clone(&page_updater), core: core.clone() }));
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());

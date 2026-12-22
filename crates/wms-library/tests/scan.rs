@@ -397,6 +397,25 @@ async fn books_in_several_formats_are_one_book() {
     );
 }
 
+// LIB-092: a comic split into numbered volumes is one comic of those files; without its first volume it is left.
+#[tokio::test]
+async fn a_comic_split_into_volumes_is_one_comic() {
+    let w = world().await;
+    let root = w.folder("books");
+    for n in ["Lantern 2.cb7.002", "Lantern 2.cb7.001", "Stray 1.cbz.002"] {
+        big(&root.join(n), 100);
+    }
+    let id = w.add(LibraryKind::Books, &[&root]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, id, ScanMode::Changes).await;
+    let sql = "SELECT kind, json_extract(extra, '$.format'), (SELECT count(*) FROM media_files m WHERE m.item_id = items.id) FROM items";
+    assert_eq!(w.rows(sql).await, vec![vec!["comic", "cb7", "2"]]);
+    // A volume added later joins it.
+    big(&root.join("Lantern 2.cb7.003"), 100);
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows(sql).await, vec![vec!["comic", "cb7", "3"]]);
+}
+
 #[tokio::test]
 async fn creator_videos_know_their_creator() {
     let w = world().await;

@@ -42,7 +42,7 @@ use wms_words::{Words, isolate};
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
-pub use modules::{Brought, ItemOffer, Modules, SetupStep, kept_from_module};
+pub use modules::{Brought, ItemOffer, Modules, NewerServer, SetupStep, kept_from_module};
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Each, Facet, Item, SourceError, SourceRequest, SourceResult};
@@ -180,6 +180,7 @@ struct Inner {
     declared: Vec<ws::ModuleUi>,
     /// The installed modules, once the server gives them.
     modules: OnceLock<Arc<dyn Modules>>,
+    newer: OnceLock<Arc<dyn NewerServer>>,
     /// What the modules' settings pages are drawn from, once the modules are there.
     settings: OnceLock<Arc<dyn Settings>>,
     /// What the areas and the modules that are on bring, once a page needed it.
@@ -246,6 +247,7 @@ impl Builder {
             memo: ws::themes::ThemeMemo::new(),
             declared: self.declared,
             modules: OnceLock::new(),
+            newer: OnceLock::new(),
             settings: OnceLock::new(),
             made: Mutex::default(),
             commands,
@@ -291,6 +293,7 @@ impl Screens {
         let session = ask.viewer.session;
         let (mut page, vars, source) = self.choose(&ask, id).await?;
         self.add_setup_steps(&ask, &mut page).await?;
+        self.add_newer_notice(&ask, &mut page).await;
         let (doc, language) = self.document(ask, id, page, vars, source).await?;
         let json = serde_json::to_value(&doc).map_err(looks::failed)?;
         self.0.offered.record(session, id, &json);

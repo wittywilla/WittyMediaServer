@@ -2004,3 +2004,63 @@ async fn every_built_in_page_opens_with_what_its_library_has() {
     assert_eq!(open("library", json!({"library": "99"})).await.0, http::StatusCode::NOT_FOUND);
     assert_eq!(open("no-such-page", json!({})).await.0, http::StatusCode::NOT_FOUND);
 }
+
+// CLI-267, CLI-307: a title's page offers its trailer to who may see it, and the tools only to an administrator; a
+// child is never offered an extra their limits keep from them, nor the server's own commands.
+#[tokio::test]
+async fn a_titles_page_has_its_extras_and_an_administrators_tools() {
+    let w = world().await;
+    let film = w.ids.kite;
+    w.server
+        .db
+        .write(move |tx| {
+            for (title, extra, age) in [("Kite Trailer", "trailer", 0), ("Kite After Dark", "interview", 18)] {
+                tx.execute(
+                    "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, min_age, extra, added_at, updated_at)
+                     VALUES (1, ?1, 'extra', ?2, ?2, lower(?2), ?3, ?4, 0, 0)",
+                    wms_db::rusqlite::params![film, title, age, json!({"extraType": extra}).to_string()],
+                )?;
+            }
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let ids = |subject: &wms_screens::Subject| subject.item.actions.iter().map(|a| a.label.clone()).collect::<Vec<_>>();
+    let item = film.to_string();
+    let owner = w.sources.subject(&ask_for(w.ask.viewer.clone(), &[("item", &item)])).await.unwrap();
+    let said = ids(&owner);
+    assert!(said.iter().any(|l| l == "Play trailer") && said.iter().any(|l| l == "Fix the match"), "{said:?}");
+    let made = w
+        .server
+        .sign_in("owner")
+        .await
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    w.server
+        .sign_in("owner")
+        .await
+        .set_limits(
+            &made.id,
+            &Limits {
+                ages: Some(AgeLimit { age: 12, unrated: true }),
+                library_ids: Some(vec!["1".to_owned()]),
+                ..Limits::default()
+            },
+        )
+        .await
+        .unwrap();
+    let child = viewer_of(&w.server, "Little").await;
+    let found = w.sources.subject(&ask_for(child, &[("item", &item)])).await.unwrap();
+    let said = ids(&found);
+    let hidden = ["Kite After Dark", "Fix the match", "Scan the library"];
+    assert!(!said.iter().any(|l| hidden.contains(&l.as_str())), "{said:?}");
+    // Nothing the page didn't offer is carried out.
+    let me = person(&w, "owner").await;
+    assert_ne!(me.press("home", "update.later", Value::Null, json!({"version": "9.9.9"})).await.0, 200);
+}

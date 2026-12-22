@@ -100,7 +100,7 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1314 .go files left** in 95 folders, and go.mod and go.sum.
+**1313 .go files left** in 95 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
@@ -125,7 +125,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
 | `internal/server` | 162 | core | 529 | 48 | 64 | 0 | 194 |  |
-| `internal/library` | 154 | library | 119 | 6 | 7 | 0 | 13 |  |
+| `internal/library` | 153 | library | 119 | 6 | 7 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 241 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |

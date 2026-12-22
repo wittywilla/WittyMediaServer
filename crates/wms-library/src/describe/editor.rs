@@ -25,6 +25,7 @@ use super::pictures::Ffmpeg;
 use super::run::read_inputs;
 use super::store::{self, ART_FIELDS};
 use super::{Sources, art, history};
+use crate::events::ItemChange;
 use crate::{Error, Library, now};
 
 /// How many titles one bulk edit takes.
@@ -318,7 +319,7 @@ impl Library {
                 Ok::<_, Error>((t.library_id, batch))
             })
             .await?;
-        self.core.tell(Change::Items { library: lib });
+        self.items_changed(lib, &[item]);
         Ok(batch)
     }
 
@@ -337,7 +338,7 @@ impl Library {
                 Ok::<_, Error>((t.library_id, batch))
             })
             .await?;
-        self.core.tell(Change::Items { library: lib });
+        self.items_changed(lib, &[item]);
         Ok(batch)
     }
 
@@ -355,7 +356,7 @@ impl Library {
                 Ok::<_, Error>((t.library_id, batch))
             })
             .await?;
-        self.core.tell(Change::Items { library: lib });
+        self.items_changed(lib, &[item]);
         Ok(batch)
     }
 
@@ -383,7 +384,7 @@ impl Library {
                 let batch = history::new_batch();
                 let country = store::default_country(tx);
                 let (mut done, mut failed) = (0, Vec::new());
-                let mut libs = BTreeSet::new();
+                let mut libs = BTreeMap::<i64, Vec<i64>>::new();
                 for id in items {
                     let Ok(t) = store::load(tx, id) else { continue };
                     let name = t.state.field("title").to_owned();
@@ -410,14 +411,14 @@ impl Library {
                     }
                     history::remember(tx, &t, &batch, "bulk", account)?;
                     store::save(tx, &mut next, &country)?;
-                    libs.insert(next.library_id);
+                    libs.entry(next.library_id).or_default().push(id);
                     done += 1;
                 }
                 Ok::<_, Error>((BulkReport { done, failed, batch }, libs))
             })
             .await?;
-        for library in libs {
-            self.core.tell(Change::Items { library });
+        for (library, items) in libs {
+            self.items_changed(library, &items);
         }
         Ok(report)
     }
@@ -463,19 +464,19 @@ impl Library {
                     .query_map([&batch], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)))?
                     .collect::<Result<_, _>>()?;
                 if rows.is_empty() {
-                    return Ok((UndoneBatch::NothingToUndo, BTreeSet::new()));
+                    return Ok((UndoneBatch::NothingToUndo, BTreeMap::new()));
                 }
                 if rows.iter().any(|r| r.3) {
-                    return Ok((UndoneBatch::AlreadyUndone, BTreeSet::new()));
+                    return Ok((UndoneBatch::AlreadyUndone, BTreeMap::new()));
                 }
                 let country = store::default_country(tx);
-                let (mut n, mut libs, mut seen) = (0, BTreeSet::new(), BTreeSet::new());
+                let (mut n, mut libs, mut seen) = (0, BTreeMap::<i64, Vec<i64>>::new(), BTreeSet::new());
                 for (_, item, before, _) in &rows {
                     let Ok(mut t) = store::load(tx, *item) else { continue };
                     let Ok(snap) = serde_json::from_str(before) else { continue };
                     history::restore(tx, &mut t, snap, &country)?;
-                    libs.insert(t.library_id);
                     if seen.insert(*item) {
+                        libs.entry(t.library_id).or_default().push(*item);
                         n += 1;
                     }
                 }
@@ -483,8 +484,8 @@ impl Library {
                 Ok::<_, Error>((UndoneBatch::Undone(n), libs))
             })
             .await?;
-        for library in libs {
-            self.core.tell(Change::Items { library });
+        for (library, items) in libs {
+            self.items_changed(library, &items);
         }
         Ok(out)
     }
@@ -494,7 +495,8 @@ impl Library {
     pub async fn remove_title(&self, item: i64) -> Result<(String, i64), Error> {
         let info = self.title_info(item).await?;
         let (path, lib, name) = (info.path.clone(), info.library_id, info.name.clone());
-        self.db
+        let gone = self
+            .db
             .write(move |tx| {
                 tx.execute(
                     "INSERT INTO title_removals (item_id, library_id, path, title, at) VALUES (?1, ?2, ?3, ?4, ?5)
@@ -506,10 +508,11 @@ impl Library {
                      UPDATE items SET hidden = 1 WHERE id IN (SELECT id FROM under)",
                     [item],
                 )?;
-                Ok::<_, Error>(())
+                Ok::<_, Error>(with_all_inside(tx, item)?)
             })
             .await?;
         self.core.tell(Change::Items { library: lib });
+        self.emit_items(lib, ItemChange::Removed, gone);
         Ok((info.path, info.library_id))
     }
 
@@ -544,30 +547,27 @@ impl Library {
                 if rows.is_empty() {
                     return Err(Error::NotFound);
                 }
-                for (item, _) in &rows {
+                let mut back = BTreeMap::<i64, Vec<i64>>::new();
+                for (item, library) in &rows {
                     tx.execute(
                         "WITH RECURSIVE under (id) AS (SELECT ?1 UNION SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id)
                          UPDATE items SET hidden = 0 WHERE id IN (SELECT id FROM under)",
                         [item],
                     )?;
                     // What came in while it was hidden was never put in the search.
-                    let shown: Vec<i64> = tx
-                        .prepare(
-                            "WITH RECURSIVE under (id) AS (SELECT ?1 UNION SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id)
-                             SELECT id FROM under",
-                        )?
-                        .query_map([item], |r| r.get(0))?
-                        .collect::<Result<_, _>>()?;
-                    for id in shown {
-                        crate::search::index(tx, id)?;
+                    let shown = with_all_inside(tx, *item)?;
+                    for id in &shown {
+                        crate::search::index(tx, *id)?;
                     }
+                    back.entry(*library).or_default().extend(shown);
                 }
                 tx.execute("DELETE FROM title_removals WHERE path = ?1", [&path])?;
-                Ok::<_, Error>(rows.into_iter().map(|r| r.1).collect::<BTreeSet<_>>())
+                Ok::<_, Error>(back)
             })
             .await?;
-        for library in libs {
+        for (library, items) in libs {
             self.core.tell(Change::Items { library });
+            self.emit_items(library, ItemChange::Added, items);
         }
         Ok(())
     }
@@ -883,6 +883,16 @@ fn family(kind: &str) -> &str {
     }
 }
 
+/// A title and everything in it.
+fn with_all_inside(c: &Connection, item: i64) -> Result<Vec<i64>, Error> {
+    let mut stmt = c.prepare(
+        "WITH RECURSIVE under (id) AS (SELECT ?1 UNION SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id)
+         SELECT id FROM under",
+    )?;
+    let ids = stmt.query_map([item], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(ids)
+}
+
 fn move_info(c: &Connection, item: i64) -> Result<MoveInfo, Error> {
     let none = |why: &str| MoveInfo { can: false, why: why.to_owned(), options: Vec::new(), moved_from: None };
     let (kind, library): (String, i64) =
@@ -935,7 +945,7 @@ impl Library {
     /// Puts a title, and what is inside it, in another library of the same kind. Its files stay where they are: the
     /// libraries' scans are told to leave it with the library that now holds it.
     pub async fn move_title(&self, item: i64, to: i64) -> Result<(), Error> {
-        let libs = self
+        let (from, moved) = self
             .db
             .write(move |tx| {
                 let info = move_info(tx, item)?;
@@ -946,14 +956,8 @@ impl Library {
                     ));
                 }
                 let from: i64 = tx.query_row("SELECT library_id FROM items WHERE id = ?1", [item], |r| r.get(0))?;
-                let ids: Vec<i64> = tx
-                    .prepare(
-                        "WITH RECURSIVE under (id) AS (SELECT ?1 UNION SELECT i.id FROM items i JOIN under u ON i.parent_id = u.id)
-                         SELECT id FROM under",
-                    )?
-                    .query_map([item], |r| r.get(0))?
-                    .collect::<Result<_, _>>()?;
-                for id in ids {
+                let ids = with_all_inside(tx, item)?;
+                for &id in &ids {
                     let origin: i64 = tx
                         .query_row("SELECT from_library FROM library_moves WHERE item_id = ?1", [id], |r| r.get(0))
                         .optional()?
@@ -971,12 +975,12 @@ impl Library {
                         )?;
                     }
                 }
-                Ok::<_, Error>([from, to])
+                Ok::<_, Error>((from, ids))
             })
             .await?;
-        for library in libs {
-            self.core.tell(Change::Items { library });
-        }
+        // The library it left shows one title fewer; the titles themselves are the same ones, changed.
+        self.items_changed(from, &[]);
+        self.items_changed(to, &moved);
         Ok(())
     }
 }

@@ -372,6 +372,21 @@ async fn every_source_type_gives_the_titles_it_names() {
         (json!({"type": "search", "query": "rooms", "group": "albums"}), vec!["Loud Rooms", "Quiet Rooms"]),
         (json!({"type": "search", "query": "mira", "in": "people"}), vec!["Mira Vale"]),
         (json!({"type": "search", "query": "a"}), vec![]),
+        (
+            json!({"type": "transcodeManagerSettings"}),
+            vec![
+                "Use the transcode manager",
+                "Address",
+                "API key",
+                "Films: its library",
+                "Films: folder here",
+                "Films: folder there",
+                "Series: its library",
+                "Series: folder here",
+                "Series: folder there",
+            ],
+        ),
+        (json!({"type": "transcodeManagerActions"}), vec![]),
     ];
     for (source, expected) in table {
         let result = ask_source(&w, &w.ask, source.clone()).await;
@@ -414,6 +429,8 @@ async fn every_source_type_gives_the_titles_it_names() {
         "comments",
         "markers",
         "search",
+        "transcodeManagerSettings",
+        "transcodeManagerActions",
     ]
     .into_iter()
     .collect();

@@ -273,3 +273,56 @@ fn the_working_copy_leaves_out_the_indexes_and_what_they_keep_inside() {
         .expect("count");
     assert_eq!(shadows, 0, "and none of what it keeps inside");
 }
+
+/// The library's conversion tables, as far as a backup looks into them.
+const CONVERT: &[&str] = &["CREATE TABLE convert_config (key TEXT NOT NULL PRIMARY KEY, json TEXT NOT NULL) STRICT;
+     CREATE TABLE convert_manager (id INTEGER PRIMARY KEY, link TEXT NOT NULL, api_key TEXT NOT NULL) STRICT;"];
+
+#[test]
+fn without_a_password_the_transcode_manager_and_automatic_conversion_are_not_taken() {
+    let dir = tempfile::tempdir().expect("dir");
+    let areas = [wms_db::core_area(), markers(), Area::new("convert", CONVERT)];
+    let a = server(dir.path(), "a", &areas, &["lighthouse"]);
+    connect(&a)
+        .execute_batch(
+            r#"INSERT INTO convert_manager VALUES (1, '{"enabled":true,"url":"http://manager.lan:8266"}', 'its-key');
+               INSERT INTO convert_config VALUES ('settings', '{"enabled":true}'),
+                 ('rule:1', '{"libraryId":1,"auto":true,"allowWrites":true}'),
+                 ('rule:2', '{"libraryId":2,"auto":false,"allowWrites":false}');"#,
+        )
+        .expect("rows");
+    let options = |password: Option<&str>| Options {
+        folders: Some(a.clone()),
+        parts: wms_backup::default_parts().iter().map(|s| (*s).into()).collect(),
+        password: password.map(Into::into),
+        server_version: "0.10.0-test".into(),
+        ..Options::default()
+    };
+    let rows = |f: &Folders, table: &str| dump(&connect(f), table);
+
+    // With a password, everything comes back as it was.
+    let kept = server(dir.path(), "kept", &areas, &[]);
+    let archive = wms_backup::create(options(Some("correct horse"))).expect("created").0;
+    assert!(restore(&archive, &kept, &areas).ok);
+    for table in ["convert_manager", "convert_config"] {
+        assert_eq!(rows(&kept, table), rows(&a, table), "{table}");
+    }
+
+    // Without one, the key isn't even in the file, and the restore says what it left out.
+    let plain = server(dir.path(), "plain", &areas, &[]);
+    let archive = wms_backup::create(options(None)).expect("created").0;
+    let inn = wms_backup::inspect(&archive, None, &plain, &areas, &Hooks::default()).expect("inspected");
+    let dropped = inn.dropped.join("\n");
+    assert!(dropped.contains("transcode manager") && dropped.contains("convert new files"), "{dropped}");
+    let parts = inn.parts.iter().map(|p| p.id.clone()).collect();
+    inn.stage(&plain, &StageOptions { parts, hooks: Hooks::default() }).expect("staged");
+    drop(inn);
+    assert!(wms_backup::apply(&plain).expect("something was waiting").ok);
+    assert!(rows(&plain, "convert_manager").is_empty());
+    let config = rows(&plain, "convert_config").join("\n");
+    assert!(
+        !config.contains("true,\"allowWrites\"") && config.contains(r#"\"auto\":false,\"allowWrites\":false"#),
+        "{config}"
+    );
+    assert!(config.contains(r#"{\"enabled\":true}"#), "how conversions run stays: {config}");
+}

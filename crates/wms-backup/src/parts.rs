@@ -198,6 +198,11 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("beside_files", LIBRARY),
     ("title_removals", LIBRARY),
     ("library_moves", LIBRARY),
+    // How conversions run, each library's rule, what was already tried, and the transcode manager each library goes to.
+    // Without a password the manager's key is left out, and the restore takes neither the connection nor automatic runs.
+    ("convert_config", LIBRARY),
+    ("convert_memo", LIBRARY),
+    ("convert_manager", LIBRARY),
     ("creators", LIBRARY),
     ("creator_items", LIBRARY),
     // What each account watched and looked for.
@@ -222,7 +227,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 
 /// Tables that stay out of every backup, for a reason:
 /// - sign-ins: a backup must not let anyone in, and nobody expects a sign-in to come back.
-/// - tasks: what ran on this machine, at that time.
+/// - tasks and conversion runs: what ran on this machine, at that time.
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
@@ -231,6 +236,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 pub const NEVER_TABLES: &[&str] = &[
     "sessions",
     "tasks",
+    "convert_runs",
     "migrations",
     "sqlite_sequence",
     "queues",

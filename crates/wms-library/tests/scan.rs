@@ -1774,7 +1774,20 @@ async fn a_scan_and_an_edit_tell_listeners_which_titles_changed_in_order() {
     // A person's edit is told for the title it changed.
     let fields = std::collections::BTreeMap::from([("overview".to_owned(), "A lamp.".to_owned())]);
     w.library.edit_item(a.parse().unwrap(), fields, true, None).await.unwrap();
-    assert_eq!(heard(&mut rx), vec![LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec![a] }]);
+    assert_eq!(
+        heard(&mut rx),
+        vec![LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec![a.clone()] }]
+    );
+    // So is taking a title out of the library, bringing it back, and undoing a group of changes.
+    let (path, _) = w.library.remove_title(a.parse().unwrap()).await.unwrap();
+    w.library.restore_removed(&path).await.unwrap();
+    let left = w.library.leave_title(a.parse().unwrap(), true, None).await.unwrap();
+    w.library.undo_batch(&left).await.unwrap();
+    let told = |change| LibraryEvent::Items { library: id, change, items: vec![a.clone()] };
+    assert_eq!(
+        heard(&mut rx),
+        [ItemChange::Removed, ItemChange::Added, ItemChange::Changed, ItemChange::Changed].map(told)
+    );
     // What modules are given: one event for each title, ids as text.
     let e = LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec!["7".into(), "8".into()] };
     assert_eq!(

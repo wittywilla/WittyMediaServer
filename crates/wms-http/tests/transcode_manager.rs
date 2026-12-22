@@ -263,5 +263,9 @@ async fn the_settings_page_is_for_administrators_and_its_rows_keep_the_key_secre
             .iter()
             .all(|i| i.actions.is_empty())
     );
-    assert!(sources.items(&ask(kid_viewer), request("transcodeManagerSettings", 60)).await.is_err());
+    // What isn't theirs is the same as nothing: no rows, and no word that there are any.
+    for kind in ["transcodeManagerSettings", "transcodeManagerActions"] {
+        let rows = sources.items(&ask(kid_viewer.clone()), request(kind, 60)).await.unwrap();
+        assert!(rows.items.is_empty() && rows.total == 0, "{kind}: {rows:?}");
+    }
 }

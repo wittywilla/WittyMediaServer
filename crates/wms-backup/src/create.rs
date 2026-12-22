@@ -597,6 +597,9 @@ fn strip_secrets(
     if tables.iter().any(|t| t == "notify_channels") {
         c.execute("UPDATE notify_channels SET webhook_on = 0, webhook_url = '', webhook_secret = ''", [])?;
     }
+    if tables.iter().any(|t| t == "convert_manager") {
+        c.execute("UPDATE convert_manager SET api_key = ''", [])?;
+    }
     for table in ["share_links"] {
         if tables.iter().any(|t| t == table) {
             c.execute_batch(&format!("DELETE FROM {table}"))?;

@@ -82,6 +82,7 @@ async fn a_profile_reads_its_own_limits() {
     // A guest reads comments when allowed, and never writes them or makes share links.
     add(&owner, "guest", Role::Guest).await;
     let guest = server.sign_in("guest").await.get_my_limits().await.unwrap();
+    assert!(!guest.features.live_tv && !guest.features.tuner_channels && !guest.features.library_channels);
     assert!(guest.features.comments && !guest.features.write_comments && !guest.features.sharing);
 }
 

@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Screen time on the streams modules start: every file of one is refused once the person's time is up, what they fetch
+//! is counted, and others who watch go on. Only media made here, and nothing is ever played.
+
+#![allow(clippy::unwrap_used)]
+
+#[path = "../../wms-modules/tests/support/package.rs"]
+mod package;
+mod support;
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use support::{IntoSecret, PASSWORD, Server};
+use witty_client_api::types::*;
+use wms_modules::host_api::TranscodeRequest;
+
+/// Not a test: the module's process. Without the variable it does nothing.
+#[tokio::test]
+async fn child() {
+    if std::env::var(witty_api::wire::env::PROCESS).is_ok() {
+        let _ = witty::Module::new().run().await;
+    }
+}
+
+/// A server with a module that has a clip to stream, at midday. Nothing where this machine has no FFmpeg.
+async fn start() -> Option<Server> {
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
+    let server = Server::start_media_modules(command).await?;
+    let asks = [("transcode", false), ("data", false)];
+    let file = package::package(&server.data, &package::manifest("tv", &asks, json!({})), &[]);
+    let by = wms_modules::Actor::default();
+    server.modules.install(&file, &by).await.unwrap();
+    server.modules.set("tv", true, vec!["transcode".into(), "data".into()], &by).await.unwrap();
+    let clip = server.data.join("module-data/tv/clip.mkv");
+    std::fs::create_dir_all(clip.parent().unwrap()).unwrap();
+    let (tools, _) = server.app.converter().unwrap();
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-loglevel", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=25:duration=12"])
+        .args(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest", "-c:v", "mpeg2video", "-c:a", "aac"])
+        .arg(&clip)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    // Midday, so nothing here crosses into the next day.
+    let now = jiff::Zoned::now();
+    let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
+    server.core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
+    Some(server)
+}
+
+fn minutes(n: i32) -> TimeRules {
+    TimeRules { school_day_minutes: Some(n), weekend_minutes: Some(n), ..TimeRules::default() }
+}
+
+/// A child's account with these time rules, and its sign-in.
+async fn child_with(server: &Server, name: &str, time: TimeRules) -> (Account, String) {
+    let owner = server.sign_in("owner").await;
+    let new = NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    let kid = owner.create_account(&new).await.unwrap();
+    let limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    (kid, server.token(name).await.expose().to_owned())
+}
+
+/// The folder of a stream the module starts for whoever has this token: its files' addresses begin so.
+async fn stream(server: &Server, token: &str, ask: TranscodeRequest) -> String {
+    let viewer = server.core.viewer(token).await.unwrap().unwrap();
+    let person = wms_http::module_person(&viewer.account, &viewer.limits);
+    let host = server.modules.host_client_in("tv", person, viewer.session).unwrap();
+    let ask = TranscodeRequest { input: Some("clip.mkv".into()), ..ask };
+    host.transcode(&ask).await.unwrap().url.strip_suffix("index.m3u8").unwrap().to_owned()
+}
+
+/// The status and code of a file of a stream.
+async fn file(server: &Server, folder: &str, name: &str, token: &str) -> (u16, String) {
+    let (status, _, body) = server.raw("GET", &format!("{folder}{name}"), Some(token), None).await;
+    let code = serde_json::from_str::<Value>(&body).ok().and_then(|v| Some(v["code"].as_str()?.to_owned()));
+    (status.as_u16(), code.unwrap_or_default())
+}
+
+const FILES: [&str; 4] = ["index.m3u8", "init.mp4", "seg0.m4s", "work.json"];
+
+async fn all_refused(server: &Server, folder: &str, token: &str) {
+    for name in FILES {
+        assert_eq!(file(server, folder, name, token).await, (403, "screen_time".into()), "{name}");
+    }
+}
+
+async fn used(server: &Server, id: &str) -> i64 {
+    server.sign_in("owner").await.get_screen_time(id).await.unwrap().used_seconds
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_stream_is_counted_and_refused_when_the_time_is_up() {
+    let Some(server) = start().await else { return };
+    let owner = server.owner().await;
+    let (kid, token) = child_with(&server, "kid", minutes(2)).await;
+    let folder = stream(&server, &token, TranscodeRequest::default()).await;
+    for name in FILES {
+        assert_eq!(file(&server, &folder, name, &token).await.0, 200, "{name}");
+    }
+    assert_eq!(server.core.playing_now(), 1, "one person watching, however many files");
+
+    // Only the pieces count: a playlist is asked for while a player is paused too.
+    server.core.turn_screen_clock(Duration::from_secs(200));
+    for _ in 0..3 {
+        assert_eq!(file(&server, &folder, "index.m3u8", &token).await.0, 200);
+        server.core.turn_screen_clock(Duration::from_secs(30));
+    }
+    assert!(used(&server, &kid.id).await <= 5, "paused");
+    assert_eq!(file(&server, &folder, "seg0.m4s", &token).await.0, 200);
+    server.core.turn_screen_clock(Duration::from_secs(30));
+    assert_eq!(file(&server, &folder, "seg1.m4s", &token).await.0, 200);
+    tokio::time::sleep(Duration::from_millis(300)).await; // it's written down beside the answer
+    assert!((30..=36).contains(&used(&server, &kid.id).await));
+
+    // The same person on another device at the same time counts once.
+    let tablet = server.token("kid").await.expose().to_owned();
+    let there = stream(&server, &tablet, TranscodeRequest::default()).await;
+    assert_eq!(file(&server, &there, "seg0.m4s", &tablet).await.0, 200);
+    server.core.turn_screen_clock(Duration::from_secs(20));
+    assert_eq!(file(&server, &folder, "seg1.m4s", &token).await.0, 200);
+    assert_eq!(file(&server, &there, "seg1.m4s", &tablet).await.0, 200);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let both = used(&server, &kid.id).await;
+    assert!((50..=60).contains(&both), "{both}");
+
+    // Nobody asks for anything: it ends by itself, on both, and every file is refused as a film is.
+    server.core.turn_screen_clock(Duration::from_secs(80));
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(server.core.playing_now(), 0, "let go of");
+    all_refused(&server, &folder, &token).await;
+    all_refused(&server, &there, &tablet).await;
+
+    // A parent gives more, and it goes on where it was.
+    owner.give_extra_time(&kid.id, &ExtraTime { minutes: 30 }).await.unwrap();
+    assert_eq!(file(&server, &folder, "seg0.m4s", &token).await.0, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_viewers_time_runs_out_and_the_other_goes_on() {
+    let Some(server) = start().await else { return };
+    let _owner = server.owner().await;
+    let adult = server.token("owner").await.expose().to_owned();
+    let (_, token) = child_with(&server, "kid", minutes(1)).await;
+    let (hers, his) = (
+        stream(&server, &adult, TranscodeRequest::default()).await,
+        stream(&server, &token, TranscodeRequest::default()).await,
+    );
+    assert_eq!(file(&server, &hers, "seg0.m4s", &adult).await.0, 200);
+    assert_eq!(file(&server, &his, "seg0.m4s", &token).await.0, 200);
+    server.core.turn_screen_clock(Duration::from_secs(61));
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    all_refused(&server, &his, &token).await;
+    for name in FILES {
+        assert_eq!(file(&server, &hers, name, &adult).await.0, 200, "nothing limits her: {name}");
+    }
+    // A stream that isn't theirs isn't there, whatever time they have.
+    assert_eq!(file(&server, &hers, "seg0.m4s", &token).await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn outside_the_hours_nothing_of_a_stream_is_given() {
+    let Some(server) = start().await else { return };
+    let owner = server.owner().await;
+    // It's midday: this child may watch from the afternoon on.
+    let afternoon = TimeRules { from: Some("15:00".into()), ..TimeRules::default() };
+    let (kid, token) = child_with(&server, "kid", afternoon).await;
+    let folder = stream(&server, &token, TranscodeRequest::default()).await;
+    all_refused(&server, &folder, &token).await;
+    // With sound alone it's no different.
+    let sound = TranscodeRequest {
+        profile: wms_modules::host_api::TranscodeRequestProfile::AudioHls,
+        ..TranscodeRequest::default()
+    };
+    let radio = stream(&server, &token, sound).await;
+    all_refused(&server, &radio, &token).await;
+
+    // Rules that change while they watch hold from the next file on.
+    let set = async |time| {
+        let limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+        owner.set_limits(&kid.id, &limits).await.unwrap();
+    };
+    set(TimeRules::default()).await;
+    assert_eq!(file(&server, &folder, "seg0.m4s", &token).await.0, 200);
+    set(TimeRules { from: Some("15:00".into()), ..TimeRules::default() }).await;
+    all_refused(&server, &folder, &token).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_day_that_cannot_be_read_gives_nothing() {
+    let Some(server) = start().await else { return };
+    let _owner = server.owner().await;
+    let adult = server.token("owner").await.expose().to_owned();
+    let (_, token) = child_with(&server, "kid", minutes(60)).await;
+    let folder = stream(&server, &token, TranscodeRequest::default()).await;
+    let free = stream(&server, &adult, TranscodeRequest::default()).await;
+    let hide = server.db.write(|tx| {
+        tx.execute("ALTER TABLE screen_time RENAME TO elsewhere", []).map(drop).map_err(wms_db::Error::from)
+    });
+    hide.await.unwrap();
+    for name in FILES {
+        assert_eq!(file(&server, &folder, name, &token).await.0, 500, "{name}");
+    }
+    assert_eq!(file(&server, &free, "seg0.m4s", &adult).await.0, 200, "who has no time rules isn't held up");
+}

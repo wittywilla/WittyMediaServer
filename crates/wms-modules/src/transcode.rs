@@ -799,6 +799,12 @@ impl Inner {
         s
     }
 
+    /// Whether a stream is there for `who`. A recording is nobody's to watch.
+    pub(crate) fn there_for(&self, id: &str, who: Watcher) -> bool {
+        let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+        all.get(id).is_some_and(|o| !matches!(o.kind, Kind::Recording { .. }) && o.bound.iter().any(|b| b.serves(who)))
+    }
+
     /// The playlist, init segment or a segment of a module's session, for whom it is bound to: to anyone else it
     /// isn't there.
     pub(crate) async fn served(&self, id: &str, name: &str, who: Watcher) -> Result<Served, Problem> {

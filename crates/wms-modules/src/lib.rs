@@ -1243,6 +1243,11 @@ impl Modules {
         self.0.served(session, name, who).await
     }
 
+    /// Whether a module's stream is there for `who`. To anyone else it answers as [`Modules::transcode_file`] does: 404.
+    pub fn transcode_for(&self, session: &str, who: Watcher) -> Result<(), Problem> {
+        if self.0.there_for(session, who) { Ok(()) } else { Err(transcode::none("the stream")) }
+    }
+
     /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and
     /// their addresses stop working, and what modules play for it ends too.
     pub async fn session_ended(&self, session: i64) {

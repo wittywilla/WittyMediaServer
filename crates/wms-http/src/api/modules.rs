@@ -17,6 +17,7 @@ use witty_hostkit::routes::{CONFIRM_CODE, CONFIRM_PASSWORD};
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
 use wms_core::{Account, Feature, KindAges, Limits, Role, Viewer};
 use wms_modules as modules;
+use wms_play::hls::HlsError;
 
 use crate::{App, Caller};
 
@@ -239,7 +240,8 @@ impl App {
     }
 
     /// `GET /module-transcodes/{session}/{file}`: a stream a module started, only for the app session it was started
-    /// for. Anyone else, and nobody signed in, is told it isn't there.
+    /// for. Anyone else, and nobody signed in, is told it isn't there. It takes screen time as a film does: every file of
+    /// it is refused once the person's time is up, or when that can't be told, and what they fetch to watch is counted.
     pub(crate) async fn module_stream(
         self,
         Path((stream, file)): Path<(String, String)>,
@@ -250,8 +252,31 @@ impl App {
             let caller = self.caller(&parts, Auth::Public).await?;
             let v = caller.viewer.as_ref().ok_or_else(Problem::not_found)?;
             let who = modules::Watcher::Session { account: v.account.id, session: v.session };
+            let modules = self.running_modules()?;
+            modules.transcode_for(&stream, who).map_err(said)?;
             let no_store = (http::header::CACHE_CONTROL, "no-store");
-            match self.running_modules()?.transcode_file(&stream, &file, who).await.map_err(said)? {
+            // A player asks for the playlist while it is paused too, so only the pieces count.
+            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK);
+            let playing = if watched {
+                Some(self.module_watching.start(&self.core, modules, &stream, v).await)
+            } else {
+                self.module_watching.look(&self.core, &stream, v).await
+            };
+            let playing = playing.transpose().map_err(super::problem)?;
+            let over = || super::playback::hls_problem(HlsError::NotAllowed);
+            let served = modules.transcode_file(&stream, &file, who);
+            let served = match &playing {
+                Some(p) => tokio::select! {
+                    served = served => served,
+                    () = p.ended() => return Err(over()),
+                },
+                None => served.await,
+            };
+            let served = served.map_err(said)?;
+            if watched && !playing.as_ref().is_some_and(wms_core::Playing::sent) {
+                return Err(over());
+            }
+            match served {
                 modules::Served::Playlist(p) => Ok::<Response, Problem>(
                     ([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response(),
                 ),

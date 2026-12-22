@@ -348,6 +348,11 @@ fn load(c: &Connection, account: i64, day: i32) -> Result<(Usage, bool), Error> 
     Ok((Usage { used, extra, extra_until }, first))
 }
 
+/// An account's day couldn't be read; why is in the log.
+fn unread() -> Error {
+    Error::Kept("its screen time couldn't be read".into())
+}
+
 impl Core {
     /// Brings an account's day up to date in `tracked`, loading it the first time and when the day has turned.
     async fn entry<'a>(&self, tracked: &'a mut HashMap<i64, Tracked>, account: i64, now: &Zoned) -> &'a mut Tracked {
@@ -455,19 +460,36 @@ impl Core {
         (now, usage)
     }
 
-    /// What an account has had today, counting the stretch it is watching now: the time since its last request, when
-    /// that is short of a pause. A playback's stop asks this, so it comes at the moment the time runs out rather than
-    /// at the next request.
-    async fn usage_now(&self, account: i64) -> (Zoned, Usage) {
+    /// The same, for deciding whether someone with time rules may play: when their day can't be read, that's an error and
+    /// never a day with nothing played.
+    async fn known_usage(&self, account: i64) -> Result<(Zoned, Usage), Error> {
         let now = self.inner.screen.now();
         let mut tracked = self.inner.screen.tracked.lock().await;
         let t = self.entry(&mut tracked, account, &now).await;
+        if !t.loaded {
+            return Err(unread());
+        }
+        let mut usage = t.usage;
+        usage.used = usage.used.saturating_add((t.pending_ms / 1000) as u32);
+        Ok((now, usage))
+    }
+
+    /// What an account has had today, counting the stretch it is watching now: the time since its last request, when
+    /// that is short of a pause. A playback's stop asks this, so it comes at the moment the time runs out rather than
+    /// at the next request.
+    async fn usage_now(&self, account: i64) -> Result<(Zoned, Usage), Error> {
+        let now = self.inner.screen.now();
+        let mut tracked = self.inner.screen.tracked.lock().await;
+        let t = self.entry(&mut tracked, account, &now).await;
+        if !t.loaded {
+            return Err(unread());
+        }
         let ms = now.timestamp().as_millisecond();
         let stretch =
             t.mark.map_or(0, |mark| if ms > mark && ms - mark <= GAP.as_millis() as i64 { ms - mark } else { 0 });
         let mut usage = t.usage;
         usage.used = usage.used.saturating_add(((t.pending_ms + stretch) / 1000) as u32);
-        (now, usage)
+        Ok((now, usage))
     }
 
     /// The time by the clock screen time goes by.
@@ -504,7 +526,23 @@ impl Core {
             self.tick(account).await; // counted for the report, though nothing limits it
             return Ok(Playing::new(self, account, None, None));
         };
-        let (now, usage) = self.usage(account).await;
+        let verdict = self.time_left(account, &rules).await?;
+        self.tick(account).await;
+        Ok(Playing::new(self, account, Some(rules), verdict.until))
+    }
+
+    /// Whether an account may play now, by the same rules as [`Core::start_playing_for`], without starting or counting
+    /// anything.
+    pub async fn may_play_for(&self, account: i64, limits: &Limits) -> Result<(), Error> {
+        match limits.time.as_ref().filter(|r| !r.is_empty()) {
+            Some(rules) => self.time_left(account, rules).await.map(drop),
+            None => Ok(()),
+        }
+    }
+
+    /// Refuses when the rules leave an account no time now, or that can't be told.
+    async fn time_left(&self, account: i64, rules: &TimeRules) -> Result<Verdict, Error> {
+        let (now, usage) = self.known_usage(account).await?;
         let verdict = rules.verdict(&now, usage);
         if !verdict.allowed {
             tracing::info!(account, reason = ?verdict.reason, "playing refused: the account's screen time is over");
@@ -513,8 +551,7 @@ impl Core {
             }
             return Err(Error::ScreenTime(Box::new(verdict)));
         }
-        self.tick(account).await;
-        Ok(Playing::new(self, account, Some(rules), verdict.until))
+        Ok(verdict)
     }
 
     /// Notes that this person is watching, from a report of where they are. It's counted, and never refused, so
@@ -688,7 +725,11 @@ impl Playing {
                 }
                 continue;
             }
-            let (now, usage) = inner.core.usage_now(inner.account).await;
+            let Ok((now, usage)) = inner.core.usage_now(inner.account).await else {
+                tracing::warn!(account = inner.account, "playing stopped: the account's screen time can't be read");
+                inner.over.store(true, Ordering::Relaxed);
+                return;
+            };
             let verdict = rules.verdict(&now, usage);
             if !verdict.allowed {
                 // What it watched since it was last heard from goes into the day, so whoever asks next hears the same.
@@ -913,6 +954,51 @@ mod tests {
             took >= Duration::from_secs(2) && took < Duration::from_secs(5),
             "at the moment, give or take: {took:?}"
         );
+    }
+
+    /// Whoever has time rules isn't let through when their day can't be read, and what plays stops; nobody else is held up.
+    #[tokio::test]
+    async fn a_day_that_cannot_be_read_is_refused() {
+        let (_folder, core) = with_accounts(1).await;
+        let day = TimeRules { school_day_minutes: 1440, weekend_minutes: 1440, ..TimeRules::default() };
+        let limits = Limits { time: Some(day), ..Limits::default() };
+        assert!(core.may_play_for(1, &limits).await.is_ok());
+        let playing = core.start_playing_for(1, &limits).await.expect("there is time");
+        let hide = core
+            .inner
+            .db
+            .write(|tx| tx.execute("ALTER TABLE screen_time RENAME TO elsewhere", []).map_err(Error::from));
+        hide.await.expect("hidden");
+        core.inner.screen.tracked.lock().await.clear();
+        assert!(matches!(core.may_play_for(1, &limits).await, Err(Error::Kept(_))));
+        assert!(matches!(core.start_playing_for(1, &limits).await, Err(Error::Kept(_))));
+        playing.inner.until.store(0, Ordering::Relaxed);
+        tokio::time::timeout(Duration::from_secs(5), playing.ended()).await.expect("it stops");
+        assert!(playing.is_over() && !playing.sent());
+        assert!(core.may_play_for(1, &Limits::default()).await.is_ok());
+        assert!(core.start_playing_for(1, &Limits::default()).await.is_ok(), "no rules, no limits");
+    }
+
+    /// Asking whether someone may play counts nothing, and is refused as starting is.
+    #[tokio::test]
+    async fn asking_counts_nothing() {
+        let (_folder, core) = with_accounts(1).await;
+        let day = TimeRules { school_day_minutes: 1, weekend_minutes: 1, ..TimeRules::default() };
+        let limits = Limits { time: Some(day), ..Limits::default() };
+        // Midday, so nothing below crosses into the next day.
+        let now = core.inner.screen.now();
+        let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
+        core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
+        for _ in 0..5 {
+            core.turn_screen_clock(Duration::from_secs(30));
+            assert!(core.may_play_for(1, &limits).await.is_ok());
+        }
+        assert_eq!(core.usage(1).await.1.used, 0);
+        for _ in 0..3 {
+            core.tick(1).await;
+            core.turn_screen_clock(Duration::from_secs(40));
+        }
+        assert!(matches!(core.may_play_for(1, &limits).await, Err(Error::ScreenTime(_))));
     }
 
     #[test]

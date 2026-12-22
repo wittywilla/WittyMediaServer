@@ -110,7 +110,8 @@ def main():
             status, body = call(connect(), "POST", "/setup/account", first)
             assert status == 201, body
             token = json.loads(body)["token"]
-            time.sleep(7)  # Threads that were only needed for a moment go after five seconds.
+            # Threads only needed for a moment go: most after five seconds, the one that hashes passwords after ten.
+            time.sleep(13)
             found["idleMB"], before = memory_mb(server.pid), cpu_seconds(server.pid)
             found["idleFileMB"] = file_mb(server.pid)
             time.sleep(10)
@@ -129,7 +130,7 @@ def main():
                 answer = connection.getresponse()
                 assert answer.status == 200
                 listening.append((connection, answer))
-            time.sleep(7)
+            time.sleep(13)
             found["listeningMB"], before = memory_mb(server.pid), cpu_seconds(server.pid)
             time.sleep(10)
             found["listeningCpuPercent"] = (cpu_seconds(server.pid) - before) * 10

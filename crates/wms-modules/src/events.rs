@@ -53,6 +53,9 @@ fn audience(kind: &str) -> Audience {
     use witty_api::host::events as e;
     match kind {
         e::SETTINGS_CHANGED | e::SESSION_STOPPED | e::TRANSCODE_ENDED | e::WAKE_DUE => Audience::Own,
+        // What a scan is doing needs `scans.read`; that one has ended tells nothing of what is in the libraries.
+        "library.scan.started" | "library.scan.progress" => Audience::Needs("scans.read"),
+        "library.scan.finished" => Audience::Anyone,
         k if k.starts_with("library.") => Audience::Needs("library.read"),
         k if k.starts_with("playback.") => Audience::Needs("history.read"),
         _ => Audience::Anyone,

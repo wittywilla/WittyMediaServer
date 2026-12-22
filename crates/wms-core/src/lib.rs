@@ -4,6 +4,7 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod arrangements;
 mod events;
 mod guessing;
 mod happened;
@@ -26,6 +27,7 @@ use std::{
 };
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
+pub use arrangements::{ArrangedFor, may_arrange};
 pub use events::{Change, Events};
 pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};

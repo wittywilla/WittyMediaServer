@@ -415,7 +415,10 @@ mod tests {
             let c = Catalogue::unpack(language).unwrap_or_else(|| panic!("{language} has no catalogue"));
             assert!(c.starts.len() > 500, "{language}: {}", c.starts.len());
             assert!(c.starts.is_sorted_by(|a, b| c.entry(*a).0 < c.entry(*b).0), "{language}");
-            println!("{language}: {} texts, {} KB", c.starts.len(), c.size() / 1024);
+            let from = std::time::Instant::now();
+            drop(Catalogue::unpack(language));
+            let took = from.elapsed();
+            println!("{language}: {} texts, {} KB, unpacked in {took:?}", c.starts.len(), c.size() / 1024);
             most = most.max(c.size());
         }
         let packed: usize = PACKED.iter().map(|p| p.bytes.len()).sum();

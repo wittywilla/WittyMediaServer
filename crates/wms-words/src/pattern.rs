@@ -38,15 +38,15 @@ pub fn pieces(text: &str) -> Vec<Piece<'_>> {
 /// What each name stood for in a text that was made from these pieces, or nothing when it wasn't. A name takes as
 /// little as it can, never nothing, and never a part of something [`crate::isolate`]d. The names that `numbers` holds
 /// for are only ever numbers.
+///
+/// As with wildcards, the first place where what comes after a name fits is as good as any later one, so nothing is
+/// ever tried again: the texts have parts in them that callers sent, and must not be able to keep the server busy.
 pub fn filled<'p, 't>(
     pieces: &[Piece<'p>],
     text: &'t str,
     numbers: &dyn Fn(&str) -> bool,
 ) -> Option<Vec<(&'p str, &'t str)>> {
-    let mut found = Vec::new();
-    if !fits(pieces, text, numbers, &mut found) {
-        return None;
-    }
+    let found = take_apart(pieces, text, numbers, &mut 0)?;
     let mut values = found.iter().map(|(_, value)| *value);
     let mut before = "";
     for piece in pieces {
@@ -57,6 +57,77 @@ pub fn filled<'p, 't>(
         }
     }
     Some(found)
+}
+
+/// [`filled`] without looking at what the names stand for. `steps` counts the places looked at.
+fn take_apart<'p, 't>(
+    pieces: &[Piece<'p>],
+    text: &'t str,
+    numbers: &dyn Fn(&str) -> bool,
+    steps: &mut usize,
+) -> Option<Vec<(&'p str, &'t str)>> {
+    // What comes before the first name that can be anything, and then each such name with what is behind it.
+    let free = |p: &Piece<'_>| matches!(p, Piece::Name(name) if !numbers(name));
+    let mut runs = pieces.chunk_by(|_, next| !free(next)).peekable();
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(run) = runs.next() {
+        let last = runs.peek().is_none();
+        let (name, fixed) = match run {
+            [Piece::Name(name), fixed @ ..] if !numbers(name) => (Some(*name), fixed),
+            fixed => (None, fixed),
+        };
+        let Some(name) = name else {
+            rest = fits(fixed, rest, numbers, &mut found)?;
+            continue;
+        };
+        if last && fixed.is_empty() {
+            found.push((name, rest));
+            return (!rest.is_empty()).then_some(found);
+        }
+        let (mut end, known) = (0, found.len());
+        rest = loop {
+            let c = rest[end..].chars().next()?;
+            end += match rest[end..].find(PDI) {
+                Some(close) if c == FSI => close + PDI.len_utf8(),
+                _ => c.len_utf8(),
+            };
+            *steps += 1;
+            found.push((name, &rest[..end]));
+            match fits(fixed, &rest[end..], numbers, &mut found) {
+                Some(after) if !last || after.is_empty() => break after,
+                _ => found.truncate(known),
+            }
+        };
+    }
+    rest.is_empty().then_some(found)
+}
+
+/// Takes words and numbers off the start of a text, and gives what is behind them.
+fn fits<'p, 't>(
+    fixed: &[Piece<'p>],
+    text: &'t str,
+    numbers: &dyn Fn(&str) -> bool,
+    found: &mut Vec<(&'p str, &'t str)>,
+) -> Option<&'t str> {
+    let mut rest = text;
+    for piece in fixed {
+        match piece {
+            Piece::Words(words) => rest = rest.strip_prefix(words)?,
+            Piece::Name(name) => {
+                debug_assert!(numbers(name));
+                let run = rest.find(|c: char| !c.is_ascii_digit() && c != ',' && c != '.').unwrap_or(rest.len());
+                // A full stop behind a number ends the sentence.
+                let number = rest[..run].trim_end_matches([',', '.']);
+                if !number.starts_with(|c: char| c.is_ascii_digit()) {
+                    return None;
+                }
+                found.push((name, number));
+                rest = &rest[number.len()..];
+            }
+        }
+    }
+    Some(rest)
 }
 
 /// Whether a name can have stood for this after these words: whole sentences only come after a colon, a quote or the
@@ -184,6 +255,24 @@ mod tests {
         let found = filled(&pieces("Copied {from} to {to}"), &text, &|_| false).unwrap_or_default();
         assert_eq!(found, [("from", isolate("a to b").as_str()), ("to", isolate("c").as_str())]);
         assert_eq!(words(&text).collect::<Vec<_>>(), ["Copied", "to"]);
+    }
+
+    #[test]
+    fn a_hostile_text_is_looked_at_once() {
+        let four = pieces("Can't {a} the {b} of the {c} in the {d} now.");
+        let anything = |_: &str| false;
+        for text in ["Can't ".to_owned() + &"x the y of the z in the ".repeat(90), "Can't ".to_owned() + &" the ".repeat(400)] {
+            let mut steps = 0;
+            assert!(take_apart(&four, &text[..2000], &anything, &mut steps).is_none());
+            assert!(steps <= 2000, "{steps} steps");
+        }
+        let mut steps = 0;
+        let fine = "Can't x the y of the z in the w now. now.";
+        assert!(take_apart(&four, fine, &anything, &mut steps).is_some_and(|f| f[3] == ("d", "w now.")));
+        let counted = pieces("{who} has {n} left.");
+        let count = |name: &str| name == "n";
+        assert_eq!(filled(&counted, "He has it has 3 left.", &count), Some(vec![("who", "He has it"), ("n", "3")]));
+        assert_eq!(filled(&pieces("Port {n}."), "Port 80.", &count), Some(vec![("n", "80")]));
     }
 
     #[test]

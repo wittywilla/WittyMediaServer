@@ -36,8 +36,11 @@ async fn house(server: &Server) -> (String, String) {
     let owner = server.owner().await;
     let folder = server.data.join("films");
     std::fs::create_dir(&folder).unwrap();
-    let library =
-        LibraryInput { name: "Music".into(), kind: LibraryKind::Movies, folders: vec![folder.to_str().unwrap().into()] };
+    let library = LibraryInput {
+        name: "Music".into(),
+        kind: LibraryKind::Movies,
+        folders: vec![folder.to_str().unwrap().into()],
+    };
     owner.create_library(&library).await.unwrap();
     let kid = NewAccount { name: "Remove".into(), password: None, role: Role::Kids, picture: None };
     let kid = owner.create_account(&kid).await.unwrap();
@@ -78,7 +81,14 @@ async fn an_admin_page_is_in_the_language_of_the_device_and_leaves_names_alone()
 async fn only_words_change_with_the_language_on_every_page() {
     let (server, _) = Server::start_admin(true, true).await;
     let (token, _) = house(&server).await;
-    for id in ["admin/settings/general", "admin/settings/people", "admin/backup", "admin/connect", "admin/data", "you/playing"] {
+    for id in [
+        "admin/settings/general",
+        "admin/settings/people",
+        "admin/backup",
+        "admin/connect",
+        "admin/data",
+        "you/playing",
+    ] {
         let path = format!("/api/v2/screens/{}", id.replace('/', "%2F"));
         let (_, english) = ask(&server, &token, &path, "en").await;
         for language in ["de", "ar"] {
@@ -189,7 +199,10 @@ async fn the_menu_is_in_the_language_too() {
     let (headers, body) = ask(&server, &token, "/api/v2/menu", "de").await;
     assert_eq!(headers[header::CONTENT_LANGUAGE], "de");
     assert!(body.contains("Startseite") && body.contains("Einstellungen"), "{body}");
-    assert!(body.contains(r#""Music""#) && !body.contains("Musik"), "a library is called what somebody called it: {body}");
+    assert!(
+        body.contains(r#""Music""#) && !body.contains("Musik"),
+        "a library is called what somebody called it: {body}"
+    );
 }
 
 #[tokio::test]

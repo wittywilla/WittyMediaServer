@@ -351,7 +351,8 @@ fn text(props: &mut Props, name: &str, f: &mut Each<'_>) {
 
 /// A property that is a length of time as the renderer writes it, and nothing else.
 fn length(props: &mut Props, name: &str, f: &mut Each<'_>) {
-    let is = |s: &str| s.starts_with(|c: char| c.is_ascii_digit()) && [" hr", " min", " sec"].iter().any(|e| s.ends_with(e));
+    let is =
+        |s: &str| s.starts_with(|c: char| c.is_ascii_digit()) && [" hr", " min", " sec"].iter().any(|e| s.ends_with(e));
     if props.get(name).and_then(Value::as_str).is_some_and(is) {
         text(props, name, f);
     }
@@ -376,7 +377,7 @@ mod tests {
             "message": "Saved.",
             "tone": "success",
             "errors": {"password": "Type it twice."},
-            "go": {"type": "copy", "text": "the link"},
+            "go": {"type": "copy", "params": {"text": "the link"}, "confirm": "Copy it?"},
             "replace": [{"type": "QR", "id": "q", "props": {"value": "secret", "label": "Scan it"}}],
         }))
         .expect("an answer");
@@ -384,7 +385,7 @@ mod tests {
         let said = serde_json::to_value(&answer).expect("JSON");
         assert_eq!((&said["message"], &said["errors"]["password"]), (&json!("*Saved."), &json!("*Type it twice.")));
         assert_eq!(said["replace"][0]["props"], json!({"value": "secret", "label": "*Scan it"}));
-        assert_eq!((&said["go"]["text"], &said["tone"]), (&json!("the link"), &json!("success")));
+        assert_eq!((&said["go"]["params"]["text"], &said["tone"]), (&json!("the link"), &json!("success")));
     }
 
     #[test]

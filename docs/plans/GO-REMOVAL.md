@@ -124,7 +124,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 449 | 104 | 88 | 0 | 177 |  |
+| `internal/server` | 164 | core | 447 | 104 | 90 | 0 | 177 |  |
 | `internal/library` | 152 | library | 117 | 6 | 9 | 0 | 12 |  |
 | `internal/modules` | 85 | core | 44 | 4 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | library | 213 | 21 | 4 | 0 | 241 |  |
@@ -194,7 +194,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/boundaries` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/bufpool` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/docscheck` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `internal/i18n` | 2 | core | 1 | 0 | 0 | 0 | 0 |  |
+| `internal/i18n` | 2 | core | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `internal/identity` | 2 | core | 0 | 0 | 2 | 0 | 2 |  |
 | `internal/layout` | 2 | sdui | 2 | 0 | 0 | 0 | 0 |  |
 | `internal/legal` | 2 | system | 0 | 0 | 2 | 0 | 0 | **yes** |

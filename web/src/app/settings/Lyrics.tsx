@@ -9,11 +9,12 @@ import { Input, Select, Switch } from '../../ui/Field'
 import { Dialog } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  changeSettings, clearLyricsCache, getKaraokeSeparator, getKaraokeStatus, getSettings, installKaraokeSeparator, LIMITS, removeKaraokeSeparator,
+  changeSettings, clearLyricsCache, getKaraokeSeparator, getKaraokeStatus, getSettings, installKaraokeSeparator, removeKaraokeSeparator,
   type KaraokeSeparator, type KaraokeStatus, type Settings, type SettingsChange,
 } from '../api/client.generated'
 import { useChanges } from '../events'
-import { focusInvalid, useReload, wrongField } from '../forms'
+import { Failed } from '../api/http'
+import { focusInvalid, useReload } from '../forms'
 import { useSession } from '../session'
 import { Bar, LoadFailed, PageHead, Row, SaveBar, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
@@ -22,10 +23,36 @@ import { why } from '../words'
 // first-time setup, and this is where it says exactly what goes where. What is beside the music and in its tags works
 // anyway, with nothing sent anywhere.
 
-// What the save bar keeps. The key is never read back, so it is kept beside these.
-const KEPT = ['lyricsOnline', 'lyricsLrclib', 'lyricsMirror', 'karaokeAuto', 'karaokeCacheMb', 'karaokeLibrary', 'karaokeDevice'] as const
-type Kept = Pick<Settings, (typeof KEPT)[number]>
+// What the save bar keeps, by the server's names. lyricsOnline is a setting of its own; the rest are among the named
+// values. The key is never read back (keySet only says whether one is saved), so it is kept beside these.
+const KEPT = ['lyricsOnline', 'lyricsLrclib', 'lyricsMirror', 'karaokeAuto', 'karaokeCacheMB', 'karaokeLibrary', 'karaokeDevice'] as const
+type Kept = {
+  lyricsOnline: boolean
+  lyricsLrclib: boolean
+  lyricsMirror: string
+  karaokeAuto: string
+  karaokeCacheMB: number
+  karaokeLibrary: string
+  karaokeDevice: string
+  keySet: boolean
+}
+// A value of the wrong kind counts as unset, so the server's own starting value is shown.
+const flag = (v: unknown, unset: boolean) => (typeof v === 'boolean' ? v : unset)
+const word = (v: unknown, unset: string) => (typeof v === 'string' ? v : unset)
+const keptOf = (s: Settings): Kept => ({
+  lyricsOnline: s.lyricsOnline,
+  lyricsLrclib: flag(s.values.lyricsLrclib, true),
+  lyricsMirror: word(s.values.lyricsMirror, ''),
+  karaokeAuto: word(s.values.karaokeAuto, 'auto'),
+  karaokeCacheMB: typeof s.values.karaokeCacheMB === 'number' ? s.values.karaokeCacheMB : 2048,
+  karaokeLibrary: word(s.values.karaokeLibrary, 'off'),
+  karaokeDevice: word(s.values.karaokeDevice, 'auto'),
+  keySet: s.secretsSet.includes('lyricsMusixmatchKey'),
+})
 const same = (a: Kept, b: Kept) => KEPT.every((k) => a[k] === b[k])
+// The longest the server takes.
+const MIRROR_MAX = 300
+const KEY_MAX = 500
 
 const oneDecimal = (n: number) => num(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const gigabytes = (mb: number) => t('{size} GB', { size: oneDecimal(mb / 1000) })
@@ -58,50 +85,58 @@ export function LyricsAndKaraoke() {
   useChanges(['server'], reload)
   const again = useRef(false)
   const status = useReload(() => { const look = again.current; again.current = false; return getKaraokeStatus(http, look ? { look } : undefined) })
-  const [draft, setDraft] = useState<Settings | null>(null)
+  const [draft, setDraft] = useState<Kept | null>(null)
   // The new key as it is typed; null while the saved one stays.
   const [key, setKey] = useState<string | null>(null)
   const [failure, setFailure] = useState('')
   const [mirrorWrong, setMirrorWrong] = useState('')
   const [busy, setBusy] = useState(false)
-  const was = useRef<Settings | null>(null)
+  const was = useRef<Kept | null>(null)
   const form = useRef<HTMLFormElement>(null)
 
   // What the server says replaces the draft, unless the person is in the middle of changing it.
   useEffect(() => {
     if (!saved) return
     const before = was.current
-    was.current = saved
-    setDraft((d) => (!d || !before || same(d, before) ? saved : { ...d, lyricsMusixmatchKeySet: saved.lyricsMusixmatchKeySet }))
+    const now = keptOf(saved)
+    was.current = now
+    setDraft((d) => (!d || !before || same(d, before) ? now : { ...d, keySet: now.keySet }))
   }, [saved])
 
   if (failed && !saved) return <LoadFailed what={t('Settings')} why={why(failed)} retry={reload} />
   if (!saved || !draft) return <Spinner />
-  const dirty = !same(draft, saved) || !!key?.trim()
+  const kept = keptOf(saved)
+  const dirty = !same(draft, kept) || !!key?.trim()
   const put = (change: Partial<Kept>) => setDraft({ ...draft, ...change })
   const lookAgain = () => { again.current = true; status.reload() }
 
   const save = async () => {
     setFailure(''); setMirrorWrong('')
     // Only what changed goes: the server keeps the rest as it is.
-    const change: SettingsChange = Object.fromEntries(KEPT.filter((k) => draft[k] !== saved[k]).map((k) => [k, draft[k]]))
-    if (change.lyricsMirror !== undefined) change.lyricsMirror = change.lyricsMirror.trim()
-    if (key?.trim()) change.lyricsMusixmatchKey = key.trim()
+    const change: SettingsChange = {}
+    const values: Record<string, unknown> = {}
+    for (const k of KEPT) {
+      if (draft[k] === kept[k]) continue
+      if (k === 'lyricsOnline') change.lyricsOnline = draft.lyricsOnline
+      else values[k] = k === 'lyricsMirror' ? draft.lyricsMirror.trim() : draft[k]
+    }
+    if (key?.trim()) values.lyricsMusixmatchKey = key.trim()
+    if (Object.keys(values).length) change.values = values
     setBusy(true)
     try {
-      const now = await changeSettings(http, change)
+      const now = keptOf(await changeSettings(http, change))
       was.current = now
       setDraft(now); setKey(null)
       reload(); status.reload()
       toast(t('Settings saved'))
     } catch (e) {
-      if (wrongField(e) === 'lyricsMirror') { setMirrorWrong(why(e)); focusInvalid(form.current) } else setFailure(why(e))
+      if (e instanceof Failed && e.field === '/values/lyricsMirror') { setMirrorWrong(why(e)); focusInvalid(form.current) } else setFailure(why(e))
     } finally {
       setBusy(false)
     }
   }
   const takeKeyAway = async () => {
-    try { await changeSettings(http, { lyricsMusixmatchKey: '' }); setKey(null); reload(); toast(t('Saved')) } catch (e) { toast(why(e), { tone: 'danger' }) }
+    try { await changeSettings(http, { values: { lyricsMusixmatchKey: '' } }); setKey(null); reload(); toast(t('Saved')) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
 
   const online = draft.lyricsOnline
@@ -121,20 +156,20 @@ export function LyricsAndKaraoke() {
         </Row>
         <Row stack label={t('Your own LRCLIB server')} desc={t('Optional. LRCLIB is open source, and a copy can run on your own network, so the look-ups stay at home. It’s asked first.')}>
           <Input type="url" aria-label={t('Address of your LRCLIB server')} disabled={!online} placeholder="http://192.168.1.20:3300" value={draft.lyricsMirror} spellCheck={false} autoComplete="off" dir="ltr"
-            maxLength={LIMITS.SettingsChange.lyricsMirror.maxLength} aria-invalid={mirrorWrong ? true : undefined} aria-describedby={mirrorWrong ? 'lyrics-mirror-wrong' : undefined} onChange={(e) => { setMirrorWrong(''); put({ lyricsMirror: e.target.value }) }} />
+            maxLength={MIRROR_MAX} aria-invalid={mirrorWrong ? true : undefined} aria-describedby={mirrorWrong ? 'lyrics-mirror-wrong' : undefined} onChange={(e) => { setMirrorWrong(''); put({ lyricsMirror: e.target.value }) }} />
           {mirrorWrong && <div className="ui-field-error" id="lyrics-mirror-wrong" role="alert">{mirrorWrong}</div>}
         </Row>
         <Row stack label={t('Musixmatch key')} desc={linked(t('Optional and paid. {Musixmatch} only gives whole lyrics on its paid plans; the free plan is refused and that’s what’s shown. Your key is kept on this server. It’s asked before LRCLIB, and is told the song’s artist, title and length.'), { Musixmatch: out('https://developer.musixmatch.com', 'Musixmatch') })}>
-          {draft.lyricsMusixmatchKeySet && key === null
+          {draft.keySet && key === null
             ? <div className="saved-key">
                 <span className="saved-key-mark"><IconCheck size={16} /> {t('Key saved')}</span>
                 <Button size="sm" disabled={!online} aria-label={t('Change the {name} key', { name: 'Musixmatch' })} onClick={() => setKey('')}>{t('Change')}</Button>
                 <Button size="sm" variant="ghost" aria-label={t('Remove {name}', { name: t('Musixmatch key') })} onClick={() => void takeKeyAway()}>{t('Remove')}</Button>
               </div>
             : <div className="set-key">
-                <Input aria-label={t('Musixmatch key')} disabled={!online} placeholder={t('API key')} value={key ?? ''} spellCheck={false} autoComplete="off" autoFocus={key !== null && draft.lyricsMusixmatchKeySet} dir="ltr"
-                  maxLength={LIMITS.SettingsChange.lyricsMusixmatchKey.maxLength} onChange={(e) => setKey(e.target.value)} />
-                {draft.lyricsMusixmatchKeySet && <Button size="sm" variant="ghost" onClick={() => setKey(null)}>{t('Keep the saved key')}</Button>}
+                <Input aria-label={t('Musixmatch key')} disabled={!online} placeholder={t('API key')} value={key ?? ''} spellCheck={false} autoComplete="off" autoFocus={key !== null && draft.keySet} dir="ltr"
+                  maxLength={KEY_MAX} onChange={(e) => setKey(e.target.value)} />
+                {draft.keySet && <Button size="sm" variant="ghost" onClick={() => setKey(null)}>{t('Keep the saved key')}</Button>}
               </div>}
         </Row>
         <Forget />
@@ -152,7 +187,7 @@ export function LyricsAndKaraoke() {
           ]} />
         </Row>
         <Row label={t('Space for karaoke versions')} desc={(kar ? tn('Using {size} for {count} song.', 'Using {size} for {count} songs.', kar.songs, { size: bytes(kar.usedBytes) }) + ' ' : '') + t('When it’s full, the ones sung longest ago are cleared, and made again when someone wants them.')}>
-          <Select aria-label={t('Space for karaoke versions')} value={String(draft.karaokeCacheMb)} onChange={(e) => put({ karaokeCacheMb: Number(e.target.value) })} options={spaces(draft.karaokeCacheMb)} />
+          <Select aria-label={t('Space for karaoke versions')} value={String(draft.karaokeCacheMB)} onChange={(e) => put({ karaokeCacheMB: Number(e.target.value) })} options={spaces(draft.karaokeCacheMB)} />
         </Row>
         <Row label={t('Separate the whole library ahead of time')} desc={separator
           ? t('Off unless you choose it. Songs are separated one at a time, only while nothing else is being made and nobody is watching or listening to something it would slow, and it stops when the space for karaoke versions is 80% full, so it never clears songs people sang to make room. Without it, a song is separated the first time someone opens karaoke on it.')
@@ -164,7 +199,7 @@ export function LyricsAndKaraoke() {
         </Row>
       </Section>
       {failure && <div className="error" role="alert">{failure}</div>}
-      <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(saved); setKey(null); setFailure(''); setMirrorWrong('') }} />
+      <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(kept); setKey(null); setFailure(''); setMirrorWrong('') }} />
     </form>
   )
 }

@@ -2,7 +2,22 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The guide for each settings page: its place in the tour, or a guide of its own.
 export const settingsHelp: Record<string, string> = {
+  account: 'settings#account',
+  language: 'settings#yours',
+  'tv-mode': 'tv-mode',
+  people: 'profiles',
+  general: 'settings#server',
   libraries: 'libraries',
+  matches: 'fixing-metadata#the-fix-matches-page',
+  lyrics: 'lyrics-karaoke',
+  p2p: 'p2p',
+  'remote-control': 'syncplay',
+  autoskip: 'playing#skip-intro',
+  'library-health': 'repair#library-health',
+  tasks: 'tasks',
+  updates: 'install#updating',
+  formats: 'supported-formats',
+  licenses: 'settings#about',
   pages: 'pages',
   'module-settings': 'sdui-modules#settings',
   metadata: 'metadata',

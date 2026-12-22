@@ -46,8 +46,11 @@ const inApi = (path: string) => (path.startsWith(BASE + '/') ? path.slice(BASE.l
 export function appWire(http: Http, who: () => string, size: () => WindowSize = windowSize): Wire {
   const ask = async <T,>(method: string, path: string, opts: AskOptions = {}): Promise<Answer<T>> => {
     let res: Response
+    // A page's arrangement: the renderer asks by the address the page came with, which doesn't say whose, and reads an
+    // answer of its own shape. It is this person's, and the server answers with the arrangement alone.
+    const arrangement = /\/screens\/[^/?]+\/personal$/.test(path)
     try {
-      res = await http.raw(method, inApi(path), opts.body, { signal: opts.signal, headers: opts.headers })
+      res = await http.raw(method, inApi(path) + (arrangement ? '?for=me' : ''), opts.body, { signal: opts.signal, headers: opts.headers })
     } catch (e) {
       if (opts.signal?.aborted) throw e
       if (e instanceof Failed) throw new SduiError(e.status, e.message, e)
@@ -56,7 +59,8 @@ export function appWire(http: Http, who: () => string, size: () => WindowSize = 
     const etag = res.headers.get('ETag') || ''
     if (res.status === 304) return { status: 304, etag, data: null }
     const text = await res.text()
-    return { status: res.status, etag, data: (text ? JSON.parse(text) : null) as T | null }
+    const data: unknown = text ? JSON.parse(text) : null
+    return { status: res.status, etag, data: (arrangement && method === 'GET' ? { editable: true, personal: data ?? {} } : data) as T | null }
   }
   return {
     ask,

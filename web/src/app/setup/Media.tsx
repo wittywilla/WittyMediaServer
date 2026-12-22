@@ -40,7 +40,7 @@ export function MediaStep({ head, actions }: StepProps) {
             <Switch label={t('Save posters and details beside your media')} checked={settings.value.saveMetadata} onChange={(saveMetadata) => void save({ saveMetadata })} />
           </Row>
           <Row label={t('Adding a folder of a kind you have')}>
-            <Select aria-label={t('Adding a folder of a kind you have')} value={settings.value.libraryGrouping} onChange={(e) => void save({ libraryGrouping: e.target.value })}
+            <Select aria-label={t('Adding a folder of a kind you have')} value={typeof settings.value.values.libraryGrouping === 'string' ? settings.value.values.libraryGrouping : 'combine'} onChange={(e) => void save({ values: { libraryGrouping: e.target.value } })}
               options={[{ value: 'combine', label: t('It joins that library') }, { value: 'separate', label: t('It becomes a library of its own') }]} />
           </Row>
         </Section>

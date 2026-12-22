@@ -5,7 +5,11 @@
 //! asked for what the book has, a page, a chapter or a word search. What it answers is checked, bounded and sent with
 //! a policy that runs nothing.
 
-use std::{fmt::Write as _, path::PathBuf, time::UNIX_EPOCH};
+use std::{
+    fmt::Write as _,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -89,11 +93,7 @@ impl App {
         }
         let files = self.library.media_files(viewer, id).await.map_err(library_problem)?;
         let files: Vec<PathBuf> = files.into_iter().map(|f| f.path).collect();
-        let format = files
-            .first()
-            .and_then(|p| p.extension())
-            .map(|e| e.to_string_lossy().to_ascii_lowercase())
-            .ok_or_else(Problem::not_found)?;
+        let format = files.first().and_then(|p| format_of(p)).ok_or_else(Problem::not_found)?;
         let identified = self.library.item_modules(id).await.map_err(library_problem)?.identified_by;
         let modules = self.running_modules()?;
         let reader = modules.book_reader(&format, identified.as_deref()).await.map_err(said)?;
@@ -225,6 +225,17 @@ impl Book<'_> {
     }
 }
 
+/// What a book file is, from its name: its last ending, or the one before the number of a split file's first part, so
+/// that `Name.cb7.001` is a cb7.
+fn format_of(file: &Path) -> Option<String> {
+    let numbered = |e: &std::ffi::OsStr| !e.is_empty() && e.to_string_lossy().bytes().all(|b| b.is_ascii_digit());
+    let mut name = PathBuf::from(file.file_name()?);
+    while name.extension().is_some_and(numbered) && Path::new(name.file_stem()?).extension().is_some() {
+        name = PathBuf::from(name.file_stem()?);
+    }
+    name.extension().map(|e| e.to_string_lossy().to_ascii_lowercase())
+}
+
 fn held(caller: &Caller, tag: &str) -> bool {
     let held = caller.if_none_match.as_deref().unwrap_or_default();
     held.split(',').any(|t| t.trim().trim_start_matches("W/") == tag)
@@ -255,4 +266,22 @@ fn send(
     };
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_str(kind).map_err(|e| Problem::internal(&e))?);
     Ok((headers, answer.body).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Path, format_of};
+
+    #[test]
+    fn a_split_comic_is_read_as_what_it_is_a_part_of() {
+        for (name, format) in [
+            ("Name.cb7.001", Some("cb7")),
+            ("shelf/Name.CB7.001", Some("cb7")),
+            ("Vol. 2.cbz", Some("cbz")),
+            ("Name.001", Some("001")),
+            ("v1.5/Name", None),
+        ] {
+            assert_eq!(format_of(Path::new(name)).as_deref(), format, "{name}");
+        }
+    }
 }

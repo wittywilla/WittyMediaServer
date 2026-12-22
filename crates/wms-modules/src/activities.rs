@@ -62,13 +62,17 @@ impl Inner {
         }
     }
 
-    /// Takes away what a process that stopped was showing.
-    pub(crate) fn end_activities(&self, module: &str, process: &str) {
+    /// Takes away what a process that stopped was showing. When it crashed, `crashed` says how, and what it was doing
+    /// is kept as failed.
+    pub(crate) fn end_activities(&self, module: &str, process: &str, crashed: Option<&str>) {
         let mut shown = self.shown();
         shown.retain(|(m, key), p| {
             let gone = m == module && p == process;
             if let Some(server) = self.server.get().filter(|_| gone) {
-                server.activity(m, key, None);
+                match crashed {
+                    Some(why) => server.activity_failed(m, key, why),
+                    None => server.activity(m, key, None),
+                }
             }
             !gone
         });

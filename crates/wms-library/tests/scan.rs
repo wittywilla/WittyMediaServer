@@ -6,12 +6,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use wms_core::{Core, LibraryDraft, LibraryKind};
+use wms_core::{Core, Feature, LibraryDraft, LibraryKind, Limits, Role};
 use wms_db::Db;
 use wms_library::{
     Boxed, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes,
@@ -892,6 +893,92 @@ async fn a_library_a_module_scans_is_kept_as_the_module_says_and_only_inside_its
     assert_eq!(started, Started::ModuleOff { id: "play".into(), name: "The play module".into() });
     assert!(!off.running(id));
     assert_eq!(w.rows("SELECT count(*) FROM items WHERE missing = 0").await, vec![vec!["1"]], "kept as they are");
+}
+
+/// A games module that says every file it is shown is a game. It can be on, off, or not installed at all.
+struct Games(Mutex<Option<bool>>, Mutex<Vec<ModuleFile>>);
+
+impl Games {
+    fn on() -> Arc<Games> {
+        Arc::new(Games(Mutex::new(Some(true)), Mutex::default()))
+    }
+
+    /// On, off (`Some(false)`), or removed (`None`).
+    fn set(&self, there: Option<bool>) {
+        *self.0.lock().unwrap() = there;
+    }
+}
+
+impl ScanModules for Games {
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let there = self.0.lock().unwrap().filter(|_| kind == "games");
+        let module =
+            there.map(|on| ModuleInfo { id: "play".into(), name: "The play module".into(), on, ..ModuleInfo::default() });
+        Box::pin(async move { Ok(module) })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        _folder: &'a str,
+        files: Vec<ModuleFile>,
+        done: bool,
+        _heard: &'a dyn ScanNotes,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        let seen = {
+            let mut held = self.1.lock().unwrap();
+            held.extend(files);
+            if done { std::mem::take(&mut *held) } else { Vec::new() }
+        };
+        let items = seen
+            .into_iter()
+            .map(|f| ModuleItem {
+                kind: "game".into(),
+                title: f.path.file_stem().unwrap().to_string_lossy().into_owned(),
+                files: vec![f.path],
+                size: f.size,
+                mtime: f.mtime,
+                ..ModuleItem::default()
+            })
+            .collect();
+        Box::pin(async move { Ok(items) })
+    }
+}
+
+/// Someone with these limits, signed in.
+async fn profile(w: &World, name: &str, limits: Limits) -> wms_core::Viewer {
+    let made = w.core.create_account(&w.admin, name, Role::Adult, None, None).await.unwrap();
+    w.core.set_limits(&w.admin, made.id, limits).await.unwrap();
+    let here = wms_core::Origin { address: HERE, here: true, home: true };
+    let signed = w.core.sign_in(name, None, None, "test".into(), here).await.unwrap();
+    w.core.viewer(&signed.token).await.unwrap().unwrap()
+}
+
+/// The titles a person is listed, and those a search for `words` finds them.
+async fn listed(w: &World, viewer: &wms_core::Viewer, words: &str) -> (Vec<String>, Vec<String>) {
+    let titles = |page: wms_library::Page| page.items.into_iter().map(|i| i.title).collect::<Vec<_>>();
+    let all = w.library.items(viewer, Query::default()).await.unwrap();
+    assert_eq!(all.total as usize, all.items.len());
+    let found = w.library.items(viewer, Query { search: Some(words.into()), ..Query::default() }).await.unwrap();
+    (titles(all), titles(found))
+}
+
+#[tokio::test]
+async fn a_profile_with_games_off_is_never_shown_a_game_a_module_scanned() {
+    let w = world().await;
+    let games = w.folder("games");
+    big(&games.join("Harbour Run.rom"), 100);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let s = w.scanner(ScanConfig { modules: Some(Games::on()), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let game = vec!["Harbour Run".to_owned()];
+    assert_eq!(listed(&w, &w.admin, "harbour").await, (game.clone(), game));
+    let item: i64 = w.rows("SELECT id FROM items").await[0][0].parse().unwrap();
+
+    let off = Limits { off: BTreeSet::from([Feature::Games]), ..Limits::default() };
+    let no_games = profile(&w, "No Games", off).await;
+    assert_eq!(listed(&w, &no_games, "harbour").await, (vec![], vec![]), "games are off for this profile");
+    assert!(matches!(w.library.item(&no_games, item).await, Err(wms_library::Error::NotFound)));
 }
 
 /// A module turned off after the scan was asked for: on the first time it is looked for, off after.

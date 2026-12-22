@@ -161,7 +161,7 @@ jobs:
     continue-on-error: ${{ matrix.variant != 'base' }}
     # The base is built on linux-box, for this repository's own branches only (see rust.yml). The previews are debug
     # builds against the system's C library, so they are built on the Linux that runs them.
-    runs-on: ${{ (matrix.variant == 'base' && vars.OWN_RUNNERS != 'off' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (matrix.variant == 'base' && vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 60  # the release build links the whole program at once (lto = "fat")
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

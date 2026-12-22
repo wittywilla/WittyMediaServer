@@ -15,7 +15,7 @@ use tempfile::NamedTempFile;
 use witty_client_api::types::*;
 use witty_hostkit::routes::{CONFIRM_CODE, CONFIRM_PASSWORD};
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
-use wms_core::{Account, Feature, KindAges, Limits, Role, Viewer};
+use wms_core::{Account, Feature, Limits, Role, Viewer};
 use wms_modules as modules;
 use wms_play::hls::HlsError;
 
@@ -342,7 +342,7 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
         // features aren't the module's to see.
         limits: Vec::new(),
-        limited: limits.ages.is_some() || limits.kinds != KindAges::default() || !limits.off.is_empty(),
+        limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,
     }

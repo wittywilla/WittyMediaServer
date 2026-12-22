@@ -53,12 +53,12 @@ pub struct Operation {
     /// Whether it's agreed but not built.
     pub planned: bool,
     /// The largest body it takes, when the contract sets one.
-    pub max_body: Option<usize>,
+    pub max_body: Option<u64>,
 }
 
 impl Operation {
     /// The largest body it takes. Someone who isn't signed in gets little room.
-    pub fn body_limit(&self) -> usize {
+    pub fn body_limit(&self) -> u64 {
         self.max_body.unwrap_or(if self.auth == Auth::Public { 16 << 10 } else { 1 << 20 })
     }
 
@@ -278,7 +278,7 @@ impl Call {
         }
         let limit = self.operation.body_limit();
         let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
-        if length.is_some_and(|n| n > limit as u64) {
+        if length.is_some_and(|n| n > limit) {
             return Err(refused(too_large(limit), &mut self.body).await);
         }
         Ok(Upload {
@@ -287,6 +287,7 @@ impl Call {
             limit,
             read: 0,
             by: tokio::time::Instant::now() + self.operation.body_time(),
+            slack: Duration::ZERO,
         })
     }
 
@@ -307,7 +308,7 @@ impl Call {
     #[inline(never)]
     async fn read(self) -> Result<bytes::Bytes, Problem> {
         let limit = self.operation.body_limit();
-        let read = Limited::new(self.body, limit).collect();
+        let read = Limited::new(self.body, usize::try_from(limit).unwrap_or(usize::MAX)).collect();
         match tokio::time::timeout(self.operation.body_time(), read).await {
             Err(_) => Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The request took too long to arrive")),
             // What is left of a body that was too big is not read: the connection ends with the answer.
@@ -375,10 +376,15 @@ pub struct Upload {
     /// Its type, from the request's Content-Type, in lower case.
     pub kind: String,
     body: Body,
-    limit: usize,
-    read: usize,
+    limit: u64,
+    read: u64,
     by: tokio::time::Instant,
+    /// How much longer it may take for what has come: a large file needs longer than a small one.
+    slack: Duration,
 }
+
+/// The slowest a large file may come in once its first minute is over, in bytes each second.
+const SLOWEST: u64 = 32 << 10;
 
 impl Upload {
     /// All of it at once, for the small files that are read whole (pictures, `.wittyinfo` files).
@@ -393,7 +399,7 @@ impl Upload {
     /// The next piece, or `None` at the end. Too much, too slow, or cut off is a problem to answer with.
     pub async fn chunk(&mut self) -> Result<Option<Bytes>, Problem> {
         loop {
-            let frame = match tokio::time::timeout_at(self.by, self.body.frame()).await {
+            let frame = match tokio::time::timeout_at(self.by + self.slack, self.body.frame()).await {
                 Err(_) => {
                     return Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The upload took too long"));
                 }
@@ -402,7 +408,8 @@ impl Upload {
                 Ok(Some(Ok(frame))) => frame,
             };
             if let Ok(data) = frame.into_data() {
-                self.read += data.len();
+                self.read += data.len() as u64;
+                self.slack = Duration::from_secs(self.read / SLOWEST);
                 if self.read > self.limit {
                     return Err(too_large(self.limit));
                 }
@@ -413,7 +420,7 @@ impl Upload {
 }
 
 #[inline(never)]
-fn too_large(limit: usize) -> Problem {
+fn too_large(limit: u64) -> Problem {
     Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large")
         .detail(format!("At most {limit} bytes."))
 }

@@ -43,6 +43,7 @@ mod settings;
 mod stream;
 mod tasks;
 mod update;
+mod uploads;
 mod wittyinfo;
 
 /// An error from the rules, as the contract says it.

@@ -1781,6 +1781,13 @@ export interface IntroStarted {
   seasons: number
 }
 
+export interface UploadedFile {
+  /** What the file is called in the library. */
+  name: string
+  /** Its size in bytes. */
+  size: number
+}
+
 /** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
 export type ScanMode = 'changes' | 'full' | (string & {})
 
@@ -2778,6 +2785,12 @@ export interface Settings {
   noPoster: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb: number
+  /** Whether adults may send pictures and videos into photo and short libraries. On unless turned off. */
+  uploads: boolean
+  /** The largest file an upload may be, in megabytes. 4096 when never set. */
+  uploadMaxMb: number
+  /** What the uploads of one account may take in all, in megabytes. 0 for no limit, and administrators have none. 102400 when never set. */
+  uploadAccountMb: number
   /** Whether there is a TMDB key. The key itself is never shown. */
   tmdbKeySet: boolean
   /** Whether there is a TheTVDB key. The key itself is never shown. */
@@ -2825,6 +2838,12 @@ export interface SettingsChange {
   noPoster?: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb?: number
+  /** Whether adults may send pictures and videos into photo and short libraries. On unless turned off. */
+  uploads?: boolean
+  /** The largest file an upload may be, in megabytes. 4096 when never set. */
+  uploadMaxMb?: number
+  /** What the uploads of one account may take in all, in megabytes. 0 for no limit, and administrators have none. 102400 when never set. */
+  uploadAccountMb?: number
   /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
   tmdbKey?: string
   /** A TheTVDB key. Empty takes it away. */
@@ -3371,6 +3390,8 @@ export const LIMITS = {
   Settings: {
     ratingCountry: { minLength: 2, maxLength: 2 },
     offlineCacheGb: { minimum: 1, maximum: 100000 },
+    uploadMaxMb: { minimum: 1, maximum: 65536 },
+    uploadAccountMb: { minimum: 0, maximum: 1073741824 },
   },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 80 },
@@ -3379,6 +3400,8 @@ export const LIMITS = {
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
     offlineCacheGb: { minimum: 1, maximum: 100000 },
+    uploadMaxMb: { minimum: 1, maximum: 65536 },
+    uploadAccountMb: { minimum: 0, maximum: 1073741824 },
     tmdbKey: { maxLength: 512 },
     tvdbKey: { maxLength: 512 },
     tvdbPin: { maxLength: 512 },
@@ -3731,6 +3754,12 @@ export interface DeleteWittyinfoSubtitleQuery {
 export interface GetWittyinfoFileQuery {
   /** With a show: this season of it. */
   season?: number
+  name: string
+}
+
+/** What `uploadToLibrary` can be asked. */
+export interface UploadToLibraryQuery {
+  /** What the file is called, with its ending. */
   name: string
 }
 
@@ -4435,6 +4464,9 @@ export const startScan = (http: Http, libraryId: string, body: ScanRequest, opti
 
 /** How a library's scan is, or what the last one said. */
 export const getScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('GET', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Send a picture or video into a photo or short library. The body is the file. */
+export const uploadToLibrary = (http: Http, libraryId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query: UploadToLibraryQuery, options?: Options): Promise<UploadedFile> => http.upload('POST', `/libraries/${segment(libraryId)}/uploads${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as UploadedFile)
 
 /** Choose whether NFO files this server did not write are used. */
 export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)

@@ -27,6 +27,7 @@ mod queue;
 mod rules;
 mod scan;
 mod search;
+mod upload;
 mod watch;
 mod wittyinfo;
 mod wittyinfo_play;
@@ -74,6 +75,7 @@ pub use scan::{
     image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
@@ -133,6 +135,8 @@ pub struct Library {
     pub(crate) state: std::sync::Arc<describe::State>,
     /// Told when titles have been removed, so what is kept for them elsewhere can go too.
     removed: std::sync::Arc<tokio::sync::Notify>,
+    /// Scans that wait for uploads to settle.
+    pub(crate) uploads: std::sync::Arc<upload::Waiting>,
     /// What listeners are told (`events.rs`).
     pub(crate) events: events::Sender,
 }
@@ -143,7 +147,14 @@ impl Library {
         db.area(area()).await?;
         let state = std::sync::Arc::new(describe::State::new(db.clone()));
         state.watch.load().await?;
-        Ok(Library { db, core, state, removed: std::sync::Arc::default(), events: events::channel() })
+        Ok(Library {
+            db,
+            core,
+            state,
+            removed: std::sync::Arc::default(),
+            uploads: std::sync::Arc::default(),
+            events: events::channel(),
+        })
     }
 
     /// Wakes when titles have been removed. What is kept for a title (a canvas, say) is looked over then.

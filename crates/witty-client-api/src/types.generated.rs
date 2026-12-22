@@ -6352,6 +6352,21 @@ impl Validate for IntroStarted {
     }
 }
 
+/// `UploadedFile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UploadedFile {
+    /// What the file is called in the library.
+    pub name: String,
+    /// Its size in bytes.
+    pub size: i64,
+}
+
+impl Validate for UploadedFile {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScanMode {
@@ -10753,6 +10768,14 @@ pub struct Settings {
     /// The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set.
     #[serde(rename = "offlineCacheGb")]
     pub offline_cache_gb: i32,
+    /// Whether adults may send pictures and videos into photo and short libraries. On unless turned off.
+    pub uploads: bool,
+    /// The largest file an upload may be, in megabytes. 4096 when never set.
+    #[serde(rename = "uploadMaxMb")]
+    pub upload_max_mb: i32,
+    /// What the uploads of one account may take in all, in megabytes. 0 for no limit, and administrators have none. 102400 when never set.
+    #[serde(rename = "uploadAccountMb")]
+    pub upload_account_mb: i32,
     /// Whether there is a TMDB key. The key itself is never shown.
     #[serde(rename = "tmdbKeySet")]
     pub tmdb_key_set: bool,
@@ -10806,6 +10829,12 @@ impl Validate for Settings {
 
         let v = &self.offline_cache_gb;
         check::range(i64::from(*v), Some(1), Some(100000), &format!("{at}/offlineCacheGb"))?;
+
+        let v = &self.upload_max_mb;
+        check::range(i64::from(*v), Some(1), Some(65536), &format!("{at}/uploadMaxMb"))?;
+
+        let v = &self.upload_account_mb;
+        check::range(i64::from(*v), Some(0), Some(1073741824), &format!("{at}/uploadAccountMb"))?;
 
         let v = &self.remote_streaming;
         v.validate(&format!("{at}/remoteStreaming"))?;
@@ -10979,6 +11008,17 @@ pub struct SettingsChange {
     #[serde(rename = "offlineCacheGb")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offline_cache_gb: Option<i32>,
+    /// Whether adults may send pictures and videos into photo and short libraries. On unless turned off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploads: Option<bool>,
+    /// The largest file an upload may be, in megabytes. 4096 when never set.
+    #[serde(rename = "uploadMaxMb")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload_max_mb: Option<i32>,
+    /// What the uploads of one account may take in all, in megabytes. 0 for no limit, and administrators have none. 102400 when never set.
+    #[serde(rename = "uploadAccountMb")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upload_account_mb: Option<i32>,
     /// A TMDB key, a short v3 key or a long v4 read token. Empty takes it away.
     #[serde(rename = "tmdbKey")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11051,6 +11091,12 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.offline_cache_gb {
             check::range(i64::from(*v), Some(1), Some(100000), &format!("{at}/offlineCacheGb"))?;
+        }
+        if let Some(v) = &self.upload_max_mb {
+            check::range(i64::from(*v), Some(1), Some(65536), &format!("{at}/uploadMaxMb"))?;
+        }
+        if let Some(v) = &self.upload_account_mb {
+            check::range(i64::from(*v), Some(0), Some(1073741824), &format!("{at}/uploadAccountMb"))?;
         }
         if let Some(v) = &self.tmdb_key {
             check::length(v.expose(), None, Some(512), &format!("{at}/tmdbKey"))?;
@@ -12700,6 +12746,23 @@ impl Validate for GetWittyinfoFileQuery {
         if let Some(v) = &self.season {
             check::range(i64::from(*v), Some(0), Some(9999), &format!("{at}/season"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `uploadToLibrary` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UploadToLibraryQuery {
+    /// What the file is called, with its ending.
+    pub name: String,
+}
+
+impl Validate for UploadToLibraryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(500), &format!("{at}/name"))?;
+
         Ok(())
     }
 }

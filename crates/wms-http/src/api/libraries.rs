@@ -317,6 +317,16 @@ impl LibrariesApi for App {
         Ok(self.wittyinfo_file(&caller, (&target, &id, query.season), &query.name).await?.into())
     }
 
+    async fn upload_to_library(
+        &self,
+        caller: Caller,
+        library_id: String,
+        query: UploadToLibraryQuery,
+        body: Upload,
+    ) -> Outcome<UploadedFile> {
+        Ok(self.take_upload(&caller, &library_id, &query.name, body).await?.into())
+    }
+
     async fn set_library_nfo(&self, _: Caller, library_id: String, body: NfoChoice) -> Outcome<()> {
         self.choose_nfo(&library_id, body.r#use).await?;
         Ok(().into())

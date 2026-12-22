@@ -39,6 +39,14 @@ const NO_POSTER: &str = "no-poster";
 const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
 /// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
 pub const OFFLINE_CACHE_DEFAULT_GB: u32 = 20;
+// Under the names and texts the settings table has always had for them, as above.
+const UPLOADS: &str = "uploads";
+const UPLOAD_MAX_MB: &str = "uploadMaxMb";
+const UPLOAD_ACCOUNT_MB: &str = "uploadAccountMb";
+/// The largest file an upload may be set to take, in megabytes. The contract's own limit is the same.
+const UPLOAD_MOST_MB: u32 = 65_536;
+/// The most one account may be given for its uploads, in megabytes.
+const UPLOAD_ACCOUNT_MOST_MB: u32 = 1 << 30;
 /// The keys of the services titles are looked up at, and of the programme guide. Kept as they were typed: the server
 /// has to send them. They are never shown again, only whether there is one.
 const TMDB_KEY: &str = "tmdb-key";
@@ -108,6 +116,12 @@ pub struct Settings {
     pub no_poster: &'static str,
     /// The most the copies made for keeping on devices may take of the disk, in gigabytes. The oldest unused go first.
     pub offline_cache_gb: u32,
+    /// Whether adults may send pictures and videos into photo and short libraries.
+    pub uploads: bool,
+    /// The largest file they may send, in megabytes.
+    pub upload_max_mb: u32,
+    /// What one account's uploads may take in all, in megabytes. 0 for no limit; administrators have none.
+    pub upload_account_mb: u32,
     /// Whether there's a TMDB key. The key itself is never shown.
     pub tmdb_key_set: bool,
     /// Whether there's a TheTVDB key.
@@ -183,6 +197,12 @@ pub struct SettingsChange {
     pub no_poster: Option<String>,
     /// See [`Settings::offline_cache_gb`]: 1 to 100000.
     pub offline_cache_gb: Option<u32>,
+    /// See [`Settings::uploads`].
+    pub uploads: Option<bool>,
+    /// See [`Settings::upload_max_mb`]: 1 to 65536.
+    pub upload_max_mb: Option<u32>,
+    /// See [`Settings::upload_account_mb`]: 0 to 1073741824.
+    pub upload_account_mb: Option<u32>,
     /// A TMDB key, or empty to take it away.
     pub tmdb_key: Option<String>,
     /// A TheTVDB key, or empty to take it away.
@@ -250,6 +270,15 @@ impl Settings {
                 .and_then(|v| v.parse().ok())
                 .filter(|gb| (1..=100_000).contains(gb))
                 .unwrap_or(OFFLINE_CACHE_DEFAULT_GB),
+            uploads: get(c, UPLOADS)?.is_none_or(|v| v != "0"),
+            upload_max_mb: get(c, UPLOAD_MAX_MB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|mb| (1..=UPLOAD_MOST_MB).contains(mb))
+                .unwrap_or(4096),
+            upload_account_mb: get(c, UPLOAD_ACCOUNT_MB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|mb| *mb <= UPLOAD_ACCOUNT_MOST_MB)
+                .unwrap_or(102_400),
             tmdb_key_set: has(c, TMDB_KEY)?,
             tvdb_key_set: has(c, TVDB_KEY)?,
             tvdb_pin_set: has(c, TVDB_PIN)?,
@@ -433,6 +462,21 @@ impl Core {
                     ));
                 }
                 set(tx, OFFLINE_CACHE_GB, &gb.to_string())?;
+            }
+            if let Some(on) = change.uploads {
+                set(tx, UPLOADS, one(on))?;
+            }
+            if let Some(mb) = change.upload_max_mb {
+                if !(1..=UPLOAD_MOST_MB).contains(&mb) {
+                    return Err(Error::invalid("/uploadMaxMb", "An upload may be 1 to 65536 megabytes."));
+                }
+                set(tx, UPLOAD_MAX_MB, &mb.to_string())?;
+            }
+            if let Some(mb) = change.upload_account_mb {
+                if mb > UPLOAD_ACCOUNT_MOST_MB {
+                    return Err(Error::invalid("/uploadAccountMb", "Choose at most 1073741824 megabytes, or 0 for no limit."));
+                }
+                set(tx, UPLOAD_ACCOUNT_MB, &mb.to_string())?;
             }
             if let Some(on) = change.profiles_away {
                 set(tx, PROFILES_AWAY, yes(on))?;

@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
-	"errors"
 	"image"
 	"io"
 	"io/fs"
@@ -18,12 +17,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/mediatypes"
-	"github.com/wittywilla/wittymediaserver/internal/midi"
 )
 
 // Music, audiobooks and podcasts: audio files are indexed from their tags
@@ -173,21 +170,8 @@ func (s *Scanner) indexAudio(ctx context.Context, lib *Library, c candidate, cov
 	dir := filepath.Dir(c.path)
 	base := strings.TrimSuffix(filepath.Base(c.path), filepath.Ext(c.path))
 
-	if isMIDI(c) {
-		// FFmpeg doesn't read MIDI: its length and names come from the notes themselves.
-		if info, err := midi.ReadFile(c.path); err == nil {
-			it.RuntimeSec, it.Title = info.Seconds, info.Title
-		} else {
-			s.minorFailure(ctx, "could not read a file's details", err, "file", c.path)
-		}
-		it.Container, it.VideoCodec = "midi", "midi"
-	}
 	pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	var p *ffmpeg.Probe
-	perr := errNoProbe
-	if !isMIDI(c) {
-		p, perr = s.Tools.ProbeFile(pctx, c.path)
-	}
+	p, perr := s.Tools.ProbeFile(pctx, c.path)
 	cancel()
 	embeddedArt := false
 	if perr == nil {
@@ -292,16 +276,6 @@ func (s *Scanner) indexAudio(ctx context.Context, lib *Library, c candidate, cov
 		return err
 	}
 	return s.saveRecordingIDs(ctx, lib, it)
-}
-
-var errNoProbe = errors.New("not read by FFmpeg")
-
-func isMIDI(c candidate) bool {
-	if c.format != "" {
-		return c.format == "midi"
-	}
-	f := mediatypes.Find(c.path, mediatypes.Audio)
-	return f != nil && f.ID == "midi"
 }
 
 func samePath(p string, roots ...string) bool {
@@ -448,54 +422,3 @@ func albumCover(dir string) string {
 	}
 	return ""
 }
-
-// MIDIAudio makes the sound of a MIDI file, once, and keeps it as FLAC in the cache:
-// a browser plays that as it is, and can seek in it.
-func (s *Scanner) MIDIAudio(ctx context.Context, it *Item) (string, error) {
-	h := sha1.Sum([]byte(it.Path + "|" + strconv.FormatInt(it.MTime, 10) + "|" + strconv.FormatInt(it.SizeBytes, 10)))
-	dir := filepath.Join(s.CacheDir, "midi")
-	out := filepath.Join(dir, hex.EncodeToString(h[:12])+".flac")
-	if st, err := os.Stat(out); err == nil && st.Size() > 0 {
-		return out, nil
-	}
-	midiRender.Lock()
-	defer midiRender.Unlock()
-	if st, err := os.Stat(out); err == nil && st.Size() > 0 {
-		return out, nil
-	}
-	song, err := midi.ReadFile(it.Path)
-	if err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	tmp := out + ".tmp.flac"
-	defer os.Remove(tmp)
-	rctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	cmd := ffmpeg.Command(rctx, s.Tools.FFmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "s16le", "-ar", strconv.Itoa(midi.SampleRate), "-ac", "2",
-		"-protocol_whitelist", "pipe", "-i", "pipe:0", "-c:a", "flac", tmp)
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		return "", err
-	}
-	if err := cmd.Start(); err != nil {
-		return "", err
-	}
-	rerr := song.Render(in)
-	in.Close()
-	if err := cmd.Wait(); err != nil {
-		return "", err
-	}
-	if rerr != nil {
-		return "", rerr
-	}
-	if err := os.Rename(tmp, out); err != nil {
-		return "", err
-	}
-	trimCache(dir, "", maxConvertedCache)
-	return out, nil
-}
-
-var midiRender sync.Mutex

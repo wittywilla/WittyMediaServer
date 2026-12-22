@@ -71,9 +71,6 @@ func convertResult(format string, rep library.ConvertReport) string {
 		if rep.Albums > 0 || rep.Songs == 0 || format == "wittyaudio" {
 			parts = append(parts, fmt.Sprintf("%d of %d %s converted", rep.AlbumsConverted, rep.Albums, plural(rep.Albums, "album", "albums")))
 		}
-		if rep.SongsConverted > 0 || format == "wittyaudio" {
-			parts = append(parts, fmt.Sprintf("lyrics for %d of %d %s", rep.SongsConverted, rep.Songs, plural(rep.Songs, "song", "songs")))
-		}
 	}
 	if rep.Retired > 0 {
 		parts = append(parts, fmt.Sprintf("%d old %s renamed to .bak", rep.Retired, plural(rep.Retired, "file", "files")))

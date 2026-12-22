@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +19,7 @@ import (
 )
 
 // Media jobs make something for one item that takes FFmpeg, or a helper program, a while:
-// an approximate instrumental, separated stems, a canvas cut from a video. They are work
+// a canvas cut from a video, the intros of a show. They are work
 // nobody is waiting at the screen for, so they run one at a time on the whole server, at
 // low priority, giving way to people (internal/pace), each as a task that shows progress
 // and can be stopped. The queue is bounded: a script asking for a job for every song gets
@@ -35,8 +36,7 @@ var (
 type mediaJobs struct {
 	mu     sync.Mutex
 	queued map[string]string // what is waiting or running, by key → its task
-	// One job at a time, in the order they were started: the quick karaoke version is asked for
-	// before the real separation, and must not wait behind it for minutes.
+	// One job at a time, in the order they were started.
 	busy bool
 	line []chan struct{} // the jobs waiting, first first; a job's turn is its channel closed
 	// failed is why the last try at a key failed, until it is tried again. The task says so
@@ -49,13 +49,11 @@ type mediaJobs struct {
 // in no particular order: it is a courtesy, not a record (the task history is that).
 const maxJobFailures = 64
 
-// jobSessionKind is the kind of session id a job's key gets: "sep" for a karaoke
-// separation, "canvas", "intro", and "job" for anything else.
+// jobSessionKind is the kind of session id a job's key gets: "canvas", "intro", and "job"
+// for anything else.
 func jobSessionKind(key string) string {
 	kind, _, _ := strings.Cut(key, ":")
 	switch kind {
-	case "stems-separate":
-		return "sep"
 	case "canvas", "intro":
 		return kind
 	}
@@ -89,6 +87,21 @@ func (j *mediaJobs) leave(ticket chan struct{}) bool {
 	return false
 }
 
+// jobAnswer says what became of a request to start a job.
+func jobAnswer(w http.ResponseWriter, id string, err error) {
+	switch {
+	case err == nil:
+		writeJSON(w, 202, map[string]any{"ok": true, "task": id})
+	case errors.Is(err, errJobQueued):
+		writeJSON(w, 202, map[string]any{"ok": true, "task": id, "already": true})
+	case errors.Is(err, errJobsFull):
+		w.Header().Set("Retry-After", "120")
+		writeErr(w, 429, err.Error())
+	default:
+		writeErr(w, 503, err.Error())
+	}
+}
+
 // jobLog is the logger for work a media job does: category extras, and the job's
 // session when ctx carries one.
 func (s *Server) jobLog(ctx context.Context) *slog.Logger {
@@ -99,7 +112,7 @@ func (s *Server) jobLog(ctx context.Context) *slog.Logger {
 	return log
 }
 
-// startMediaJob queues fn under key ("stems-approx:12"), unless that is already queued or
+// startMediaJob queues fn under key ("canvas:12"), unless that is already queued or
 // the queue is full. It answers the task's id. fn gets a context that ends when the task
 // is stopped or the server closes, marked as background work, and carrying the job's
 // session id (jobSessionKind), so FFmpeg's and the job's own lines can be followed.
@@ -175,9 +188,6 @@ func (s *Server) startMediaJob(key string, by *auth.User, spec tasks.Spec, fn fu
 			log.Debug("media job finished", "took", took)
 		case errors.Is(err, context.Canceled):
 			log.Debug("media job cancelled", "while", "running", "took", took)
-		case errors.Is(err, errNotStereo):
-			// About the song, not the server: nothing to fix.
-			log.Info("a media job could not be done", "reason", "mono", "took", took)
 		default:
 			log.Error("a media job failed", "err", err, "took", took)
 		}

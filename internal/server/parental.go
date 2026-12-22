@@ -111,7 +111,6 @@ func classify(pattern string) routeClass {
 		c.time = timeTick
 	case method == "GET" && under("/api/items/{id}/stream", "/api/items/{id}/file", "/api/items/{id}/play",
 		"/api/tv/{key}/live", "/api/tv/{key}/tune", "/api/tv/{key}/catchup", "/api/tv/{key}/startover", "/api/tv/{key}/shift", "/api/media/{id}/canvas/file",
-		"/api/media/{id}/stems/{stem}", "/api/music/extras/{id}/file"):
 		c.time = timePlay
 	case method == "POST" && under("/api/items/{id}/stream-token"):
 		c.time = timePlay

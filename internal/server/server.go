@@ -39,7 +39,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/notify"
 	"github.com/wittywilla/wittymediaserver/internal/portmap"
 	"github.com/wittywilla/wittymediaserver/internal/remote"
-	"github.com/wittywilla/wittymediaserver/internal/separator"
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
 	"github.com/wittywilla/wittymediaserver/internal/update"
 )
@@ -123,13 +122,6 @@ type Server struct {
 	}
 	stream      streamTokens
 	pair        pairings
-	connect     connectOffers       // a code and a link for one device: api_connect.go
-	convertJobs convertJobs         // converting to and from .wittyinfo and .wittyaudio: one run of each at a time
-	mediaJobs   mediaJobs           // stems and canvases being made: one at a time
-	karaoke     karaokeAuto         // the separator found, and who asked for what lately
-	sepInstall  separatorInstall    // Demucs being installed with one press
-	sepWorker   separator.Worker    // the installed Demucs, kept running between songs
-	kLib        karaokeLibraryState // the whole music library separated in the background, if asked
 	subtitles   subtitleFiles
 	idOnce      sync.Once
 	id          *identity.Identity
@@ -216,7 +208,6 @@ func (s *Server) StartMetadata() {
 	s.applyTimeZone(context.Background())
 	logging.Go("statistics", func() { s.Metrics.Run(context.Background()) }, "cat", "server")
 	s.startNotifications(context.Background())
-	s.startKaraokeLibrary()
 	s.Scanner.OnScanned = func() {
 		logging.Go("channel suggestions", func() { // ready before the channels page asks
 			if err := s.Channels.WarmSuggestions(context.Background()); err != nil {
@@ -402,12 +393,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/music/extras/{id}/file", a(s.handleMusicExtraFile))
 	m.Handle("GET /api/music/artist", a(s.handleMusicArtist))
 	m.Handle("GET /api/music/artist-photo", a(s.handleArtistPhoto))
-	m.Handle("GET /api/music/lyrics/{id}", a(s.handleLyrics))
-	m.Handle("PUT /api/music/lyrics/{id}/offset", a(s.handleLyricsOffset))
-	m.Handle("POST /api/music/lyrics/{id}/search", s.requireAdmin(s.handleLyricsSearch))
-	m.Handle("PUT /api/music/lyrics/{id}", s.requireAdmin(s.handleLyricsSave))
-	m.Handle("DELETE /api/music/lyrics/{id}", s.requireAdmin(s.handleLyricsForget))
-	m.Handle("DELETE /api/music/lyrics-cache", s.requireAdmin(s.handleLyricsClearCache))
 	m.Handle("GET /api/music/videos", a(s.handleMusicVideos))
 	m.Handle("GET /api/hls/{id}/master.m3u8", a(s.handleHLSMaster))
 	m.Handle("GET /api/hls/{id}/subs/{file}", a(s.handleHLSSubtitle))
@@ -583,8 +568,6 @@ func (s *Server) Handler() http.Handler {
 	s.wittyinfoRoutes(m)
 	s.wittyinfoConvertRoutes(m)
 	s.peopleRoutes(m)
-	s.karaokeRoutes(m)
-	s.separatorInstallRoutes(m)
 	s.remoteControlRoutes(m)
 	s.syncplayRoutes(m)
 	s.p2pRoutes(m)

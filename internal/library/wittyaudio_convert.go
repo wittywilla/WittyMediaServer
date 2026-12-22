@@ -12,14 +12,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wittywilla/wittymediaserver/internal/lyrics"
 	"github.com/wittywilla/wittymediaserver/pkg/wittyinfo"
 )
 
-// Converting songs to .wittyaudio files and back. A song's lyrics in an .lrc (or .txt)
-// beside it go into its .wittyaudio; an album's cover (cover.jpg, folder.jpg and the rest
+// Converting songs to .wittyaudio files and back. An album's cover (cover.jpg, folder.jpg and the rest
 // albumCover reads) and album.nfo go into album.wittyaudio in its folder. Spreading writes
-// the .lrc, the cover and album.nfo back out. The audio files themselves are never changed:
+// the cover and album.nfo back out. The audio files themselves are never changed:
 // tags inside them stay as they are.
 
 func (s *Store) songIDs(ctx context.Context, libs []int64) ([]int64, error) {
@@ -35,46 +33,6 @@ func songLyricsFile(path string) string {
 		}
 	}
 	return ""
-}
-
-// lyricsOf turns lyrics read from a file into a .wittyaudio's.
-func lyricsOf(d lyrics.Doc) *wittyinfo.Lyrics {
-	if d.Empty() {
-		return nil
-	}
-	l := &wittyinfo.Lyrics{Plain: d.Plain}
-	for _, ln := range d.Timed {
-		line := wittyinfo.LyricLine{Start: wittyinfo.Seconds(float64(ln.T) / 1000), Text: ln.Text}
-		if ln.End > ln.T {
-			line.End = wittyinfo.Sec(float64(ln.End) / 1000)
-		}
-		for _, w := range ln.Words {
-			line.Words = append(line.Words, wittyinfo.LyricWord{Start: wittyinfo.Seconds(float64(w.T) / 1000), Text: w.Text})
-		}
-		l.Lines = append(l.Lines, line)
-	}
-	if len(l.Lines) > 0 {
-		l.Plain = ""
-	}
-	if len(l.Lines) > wittyinfo.MaxLyricLines {
-		l.Lines = l.Lines[:wittyinfo.MaxLyricLines]
-	}
-	return l
-}
-
-// lrcOf writes a .wittyaudio's lyrics as an .lrc (timed) or plain text.
-func lrcOf(l *wittyinfo.Lyrics) (string, string) {
-	if l == nil {
-		return "", ""
-	}
-	if len(l.Lines) == 0 {
-		return l.Plain, ".txt"
-	}
-	lines := make([]lyrics.Line, 0, len(l.Lines))
-	for _, ln := range l.Lines {
-		lines = append(lines, lyrics.Line{T: int64(float64(ln.Start)*1000 + 0.5), Text: ln.Text})
-	}
-	return lyrics.Format(lines), ".lrc"
 }
 
 // albumNFO is what an album.nfo says, as other media software writes it.
@@ -118,37 +76,6 @@ func (s *Scanner) gatherSongs(ctx context.Context, libs []int64, o ConvertOption
 		step(it.Title)
 		rep.Songs++
 		changed := false
-		// The song: its lyrics.
-		if p := songLyricsFile(it.Path); p != "" {
-			if raw, err := readSmall(p, lyrics.MaxBytes); err == nil {
-				t := InfoTarget{Kind: InfoItem, ID: it.ID}
-				l := s.Store.LoadInfo(ctx, t)
-				x := wittyinfo.NewAudio(wittyinfo.ScopeSong)
-				if l.Info != nil {
-					x = l.Info.Clone()
-				}
-				if x.Audio == nil {
-					x.Audio = &wittyinfo.Audio{}
-				}
-				if x.Audio.Lyrics == nil {
-					if ly := lyricsOf(lyrics.Parse(string(raw))); ly != nil {
-						x.Audio.Lyrics = ly
-						if x.Identity == nil {
-							x.Identity = s.Store.IdentityOf(ctx, it)
-						}
-						if err := s.Store.saveConverted(ctx, t, l, x, o); err != nil {
-							rep.fail(it.Title, err)
-						} else {
-							changed = true
-							rep.SongsConverted++
-							if o.Retire {
-								rep.Retired += s.Store.retire(ctx, []string{p})
-							}
-						}
-					}
-				}
-			}
-		}
 		// Its album, once: the cover and album.nfo.
 		key := s.Store.AlbumKey(ctx, it)
 		if !albums[key] {
@@ -234,8 +161,7 @@ func (s *Scanner) gatherSongs(ctx context.Context, libs []int64, o ConvertOption
 	return nil
 }
 
-// spreadSongs writes the songs' .wittyaudio files back out as .lrc files, covers and
-// album.nfo files.
+// spreadSongs writes the songs' .wittyaudio files back out as covers and album.nfo files.
 func (s *Scanner) spreadSongs(ctx context.Context, libs []int64, o ConvertOptions, rep *ConvertReport, step func(string)) error {
 	ids, err := s.Store.songIDs(ctx, libs)
 	if err != nil {
@@ -255,23 +181,6 @@ func (s *Scanner) spreadSongs(ctx context.Context, libs []int64, o ConvertOption
 		rep.Songs++
 		did := false
 		infos := s.Store.InfosFor(ctx, it)
-		if x := infos.UsableItem(); x != nil && x.Audio != nil && x.Audio.Lyrics != nil {
-			if text, ext := lrcOf(x.Audio.Lyrics); text != "" {
-				dst := strings.TrimSuffix(it.Path, filepath.Ext(it.Path)) + ext
-				if err := writeBeside(dst, []byte(text), roots); err != nil {
-					rep.fail(it.Title, err)
-				} else {
-					did = true
-					rep.SongsConverted++
-				}
-			}
-			if o.Retire && infos.Item.Origin == "file" {
-				rep.Retired += s.Store.retire(ctx, []string{infos.Item.Path})
-			}
-			if o.Retire {
-				_ = s.Store.SetStoredInfo(ctx, InfoTarget{Kind: InfoItem, ID: it.ID}, nil)
-			}
-		}
 		key := s.Store.AlbumKey(ctx, it)
 		if _, seen := albums[key]; !seen {
 			rep.Albums++

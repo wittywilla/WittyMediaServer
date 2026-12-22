@@ -10,7 +10,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/diagnose"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/modules"
-	"github.com/wittywilla/wittymediaserver/internal/separator"
 	"github.com/wittywilla/wittymodule/service"
 )
 
@@ -59,13 +58,6 @@ func (s *Server) featureState(ctx context.Context) *diagnose.FeatureState {
 			f.Modules = append(f.Modules, h)
 		}
 	}
-
-	// Karaoke's separator: only what was found already, unless nobody has looked yet.
-	sep := &diagnose.SeparatorState{Wanted: s.DB.GetSetting(ctx, "karaokeAuto", "auto") != "never", Looked: len(separator.Options{}.SearchDirs())}
-	if words, name, version, _ := s.separator(ctx); len(words) > 0 {
-		sep.Found, sep.Name, sep.Version = true, name, version
-	}
-	f.Separator = sep
 
 	return f
 }

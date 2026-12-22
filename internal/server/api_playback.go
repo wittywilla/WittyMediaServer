@@ -155,8 +155,6 @@ type playbackResponse struct {
 	Segments []mediaextras.Segment `json:"segments,omitempty"`
 	// Info: what the video's .wittyinfo adds beyond the times (content filters, where to
 	// start), and whether one is in use.
-	Info *playbackInfo `json:"info,omitempty"`
-	// Stems: a song's separated parts for karaoke, ready to play (stream token included).
 	Stems       []stemView `json:"stems,omitempty"`
 	NextID      *int64     `json:"nextId,omitempty"`
 	ProgressURL string     `json:"progressUrl"`
@@ -435,13 +433,6 @@ func (s *Server) playbackAudio(r *http.Request, it *library.Item, p playback.Pro
 	// container is judged by the codec alone, as apps that open anything do.
 	direct := library.PlaysDirect(it) && slices.Contains(p.AudioCodecs, it.VideoCodec)
 	switch {
-	case it.VideoCodec == "midi":
-		// Made once on the server, and then a plain FLAC file: seeking just works.
-		out.Decision = "audio-transcode"
-		out.Reasons = append(out.Reasons, playback.ReasonAudioCodec)
-		if b.StartSec != nil {
-			out.StartAtSec = *b.StartSec
-		}
 	case !direct || b.ForceTranscode:
 		u += "?transcode=1"
 		out.Decision, out.Protocol, out.Seek = "audio-transcode", "adts", "restart"
@@ -456,9 +447,6 @@ func (s *Server) playbackAudio(r *http.Request, it *library.Item, p playback.Pro
 		}
 	}
 	out.URL = withStream(u, out.StreamToken)
-	if stems := s.stemsOf(r.Context(), it); len(stems) > 0 {
-		out.Stems = stemViews(it, stems, out.StreamToken)
-	}
 	ex := playback.ExplainAudio(out.Decision == "audio-direct", container, it.VideoCodec)
 	out.Explain = &ex
 	s.Log.InfoContext(r.Context(), "playback started", "cat", "playback", "item", it.ID, "title", it.Title, "profile", p.ID, "mode", out.Decision, "codec", it.VideoCodec)

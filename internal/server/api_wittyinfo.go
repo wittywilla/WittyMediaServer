@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/library"
-	"github.com/wittywilla/wittymediaserver/internal/lyrics"
 	"github.com/wittywilla/wittymediaserver/internal/playback"
 	"github.com/wittywilla/wittymediaserver/pkg/langtag"
 	"github.com/wittywilla/wittymediaserver/pkg/wittyinfo"
@@ -844,31 +843,6 @@ func (s *Server) songInfo(ctx context.Context, it *library.Item, lang string) (s
 	infos := s.Store.InfosFor(ctx, it)
 	infos.Localize(lang)
 	return infos.UsableItem(), infos.Album.Info
-}
-
-// infoLyrics are a song's lyrics from its .wittyaudio, as the lyrics reader has them.
-func infoLyrics(l *wittyinfo.Lyrics) lyrics.Doc {
-	if l == nil {
-		return lyrics.Doc{}
-	}
-	var d lyrics.Doc
-	ms := func(v wittyinfo.Seconds) int64 { return int64(float64(v)*1000 + 0.5) }
-	for i, ln := range l.Lines {
-		out := lyrics.Line{T: ms(ln.Start), Text: ln.Text}
-		if ln.End != nil {
-			out.End = ms(*ln.End)
-		} else if i+1 < len(l.Lines) {
-			out.End = ms(l.Lines[i+1].Start)
-		}
-		for _, w := range ln.Words {
-			out.Words = append(out.Words, lyrics.Word{T: ms(w.Start), Text: w.Text})
-		}
-		d.Timed = append(d.Timed, out)
-	}
-	if len(d.Timed) == 0 {
-		d.Plain = l.Plain
-	}
-	return d
 }
 
 // infoLoudness is a song's loudness from its .wittyaudio (or its album's), if it says.

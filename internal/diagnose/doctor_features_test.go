@@ -34,7 +34,6 @@ func TestFeatureFindings(t *testing.T) {
 			{ID: "wittyphotos", Name: "WittyPhotos", State: "installed", Delivery: "helper", Running: true},
 			{ID: "wittystats", Name: "WittyStats", State: "disabled", Delivery: "web"},
 		},
-		Separator: &SeparatorState{Wanted: true, Looked: 7},
 	})
 	want := map[string]Severity{
 		"p2p-reach":                SevProblem,
@@ -43,7 +42,6 @@ func TestFeatureFindings(t *testing.T) {
 		"module-health-wittytuner":                     SevWarn,
 		"module-health-wittydvd":                       SevProblem,
 		"module-health-wittycd":                        SevProblem,
-		"separator":                                    SevWarn,
 	}
 	for k, sev := range want {
 		i, ok := got[k]
@@ -65,9 +63,8 @@ func TestFeatureFindings(t *testing.T) {
 
 func TestFeatureFindingsWhenAllIsWell(t *testing.T) {
 	got := runFeatures(t, &FeatureState{
-		P2P:       &P2PState{On: true, Running: true, Reachability: "public"},
-		Modules:   []ModuleHealth{{ID: "wittyplay", State: "installed", Delivery: "helper", Running: true, Checks: []string{"host|Host"}, Findings: []ModuleFinding{}}},
-		Separator: &SeparatorState{Wanted: true, Found: true},
+		P2P:     &P2PState{On: true, Running: true, Reachability: "public"},
+		Modules: []ModuleHealth{{ID: "wittyplay", State: "installed", Delivery: "helper", Running: true, Checks: []string{"host|Host"}, Findings: []ModuleFinding{}}},
 	})
 	if len(got) != 0 {
 		t.Fatalf("findings on a healthy server: %v", keys(got))

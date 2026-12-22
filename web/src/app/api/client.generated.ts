@@ -1137,6 +1137,8 @@ export interface LibraryInput {
 export interface ModuleAsk {
   /** Such as library.read. */
   capability: string
+  /** What it lets the module do, in plain words. */
+  means: string
   /** Why the module says it needs it. */
   why: string
   /** Whether the module works without it. */
@@ -1167,6 +1169,124 @@ export interface ModuleList {
 export interface ModuleChange {
   enabled: boolean
   grants: string[]
+}
+
+/** page takes the screen; dialog opens over what the person was doing, and gives its result when it closes. */
+export type ViewDisplay = 'page' | 'dialog' | (string & {})
+
+/** What a dialog gives when it closes. folders is {"folders": [whole paths on the server]}: the library form's Browse folders opens it. */
+export type ViewGives = 'folders' | (string & {})
+
+/** A frame feature the view asks for, for the frame's allow attribute. */
+export type ViewFeature = 'fullscreen' | 'pointer-lock' | 'gamepad' | 'autoplay' | 'clipboard-write' | (string & {})
+
+export interface View {
+  /** Its name in the manifest. The frame's src is /modules/{module}/views/{name}/. */
+  name: string
+  title?: string
+  display: ViewDisplay
+  gives?: ViewGives
+  /** The SDUI page to show where the app can't run web views. Left out means the view is missing there. */
+  fallback?: string
+  features: ViewFeature[]
+}
+
+/** From extends.players: Play of an item of one of these kinds opens the view with params {item}. */
+export interface ViewPlayer {
+  view: string
+  mediaKinds: string[]
+  /** The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view. */
+  stream?: string
+}
+
+/** From extends.readers: opening a book of one of these formats opens the view. */
+export interface ViewReader {
+  view: string
+  /** In lower case, such as epub, pdf or cbz. */
+  formats: string[]
+}
+
+/** One of the module's routes, for a view's call, socket and media: the app calls /modules/{module} followed by path, with the parameters filled in. */
+export interface ViewOperation {
+  /** The operationId a view names. */
+  id: string
+  /** GET, POST, PUT, PATCH or DELETE. */
+  method: string
+  /** The route, with its parameters in braces, such as /rooms/{id}. */
+  path: string
+  /** Whether the body is bytes (application/octet-stream) rather than JSON. */
+  bytesBody: boolean
+  /** Whether it is a socket route (x-witty-socket). */
+  socket: boolean
+}
+
+export interface ModuleViews {
+  /** The module's id. */
+  module: string
+  name: string
+  /** The bridge version its views speak, for hello. */
+  api: string
+  views: View[]
+  players: ViewPlayer[]
+  readers: ViewReader[]
+  /** The routes this account may call. Administrators' routes are left out for anyone else. */
+  operations: ViewOperation[]
+}
+
+export interface ViewList {
+  modules: ModuleViews[]
+}
+
+/** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. */
+export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | (string & {})
+
+/** The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video. */
+export type ViewPicture = 'poster' | 'backdrop' | 'logo' | 'thumbnail' | 'motion' | (string & {})
+
+export interface ViewSignRequest {
+  kind: ViewSignKind
+  /** socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x. */
+  path?: string
+  /** image: the item. */
+  item?: string
+  picture?: ViewPicture
+  /** image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion. */
+  width?: number
+}
+
+export interface SignedAddress {
+  /** Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it. */
+  url: string
+  /** When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away. */
+  expiresAt: string
+}
+
+export interface StorageKeys {
+  keys: string[]
+  /** What they take, every key and value counted, of the 1 MiB allowed. */
+  bytes: number
+}
+
+export interface StorageValue {
+  /** The value written out as JSON, any JSON at all. At most 64 KiB. */
+  json: string
+}
+
+/** person is the person's own settings (x-witty-scope person in the module's settings.json); server is everyone's. */
+export type ModuleSettingsScope = 'person' | 'server' | (string & {})
+
+export interface ModuleSettings {
+  /** The settings form for this scope, from the module's settings.json and settingsPages, for the app to draw. */
+  page: Record<string, unknown>
+  /** Every setting of this scope by key, defaults included. Secrets are left out. */
+  values: Record<string, unknown>
+  /** The keys that are set, rather than their defaults (secrets included). */
+  set: string[]
+}
+
+export interface ModuleSettingsChange {
+  /** The settings to change, by key, at most 64 KiB written out. null puts the default back. */
+  values: Record<string, unknown>
 }
 
 export interface PlaybackRequest {
@@ -1389,13 +1509,14 @@ export interface ServerInfo {
   setupRequired: boolean
 }
 
-/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. */
-export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | (string & {})
+/** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
+export type EventKind = 'resync' | 'me' | 'server' | 'accounts' | 'libraries' | 'tasks' | 'items' | 'progress' | 'module' | 'moduleSettings' | (string & {})
 
 export interface ServerEvent {
   kind: EventKind
   id?: string
   task?: Task
+  scope?: ModuleSettingsScope
 }
 
 export interface NamePart {
@@ -1513,6 +1634,242 @@ export interface NameMark {
   kind: NameMarkKind
   /** For text: one or two characters. */
   text?: string
+}
+
+/** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
+export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
+
+/** Why a version can't be installed here at all. */
+export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | (string & {})
+
+export type ModuleReleaseStatus = 'stable' | 'beta' | 'experimental' | 'incomplete' | (string & {})
+
+export interface ModuleWarning {
+  risk: ModuleRisk
+  /** What it is, in plain words. */
+  detail: string
+}
+
+export interface StoreVersion {
+  version: string
+  status: ModuleReleaseStatus
+  /** As the store says it, RFC 3339. */
+  publishedAt: string
+  /** Markdown. */
+  changelog?: string
+  /** Of the package for this system, in bytes. */
+  size?: number
+  /** What it asks for. */
+  capabilities: string[]
+  refused?: ModuleRefusal
+  warnings: ModuleWarning[]
+}
+
+export interface StoreModule {
+  id: string
+  /** The id of the store. */
+  store: string
+  name: string
+  summary: string
+  categories: string[]
+  /** Where its releases are, as owner/name. */
+  repo: string
+  /** Of the key that signs it, to compare by eye. */
+  fingerprint: string
+  /** The version installed. */
+  installed?: string
+  /** Whether what is installed is signed by someone else. */
+  otherMaker: boolean
+  versions: StoreVersion[]
+}
+
+export interface PendingUpdate {
+  version: string
+  asks: ModuleAsk[]
+  /** Which of them are new, or reach further than was agreed to. */
+  new: string[]
+}
+
+export interface FailedVersion {
+  version: string
+  why: string
+}
+
+export interface ManagedModule {
+  id: string
+  /** The version to go back to. */
+  previous?: string
+  pending?: PendingUpdate
+  /** A newer version that can be installed. */
+  latest?: string
+  /** Whether it stays at its version. */
+  pinned: boolean
+  autoUpdate: boolean
+  /** The id of the store it came from. Left out for a file. */
+  store?: string
+  accepted: ModuleRisk[]
+  /** Whether it was made for another version of the server, and stays off until it is updated. */
+  needsUpdate: boolean
+  /** Why its makers took this version back, when they did. */
+  withdrawn?: string
+  /** Versions that kept failing here. */
+  failed: FailedVersion[]
+}
+
+export interface ModuleStore {
+  id: string
+  name: string
+  url: string
+  /** Whether it is this project's own. */
+  official: boolean
+  /** Whether it may be on the home network. */
+  private: boolean
+  enabled: boolean
+  fingerprint: string
+  checkedAt?: string
+  /** Why the last look failed. What it said before is still used. */
+  problem?: string
+}
+
+export interface ModuleStoreList {
+  stores: ModuleStore[]
+}
+
+export interface StoreOverview {
+  modules: StoreModule[]
+  installed: ManagedModule[]
+  stores: ModuleStore[]
+}
+
+export interface StoreInstall {
+  /** From this store. Otherwise the one it came from, or the first that offers it. */
+  store?: string
+  /** Otherwise the newest that nothing has to be accepted for. */
+  version?: string
+  accept?: ModuleRisk[]
+  /** Whether to install the modules it needs too. */
+  withNeeded?: boolean
+}
+
+export interface ModuleStoreAddress {
+  url: string
+  /** Whether it may be on the home network. */
+  private?: boolean
+}
+
+export interface NewModuleStore {
+  name: string
+  url: string
+  /** The key from the preview, as ed25519: and base64. */
+  key: string
+  private?: boolean
+}
+
+export interface ModuleStoreChange {
+  enabled: boolean
+}
+
+export interface ModuleStorePreview {
+  key: string
+  fingerprint: string
+  /** The names of what it offers. */
+  modules: string[]
+}
+
+export interface ModuleUpdatesChange {
+  pinned?: boolean
+  autoUpdate?: boolean
+}
+
+export interface UpdateAgreement {
+  grants: string[]
+}
+
+export interface PageFailure {
+  /** The version the page came from. */
+  version: string
+  why: string
+}
+
+export interface ModuleNotices {
+  /** Empty when the module has none. */
+  text: string
+}
+
+export interface ModuleEvent {
+  id: number
+  at: string
+  /** Left out when it is about a store. */
+  module?: string
+  /** Such as installed, updated, went-back or failed. */
+  what: string
+  version?: string
+  /** Whoever did it. Left out when the server did. */
+  actor?: string
+  detail?: string
+}
+
+export interface ModuleEventList {
+  events: ModuleEvent[]
+}
+
+export interface ModuleKind {
+  id: string
+  /** An administrator's name for it, or the module's. */
+  label: string
+  moduleLabel: string
+  /** The id of the module. */
+  module: string
+  /** Whether the module is on. */
+  enabled: boolean
+}
+
+export interface ModuleKindList {
+  kinds: ModuleKind[]
+}
+
+export interface KindName {
+  /** Empty for the module's own name. */
+  label: string
+}
+
+/** How a module did. waiting: the new version is here, and waits for someone to agree to what it asks for. */
+export type UpdateStepState = 'queued' | 'working' | 'done' | 'waiting' | 'failed' | 'undone' | (string & {})
+
+export interface UpdateStep {
+  module: string
+  name: string
+  from: string
+  to: string
+  state: UpdateStepState
+  /** Why it failed. */
+  detail?: string
+}
+
+export interface UpdateRun {
+  startedAt: string
+  endedAt?: string
+  steps: UpdateStep[]
+}
+
+export interface UpdateRunAnswer {
+  run?: UpdateRun
+}
+
+export interface ModuleUpload {
+  /** Names it for the hour it waits. */
+  token: string
+  id: string
+  name: string
+  version: string
+  summary: string
+  fingerprint: string
+  asks: ModuleAsk[]
+  warnings: ModuleWarning[]
+}
+
+export interface UploadInstall {
+  accept?: ModuleRisk[]
 }
 
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
@@ -1772,6 +2129,14 @@ export const LIMITS = {
   ModuleChange: {
     grants: { maxItems: 64 },
   },
+  ViewSignRequest: {
+    path: { minLength: 1, maxLength: 2048 },
+    item: { minLength: 1, maxLength: 200 },
+    width: { minimum: 1, maximum: 4096 },
+  },
+  StorageValue: {
+    json: { minLength: 1, maxLength: 65536 },
+  },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
@@ -1872,6 +2237,32 @@ export const LIMITS = {
   },
   NameMark: {
     text: { maxLength: 8 },
+  },
+  StoreInstall: {
+    store: { maxLength: 64 },
+    version: { maxLength: 64 },
+    accept: { maxItems: 8 },
+  },
+  ModuleStoreAddress: {
+    url: { minLength: 1, maxLength: 500 },
+  },
+  NewModuleStore: {
+    name: { minLength: 1, maxLength: 60 },
+    url: { minLength: 1, maxLength: 500 },
+    key: { minLength: 1, maxLength: 100 },
+  },
+  UpdateAgreement: {
+    grants: { maxItems: 64 },
+  },
+  PageFailure: {
+    version: { minLength: 1, maxLength: 64 },
+    why: { maxLength: 2000 },
+  },
+  KindName: {
+    label: { maxLength: 60 },
+  },
+  UploadInstall: {
+    accept: { maxItems: 8 },
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
@@ -1975,6 +2366,16 @@ export interface ListItemsQuery {
   cursor?: string
 }
 
+/** What `getModuleSettings` can be asked. */
+export interface GetModuleSettingsQuery {
+  scope: ModuleSettingsScope
+}
+
+/** What `saveModuleSettings` can be asked. */
+export interface SaveModuleSettingsQuery {
+  scope: ModuleSettingsScope
+}
+
 /** What `getPagePersonal` can be asked. */
 export interface GetPagePersonalQuery {
   for: PersonalFor
@@ -2009,6 +2410,22 @@ export interface ResetMenuPersonalQuery {
 export interface GetPictureQuery {
   width: number
   height: number
+}
+
+/** What `removeModule` can be asked. */
+export interface RemoveModuleQuery {
+  /** Whether its data stays, for when it comes back. It does unless this says not. */
+  keepData?: boolean
+}
+
+/** What `listModuleEvents` can be asked. */
+export interface ListModuleEventsQuery {
+  /** Only this module. */
+  module?: string
+  /** Only what came before the event with this id. */
+  before?: number
+  /** At most this many, 200 otherwise. */
+  limit?: number
 }
 
 const search = (query: object | undefined): string => {
@@ -2321,6 +2738,62 @@ export const listModules = (http: Http, options?: Options): Promise<ModuleList> 
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
 /**
+ * The views of every module that is on, which of them open items and books, and the routes a view may call.
+ *
+ * Not built yet.
+ */
+export const listViews = (http: Http, options?: Options): Promise<ViewList> => http.json('GET', '/views', undefined, options)
+
+/**
+ * A short-lived signed address a view's frame can use without a session: its socket, media and image.
+ *
+ * Not built yet.
+ */
+export const signViewAddress = (http: Http, moduleId: string, viewName: string, body: ViewSignRequest, options?: Options): Promise<SignedAddress> => http.json('POST', `/modules/${segment(moduleId)}/views/${segment(viewName)}/sign`, body, options)
+
+/**
+ * The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
+ *
+ * Not built yet.
+ */
+export const listModuleStorage = (http: Http, moduleId: string, options?: Options): Promise<StorageKeys> => http.json('GET', `/modules/${segment(moduleId)}/storage`, undefined, options)
+
+/**
+ * One value this person keeps for a module. 404 when there is none.
+ *
+ * Not built yet.
+ */
+export const getModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<StorageValue> => http.json('GET', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * Keep a value for a module, in place of what was there.
+ *
+ * Not built yet.
+ */
+export const putModuleStorage = (http: Http, moduleId: string, key: string, body: StorageValue, options?: Options): Promise<void> => http.none('PUT', `/modules/${segment(moduleId)}/storage/${segment(key)}`, body, options)
+
+/**
+ * Remove a value. Removing one that isn't there is fine.
+ *
+ * Not built yet.
+ */
+export const removeModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<void> => http.none('DELETE', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
+
+/**
+ * A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
+ *
+ * Not built yet.
+ */
+export const getModuleSettings = (http: Http, moduleId: string, query: GetModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('GET', `/modules/${segment(moduleId)}/settings${search(query)}`, undefined, options)
+
+/**
+ * Change the settings given, all or none of them. null puts a default back.
+ *
+ * Not built yet.
+ */
+export const saveModuleSettings = (http: Http, moduleId: string, body: ModuleSettingsChange, query: SaveModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('PUT', `/modules/${segment(moduleId)}/settings${search(query)}`, body, options)
+
+/**
  * Say what this device can play, and get the best way to play the title on it.
  *
  * Not built yet.
@@ -2334,78 +2807,42 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
 
-/**
- * A page built for this person and this device, as an SDUI document. The first page is called home.
- *
- * Not built yet.
- */
+/** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
-/**
- * The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
- *
- * Not built yet.
- */
+/** The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks). */
 export const renderMenu = (http: Http, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', '/menu', body, options)
 
 /**
  * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getPagePersonalPath = (screenId: string, query: GetPagePersonalQuery): string => `/screens/${segment(screenId)}/personal${search(query)}`
 
-/**
- * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
- *
- * Not built yet.
- */
+/** How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view). */
 export const getPagePersonal = (http: Http, screenId: string, query: GetPagePersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getPagePersonalPath(screenId, query), undefined, options)
 
-/**
- * Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
- *
- * Not built yet.
- */
+/** Arrange a page. Only what the page allows is kept, checked with the witty-screens crate. */
 export const savePagePersonal = (http: Http, screenId: string, body: PersonalChange, query: SavePagePersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/screens/${segment(screenId)}/personal${search(query)}`, body, options)
 
-/**
- * Put a page back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put a page back as it was, for me or (an administrator) for everyone. */
 export const resetPagePersonal = (http: Http, screenId: string, query: ResetPagePersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/screens/${segment(screenId)}/personal${search(query)}`, undefined, options)
 
 /**
  * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getMenuPersonalPath = (query: GetMenuPersonalQuery): string => `/menu/personal${search(query)}`
 
-/**
- * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
- *
- * Not built yet.
- */
+/** How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal. */
 export const getMenuPersonal = (http: Http, query: GetMenuPersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getMenuPersonalPath(query), undefined, options)
 
-/**
- * Arrange the main menu. Only what the menu allows is kept.
- *
- * Not built yet.
- */
+/** Arrange the main menu. Only what the menu allows is kept. */
 export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMenuPersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/menu/personal${search(query)}`, body, options)
 
-/**
- * Put the main menu back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put the main menu back as it was, for me or (an administrator) for everyone. */
 export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
 
 /**
@@ -2431,11 +2868,7 @@ export const getPicturePath = (pictureId: string, query: GetPictureQuery): strin
  */
 export const getPicture = (http: Http, pictureId: string, query: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
-/**
- * Run a button's command from a page, and answer with what the app should do next.
- *
- * Not built yet.
- */
+/** Run a button's command from a page, and answer with what the app should do next. */
 export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)
 
 /** Whether the server is up. */
@@ -2478,6 +2911,97 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
+export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)
+
+/** Look at every store in use now. A look less than a minute old is used again. A version taken back as unsafe is turned off. */
+export const checkStores = (http: Http, options?: Options): Promise<ModuleStoreList> => http.json('POST', '/store/check', undefined, options)
+
+/** Install a module from a store, or another version of it, in the background. 409 risky or needs_modules when there is something to agree to first. */
+export const installFromStore = (http: Http, moduleId: string, body: StoreInstall, options?: Options): Promise<Task> => http.json('POST', `/store/modules/${segment(moduleId)}/install`, body, options)
+
+/** Update every module that has a newer version and isn't pinned, in the background. */
+export const updateAllModules = (http: Http, options?: Options): Promise<Task> => http.json('POST', '/store/update-all', undefined, options)
+
+/** How each module did the last time every module was updated, or does now. */
+export const getUpdateRun = (http: Http, options?: Options): Promise<UpdateRunAnswer> => http.json('GET', '/store/run', undefined, options)
+
+/** Forget the last run. What it did stays. */
+export const forgetUpdateRun = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/store/run', undefined, options)
+
+/** Take the last run back, in the background: each module it updated goes back to the version it had. Takes a confirmed session. */
+export const undoUpdateRun = (http: Http, options?: Options): Promise<Task> => http.json('POST', '/store/run/undo', undefined, options)
+
+/** Where modules come from. */
+export const listModuleStores = (http: Http, options?: Options): Promise<ModuleStoreList> => http.json('GET', '/store/stores', undefined, options)
+
+/** Add a store, after previewModuleStore. The key has to be the one its catalogue is signed with. Takes a confirmed session. */
+export const addModuleStore = (http: Http, body: NewModuleStore, options?: Options): Promise<ModuleStore> => http.json('POST', '/store/stores', body, options)
+
+/** Look at a store without adding it: what it offers, and the key it's signed with. One on the home network takes a confirmed session. */
+export const previewModuleStore = (http: Http, body: ModuleStoreAddress, options?: Options): Promise<ModuleStorePreview> => http.json('POST', '/store/stores/preview', body, options)
+
+/** Use a store, or not. */
+export const setModuleStore = (http: Http, storeId: string, body: ModuleStoreChange, options?: Options): Promise<ModuleStore> => http.json('PUT', `/store/stores/${segment(storeId)}`, body, options)
+
+/** Remove a store. Modules that came from it stay. This project's own can only be turned off. */
+export const removeModuleStore = (http: Http, storeId: string, options?: Options): Promise<void> => http.none('DELETE', `/store/stores/${segment(storeId)}`, undefined, options)
+
+/** Look at one store now. */
+export const checkModuleStore = (http: Http, storeId: string, options?: Options): Promise<ModuleStore> => http.json('POST', `/store/stores/${segment(storeId)}/check`, undefined, options)
+
+/** Remove a module. 409 needed when libraries or modules that are on can't do without it. */
+export const removeModule = (http: Http, moduleId: string, query?: RemoveModuleQuery, options?: Options): Promise<void> => http.none('DELETE', `/store/installed/${segment(moduleId)}${search(query)}`, undefined, options)
+
+/** Keep a module at its version, or let it update itself. */
+export const setModuleUpdates = (http: Http, moduleId: string, body: ModuleUpdatesChange, options?: Options): Promise<ManagedModule> => http.json('PUT', `/store/installed/${segment(moduleId)}/updates`, body, options)
+
+/** Go back to the version before. It stays there until it is unpinned. */
+export const rollBackModule = (http: Http, moduleId: string, options?: Options): Promise<Module> => http.json('POST', `/store/installed/${segment(moduleId)}/rollback`, undefined, options)
+
+/** Agree to what a waiting update asks for, and run it. */
+export const agreeToUpdate = (http: Http, moduleId: string, body: UpdateAgreement, options?: Options): Promise<Module> => http.json('POST', `/store/installed/${segment(moduleId)}/pending`, body, options)
+
+/** Let a waiting update go. The next update offers it again. */
+export const declineUpdate = (http: Http, moduleId: string, options?: Options): Promise<void> => http.none('DELETE', `/store/installed/${segment(moduleId)}/pending`, undefined, options)
+
+/** Take back what was accepted to have this version: the version before runs again, or the module is turned off. Takes a confirmed session. */
+export const takeBackAcceptance = (http: Http, moduleId: string, options?: Options): Promise<Module> => http.json('DELETE', `/store/installed/${segment(moduleId)}/accepted`, undefined, options)
+
+/** Say that a module's page failed in this browser. Three from administrators in a day, and the version makes way for the one before. */
+export const reportModulePage = (http: Http, moduleId: string, body: PageFailure, options?: Options): Promise<void> => http.none('POST', `/store/installed/${segment(moduleId)}/reports`, body, options)
+
+/**
+ * A module's icon.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getModuleIconPath = (moduleId: string): string => `/store/installed/${segment(moduleId)}/icon`
+
+/** A module's icon. */
+export const getModuleIcon = (http: Http, moduleId: string, options?: Options): Promise<Response> => http.raw('GET', getModuleIconPath(moduleId), undefined, options)
+
+/** The licences of a module, and of what it is made of. */
+export const getModuleNotices = (http: Http, moduleId: string, options?: Options): Promise<ModuleNotices> => http.json('GET', `/store/installed/${segment(moduleId)}/notices`, undefined, options)
+
+/** What happened to modules and stores, and who did it, the latest first. */
+export const listModuleEvents = (http: Http, query?: ListModuleEventsQuery, options?: Options): Promise<ModuleEventList> => http.json('GET', `/store/audit${search(query)}`, undefined, options)
+
+/** The kinds of library that installed modules add. */
+export const listModuleKinds = (http: Http, options?: Options): Promise<ModuleKindList> => http.json('GET', '/store/kinds', undefined, options)
+
+/** Call a kind of library something else. */
+export const nameModuleKind = (http: Http, kind: string, body: KindName, options?: Options): Promise<ModuleKindList> => http.json('PUT', `/store/kinds/${segment(kind)}/label`, body, options)
+
+/** Send a package (.wmod), to be looked at before it's installed. */
+export const uploadModule = (http: Http, options?: Options): Promise<Response> => http.raw('POST', '/store/uploads', undefined, options)
+
+/** Let a package that was sent go. */
+export const discardUpload = (http: Http, token: string, options?: Options): Promise<void> => http.none('DELETE', `/store/uploads/${segment(token)}`, undefined, options)
+
+/** Install a package that was sent. 409 risky when there is something to accept first. */
+export const installUpload = (http: Http, token: string, body: UploadInstall, options?: Options): Promise<Module> => http.json('POST', `/store/uploads/${segment(token)}/install`, body, options)
 
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

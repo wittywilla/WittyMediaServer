@@ -16,6 +16,9 @@ ALTER TABLE modules ADD COLUMN store TEXT;
 -- A JSON list of the problems an administrator accepted to have this version.
 ALTER TABLE modules ADD COLUMN accepted TEXT NOT NULL DEFAULT '[]';
 
+-- Whether it was removed and its data kept: only its maker's versions get that data without being asked about.
+ALTER TABLE modules ADD COLUMN removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1));
+
 -- Where modules come from: an address of a signed catalogue, and the key it has to be signed with.
 CREATE TABLE module_stores (
   id         TEXT PRIMARY KEY,

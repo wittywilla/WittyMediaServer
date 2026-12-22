@@ -5,7 +5,7 @@
 # /modules/{moduleId}/ is the module's own.
 #
 # Where something about a version has to be accepted first, the answer is 409 `risky`, and `errors` has one entry for
-# each: its field is /accept/ and the ModuleRisk, its detail says what it is. Accepting server or key takes a session
+# each: its field is /accept/ and the ModuleRisk, its detail says what it is. Accepting older, server or key takes a session
 # whose password was given lately (403 confirm_needed).
 paths:
   /store:
@@ -96,7 +96,7 @@ paths:
     post:
       operationId: undoUpdateRun
       tags: [store]
-      summary: 'Take the last run back, in the background: each module it updated goes back to the version it had.'
+      summary: 'Take the last run back, in the background: each module it updated goes back to the version it had. Takes a confirmed session.'
       x-witty-auth: admin
       responses:
         '202':
@@ -139,7 +139,7 @@ paths:
     post:
       operationId: previewModuleStore
       tags: [store]
-      summary: 'Look at a store without adding it: what it offers, and the key it''s signed with.'
+      summary: 'Look at a store without adding it: what it offers, and the key it''s signed with. One on the home network takes a confirmed session.'
       x-witty-auth: admin
       requestBody:
         required: true
@@ -282,7 +282,7 @@ paths:
     delete:
       operationId: takeBackAcceptance
       tags: [store]
-      summary: 'Take back what was accepted to have this version: the version before runs again, or the module is turned off.'
+      summary: 'Take back what was accepted to have this version: the version before runs again, or the module is turned off. Takes a confirmed session.'
       x-witty-auth: admin
       parameters:
         - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }

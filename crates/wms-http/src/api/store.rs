@@ -65,8 +65,11 @@ impl StoreApi for App {
             let told = |percent, words: String| progress.report(percent, words);
             let run = m.update_all(false, &by, &told).await.map_err(unfinished)?;
             let count = |state| run.steps.iter().filter(|s| s.state == state).count();
-            let (done, waiting, failed) =
-                (count(modules::StepState::Done), count(modules::StepState::Waiting), count(modules::StepState::Failed));
+            let (done, waiting, failed) = (
+                count(modules::StepState::Done),
+                count(modules::StepState::Waiting),
+                count(modules::StepState::Failed),
+            );
             if run.steps.is_empty() {
                 return Ok("Every module is up to date.".into());
             }
@@ -86,6 +89,8 @@ impl StoreApi for App {
     }
 
     async fn undo_update_run(&self, caller: Caller) -> Outcome<Task> {
+        // What an older version lacks may be a fix that matters.
+        caller.viewer()?.confirmed().map_err(problem)?;
         let (m, by) = (self.running_modules()?.clone(), actor(&caller)?);
         if m.last_run().await.map_err(trouble)?.is_none() {
             return Err(Problem::not_found());
@@ -105,22 +110,27 @@ impl StoreApi for App {
     async fn add_module_store(&self, caller: Caller, body: NewModuleStore) -> Outcome<ModuleStore> {
         // Whoever holds a store's key can offer programs to run here.
         caller.viewer()?.confirmed().map_err(problem)?;
-        let new = modules::NewStore {
-            name: body.name,
-            url: body.url,
-            key: body.key,
-            private: body.private.unwrap_or(false),
-        };
+        let new =
+            modules::NewStore { name: body.name, url: body.url, key: body.key, private: body.private.unwrap_or(false) };
         Ok(store(self.running_modules()?.add_store(new, actor(&caller)?).await.map_err(trouble)?).into())
     }
 
-    async fn preview_module_store(&self, _: Caller, body: ModuleStoreAddress) -> Outcome<ModuleStorePreview> {
+    async fn preview_module_store(&self, caller: Caller, body: ModuleStoreAddress) -> Outcome<ModuleStorePreview> {
+        // The server would otherwise look around the home network for whoever got hold of a session.
+        if body.private == Some(true) {
+            caller.viewer()?.confirmed().map_err(problem)?;
+        }
         let m = self.running_modules()?;
         let p = m.preview_store(&body.url, body.private.unwrap_or(false)).await.map_err(trouble)?;
         Ok(ModuleStorePreview { key: p.key, fingerprint: p.fingerprint, modules: p.modules }.into())
     }
 
-    async fn set_module_store(&self, caller: Caller, store_id: String, body: ModuleStoreChange) -> Outcome<ModuleStore> {
+    async fn set_module_store(
+        &self,
+        caller: Caller,
+        store_id: String,
+        body: ModuleStoreChange,
+    ) -> Outcome<ModuleStore> {
         let changed = self.running_modules()?.set_store(&store_id, body.enabled, actor(&caller)?).await;
         Ok(store(changed.map_err(trouble)?).into())
     }
@@ -167,6 +177,7 @@ impl StoreApi for App {
     }
 
     async fn take_back_acceptance(&self, caller: Caller, module_id: String) -> Outcome<Module> {
+        caller.viewer()?.confirmed().map_err(problem)?;
         Ok(module(self.running_modules()?.take_back(&module_id, &actor(&caller)?).await.map_err(trouble)?).into())
     }
 
@@ -385,7 +396,7 @@ fn stores(all: Vec<modules::Store>) -> Vec<ModuleStore> {
     all.into_iter().map(store).collect()
 }
 
-fn run(r: modules::Run) -> UpdateRun {
+fn run(r: modules::UpdateRun) -> UpdateRun {
     let step = |s: modules::Step| UpdateStep {
         module: s.module,
         name: s.name,

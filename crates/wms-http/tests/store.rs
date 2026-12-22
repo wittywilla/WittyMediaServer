@@ -131,11 +131,11 @@ async fn a_module_comes_from_a_store_and_goes() {
     owner.set_module_store(&official.id, &ModuleStoreChange { enabled: false }).await.unwrap();
 
     let at = ModuleStoreAddress { url: format!("{}/catalog.json", shop.base), private: Some(true) };
+    assert_eq!(code(owner.preview_module_store(&at).await), "confirm_needed");
+    owner.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
     let seen = owner.preview_module_store(&at).await.unwrap();
     assert_eq!(seen.modules, ["One"]);
     let new = NewModuleStore { name: "Shop".into(), url: at.url, key: seen.key, private: Some(true) };
-    assert_eq!(code(owner.add_module_store(&new).await), "confirm_needed");
-    owner.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
     let store = owner.add_module_store(&new).await.unwrap();
     assert_eq!(store.fingerprint, seen.fingerprint);
     assert!(owner.check_module_store(&store.id).await.unwrap().problem.is_none());

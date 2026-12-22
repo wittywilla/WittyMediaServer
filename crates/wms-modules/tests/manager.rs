@@ -558,6 +558,37 @@ async fn a_file_is_held_until_its_sender_decides() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn data_that_was_kept_is_for_its_maker() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    let save = |tx: &wms_db::rusqlite::Transaction<'_>| {
+        Ok::<_, Error>(tx.execute("INSERT INTO module_store VALUES ('one', 'seen', '7', 1)", [])?)
+    };
+    s.db.write(save).await.unwrap();
+    let count = async || {
+        let sql = "SELECT count(*) FROM module_store";
+        s.db.read(move |c| Ok::<i64, Error>(c.query_row(sql, [], |r| r.get(0))?)).await.unwrap()
+    };
+    s.m.remove("one", true, &by()).await.unwrap();
+    assert!(s.m.list().await.unwrap().is_empty() && s.m.managed().await.unwrap().is_empty());
+    assert_eq!((count().await, s.m.offers().await.unwrap()[0].installed.clone()), (1, None));
+    // Another maker's module of the same name doesn't get it unasked.
+    let other = Key::new(s.data.path(), "other.key");
+    let f = NamedTempFile::new_in(s.data.path()).unwrap();
+    made("one", "1.0.0").pack(f.path(), &other);
+    assert!(matches!(s.m.install(f.path(), &by()).await, Err(Error::Package(_))));
+    let held = s.m.hold(f).await.unwrap();
+    assert_eq!(held.warnings.iter().map(|w| w.risk).collect::<Vec<_>>(), [Risk::Key]);
+
+    let back = s.install(want("one")).await.unwrap();
+    assert!(!back.enabled && back.grants.is_empty(), "it's agreed to anew");
+    assert_eq!(count().await, 1, "what it stored is there again");
+    s.m.remove("one", false, &by()).await.unwrap();
+    assert_eq!(count().await, 0);
+    s.m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn what_a_module_needs_comes_too() {
     let needs = made("one", "1.0.0").with(json!({"requires": {"two": "^1.0.0"}}));
     let s = Server::with(&[needs, made("two", "1.0.0")]).await;

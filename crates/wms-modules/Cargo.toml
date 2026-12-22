@@ -32,8 +32,13 @@ witty-manifest.workspace = true
 witty-schemas.workspace = true
 wms-db.workspace = true
 wms-net.workspace = true
+wms-guard.workspace = true
+wms-media.workspace = true
+wms-notify.workspace = true
+wms-play.workspace = true
 
 [dev-dependencies]
+wms-core.workspace = true
 witty.workspace = true
 witty-engine.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }

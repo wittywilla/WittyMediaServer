@@ -91,9 +91,10 @@ impl Risk {
         }
     }
 
-    /// Whether accepting it takes the administrator's password: it may let in code nobody vouched for.
+    /// Whether accepting it takes the administrator's password: it may let in code nobody vouched for, or bring back
+    /// a hole that was closed.
     pub fn serious(self) -> bool {
-        matches!(self, Risk::Server | Risk::Key)
+        matches!(self, Risk::Older | Risk::Server | Risk::Key)
     }
 }
 
@@ -423,6 +424,15 @@ fn newer(a: &str, b: &str) -> bool {
     }
 }
 
+/// Every module of every catalogue, with its store.
+fn listed(catalogs: &[(Store, catalog::Catalog)]) -> Vec<(&Store, &catalog::Module)> {
+    let mut all = Vec::new();
+    for (s, c) in catalogs {
+        all.extend(c.modules.iter().map(|m| (s, m)));
+    }
+    all
+}
+
 /// Whether a module API this server has is one a module can use.
 fn api_refusal(needs: &str) -> Option<Refusal> {
     let number = |s: &str| -> Option<(u64, u64)> {
@@ -554,7 +564,10 @@ impl Modules {
                 warn(Risk::Older, format!("It's older than {is}, which is installed."));
             }
             if by != module.publisher {
-                warn(Risk::Key, "It's signed by someone else than the version installed.".into());
+                warn(
+                    Risk::Key,
+                    "It's signed by someone else than the one this server has, or had, and gets its data.".into(),
+                );
             }
         }
         if fits(&v.server, &self.0.version) != Some(true) {
@@ -575,7 +588,7 @@ impl Modules {
     /// Each installed module's version and key.
     async fn installed_versions(&self) -> Result<Vec<(String, String, String)>, Error> {
         let read = self.0.db.read(|c| {
-            let mut q = c.prepare("SELECT id, version, signed_by FROM modules")?;
+            let mut q = c.prepare("SELECT id, iif(removed, '', version), signed_by FROM modules")?;
             let all = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
             Ok::<Vec<_>, Error>(all.collect::<Result<_, _>>()?)
         });
@@ -599,8 +612,8 @@ impl Modules {
                     categories: m.categories.clone(),
                     repo: m.repo.clone(),
                     fingerprint: fingerprint(&m.publisher),
-                    installed: there.map(|(v, _)| v.to_owned()),
-                    other_maker: there.is_some_and(|(_, by)| by != m.publisher),
+                    installed: there.map(|(v, _)| v.to_owned()).filter(|v| !v.is_empty()),
+                    other_maker: there.is_some_and(|(v, by)| !v.is_empty() && by != m.publisher),
                     versions: m.versions.iter().map(|v| self.offered(&store, m, v, there, &failed)).collect(),
                 });
             }
@@ -646,7 +659,7 @@ impl Modules {
                 let unagreed = unagreed(manifest.as_ref()?, &new, &r.grants);
                 Some(Pending { version: v.into(), asks: crate::asks(&new), new: unagreed })
             });
-            let theirs = catalogs.iter().flat_map(|(s, c)| c.modules.iter().map(move |m| (s, m)));
+            let theirs = listed(&catalogs).into_iter();
             let mut theirs = theirs.filter(|(_, m)| m.id == r.id && m.publisher == k.signed_by);
             let taken_back =
                 theirs.find_map(|(s, m)| Some(withdrawn(&self.withdrawn(&s.id, m)?, &r.version)?.reason.clone()));
@@ -682,7 +695,7 @@ impl Modules {
             if fits(&self.manifest(&m.id, &m.version)?.server, next) == Some(true) {
                 continue;
             }
-            let theirs = catalogs.iter().flat_map(|(s, c)| c.modules.iter().map(move |m| (s, m)));
+            let theirs = listed(&catalogs).into_iter();
             let ready = theirs.filter(|(_, o)| o.id == m.id).flat_map(|(s, o)| {
                 let bad = self.withdrawn(&s.id, o);
                 let good = move |v: &&catalog::Version| bad.as_ref().is_none_or(|w| withdrawn(w, &v.version).is_none());
@@ -825,9 +838,9 @@ impl Modules {
     pub async fn plan(&self, wanted: Wanted) -> Result<Plan, Error> {
         let Wanted { module: id, store, version, accept, with_needed } = wanted;
         let row = self.kept(&id).await?;
-        // Its files may be gone, as after a backup came back on another computer: then there's nothing to compare with.
+        // A module that was removed left its data, which is its maker's: an empty version says there's no older one.
         let there = match &row {
-            Some(k) => self.get(&id).await.ok().map(|m| (m.version, k.signed_by.clone())),
+            Some(k) => Some((self.get(&id).await.map(|m| m.version).unwrap_or_default(), k.signed_by.clone())),
             None => None,
         };
         let failed = {
@@ -1018,7 +1031,7 @@ impl Modules {
                     "INSERT INTO modules (id, version, signed_by, installed_at, store, accepted, pinned)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (id) DO UPDATE SET version = ?2,
                      enabled = enabled AND signed_by = ?3, signed_by = ?3, installed_at = ?4, store = ?5, accepted = ?6,
-                     previous = NULL, pending = NULL",
+                     previous = NULL, pending = NULL, removed = 0",
                     params![row, version, signed, Timestamp::now().as_second(), store, accepted, pinned],
                 )?;
                 note(tx, &row, "installed", Some(&version), &actor, detail.as_deref())
@@ -1171,8 +1184,7 @@ impl Modules {
         }
         let name = now.manifest.data.as_ref().map(|d| d.migrations.as_str()).unwrap_or_default();
         let process = now.processes.get(name).ok_or_else(|| Error::Invalid(format!("{id} has no process {name}")))?;
-        let mut asked = self.asked(id, now, None, name);
-        asked.context.deadline = Some(Timestamp::now() + MOVE_TIME);
+        let asked = crate::asked(&self.0, id, now, None, None, name, MOVE_TIME);
         self.set_shape(id, format, true).await?;
         tracing::info!(module = id, from = format, to = wants, "moving a module's data");
         let body = witty_api::module::Migrate { from: format.into(), to: wants.into() };
@@ -1226,7 +1238,7 @@ impl Modules {
     pub(crate) async fn halt(&self, id: &str) {
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
-            r.stop().await;
+            self.0.halt(id, &r).await;
         }
         self.0.signer.revoke(id);
     }
@@ -1278,12 +1290,14 @@ impl Modules {
             let missing = if m.status_note.is_empty() { "Parts of it are missing." } else { &m.status_note };
             warn(Risk::Unfinished, format!("Its makers say it isn't finished: {missing}"));
         }
-        if let (Some(k), Ok(there)) = (self.kept(&m.id).await?, self.get(&m.id).await) {
-            if newer(&there.version, &m.version) {
-                warn(Risk::Older, format!("It's older than {}, which is installed.", there.version));
+        if let Some(k) = self.kept(&m.id).await? {
+            let there = self.get(&m.id).await.map(|t| t.version).unwrap_or_default();
+            if newer(&there, &m.version) {
+                warn(Risk::Older, format!("It's older than {there}, which is installed."));
             }
             if k.signed_by != by {
-                warn(Risk::Key, "It's signed by someone else than the version installed.".into());
+                let words = "It's signed by someone else than the one this server has, or had, and gets its data.";
+                warn(Risk::Key, words.into());
             }
         }
         if fits(&m.server, &self.0.version) != Some(true) {
@@ -1343,12 +1357,13 @@ impl Modules {
         let _one = self.0.changing.lock().await;
         let staged = self.stage(file.to_owned(), None, &accepted, None).await?;
         let (id, version) = (&staged.0.manifest.id, &staged.0.manifest.version);
-        if let (Some(k), Ok(there)) = (self.kept(id).await?, self.get(id).await) {
+        if let Some(k) = self.kept(id).await? {
             if k.signed_by != staged.0.by && !accepted.contains(&Risk::Key) {
-                return Err(Error::Package("it's signed by someone else than the version installed".into()));
+                return Err(Error::Package("it's signed by someone else than the one this server has, or had".into()));
             }
-            if newer(&there.version, version) && !accepted.contains(&Risk::Older) {
-                return Err(Error::Package(format!("it's {version}, and {} is installed", there.version)));
+            let there = self.get(id).await.map(|t| t.version).unwrap_or_default();
+            if newer(&there, version) && !accepted.contains(&Risk::Older) {
+                return Err(Error::Package(format!("it's {version}, and {there} is installed")));
             }
         }
         self.bring(staged, Origin { store: None, accepted }, by).await
@@ -1513,13 +1528,24 @@ impl Modules {
         self.halt(id).await;
         let (row, by) = (id.to_owned(), by.clone());
         let write = self.0.db.write(move |tx| {
-            tx.execute("DELETE FROM modules WHERE id = ?1", [&row])?;
+            if keep_data {
+                // Its settings, its secrets and what it stored stay with its data, for whoever made it.
+                tx.execute(
+                    "UPDATE modules SET removed = 1, enabled = 0, grants = '[]', previous = NULL, pending = NULL,
+                     pinned = 0, auto_update = 0, accepted = '[]' WHERE id = ?1",
+                    [&row],
+                )?;
+            } else {
+                // What it kept through the Host API goes with it (ON DELETE CASCADE).
+                tx.execute("DELETE FROM modules WHERE id = ?1", [&row])?;
+            }
             tx.execute("DELETE FROM module_failed WHERE module = ?1", [&row])?;
             note(tx, &row, "removed", Some(&was.version), &by, (!keep_data).then_some("Its data went too."))
         });
         write.await?;
         gone(&self.0.root.join(id))?;
         gone(&self.0.before.join(id))?;
+        gone(&self.0.events.join(id))?;
         if keep_data {
             return Ok(());
         }
@@ -1627,7 +1653,7 @@ impl Modules {
         let catalogs = self.catalogs().await?;
         for m in self.list().await?.into_iter().filter(|m| m.enabled) {
             let Some(k) = self.kept(&m.id).await? else { continue };
-            let theirs = catalogs.iter().flat_map(|(s, c)| c.modules.iter().map(move |t| (s, t)));
+            let theirs = listed(&catalogs).into_iter();
             let mut theirs = theirs.filter(|(_, t)| t.id == m.id && t.publisher == k.signed_by);
             let bad = theirs.find_map(|(s, t)| withdrawn(&self.withdrawn(&s.id, t)?, &m.version).cloned());
             let Some(e) = bad.filter(|e| e.severity == Severity::Security) else { continue };
@@ -1739,7 +1765,7 @@ impl Modules {
     /// Installs again the modules whose files aren't here, as after a backup came back on another computer.
     async fn bring_back(&self) -> Result<(), Error> {
         let read = self.0.db.read(|c| {
-            let mut q = c.prepare("SELECT id, version, store FROM modules WHERE store IS NOT NULL")?;
+            let mut q = c.prepare("SELECT id, version, store FROM modules WHERE store IS NOT NULL AND removed = 0")?;
             let all = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
             Ok::<Vec<(String, String, String)>, Error>(all.collect::<Result<_, _>>()?)
         });

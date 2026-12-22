@@ -108,7 +108,6 @@ pub fn before_update(turned_off: Vec<TurnedOff>, next: &str) -> Option<BeforeUpd
 mod tests {
     use super::*;
 
-
     fn m(id: &str, to: Option<&str>) -> (String, String, String, Option<String>) {
         (id.into(), id.to_uppercase(), "0.7.20".into(), to.map(str::to_owned))
     }

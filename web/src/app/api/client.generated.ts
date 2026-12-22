@@ -1559,35 +1559,6 @@ export interface ModuleStepList {
   steps: ModuleStep[]
 }
 
-/** needs-update: a version for this server is ready. not-ready: there is none yet. withdrawn: taken back by its publisher. refused: its signature or publisher is not accepted. offline: there is no way to check. */
-export type PostUpdateSituation = 'needs-update' | 'not-ready' | 'withdrawn' | 'refused' | 'offline' | (string & {})
-
-export interface PostUpdateModule {
-  id: string
-  name: string
-  /** The version installed. */
-  version: string
-  situation: PostUpdateSituation
-  /** The version that would replace it. */
-  offer?: string
-  why?: string
-  /** An administrator chose to keep it turned off for now. */
-  keptOff: boolean
-}
-
-export interface PostUpdate {
-  /** The server was updated, and nobody has finished the setup after it. */
-  pending: boolean
-  /** The version updated from, while pending. */
-  from?: string
-  version: string
-  /** The server's name. */
-  server: string
-  modules: PostUpdateModule[]
-  /** How many still need a choice. */
-  left: number
-}
-
 /** The server's regular jobs. housekeeping clears out what's no longer needed, and runs daily by itself. */
 export type Job = 'housekeeping' | (string & {})
 
@@ -2569,18 +2540,6 @@ export const listModuleSteps = (http: Http, options?: Options): Promise<ModuleSt
 
 /** Put a module's setup step off, or record it as done. 404 for a step no installed module declares. */
 export const setModuleStep = (http: Http, moduleId: string, stepId: string, body: ModuleStepChange, options?: Options): Promise<void> => http.none('PUT', `/setup/module-steps/${segment(moduleId)}/${segment(stepId)}`, body, options)
-
-/** The setup after an update, with the modules that need a choice. */
-export const getPostUpdate = (http: Http, options?: Options): Promise<PostUpdate> => http.json('GET', '/setup/update', undefined, options)
-
-/** Finish the setup after an update. 409, naming them, while modules still need a choice. */
-export const finishPostUpdate = (http: Http, options?: Options): Promise<PostUpdate> => http.json('POST', '/setup/update/finish', undefined, options)
-
-/** Remove a module that needs a choice. Its settings and data stay. 409 for any other module. */
-export const removeModuleAfterUpdate = (http: Http, moduleId: string, options?: Options): Promise<PostUpdate> => http.json('DELETE', `/setup/update/modules/${segment(moduleId)}`, undefined, options)
-
-/** Keep a module turned off until there is a version for this server. 409 when it has an update, was withdrawn, or needs no choice. */
-export const keepModuleOff = (http: Http, moduleId: string, options?: Options): Promise<PostUpdate> => http.json('POST', `/setup/update/modules/${segment(moduleId)}/keep-off`, undefined, options)
 
 /** The work the server is doing and has done lately, the newest first. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

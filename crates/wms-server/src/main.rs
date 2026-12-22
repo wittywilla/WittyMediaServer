@@ -189,8 +189,6 @@ async fn start(
         }
     };
     let core = Core::new(db).await?;
-    // Notices an update to a new minor version, whose setup an administrator then finishes.
-    core.post_update_from(env!("CARGO_PKG_VERSION")).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     // After a move of the data folder, the port that answered while it was copied.
     let listener = match started.take_port() {

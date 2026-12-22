@@ -752,38 +752,6 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
-    Operation {
-        id: "getPostUpdate",
-        method: "GET",
-        path: "/setup/update",
-        auth: Auth::Admin,
-        planned: false,
-        max_body: None,
-    },
-    Operation {
-        id: "finishPostUpdate",
-        method: "POST",
-        path: "/setup/update/finish",
-        auth: Auth::Admin,
-        planned: false,
-        max_body: None,
-    },
-    Operation {
-        id: "removeModuleAfterUpdate",
-        method: "DELETE",
-        path: "/setup/update/modules/{moduleId}",
-        auth: Auth::Admin,
-        planned: false,
-        max_body: None,
-    },
-    Operation {
-        id: "keepModuleOff",
-        method: "POST",
-        path: "/setup/update/modules/{moduleId}/keep-off",
-        auth: Auth::Admin,
-        planned: false,
-        max_body: None,
-    },
     Operation { id: "listTasks", method: "GET", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation { id: "startTask", method: "POST", path: "/tasks", auth: Auth::Admin, planned: false, max_body: None },
     Operation {
@@ -1313,18 +1281,6 @@ pub trait SetupApi: Host {
         step_id: String,
         body: ModuleStepChange,
     ) -> impl Future<Output = Outcome<()>> + Send;
-    /// The setup after an update, with the modules that need a choice.
-    fn get_post_update(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<PostUpdate>> + Send;
-    /// Finish the setup after an update. 409, naming them, while modules still need a choice.
-    fn finish_post_update(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<PostUpdate>> + Send;
-    /// Remove a module that needs a choice. Its settings and data stay. 409 for any other module.
-    fn remove_module_after_update(
-        &self,
-        ctx: Self::Ctx,
-        module_id: String,
-    ) -> impl Future<Output = Outcome<PostUpdate>> + Send;
-    /// Keep a module turned off until there is a version for this server. 409 when it has an update, was withdrawn, or needs no choice.
-    fn keep_module_off(&self, ctx: Self::Ctx, module_id: String) -> impl Future<Output = Outcome<PostUpdate>> + Send;
 }
 
 /// The `tasks` operations.
@@ -2175,48 +2131,18 @@ pub fn router<
         rt::on(&OPERATIONS[106], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.get_post_update(ctx).await?;
-                Ok(rt::json(200, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[107], &host, |host, ctx, call| {
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.finish_post_update(ctx).await?;
-                Ok(rt::json(200, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[108], &host, |host, ctx, call| {
-            let module_id = call.path("moduleId")?;
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.remove_module_after_update(ctx, module_id).await?;
-                Ok(rt::json(200, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[109], &host, |host, ctx, call| {
-            let module_id = call.path("moduleId")?;
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.keep_module_off(ctx, module_id).await?;
-                Ok(rt::json(200, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[110], &host, |host, ctx, call| {
-            drop(call);
-            Ok(Box::pin(async move {
                 let reply = host.list_tasks(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[111], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[107], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[112], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[108], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2224,7 +2150,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[113], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[109], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -2232,35 +2158,35 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[114], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[110], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[115], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[111], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[116], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[112], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[117], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[113], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[118], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[114], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

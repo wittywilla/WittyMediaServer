@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
 #
-# First-run setup, a module's own setup steps, and the setup after an update. Making the first account is in
-# accounts.yaml.
+# First-run setup and a module's own setup steps. Making the first account is in accounts.yaml.
 paths:
   /setup:
     get:
@@ -80,64 +79,6 @@ paths:
       responses:
         '204': { description: 'Saved.' }
         default: { $ref: '#/components/responses/Problem' }
-  /setup/update:
-    get:
-      operationId: getPostUpdate
-      tags: [setup]
-      summary: The setup after an update, with the modules that need a choice.
-      x-witty-auth: admin
-      responses:
-        '200':
-          description: Where it is.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PostUpdate' }
-        default: { $ref: '#/components/responses/Problem' }
-  /setup/update/finish:
-    post:
-      operationId: finishPostUpdate
-      tags: [setup]
-      summary: Finish the setup after an update. 409, naming them, while modules still need a choice.
-      x-witty-auth: admin
-      responses:
-        '200':
-          description: Where it is now.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PostUpdate' }
-        default: { $ref: '#/components/responses/Problem' }
-  /setup/update/modules/{moduleId}:
-    delete:
-      operationId: removeModuleAfterUpdate
-      tags: [setup]
-      summary: Remove a module that needs a choice. Its settings and data stay. 409 for any other module.
-      x-witty-auth: admin
-      parameters:
-        - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
-      responses:
-        '200':
-          description: Where setup is now.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PostUpdate' }
-        default: { $ref: '#/components/responses/Problem' }
-  /setup/update/modules/{moduleId}/keep-off:
-    post:
-      operationId: keepModuleOff
-      tags: [setup]
-      summary: >-
-        Keep a module turned off until there is a version for this server. 409 when it has an update, was withdrawn,
-        or needs no choice.
-      x-witty-auth: admin
-      parameters:
-        - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
-      responses:
-        '200':
-          description: Where setup is now.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PostUpdate' }
-        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     SetupStep:
@@ -190,30 +131,3 @@ components:
       required: [steps]
       properties:
         steps: { type: array, items: { $ref: '#/components/schemas/ModuleStep' } }
-    PostUpdateSituation:
-      type: string
-      description: >-
-        needs-update: a version for this server is ready. not-ready: there is none yet. withdrawn: taken back by its
-        publisher. refused: its signature or publisher is not accepted. offline: there is no way to check.
-      enum: [needs-update, not-ready, withdrawn, refused, offline]
-    PostUpdateModule:
-      type: object
-      required: [id, name, version, situation, keptOff]
-      properties:
-        id: { type: string }
-        name: { type: string }
-        version: { type: string, description: 'The version installed.' }
-        situation: { $ref: '#/components/schemas/PostUpdateSituation' }
-        offer: { type: string, description: 'The version that would replace it.' }
-        why: { type: string }
-        keptOff: { type: boolean, description: 'An administrator chose to keep it turned off for now.' }
-    PostUpdate:
-      type: object
-      required: [pending, version, server, modules, left]
-      properties:
-        pending: { type: boolean, description: 'The server was updated, and nobody has finished the setup after it.' }
-        from: { type: string, description: 'The version updated from, while pending.' }
-        version: { type: string }
-        server: { type: string, description: 'The server''s name.' }
-        modules: { type: array, items: { $ref: '#/components/schemas/PostUpdateModule' } }
-        left: { type: integer, format: int32, description: 'How many still need a choice.' }

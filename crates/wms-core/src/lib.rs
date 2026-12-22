@@ -4,7 +4,6 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
-mod after_update;
 mod events;
 mod first_run;
 mod guessing;

@@ -605,26 +605,6 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::PUT, path(&["setup", "module-steps", module_id, step_id])?, Some(body)).await
     }
 
-    /// The setup after an update, with the modules that need a choice.
-    pub async fn get_post_update(&self) -> Result<PostUpdate, Error> {
-        self.send(Method::GET, path(&["setup", "update"])?, None::<&()>).await
-    }
-
-    /// Finish the setup after an update. 409, naming them, while modules still need a choice.
-    pub async fn finish_post_update(&self) -> Result<PostUpdate, Error> {
-        self.send(Method::POST, path(&["setup", "update", "finish"])?, None::<&()>).await
-    }
-
-    /// Remove a module that needs a choice. Its settings and data stay. 409 for any other module.
-    pub async fn remove_module_after_update(&self, module_id: &str) -> Result<PostUpdate, Error> {
-        self.send(Method::DELETE, path(&["setup", "update", "modules", module_id])?, None::<&()>).await
-    }
-
-    /// Keep a module turned off until there is a version for this server. 409 when it has an update, was withdrawn, or needs no choice.
-    pub async fn keep_module_off(&self, module_id: &str) -> Result<PostUpdate, Error> {
-        self.send(Method::POST, path(&["setup", "update", "modules", module_id, "keep-off"])?, None::<&()>).await
-    }
-
     /// The work the server is doing and has done lately, the newest first.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await

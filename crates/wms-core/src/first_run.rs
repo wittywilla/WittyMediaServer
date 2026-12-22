@@ -27,12 +27,12 @@ const NOTICE: &str = "noticeAcknowledged";
 /// Before a module's setup step: `moduleStep/<module>/<step>`.
 const MODULE_STEP: &str = "moduleStep/";
 
-pub(crate) fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
+fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
     let mut query = c.prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
     Ok(query.query_row([key], |r| r.get(0)).optional()?)
 }
 
-pub(crate) fn set(c: &Connection, key: &str, value: &str) -> Result<(), Error> {
+fn set(c: &Connection, key: &str, value: &str) -> Result<(), Error> {
     let sql = "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2";
     c.execute(sql, params![key, value])?;
     Ok(())
@@ -99,7 +99,7 @@ pub struct FirstRun {
 }
 
 /// Whether first run is finished.
-pub(crate) fn complete(c: &Connection) -> Result<bool, Error> {
+fn complete(c: &Connection) -> Result<bool, Error> {
     Ok(!accounts::none(c)? && get(c, DONE)?.as_deref() != Some("0"))
 }
 

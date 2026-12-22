@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! First-run setup, modules' setup steps and the setup after an update, end to end.
+//! First-run setup and modules' setup steps, end to end.
 
 #![allow(clippy::unwrap_used)]
 
@@ -159,11 +159,11 @@ async fn the_first_account_records_the_notice() {
     }
 }
 
-/// Installs a signed package of a module on a server of version `on`, turned on.
-async fn install(server: &Server, id: &str, name: &str, range: &str, on: &str) {
+/// Installs a signed package of a module that has a setup step, turned on.
+async fn install(server: &Server, id: &str, name: &str) {
     let dir = tempfile::tempdir().unwrap();
     let manifest = json!({"id":id,"name":name,"version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",
-        "summary":"For tests.","api":"7","server":range,"processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
+        "summary":"For tests.","api":"7","server":">=0.10.0-alpha","processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
         "extends":{"setup":[{"id":"intro","label":"Set it up","run":{"page":"home"},"version":2,
             "later":"In Settings."}]}});
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
@@ -187,7 +187,7 @@ async fn install(server: &Server, id: &str, name: &str, range: &str, on: &str) {
     let key = dir.path().join("key");
     std::fs::write(&key, private).unwrap();
     witty_engine::pack::sign(&file, Path::new(&key)).unwrap();
-    let modules = Modules::open(server.db.clone(), &server.data, on).await.unwrap();
+    let modules = Modules::open(server.db.clone(), &server.data, VERSION).await.unwrap();
     modules.install(&file).await.unwrap();
     modules.set(id, true, vec![]).await.unwrap();
     modules.stop().await;
@@ -198,7 +198,7 @@ async fn a_modules_setup_step_is_put_off_or_done() {
     let server = Server::start().await;
     let [owner, adult, kid] = household(&server).await;
     assert!(owner.list_module_steps().await.unwrap().steps.is_empty());
-    install(&server, "echo", "Echo", ">=0.10.0-alpha", VERSION).await;
+    install(&server, "echo", "Echo").await;
 
     let step = owner.list_module_steps().await.unwrap().steps.remove(0);
     assert_eq!((step.module.as_str(), step.module_name.as_str(), step.step.as_str()), ("echo", "Echo", "intro"));
@@ -221,90 +221,4 @@ async fn a_modules_setup_step_is_put_off_or_done() {
     server.set_setting("moduleStep/echo/intro", "done:1").await;
     let state = owner.list_module_steps().await.unwrap().steps[0].state;
     assert_eq!(state, ModuleStepState::Waiting, "the step changed since");
-}
-
-#[tokio::test]
-async fn only_a_new_minor_version_waits_for_setup() {
-    let server = Server::start().await;
-    let owner = server.owner().await;
-    server.set_setting("lastRunVersion", "0.1.0").await;
-    assert!(!owner.get_post_update().await.unwrap().pending, "first run comes first");
-    owner.finish_first_run().await.unwrap();
-
-    // A patch behind, and a step back.
-    let (major_minor, _) = VERSION.rsplit_once('.').unwrap();
-    for last in [format!("{major_minor}.999"), "99.0.0".to_owned()] {
-        let last: &'static str = last.leak();
-        server.set_setting("lastRunVersion", last).await;
-        assert!(!owner.get_post_update().await.unwrap().pending, "{last}");
-        assert_eq!(kept(&server, "lastRunVersion").await.as_deref(), Some(VERSION));
-    }
-
-    server.set_setting("lastRunVersion", "0.1.0").await;
-    let view = owner.get_post_update().await.unwrap();
-    assert_eq!((view.pending, view.from.as_deref(), view.version.as_str()), (true, Some("0.1.0"), VERSION));
-    assert_eq!(view.left, 0);
-    let view = owner.finish_post_update().await.unwrap();
-    assert_eq!((view.pending, view.from), (false, None));
-    assert_eq!(kept(&server, "lastRunVersion").await.as_deref(), Some(VERSION));
-}
-
-#[tokio::test]
-async fn the_setup_after_an_update_finishes_once_every_module_has_a_choice() {
-    let server = Server::start().await;
-    let [owner, adult, kid] = household(&server).await;
-    owner.finish_first_run().await.unwrap();
-    install(&server, "echo", "Echo", ">=0.10.0-alpha", VERSION).await;
-    install(&server, "oldie", "Oldie", ">=0.10.5", "0.10.5").await;
-    install(&server, "older", "Older", ">=0.10.5", "0.10.5").await;
-    // Made for something this server can no longer even read.
-    let manifest = server.data.join("modules").join("older").join("1.0.0").join("witty.json");
-    std::fs::write(manifest, "{}").unwrap();
-    let data = server.data.join("module-data").join("older");
-    std::fs::create_dir_all(&data).unwrap();
-    server.set_setting("lastRunVersion", "0.9.5").await;
-
-    for (client, refused) in [(server.client(), "signed_out"), (adult, "forbidden"), (kid, "forbidden")] {
-        assert_eq!(code(client.get_post_update().await), refused);
-        assert_eq!(code(client.finish_post_update().await), refused);
-        assert_eq!(code(client.keep_module_off("oldie").await), refused);
-        assert_eq!(code(client.remove_module_after_update("oldie").await), refused);
-    }
-
-    let view = owner.get_post_update().await.unwrap();
-    assert_eq!((view.pending, view.from.as_deref(), view.left), (true, Some("0.9.5"), 2));
-    let ids: Vec<_> = view.modules.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(ids, ["older", "oldie"], "the one that fits needs no choice");
-    let oldie = &view.modules[1];
-    assert_eq!((oldie.name.as_str(), oldie.version.as_str(), oldie.kept_off), ("Oldie", "1.0.0", false));
-    assert_eq!(oldie.situation, PostUpdateSituation::Offline, "there is no catalogue to ask");
-    assert_eq!(oldie.offer, None);
-
-    let refused = owner.finish_post_update().await;
-    let Err(Error::Problem(problem)) = refused else { panic!("{refused:?}") };
-    assert_eq!(
-        (problem.status, problem.detail.as_deref()),
-        (409, Some("2 modules still need a choice: older, Oldie."))
-    );
-    assert_eq!(code(owner.keep_module_off("echo").await), "conflict");
-    assert_eq!(code(owner.remove_module_after_update("echo").await), "conflict");
-    assert_eq!(code(owner.remove_module_after_update("nothing").await), "conflict");
-
-    let view = owner.keep_module_off("oldie").await.unwrap();
-    assert_eq!((view.left, view.modules[1].kept_off), (1, true));
-    let modules = owner.list_modules().await.unwrap().modules;
-    assert!(!modules.iter().find(|m| m.id == "oldie").unwrap().enabled, "turned off");
-    assert_eq!(code(owner.finish_post_update().await), "conflict");
-
-    let view = owner.remove_module_after_update("older").await.unwrap();
-    assert_eq!((view.left, view.modules.len()), (0, 1));
-    assert!(!server.data.join("modules").join("older").exists(), "its package goes");
-    assert!(data.exists(), "its data stays");
-    assert_eq!(owner.list_modules().await.unwrap().modules.len(), 2);
-    assert_eq!(code(owner.remove_module_after_update("older").await), "conflict", "gone");
-
-    let view = owner.finish_post_update().await.unwrap();
-    assert_eq!((view.pending, view.left, view.modules.len()), (false, 0, 1), "kept off, and still listed");
-    assert_eq!(kept(&server, "lastRunVersion").await.as_deref(), Some(VERSION));
-    assert_eq!(kept(&server, "postUpdateFrom").await.as_deref(), Some(""));
 }

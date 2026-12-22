@@ -14,8 +14,8 @@ use crate::{
     host::Call,
     server_calls::account,
     transcode::{
-        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, inside, later, mismatch, none, relative,
-        session_id,
+        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Title, WORK, failed, inside, later, mismatch, none,
+        relative, session_id,
     },
 };
 use axum::{body::Body, http::Request};
@@ -127,20 +127,25 @@ impl Inner {
                 "these channels are off for this person",
             ));
         }
+        // Nor for one whose screen time is up: the same answer as for a film. A recording is nobody's watching.
+        if !recording && let Some(person) = &c.person {
+            self.server().await?.time_left(account(&person.id)?).await?;
+        }
         let to = if recording { Some(self.recording_file(c, &b).await?) } else { None };
-        let origin = self.origin(c, &b).await?;
+        let title = Arc::new(Mutex::new(self.title_of(c, b.item.as_deref()).await));
+        let origin = self.origin(c, &b, &title).await?;
         self.forget_ended();
         match to {
             Some(to) => self.record(c, origin, to),
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
-                self.show(c, origin, window, shape, b.low_power == Some(true), channel)
+                self.show(c, origin, window, shape, b.low_power == Some(true), channel, title)
             }
         }
     }
 
     /// Where a request's stream comes from.
-    async fn origin(&self, c: &Call, b: &TranscodeRequest) -> Result<Origin, Problem> {
+    async fn origin(&self, c: &Call, b: &TranscodeRequest, title: &Title) -> Result<Origin, Problem> {
         if let Some(s) = &b.stream {
             let home = self.reach(c, &s.url)?;
             let url = s.url.parse().map_err(|_| mismatch("stream.url isn't an address"))?;
@@ -156,13 +161,13 @@ impl Inner {
         } else if let Some(r) = &b.route {
             self.own_route(c, r)?
         } else {
-            return self.pieces(c, b).await;
+            return self.pieces(c, b, title).await;
         };
         Ok(Origin::Transport(Arc::new(route)))
     }
 
     /// The playout of a request: its list, or its one item.
-    async fn pieces(&self, c: &Call, b: &TranscodeRequest) -> Result<Origin, Problem> {
+    async fn pieces(&self, c: &Call, b: &TranscodeRequest, title: &Title) -> Result<Origin, Problem> {
         let mut whole = None;
         let list = if let Some(input) = &b.input {
             whole = Some(self.own_file(c, input, b).await?);
@@ -200,6 +205,7 @@ impl Inner {
             made: Mutex::default(),
             first: Mutex::default(),
             deinterlace: b.deinterlace == Some(true),
+            title: title.clone(),
         };
         // What is on now is found before the answer, so the module hears at once when it can't be played.
         let first = match whole {
@@ -382,11 +388,12 @@ impl Inner {
         shape: Shape,
         low: bool,
         channel: Option<ChannelKind>,
+        title: Title,
     ) -> Result<TranscodeStream, Problem> {
         let engine = self.engine()?;
         let id = session_id();
-        let owned =
-            Owned { module: c.module.clone(), bound: vec![Self::bound(c)?], lists: None, kind: Kind::Live, channel };
+        let bound = vec![Self::bound(c)?];
+        let owned = Owned { module: c.module.clone(), bound, lists: None, kind: Kind::Live, channel, title };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         let on_end = Box::new(move |why: End| {
@@ -486,7 +493,8 @@ impl Inner {
         let (stop, stopped) = watch::channel(false);
         let (over, done) = watch::channel(false);
         let kind = Kind::Recording { stop, done };
-        let owned = Owned { module: c.module.clone(), bound: Vec::new(), lists: None, kind, channel: None };
+        let title = Title::default();
+        let owned = Owned { module: c.module.clone(), bound: Vec::new(), lists: None, kind, channel: None, title };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         let (inner, ended) = (self.me.clone(), id.clone());
         tracing::info!(module = c.module, session = id, "a module's recording started");
@@ -647,6 +655,8 @@ struct Playing {
     first: Mutex<Option<Piece>>,
     /// The request said its picture is interlaced.
     deinterlace: bool,
+    /// What the stream is called now.
+    title: Title,
 }
 
 impl Drop for Playing {
@@ -673,6 +683,8 @@ impl Playing {
             return Ok(Piece { what, length: e.seconds.unwrap_or(0.0), squeeze: None });
         }
         let s = inner.playout_source(&self.call, e).await?;
+        let title = inner.title_of(&self.call, e.item.as_deref()).await;
+        *self.title.lock().unwrap_or_else(PoisonError::into_inner) = title;
         self.made.lock().unwrap_or_else(PoisonError::into_inner).extend(s.lists);
         // As long as its place, even where the file turns out shorter: the schedule goes by the clock.
         let length = e.to.map_or(s.length, |t| t - e.from.unwrap_or(0.0));

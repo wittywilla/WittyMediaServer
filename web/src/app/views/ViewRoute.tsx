@@ -26,7 +26,7 @@ import { LoadFailed, NotFound, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { controlOfKey, isPlayerView, paramsFromSearch, problemOf } from './bridge'
 import { loadViews } from './catalog'
-import { giveResult, OPENER, openDialogs } from './open'
+import { giveResult, OPENER, openDialogs, openViewDialog } from './open'
 import { ViewFrame, type ViewControl, handedBack } from './ViewFrame'
 import './views.css'
 
@@ -66,8 +66,20 @@ export default function ViewRoute() {
     else nav('/', { replace: true })
   }, [nav])
 
+  // A dialog view reached by its address from inside the app, such as a title page's button, opens over that page
+  // instead: back there, then the dialog. Opened some other way (a link typed or reloaded), it is a page.
+  const asDialog = view?.display === 'dialog' && !!opened.params && typeof opener !== 'string' && (window.history.state?.idx ?? 0) > 0
+  const dialogued = useRef('')
+  useEffect(() => {
+    const params = opened.params
+    if (!asDialog || !params || dialogued.current === key) return
+    dialogued.current = key
+    window.addEventListener('popstate', () => { void openViewDialog(moduleId, viewName, params) }, { once: true })
+    window.history.go(-1)
+  }, [asDialog, key, moduleId, viewName, opened])
+
   // The entry Back takes away first.
-  const ready = !!view && !!opened.params
+  const ready = !!view && !!opened.params && !asDialog
   useEffect(() => {
     if (!ready) return
     leaving.current = false
@@ -151,7 +163,7 @@ export default function ViewRoute() {
   }
 
   if (failed) return <LoadFailed what={t('This view')} why={why(failed)} retry={() => load(true)} />
-  if (!list) return <Spinner />
+  if (!list || asDialog) return <Spinner />
   if (!module || !view) return <NotFound />
   if (!opened.params) return <LoadFailed what={t('This view')} why={opened.problem?.detail ?? opened.problem?.title ?? t('Something went wrong')} />
   const title = view.title || view.name

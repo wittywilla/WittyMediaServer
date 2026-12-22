@@ -5,7 +5,7 @@ import { t } from '../../i18n'
 import { IconAngle, IconAudio, IconFull, IconNext, IconPause, IconPlay, IconPrev, IconRemote, IconSubs } from '../../icons'
 import { useVideoState } from './hooks'
 
-export type PickKind = 'audio' | 'subtitle' | 'angle'
+export type PickKind = 'audio' | 'subtitle' | 'angle' | 'speed'
 
 /** 1:05:09 or 5:09. */
 export function fmtTime(sec: number): string {
@@ -31,6 +31,7 @@ type Props = {
   subtitles: number
   angles: number
   onPick: (k: PickKind) => void
+  showSpeed: boolean
   showSeek: boolean
   showChapterMarks: boolean
   remoteOn: boolean
@@ -39,7 +40,7 @@ type Props = {
 }
 
 /** The control bar of a disc's film: scenes, play and pause, the timeline with its chapter marks, and the track pickers. */
-export function Controls({ video, duration, chapters, chapterNames, chapterPic, onSeek, onPrev, onNext, onTogglePlay, audio, subtitles, angles, onPick, showSeek, showChapterMarks, remoteOn, onRemote, onFullscreen }: Props) {
+export function Controls({ video, duration, chapters, chapterNames, chapterPic, onSeek, onPrev, onNext, onTogglePlay, audio, subtitles, angles, onPick, showSpeed, showSeek, showChapterMarks, remoteOn, onRemote, onFullscreen }: Props) {
   const st = useVideoState(video)
   const bar = useRef<HTMLDivElement | null>(null)
   const [aim, setAim] = useState<number | null>(null)
@@ -106,6 +107,7 @@ export function Controls({ video, duration, chapters, chapterNames, chapterPic, 
           {audio > 1 && <button type="button" className="dp-ibtn" onClick={() => onPick('audio')} title={t('Audio & language (a)')} aria-label={t('Audio & language')} aria-haspopup="dialog"><IconAudio /></button>}
           {subtitles > 0 && <button type="button" className="dp-ibtn" onClick={() => onPick('subtitle')} title={t('Subtitles (s)')} aria-label={t('Subtitles')} aria-haspopup="dialog"><IconSubs /></button>}
           {angles > 1 && <button type="button" className="dp-ibtn" onClick={() => onPick('angle')} title={t('Video version (camera angle)')} aria-label={t('Video version (camera angle)')} aria-haspopup="dialog"><IconAngle /></button>}
+          {showSpeed && <button type="button" className="dp-btn sm" onClick={() => onPick('speed')} aria-haspopup="dialog">{t('Speed')}</button>}
           <button type="button" className={'dp-btn sm remote-toggle' + (remoteOn ? ' primary' : '')} onClick={onRemote} aria-pressed={remoteOn} title={t('Show or hide the on-screen remote (r)')}><IconRemote /> <span>{t('Remote')}</span></button>
           <button type="button" className="dp-ibtn" onClick={onFullscreen} title={t('Full screen (f)')} aria-label={t('Full screen')}><IconFull /></button>
         </div>

@@ -155,6 +155,8 @@ impl App {
         full: bool,
     ) -> Result<(Vec<StreamNow>, Option<TranscodesNow>), Problem> {
         let me = viewer.account.id;
+        // Those of modules' streams that have ended leave first.
+        self.module_streams();
         let list = self.playbacks.watching.now();
         let names = self.account_names(viewer, full && !list.is_empty()).await?;
         let streams = list

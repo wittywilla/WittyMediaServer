@@ -135,3 +135,11 @@ test('parental names the level of a version, 1 to 8, and nothing else', () => {
   assert.equal(discQuery('?mode=title&ttn=1&parental=3').parental, 3)
   for (const bad of ['0', '9', '-1', 'x', '']) assert.equal(discQuery(`?parental=${bad}`).parental, undefined, bad)
 })
+
+test('a place with no title named is where the film is resumed, whatever the disc starts with', () => {
+  assert.equal(discQuery('?mode=menu&fx=on&t=3600').resumeSec, 3600)
+  assert.equal(discQuery('?mode=menu&t=3600').insert, false)
+  assert.equal(discQuery('?t=0').resumeSec, undefined)
+  assert.equal(discQuery('?ttn=2&t=30').resumeSec, undefined, 'a named title starts there by itself')
+  assert.equal(discQuery('?mode=menu').resumeSec, undefined)
+})

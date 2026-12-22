@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 use tokio::sync::watch;
@@ -150,7 +150,12 @@ pub(crate) struct Owned {
     pub(crate) kind: Kind,
     /// The kind of channel it is, for a parental limit on channels.
     pub(crate) channel: Option<ChannelKind>,
+    /// What it is called, for the list of what is being watched.
+    pub(crate) title: Title,
 }
+
+/// A stream's name, which goes on changing while a playout does.
+pub(crate) type Title = Arc<Mutex<String>>;
 
 /// A channel, as the limits of an account tell them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -715,11 +720,39 @@ impl Inner {
             Some(p) => Bound::Person { account: account(&p.id)?, session: c.session },
             None => Bound::Module,
         };
-        let owned =
-            Owned { module: c.module.clone(), bound: vec![bound], lists: s.lists, kind: Kind::Film, channel: None };
+        let item = b.item.as_deref().or_else(|| b.playout.first().and_then(|e| e.item.as_deref()));
+        let title = Arc::new(Mutex::new(self.title_of(c, item).await));
+        let owned = Owned {
+            module: c.module.clone(),
+            bound: vec![bound],
+            lists: s.lists,
+            kind: Kind::Film,
+            channel: None,
+            title,
+        };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         tracing::info!(module = c.module, session = id, "a module's transcode started");
         Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
+    }
+
+    /// What a stream is called: the item's title when it plays one the caller may see, and else the module's name.
+    pub(crate) async fn title_of(&self, c: &Call, item: Option<&str>) -> String {
+        if let (Some(id), Some(library)) = (item, self.library.get())
+            && let Ok(Some(found)) = library.item(id, c.person.as_ref()).await
+            && !found.item.title.is_empty()
+        {
+            return found.item.title;
+        }
+        let all = self.running.read().unwrap_or_else(PoisonError::into_inner);
+        all.get(&c.module).map_or_else(|| c.module.clone(), |m| m.manifest.name.clone())
+    }
+
+    /// What a stream is called now, and whether it is a live one.
+    pub(crate) fn stream_shown(&self, id: &str) -> Option<(String, bool)> {
+        let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+        let o = all.get(id)?;
+        let title = o.title.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        Some((title, matches!(o.kind, Kind::Live)))
     }
 
     /// Ends one session and what went with it.

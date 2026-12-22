@@ -81,7 +81,7 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, docke
           <span className="remote-brand">{name}</span>
           <div className="sheet-pages" role="group" aria-label={t('Remote page')}>
             <button type="button" className={'sheet-page' + (page === 'keys' ? ' on' : '')} aria-pressed={page === 'keys'} onClick={() => setPage('keys')}>{t('Keys')}</button>
-            <button type="button" className={'sheet-page' + (page === 'numbers' ? ' on' : '')} aria-pressed={page === 'numbers'} onClick={() => setPage('numbers')}>1 2 3</button>
+            <button type="button" className={'sheet-page' + (page === 'numbers' ? ' on' : '')} aria-pressed={page === 'numbers'} aria-label={t('Number keys')} onClick={() => setPage('numbers')}>1 2 3</button>
           </div>
           <button type="button" className="rk round ghost" aria-label={t('Close the remote')} title={t('Close the remote')} onClick={onClose}><IconClose size={14} /></button>
         </div>

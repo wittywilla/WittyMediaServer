@@ -139,6 +139,41 @@ fn sort(s: Option<ItemSort>) -> lib::Sort {
 }
 
 impl ItemsApi for App {
+    async fn get_disc_titles(&self, caller: Caller, item_id: String) -> Outcome<DiscTitles> {
+        let viewer = caller.viewer()?;
+        let id = number(&item_id)?;
+        let kept = self.library.disc_titles(viewer, id).await.map_err(library_problem)?;
+        let route = self.library.item_modules(id).await.map_err(library_problem)?.play_route;
+        let short = |n: i64| i32::try_from(n).unwrap_or(i32::MAX);
+        let titles = kept
+            .into_iter()
+            .map(|t| DiscTitle {
+                title: short(t.title),
+                episode: short(t.episode),
+                position_ms: t.position_ms,
+                runtime_ms: t.runtime_ms,
+                watched: t.watched,
+            })
+            .collect();
+        Ok(DiscTitles { route, titles }.into())
+    }
+
+    async fn save_disc_title(&self, caller: Caller, item_id: String, title: String, body: DiscTitleInput) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        let input = lib::DiscTitleInput {
+            title: number(&title)?,
+            position_ms: body.position_ms,
+            runtime_ms: body.runtime_ms,
+            watched: body.watched,
+            episodes: body.episodes.into_iter().map(i64::from).collect(),
+        };
+        self.library.save_disc_title(viewer, number(&item_id)?, input).await.map_err(library_problem)?;
+        // Counted as watching, and never refused, as a file's place is.
+        self.core.still_watching(viewer).await;
+        self.core.tell(Change::Progress { account: viewer.account.id });
+        Ok(().into())
+    }
+
     async fn list_items(&self, caller: Caller, query: ListItemsQuery) -> Outcome<ItemPage> {
         let wanted_kind = wanted(query.kind);
         let query = lib::Query {

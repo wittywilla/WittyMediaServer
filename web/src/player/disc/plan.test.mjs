@@ -3,7 +3,7 @@
 // The player's decisions that need no screen.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buttonsOn, commandFor, eyeRects, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, stepChapter, subWindow } from './plan.ts'
+import { buttonsOn, commandFor, eyeRects, filmTitle, framePoint, javaKeyFor, neighbour, pictureRect, savesProgress, seriesTitles, stepChapter, subWindow } from './plan.ts'
 
 test('keys: play, menu, scenes, tracks, media keys and back', () => {
   for (const k of [' ', 'k', 'MediaPlayPause']) assert.equal(commandFor(k), 'toggle')
@@ -110,4 +110,10 @@ test('only the film’s place is saved, and not one episode’s of several title
   assert.equal(savesProgress(3, 3, [3, 4, 5]), false, 'one episode of a series disc')
   assert.equal(savesProgress(8, 8, [3, 4, 5]), true, 'the title that plays them all')
   assert.equal(savesProgress(1, 1, [1, 1, 1]), true, 'episodes that are parts of one title')
+})
+
+test('a series disc keeps a place for each episode that is a title of its own', () => {
+  assert.deepEqual(seriesTitles([3, 4, 3, 5]), [3, 4, 5])
+  assert.deepEqual(seriesTitles([1, 1, 1]), [], 'parts of one title keep the film’s place')
+  assert.deepEqual(seriesTitles([]), [])
 })

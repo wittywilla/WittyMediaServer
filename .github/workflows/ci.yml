@@ -70,6 +70,9 @@ jobs:
           persist-credentials: false
       - name: Scripts are executable in git
         run: bash scripts/check-executable.sh
+      # GATE-020: here because it answers in seconds and needs no build.
+      - name: Downloads are pinned, and every installer brings the server and its helpers
+        run: python3 scripts/rust/packaging-check.py
 
   # The web client: types, build, its unit tests, its rules and its packages.
   web:
@@ -147,6 +150,9 @@ jobs:
           persist-credentials: false
       - name: The guides and Help agree, and no other media server is named
         run: python3 scripts/docs-check.py
+      # GATE-021.
+      - name: The remote access guide uses the words the server says
+        run: python3 scripts/rust/guide-words.py
 
   # A pull request that changes only documentation (scripts/ci/changes.sh) runs this instead of the jobs above:
   # the tests that read the docs, the licence headers, and the web app's build, since in-app Help bundles the guides
@@ -172,6 +178,8 @@ jobs:
         run: node --experimental-strip-types --test web/src/help/markdown.test.mjs
       - name: The guides and Help agree (links, listing, pictures, footers)
         run: python3 scripts/docs-check.py
+      - name: The remote access guide uses the words the server says
+        run: python3 scripts/rust/guide-words.py
       # Here as well as in web: a pull request that only adds a changelog entry, or writes into CHANGELOG.md, is
       # documentation, and the web job doesn't run for it.
       - name: Changelog entries are one to a file, and nothing is written into CHANGELOG.md's Unreleased section
@@ -288,9 +296,21 @@ jobs:
           sudo -u runner env WITTY_NO_BROWSER=1 WITTY_SUPERVISED=1 WITTY_DATA_DIR="$HOME/Library/Application Support/WittyMediaServer"             perl -e 'alarm 15; exec @ARGV' "$helper" serve 2>&1 | tail -60; echo "the helper ended with ${PIPESTATUS[0]}"
           find ~/Library/Application\ Support/WittyMediaServer -name '*.log' -exec tail -50 {} \; 2>/dev/null || true
 
+  # GATE-025: the published module catalogue, read over the network, against the modules this repository tests.
+  catalogue:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/rust/catalogue-check.py
+
   # One result for the whole workflow, whichever jobs ran: what failed, or that everything that ran passed.
   summary:
-    needs: [changes, docs, dependencies, executable-bits, web, web-screens, words, package, macos]
+    needs: [changes, docs, dependencies, executable-bits, web, web-screens, words, package, macos, catalogue]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions: {}

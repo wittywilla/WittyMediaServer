@@ -45,6 +45,8 @@ while IFS= read -r f; do
     api/* | crates/* | Cargo.toml | Cargo.lock | deny.toml | rust-toolchain.toml | rustfmt.toml | .github/workflows/rust.yml | .github/actions/rust-setup/*) rust=true ;;
     scripts/rust/* | scripts/e2e/* | .github/workflows/e2e.yml | .github/workflows/go-left.yml | .github/workflows/parity-counts.yml) ;;
     scripts/ci/* | .github/actions/*) web=true rust=true ;;
+    # The server's list of texts: the Rust checks compare it with the sources.
+    web/src/i18n/*) web=true rust=true ;;
     web/*) web=true ;;
     internal/legal/*) web=true ;;
     packaging/*) rust=true ;;

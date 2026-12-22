@@ -527,6 +527,18 @@ impl Karaoke {
         blocking(move || keep::like(&root, id, &media).into_iter().map(|(n, _)| n).collect()).await
     }
 
+    /// Those of `songs` that may have uploads waiting under another number or path, for
+    /// [`Karaoke::like`] and [`Karaoke::adopt`].
+    pub async fn waiting(&self, songs: &[Song]) -> Result<Vec<Song>> {
+        let root = self.0.config.extras_dir.clone();
+        let songs = songs.to_vec();
+        blocking(move || {
+            let paths: Vec<_> = songs.iter().map(|s| (s.id, s.path.clone())).collect();
+            keep::waiting(&root, &paths).into_iter().map(|n| songs[n].clone()).collect()
+        })
+        .await
+    }
+
     /// Gives the song the uploads made for its file under another number or path; see [`keep::adopt`].
     pub async fn adopt(&self, song: &Song, songs: Vec<(i64, PathBuf)>) -> Result<()> {
         let (root, id, media) = (self.0.config.extras_dir.clone(), song.id, song.path.clone());

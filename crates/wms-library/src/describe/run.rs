@@ -560,6 +560,7 @@ impl Library {
             }
             let (asked, no_details) = (found.asked, found.details.is_none());
             let ep_ids: Vec<i64> = inp.episodes.iter().map(|e| e.0).collect();
+            let ep_ids_to_save = ep_ids.clone();
             let country = inp.lib.country.clone();
             let loc2 = loc;
             let (matched, changed, filled) = self
@@ -578,6 +579,15 @@ impl Library {
             report.episodes += filled;
             if filled > 0 {
                 changed_any = true;
+            }
+            // What was just learned is written beside the media when the owner wants that, the show before its episodes.
+            if sources.settings.save_metadata && (matched || filled > 0) {
+                let episodes = if filled > 0 { ep_ids_to_save.as_slice() } else { &[] };
+                for &title in std::iter::once(&id).chain(episodes) {
+                    if let Err(error) = self.save_new_item_metadata(title, sources).await {
+                        report.problems.push((title, error.to_string()));
+                    }
+                }
             }
         }
         if changed_any {

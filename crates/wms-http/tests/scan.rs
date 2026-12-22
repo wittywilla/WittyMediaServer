@@ -330,6 +330,116 @@ async fn what_a_scan_finds_is_described_with_the_keys_from_the_settings() {
     assert!(!owner.change_settings(&none).await.unwrap().tmdb_key_set);
 }
 
+fn by_name(pairs: &[(&str, serde_json::Value)]) -> SettingsChange {
+    let values = pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect();
+    SettingsChange { values: Some(values), ..Default::default() }
+}
+
+#[tokio::test]
+async fn thetvdb_is_signed_in_to_with_the_saved_key_and_pin() {
+    use std::sync::{Arc, Mutex};
+    let sent: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = Arc::clone(&sent);
+    let services = wms_metadata::FixtureFetch::new().reply(None, "http", move |request| {
+        let body = request.body.as_deref().map(String::from_utf8_lossy).unwrap_or_default();
+        log.lock().unwrap().push(format!("{} {body}", request.url));
+        Err(wms_metadata::FetchError::Network("nobody answers".into()))
+    });
+    let server = Server::start_describing(services).await;
+    let owner = server.sign_in("owner").await;
+    let keys = [("tvdbKey", serde_json::json!("the-tvdb-key")), ("tvdbPin", serde_json::json!("2468"))];
+    owner.change_settings(&by_name(&keys)).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let season = folder.path().join("Harbour Nights/Season 01");
+    std::fs::create_dir_all(&season).unwrap();
+    std::fs::File::create(season.join("Harbour Nights S01E01.mkv")).unwrap().set_len(6 * 1024 * 1024).unwrap();
+    let input = LibraryInput {
+        name: "Shows".into(),
+        kind: LibraryKind::Shows,
+        folders: vec![folder.path().to_string_lossy().into_owned()],
+    };
+    let shows = owner.create_library(&input).await.unwrap().id;
+    finished(&owner, &shows).await;
+    // Describing goes on after a scan has ended.
+    let signed_in = || {
+        sent.lock()
+            .unwrap()
+            .iter()
+            .any(|s| s.contains("thetvdb.com") && s.contains("the-tvdb-key") && s.contains("2468"))
+    };
+    for _ in 0..200 {
+        if signed_in() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(signed_in(), "{:?}", sent.lock().unwrap());
+}
+
+/// Whether there is a file whose name ends like this in a folder.
+fn has_file(folder: &std::path::Path, ending: &str) -> bool {
+    std::fs::read_dir(folder).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(ending))
+}
+
+/// Whether an NFO is beside the films once a scan has matched them, with "saveMetadata" at this.
+async fn nfo_after_a_scan(save: bool) -> bool {
+    let server = Server::start_describing(lantern_services()).await;
+    let owner = server.sign_in("owner").await;
+    let choice = [("saveMetadata", serde_json::json!(save)), ("tmdbKey", serde_json::json!("a-test-key"))];
+    owner.change_settings(&by_name(&choice)).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let films_dir = folder.path().join("films");
+    let library = films(&server, &owner, &films_dir).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let mut described = false;
+    for _ in 0..200 {
+        described = owner.list_items(&query).await.unwrap().items.iter().any(|i| i.overview.is_some());
+        if described {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(described, "nothing was learned about the film");
+    // Writing follows the title's details by a moment.
+    for _ in 0..if save { 200 } else { 10 } {
+        if has_file(&films_dir, ".nfo") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    has_file(&films_dir, ".nfo")
+}
+
+#[tokio::test]
+async fn details_are_written_beside_the_media_only_while_saving_is_on() {
+    assert!(!nfo_after_a_scan(false).await, "saving beside the media is off");
+    assert!(nfo_after_a_scan(true).await, "written once saving is on");
+}
+
+#[tokio::test]
+async fn a_companion_file_is_written_beside_the_media_only_while_both_saving_settings_are_on() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let films_dir = folder.path().join("films");
+    let library = films(&server, &owner, &films_dir).await;
+    let query = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let film =
+        owner.list_items(&query).await.unwrap().items.iter().find(|i| i.title == "Paper Lantern").unwrap().id.clone();
+    let beside = films_dir.join("Paper Lantern (2011).wittyinfo");
+    let manifest = serde_json::json!({"format": "wittyinfo", "version": 1, "scope": "item",
+        "metadata": {"title": "The Paper Lantern"}});
+    let edit = WittyInfoEdit { info: manifest.as_object().unwrap().clone() };
+    for (metadata, companion) in [(true, false), (false, true), (true, true)] {
+        let choice = [("saveMetadata", serde_json::json!(metadata)), ("saveWittyinfo", serde_json::json!(companion))];
+        owner.change_settings(&by_name(&choice)).await.unwrap();
+        let saved = owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &edit).await.unwrap();
+        let writes = metadata && companion;
+        assert_eq!(saved.can_write, writes, "{metadata} {companion}");
+        assert_eq!(beside.is_file(), writes, "{metadata} {companion}");
+    }
+}
+
 #[tokio::test]
 async fn a_service_is_asked_only_while_its_setting_is_on() {
     use std::sync::{Arc, Mutex};

@@ -136,6 +136,14 @@
     "covered-by": "WittyDVD: title runs (crates/witty-dvd/src/runs.rs) + WittyDVD: title_runs_join_cells_of_one_recording, crates/witty-dvd/src/runs.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
   },
+  "hostcall sdui.image": {
+    "planned": "core: pictures of a module, through getPicture",
+    "by": "RT3-184"
+  },
+  "hostcall sdui.items": {
+    "planned": "core: the server asks a module's sources (Module API 7 uiSource) for a page",
+    "by": "RT3-179"
+  },
   "hostcall select": {
     "covered-by": "WittyDVD: Nav::select_button (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
@@ -151,6 +159,10 @@
   "hostcall setSubs": {
     "covered-by": "WittyDVD: Nav::set_subpicture, reached by the subtitle action (crates/witty-dvd/src/nav.rs) + WittyDVD: player::tests::audio_and_subtitle_choice_switches_streams, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make; DVD's tests land with WittyDVD#46."
+  },
+  "hostcall settings.changed": {
+    "planned": "core: a module reads its settings through the Host API when it needs them",
+    "by": "RT3-182"
   },
   "hostcall spu": {
     "covered-by": "WittyDVD: sub-picture frame decoding (crates/witty-dvd/src/spu.rs) + WittyDVD: spu_frames, crates/witty-dvd/src/spu.rs",
@@ -194,6 +206,9 @@
   "job task:Recording {}": {
     "covered-by": "WittyTV the DVR's recorder, one run per recording + crates/wittytv/tests/recorder.rs::a_recording_runs_drops_carries_on_and_ends"
   },
+  "route DELETE /api/branding/logo": {
+    "covered-by": "removeServerLogo + crates/wms-http/tests/looks.rs the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away"
+  },
   "route DELETE /api/channels/bumpers/item/{}": {
     "covered-by": "WittyTV module route DELETE /m/wittytv/channels/bumpers/item/{id} + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
   },
@@ -228,12 +243,34 @@
     "covered-by": "resetPagePersonal ?for=everyone + crates/wms-http/tests/screens.rs only_an_administrator_reads_or_changes_everyones_arrangement",
     "differs": "puts everyone's arrangement back; there is no authored page to remove"
   },
+  "route DELETE /api/sdui/draft": {
+    "covered-by": "DELETE /admin/screens/{pageId}/draft + crates/wms-http/tests/screens_admin.rs lay_222_a_dropped_draft_is_gone_from_the_preview",
+    "differs": "a page's drafts and versions are its own, not one configuration's"
+  },
+  "route DELETE /api/sdui/experience": {
+    "covered-by": "resetLook DELETE /looks/current + crates/wms-http/tests/looks.rs a_look_is_chosen_for_a_kind_of_device_and_put_back"
+  },
   "route DELETE /api/sdui/navigation/personal": {
     "covered-by": "resetMenuPersonal DELETE /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
     "differs": "no test resets the menu's own arrangement yet; it is the page's code under the :menu page id"
   },
   "route DELETE /api/sdui/pages/{}/personal": {
     "covered-by": "resetPagePersonal DELETE /api/v2/screens/{screenId}/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  },
+  "route DELETE /api/sdui/placements": {
+    "covered-by": "resetPlacements + crates/wms-http/tests/looks.rs the_frames_regions_are_placed_per_device"
+  },
+  "route DELETE /api/search/recent": {
+    "planned": "library: DELETE /search/recent",
+    "by": "RT4-020"
+  },
+  "route DELETE /api/theme/modules/{}": {
+    "covered-by": "resetColours ?for=everyone&module= + crates/wms-http/tests/themes.rs colours_that_are_hard_to_read_are_kept_and_told",
+    "differs": "the test puts the whole theme's colours back; a module's is the same call with module="
+  },
+  "route DELETE /api/theme/personal": {
+    "covered-by": "resetColours ?for=me + crates/wms-http/tests/themes.rs colours_that_are_hard_to_read_are_kept_and_told",
+    "differs": "the test puts everyone's colours back; for=me is the same call"
   },
   "route DELETE /api/tv-sets/{}": {
     "covered-by": "WittyTV module route DELETE /m/wittytv/tv-sets/{id} + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
@@ -247,6 +284,9 @@
   "route GET /api/bdj/status": {
     "covered-by": "WittyBluray: GET /bdj/status (crates/wittybluray/src/routes.rs) + WittyBluray: bdj_status_is_for_administrators, crates/wittybluray/src/tests.rs",
     "differs": "the status is asked of the separate BD-J process, so a crashed Java cannot take the module down"
+  },
+  "route GET /api/branding/logo": {
+    "covered-by": "getServerLogo + crates/wms-http/tests/looks.rs the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away"
   },
   "route GET /api/brands": {
     "covered-by": "the studio and network facets of a library (wms-library browse.rs facets, wms-library-screens titles.rs facets_of, PR #1176) + crates/wms-http/tests/screens_library.rs titles_say_what_their_page_is_about",
@@ -422,13 +462,35 @@
     "covered-by": "witty_screens::catalogue() (WittyModule crates/witty-screens/src/catalogue.rs, data in schemas/sdui/9/catalogue) + WittyModule crates/witty-screens/tests/host.rs a_server_holds_little_of_the_catalogue",
     "differs": "apps carry the catalogue in the witty-screens crate and schemas; no route serves it"
   },
+  "route GET /api/sdui/config": {
+    "covered-by": "exportScreens GET /admin/screen-bundle + crates/wms-http/tests/screens_admin.rs lay_211_an_administrator_reads_the_whole_configuration"
+  },
+  "route GET /api/sdui/config/diff": {
+    "covered-by": "POST /admin/screens/{pageId}/diff + crates/wms-http/tests/screens_admin.rs lay_214_two_versions_are_compared",
+    "differs": "a page's drafts and versions are its own, not one configuration's"
+  },
+  "route GET /api/sdui/config/experience": {
+    "covered-by": "getLookPolicy GET /admin/look-policy + crates/wms-http/tests/screens_admin.rs lay_087_the_looks_devices_start_with_and_may_choose",
+    "differs": "the looks devices start with, may choose and must have"
+  },
+  "route GET /api/sdui/config/history": {
+    "covered-by": "GET /admin/screens/{pageId}/versions + crates/wms-http/tests/screens_admin.rs lay_213_versions_are_listed_newest_first",
+    "differs": "a page's drafts and versions are its own, not one configuration's"
+  },
   "route GET /api/sdui/config/navigation": {
     "covered-by": "getMenuPersonal ?for=everyone + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
     "differs": "everyone's arrangement of the built-in menu, not an authored navigation"
   },
+  "route GET /api/sdui/config/pages": {
+    "covered-by": "GET /admin/screens + crates/wms-http/tests/screens_admin.rs lay_216_every_page_is_listed_with_its_source_and_findings"
+  },
   "route GET /api/sdui/config/pages/{}": {
     "covered-by": "getPagePersonal ?for=everyone (administrators only) + crates/wms-http/tests/screens.rs only_an_administrator_reads_or_changes_everyones_arrangement",
     "differs": "reads everyone's arrangement of a built-in or module page; administrators no longer author page content"
+  },
+  "route GET /api/sdui/draft": {
+    "covered-by": "GET /admin/screens/{pageId}: draftDocument + crates/wms-http/tests/screens_admin.rs lay_220_a_draft_is_read_back_and_shown_to_nobody",
+    "differs": "a page's drafts and versions are its own, not one configuration's"
   },
   "route GET /api/sdui/experience": {
     "covered-by": "renderMenu's shell: witty_screens::shell_for(the look in force) in wms-screens menu() (PR #1166) + crates/wms-http/tests/screens.rs the_menu_always_has_settings_and_fits_the_device",
@@ -437,6 +499,25 @@
   "route GET /api/sdui/experiences": {
     "covered-by": "witty_screens::catalogue().experiences (schemas/sdui/9/catalogue/experiences.json, src/experience.rs) + WittyModule crates/witty-screens/tests/frame.rs every_menu_style_has_a_golden_frame",
     "differs": "every look is catalogue data each app has; no route lists them"
+  },
+  "route GET /api/sdui/export": {
+    "covered-by": "GET /admin/screen-bundle + crates/wms-http/tests/screens_admin.rs lay_225_an_export_is_imported_into_a_fresh_server"
+  },
+  "route GET /api/sdui/modules": {
+    "planned": "SDUI: the page editor's list of modules with what each brings, from the declared module set",
+    "by": "RT3-179"
+  },
+  "route GET /api/sdui/modules/settings": {
+    "planned": "SDUI: the modules whose settings page a profile may open",
+    "by": "RT3-180"
+  },
+  "route GET /api/sdui/modules/{}/images/{}": {
+    "planned": "core: pictures of a module, through getPicture",
+    "by": "RT3-184"
+  },
+  "route GET /api/sdui/modules/{}/settings": {
+    "planned": "core: getModuleSettings GET /modules/{moduleId}/settings",
+    "by": "RT3-181"
   },
   "route GET /api/sdui/navigation": {
     "covered-by": "renderMenu POST /api/v2/menu (wms-screens menu(), witty_screens::render_navigation) + crates/wms-http/tests/screens.rs the_menu_always_has_settings_and_fits_the_device"
@@ -455,6 +536,51 @@
   },
   "route GET /api/sdui/pages/{}/personal": {
     "covered-by": "getPagePersonal GET /api/v2/screens/{screenId}/personal?for=me (wms-core arrangements.rs) + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  },
+  "route GET /api/sdui/pages/{}/sections/{}/items": {
+    "covered-by": "getSectionItems + crates/wms-http/tests/screens.rs a_section_pages_through_its_source_where_more_points"
+  },
+  "route GET /api/sdui/placements": {
+    "covered-by": "getPlacements + crates/wms-http/tests/looks.rs the_frames_regions_are_placed_per_device"
+  },
+  "route GET /api/sdui/presets": {
+    "covered-by": "GET /admin/screen-presets + crates/wms-http/tests/screens_admin.rs lay_117_presets_are_listed_and_applied"
+  },
+  "route GET /api/sdui/preview": {
+    "covered-by": "previewLook GET /setup/look-preview + crates/wms-http/tests/looks.rs the_setup_screen_previews_a_look_before_anyone_signs_in"
+  },
+  "route GET /api/sdui/slots/{}": {
+    "planned": "SDUI: a module's settings pages in the places of the Settings screen",
+    "by": "RT4-015"
+  },
+  "route GET /api/sdui/topshelf": {
+    "covered-by": "getTopShelf + crates/wms-http/tests/screens.rs the_top_shelf_has_what_the_person_is_in_the_middle_of"
+  },
+  "route GET /api/sdui/tv-summary/{}": {
+    "covered-by": "getTvSummary + crates/wms-http/tests/screens.rs tv_summary_lines_show_only_what_the_asker_may_see"
+  },
+  "route GET /api/search": {
+    "planned": "library: GET /search",
+    "by": "RT4-019"
+  },
+  "route GET /api/search/recent": {
+    "planned": "library: GET /search/recent",
+    "by": "RT4-021"
+  },
+  "route GET /api/theme/modules/{}": {
+    "covered-by": "getColours ?for=everyone&module= + crates/wms-http/tests/themes.rs the_theme_in_force_is_whole_and_its_layers_are_in_order"
+  },
+  "route GET /api/theme/personal": {
+    "covered-by": "getColours ?for=me + crates/wms-http/tests/themes.rs colours_that_are_hard_to_read_are_kept_and_told"
+  },
+  "route GET /api/themes/{}/download": {
+    "covered-by": "downloadTheme GET /themes/{themeId}/package + crates/wms-http/tests/themes.rs a_package_is_added_worn_downloaded_and_deleted"
+  },
+  "route GET /api/themes/{}/tokens.json": {
+    "covered-by": "getThemeTokens GET /themes/{themeId} + crates/wms-http/tests/themes.rs every_built_in_theme_is_there_whole"
+  },
+  "route GET /api/themes/{}/{}": {
+    "covered-by": "getThemeFile GET /themes/{themeId}/file?name= + crates/wms-http/tests/themes.rs a_package_is_added_worn_downloaded_and_deleted"
   },
   "route GET /api/tv-sets": {
     "covered-by": "WittyTV module route GET /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
@@ -616,9 +742,33 @@
   "route POST /api/recordings": {
     "covered-by": "WittyTV module route POST /m/wittytv/recordings + crates/wittytv/src/tests/recordings.rs::recordings_are_scheduled_listed_and_cancelled"
   },
+  "route POST /api/sdui/config/rollback/{}": {
+    "covered-by": "POST /admin/screens/{pageId}/versions/{version}/rollback + crates/wms-http/tests/screens_admin.rs lay_215_rolling_back_keeps_the_history",
+    "differs": "a page's drafts and versions are its own, not one configuration's"
+  },
+  "route POST /api/sdui/draft/preview": {
+    "covered-by": "POST /admin/screens/{pageId}/preview + crates/wms-http/tests/screens_admin.rs lay_224_a_draft_is_previewed_by_an_administrator_alone",
+    "differs": "a page's drafts and versions are its own, not one configuration's"
+  },
+  "route POST /api/sdui/draft/publish": {
+    "covered-by": "POST /admin/screens/{pageId}/publish + crates/wms-http/tests/screens_admin.rs lay_223_publishing_a_draft_refuses_to_write_over_newer_changes",
+    "differs": "a page's drafts and versions are its own, not one configuration's"
+  },
+  "route POST /api/sdui/import": {
+    "covered-by": "POST /admin/screen-bundle + crates/wms-http/tests/screens_admin.rs lay_225_an_export_is_imported_into_a_fresh_server"
+  },
+  "route POST /api/sdui/presets/{}/apply": {
+    "covered-by": "POST /admin/screen-presets/{presetId}/apply + crates/wms-http/tests/screens_admin.rs lay_117_presets_are_listed_and_applied"
+  },
   "route POST /api/sdui/validate": {
     "covered-by": "witty_screens::validate_page/validate_navigation/validate_placements via `witty screens check` (WittyModule witty-cli) and savePagePersonal's 422 + WittyModule crates/witty-cli/tests/cli.rs screens_are_checked_with_the_module",
     "differs": "pages are checked where they are written (the SDK); the server checks only arrangements"
+  },
+  "route POST /api/themes/custom": {
+    "covered-by": "makeTheme POST /themes/made + crates/wms-http/tests/themes.rs a_theme_is_made_from_a_few_colours"
+  },
+  "route POST /api/themes/mine": {
+    "covered-by": "addTheme POST /themes?for=me + crates/wms-http/tests/themes.rs a_profile_brings_its_own_themes_where_it_may"
   },
   "route POST /api/tv-sets": {
     "covered-by": "WittyTV module route POST /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
@@ -631,6 +781,9 @@
   },
   "route POST /api/tv/{}/leave": {
     "covered-by": "WittyTV module route POST /m/wittytv/tv/{key}/leave + crates/wittytv/src/tests/live.rs::leaving_ends_the_stream_when_the_last_viewer_goes"
+  },
+  "route PUT /api/branding/logo": {
+    "covered-by": "setServerLogo + crates/wms-http/tests/looks.rs the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away"
   },
   "route PUT /api/channels/{}": {
     "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"
@@ -657,12 +810,52 @@
   "route PUT /api/recording-rules/{}": {
     "covered-by": "WittyTV module route PUT /m/wittytv/recording-rules/{id} + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
   },
+  "route PUT /api/sdui/config": {
+    "covered-by": "importScreens POST /admin/screen-bundle with replace + crates/wms-http/tests/screens_admin.rs lay_212_a_stale_save_is_refused_and_an_import_can_replace_everything"
+  },
+  "route PUT /api/sdui/config/experience": {
+    "covered-by": "setLookPolicy PUT /admin/look-policy + crates/wms-http/tests/screens_admin.rs lay_088_a_required_look_is_the_only_one_and_says_who_required_it",
+    "differs": "the looks devices start with, may choose and must have"
+  },
+  "route PUT /api/sdui/config/navigation": {
+    "covered-by": "PUT /admin/screens/menu + crates/wms-http/tests/screens_admin.rs lay_148_the_menu_for_everyone_is_saved_and_put_back"
+  },
+  "route PUT /api/sdui/config/pages/{}": {
+    "covered-by": "PUT /admin/screens/{pageId} + crates/wms-http/tests/screens_admin.rs lay_217_a_page_is_checked_saved_and_reset"
+  },
+  "route PUT /api/sdui/draft": {
+    "covered-by": "PUT /admin/screens/{pageId} without publish, or a bundle kept as drafts + crates/wms-http/tests/screens_admin.rs lay_221_a_whole_configuration_is_kept_as_drafts",
+    "differs": "a page's drafts and versions are its own, not one configuration's"
+  },
+  "route PUT /api/sdui/experience": {
+    "covered-by": "chooseLook PUT /looks/current + crates/wms-http/tests/looks.rs a_look_is_chosen_for_a_kind_of_device_and_put_back"
+  },
+  "route PUT /api/sdui/modules/{}/settings": {
+    "planned": "core: PUT /modules/{moduleId}/settings, scope server",
+    "by": "RT3-182"
+  },
+  "route PUT /api/sdui/modules/{}/settings/personal": {
+    "planned": "core: PUT /modules/{moduleId}/settings, scope person",
+    "by": "RT3-183"
+  },
   "route PUT /api/sdui/navigation/personal": {
     "covered-by": "saveMenuPersonal PUT /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
     "differs": "no test saves the menu's own arrangement yet; it is the page's code under the :menu page id"
   },
   "route PUT /api/sdui/pages/{}/personal": {
     "covered-by": "savePagePersonal PUT /api/v2/screens/{screenId}/personal?for=me, checked with witty-screens + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  },
+  "route PUT /api/sdui/placements": {
+    "covered-by": "savePlacements + crates/wms-http/tests/looks.rs the_frames_regions_are_placed_per_device"
+  },
+  "route PUT /api/theme/global": {
+    "covered-by": "setColours ?for=everyone + crates/wms-http/tests/themes.rs colours_that_are_hard_to_read_are_kept_and_told"
+  },
+  "route PUT /api/theme/modules/{}": {
+    "covered-by": "setColours ?for=everyone&module= + crates/wms-http/tests/themes.rs the_theme_in_force_is_whole_and_its_layers_are_in_order"
+  },
+  "route PUT /api/theme/personal": {
+    "covered-by": "setColours ?for=me + crates/wms-http/tests/themes.rs colours_that_are_hard_to_read_are_kept_and_told"
   },
   "route PUT /api/tv-sets/order": {
     "covered-by": "WittyTV module route PUT /m/wittytv/tv-sets/order + crates/wittytv/src/tests/pages.rs::a_sets_channels_are_put_in_order"
@@ -691,6 +884,9 @@
   "setting blurayRegion": {
     "covered-by": "WittyBluray: the region preference, set into PSR 20 when a session opens (crates/wittybluray/src/prefs.rs, crates/witty-bluray/src/session) + WittyBluray: region_and_age_reach_the_player_registers and a_discs_program_branches_on_the_region_and_age, crates/witty-bluray/src/tests/session.rs",
     "differs": "A module preference named region, read per session, instead of a server setting; in WittyBluray rust-0.10 298e64e."
+  },
+  "setting brandLogo": {
+    "covered-by": "setServerLogo keeps it + crates/wms-http/tests/looks.rs the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away"
   },
   "setting config.javaPath": "dropped SET-013",
   "setting discCountry": {
@@ -735,6 +931,10 @@
     "covered-by": "WittyDVD: the menuLanguage preference, seeded into the player's menu language register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
     "differs": "each disc module keeps its own menu language, so the server no longer shares one across discs; the server's own language is uiLanguage"
   },
+  "setting module.{}.settings": {
+    "planned": "core: where a module's settings are kept",
+    "by": "RT3-182"
+  },
   "setting radioChecks": {
     "covered-by": "WittyRadio module setting radioChecks (default off) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
     "differs": "a WittyRadio setting, not the server's"
@@ -742,6 +942,13 @@
   "setting radioDirectory": {
     "covered-by": "WittyRadio module setting radioDirectory (default on) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
     "differs": "a WittyRadio setting, not the server's"
+  },
+  "setting searchRecent.{}": {
+    "planned": "library: a profile's recent searches",
+    "by": "RT4-021"
+  },
+  "setting theme": {
+    "covered-by": "chooseLook ?for=everyone: the server's theme + crates/wms-http/tests/themes.rs the_servers_theme_is_everyones_until_they_choose"
   },
   "setting tvBackgroundPlay": {
     "covered-by": "WittyTV setting tvBackgroundPlay (same key), sent to apps in the guide display answer + crates/wittytv/src/tests.rs::settings_read_and_change"

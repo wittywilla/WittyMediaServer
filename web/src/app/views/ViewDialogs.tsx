@@ -16,7 +16,7 @@ import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
 import { loadViews } from './catalog'
 import { finishDialog, onDialogs, openDialogs, type OpenDialog } from './open'
-import { ViewFrame, type ViewControl } from './ViewFrame'
+import { mayClose, ViewFrame, type ViewControl } from './ViewFrame'
 import './views.css'
 
 export function ViewDialogs() {
@@ -52,9 +52,10 @@ function ViewDialog({ open }: { open: OpenDialog }) {
     if (asking.current) return true
     asking.current = true
     const handled = await (control.current?.back() ?? Promise.resolve(false))
+    const close = !handled && await mayClose(control)
     asking.current = false
-    if (!handled) finishDialog(open.id)
-    return handled
+    if (close) finishDialog(open.id)
+    return !close
   }, [open.id])
   // One history entry while it is open, so the browser's and a phone's Back ask too; a view that keeps the dialog open
   // gets the entry again, so the next Back asks again.

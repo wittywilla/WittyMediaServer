@@ -171,7 +171,7 @@ test('hello has exactly the schema’s fields and tokens', () => {
     module: { module: 'wittyplay', api: '7' }, view: 'player', params: { item: '42' },
     person: { id: 'acc_1', name: 'Sam', admin: false }, device: 'tv', platform: 'web', theme, locale: 'nl',
   })
-  assert.deepEqual(Object.keys(hello).sort(), ['api', 'device', 'locale', 'module', 'params', 'person', 'platform', 'theme', 'view'])
+  assert.deepEqual(Object.keys(hello).sort(), ['api', 'can', 'device', 'locale', 'module', 'params', 'person', 'platform', 'theme', 'view'])
   assert.deepEqual(hello.person, { id: 'acc_1', name: 'Sam', admin: false })
   assert.equal(typeof hello.person.id, 'string')
   assert.equal(hello.device, 'tv')
@@ -222,6 +222,8 @@ test('a player view claims the kinds it names, the first in the list winning', (
   assert.equal(playTarget(list, 'movie'), null, 'a player whose view is missing')
   assert.equal(playTarget(list, undefined), null)
   assert.equal(playTarget(null, 'game'), null)
+  assert.deepEqual(playTarget(list, 'video', { module: 'two', moduleKind: 'game' }), { module: 'two', view: 'p' }, 'the item’s own module first')
+  assert.deepEqual(playTarget(list, 'video', { moduleKind: 'rom' }), { module: 'two', view: 'p' })
 })
 
 test('the bridge answers on the port, and asks back with a second to answer', async () => {
@@ -272,13 +274,17 @@ test('a player view is asked about the player’s keys, in the shape of controlP
 
 test('the bridge asks control and hears the view’s answer', async () => {
   const posted = []
-  const b = createBridge(fakes().h, (out) => posted.push(out), 30)
+  const b = createBridge(fakes().h, (out) => posted.push(out), 30, 40)
   const asked = b.ask('control', controlOfKey('MediaPlayPause', true))
   const m = posted.pop().message
   assert.deepEqual({ method: m.method, params: m.params }, { method: 'control', params: { action: 'pause' } })
   await b.receive({ jsonrpc: '2.0', id: m.id, result: false })
   assert.equal(await asked, false)
-  assert.equal(await b.ask('control', { action: 'stop' }), false, 'no answer: the app handles it')
+  assert.equal(await b.ask('control', { action: 'stop' }), 'refused', 'no answer to stop: the view may be saving')
+  posted.length = 0
+  const busy = b.ask('control', { action: 'stop' })
+  await b.receive({ jsonrpc: '2.0', id: posted.pop().message.id, result: 'refused' })
+  assert.equal(await busy, 'refused')
 })
 
 test('which views are players', () => {

@@ -28,8 +28,8 @@ const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
 const LAN_DISCOVERY: &str = "lanDiscovery";
-const OWNER_NOTICE: &str = "legal-owner-notice";
-const OWNER_CONTACT: &str = "legal-owner-contact";
+const OWNER_NOTICE: &str = "legalOwnerNotice";
+const OWNER_CONTACT: &str = "legalOwnerContact";
 
 /// The most characters of the owner's own notice.
 pub const MAX_OWNER_NOTICE: usize = 4000;

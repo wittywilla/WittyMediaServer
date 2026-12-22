@@ -99,7 +99,7 @@ fn pack(to: &Path, files: &[(String, Vec<u8>)]) {
 async fn start() -> (Server, Client<Wire>, Client<Wire>) {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let server = Server::start_modules([&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec()).await;
-    let owner = server.owner().await;
+    let owner = server.sign_in("owner").await;
     let file = server.data.join("echo.wmod");
     pack(&file, &module("echo", json!({})));
     let by = wms_modules::Actor::default();

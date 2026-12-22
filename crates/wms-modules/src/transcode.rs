@@ -17,9 +17,11 @@ use crate::{Answer, Inner, Running, host::Call, server_calls::account};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
+    process::Stdio,
     sync::{Arc, Mutex, PoisonError},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::watch;
 use witty_api::{
@@ -53,6 +55,13 @@ pub const PLAYLIST: &str = "index.m3u8";
 
 /// The name, beside the playlist, of what the session is converted with, for the player's stream information.
 pub const WORK: &str = "work.json";
+
+/// The name of a still picture.
+pub const STILL: &str = "still.jpg";
+
+/// How long a still is kept, and how many of a module's at once.
+const STILL_KEPT: Duration = Duration::from_secs(10 * 60);
+const MOST_STILLS: usize = 64;
 
 /// The library, as the Host API reads it for modules: the server gives one with [`crate::Modules::set_library`].
 pub trait Library: Send + Sync + 'static {
@@ -172,6 +181,8 @@ pub(crate) enum Kind {
     Film,
     /// The live engine.
     Live,
+    /// One picture, made already.
+    Still { made: Instant },
     /// A recording to a file: what stops it, and what says the file is finished.
     Recording { stop: watch::Sender<bool>, done: watch::Receiver<bool> },
 }
@@ -296,6 +307,27 @@ fn real_path(path: &Path) -> std::io::Result<PathBuf> {
 pub(crate) fn session_id() -> String {
     let random: String = witty_hostkit::secret().chars().filter(char::is_ascii_alphanumeric).take(24).collect();
     format!("clip-{random}")
+}
+
+/// Forgets a module's stills that are old, and the oldest while there are too many for one more.
+fn forget_stills(all: &mut HashMap<String, Owned>, module: &str) {
+    let mut kept: Vec<(Instant, String)> = all
+        .iter()
+        .filter(|(_, o)| o.module == module)
+        .filter_map(|(id, o)| match o.kind {
+            Kind::Still { made } => Some((made, id.clone())),
+            _ => None,
+        })
+        .collect();
+    kept.sort();
+    let over = (kept.len() + 1).saturating_sub(MOST_STILLS);
+    for (n, (made, id)) in kept.into_iter().enumerate() {
+        if (n < over || made.elapsed() >= STILL_KEPT)
+            && let Some(dir) = all.remove(&id).and_then(|o| o.lists)
+        {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 }
 
 /// The stretches of a disc stream, and every range FFmpeg reads.
@@ -467,7 +499,13 @@ impl Inner {
     }
 
     /// The input of a disc stream, from `start` for `length` seconds (0: to its end).
-    fn disc_source(&self, found: &Found, media: &DiscMedia, start: f64, length: f64) -> Result<Source, Problem> {
+    pub(crate) fn disc_source(
+        &self,
+        found: &Found,
+        media: &DiscMedia,
+        start: f64,
+        length: f64,
+    ) -> Result<Source, Problem> {
         let (stretches, ranges) = stretches(found, media)?;
         let total: f64 = stretches.iter().map(|s| s.duration).sum();
         let length = if length > 0.0 { length } else { total - start };
@@ -619,8 +657,9 @@ impl Inner {
         if crate::live::is_live(&b) {
             return self.go_live(c, b).await;
         }
-        if b.still == Some(true) {
-            return Err(later("stills"));
+        let still = b.still == Some(true);
+        if still && (length.is_some() || b.output.is_some() || b.item.is_none() && b.input.is_none()) {
+            return Err(mismatch("still is one picture of an item, a disc or a file: no length and no output"));
         }
         if b.output
             .as_ref()
@@ -669,7 +708,64 @@ impl Inner {
                 self.playout_source(c, e).await?
             }
         };
+        if still {
+            return self.still(c, source, b.max_height).await;
+        }
         self.begin(c, source, &b).await
+    }
+
+    /// One frame as a picture, for whoever asked. It is kept for a little while.
+    async fn still(&self, c: &Call, s: Source, max_height: Option<i64>) -> Result<TranscodeStream, Problem> {
+        let t = self.transcoding()?;
+        let id = session_id();
+        let dir = t.sessions.config().root.join(format!("{id}-still"));
+        let out = dir.join(STILL);
+        // Square pixels, and no taller than asked for.
+        let height = max_height.map_or_else(|| "ih".to_owned(), |h| format!("min(ih\\,{h})"));
+        let scale = format!("scale=trunc(iw*sar/2)*2:ih,setsar=1,scale=-2:{height}");
+        let scale = if s.deinterlace { format!("yadif,{scale}") } else { scale };
+        let mut args = wms_media::proc::args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
+        if s.start > 0.0 {
+            args.extend(wms_media::proc::args(["-ss", &format!("{:.3}", s.start)]));
+        }
+        args.extend(s.input.args());
+        args.extend(wms_media::proc::args(["-map", "0:v:0", "-an", "-sn", "-frames:v", "1", "-vf", &scale]));
+        args.extend(wms_media::proc::args(["-q:v", "3"]));
+        args.push(out.clone().into());
+        let made = async {
+            tokio::fs::create_dir_all(&dir).await.map_err(|e| failed("a still couldn't be made", e))?;
+            let child = wms_media::Child::spawn(&t.tools.ffmpeg, &args, false, Stdio::null(), Stdio::null());
+            let mut child = child.map_err(|e| failed("a still couldn't be made", e))?;
+            let done = tokio::time::timeout(DISC_TIME, child.wait()).await;
+            if done.is_err() {
+                let _ = child.kill().await;
+            }
+            if matches!(done, Ok(Ok(status)) if status.success()) && out.is_file() {
+                return Ok(());
+            }
+            Err(Problem::new(422, "WM3002", "The picture can't be made", "there is no picture at that time"))
+        };
+        let made = made.await;
+        if let Some(lists) = &s.lists {
+            let _ = std::fs::remove_dir_all(lists);
+        }
+        if let Err(problem) = made {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(problem);
+        }
+        let bound = vec![Self::bound(c)?];
+        let owned = Owned {
+            module: c.module.clone(),
+            bound,
+            lists: Some(dir),
+            kind: Kind::Still { made: Instant::now() },
+            channel: None,
+            title: Title::default(),
+        };
+        let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+        forget_stills(&mut all, &c.module);
+        all.insert(id.clone(), owned);
+        Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{STILL}"), session: None })
     }
 
     /// The source of an entry of a playout: an item or a disc's title, from `from` to `to`.
@@ -700,6 +796,8 @@ impl Inner {
         let t = self.transcoding()?;
         let id = session_id();
         let mut spec = Spec::new(id.clone(), s.input, s.length);
+        // Its limits may change while it plays.
+        spec.inline_headers = true;
         spec.stretch = Some(s.start);
         spec.max_height = b.max_height.and_then(|h| u32::try_from(h).ok());
         spec.no_video = b.profile == TranscodeRequestProfile::AudioHls;
@@ -716,10 +814,7 @@ impl Inner {
             }
             return Err(failed("the transcode couldn't start", e));
         }
-        let bound = match &c.person {
-            Some(p) => Bound::Person { account: account(&p.id)?, session: c.session },
-            None => Bound::Module,
-        };
+        let bound = Self::bound(c)?;
         let item = b.item.as_deref().or_else(|| b.playout.first().and_then(|e| e.item.as_deref()));
         let title = Arc::new(Mutex::new(self.title_of(c, item).await));
         let owned = Owned {
@@ -735,6 +830,14 @@ impl Inner {
         Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
     }
 
+    /// Whom a stream started by this call is for.
+    pub(crate) fn bound(c: &Call) -> Result<Bound, Problem> {
+        Ok(match &c.person {
+            Some(p) => Bound::Person { account: account(&p.id)?, session: c.session },
+            None => Bound::Module,
+        })
+    }
+
     /// What a stream is called: the item's title when it plays one the caller may see, and else the module's name.
     pub(crate) async fn title_of(&self, c: &Call, item: Option<&str>) -> String {
         if let (Some(id), Some(library)) = (item, self.library.get())
@@ -748,7 +851,7 @@ impl Inner {
     }
 
     /// What a stream is called now, and whether it is a live one.
-    pub(crate) fn shown(&self, id: &str) -> Option<(String, bool)> {
+    pub(crate) fn stream_shown(&self, id: &str) -> Option<(String, bool)> {
         let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
         let o = all.get(id)?;
         let title = o.title.lock().unwrap_or_else(PoisonError::into_inner).clone();
@@ -768,6 +871,7 @@ impl Inner {
                     l.stop(id).await;
                 }
             }
+            Kind::Still { .. } => {}
             Kind::Recording { stop, mut done } => {
                 stop.send_replace(true);
                 let _ = tokio::time::timeout(DISC_TIME, done.wait_for(|d| *d)).await;
@@ -855,7 +959,14 @@ impl Inner {
     pub(crate) async fn served(&self, id: &str, name: &str, who: Watcher) -> Result<Served, Problem> {
         let live = {
             let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
-            all.get(id).is_some_and(|o| matches!(o.kind, Kind::Live) && o.bound.iter().any(|b| b.serves(who)))
+            let theirs = all.get(id).filter(|o| o.bound.iter().any(|b| b.serves(who)));
+            if let Some(Owned { kind: Kind::Still { .. }, lists: Some(dir), .. }) = theirs {
+                return match name {
+                    STILL => Ok(Served::File(dir.join(STILL))),
+                    _ => Err(none("the file")),
+                };
+            }
+            theirs.is_some_and(|o| matches!(o.kind, Kind::Live))
         };
         if live {
             return self.live_file(id, name).await;

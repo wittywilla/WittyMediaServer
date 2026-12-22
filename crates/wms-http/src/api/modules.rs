@@ -122,7 +122,7 @@ impl ModulesApi for App {
 
 impl App {
     /// Puts someone who was sent a piece of a module's stream among what is being watched, as for a film.
-    async fn show_watched(&self, caller: &Caller, modules: &Modules, stream: &str, sent: usize) {
+    async fn show_watched(&self, caller: &Caller, modules: &modules::Modules, stream: &str, sent: usize) {
         let Some(viewer) = caller.viewer.as_ref() else { return };
         let Some((title, live)) = modules.stream_shown(stream) else { return };
         let method = if live { watching::LIVE } else { watching::TRANSCODE };
@@ -297,7 +297,7 @@ impl App {
             }
             let no_store = (http::header::CACHE_CONTROL, "no-store");
             // A player asks for the playlist while it is paused too, so only the pieces count.
-            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK);
+            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK | modules::STILL);
             let playing = if watched {
                 Some(self.module_watching.start(&self.core, modules, &stream, v).await)
             } else {
@@ -330,7 +330,11 @@ impl App {
                     if watched {
                         self.show_watched(&caller, modules, &stream, bytes.len()).await;
                     }
-                    let kind = if file.ends_with(".m4s") { "video/iso.segment" } else { "video/mp4" };
+                    let kind = match () {
+                        () if file == modules::STILL => "image/jpeg",
+                        () if file.ends_with(".m4s") => "video/iso.segment",
+                        () => "video/mp4",
+                    };
                     Ok(([(http::header::CONTENT_TYPE, kind), no_store], bytes).into_response())
                 }
             }

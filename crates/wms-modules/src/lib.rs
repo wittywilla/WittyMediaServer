@@ -110,7 +110,9 @@ pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
 pub use server_calls::{Answer, Server, account};
 pub use setup_steps::DeclaredStep;
-pub use transcode::{ChannelKind, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, WORK, Watcher};
+pub use transcode::{
+    ChannelKind, DISC_PLAYBACK, Found, Library, PLAYLIST, Place, STILL, Served, Transcoding, WORK, Watcher,
+};
 pub use ui::{Asker, Brought, Found as SourceFound, ItemOffer, Unanswered};
 pub use uploads::{UploadMeta, UploadReader};
 pub use wakes::MOST_WAKES;
@@ -1259,7 +1261,7 @@ impl Modules {
 
     /// What a module's stream is called now, and whether it is a live one: for the list of what is being watched.
     pub fn stream_shown(&self, session: &str) -> Option<(String, bool)> {
-        self.0.shown(session)
+        self.0.stream_shown(session)
     }
 
     /// Lets modules read the library, for `getItem` and for transcoding its items. Given once.

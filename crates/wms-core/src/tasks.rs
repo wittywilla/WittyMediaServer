@@ -724,7 +724,9 @@ impl Core {
                 let spec = TaskSpec { again: Some("{}".into()), ..TaskSpec::new("housekeeping", title) };
                 self.start_task(spec, |progress| async move {
                     progress.check()?;
-                    let write = core.inner.db.write(|tx| {
+                    let of = core.clone();
+                    let write = core.inner.db.write(move |tx| {
+                        crate::activity::prune(tx, &of)?;
                         let gone = tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now()])?;
                         trim(tx)?;
                         // Keeps the facts SQLite plans its queries with up to date. It only looks where it has to.

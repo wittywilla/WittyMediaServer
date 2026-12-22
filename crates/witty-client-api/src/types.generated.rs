@@ -1273,6 +1273,198 @@ impl Validate for ScreenTime {
     }
 }
 
+/// `Activity`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Activity {
+    /// `screenTime`
+    #[serde(rename = "screenTime")]
+    pub screen_time: ScreenTime,
+    /// Its screen time on each day it played.
+    pub days: Vec<ActivityDay>,
+    /// What it watched, once for each day.
+    pub watched: Vec<WatchedTitle>,
+    /// What it asked for and was refused, once for each day.
+    pub refused: Vec<RefusedRequest>,
+}
+
+impl Validate for Activity {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.screen_time;
+        v.validate(&format!("{at}/screenTime"))?;
+
+        let v = &self.days;
+        {
+            let at = &format!("{at}/days");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.watched;
+        {
+            let at = &format!("{at}/watched");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.refused;
+        {
+            let at = &format!("{at}/refused");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ActivityDay`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ActivityDay {
+    /// The day on the server's calendar, such as 2026-12-22.
+    pub day: String,
+    /// `usedSeconds`
+    #[serde(rename = "usedSeconds")]
+    pub used_seconds: i64,
+    /// Extra time a parent gave that day.
+    #[serde(rename = "extraSeconds")]
+    pub extra_seconds: i64,
+}
+
+impl Validate for ActivityDay {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `WatchedTitle`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchedTitle {
+    /// `day`
+    pub day: String,
+    /// It may be gone since.
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `title`
+    pub title: String,
+    /// The show an episode is from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// `seconds`
+    pub seconds: i64,
+    /// When it was last watched that day.
+    pub at: String,
+}
+
+impl Validate for WatchedTitle {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// title: something its limits hide. feature: something turned off for it. time: playing, with no screen time left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RefusedKind {
+    /// `title`
+    #[serde(rename = "title")]
+    Title,
+    /// `feature`
+    #[serde(rename = "feature")]
+    Feature,
+    /// `time`
+    #[serde(rename = "time")]
+    Time,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RefusedKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Title => "title",
+            Self::Feature => "feature",
+            Self::Time => "time",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RefusedKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of title, feature, time")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RefusedRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RefusedRequest {
+    /// `kind`
+    pub kind: RefusedKind,
+    /// For title.
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// For title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `feature`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<LimitFeature>,
+    /// `reason`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<ScreenTimeReason>,
+    /// How often that day.
+    pub times: i64,
+    /// The last time.
+    pub at: String,
+}
+
+impl Validate for RefusedRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        if let Some(v) = &self.feature {
+            v.validate(&format!("{at}/feature"))?;
+        }
+        if let Some(v) = &self.reason {
+            v.validate(&format!("{at}/reason"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `StreamLimits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamLimits {
+    /// Lines, such as 1080. 0 for no limit.
+    #[serde(rename = "maxHeight")]
+    pub max_height: i32,
+    /// Picture and sound together. 0 for no limit.
+    #[serde(rename = "maxKbps")]
+    pub max_kbps: i32,
+}
+
+impl Validate for StreamLimits {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.max_height;
+        check::range(i64::from(*v), Some(0), Some(8640), &format!("{at}/maxHeight"))?;
+
+        let v = &self.max_kbps;
+        check::range(i64::from(*v), Some(0), Some(1000000), &format!("{at}/maxKbps"))?;
+
+        Ok(())
+    }
+}
+
 /// allowance is today's time used up, bedtime past the last hour, and early before the first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScreenTimeReason {
@@ -18166,6 +18358,24 @@ impl Validate for UpdateStatus {
         }
         if let Some(v) = &self.before_update {
             v.validate(&format!("{at}/beforeUpdate"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getActivity` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetActivityQuery {
+    /// How many days, today included. 14 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<i32>,
+}
+
+impl Validate for GetActivityQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.days {
+            check::range(i64::from(*v), Some(1), Some(90), &format!("{at}/days"))?;
         }
         Ok(())
     }

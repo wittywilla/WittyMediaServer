@@ -161,6 +161,15 @@ impl PlayRules {
         }
     }
 
+    /// These, held to the most this viewer may stream too.
+    pub(crate) fn held_to(mut self, most: wms_core::StreamLimits) -> PlayRules {
+        self.limits = Limits {
+            max_height: smallest(self.limits.max_height, most.max_height),
+            max_kbps: smallest(self.limits.max_kbps, most.max_kbps),
+        };
+        self
+    }
+
     /// Puts the owner's quality into a conversion that was made from a plan. The plan's own rate stays where it is lower.
     pub(crate) fn apply(&self, spec: &mut Spec) {
         spec.quality.preset = Some(self.preset.to_owned());

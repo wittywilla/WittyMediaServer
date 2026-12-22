@@ -4,6 +4,7 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod activity;
 mod address;
 mod arrangements;
 mod events;
@@ -30,6 +31,9 @@ use std::{
 };
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
+pub use activity::{
+    ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
+};
 pub use arrangements::{ArrangedFor, may_arrange};
 pub use events::{Change, Events};
 pub use happened::Happened;
@@ -157,6 +161,7 @@ struct Inner {
 impl Core {
     /// Starts the rules on an open database.
     pub async fn new(db: Db) -> Result<Core, Error> {
+        db.area(activity_area()).await?;
         let fresh = token(16)?;
         let fresh_key = token(32)?;
         let (server_id, address_key) = db

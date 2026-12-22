@@ -270,6 +270,20 @@ pub struct Verdict {
     pub next_at: Option<Timestamp>,
 }
 
+impl Reason {
+    /// Every reason.
+    pub const ALL: [Reason; 3] = [Reason::Allowance, Reason::Bedtime, Reason::Early];
+
+    /// Its word, as the contract says it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Reason::Allowance => "allowance",
+            Reason::Bedtime => "bedtime",
+            Reason::Early => "early",
+        }
+    }
+}
+
 impl Verdict {
     /// What the person watching is told when they can't play.
     pub fn message(&self) -> &'static str {
@@ -468,7 +482,12 @@ impl Core {
         (now, usage)
     }
 
-    /// Writes down everything held, as the server stops.
+    /// The time by the clock screen time goes by.
+    pub(crate) fn screen_now(&self) -> Zoned {
+        self.inner.screen.now()
+    }
+
+    /// Writes down everything held: as the server stops, and before a report.
     pub async fn flush_screen_time(&self) {
         let mut tracked = self.inner.screen.tracked.lock().await;
         for (account, t) in tracked.iter_mut() {
@@ -496,6 +515,9 @@ impl Core {
         let verdict = rules.verdict(&now, usage);
         if !verdict.allowed {
             tracing::info!(account, reason = ?verdict.reason, "playing refused: the account's screen time is over");
+            if let Some(reason) = verdict.reason {
+                viewer.was_refused(crate::Refused::Time(reason));
+            }
             return Err(Error::ScreenTime(Box::new(verdict)));
         }
         self.tick(account).await;

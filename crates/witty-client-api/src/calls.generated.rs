@@ -141,6 +141,26 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["accounts", account_id, "screen-time", "extra"])?, Some(body)).await
     }
 
+    /// What a profile with limits watched and was refused lately, for whoever looks after it.
+    pub async fn get_activity(&self, account_id: &str, query: &GetActivityQuery) -> Result<Activity, Error> {
+        self.send(Method::GET, with_query(path(&["accounts", account_id, "activity"])?, query)?, None::<&()>).await
+    }
+
+    /// Forget what was written down about a profile. Today's screen time stays.
+    pub async fn clear_activity(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "activity"])?, None::<&()>).await
+    }
+
+    /// The most an account may stream.
+    pub async fn get_stream_limits(&self, account_id: &str) -> Result<StreamLimits, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "stream-limits"])?, None::<&()>).await
+    }
+
+    /// Set the most an account may stream. It holds from the next thing it plays.
+    pub async fn set_stream_limits(&self, account_id: &str, body: &StreamLimits) -> Result<StreamLimits, Error> {
+        self.send(Method::PUT, path(&["accounts", account_id, "stream-limits"])?, Some(body)).await
+    }
+
     /// Ask for a code that an adult can approve, to sign this device in.
     pub async fn start_pairing(&self, body: &NewPairing) -> Result<Pairing, Error> {
         self.send(Method::POST, path(&["pairings"])?, Some(body)).await

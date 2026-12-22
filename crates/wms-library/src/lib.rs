@@ -143,6 +143,9 @@ pub enum Error {
     /// The database's work was cut off.
     #[error(transparent)]
     Db(#[from] wms_db::Error),
+    /// The server's rules couldn't do their part.
+    #[error(transparent)]
+    Core(#[from] wms_core::Error),
 }
 
 impl From<wms_db::rusqlite::Error> for Error {

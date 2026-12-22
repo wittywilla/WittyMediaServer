@@ -1100,7 +1100,8 @@ impl App {
         let from_seg = (start_sec.max(0.0) / DISC_SEGMENT_SEC).floor() as u32;
         let shown = listed.first().map(|f| f.path.clone()).unwrap_or_default();
         // Where the viewer is isn't known here, so only the limits for everyone hold.
-        let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?);
+        let most = self.core.my_stream_limits(viewer).await.map_err(problem)?;
+        let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?).held_to(most);
         let (height, quality) = rules.for_disc(false, u32::try_from(media.max_height).unwrap_or(0));
         let media = wms_play::disc::Media { max_height: i64::from(height), ..media.clone() };
         let (login, account) = (viewer.session, viewer.account.id);
@@ -1205,7 +1206,7 @@ impl App {
         }
 
         let settings = self.core.settings().await.map_err(problem)?;
-        let rules = PlayRules::of(&settings);
+        let rules = PlayRules::of(&settings).held_to(self.core.my_stream_limits(viewer).await.map_err(problem)?);
         if file.path.is_dir() {
             let disc = rules.for_disc(!caller.origin.home, 0);
             let start = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime));

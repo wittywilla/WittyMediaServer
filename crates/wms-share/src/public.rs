@@ -180,7 +180,7 @@ impl Shares {
         if !self.core.settings().await?.share_links {
             return Err(Error::NotFound);
         }
-        let maker = self.core.stand_in(account).await?.filter(may_share).ok_or(Error::NotFound)?;
+        let maker = self.core.viewer_for(account).await?.filter(may_share).ok_or(Error::NotFound)?;
         Ok(Opened { id, maker, kind: Kind::from_word(&kind), title, allow_download, expires_at, items })
     }
 

@@ -141,7 +141,7 @@ impl App {
 }
 
 /// Who a module is told it acts for.
-fn person(v: &Viewer) -> modules::Person {
+pub(super) fn person(v: &Viewer) -> modules::Person {
     let limited = !v.account.role.is_adult();
     modules::Person {
         id: v.account.id,
@@ -179,7 +179,7 @@ fn module(m: modules::Installed) -> Module {
     }
 }
 
-fn trouble(e: modules::Error) -> Problem {
+pub(super) fn trouble(e: modules::Error) -> Problem {
     match e {
         modules::Error::NotFound(_) => Problem::not_found(),
         modules::Error::Invalid(words) => {
@@ -193,7 +193,7 @@ fn trouble(e: modules::Error) -> Problem {
 }
 
 /// A module host's problem, as this server says one.
-fn said(p: modules::ModuleProblem) -> Problem {
+pub(super) fn said(p: modules::ModuleProblem) -> Problem {
     let status = StatusCode::from_u16(p.status).unwrap_or(StatusCode::BAD_GATEWAY);
     let problem = Problem::new(status, &p.code, &p.title);
     if p.detail.is_empty() { problem } else { problem.detail(p.detail) }

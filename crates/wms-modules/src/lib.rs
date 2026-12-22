@@ -20,6 +20,7 @@ mod data;
 mod events;
 mod host;
 mod transcode;
+mod ui;
 
 use axum::{
     body::Body,
@@ -32,7 +33,10 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, RwLock},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError, RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 use tokio::task::JoinHandle;
@@ -50,7 +54,9 @@ use wms_db::Db;
 
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
+pub use ui::{Asker, Brought, Found as SourceFound, StepToShow};
 pub use witty_api::Problem as ModuleProblem;
+pub use witty_api::module::CommandRequest as ModuleCommand;
 pub use witty_api::module::{JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
@@ -150,6 +156,8 @@ pub(crate) struct Inner {
     /// The Host API's socket.
     host: String,
     running: RwLock<BTreeMap<String, Arc<Running>>>,
+    /// Goes up whenever a module starts or stops.
+    generation: AtomicU64,
     serving: std::sync::Mutex<Option<JoinHandle<()>>>,
     /// The folder the sockets are in, which goes with the modules.
     run: tempfile::TempDir,
@@ -263,6 +271,7 @@ impl Modules {
             signer: signer.clone(),
             host: host.clone(),
             running: RwLock::default(),
+            generation: AtomicU64::new(1),
             serving: std::sync::Mutex::default(),
             run,
             command,
@@ -533,6 +542,7 @@ impl Modules {
             _egress: egress,
         };
         self.0.running.write().unwrap_or_else(PoisonError::into_inner).insert(row.id.clone(), Arc::new(running));
+        self.0.generation.fetch_add(1, Ordering::AcqRel);
         Ok(())
     }
 
@@ -714,6 +724,7 @@ impl Inner {
 
     /// Stops a module that is going: its processes, and its transcode sessions.
     async fn halt(&self, id: &str, r: &Running) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
         r.stop().await;
         self.end_transcodes(id).await;
         self.forget_discs();

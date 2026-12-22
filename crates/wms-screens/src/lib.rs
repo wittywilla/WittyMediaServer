@@ -15,6 +15,7 @@
 mod ask;
 mod episodes;
 mod looks;
+mod modules;
 mod offered;
 mod player_settings;
 mod policy;
@@ -26,7 +27,7 @@ mod themes;
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -36,6 +37,7 @@ use wms_core::{Core, Viewer};
 
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
+pub use modules::{Brought, Modules, SetupStep};
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};
@@ -145,8 +147,12 @@ struct Inner {
     pages: Vec<Arc<dyn Pages>>,
     /// The themes people added, worked out.
     memo: ws::themes::ThemeMemo,
-    /// The sources areas declared, which pages may name.
-    declared: ws::ModuleSet,
+    /// What the server's own areas declared.
+    declared: Vec<ws::ModuleUi>,
+    /// The installed modules, once the server gives them.
+    modules: OnceLock<Arc<dyn Modules>>,
+    /// What the areas and the modules that are on bring, once a page needed it.
+    made: Mutex<modules::Made>,
     /// The server's own commands areas declared, besides the catalogue's.
     commands: HashMap<String, ws::catalogue::CommandSpec>,
     offered: Offered,
@@ -206,7 +212,9 @@ impl Builder {
             titles: self.titles,
             pages: self.pages,
             memo: ws::themes::ThemeMemo::new(),
-            declared: ws::ModuleSet::new(self.declared).with_server_commands(commands.values().cloned()),
+            declared: self.declared,
+            modules: OnceLock::new(),
+            made: Mutex::default(),
             commands,
             offered: Offered::default(),
             previews: Mutex::new((None, 0)),
@@ -227,6 +235,8 @@ impl std::fmt::Debug for Screens {
 
 /// What a page is rendered with besides who asks.
 struct Setup {
+    /// What the server's areas and the modules bring.
+    ui: Arc<modules::InUse>,
     vars: BTreeMap<String, String>,
     personal: Option<ws::Personal>,
     source: &'static str,
@@ -244,7 +254,8 @@ impl Screens {
     /// A page for this person on this device.
     pub async fn page(&self, ask: Ask, id: &str) -> Result<Rendered, Error> {
         let session = ask.viewer.session;
-        let (page, vars, source) = self.choose(&ask, id).await?;
+        let (mut page, vars, source) = self.choose(&ask, id).await?;
+        self.add_setup_steps(&ask, &mut page).await?;
         let doc = self.document(ask, id, page, vars, source).await?;
         let json = serde_json::to_value(&doc).map_err(looks::failed)?;
         self.0.offered.record(session, id, &json);
@@ -483,9 +494,11 @@ impl Screens {
         let kind = if matches!(page, "library" | "detail") { page } else { "" };
         let mut pages = self.published(page, kind).await?;
         let stock = &ws::catalogue::catalogue().stock_pages;
+        let ui = self.ui().await?;
         pages.extend(
             stock
                 .iter()
+                .chain(ui.pages())
                 .filter(|s| {
                     (s.id == page || (!kind.is_empty() && s.kind == kind)) && !pages.iter().any(|p| p.id == s.id)
                 })
@@ -554,6 +567,8 @@ impl Screens {
     /// The menu, the stored one or the built-in one, rendered for this person: its JSON and its entity tag.
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String), Error> {
         let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
+        let ui = self.ui().await?;
+        let nav = modules::with_entries(nav, &ui);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
         let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
@@ -570,7 +585,9 @@ impl Screens {
                     count: 0,
                 })
                 .collect();
-            let page = |id: &str| own.iter().find(|p| p.id == id).or_else(|| ws::catalogue::stock_page(id));
+            let page = |id: &str| {
+                own.iter().find(|p| p.id == id).or_else(|| ws::catalogue::stock_page(id)).or_else(|| ui.page(id))
+            };
             let mut menu = ws::render_navigation(&nav, &page, &menu_libraries, ctx);
             let mut shell = ws::shell_for(look, &form_factor);
             shell.placements = placements;
@@ -597,8 +614,16 @@ impl Screens {
     ) -> Result<Setup, Error> {
         let personal = self.arranged(ask, id).await?;
         let looks = self.in_force(&ask.viewer, &ask.form_factor).await?;
-        let scopes = self.scopes(&ask.viewer, &looks).await?;
-        Ok(Setup { vars, personal, source, looks, scopes })
+        let ui = self.ui().await?;
+        let mut scopes = self.scopes(&ask.viewer, &looks).await?;
+        // A module's own colours, where nobody chose others.
+        for (module, colours) in ui.scopes() {
+            let chosen = scopes.entry(module).or_default();
+            for (token, colour) in colours {
+                chosen.entry(token).or_insert(colour);
+            }
+        }
+        Ok(Setup { ui, vars, personal, source, looks, scopes })
     }
 
     /// Runs `work` on a blocking thread with the render context for this person, its sources answered.
@@ -617,6 +642,7 @@ impl Screens {
                 handle,
                 ask: &ask,
                 sources: &inner.sources,
+                modules: inner.modules.get().map(AsRef::as_ref),
                 titles: inner.titles.as_deref(),
                 libraries: &libraries,
             };
@@ -626,7 +652,8 @@ impl Screens {
                 ctx.params.insert("tab".into(), tab.clone());
             }
             ctx.vars = setup.vars;
-            ctx.ui = Some(&inner.declared);
+            ctx.modules = setup.ui.on.clone();
+            ctx.ui = Some(&setup.ui.set);
             ctx.personal = setup.personal;
             ctx.resolver = Some(&bridge);
             ctx.source = setup.source.into();
@@ -680,11 +707,19 @@ impl Screens {
             return Ok((page, vars, "builtin"));
         }
         let stock = &ws::catalogue::catalogue().stock_pages;
+        let ui = self.ui().await?;
+        // Modules bring pages of their own, and pages for the kinds of library and title they are about.
+        let brought: Vec<ws::Page> = ui.pages().filter(|p| !stock.iter().any(|s| s.id == p.id)).cloned().collect();
+        let theirs = &brought;
         let kind = if matches!(id, "library" | "detail") { id } else { "" };
         let own = self.published(id, kind).await?;
         // An administrator's page comes before the built-in one it replaces.
         let mine = &own;
-        let all = move || mine.iter().chain(stock.iter().filter(move |s| !mine.iter().any(|o| o.id == s.id)));
+        let all = move || {
+            mine.iter()
+                .chain(theirs.iter().filter(move |s| !mine.iter().any(|o| o.id == s.id)))
+                .chain(stock.iter().filter(move |s| !mine.iter().any(|o| o.id == s.id)))
+        };
         let page = match id {
             "library" => {
                 let library = number(ask.params.get("library"))?;
@@ -717,7 +752,9 @@ impl Screens {
         };
         let page = page.ok_or(Error::NotFound)?;
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
-        Ok((page.clone(), vars, source))
+        // An administrator's own page is left as they made it.
+        let page = if source == "builtin" { ui.with_inserts(page.clone()) } else { page.clone() };
+        Ok((page, vars, source))
     }
 }
 
@@ -800,6 +837,10 @@ fn commands(json: &Value, into: &mut Vec<String>) {
         {
             into.push(op.to_owned());
         }
+        // A notice's second button is written as what it runs, not as an action.
+        if let Some(op) = m.get("dismiss").and_then(|d| d.get("op")).and_then(Value::as_str) {
+            into.push(op.to_owned());
+        }
     });
 }
 
@@ -843,11 +884,12 @@ mod tests {
     fn every_command_of_a_page_is_found() {
         let page = json!({"children": [
             {"action": {"type": "command", "op": "watchLater.add"}},
-            {"items": [{"actions": [{"type": "navigate", "to": "/x"}, {"type": "command", "op": "watched.set"}]}]}
+            {"items": [{"actions": [{"type": "navigate", "to": "/x"}, {"type": "command", "op": "watched.set"}]}]},
+            {"component": "Notice", "props": {"dismiss": {"label": "Dismiss", "op": "setup.skip"}}}
         ]});
         let mut found = Vec::new();
         commands(&page, &mut found);
-        assert_eq!(found, ["watchLater.add", "watched.set"]);
+        assert_eq!(found, ["watchLater.add", "watched.set", "setup.skip"]);
     }
 
     #[test]

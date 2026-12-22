@@ -32,6 +32,8 @@ pub struct Server {
     pub data: std::path::PathBuf,
     /// The server's database.
     pub db: Db,
+    /// The installed modules.
+    pub modules: wms_modules::Modules,
     _folder: TempDir,
 }
 
@@ -122,7 +124,7 @@ impl Server {
 
     /// With these data sources answering pages.
     pub async fn start_with_sources(sources: Vec<std::sync::Arc<dyn wms_screens::Source>>) -> Server {
-        Server::start_app_with(false, None, false, sources, None).await
+        Server::start_app_with(false, None, false, sources, None, None).await
     }
 
     /// With these pages' titles and data sources.
@@ -130,7 +132,12 @@ impl Server {
         titles: std::sync::Arc<dyn wms_screens::Titles>,
         sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
     ) -> Server {
-        Server::start_app_with(false, None, false, sources, Some(titles)).await
+        Server::start_app_with(false, None, false, sources, Some(titles), None).await
+    }
+
+    /// With every module's process running this program, in place of its package's.
+    pub async fn start_with_module_program(program: Vec<String>) -> Server {
+        Server::start_app_with(false, None, false, Vec::new(), None, Some(program)).await
     }
 
     /// With an updater, so the update operations work.
@@ -145,7 +152,7 @@ impl Server {
     }
 
     async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
-        Server::start_app_with(setup_from_home, updater, with_diag, Vec::new(), None).await
+        Server::start_app_with(setup_from_home, updater, with_diag, Vec::new(), None, None).await
     }
 
     async fn start_app_with(
@@ -154,10 +161,12 @@ impl Server {
         with_diag: bool,
         sources: Vec<std::sync::Arc<dyn wms_screens::Source>>,
         titles: Option<std::sync::Arc<dyn wms_screens::Titles>>,
+        program: Option<Vec<String>>,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
+        let modules =
+            wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", program).await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
@@ -169,7 +178,7 @@ impl Server {
         let mut app = App::new(core.clone(), "test".into(), network.clone())
             .setup_from_home(setup_from_home)
             .backup(backups)
-            .modules(modules);
+            .modules(modules.clone());
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
@@ -185,7 +194,7 @@ impl Server {
         }
         let router = app.router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, core, network, data: folder.path().to_path_buf(), db, modules, _folder: folder }
     }
 
     pub fn wire(&self) -> Wire {

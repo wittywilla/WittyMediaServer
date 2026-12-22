@@ -141,8 +141,7 @@
     "by": "RT3-184"
   },
   "hostcall sdui.items": {
-    "planned": "core: the server asks a module's sources (Module API 7 uiSource) for a page",
-    "by": "RT3-179"
+    "covered-by": "uiSource through wms_modules Modules::source; wms-http tests/module_pages.rs a_module_draws_its_page_and_answers_its_command_while_it_is_on"
   },
   "hostcall select": {
     "covered-by": "WittyDVD: Nav::select_button (crates/witty-dvd/src/nav.rs) + WittyDVD: remote_keys_move_and_press, crates/witty-dvd/src/player/tests.rs",
@@ -831,12 +830,10 @@
     "covered-by": "chooseLook PUT /looks/current + crates/wms-http/tests/looks.rs a_look_is_chosen_for_a_kind_of_device_and_put_back"
   },
   "route PUT /api/sdui/modules/{}/settings": {
-    "planned": "core: PUT /modules/{moduleId}/settings, scope server",
-    "by": "RT3-182"
+    "covered-by": "command settings.save, scope server; wms-http tests/module_pages.rs settings_are_saved_from_a_modules_page_by_who_may"
   },
   "route PUT /api/sdui/modules/{}/settings/personal": {
-    "planned": "core: PUT /modules/{moduleId}/settings, scope person",
-    "by": "RT3-183"
+    "covered-by": "command settings.save, scope profile; wms-http tests/module_pages.rs settings_are_saved_from_a_modules_page_by_who_may"
   },
   "route PUT /api/sdui/navigation/personal": {
     "covered-by": "saveMenuPersonal PUT /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",

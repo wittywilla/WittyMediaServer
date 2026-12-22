@@ -17,6 +17,7 @@ mod fs;
 mod items;
 mod libraries;
 mod looks;
+pub(crate) mod module_pages;
 mod modules;
 mod name;
 mod playback;

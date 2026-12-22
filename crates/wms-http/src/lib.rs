@@ -103,12 +103,23 @@ impl App {
 
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
-        App { screens, ..self }
+        let app = App { screens, ..self };
+        app.bring_module_pages();
+        app
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
     pub fn modules(self, modules: wms_modules::Modules) -> App {
-        App { modules: Some(modules), ..self }
+        let app = App { modules: Some(modules), ..self };
+        app.bring_module_pages();
+        app
+    }
+
+    /// Lets the installed modules bring their pages, once there are both.
+    fn bring_module_pages(&self) {
+        if let Some(m) = &self.modules {
+            self.screens.set_modules(std::sync::Arc::new(api::module_pages::ModulePages(m.clone(), self.core.clone())));
+        }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.

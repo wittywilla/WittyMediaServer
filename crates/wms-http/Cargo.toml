@@ -60,3 +60,9 @@ wms-diag.workspace = true
 wms-log.workspace = true
 tracing-subscriber.workspace = true
 wms-modules.workspace = true
+sha2.workspace = true
+witty.workspace = true
+witty-api.workspace = true
+witty-engine.workspace = true
+witty-screens.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }

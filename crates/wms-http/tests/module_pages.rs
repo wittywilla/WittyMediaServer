@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! A module's pages through the API: its page, menu entry, data source, commands, settings and setup step. The module
+//! is this test program, started again.
+
+#![allow(clippy::unwrap_used)]
+
+mod support;
+
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeMap, io::Write, path::Path};
+use support::{IntoSecret, PASSWORD, Server};
+use witty::{Answer, Cx, Module, Problem};
+use witty_api::module::{CommandRequest, SourceAnswer, SourceRequest};
+use witty_client_api::types::{NewAccount, Role};
+
+const WEB: &str =
+    r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
+
+/// Not a test: the module. Without the variable it does nothing.
+#[tokio::test]
+async fn child() {
+    if std::env::var(witty_api::wire::env::PROCESS).is_err() {
+        return;
+    }
+    /// Seven rows, at most three at a time, with cursors only the module understands.
+    async fn rows(cx: Cx, q: SourceRequest) -> Result<SourceAnswer, Problem> {
+        let who = cx.person().map(|p| p.name.clone()).unwrap_or_default();
+        let from: i64 = match q.cursor.as_deref() {
+            None => 0,
+            Some(c) => {
+                c.strip_prefix("row-").and_then(|n| n.parse().ok()).ok_or_else(|| Problem::mismatch("cursor"))?
+            }
+        };
+        let to = (from + q.limit.unwrap_or(3).min(3)).min(7);
+        let word = q.params.get("word").and_then(Value::as_str).unwrap_or("none").to_owned();
+        let row = |n| json!({"id": format!("r{n}"), "kind": "view", "title": format!("Row {n} for {who}: {word}")});
+        let items = (from..to).map(|n| row(n).as_object().unwrap().clone().into_iter().collect()).collect();
+        Ok(SourceAnswer {
+            items,
+            next: (to < 7).then(|| format!("row-{to}")),
+            total: Some(7),
+            options: [("look".to_owned(), json!("calm"))].into(),
+        })
+    }
+    /// What the module reads as its settings, for whoever asks.
+    async fn kept(cx: Cx, _: SourceRequest) -> Result<SourceAnswer, Problem> {
+        let s = cx.host().get_settings().await?;
+        let title = format!("port {} theme {}", s.values["port"], s.person["theme"]);
+        let item = json!({"id": "kept", "kind": "view", "title": title});
+        Ok(SourceAnswer { items: vec![item.as_object().unwrap().clone().into_iter().collect()], ..Default::default() })
+    }
+    async fn add(cx: Cx, q: CommandRequest) -> Result<Answer, Problem> {
+        let who = cx.person().map(|p| p.name.clone()).unwrap_or_default();
+        let (item, n) = (q.item.unwrap_or_default(), q.params.get("n").cloned().unwrap_or_default());
+        Ok(Answer::message(format!("{who} on {} pressed {item} {n}", q.screen), "success"))
+    }
+    let _ = Module::new().source("rows", rows).source("kept", kept).command("add", add).run().await;
+}
+
+/// The module's package at a version, signed with the same key each time.
+fn package(dir: &Path, version: &str, step: u32) -> std::path::PathBuf {
+    let manifest = json!({"id": "echo", "name": "Echo", "version": version, "publisher": "someone", "license": "MIT",
+        "status": "stable", "summary": "Says hello.", "api": "7", "server": ">=0.10.0-alpha", "routes": "api.json",
+        "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}}, "permissions": [],
+        "settings": "settings.json", "ui": {"documents": ["screens.json"]},
+        "extends": {"setup": [{"id": "first", "label": "Echoes", "run": {"page": "echo-setup"}, "version": step,
+            "later": "It stays in Settings, under Echo."}]}});
+    let settings = json!({"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object",
+        "additionalProperties": false, "properties": {
+            "port": {"type": "integer", "title": "Port", "default": 80, "minimum": 1, "maximum": 9000},
+            "theme": {"type": "string", "title": "Theme", "default": "light", "x-witty-scope": "person"}}});
+    let button = |id: &str, op: &str, params: Value| json!({"id": id, "component": "Button", "props": {"label": id, "op": op, "params": params}});
+    let save = |id: &str, module: &str, scope: &str, values: Value| {
+        button(id, "settings.save", json!({"module": module, "page": "main", "scope": scope, "values": values}))
+    };
+    let list =
+        |id: &str, source: Value| json!({"id": id, "component": "List", "props": {"title": id}, "source": source});
+    let screens = json!({"sdui": witty_screens::VERSION, "module": "echo",
+        "sources": [{"type": "echo.rows", "label": "Rows", "yields": ["view"], "cardStyle": "tile", "paged": true},
+            {"type": "echo.kept", "label": "Kept", "yields": ["view"], "cardStyle": "tile"}],
+        "commands": [{"op": "echo:add", "label": "Add"}],
+        "navigation": [{"id": "echo", "label": "Echoes", "icon": "tv", "type": "page", "page": "echo",
+            "placement": {"web": "primary"}}],
+        "pages": [
+            {"id": "echo", "kind": "custom", "title": "Echoes", "sections": [
+                list("rows", json!({"type": "echo.rows", "word": "hi"})), list("kept", json!({"type": "echo.kept"})),
+                button("add", "echo:add", json!({"n": 4})),
+                save("server", "echo", "server", json!({"port": 81})),
+                save("mine", "echo", "profile", json!({"theme": "dark"}))]},
+            {"id": "echo-setup", "kind": "custom", "title": "Set up", "sections": [
+                button("finish", "setup.done", json!({"module": "echo", "step": "first"}))]}]});
+    let api = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {}});
+    let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
+    let files = BTreeMap::from([
+        ("api.json".to_owned(), api.to_string().into_bytes()),
+        (program, b"started from the test's own program".to_vec()),
+        ("screens.json".to_owned(), screens.to_string().into_bytes()),
+        ("settings.json".to_owned(), settings.to_string().into_bytes()),
+        ("witty.json".to_owned(), manifest.to_string().into_bytes()),
+    ]);
+    let digest = |b: &[u8]| Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let digests: String = files.iter().map(|(n, b)| format!("{}  {n}\n", digest(b))).collect();
+    let file = dir.join(format!("echo-{version}.wmod"));
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&file).unwrap());
+    let o = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
+    for (name, bytes) in files.iter().chain([(&"META-INF/DIGESTS".to_owned(), &digests.into_bytes())]) {
+        z.start_file(name.as_str(), o).unwrap();
+        z.write_all(bytes).unwrap();
+    }
+    z.finish().unwrap();
+    let key = dir.join("key");
+    if !key.exists() {
+        std::fs::write(&key, witty_engine::pack::keygen().0).unwrap();
+    }
+    witty_engine::pack::sign(&file, &key).unwrap();
+    file
+}
+
+/// One person's app.
+struct App<'a> {
+    server: &'a Server,
+    auth: String,
+}
+
+impl<'a> App<'a> {
+    async fn of(server: &'a Server, name: &str) -> App<'a> {
+        App { server, auth: format!("Bearer {}", server.token(name).await.expose()) }
+    }
+
+    async fn ask(&self, path: &str, body: &str) -> (u16, Value) {
+        let (status, _, text) = self.server.json(path, &[("authorization", self.auth.as_str())], body).await;
+        (status.as_u16(), serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    }
+
+    async fn page(&self, id: &str) -> (u16, Value) {
+        self.ask(&format!("/api/v2/screens/{id}"), WEB).await
+    }
+
+    async fn press(&self, screen: &str, op: &str, params: Value) -> (u16, Value) {
+        let body = json!({"screen": screen, "item": "r1", "params": params}).to_string();
+        self.ask(&format!("/api/v2/commands/{op}"), &body).await
+    }
+}
+
+/// A server with the module on, and its owner.
+async fn started() -> (Server, tempfile::TempDir) {
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
+    let server = Server::start_with_module_program(command).await;
+    let owner = server.owner().await;
+    let sam =
+        NewAccount { name: "sam".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&sam).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    server.modules.install(&package(dir.path(), "1.0.0", 1)).await.unwrap();
+    server.modules.set("echo", true, vec![]).await.unwrap();
+    (server, dir)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_draws_its_page_and_answers_its_command_while_it_is_on() {
+    let (server, _dir) = started().await;
+    let sam = App::of(&server, "sam").await;
+    let (status, page) = sam.page("echo").await;
+    assert_eq!(status, 200, "{page}");
+    let text = page.to_string();
+    // Every row, though the module gives three at a time, asked as the person, with what the page's source says.
+    for n in 0..7 {
+        assert!(text.contains(&format!("Row {n} for sam: hi")), "row {n}: {text}");
+    }
+    let (_, menu) = sam.ask("/api/v2/menu", WEB).await;
+    let ids: Vec<&str> = menu["items"].as_array().unwrap().iter().filter_map(|i| i["id"].as_str()).collect();
+    let at = |id: &str| ids.iter().position(|i| *i == id);
+    assert!(at("echo").is_some() && at("echo") < at("settings"), "{ids:?}");
+
+    // How the person chose to see them comes along.
+    let who = wms_modules::Asker {
+        person: witty_api::module::Person { id: 1, name: "sam".into(), ..Default::default() },
+        session: 1,
+        locale: String::new(),
+    };
+    let found = server.modules.source("echo", "rows", &who, BTreeMap::new(), (2, 3)).await.unwrap();
+    assert_eq!((found.items.len(), found.more, found.total), (3, true, Some(7)));
+    assert_eq!(found.options["look"], "calm");
+
+    // The module's own command, from the page that offered it, and from no other.
+    let (status, answer) = sam.press("echo", "echo:add", json!({"n": 4})).await;
+    assert_eq!((status, &answer["message"]), (200, &json!("sam on echo pressed r1 4")), "{answer}");
+    let (status, refused) = sam.press("home", "echo:add", json!({})).await;
+    assert_eq!((status, &refused["code"]), (403, &json!("not_offered")));
+
+    // Its page can be arranged like any other.
+    let mine = json!({"personal": {"hidden": ["kept"]}}).to_string();
+    let path = "/api/v2/screens/echo/personal?for=me";
+    let token = sam.auth.strip_prefix("Bearer ");
+    let (status, _, said) = server.raw("PUT", path, token, Some(("application/json", &mine))).await;
+    assert!(status.is_success(), "{status} {said}");
+    let (_, page) = sam.page("echo").await;
+    let shown = page["root"].to_string();
+    assert!(shown.contains("Row 0 for sam") && !shown.contains("port 80"), "{page}");
+
+    // Turned off, everything it brought is gone at once.
+    server.modules.set("echo", false, vec![]).await.unwrap();
+    assert_eq!(sam.page("echo").await.0, 404);
+    let (_, menu) = sam.ask("/api/v2/menu", WEB).await;
+    assert!(!menu.to_string().contains("Echoes"), "{menu}");
+    assert_eq!(sam.press("echo", "echo:add", json!({})).await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn settings_are_saved_from_a_modules_page_by_who_may() {
+    let (server, _dir) = started().await;
+    let (owner, sam) = (App::of(&server, "owner").await, App::of(&server, "sam").await);
+    let save = |module: &str, scope: &str, values: Value| json!({"module": module, "page": "main", "scope": scope, "values": values});
+    for app in [&owner, &sam] {
+        let (_, page) = app.page("echo").await;
+        assert!(page.to_string().contains(r#"port 80 theme \"light\""#), "the defaults: {page}");
+    }
+    let (status, answer) = owner.press("echo", "settings.save", save("echo", "server", json!({"port": 81}))).await;
+    assert_eq!((status, &answer["refresh"]), (200, &json!(true)), "{answer}");
+    let (status, answer) = sam.press("echo", "settings.save", save("echo", "profile", json!({"theme": "dark"}))).await;
+    assert_eq!(status, 200, "{answer}");
+    let (_, page) = sam.page("echo").await;
+    assert!(page.to_string().contains(r#"port 81 theme \"dark\""#), "{page}");
+    let (_, page) = owner.page("echo").await;
+    assert!(page.to_string().contains(r#"port 81 theme \"light\""#), "each person's own: {page}");
+
+    // A value the schema refuses is told at its field.
+    let (status, answer) = owner.press("echo", "settings.save", save("echo", "server", json!({"port": 9999}))).await;
+    assert_eq!(status, 200, "{answer}");
+    assert!(answer["errors"]["port"].as_str().is_some_and(|e| !e.is_empty()), "{answer}");
+    // The server's are an administrator's, a page speaks for its own module, and the setting has to be one.
+    assert_eq!(sam.press("echo", "settings.save", save("echo", "server", json!({"port": 82}))).await.0, 403);
+    assert_eq!(owner.press("echo", "settings.save", save("other", "server", json!({"port": 82}))).await.0, 403);
+    assert_eq!(owner.press("echo", "settings.save", save("echo", "server", json!({"nothing": 1}))).await.0, 400);
+    assert_eq!(owner.press("echo", "settings.save", save("echo", "everyone", json!({"port": 82}))).await.0, 400);
+    let (_, page) = owner.page("echo").await;
+    assert!(page.to_string().contains("port 81 "), "nothing refused was kept: {page}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_modules_setup_step_is_on_home_until_it_is_done_or_put_off() {
+    let (server, dir) = started().await;
+    let (owner, sam) = (App::of(&server, "owner").await, App::of(&server, "sam").await);
+    let step = json!({"module": "echo", "step": "first"});
+    let notice = "Finish setting up Echo";
+    let (_, home) = owner.page("home").await;
+    assert!(home.to_string().contains(notice) && home.to_string().contains("/page/echo-setup"), "{home}");
+    assert!(!sam.page("home").await.1.to_string().contains(notice), "only for administrators");
+    assert_eq!(sam.press("home", "setup.skip", step.clone()).await.0, 403);
+    let (status, _) = owner.press("home", "setup.skip", json!({"module": "echo", "step": "none"})).await;
+    assert_eq!(status, 404, "a step the module doesn't declare");
+
+    // Put off: the module says where to find it again.
+    let (status, answer) = owner.press("home", "setup.skip", step.clone()).await;
+    assert_eq!((status, &answer["message"]), (200, &json!("It stays in Settings, under Echo.")), "{answer}");
+    assert!(!owner.page("home").await.1.to_string().contains(notice));
+
+    // A version that raises the step has it shown again, until its own page says it is done.
+    server.modules.install(&package(dir.path(), "1.1.0", 2)).await.unwrap();
+    server.modules.set("echo", true, vec![]).await.unwrap();
+    assert!(owner.page("home").await.1.to_string().contains(notice));
+    // Someone else gets the page, but the step isn't theirs to finish.
+    assert_eq!(sam.page("echo-setup").await.0, 200);
+    assert_eq!(sam.press("echo-setup", "setup.done", step.clone()).await.0, 403);
+    assert_eq!(owner.page("echo-setup").await.0, 200);
+    let (status, answer) = owner.press("echo-setup", "setup.done", step).await;
+    assert_eq!((status, &answer["go"]), (200, &json!("/")), "{answer}");
+    assert!(!owner.page("home").await.1.to_string().contains(notice));
+}

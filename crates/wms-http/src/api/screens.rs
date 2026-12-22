@@ -184,7 +184,7 @@ impl ScreensApi for App {
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
         let answer = match op.split_once(':') {
-            Some((module, _)) => self.module_command(module, &op).await?,
+            Some((module, _)) => self.module_command(&caller, module, &op, body).await?,
             None => self.server_command(&caller, &op, &body).await?,
         };
         let json = serde_json::to_vec(&answer).map_err(|e| Problem::internal(&e))?;
@@ -267,7 +267,7 @@ impl App {
     }
 
     /// Runs one of the server's own commands, answering WittyScreens' Answer.
-    async fn server_command(&self, caller: &Caller, op: &str, _body: &CommandRequest) -> Result<Value, Problem> {
+    async fn server_command(&self, caller: &Caller, op: &str, body: &CommandRequest) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
         match op {
             "refresh" => Ok(json!({"refresh": true})),
@@ -275,19 +275,13 @@ impl App {
                 self.core.sign_out(viewer, viewer.session).await.map_err(problem)?;
                 Ok(json!({"go": "/"}))
             }
+            "setup.done" => self.end_setup_step(caller, body, false).await,
+            "setup.skip" => self.end_setup_step(caller, body, true).await,
+            "settings.save" => self.save_module_settings(caller, body).await,
             // Commands the catalogue lists that this server doesn't run yet.
             _ if self.screens.command(op).is_some() => Err(Problem::planned(op)),
             _ => Err(no_such_command()),
         }
-    }
-
-    /// Passes a module's command to it. Until the module system takes commands, an installed module's answer 501.
-    async fn module_command(&self, module: &str, op: &str) -> Result<Value, Problem> {
-        let on = match self.modules.as_ref() {
-            Some(m) => m.get(module).await.is_ok_and(|i| i.enabled),
-            None => false,
-        };
-        if on { Err(Problem::planned(op)) } else { Err(no_such_command()) }
     }
 }
 

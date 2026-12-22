@@ -5465,7 +5465,10 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "witty",
+ "witty-api",
  "witty-client-api",
+ "witty-engine",
  "witty-screens",
  "wms-api",
  "wms-backup",
@@ -5479,6 +5482,7 @@ dependencies = [
  "wms-screens",
  "wms-update",
  "wms-web",
+ "zip",
 ]
 
 [[package]]
@@ -5589,6 +5593,7 @@ dependencies = [
  "witty-hostkit",
  "witty-manifest",
  "witty-schemas",
+ "witty-screens",
  "wms-core",
  "wms-db",
  "wms-guard",

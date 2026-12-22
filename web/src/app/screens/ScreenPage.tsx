@@ -51,6 +51,7 @@ import { openBook, playFor } from '../views/catalog'
 import Dialogs, { type Opened } from './Dialogs'
 import { Manage } from './ManageMenu'
 import { aboutPage, type ManageKey } from './manage'
+import { ModuleActions } from '../settings/ModuleActions'
 import { nativeScreen, ownAddress } from './natives'
 import { missingWords } from './words'
 import { streamPath } from '../player/media'
@@ -414,7 +415,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   // A page in a layer is a follow-up form, with nothing of its own to manage.
   const about = place ? null : aboutPage(doc.page, header, libraries)
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
-  const manage = about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
+  const manage = about && <><Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
+    <ModuleActions key={'mod' + about.page + about.id} about={{ on: about.page === 'title' ? 'item' : 'library', id: about.id, mediaKind: about.page === 'title' ? about.kind : undefined, libraryKind: about.page === 'library' ? about.kind : undefined }} /></>
   // A library's actions stand on its title's row.
   const shelved = about?.page === 'library' && SHELVED.includes(about.kind)
   // Arranging the page is one of the title row's actions on every page that shows its title; Home and a title's page

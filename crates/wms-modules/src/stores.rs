@@ -19,7 +19,7 @@ use witty_hostkit::{
 
 use crate::{
     Error, Modules,
-    fetch::address,
+    fetch::{Reach, address},
     manage::{Actor, note},
     said,
 };
@@ -267,8 +267,8 @@ impl Modules {
         module: &witty_hostkit::catalog::Module,
     ) -> Result<Option<Withdrawals>, Error> {
         let Some(url) = &module.withdrawn else { return Ok(None) };
-        let bytes = self.0.fetcher.small(url, store.private, WITHDRAWN).await?;
-        let sig = self.0.fetcher.small(&format!("{url}.sig"), store.private, SIGNATURE).await?;
+        let bytes = self.0.fetcher.small(url, Reach::of(&store.url, store.private), WITHDRAWN).await?;
+        let sig = self.0.fetcher.small(&format!("{url}.sig"), Reach::of(&store.url, store.private), SIGNATURE).await?;
         let list = read_withdrawals(&bytes, &sig, Some(&module.publisher)).map_err(said)?;
         if list.module != module.id {
             return Err(Error::Package(format!("the list of withdrawn versions is of {}", list.module)));
@@ -308,8 +308,9 @@ impl Modules {
     }
 
     async fn fetch_catalog(&self, url: &str, private: bool) -> Result<(Vec<u8>, Vec<u8>), Error> {
-        let bytes = self.0.fetcher.small(url, private, LARGEST).await?;
-        let sig = self.0.fetcher.small(&format!("{url}.sig"), private, SIGNATURE).await?;
+        let reach = Reach::of(url, private);
+        let bytes = self.0.fetcher.small(url, reach, LARGEST).await?;
+        let sig = self.0.fetcher.small(&format!("{url}.sig"), reach, SIGNATURE).await?;
         Ok((bytes, sig))
     }
 

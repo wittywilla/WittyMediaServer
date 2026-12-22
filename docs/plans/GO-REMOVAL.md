@@ -124,11 +124,11 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 129 | 27 | 485 | 0 | 154 |  |
+| `internal/server` | 164 | core | 129 | 23 | 489 | 0 | 154 |  |
 | `internal/library` | 152 | library | 7 | 4 | 120 | 1 | 1 |  |
 | `internal/modules` | 85 | core | 15 | 7 | 28 | 0 | 20 |  |
 | `internal/server` | 56 | library | 108 | 13 | 117 | 0 | 5 |  |
-| `internal/server` | 56 | system | 7 | 7 | 165 | 0 | 5 |  |
+| `internal/server` | 56 | system | 7 | 3 | 169 | 0 | 5 |  |
 | `pkg/sdui` | 52 | sdui | 85 | 15 | 1 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 108 | 6 | 8 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 2 | 4 | 106 | 3 | 5 |  |

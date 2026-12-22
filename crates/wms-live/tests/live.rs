@@ -24,8 +24,10 @@ use wms_media::{Locate, Tools};
 use wms_play::hls::{Input, SoftwareSelector};
 
 async fn tools() -> Option<Tools> {
-    let t = Tools::locate(Locate::default()).await.ok();
+    let t = Tools::locate(Locate::from_env()).await.ok();
     if t.is_none() {
+        // Where these tests are the point of the run, their being skipped is a failure.
+        assert!(std::env::var_os("WMS_REQUIRE_FFMPEG").is_none(), "no FFmpeg here");
         eprintln!("skipped: no FFmpeg here");
     }
     t

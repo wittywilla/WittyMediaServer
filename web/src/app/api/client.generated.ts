@@ -646,6 +646,42 @@ export interface Limits {
   keptOnDevice?: boolean
 }
 
+export interface ModuleSwitches {
+  /** The installed modules that have switches, on or off. */
+  modules: ModuleSwitchGroup[]
+  /** Switches that are off and that no installed module has. They stay off, for when it is installed again. */
+  gone: string[]
+}
+
+export interface ModuleSwitchGroup {
+  /** The module's id. */
+  module: string
+  name: string
+  /** Whether the module is on for this server. */
+  enabled: boolean
+  switches: ModuleSwitch[]
+}
+
+export interface ModuleSwitch {
+  /** The module's id, a dot and the switch's own id, such as example.live. */
+  id: string
+  /** What it is called, in the module's words. Plain text. */
+  label: string
+  /** Whether it is turned off for this account. */
+  off: boolean
+  /** Nobody who looks after this account has decided on it yet. It is on until they do. */
+  new: boolean
+}
+
+export interface ModuleSwitchesChange {
+  switches: ModuleSwitchChoice[]
+}
+
+export interface ModuleSwitchChoice {
+  id: string
+  off: boolean
+}
+
 /** Age limits for one kind of title each, in place of ages. Most songs have no rating, so music often has its own. */
 export interface KindAges {
   film?: AgeLimit
@@ -8686,6 +8722,12 @@ export const LIMITS = {
     blockedTags: { maxItems: 200 },
     off: { maxItems: 20 },
   },
+  ModuleSwitchesChange: {
+    switches: { minItems: 1, maxItems: 500 },
+  },
+  ModuleSwitchChoice: {
+    id: { minLength: 1, maxLength: 129 },
+  },
   LimitTitles: {
     itemIds: { maxItems: 5000 },
     showIds: { maxItems: 5000 },
@@ -10790,6 +10832,12 @@ export const getLimits = (http: Http, accountId: string, options?: Options): Pro
 
 /** Set an account's limits, in place of the ones it had. An administrator can't have any. */
 export const setLimits = (http: Http, accountId: string, body: Limits, options?: Options): Promise<Limits> => http.json('PUT', `/accounts/${segment(accountId)}/limits`, body, options)
+
+/** The parental switches the installed modules bring, as they are for an account you look after. */
+export const getModuleSwitches = (http: Http, accountId: string, options?: Options): Promise<ModuleSwitches> => http.json('GET', `/accounts/${segment(accountId)}/module-switches`, undefined, options)
+
+/** Turn modules' parental switches off or on for an account you look after. */
+export const setModuleSwitches = (http: Http, accountId: string, body: ModuleSwitchesChange, options?: Options): Promise<ModuleSwitches> => http.json('PUT', `/accounts/${segment(accountId)}/module-switches`, body, options)
 
 /** An account's screen time today, as its time rules count it. Anyone may see their own. */
 export const getScreenTime = (http: Http, accountId: string, options?: Options): Promise<ScreenTime> => http.json('GET', `/accounts/${segment(accountId)}/screen-time`, undefined, options)

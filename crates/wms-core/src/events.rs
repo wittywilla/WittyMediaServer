@@ -234,9 +234,14 @@ impl Core {
 
     /// Done once a session has ended, or the server is stopping: for what's open for as long as someone is signed in.
     pub async fn session_over(&self, session: i64) {
+        self.session_over_or(session, |_| false).await;
+    }
+
+    /// The same, or once `changed` says that whoever is signed in there isn't as they were, such as in their limits.
+    pub async fn session_over_or(&self, session: i64, changed: impl Fn(&Viewer) -> bool) {
         let mut signals = self.inner.hub.signals.subscribe();
         loop {
-            if self.is_stopping() || !matches!(self.viewer_of(session).await, Ok(Some(_))) {
+            if self.is_stopping() || !matches!(self.viewer_of(session).await, Ok(Some(v)) if !changed(&v)) {
                 return;
             }
             let look = async {

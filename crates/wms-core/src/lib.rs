@@ -60,7 +60,8 @@ pub use first_run::{FirstRun, SetupStep, StepOutcome};
 pub use happened::Happened;
 pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{
-    AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles, UNKNOWN_AGE, rated,
+    AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MAX_MODULE_SWITCHES, MediaKind, ModuleSwitches,
+    Titles, UNKNOWN_AGE, is_module_switch, rated,
 };
 pub use looks::{Choice, Chosen, MOST_THEMES, ThemeKept};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};

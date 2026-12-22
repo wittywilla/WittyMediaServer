@@ -380,7 +380,7 @@ impl HostApi for Api {
     }
 
     async fn change_transcode(&self, c: Call, session: String, b: TranscodeLimits) -> Result<(), Problem> {
-        self.inner()?.change_transcode(&c, &session, &b).await
+        self.inner()?.change_transcode(&c, &session, &b)
     }
 
     async fn get_feature(&self, c: Call, name: String) -> Result<Feature, Problem> {

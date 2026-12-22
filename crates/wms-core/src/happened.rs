@@ -20,6 +20,8 @@ pub enum Happened {
     AccountDeleted(i64),
     /// Something about an account changed, such as its limits or its extra time.
     AccountChanged(i64),
+    /// What an account may see or do changed: its limits, or which of the modules' own switches are off for it.
+    LimitsChanged(i64),
     /// A sign-in ended: its person signed out, it was revoked or ran out, or its account is gone.
     SessionEnded(i64),
     /// A library was taken off the server.

@@ -73,8 +73,9 @@ impl Inner {
         }
         let process = if p.process.is_empty() { m.manifest.main().unwrap_or("main") } else { &p.process };
         let run = m.processes.get(process).ok_or_else(|| missing(format!("process {process:?} of the provider")))?;
+        let person = self.person_now(c).await?;
         let lease = run.acquire().await?;
-        let asked = crate::asked(self, &m.manifest.id, &m, c.person.clone(), c.session, process, FEATURE_TIME);
+        let asked = crate::asked(self, &m.manifest.id, &m, person, c.session, process, FEATURE_TIME);
         let client = witty_api::module::ModuleClient(lease.client(&asked)?.0.within(FEATURE_TIME));
         let began = std::time::Instant::now();
         let answer = match client.answer_feature(name, call, body).await {

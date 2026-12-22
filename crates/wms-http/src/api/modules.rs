@@ -297,7 +297,7 @@ impl App {
             }
             let no_store = (http::header::CACHE_CONTROL, "no-store");
             // A player asks for the playlist while it is paused too, so only the pieces count.
-            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK);
+            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK | modules::STILL);
             let playing = if watched {
                 Some(self.module_watching.start(&self.core, modules, &stream, v).await)
             } else {
@@ -330,7 +330,11 @@ impl App {
                     if watched {
                         self.show_watched(&caller, modules, &stream, bytes.len()).await;
                     }
-                    let kind = if file.ends_with(".m4s") { "video/iso.segment" } else { "video/mp4" };
+                    let kind = match () {
+                        () if file == modules::STILL => "image/jpeg",
+                        () if file.ends_with(".m4s") => "video/iso.segment",
+                        () => "video/mp4",
+                    };
                     Ok(([(http::header::CONTENT_TYPE, kind), no_store], bytes).into_response())
                 }
             }
@@ -374,7 +378,8 @@ pub(super) fn acting(v: &Viewer) -> modules::Person {
     person(&v.account, &v.limits)
 }
 
-/// Who a module is told it acts for.
+/// Who a module is told it acts for. `limits` holds every module's switches that are off: what tells one module of the
+/// person leaves only its own.
 pub fn person(account: &Account, limits: &Limits) -> modules::Person {
     let limited = !account.role.is_adult();
     let mut kinds_off = Vec::new();
@@ -386,9 +391,8 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         name: account.shown_name().to_owned(),
         admin: account.role == Role::Admin,
         profile: limited.then(|| account.role.word().to_owned()),
-        // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
-        // features aren't the module's to see.
-        limits: Vec::new(),
+        // The modules' own switches. The server's own features aren't a module's to see.
+        limits: limits.modules_off.iter().cloned().collect(),
         limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,

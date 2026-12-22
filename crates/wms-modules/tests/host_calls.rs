@@ -375,7 +375,9 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
     // A version that doesn't list a file any more doesn't keep it.
     put("core", b"good");
     let kept = check("core").await.unwrap().path;
-    on(&m, dir.path(), &games, &[("native.json", json!([]))]).await;
+    let mut newer = games.clone();
+    newer["version"] = json!("1.0.1");
+    on(&m, dir.path(), &newer, &[("native.json", json!([]))]).await;
     assert!(!Path::new(&kept).exists(), "the new package doesn't list it");
     let bare = on(&m, dir.path(), &manifest("bare", &[("data", false)], json!({})), &[]).await;
     assert_eq!(code(bare.verify_native(&NativeFile { file: "x".into() }).await), "WM2003");

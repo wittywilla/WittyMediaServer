@@ -844,7 +844,6 @@ impl Runner {
         .await
     }
 
-    /// Walks each folder of the library, one directory at a time, so what is in memory is a folder, never a library.
     /// What to walk: each library folder, or the parts of them a scope names, each with the library folder it is in
     /// and whether only its own files are meant.
     fn targets(&self) -> Vec<(PathBuf, PathBuf, bool)> {
@@ -901,6 +900,7 @@ impl Runner {
         .await
     }
 
+    /// Walks each folder of the library, one directory at a time, so what is in memory is a folder, never a library.
     async fn walk_roots(&mut self) -> R<()> {
         let targets = self.targets();
         let mut reachable: HashMap<PathBuf, bool> = HashMap::new();

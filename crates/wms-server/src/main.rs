@@ -192,7 +192,12 @@ async fn start(
     // Notices an update to a new minor version, whose setup an administrator then finishes.
     core.post_update_from(env!("CARGO_PKG_VERSION")).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
-    let listener = wms_http::bind(config.listen).map_err(listen)?;
+    // After a move of the data folder, the port that answered while it was copied.
+    let listener = match started.take_port() {
+        Some(port) => tokio::net::TcpListener::from_std(port),
+        None => wms_http::bind(config.listen),
+    }
+    .map_err(listen)?;
     let address = listener.local_addr()?;
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
     if let Some(by) = config.started.by() {

@@ -1628,8 +1628,6 @@ pub struct BackupInspection {
     pub created_at: String,
     /// `protected`
     pub protected: bool,
-    /// Made by an earlier version of the database, which is brought up to date.
-    pub older: bool,
     /// `parts`
     pub parts: Vec<BackupPartContent>,
     /// `accounts`

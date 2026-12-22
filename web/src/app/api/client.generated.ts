@@ -412,8 +412,6 @@ export interface BackupInspection {
   serverVersion: string
   createdAt: string
   protected: boolean
-  /** Made by an earlier version of the database, which is brought up to date. */
-  older: boolean
   parts: BackupPartContent[]
   accounts: BackupAccount[]
   libraries: BackupLibrary[]

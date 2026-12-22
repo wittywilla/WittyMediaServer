@@ -36,6 +36,7 @@ pub(crate) use diag::KeptFigures;
 mod editor;
 mod fs;
 mod health;
+mod history;
 mod items;
 mod karaoke;
 pub(crate) use karaoke::Karaoke;

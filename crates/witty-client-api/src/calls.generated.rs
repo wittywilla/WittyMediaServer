@@ -291,6 +291,11 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
+    /// What this account watched and listened to, on which day and for how long, the newest day first.
+    pub async fn get_watch_history(&self, query: &GetWatchHistoryQuery) -> Result<WatchHistory, Error> {
+        self.send(Method::GET, with_query(path(&["me", "history"])?, query)?, None::<&()>).await
+    }
+
     /// Forget what this account watched and listened to. Its places, likes and lists stay.
     pub async fn clear_watch_history(&self) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["me", "history"])?, None::<&()>).await
@@ -944,6 +949,20 @@ impl<T: Transport> Client<T> {
     /// Ask for a folder with the system's own window, on the server's screen.
     pub async fn pick_folder(&self) -> Result<PickedFolder, Error> {
         self.send(Method::POST, path(&["fs", "pick"])?, None::<&()>).await
+    }
+
+    /// What a kids' or guest profile watched and listened to, for whoever looks after it.
+    pub async fn get_account_history(
+        &self,
+        account_id: &str,
+        query: &GetAccountHistoryQuery,
+    ) -> Result<WatchHistory, Error> {
+        self.send(Method::GET, with_query(path(&["accounts", account_id, "history"])?, query)?, None::<&()>).await
+    }
+
+    /// Forget what a kids' or guest profile watched and listened to, for whoever looks after it.
+    pub async fn clear_account_history(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "history"])?, None::<&()>).await
     }
 
     /// Titles, filtered and sorted by the server.

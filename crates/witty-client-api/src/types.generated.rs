@@ -8792,6 +8792,62 @@ impl Validate for FolderPlace {
     }
 }
 
+/// One title on one day.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchHistoryEntry {
+    /// The day on the server's calendar, such as 2026-12-22.
+    pub day: String,
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `kind`
+    pub kind: ItemKind,
+    /// `title`
+    pub title: String,
+    /// The show an episode is from.
+    #[serde(rename = "showId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_id: Option<String>,
+    /// The name of that show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<String>,
+    /// How long it was watched that day.
+    pub seconds: f64,
+}
+
+impl Validate for WatchHistoryEntry {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        Ok(())
+    }
+}
+
+/// `WatchHistory`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchHistory {
+    /// `entries`
+    pub entries: Vec<WatchHistoryEntry>,
+    /// The cursor of the next page. Left out on the last one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+}
+
+impl Validate for WatchHistory {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.entries;
+        {
+            let at = &format!("{at}/entries");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// `Reading`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reading {
@@ -31152,6 +31208,36 @@ impl Validate for GetActivityQuery {
     }
 }
 
+/// What `getWatchHistory` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetWatchHistoryQuery {
+    /// Only the last this many days, today included. All of it when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<i32>,
+    /// Where to carry on: next of the page before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for GetWatchHistoryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.days {
+            check::range(i64::from(*v), Some(1), Some(3660), &format!("{at}/days"))?;
+        }
+        if let Some(v) = &self.cursor {
+            check::length(v, None, Some(40), &format!("{at}/cursor"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
+        }
+        Ok(())
+    }
+}
+
 /// What `getYearInReview` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -31975,6 +32061,36 @@ impl Validate for ListFolderQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.path {
             check::length(v, None, Some(4096), &format!("{at}/path"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getAccountHistory` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetAccountHistoryQuery {
+    /// Only the last this many days, today included. All of it when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<i32>,
+    /// Where to carry on: next of the page before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// 50 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<i32>,
+}
+
+impl Validate for GetAccountHistoryQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.days {
+            check::range(i64::from(*v), Some(1), Some(3660), &format!("{at}/days"))?;
+        }
+        if let Some(v) = &self.cursor {
+            check::length(v, None, Some(40), &format!("{at}/cursor"))?;
+        }
+        if let Some(v) = &self.limit {
+            check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;
         }
         Ok(())
     }

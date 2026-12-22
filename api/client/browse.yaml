@@ -17,7 +17,7 @@ paths:
         - { name: year, in: query, schema: { type: integer, format: int32, minimum: 1 } }
         - { name: decade, in: query, schema: { type: integer, format: int32, minimum: 1 }, description: 'Its first year, such as 1990.' }
         - { name: content, in: query, schema: { type: string, maxLength: 20 }, description: 'A certificate, such as PG.' }
-        - { name: minRating, in: query, schema: { type: number, format: double, minimum: 0, maximum: 10 } }
+        - { name: minRating, in: query, schema: { type: number, minimum: 0, maximum: 10 } }
         - { name: resolution, in: query, schema: { $ref: '#/components/schemas/BrowseResolution' } }
         - { name: audio, in: query, schema: { type: string, maxLength: 12 }, description: 'A language spoken, by its code.' }
         - { name: subtitles, in: query, schema: { type: string, maxLength: 12 }, description: 'A language of subtitles, in the file or beside it.' }

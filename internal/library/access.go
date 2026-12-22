@@ -149,7 +149,7 @@ func MediaKind(kind string, episode bool) string {
 		return parental.KindGame
 	case "book":
 		return parental.KindBook
-	case "audio", "cd-image", "radio":
+	case "audio", "radio":
 		return parental.KindMusic
 	case "photo":
 		return ""
@@ -334,7 +334,7 @@ func (a *Access) sqlAge(age, which, kind string) string {
 	maxCase, unratedCase := "CASE", "CASE"
 	for _, k := range []struct{ when, kind string }{
 		{which + " = 'game'", parental.KindGame}, {which + " = 'book'", parental.KindBook},
-		{which + " IN ('audio','cd-image','radio')", parental.KindMusic}, {which + " = 'photo'", ""},
+		{which + " IN ('audio','radio')", parental.KindMusic}, {which + " = 'photo'", ""},
 		{"i.show_id IS NOT NULL", parental.KindTV},
 	} {
 		max, unrated := one(k.kind)

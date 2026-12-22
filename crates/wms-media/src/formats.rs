@@ -93,6 +93,17 @@ pub fn file_input(path: &Path) -> Vec<OsString> {
     args
 }
 
+/// The input arguments for an ffconcat list of the parts of one library file, such as a film stored in two. The list is
+/// written by the server from files the library holds, and what it names is read only as a library format.
+pub fn parts_input(list: &Path) -> Vec<OsString> {
+    let formats = format!("concat,{LIBRARY_FORMATS}");
+    let mut a = os(&["-f", "concat", "-safe", "0", "-format_whitelist"]);
+    a.push(formats.into());
+    a.extend(os(&["-protocol_whitelist", "file,concat", "-i"]));
+    a.push(list.to_string_lossy().replace('\\', "/").into());
+    a
+}
+
 /// The input arguments for an ffconcat list of a disc's subfiles.
 pub fn concat_input(list: &Path) -> Vec<OsString> {
     let mut a = os(&[

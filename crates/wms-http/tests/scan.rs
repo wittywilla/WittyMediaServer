@@ -128,6 +128,38 @@ async fn the_switches_of_a_library_and_what_a_purge_may_touch() {
 }
 
 #[tokio::test]
+async fn watching_a_library_can_be_asked_about_and_turned_off() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let kid = child(&server, &owner).await;
+    assert_eq!(code(kid.get_library_watch(&library).await), "forbidden");
+    assert_eq!(code(kid.set_library_watch(&library, &WatchChoice { watch: false }).await), "forbidden");
+    assert_eq!(code(owner.get_library_watch("999").await), "not_found");
+    let before = owner.get_library_watch(&library).await.unwrap();
+    assert_eq!((before.watch, before.state), (true, WatchState::Periodic), "on, and not started yet");
+    assert!(before.reason.is_some());
+    server.app.start_watching();
+    let mut now = before;
+    for _ in 0..200 {
+        now = owner.get_library_watch(&library).await.unwrap();
+        if now.state == WatchState::Watching {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(now.state, WatchState::Watching);
+    assert!(now.folders.is_some_and(|n| n >= 1) && now.reason.is_none());
+    let off = owner.set_library_watch(&library, &WatchChoice { watch: false }).await.unwrap();
+    assert_eq!((off.watch, off.state, off.folders), (false, WatchState::Off, None));
+    assert!(off.reason.is_some_and(|r| r.contains("turned off")));
+    let on = owner.set_library_watch(&library, &WatchChoice { watch: true }).await.unwrap();
+    assert_eq!((on.watch, on.state), (true, WatchState::Watching));
+    server.app.stop_scanning();
+}
+
+#[tokio::test]
 async fn forgetting_what_was_downloaded_asks_what_and_waits_for_a_scan() {
     let server = Server::start_scanning().await;
     let owner = server.sign_in("owner").await;

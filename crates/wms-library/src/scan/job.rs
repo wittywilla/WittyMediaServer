@@ -17,12 +17,12 @@ use wms_core::{Change, Core};
 use wms_media::Budget;
 use wms_scan::names::LibraryKind as Kind;
 use wms_scan::names::{RuleSet, ScanProfile};
-use wms_scan::walk::{WalkItem, WalkOptions, Walker};
+use wms_scan::walk::{FileStamp, WalkItem, WalkOptions, Walker};
 
 use super::hooks::ScanHooks;
 use super::store::{self, Options, Run};
-use super::types::{Ending, Phase, Problem, Progress, ScanConfig, ScanMode, Started, State, Status};
-use crate::{Error, Library, now};
+use super::types::{Ending, Phase, Problem, Progress, ScanConfig, ScanMode, Scope, Started, State, Status};
+use crate::{Error, ItemChange, Library, LibraryEvent, now};
 
 type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -197,6 +197,42 @@ impl Scanner {
     /// Starts a scan of a library in the background (LIB-001). The mode says how much is read again (LIB-002). A scan
     /// a restart cut short carries on instead of starting over, unless a full rescan is asked for over a changes one.
     pub async fn start(&self, library: i64, mode: ScanMode) -> Result<Started, Error> {
+        self.begin(library, mode, None).await
+    }
+
+    /// Starts a changes scan kept to part of a library: what a watched folder said changed (LIB-008). It waits for the
+    /// same one-at-a-time slot as every scan. A library a module scans is scanned whole, as the module reads it whole.
+    pub async fn start_in(&self, library: i64, scope: Vec<Scope>) -> Result<Started, Error> {
+        self.begin(library, ScanMode::Changes, Some(scope)).await
+    }
+
+    /// Which of these paths are as the library has them: a file with the size and the time it was last read with,
+    /// or a folder, whose own time says nothing of the files in it. A path that is gone is not.
+    pub(crate) async fn as_known(&self, paths: Vec<PathBuf>) -> Result<HashSet<PathBuf>, Error> {
+        let on_disk = tokio::task::spawn_blocking(move || {
+            let mut folders = Vec::new();
+            let mut files = Vec::new();
+            for path in paths {
+                match std::fs::metadata(&path) {
+                    Ok(m) if m.is_dir() => folders.push(path),
+                    Ok(m) => files.push((path, FileStamp::of(&m))),
+                    Err(_) => {}
+                }
+            }
+            (folders, files)
+        });
+        let (folders, files) = on_disk.await.map_err(|e| Error::invalid("path", e.to_string()))?;
+        let keys: Vec<String> = files.iter().map(|(path, _)| path.to_string_lossy().into_owned()).collect();
+        let known = self.inner.library.db.read(move |c| store::known(c, &keys)).await?;
+        let same = files.into_iter().filter(|(path, stamp)| {
+            known
+                .get(path.to_string_lossy().as_ref())
+                .is_some_and(|k| k.read_at > 0 && k.size == stamp.size as i64 && k.modified == stamp.mtime_ns)
+        });
+        Ok(folders.into_iter().chain(same.map(|(path, _)| path)).collect())
+    }
+
+    async fn begin(&self, library: i64, mode: ScanMode, scope: Option<Vec<Scope>>) -> Result<Started, Error> {
         let inner = &self.inner;
         let lib = inner.library.core.library_for_server(library).await.map_err(core_error)?;
         let word = lib.kind.word();
@@ -238,7 +274,8 @@ impl Scanner {
                 return Err(e);
             }
         };
-        let runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
+        let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
+        runner.scope = scope.filter(|_| module.is_none());
         tokio::spawn(runner.go());
         Ok(Started::Started)
     }
@@ -290,6 +327,22 @@ impl Scanner {
         })
     }
 
+    /// What a library's scan has done so far, for a module that asks (getLibraryScan).
+    pub fn snapshot(&self, library: i64) -> ScanNow {
+        let status = self.status(library);
+        let running = self.running(library);
+        match status.progress.filter(|_| running) {
+            Some(p) => ScanNow {
+                running: true,
+                scan: Some(p.scan),
+                done: p.looked,
+                found: p.found,
+                started_at: Some(p.started_at),
+            },
+            None => ScanNow::default(),
+        }
+    }
+
     /// The server is stopping: a scan that ends now carries on at the next start (LIB-006).
     pub fn stopping(&self) {
         self.inner.stopping.store(true, Ordering::SeqCst);
@@ -323,6 +376,21 @@ impl Scanner {
     }
 }
 
+/// How a scan is going, as a module is told.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScanNow {
+    /// Whether a scan is going on.
+    pub running: bool,
+    /// Its id, the same as `library.scan.started` gave.
+    pub scan: Option<String>,
+    /// How many files it has looked at.
+    pub done: u64,
+    /// How many of them it has taken in as items.
+    pub found: u64,
+    /// When it began, Unix seconds.
+    pub started_at: Option<i64>,
+}
+
 /// A scan, running.
 pub(crate) struct Runner {
     pub(crate) inner: Arc<Inner>,
@@ -338,9 +406,17 @@ pub(crate) struct Runner {
     pub(crate) cache: HashMap<(String, String), i64>,
     permit: Option<OwnedSemaphorePermit>,
     pub(crate) done: u64,
+    /// Items taken in so far.
+    pub(crate) found: u64,
+    /// Titles this scan added, changed and took away, as told to listeners.
+    pub(crate) counted: [u64; 3],
     pub(crate) failed: u64,
     started: Instant,
+    /// When progress was last told to listeners, in milliseconds after the start; 0 for never.
+    told_at: std::sync::atomic::AtomicU64,
     module: Option<super::modules::ModuleInfo>,
+    /// The part of the library this scan is kept to. `None` is all of it.
+    pub(crate) scope: Option<Vec<Scope>>,
 }
 
 impl Runner {
@@ -361,9 +437,13 @@ impl Runner {
             cache: HashMap::new(),
             permit: None,
             done: 0,
+            found: 0,
+            counted: [0; 3],
             failed: 0,
             started: Instant::now(),
+            told_at: std::sync::atomic::AtomicU64::new(0),
             module,
+            scope: None,
         }
     }
 
@@ -384,8 +464,13 @@ impl Runner {
                 started_at: self.run.since,
                 mode: self.run.mode,
                 resumed: self.run.resumed,
+                scan: self.run.token.to_string(),
+                looked: 0,
+                found: 0,
             });
             change(p);
+            p.looked = self.done;
+            p.found = self.found;
             let what = if p.current.is_empty() {
                 format!("it was {}", p.phase.words().to_lowercase())
             } else {
@@ -395,6 +480,28 @@ impl Runner {
             p.clone()
         };
         (self.inner.cfg.progress)(&snapshot);
+        self.tell_progress(&snapshot);
+    }
+
+    /// Tells listeners how far the scan is, at most once a second.
+    fn tell_progress(&self, p: &Progress) {
+        use std::sync::atomic::Ordering;
+        let library = &self.inner.library;
+        if !library.listened_to() {
+            return;
+        }
+        let now_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX).max(1);
+        let last = self.told_at.load(Ordering::Relaxed);
+        if last != 0 && now_ms.saturating_sub(last) < 1000 {
+            return;
+        }
+        self.told_at.store(now_ms, Ordering::Relaxed);
+        library.emit(|| LibraryEvent::ScanProgress {
+            library: self.library,
+            scan: p.scan.clone(),
+            done: p.looked,
+            found: p.found,
+        });
     }
 
     pub(crate) fn phase(&self, phase: Phase) {
@@ -650,6 +757,9 @@ impl Runner {
 
     /// The scan itself.
     async fn scan(&mut self) -> R<()> {
+        // First, so nothing about the scan is told before it began.
+        let (scan_id, library_id) = (self.run.token.to_string(), self.library);
+        self.inner.library.emit(|| LibraryEvent::ScanStarted { library: library_id, scan: scan_id });
         self.progress(|p| p.phase = Phase::Waiting);
         self.take_slot().await?;
         self.point().await?;
@@ -674,12 +784,18 @@ impl Runner {
         Box::pin(self.fill_sounds()).await?;
         Box::pin(self.describe_phase()).await?;
         let (library, at) = (self.library, now());
-        self.write(move |tx| store::touch_last_scan(tx, library, at)).await?;
+        if self.scope.is_none() {
+            // Part of a library isn't the library: the periodic scan still goes by the last whole one.
+            self.write(move |tx| store::touch_last_scan(tx, library, at)).await?;
+        }
         let ids_with_no_pictures = Box::pin(self.items_wanting_pictures()).await?;
         if !ids_with_no_pictures.is_empty() {
             self.inner.hooks.pictures(library, ids_with_no_pictures).await;
         }
         self.core().tell(Change::Items { library });
+        let [added, changed, removed] = self.counted;
+        let scan = self.run.token.to_string();
+        self.inner.library.emit(|| LibraryEvent::ScanFinished { library, scan, added, changed, removed });
         self.permit = None;
         self.inner.hooks.finished(library).await;
         let took = self.started.elapsed();
@@ -705,26 +821,51 @@ impl Runner {
 
     /// Walks each folder of the library, one directory at a time, so what is in memory is a folder, never a library.
     async fn walk_roots(&mut self) -> R<()> {
-        for root in self.roots.clone() {
+        // What to walk: each library folder, or the parts of them a scope names, each with the library folder it is in.
+        let targets: Vec<(PathBuf, PathBuf, bool)> = match &self.scope {
+            None => self.roots.iter().map(|r| (r.clone(), r.clone(), false)).collect(),
+            Some(scope) => scope
+                .iter()
+                .map(|s| {
+                    let root = wms_scan::names::rules::root_for(&self.roots, s.path());
+                    (root, s.path().to_path_buf(), matches!(s, Scope::Files(_)))
+                })
+                .collect(),
+        };
+        let mut reachable: HashMap<PathBuf, bool> = HashMap::new();
+        for (root, start, files_only) in targets {
             self.point().await?;
-            self.progress(|p| p.current = root.to_string_lossy().into_owned());
-            // A drive or share that is away (an unmounted mount point reads as an empty folder) is not the same as
-            // every file having been deleted (LIB-010).
-            let probe = root.clone();
-            let listed = self.blocking(move || std::fs::read_dir(&probe).map(|mut d| d.next().is_some())).await?;
-            match listed {
-                Ok(true) => {}
-                other => {
-                    tracing::warn!(library = self.library, dir = %root.display(), "library folder is empty or can't be reached; keeping its items: {other:?}");
+            if !reachable.contains_key(&root) {
+                self.progress(|p| p.current = root.to_string_lossy().into_owned());
+                // A drive or share that is away (an unmounted mount point reads as an empty folder) is not the same
+                // as every file having been deleted (LIB-010).
+                let probe = root.clone();
+                let listed = self.blocking(move || std::fs::read_dir(&probe).map(|mut d| d.next().is_some())).await?;
+                let ok = matches!(listed, Ok(true));
+                if !ok {
+                    tracing::warn!(library = self.library, dir = %root.display(), "library folder is empty or can't be reached; keeping its items: {listed:?}");
                     self.problem(
                         &root.to_string_lossy(),
                         "This folder is empty or can't be reached, so what it held is being kept for now. If it's on a drive or a share, check that it's connected.",
                     );
-                    self.offline.push(root);
+                    self.offline.push(root.clone());
+                }
+                reachable.insert(root.clone(), ok);
+            }
+            if reachable.get(&root) != Some(&true) {
+                continue;
+            }
+            if start != root {
+                // Part of a library folder that is there: when the part is gone, so is what it held.
+                let probe = start.clone();
+                if !self.blocking(move || probe.is_dir()).await? {
                     continue;
                 }
             }
-            let mut walk_opts = WalkOptions::new(self.kind, root.clone());
+            let mut walk_opts = WalkOptions::new(self.kind, start.clone());
+            if files_only {
+                walk_opts.max_depth = 0;
+            }
             walk_opts.roots = self.roots.clone();
             walk_opts.playlists = self.kind.is_audio();
             let (tx, mut rx) = mpsc::channel::<WalkItem>(256);
@@ -769,6 +910,7 @@ impl Runner {
                             }
                             continue;
                         }
+                        WalkItem::TooDeep(_) if files_only => continue, // its folders are not this scan's
                         WalkItem::TooDeep(path) => {
                             self.problem(&path.to_string_lossy(), "This folder is nested too deep to be scanned.");
                             continue;
@@ -799,7 +941,7 @@ impl Runner {
             result?;
             if unreadable > 2000 {
                 // Too many places to name: nothing under the folder can be called gone.
-                self.offline.push(root);
+                self.offline.push(start);
             }
         }
         Ok(())
@@ -827,8 +969,21 @@ impl Runner {
     pub(crate) async fn tidy(&mut self) -> R<()> {
         self.phase(Phase::Tidying);
         self.point().await?;
-        let (library, run, offline) = (self.library, self.run, self.offline.clone());
-        self.write(move |tx| store::mark_missing(tx, library, &run, &offline)).await?;
+        let (library, run, offline, scope) = (self.library, self.run, self.offline.clone(), self.scope.clone());
+        // Which titles this takes away, when someone listens: the live ones that are missing after, minus before.
+        let before = if self.inner.library.listened_to() {
+            Some(self.read(move |c| store::live_items(c, library)).await?)
+        } else {
+            None
+        };
+        self.write(move |tx| store::mark_missing(tx, library, &run, &offline, scope.as_deref())).await?;
+        if let Some(before) = before {
+            let after = self.read(move |c| store::live_items(c, library)).await?;
+            let after: std::collections::HashSet<i64> = after.into_iter().collect();
+            let gone: Vec<i64> = before.into_iter().filter(|id| !after.contains(id)).collect();
+            self.counted[2] += gone.len() as u64;
+            self.inner.library.emit_items(library, ItemChange::Removed, gone);
+        }
         if matches!(self.kind, Kind::Music | Kind::Audiobooks | Kind::Podcasts) {
             Box::pin(super::music::finish(self)).await?;
         }

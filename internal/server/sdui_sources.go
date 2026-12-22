@@ -27,7 +27,7 @@ func (rv *sduiResolver) books(src sdui.Source, req sdui.SourceRequest, lib *libr
 	if lib == nil || lib.Type != "books" {
 		return sdui.SourceResult{}, nil
 	}
-	q := library.ItemQuery{LibraryID: lib.ID, Kind: "book", Access: rv.acc, Brief: true, Limit: req.Limit + 1, Offset: req.Offset, UserID: rv.u.ID}
+	q := library.ItemQuery{LibraryID: lib.ID, Kind: "book", Access: rv.acc, Limit: req.Limit + 1, Offset: req.Offset, UserID: rv.u.ID}
 	// With filterable on, the page's FilterBar (format, reading state, order) narrows it.
 	if src.Bool("filterable") {
 		for _, k := range []string{"format", "reading", "sort", "desc"} {
@@ -113,7 +113,7 @@ func (rv *sduiResolver) bookGroups(by string) ([]sdui.Each, error) {
 func mediaKinds(media string) []string {
 	switch media {
 	case "watch":
-		return []string{"video", "dvd-iso", "dvd-folder", "bluray-iso", "bluray-folder"}
+		return []string{"video"}
 	case "read":
 		return []string{"book"}
 	case "listen":

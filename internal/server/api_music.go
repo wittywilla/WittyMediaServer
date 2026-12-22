@@ -62,7 +62,7 @@ func (s *Server) handleArtists(w http.ResponseWriter, r *http.Request) {
 // empty strings, meaning "no album" / "unknown artist").
 func (s *Server) handleTracks(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	iq := library.ItemQuery{LibraryID: int64(qInt(r, "library", 0)), Kind: "audio", Sort: "track", Access: s.access(r), Brief: true}
+	iq := library.ItemQuery{LibraryID: int64(qInt(r, "library", 0)), Kind: "audio", Sort: "track", Access: s.access(r)}
 	if q.Has("album") {
 		v := q.Get("album")
 		iq.Album = &v
@@ -103,10 +103,6 @@ func (s *Server) handleAudioStream(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(it.Path, "http://") || strings.HasPrefix(it.Path, "https://") {
 		s.proxyEpisode(w, r, it) // a podcast episode that was not downloaded
-		return
-	}
-	if it.IsCDTrack() {
-		s.streamCDTrack(w, r, it)
 		return
 	}
 	if !s.Store.LibraryFile(r.Context(), it.Path) {

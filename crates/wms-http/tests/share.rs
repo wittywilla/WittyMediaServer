@@ -292,9 +292,20 @@ async fn who_may_make_list_and_end_links() {
     w.owner.set_limits(&adult_id, &limits).await.unwrap();
     assert_eq!(status(adult.create_share(&body).await), (403, "feature_off".into()));
     w.owner.set_limits(&adult_id, &Limits::default()).await.unwrap();
-    let off = w.owner.change_settings(&SettingsChange { share_links: Some(false), ..SettingsChange::default() }).await;
-    assert!(!off.unwrap().share_links);
+    let kept = at(adult.create_share(&body).await.unwrap().secret.expose());
+    assert_eq!(get(&w, &kept).await.0, StatusCode::OK);
+    let turn = async |on| {
+        w.owner.change_settings(&SettingsChange { share_links: Some(on), ..SettingsChange::default() }).await
+    };
+    assert!(!turn(false).await.unwrap().share_links);
     assert_eq!(status(adult.create_share(&body).await), (403, "not_allowed".into()));
+    assert_eq!(get(&w, &kept).await.0, StatusCode::NOT_FOUND, "links that were made rest too");
+    turn(true).await.unwrap();
+    assert_eq!(get(&w, &kept).await.0, StatusCode::OK);
+    let token = w.server.token("Ada").await;
+    let list = w.server.raw("GET", "/api/v2/shares", Some(token.expose()), None).await;
+    let list: Value = serde_json::from_str(&list.2).unwrap();
+    assert_eq!(list["shares"][0]["opened"], 2, "times its page was opened");
 }
 
 #[tokio::test]
@@ -425,4 +436,87 @@ async fn a_video_is_sent_as_it_is_only_when_that_is_safe() {
     let body = NewShare { allow_download: true, ..new_share(ShareKind::Item, &[ids[1]]) };
     let made = w.owner.create_share(&body).await.unwrap();
     assert_eq!(get(&w, &item(made.secret.expose(), ids[1], "original")).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_video_that_has_to_be_converted_is_streamed_without_its_place() {
+    let tools = Tools::locate(Locate::from_env()).await.unwrap();
+    let w = world_with(Some(tools.clone())).await;
+    let dir = w.folder.path();
+    let (placed, old, third) = (dir.join("placed.mp4"), dir.join("old.mp4"), dir.join("third.mp4"));
+    let place = ["-c:a", "aac", "-metadata", "location=+52.0000+004.0000/"];
+    video(&tools, &placed, "libx264", &[&place[..], &["-f", "mov"]].concat());
+    video(&tools, &old, "mpeg4", &place);
+    video(&tools, &third, "mpeg4", &place);
+    let mut ids = Vec::new();
+    for (title, file) in [("Placed", &placed), ("Old", &old), ("Third", &third)] {
+        ids.push(add(&w.server, "video", title, 0, file, None).await);
+    }
+    // In two files, which play as one.
+    let part = dir.join("old part 2.mp4");
+    std::fs::copy(&old, &part).unwrap();
+    let second = part.to_string_lossy().into_owned();
+    let first = ids[1];
+    w.server
+        .db
+        .write(move |tx| {
+            let sql = "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 1, ?2, 1, 0)";
+            tx.execute(sql, wms_db::rusqlite::params![first, second]).map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let made = w.owner.create_share(&new_share(ShareKind::Photos, &ids)).await.unwrap();
+    let secret = made.secret.expose();
+    // Without anything to convert with there is nothing to offer.
+    assert_eq!(read(&w, &item(secret, ids[0], "playback")).await.1["state"], "unavailable");
+    let folder = dir.join("transcode");
+    w.server.app.enable_playback(wms_http::Playback::new(tools.clone(), folder.clone(), 2));
+
+    let mut lengths = Vec::new();
+    for id in [ids[0], ids[1]] {
+        let list = item(secret, id, "hls/playlist.m3u8");
+        let (status, how) = read(&w, &item(secret, id, "playback")).await;
+        assert_eq!((status, &how), (StatusCode::OK, &json!({ "state": "stream", "url": list })));
+        let (status, headers, body) = get(&w, &list).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            (&headers["x-robots-tag"], &headers["cache-control"]),
+            (&"noindex".parse().unwrap(), &"no-store".parse().unwrap())
+        );
+        let text = String::from_utf8(body.to_vec()).unwrap();
+        let mut film = Vec::new();
+        let pieces = text.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).map(str::to_owned);
+        for piece in std::iter::once("segments/init.mp4".to_owned()).chain(pieces) {
+            let (status, headers, bytes) = get(&w, &item(secret, id, &format!("hls/{piece}"))).await;
+            assert_eq!(status, StatusCode::OK, "{piece}");
+            assert_eq!(headers["x-robots-tag"], "noindex");
+            film.extend_from_slice(&bytes);
+        }
+        for words in ["+52.0", "loci", "location"] {
+            assert!(!has(&film, words), "{words} got out");
+        }
+        let whole = dir.join(format!("whole-{id}.mp4"));
+        std::fs::write(&whole, &film).unwrap();
+        let info = tools.probe(&whole).await.unwrap();
+        assert_eq!(info.video().unwrap().codec, "h264");
+        lengths.push(info.duration_ms.unwrap());
+    }
+    assert!(lengths[1] > lengths[0] * 3 / 2, "both files of the second: {lengths:?}");
+
+    // Two at once, whoever asks; a piece that never was is nothing.
+    let (status, headers, _) = get(&w, &item(secret, ids[2], "hls/playlist.m3u8")).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(headers.contains_key("retry-after"));
+    assert_eq!(get(&w, &item(secret, ids[0], "hls/segments/9999.m4s")).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&w, &item(secret, ids[0], "hls/segments/..%2Finit.mp4")).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&w, &item(secret, w.film, "hls/playlist.m3u8")).await.0, StatusCode::NOT_FOUND, "not in the link");
+
+    // An ended link stops its streams, and leaves nothing of them.
+    w.owner.end_share(&made.share.id).await.unwrap();
+    for what in ["hls/playlist.m3u8", "hls/segments/init.mp4", "hls/segments/0.m4s"] {
+        assert_eq!(get(&w, &item(secret, ids[0], what)).await.0, StatusCode::NOT_FOUND, "{what}");
+    }
+    let left =
+        |dir: &Path| std::fs::read_dir(dir).map_or(0, |d| d.flatten().filter(|e| e.file_name() != "lists").count());
+    assert_eq!((left(&folder), left(&folder.join("lists"))), (0, 0));
 }

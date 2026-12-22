@@ -5,10 +5,16 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod activity;
 mod among;
+mod beside;
+mod collections;
+mod comments;
 mod convert;
+mod creators;
 mod credits;
 mod describe;
+mod events;
 mod items;
 mod links;
 mod logos;
@@ -16,16 +22,24 @@ mod matching;
 mod modules;
 mod music_links;
 mod options;
+mod playing;
 mod progress;
+mod queue;
 mod rules;
 mod scan;
 mod search;
+mod watch;
 mod wittyinfo;
 mod wittyinfo_play;
 
 use std::time::SystemTime;
 
+pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
+pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
+pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
+pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
+pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
 pub use describe::backfill::BACKFILL_TITLES;
 pub use describe::forget::ForgetWhat;
@@ -35,6 +49,7 @@ pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use events::{ItemChange, LibraryEvent};
 pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -43,18 +58,24 @@ pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
 };
-pub use modules::ItemModules;
+pub use modules::{ItemModules, Marker};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;
+pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use queue::{
+    Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
+    Reason, Repeat, Start as QueueStart,
+};
 pub use rules::TRY_FILES;
 pub use scan::{
-    DiscKind, Ending, HealthGuard, ModuleFile, ModuleInfo, ModuleItem, NoHooks, OneAtATime, Phase, Problem,
-    Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER, ScanConfig, ScanHooks, ScanMode, ScanModules,
-    Scanner, Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection,
-    rescan_due,
+    DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo,
+    ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER,
+    ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNow, Scanner, Scope, Started, State, Status, disc_source_of,
+    image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
 use wms_core::Core;
@@ -66,6 +87,12 @@ pub enum Error {
     /// There's no such thing, or the viewer may not see it.
     #[error("there's nothing there")]
     NotFound,
+    /// The queue changed since the version the caller wrote to: here it is as it is now.
+    #[error("the queue was changed first")]
+    Stale(Box<Queue>),
+    /// The queue holds as many as it may.
+    #[error("the queue is full")]
+    Full,
     /// What was asked can't be done to how things are now.
     #[error("{0}")]
     Conflict(String),
@@ -79,10 +106,17 @@ pub enum Error {
     },
     /// The database failed.
     #[error(transparent)]
-    Database(#[from] wms_db::rusqlite::Error),
+    Database(wms_db::rusqlite::Error),
     /// The database's work was cut off.
     #[error(transparent)]
     Db(#[from] wms_db::Error),
+}
+
+impl From<wms_db::rusqlite::Error> for Error {
+    fn from(error: wms_db::rusqlite::Error) -> Self {
+        wms_db::report(&error);
+        Error::Database(error)
+    }
 }
 
 impl Error {
@@ -98,6 +132,10 @@ pub struct Library {
     pub(crate) core: Core,
     /// What describing keeps between calls: this instance's progress and kept answers.
     pub(crate) state: std::sync::Arc<describe::State>,
+    /// Told when titles have been removed, so what is kept for them elsewhere can go too.
+    removed: std::sync::Arc<tokio::sync::Notify>,
+    /// What listeners are told (`events.rs`).
+    pub(crate) events: events::Sender,
 }
 
 impl Library {
@@ -106,7 +144,28 @@ impl Library {
         db.area(area()).await?;
         let state = std::sync::Arc::new(describe::State::new(db.clone()));
         state.watch.load().await?;
-        Ok(Library { db, core, state })
+        Ok(Library { db, core, state, removed: std::sync::Arc::default(), events: events::channel() })
+    }
+
+    /// Wakes when titles have been removed. What is kept for a title (a canvas, say) is looked over then.
+    pub fn removals(&self) -> std::sync::Arc<tokio::sync::Notify> {
+        self.removed.clone()
+    }
+
+    /// Which of these titles are still there.
+    pub async fn items_exist(&self, ids: Vec<i64>) -> Result<std::collections::HashSet<i64>, Error> {
+        self.db
+            .read(move |c| {
+                let mut stmt = c.prepare("SELECT 1 FROM items WHERE id = ?1")?;
+                let mut alive = std::collections::HashSet::new();
+                for id in ids {
+                    if stmt.exists([id])? {
+                        alive.insert(id);
+                    }
+                }
+                Ok::<_, Error>(alive)
+            })
+            .await
     }
 
     /// The store for kept where-to-watch answers, in the database: give it to the metadata sources with
@@ -130,8 +189,11 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0005_describe.sql"),
     include_str!("../migrations/0006_watch.sql"),
     include_str!("../migrations/0007_links.sql"),
+    include_str!("../migrations/0008_collections.sql"),
+    include_str!("../migrations/0010_queue.sql"),
     include_str!("../migrations/0011_music_links.sql"),
     include_str!("../migrations/0012_wittyinfo.sql"),
+    include_str!("../migrations/0013_module_files.sql"),
 ];
 
 /// Seconds since 1970.

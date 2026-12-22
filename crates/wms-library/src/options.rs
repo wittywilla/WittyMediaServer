@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A library's switches (read-only, NFO files of others), and taking a title whose file has gone out of the library.
+//! A library's switches (read-only, NFO files of others, watching), and taking a title whose file has gone out of the library.
 
 use wms_db::rusqlite::{OptionalExtension, params};
 
@@ -14,6 +14,8 @@ pub struct LibrarySwitches {
     pub read_only: bool,
     /// NFO files this server did not write are used (on unless turned off).
     pub read_nfo: bool,
+    /// Its folders are watched, and a change is scanned as it happens (on unless turned off, LIB-008).
+    pub watch: bool,
 }
 
 impl Library {
@@ -30,12 +32,16 @@ impl Library {
                 let json: serde_json::Value =
                     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
                 let flag = |k: &str, default: bool| json.get(k).and_then(serde_json::Value::as_bool).unwrap_or(default);
-                Ok(LibrarySwitches { read_only: flag("readOnly", false), read_nfo: flag("readNfo", true) })
+                Ok(LibrarySwitches {
+                    read_only: flag("readOnly", false),
+                    read_nfo: flag("readNfo", true),
+                    watch: flag("watch", true),
+                })
             })
             .await
     }
 
-    /// Turns one switch of a library on or off (`"readOnly"` or `"readNfo"`).
+    /// Turns one switch of a library on or off (`"readOnly"`, `"readNfo"` or `"watch"`).
     pub async fn set_switch(&self, library: i64, key: &'static str, on: bool) -> Result<(), Error> {
         self.db
             .write(move |tx| {
@@ -115,6 +121,7 @@ impl Library {
             .await?;
         if let Some(library) = removed {
             self.core.tell(wms_core::Change::Items { library });
+            self.removed.notify_one();
         }
         Ok(removed.is_some())
     }

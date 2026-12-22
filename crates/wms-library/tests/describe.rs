@@ -1171,7 +1171,8 @@ async fn a_real_ffmpeg_makes_a_video_still_and_a_frame_poster() {
     };
     let w = world().await;
     let media = w.media.join("Test Clip (2002).mkv");
-    let made = std::process::Command::new(&ffmpeg)
+    let mut command = std::process::Command::new(&ffmpeg);
+    command
         .args([
             "-hide_banner",
             "-loglevel",
@@ -1182,17 +1183,18 @@ async fn a_real_ffmpeg_makes_a_video_still_and_a_frame_poster() {
             "-i",
             "testsrc=duration=3:size=320x240:rate=10",
         ])
-        .arg(&media)
-        .status();
-    if !made.is_ok_and(|s| s.success()) {
+        .arg(&media);
+    let made = timed(command, 60);
+    if !made {
         eprintln!("skipped: ffmpeg could not make the test clip");
         return;
     }
     let run: wms_library::Ffmpeg = {
         let ffmpeg = ffmpeg.clone();
         Arc::new(move |args: &[String]| {
-            let out = std::process::Command::new(&ffmpeg).args(args).output().map_err(|e| e.to_string())?;
-            if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).into_owned()) }
+            let mut command = std::process::Command::new(&ffmpeg);
+            command.args(args);
+            if timed(command, 60) { Ok(()) } else { Err("FFmpeg failed or took longer than 60 s".to_owned()) }
         })
     };
     let (s, _) = sources(&w, FixtureFetch::new(), config());
@@ -1249,5 +1251,26 @@ async fn the_describe_futures_stay_small() {
     ];
     for (name, size) in sizes {
         assert!(size <= LIMIT, "{name} is {size} bytes as a future");
+    }
+}
+
+/// Runs a program and says whether it finished well; it is killed when it takes longer than `secs`, so a test that
+/// waits for it fails and doesn't hang.
+fn timed(mut command: std::process::Command, secs: u64) -> bool {
+    use std::process::Stdio;
+    let Ok(mut child) = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+        return false;
+    };
+    let started = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if started.elapsed().as_secs() < secs => std::thread::sleep(std::time::Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
+            }
+        }
     }
 }

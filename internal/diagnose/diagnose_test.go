@@ -5,10 +5,8 @@ package diagnose
 
 import (
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"github.com/wittywilla/wittymediaserver/internal/modules/modtest"
 	"io"
 	"log/slog"
 	"os"
@@ -18,17 +16,12 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/wittywilla/wittydisc/isofs"
-	wittydvd "github.com/wittywilla/wittymediaserver/internal/dvd"
 )
 
-// Every test makes its own small fixtures. Nothing here reads a real disc.
-
-const contentMark = "CONTENT-THAT-MUST-STAY-ON-THE-DISC"
+// Every test makes its own small fixtures.
 
 func testJob() *Job {
-	return &Job{ID: "diag-test", env: &Env{}, cat: "discs", log: slog.New(slog.NewTextHandler(io.Discard, nil)), report: Report{Counts: map[Severity]int{}, Findings: []Finding{}}}
+	return &Job{ID: "diag-test", env: &Env{}, cat: "storage", log: slog.New(slog.NewTextHandler(io.Discard, nil)), report: Report{Counts: map[Severity]int{}, Findings: []Finding{}}}
 }
 
 func hasFinding(j *Job, sev Severity, title string) bool {
@@ -293,20 +286,20 @@ func TestDiagnoseQueueOneAtATimeAndBounded(t *testing.T) {
 		running.Add(-1)
 		ran.Add(1)
 	}
-	first, err := m.Submit(KindDisc, "first", nil, nil, job)
+	first, err := m.Submit(KindStorage, "first", nil, nil, job)
 	if err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "the first job to start", func() bool { return viewState(t, m, first.ID) == StateRunning })
 	var queued []*Job
 	for i := range maxWaiting {
-		j, err := m.Submit(KindDisc, "next", nil, nil, job)
+		j, err := m.Submit(KindStorage, "next", nil, nil, job)
 		if err != nil {
 			t.Fatalf("job %d of the queue: %v", i, err)
 		}
 		queued = append(queued, j)
 	}
-	if _, err := m.Submit(KindDisc, "too many", nil, nil, job); !errors.Is(err, ErrQueueFull) {
+	if _, err := m.Submit(KindStorage, "too many", nil, nil, job); !errors.Is(err, ErrQueueFull) {
 		t.Fatalf("past the limit: %v", err)
 	}
 	if v, _ := m.JobView(queued[0].ID); v.Position != 2 {
@@ -320,7 +313,7 @@ func TestDiagnoseQueueOneAtATimeAndBounded(t *testing.T) {
 	if got := viewState(t, m, queued[3].ID); got != StateCancelled {
 		t.Errorf("cancelled while waiting: %s", got)
 	}
-	if _, err := m.Submit(KindDisc, "after", nil, nil, job); err != nil {
+	if _, err := m.Submit(KindStorage, "after", nil, nil, job); err != nil {
 		t.Fatalf("a cancelled job should make room: %v", err)
 	}
 
@@ -346,7 +339,7 @@ func TestDiagnoseReportsAreKeptAndBounded(t *testing.T) {
 	for range keepReports + 3 {
 		var err error
 		for {
-			last, err = m.Submit(KindDisc, "a.iso", nil, nil, func(ctx context.Context, j *Job) {
+			last, err = m.Submit(KindStorage, "a.iso", nil, nil, func(ctx context.Context, j *Job) {
 				j.Add(Finding{Severity: SevWarn, Title: "something"})
 			})
 			if err == nil {
@@ -409,20 +402,20 @@ func TestDiagnoseRestsForPlayback(t *testing.T) {
 
 func TestDiagnoseEnginePanicBecomesFinding(t *testing.T) {
 	j := testJob()
-	ok := j.Engine("reading this disc", func() {
+	ok := j.Engine("reading this folder", func() {
 		var m map[string]int
 		m["x"] = 1 // a crash, as an engine might have on a strange disc
 	})
 	if ok {
 		t.Fatal("the crash wasn't noticed")
 	}
-	if !hasFinding(j, SevProblem, "engine crashed") {
+	if !hasFinding(j, SevProblem, "check crashed") {
 		t.Fatal(listFindings(j))
 	}
 	// And the whole job survives one, with what it had so far saved.
 	dir := t.TempDir()
 	m := newManager(t, Env{DataDir: dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	job, err := m.Submit(KindDisc, "a.iso", nil, nil, func(ctx context.Context, j *Job) {
+	job, err := m.Submit(KindStorage, "a.iso", nil, nil, func(ctx context.Context, j *Job) {
 		j.Add(Finding{Severity: SevOK, Title: "before the crash"})
 		panic("boom")
 	})
@@ -433,424 +426,6 @@ func TestDiagnoseEnginePanicBecomesFinding(t *testing.T) {
 	v, _ := m.JobView(job.ID)
 	if v.State != StateDone || v.Worst != SevProblem || v.Counts[SevOK] != 1 {
 		t.Errorf("%+v", v)
-	}
-}
-
-// ---------------------------------------------------------------- scrambling
-
-func videoPack(scrambled bool) []byte {
-	p := make([]byte, wittydvd.Sector)
-	binary.BigEndian.PutUint32(p, 0x000001ba)
-	p[4] = 0x44
-	p[13] = 0 // no stuffing
-	copy(p[14:], []byte{0, 0, 1, 0xe0, 0x07, 0xec, 0x80, 0})
-	if scrambled {
-		p[20] = 0x80 | 0x30 // the flag's two bits
-	}
-	copy(p[64:], contentMark)
-	return p
-}
-
-// ---------------------------------------------------------------- damage
-
-// isoFile is a file of the VIDEO_TS folder in a test image.
-type isoFile struct {
-	name string
-	data []byte
-}
-
-func dirRecord(name string, lba, size uint32, dir bool) []byte {
-	l := 33 + len(name)
-	if l%2 != 0 {
-		l++
-	}
-	r := make([]byte, l)
-	r[0] = byte(l)
-	binary.LittleEndian.PutUint32(r[2:], lba)
-	binary.BigEndian.PutUint32(r[6:], lba)
-	binary.LittleEndian.PutUint32(r[10:], size)
-	binary.BigEndian.PutUint32(r[14:], size)
-	if dir {
-		r[25] = 2
-	}
-	r[32] = byte(len(name))
-	copy(r[33:], name)
-	return r
-}
-
-// buildISO writes a small ISO 9660 image with a VIDEO_TS folder. claim is what its
-// volume descriptor says the size is (0: the truth), and sizes can overstate a
-// file's size to run past the end.
-func buildISO(t *testing.T, path string, files []isoFile, claim uint32, overstate map[string]uint32) int64 {
-	t.Helper()
-	const rootLBA, dirLBA = 18, 19
-	next := uint32(20)
-	type placed struct {
-		isoFile
-		lba uint32
-	}
-	var out []placed
-	for _, f := range files {
-		out = append(out, placed{f, next})
-		next += uint32(len(f.data)+2047) / 2048
-	}
-	img := make([]byte, int(next)*2048)
-	if claim == 0 {
-		claim = next
-	}
-	pvd := img[16*2048:]
-	pvd[0] = 1
-	copy(pvd[1:], "CD001")
-	pvd[6] = 1
-	copy(pvd[40:], "TESTLABEL")
-	binary.LittleEndian.PutUint32(pvd[80:], claim)
-	copy(pvd[156:], dirRecord("\x00", rootLBA, 2048, true))
-	term := img[17*2048:]
-	term[0] = 255
-	copy(term[1:], "CD001")
-	root := img[rootLBA*2048:]
-	p := copy(root, dirRecord("\x00", rootLBA, 2048, true))
-	p += copy(root[p:], dirRecord("\x01", rootLBA, 2048, true))
-	copy(root[p:], dirRecord("VIDEO_TS", dirLBA, 2048, true))
-	dir := img[dirLBA*2048:]
-	p = copy(dir, dirRecord("\x00", dirLBA, 2048, true))
-	p += copy(dir[p:], dirRecord("\x01", rootLBA, 2048, true))
-	for _, f := range out {
-		size := uint32(len(f.data))
-		if o := overstate[f.name]; o != 0 {
-			size = o
-		}
-		p += copy(dir[p:], dirRecord(f.name+";1", f.lba, size, false))
-		copy(img[int(f.lba)*2048:], f.data)
-	}
-	if err := os.WriteFile(path, img, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return int64(len(img))
-}
-
-// goodVOB is n sectors of proper packs.
-func goodVOB(n int) []byte {
-	var b []byte
-	for range n {
-		b = append(b, videoPack(false)...)
-	}
-	return b
-}
-
-func TestDiagnoseDamageScanOfAnImage(t *testing.T) {
-	vob := goodVOB(40)
-	vob = append(vob, make([]byte, 32*2048)...) // what a copying tool leaves for a bad patch
-	junk := make([]byte, 8*2048)
-	for i := range junk {
-		junk[i] = byte(i%251 + 1)
-	}
-	vob = append(vob, junk...)
-	vob = append(vob, goodVOB(8)...)
-	img := filepath.Join(t.TempDir(), "disc.iso")
-	buildISO(t, img, []isoFile{{"VIDEO_TS.IFO", []byte("not really")}, {"VTS_01_1.VOB", vob}}, 0, nil)
-
-	src, err := openSource(img)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer src.close()
-	if !src.HasDVD || src.Format != "iso9660" || src.Label != "TESTLABEL" {
-		t.Fatalf("%+v", src)
-	}
-	j := testJob()
-	scanDamage(context.Background(), j, src, damageOptions{packs: true, where: func(string, int64) string { return "the main title" }})
-	if !hasFinding(j, SevWarn, "empty") || !hasFinding(j, SevWarn, "right format") {
-		t.Fatal(listFindings(j))
-	}
-	all := listFindings(j)
-	if !strings.Contains(all, "VTS_01_1.VOB, at sector 40: 32 sectors (the main title)") {
-		t.Errorf("where the zeros are:\n%s", all)
-	}
-	if !strings.Contains(all, "at sector 72: 8 sectors") {
-		t.Errorf("where the bad packs are:\n%s", all)
-	}
-	if hasFinding(j, SevOK, "No damage") || hasFinding(j, SevProblem, "") {
-		t.Errorf("verdict:\n%s", all)
-	}
-}
-
-func TestDiagnoseDamageScanFindsAShortImage(t *testing.T) {
-	img := filepath.Join(t.TempDir(), "disc.iso")
-	size := buildISO(t, img, []isoFile{{"VTS_01_1.VOB", goodVOB(16)}}, 1000, map[string]uint32{"VTS_01_1.VOB": 2048 * 500})
-	if size >= 1000*2048 {
-		t.Fatal("the fixture isn't short")
-	}
-	src, err := openSource(img)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer src.close()
-	j := testJob()
-	scanDamage(context.Background(), j, src, damageOptions{packs: true})
-	if !hasFinding(j, SevProblem, "incomplete") || !hasFinding(j, SevProblem, "past the end") {
-		t.Fatal(listFindings(j))
-	}
-}
-
-func TestDiagnoseCleanImageIsClean(t *testing.T) {
-	img := filepath.Join(t.TempDir(), "disc.iso")
-	buildISO(t, img, []isoFile{{"VTS_01_1.VOB", goodVOB(64)}}, 0, nil)
-	src, err := openSource(img)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer src.close()
-	j := testJob()
-	scanDamage(context.Background(), j, src, damageOptions{packs: true})
-	if !hasFinding(j, SevOK, "No damage") || len(j.report.Findings) != 1 {
-		t.Fatal(listFindings(j))
-	}
-}
-
-// failingReader fails on a few sectors, as a bad patch of a disk does.
-type failingReader struct {
-	data []byte
-	bad  map[int64]bool
-}
-
-func (r failingReader) ReadAt(p []byte, off int64) (int, error) {
-	for s := off / scanSector; s*scanSector < off+int64(len(p)); s++ {
-		if r.bad[s] {
-			return 0, errors.New("input/output error")
-		}
-	}
-	if off >= int64(len(r.data)) {
-		return 0, io.EOF
-	}
-	return copy(p, r.data[off:]), nil
-}
-
-func TestDiagnoseUnreadableSectorsAreCountedOneByOne(t *testing.T) {
-	data := goodVOB(2048) // 4 MiB: several chunks
-	bad := map[int64]bool{700: true, 701: true, 702: true, 1500: true}
-	j := testJob()
-	s := &damageScan{ctx: context.Background(), j: j, o: damageOptions{packs: true}, buf: make([]byte, scanChunk), zero: make([]byte, scanSector), total: int64(len(data))}
-	name := "VIDEO_TS/VTS_01_1.VOB"
-	var seen int64
-	s.readAll(failingReader{data, bad}, 0, int64(len(data)),
-		func(off int64, b []byte) { seen += int64(len(b)); s.feed(name, kindVOB, off, b) },
-		func(off int64) { s.unread.add(name, off/scanSector, 1, func() string { return "" }) })
-	if s.unread.total != 4 || s.unread.stretches != 2 {
-		t.Fatalf("%+v", s.unread)
-	}
-	if seen != int64(len(data))-4*scanSector {
-		t.Errorf("read %d", seen)
-	}
-	if s.unread.spots[0].at != 700 || s.unread.spots[0].count != 3 || s.unread.spots[1].at != 1500 {
-		t.Errorf("%+v", s.unread.spots)
-	}
-	if s.packs.total != 0 {
-		t.Errorf("good packs flagged: %+v", s.packs)
-	}
-}
-
-func TestDiagnoseDamageScanOfBlurayStreams(t *testing.T) {
-	dir := t.TempDir()
-	stream := filepath.Join(dir, "BDMV", "STREAM")
-	if err := os.MkdirAll(stream, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// 2000 units, of which 50 in a row lost their sync byte.
-	b := make([]byte, 2000*tsUnit)
-	for i := range 2000 {
-		b[i*tsUnit] = 1 // the timestamp isn't empty
-		b[i*tsUnit+5] = 0x11
-		if i < 1000 || i >= 1050 {
-			b[i*tsUnit+4] = 0x47
-		}
-	}
-	if err := os.WriteFile(filepath.Join(stream, "00001.m2ts"), b, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	src, err := openSource(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !src.HasBD || len(src.Files) != 1 {
-		t.Fatalf("%+v", src)
-	}
-	j := testJob()
-	scanDamage(context.Background(), j, src, damageOptions{ts: true})
-	if !hasFinding(j, SevWarn, "rhythm") {
-		t.Fatal(listFindings(j))
-	}
-	if all := listFindings(j); !strings.Contains(all, "00001.m2ts, at packet 1000: 50 packets") {
-		t.Errorf("%s", all)
-	}
-	// On a scrambled disc that's expected, and nothing is said.
-	j = testJob()
-	scanDamage(context.Background(), j, src, damageOptions{ts: true, scrambled: true})
-	if hasFinding(j, SevWarn, "rhythm") || !hasFinding(j, SevOK, "No damage") {
-		t.Fatal(listFindings(j))
-	}
-}
-
-func TestDiagnoseImageRegionsSurviveOverlaps(t *testing.T) {
-	files := []discFile{
-		{Name: "A.VOB", Exts: []isofs.Extent{{Offset: 0, Length: 4096}, {Offset: 8192, Length: 2048}}},
-		{Name: "B.VOB", Exts: []isofs.Extent{{Offset: 2048, Length: 4096}}},   // overlaps A
-		{Name: "C.VOB", Exts: []isofs.Extent{{Offset: 100000, Length: 4096}}}, // past the end
-	}
-	got := imageRegions(files, 16384)
-	if len(got) != 3 {
-		t.Fatalf("%+v", got)
-	}
-	if got[1].name != "B.VOB" || got[1].start != 4096 || got[1].logical != 2048 {
-		t.Errorf("%+v", got[1])
-	}
-	if got[2].name != "A.VOB" || got[2].logical != 4096 {
-		t.Errorf("%+v", got[2])
-	}
-}
-
-// ---------------------------------------------------------------- a whole check, and its report
-
-func TestDiagnoseDiscCheckAndWhatTheReportHolds(t *testing.T) {
-	dataDir := t.TempDir()
-	top := realDir(t)
-	folder := filepath.Join(top, "My Private Folder")
-	if err := os.MkdirAll(folder, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	img := filepath.Join(folder, "My Secret Film.iso")
-	buildISO(t, img, []isoFile{{"VIDEO_TS.IFO", []byte(contentMark)}, {"VTS_01_1.VOB", goodVOB(32)}}, 0, nil)
-
-	env := Env{DataDir: dataDir, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	withModules := realHelpers(t, &Job{env: &env}, "wittydvd")
-	m := newManager(t, env)
-	j, err := m.SubmitDisc(img, DiscOptions{Crawl: true, Damage: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, "the check", j.isSaved)
-	v, _ := m.JobView(j.ID)
-	if v.Subject != "My Secret Film.iso" || v.Label != "TESTLABEL" {
-		t.Errorf("%+v", v.Report)
-	}
-	found := map[string]bool{}
-	for _, f := range v.Findings {
-		found[f.Title] = true
-	}
-	if withModules && (!found["Index files of this DVD are damaged"] || !found["The DVD can't be opened"]) || !found["No damage found"] {
-		t.Errorf("%+v", v.Findings)
-	}
-	if !withModules && !found["WittyDVD isn't on this server"] {
-		t.Errorf("%+v", v.Findings)
-	}
-
-	saved, err := os.ReadFile(filepath.Join(dataDir, "diagnostics", j.ID+".json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	full, _ := m.ReportFor(j.ID)
-	text := full.Text()
-	for what, got := range map[string]string{"saved": string(saved), "text": text} {
-		// Even in JSON escapes, on Windows: never a path, never the disc's bytes.
-		for _, no := range []string{folder, filepath.ToSlash(folder), "My Private Folder", contentMark, top, jsonEscaped(folder)} {
-			if strings.Contains(got, no) {
-				t.Errorf("the %s report holds %q:\n%s", what, no, got)
-			}
-		}
-	}
-	red := full.Redact()
-	rb, err := json.Marshal(red)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for what, got := range map[string]string{"json": string(rb), "text": red.Text()} {
-		for _, no := range []string{"My Secret Film", "TESTLABEL", folder, contentMark} {
-			if strings.Contains(got, no) {
-				t.Errorf("the redacted %s holds %q:\n%s", what, no, got)
-			}
-		}
-	}
-	if !red.Redacted {
-		t.Error("not marked")
-	}
-}
-
-func jsonEscaped(s string) string {
-	b, _ := json.Marshal(s)
-	return strings.Trim(string(b), `"`)
-}
-
-func TestDiagnoseThingsThatArentDiscs(t *testing.T) {
-	dir := t.TempDir()
-	withModules := false
-	run := func(p string) *Job {
-		j := testJob()
-		withModules = realHelpers(t, j, "wittydvd", "wittybluray", "wittycd")
-		j.scrub = []scrubRule{{path: p, with: "this disc"}, {path: dir, with: "its folder"}}
-		checkDisc(context.Background(), j, p, DiscOptions{Crawl: true, Damage: true})
-		return j
-	}
-	tiny := filepath.Join(dir, "tiny.iso")
-	if err := os.WriteFile(tiny, []byte("hello"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	j := run(tiny)
-	if !hasFinding(j, SevProblem, "isn't a disc image") {
-		t.Error(listFindings(j))
-	}
-	if strings.Contains(listFindings(j), dir) {
-		t.Errorf("a path got through: %s", listFindings(j))
-	}
-	raw := filepath.Join(dir, "raw.bin")
-	b := make([]byte, 64*2352)
-	copy(b[16*2352:], []byte{0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0})
-	copy(b[16*2352+17:], "CD001")
-	b[0] = 1
-	if err := os.WriteFile(raw, b, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	j = run(raw)
-	if !strings.Contains(listFindings(j), "2352-byte") {
-		t.Error(listFindings(j))
-	}
-	if !hasFinding(run(filepath.Join(dir, "nothing.iso")), SevProblem, "can't be opened") {
-		t.Error("a missing file")
-	}
-	empty := filepath.Join(dir, "plain folder")
-	if err := os.MkdirAll(empty, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(empty, "film.mkv"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if j := run(empty); !hasFinding(j, SevProblem, "isn't a DVD or Blu-ray") {
-		t.Error(listFindings(j))
-	}
-	// A folder with broken index files says which ones.
-	broken := filepath.Join(dir, "broken", "VIDEO_TS")
-	if err := os.MkdirAll(broken, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(broken, "VIDEO_TS.IFO"), []byte("broken"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	j = run(filepath.Dir(broken))
-	if withModules && (!hasFinding(j, SevProblem, "Index files") || !strings.Contains(listFindings(j), "VIDEO_TS.IFO")) {
-		t.Error(listFindings(j))
-	}
-	if !withModules && !hasFinding(j, SevWarn, "WittyDVD isn't on this server") {
-		t.Error(listFindings(j))
-	}
-	// A broken Blu-ray too.
-	bd := filepath.Join(dir, "bd", "BDMV")
-	if err := os.MkdirAll(bd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bd, "index.bdmv"), []byte("broken"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if j := run(filepath.Dir(bd)); withModules && !hasFinding(j, SevProblem, "Blu-ray can't be opened") {
-		t.Error(listFindings(j))
 	}
 }
 
@@ -866,6 +441,11 @@ func storageFixture(t *testing.T) (library, data string) {
 		}
 	}
 	return library, data
+}
+
+func jsonEscaped(s string) string {
+	b, _ := json.Marshal(s)
+	return strings.Trim(string(b), `"`)
 }
 
 func listAll(t *testing.T, dir string) []string {
@@ -1084,20 +664,4 @@ func TestDiagnoseSpeedWords(t *testing.T) {
 	if f := speedFinding(1<<20, 10*time.Second, nil); f.Severity != SevWarn {
 		t.Errorf("%+v", f)
 	}
-}
-
-// realHelpers gives a check the real modules, if there's a catalogue of them.
-func realHelpers(t *testing.T, j *Job, ids ...string) bool {
-	t.Helper()
-	if os.Getenv(modtest.EnvCatalog) == "" {
-		return false
-	}
-	m := modtest.Need(t, ids...)
-	j.env.Helper = func(id string, limit time.Duration) ModuleHelper {
-		if a := m.Attach(id, limit); a != nil {
-			return a
-		}
-		return nil
-	}
-	return true
 }

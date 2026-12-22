@@ -143,7 +143,9 @@ async fn who_may_make_a_link_and_of_what() {
     w.run("INSERT INTO settings (key, value) VALUES ('shareLinks', '0')").await;
     let refused = w.shares.create(owner, one(w.open)).await;
     assert!(matches!(refused, Err(Error::Core(wms_core::Error::NotAllowed(_)))), "{refused:?}");
-    // Links already made keep working.
+    // Links already made rest while it's off, and work again when it's on.
+    assert!(matches!(w.shares.open(HOME, &made.secret).await, Err(Error::NotFound)));
+    w.run("UPDATE settings SET value = '1' WHERE key = 'shareLinks'").await;
     let link = w.shares.open(HOME, &made.secret).await.unwrap();
     assert_eq!(w.shares.contents(&link).await.unwrap().items.len(), 2);
 }

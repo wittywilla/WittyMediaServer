@@ -37,13 +37,15 @@ impl Checked {
     pub(crate) fn content_type(&self, path: &Path) -> Option<&'static str> {
         let meta = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?;
         let (size, modified) = (meta.len(), meta.modified().ok());
-        let mut seen = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((s, m, answer)) = seen.get(path)
-            && (*s, *m) == (size, modified)
+        let known = self.0.lock().unwrap_or_else(PoisonError::into_inner).get(path).copied();
+        if let Some((s, m, answer)) = known
+            && (s, m) == (size, modified)
         {
-            return *answer;
+            return answer;
         }
+        // Not under the lock: a slow disk would hold up everyone else's videos too.
         let answer = File::open(path).ok().and_then(|mut file| look(&mut file, size));
+        let mut seen = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if seen.len() >= ROOM {
             seen.clear();
         }

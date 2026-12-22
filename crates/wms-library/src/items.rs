@@ -204,7 +204,7 @@ pub struct Page {
     pub next_cursor: Option<String>,
 }
 
-const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
+pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.title, i.sort_title, i.number, i.number_end, \
     i.year, i.overview, i.genres, i.rating, i.content_rating, i.min_age, i.runtime_ms, i.ids, i.added_at, \
     (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id)";
 
@@ -212,7 +212,7 @@ fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
-fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
+pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
     let kind: String = r.get(3)?;
     let pictures: Option<String> = r.get(17)?;
     Ok(Item {
@@ -247,15 +247,20 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
     item: "CASE WHEN i.kind = 'show' THEN NULL ELSE i.id END",
     show: "CASE WHEN i.kind = 'show' THEN i.id WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END",
     library: "i.library_id",
-    kind: "CASE WHEN i.kind IN ('show', 'season', 'episode') THEN 'tv' \
-           WHEN i.kind IN ('artist', 'album', 'track') THEN 'music' ELSE 'film' END",
+    // As MediaKind::of has it; an extra is of the kind of what holds it.
+    kind: "CASE WHEN i.kind IN ('show', 'season', 'episode') \
+             OR (i.kind = 'extra' AND p.kind IN ('show', 'season', 'episode')) THEN 'tv' \
+           WHEN i.kind IN ('artist', 'album', 'track') \
+             OR (i.kind = 'extra' AND p.kind IN ('artist', 'album', 'track')) THEN 'music' \
+           WHEN i.kind IN ('book', 'comic') THEN 'book' WHEN i.kind = 'photo' THEN 'other' ELSE 'film' END",
     age: "nullif(max(coalesce(i.min_age, -1), coalesce(p.min_age, -1), coalesce(g.min_age, -1)), -1)",
     genres: "concat_ws('|', (SELECT group_concat(value, '|') FROM json_each(i.genres)), \
              (SELECT group_concat(value, '|') FROM json_each(p.genres)), \
              (SELECT group_concat(value, '|') FROM json_each(g.genres)))",
     tags: "(SELECT group_concat(value, '|') FROM json_each(i.tags))",
-    // Collections come with LIB-145; until then nothing is in one.
-    in_collections: "0",
+    // A collection lists a title, or the show or season or album it is in.
+    in_collections: "EXISTS (SELECT 1 FROM collection_items l WHERE l.collection_id IN ({ids}) \
+                     AND l.item_id IN (i.id, p.id, g.id))",
 };
 
 /// The viewer's limits as SQL over [`FROM`], with its values.
@@ -475,6 +480,59 @@ pub struct ItemFile {
 }
 
 impl Library {
+    /// Which of these titles are still in the library.
+    pub async fn items_that_exist(&self, ids: Vec<i64>) -> Result<Vec<i64>, Error> {
+        self.db
+            .read(move |c| {
+                let mut found = Vec::new();
+                let mut q = c.prepare_cached("SELECT 1 FROM items WHERE id = ?1")?;
+                for id in ids {
+                    if q.exists([id])? {
+                        found.push(id);
+                    }
+                }
+                Ok(found)
+            })
+            .await
+    }
+
+    /// The clip of a live photo the viewer may see: the file paired with the picture, when it is inside the library's
+    /// folders as the disk has them now.
+    pub async fn item_motion(&self, viewer: &Viewer, id: i64) -> Result<Option<String>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                let item = get(c, &viewer, id)?;
+                let extra: Option<String> = c.query_row("SELECT extra FROM items WHERE id = ?1", [id], |r| r.get(0))?;
+                let extra: serde_json::Value =
+                    extra.and_then(|e| serde_json::from_str(&e).ok()).unwrap_or(serde_json::Value::Null);
+                if extra["pair"].as_str() != Some("motion") {
+                    return Ok(None);
+                }
+                let Some(part) = extra["parts"].as_array().and_then(|p| p.iter().position(|r| r == "clip")) else {
+                    return Ok(None);
+                };
+                let path: Option<String> = c
+                    .query_row(
+                        "SELECT path FROM media_files WHERE item_id = ?1 AND part = ?2 AND missing = 0",
+                        wms_db::rusqlite::params![id, part as i64],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(path) = path else { return Ok(None) };
+                let mut roots: Vec<String> = Vec::new();
+                let mut q = c.prepare("SELECT path FROM library_folders WHERE library_id = ?1")?;
+                for r in q.query_map([item.library_id], |r| r.get::<_, String>(0))? {
+                    roots.push(r?);
+                }
+                let inside = std::fs::canonicalize(&path).is_ok_and(|real| {
+                    roots.iter().any(|root| std::fs::canonicalize(root).is_ok_and(|r| real.starts_with(r)))
+                });
+                Ok(inside.then_some(path))
+            })
+            .await
+    }
+
     /// A picture of a title the viewer may see, by role (`poster`, `backdrop`, `logo` or `thumbnail`). A backdrop
     /// falls back to the poster, as the first server did. One beside the media is given only when it lies inside the
     /// library's own folders. Nothing for a title the viewer may not see, as for one with no such picture.
@@ -548,5 +606,37 @@ impl Library {
                 }))
             })
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wms_core::MediaKind;
+
+    /// The kind a list's limits look at is the one the core checks a single title by, for every kind of title; an
+    /// extra takes the kind of what holds it.
+    #[test]
+    fn the_kind_a_limit_looks_at_is_the_cores() {
+        let c = Connection::open_in_memory().expect("a database");
+        c.execute_batch("CREATE TABLE items (id INTEGER PRIMARY KEY, parent_id INTEGER, kind TEXT NOT NULL);")
+            .expect("a table");
+        let kind_of = |id: i64| -> String {
+            let sql = format!("SELECT {} FROM {FROM} WHERE i.id = ?1", LIMIT_COLUMNS.kind);
+            c.query_row(&sql, [id], |r| r.get(0)).expect("a kind")
+        };
+        for kind in ItemKind::ALL {
+            c.execute("INSERT INTO items (parent_id, kind) VALUES (NULL, ?1)", [kind.word()]).expect("a row");
+            let id = c.last_insert_rowid();
+            assert_eq!(kind_of(id), MediaKind::of(kind.word()).as_str(), "{}", kind.word());
+            // An extra held by it.
+            c.execute("INSERT INTO items (parent_id, kind) VALUES (?1, 'extra')", [id]).expect("a row");
+            let held = match MediaKind::of(kind.word()) {
+                MediaKind::Tv => MediaKind::Tv,
+                MediaKind::Music => MediaKind::Music,
+                _ => MediaKind::Film,
+            };
+            assert_eq!(kind_of(c.last_insert_rowid()), held.as_str(), "an extra of a {}", kind.word());
+        }
     }
 }

@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/channels"
-	"github.com/wittywilla/wittymediaserver/internal/dvdsession"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
@@ -152,10 +151,6 @@ func (s *Server) handleChannels(w http.ResponseWriter, r *http.Request) {
 func channelError(w http.ResponseWriter, err error) {
 	if errors.Is(err, channels.ErrNotFound) {
 		writeErr(w, 404, "channel not found")
-		return
-	}
-	if errors.Is(err, channels.ErrEncryptedClip) {
-		writeErr(w, 400, dvdsession.EncryptedRefusal)
 		return
 	}
 	writeErr(w, 400, err.Error())
@@ -804,8 +799,6 @@ type guideProgramme struct {
 	// playing now; the guide itself joins them to their programme.
 	Role    string `json:"role,omitempty"`
 	Trimmed int64  `json:"trimmed,omitempty"`
-	// Clip: a scene from the disc ItemID, not the whole of it.
-	Clip *channels.ClipRef `json:"clip,omitempty"`
 	// For: on a cloned station, the programme this one stands in for.
 	For string `json:"for,omitempty"`
 }
@@ -899,7 +892,7 @@ func slateTitle(seconds int64) string {
 
 func fromSchedule(p channels.Programme) guideProgramme {
 	g := guideProgramme{Start: p.Start, End: p.End, Kind: p.Kind, Title: p.Title, Sub: p.Sub, Genre: p.Genre, Rating: p.Rating, Year: p.Year,
-		ItemID: p.ItemID, ShowID: p.ShowID, Season: p.Season, Episode: p.Episode, Role: p.Role, Trimmed: p.Trimmed, Clip: p.Clip, For: p.For}
+		ItemID: p.ItemID, ShowID: p.ShowID, Season: p.Season, Episode: p.Episode, Role: p.Role, Trimmed: p.Trimmed, For: p.For}
 	if p.Kind == channels.KindSlate {
 		g.Title = slateTitle(p.End - p.Start)
 	}
@@ -1391,14 +1384,6 @@ func (s *Server) itemLiveInput(ctx context.Context, p *channels.Programme, off, 
 		return nil, errors.New("the file is missing")
 	}
 	seek := off + float64(p.Offset)
-	if library.IsDiscKind(it.Kind) {
-		title := 0
-		if p.Clip != nil {
-			title = p.Clip.Title
-			seek += p.Clip.Start
-		}
-		return s.discLiveInput(ctx, it, title, seek, remain, q, maxHeight)
-	}
 	if !s.Store.LibraryFile(ctx, it.Path) {
 		return nil, errors.New("the file is missing")
 	}
@@ -1539,50 +1524,6 @@ func canCopy(v *ffmpeg.Stream, maxHeight int) bool {
 		return false
 	}
 	return v.PixFmt == "yuv420p" || v.PixFmt == "yuvj420p"
-}
-
-// discLiveInput plays a title of a disc (0 = its main feature) through the disc
-// engines, without menus. Encrypted discs are refused by the engines and never
-// reach a pool.
-func (s *Server) discLiveInput(ctx context.Context, it *library.Item, ttn int, seek, remain float64, q ffmpeg.Quality, maxHeight int) (*hls.LiveInput, error) {
-	if it.Disc != nil && it.Disc.Scrambled {
-		return nil, errors.New(dvdsession.EncryptedRefusal)
-	}
-	if ttn == 0 && it.Disc != nil {
-		ttn = it.Disc.MainTitle
-	}
-	prefs := dvdsession.Prefs{Wide: true, Quality: q, MaxHeight: maxHeight, AudioCodec: "aac",
-		MenuLanguage: s.DB.GetSetting(ctx, "menuLanguage", "en"), AudioLanguage: s.DB.GetSetting(ctx, "audioLanguage", ""),
-		LowPower: s.DB.GetSetting(ctx, "lowPower", "0") == "1"}
-	var p *dvdsession.Presentation
-	if strings.HasPrefix(it.Kind, "bluray-") {
-		sess, err := s.BD.Open(it.ID, it.Path, prefs)
-		if err != nil {
-			return nil, err
-		}
-		defer s.BD.CloseSession(sess.ID)
-		p = sess.PlayTitle(ctx, ttn, 0)
-	} else {
-		sess, err := s.DVD.Open(it.ID, it.Path, prefs)
-		if err != nil {
-			return nil, err
-		}
-		defer s.DVD.CloseSession(sess.ID)
-		p = sess.PlayTitle(ctx, ttn, 0)
-	}
-	if p != nil && p.Scrambled {
-		return nil, errors.New(dvdsession.EncryptedRefusal)
-	}
-	if p == nil || p.Media == nil || p.Media.URL == "" {
-		return nil, errors.New("this part of the disc cannot be played on a channel")
-	}
-	id := strings.TrimSuffix(strings.TrimPrefix(p.Media.URL, "/api/hls/"), "/playlist.m3u8")
-	vod := s.HLS.Get(id)
-	if vod == nil {
-		return nil, errors.New("the disc's stream did not start")
-	}
-	return &hls.LiveInput{InputArgs: vod.Spec.InputArgs, Seek: seek, Duration: remain, VideoFilter: vod.Spec.VideoFilter, AudioIndex: vod.Spec.AudioIndex, Total: vod.Spec.Duration,
-		ToneMap: vod.Spec.ToneMap}, nil
 }
 
 // canWatchLive: every request for a stream checks the channel again.

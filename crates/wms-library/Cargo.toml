@@ -12,11 +12,15 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+jiff.workspace = true
+crc32fast.workspace = true
+md-5.workspace = true
 regex-lite.workspace = true
 rusqlite.workspace = true
 zip.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -29,6 +33,13 @@ wms-pictures.workspace = true
 wms-scan.workspace = true
 wms-play.workspace = true
 wms-guard.workspace = true
+notify.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+sysinfo.workspace = true
 
 [dev-dependencies]
 image.workspace = true

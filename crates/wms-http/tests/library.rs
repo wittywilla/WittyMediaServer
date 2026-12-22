@@ -11,6 +11,7 @@ use bytes::Bytes;
 use support::{IntoSecret, PASSWORD, Server, Wire};
 use witty_client_api::{Client, Error, types::*};
 
+#[track_caller]
 fn code<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
     match result {
         Err(Error::Problem(problem)) => problem.code,
@@ -170,6 +171,107 @@ async fn a_child_sees_only_what_their_limits_allow() {
     assert_eq!(found.total, 3);
     let found = owner.search_items(&words("lantern")).await.unwrap();
     assert_eq!(found.total, 5);
+}
+
+/// Every answer about titles keeps to the account's limits, by library, kind and rating, through the one condition
+/// the library builds them with. Pictures, offline copies and logo credits have tests of their own (pictures.rs,
+/// offline.rs, credits_name_only_the_brands_a_limited_account_can_see).
+#[tokio::test]
+async fn every_answer_keeps_to_the_limits() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let seeded = seed(&server).await;
+    let lantern = seeded.films[0];
+    let (book, older_book, elsewhere, night, night_season, open_extra, hidden_extra) = server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Books', 'books', 0)", [])?;
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (3, 'Private', 'movies', 0)", [])?;
+            let add = |library: i64, kind: &str, title: &str, age: i64, parent: Option<i64>| -> i64 {
+                tx.execute(
+                    "INSERT INTO items (library_id, parent_id, kind, key, title, sort_title, min_age, runtime_ms,
+                       added_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4, lower(?4), ?5, 60000, 100, 0)",
+                    wms_db::rusqlite::params![library, parent, kind, title, age],
+                )
+                .unwrap();
+                let id = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO items_search (rowid, title, original_title, people) VALUES (?1, ?2, '', '')",
+                    wms_db::rusqlite::params![id, title],
+                )
+                .unwrap();
+                id
+            };
+            let book = add(2, "book", "Ribbon Picture Book", 0, None);
+            let older_book = add(2, "book", "Ribbon Older Book", 5, None);
+            let elsewhere = add(3, "movie", "Ribbon Elsewhere", 0, None);
+            let night = add(1, "show", "Ribbon Night Show", 18, None);
+            let night_season = add(1, "season", "Night Season", 0, Some(night));
+            add(1, "episode", "Night Pilot", 0, Some(night_season));
+            let open_extra = add(1, "extra", "Lantern Feature", 0, Some(lantern));
+            let hidden_extra = add(1, "extra", "Lantern Trailer", 18, Some(lantern));
+            Ok::<_, wms_library::Error>((book, older_book, elsewhere, night, night_season, open_extra, hidden_extra))
+        })
+        .await
+        .unwrap();
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let age = |age, unrated| Some(AgeLimit { age, unrated });
+    let limits = Limits {
+        ages: age(7, false),
+        kinds: Some(KindAges { book: age(3, false), ..KindAges::default() }),
+        library_ids: Some(vec!["1".into(), "2".into()]),
+        ..Limits::default()
+    };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    let kid = server.sign_in("Little").await;
+    let id = |n: i64| n.to_string();
+
+    // Libraries: the one left out isn't listed, nor opened, nor listed from.
+    let libraries = kid.list_libraries().await.unwrap().libraries;
+    assert_eq!(libraries.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["Books", "Films"]);
+    assert_eq!(code(kid.get_library("3").await), "not_found");
+    let from = ListItemsQuery { library: Some("3".into()), ..Default::default() };
+    assert_eq!(code(kid.list_items(&from).await), "not_found");
+    assert_eq!(owner.list_items(&from).await.unwrap().total, 1);
+
+    // Lists and search: by library, by a kind's own age limit, and by rating.
+    let found = |page: &ItemPage| page.items.iter().map(|i| i.title.clone()).collect::<Vec<_>>();
+    let search = kid.search_items(&words("ribbon")).await.unwrap();
+    assert_eq!(found(&search), ["Ribbon Picture Book"], "the older book, the other library and the late show go");
+    assert_eq!(owner.search_items(&words("ribbon")).await.unwrap().total, 4);
+    let books = kid.list_items(&ListItemsQuery { library: Some("2".into()), ..Default::default() }).await.unwrap();
+    assert_eq!((found(&books), books.total), (vec!["Ribbon Picture Book".to_owned()], 1));
+
+    // By its address: the title, what is inside it, and what is held in it.
+    for hidden in [older_book, elsewhere, night, night_season] {
+        assert_eq!(code(kid.get_item(&id(hidden)).await), "not_found", "{hidden}");
+        let inside = ListItemsQuery { parent: Some(id(hidden)), ..Default::default() };
+        assert_eq!(code(kid.list_items(&inside).await), "not_found", "inside {hidden}");
+        assert_eq!(code(kid.set_watched(&id(hidden)).await), "not_found");
+        assert_eq!(code(kid.clear_watched(&id(hidden)).await), "not_found");
+        assert_eq!(code(kid.get_music_links(&id(hidden)).await), "not_found");
+    }
+    assert_eq!(kid.get_item(&id(book)).await.unwrap().title, "Ribbon Picture Book");
+
+    // Extras: only the ones it may see are attached, and a hidden one isn't there by its address.
+    let attached = |item: Item| item.attached.unwrap_or_default().into_iter().map(|a| a.title).collect::<Vec<_>>();
+    assert_eq!(attached(kid.get_item(&id(lantern)).await.unwrap()), ["Lantern Feature"]);
+    assert_eq!(attached(owner.get_item(&id(lantern)).await.unwrap()), ["Lantern Feature", "Lantern Trailer"]);
+    assert_eq!(code(kid.get_item(&id(hidden_extra)).await), "not_found");
+    assert!(kid.get_item(&id(open_extra)).await.is_ok());
+
+    // The owner is never limited.
+    for any in [older_book, elsewhere, night, hidden_extra] {
+        assert!(owner.get_item(&id(any)).await.is_ok());
+    }
 }
 
 #[tokio::test]

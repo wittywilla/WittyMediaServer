@@ -18,6 +18,8 @@ use crate::{Error, Kind, Shares, hash, may_share, now, shareable};
 /// A link that stands, opened with its secret.
 #[derive(Debug, Clone)]
 pub struct Opened {
+    /// The link's number.
+    pub id: i64,
     /// The maker as things are now: everything is read as they may see it.
     maker: Viewer,
     kind: Kind,
@@ -126,6 +128,17 @@ impl Shares {
         }
     }
 
+    /// Counts that a link's page was opened, for its maker to see.
+    pub async fn count(&self, link: &Opened) -> Result<(), Error> {
+        let id = link.id;
+        self.db
+            .write(move |tx| {
+                tx.execute("UPDATE share_links SET opened = opened + 1 WHERE id = ?1", [id])?;
+                Ok(())
+            })
+            .await
+    }
+
     async fn standing(&self, secret: &str) -> Result<Opened, Error> {
         // Only the length a secret has: nothing longer is hashed.
         if secret.len() != 43 {
@@ -160,11 +173,15 @@ impl Shares {
                 Ok::<_, Error>(Some((link, items)))
             })
             .await?;
-        let Some(((_, account, kind, title, allow_download, expires_at), items)) = found else {
+        let Some(((id, account, kind, title, allow_download, expires_at), items)) = found else {
             return Err(Error::NotFound);
         };
+        // Turned off for the whole server: every link rests until it is turned on again.
+        if !self.core.settings().await?.share_links {
+            return Err(Error::NotFound);
+        }
         let maker = self.core.stand_in(account).await?.filter(may_share).ok_or(Error::NotFound)?;
-        Ok(Opened { maker, kind: Kind::from_word(&kind), title, allow_download, expires_at, items })
+        Ok(Opened { id, maker, kind: Kind::from_word(&kind), title, allow_download, expires_at, items })
     }
 
     /// What the link holds now. A title its maker can no longer see isn't in it; a link with nothing left is nothing.
@@ -258,6 +275,14 @@ impl Shares {
         let path = PathBuf::from(file.path);
         let size = std::fs::metadata(&path).map_err(|_| Error::NotFound)?.len();
         Ok(Clip { path, size, split, info: file.info })
+    }
+
+    /// Every file of a shared video, in order, for a stream made from them.
+    pub async fn files(&self, link: &Opened, id: i64) -> Result<Vec<wms_library::MediaFile>, Error> {
+        if self.item(link, id).await?.kind == ItemKind::Photo {
+            return Err(Error::NotFound);
+        }
+        Ok(self.library.media_files(&link.maker, id).await?)
     }
 
     /// The clip's file, when a browser plays it unchanged and it says nothing about where it was made. None when it

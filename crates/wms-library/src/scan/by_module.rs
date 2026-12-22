@@ -13,10 +13,72 @@ use wms_scan::names::kinds::FileClass;
 use super::index::Cand;
 use super::job::{R, Runner};
 use super::modules::{ModuleFile, ModuleInfo};
-use super::store::{self, Draft};
+use super::store::{self, Draft, Pic};
 use crate::Error;
 
 const BATCH: usize = 256;
+
+/// The largest picture a module may name (2 MB).
+const MAX_ART: u64 = 2 * 1024 * 1024;
+
+/// Whether the first bytes are a PNG, JPEG or WebP picture.
+fn is_picture(head: &[u8]) -> bool {
+    head.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
+        || head.starts_with(&[0xff, 0xd8, 0xff])
+        || (head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WEBP")
+}
+
+/// The pictures a module named beside an item's first file, as the server takes them in: each by the exact name, else
+/// the one file whose name differs only in ASCII case, and only a PNG, JPEG or WebP picture of at most 2 MB that reads.
+fn art_pics(first: &Path, art: &super::modules::ModuleArtwork) -> Vec<Pic> {
+    let Some(dir) = first.parent() else { return Vec::new() };
+    let mut listing: Option<Vec<String>> = None;
+    let mut out = Vec::new();
+    for (role, name) in
+        [("poster", &art.poster), ("backdrop", &art.backdrop), ("logo", &art.logo), ("thumbnail", &art.thumbnail)]
+    {
+        let Some(name) =
+            name.as_deref().filter(|n| !n.is_empty() && !n.contains(['/', '\\']) && *n != "." && *n != "..")
+        else {
+            continue;
+        };
+        let names = listing.get_or_insert_with(|| super::modules::plain_files(dir));
+        let real = if names.iter().any(|n| n == name) {
+            Some(name.to_owned())
+        } else {
+            let mut like = names.iter().filter(|n| n.eq_ignore_ascii_case(name));
+            match (like.next(), like.next()) {
+                (Some(one), None) => Some(one.clone()),
+                _ => None,
+            }
+        };
+        let Some(path) = real.map(|r| dir.join(r)) else { continue };
+        let Ok(md) = std::fs::metadata(&path) else { continue };
+        if md.len() == 0 || md.len() > MAX_ART {
+            continue;
+        }
+        let mut head = [0u8; 12];
+        let read = std::fs::File::open(&path).and_then(|mut f| std::io::Read::read(&mut f, &mut head));
+        if read.is_ok_and(|n| is_picture(&head[..n])) {
+            out.push(Pic { role, source: "module", location: path.to_string_lossy().into_owned() });
+        }
+    }
+    out
+}
+
+/// The files of a batch grouped by folder, the folder as `/`-separated parts under the library's folder.
+fn by_folder(files: Vec<ModuleFile>, roots: &[PathBuf]) -> Vec<(String, Vec<ModuleFile>)> {
+    let mut groups: std::collections::BTreeMap<String, Vec<ModuleFile>> = std::collections::BTreeMap::new();
+    for f in files {
+        let rel = roots
+            .iter()
+            .find_map(|r| f.path.parent().and_then(|p| p.strip_prefix(r).ok()))
+            .map(|p| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
+            .unwrap_or_default();
+        groups.entry(rel).or_default().push(f);
+    }
+    groups.into_iter().collect()
+}
 
 fn walk(root: &Path, out: &mut Vec<ModuleFile>, bad: &mut Vec<PathBuf>) {
     let mut stack = vec![root.to_path_buf()];
@@ -41,7 +103,7 @@ fn walk(root: &Path, out: &mut Vec<ModuleFile>, bad: &mut Vec<PathBuf>) {
                     .ok()
                     .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
                     .map_or(0, |d| d.as_secs() as i64);
-                out.push(ModuleFile { path: e.path(), size: md.len(), mtime });
+                out.push(ModuleFile { path: e.path(), size: md.len(), mtime, hashes: None });
             }
         }
     }
@@ -80,12 +142,34 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
     }
     let library = r.library;
     let said = |e: String| Error::invalid("module", format!("{} couldn't say what the files are: {e}", m.name));
-    for batch in files.chunks(BATCH) {
+    // The module's own call for each folder when it takes folders, else the files in batches as they were found.
+    let calls: Vec<(String, Vec<ModuleFile>)> = if m.batch {
+        by_folder(files, &r.roots)
+            .into_iter()
+            .flat_map(|(folder, fs)| {
+                fs.chunks(super::modules::MAX_FOLDER_BATCH).map(|c| (folder.clone(), c.to_vec())).collect::<Vec<_>>()
+            })
+            .collect()
+    } else {
+        files.chunks(BATCH).map(|c| (String::new(), c.to_vec())).collect()
+    };
+    for (folder, mut batch) in calls {
         r.point().await?;
-        Box::pin(r.raced(modules.identify(&m.id, library, batch.to_vec(), false))).await?.map_err(said)?;
-        r.done += batch.len() as u64;
+        // Only what is sent is read: and only for what the manifest asks.
+        if !m.hashes.is_empty() {
+            for f in &mut batch {
+                r.point().await?;
+                f.hashes = r.inner.library.file_hashes(&f.path, f.size, f.mtime, &m.hashes).await?;
+            }
+        }
+        let n = batch.len() as u64;
+        Box::pin(r.raced(modules.identify(&m.id, library, &folder, batch, false))).await?.map_err(said)?;
+        r.done += n;
+        r.progress(|_| {});
     }
-    let items = Box::pin(r.raced(modules.identify(&m.id, library, Vec::new(), true))).await?.map_err(said)?;
+    let items = Box::pin(r.raced(modules.identify(&m.id, library, "", Vec::new(), true))).await?;
+    let items = items.map_err(said)?;
+    r.found += items.len() as u64;
     let items = {
         let roots = r.roots.clone();
         Box::pin(r.blocking(move || super::modules::apply_claims(items, &roots))).await?
@@ -118,6 +202,8 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
                 }
                 d.year = it.year.filter(|y| *y > 0 && *y < 3000).map(i64::from);
                 d.describe = true;
+                let art = art_pics(first, &it.artwork);
+                d.pictures = Some(art);
                 d.extra.insert("moduleKind".into(), json!(it.kind));
                 d.extra.insert("container".into(), json!(it.container.to_lowercase()));
                 d.extra.insert("facets".into(), json!(it.facets));

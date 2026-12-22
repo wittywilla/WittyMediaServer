@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use wms_backup::{Folders, Hooks, Options, StageOptions, TABLE_PARTS};
-use wms_db::{Area, Db, rusqlite::Connection};
+use wms_db::{Area, rusqlite::Connection};
 
 fn areas() -> Vec<Area> {
     vec![wms_db::core_area(), wms_library::area(), wms_share::area()]
@@ -17,8 +17,7 @@ fn areas() -> Vec<Area> {
 
 /// A data folder with one account, one picture and one link to it.
 fn server(data: &Path) -> Folders {
-    drop(Db::open(data).unwrap());
-    wms_db::bring_up(data, &areas()).unwrap();
+    wms_db::build(data, &areas()).unwrap();
     let c = Connection::open(data.join(wms_db::FILE)).unwrap();
     c.execute_batch(
         "INSERT INTO accounts (id, name, name_key, role, password_hash, created_at) VALUES (1, 'a', 'a', 'admin', '', 1);

@@ -83,6 +83,8 @@ http-body = "1"
 http-body-util = "0.1"
 if-addrs = "0.16"
 instant-acme = { version = "0.8", default-features = false, features = ["ring", "rcgen"] }
+# Tells of changes in the libraries' folders as they happen (inotify, FSEvents, ReadDirectoryChangesW)
+notify = "9"
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["http1", "http2", "server", "server-auto", "server-graceful", "service", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
@@ -94,6 +96,8 @@ regex-lite = "0.1"
 quick-xml = "0.41" # cleans SVG pictures, which can hold scripts
 # Small regular expressions for reading file names (no Unicode tables, linear time like the Go server's)
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+crc32fast = "1"
+md-5 = "0.11"
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

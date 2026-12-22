@@ -368,7 +368,7 @@ func (s *Store) SetSeasonPoster(ctx context.Context, showID int64, n int, poster
 
 // Episodes lists a show's episodes in order.
 func (s *Store) Episodes(ctx context.Context, showID int64, access *Access) ([]*Item, error) {
-	items, _, err := s.Items(ctx, ItemQuery{ShowID: showID, Sort: "episode", Access: access, NoTotal: true, Brief: true})
+	items, _, err := s.Items(ctx, ItemQuery{ShowID: showID, Sort: "episode", Access: access, NoTotal: true})
 	return items, err
 }
 
@@ -443,7 +443,7 @@ func (s *Store) NextUpItems(ctx context.Context, userID int64, showIDs []int64, 
 	if len(picks) == 0 {
 		return nil, nil
 	}
-	items, _, err := s.Items(ctx, ItemQuery{IDs: picks, Limit: len(picks), NoTotal: true, Brief: true})
+	items, _, err := s.Items(ctx, ItemQuery{IDs: picks, Limit: len(picks), NoTotal: true})
 	if err != nil {
 		return nil, err
 	}

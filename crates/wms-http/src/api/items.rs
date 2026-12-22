@@ -4,6 +4,7 @@
 //! Titles: lists, one title, search, and where an account got to. Everything goes through the caller's limits, so a
 //! title they may not see isn't there for them.
 
+use axum::response::Response;
 use wms_api::{Outcome, Problem, server::ItemsApi};
 use wms_core::Change;
 use wms_library as lib;
@@ -11,12 +12,15 @@ use wms_library as lib;
 use super::*;
 use crate::{App, Caller};
 
-fn kind(k: lib::ItemKind) -> ItemKind {
+/// Where the API is served, as the addresses it gives are signed with it.
+const API: &str = "/api/v2";
+
+pub(super) fn kind(k: lib::ItemKind) -> ItemKind {
     // The same words on both sides.
     same(&k.word()).unwrap_or(ItemKind::Unknown)
 }
 
-fn progress(p: lib::Progress) -> Progress {
+pub(super) fn progress(p: lib::Progress) -> Progress {
     Progress { position_ms: p.position_ms, watched: p.watched }
 }
 
@@ -55,7 +59,7 @@ fn link(l: lib::Link) -> LinkKind {
     }
 }
 
-fn item(i: lib::Item, progress: Option<Progress>) -> Item {
+pub(super) fn item(i: lib::Item, progress: Option<Progress>) -> Item {
     let pictures = pictures(i.id, &i.pictures);
     Item {
         id: i.id.to_string(),
@@ -74,6 +78,7 @@ fn item(i: lib::Item, progress: Option<Progress>) -> Item {
         attached: None,
         attached_to: None,
         source: None,
+        motion: None,
         disc: None,
     }
 }
@@ -161,7 +166,29 @@ impl ItemsApi for App {
             kind: if k == "dvd" { DiscKind::Dvd } else { DiscKind::Bluray },
             root: from.disc_root,
         });
+        // A live photo's clip comes with an address that works for an hour, for this account.
+        if self.library.item_motion(viewer, id).await.map_err(library_problem)?.is_some() {
+            let path = format!("{API}/items/{id}/motion");
+            let query = self.core.sign_address(&path, viewer.account.id, std::time::Duration::from_secs(3600));
+            shown.motion = Some(format!("{path}?{query}"));
+        }
         Ok(shown.into())
+    }
+
+    async fn get_item_motion(&self, caller: Caller, item_id: String, query: GetItemMotionQuery) -> Outcome<Response> {
+        // Not signed in: the address is what says who is asking, and for how long.
+        let id = number(&item_id)?;
+        let path = format!("{API}/items/{id}/motion");
+        let signed = format!("a={}&exp={}&sig={}", query.a, query.exp, query.sig);
+        let viewer = self.core.address_viewer(&path, &signed).await.map_err(problem)?;
+        let clip = self.library.item_motion(&viewer, id).await.map_err(library_problem)?;
+        let clip = std::path::PathBuf::from(clip.ok_or_else(|| Problem::not_found().detail("There is no clip."))?);
+        let size = std::fs::metadata(&clip).map_err(|_| Problem::not_found())?.len();
+        let mime = match clip.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+            Some("mov") => "video/quicktime",
+            _ => "video/mp4",
+        };
+        super::offline::send_range(clip, size, caller.range.as_deref(), mime)
     }
 
     async fn attach_item(&self, _: Caller, item_id: String, body: LinkInput) -> Outcome<()> {
@@ -209,6 +236,12 @@ impl ItemsApi for App {
     }
 
     async fn search_items(&self, caller: Caller, query: SearchItemsQuery) -> Outcome<ItemPage> {
+        // Searches are remembered for the profiles that keep things; typing asks again every few letters, and the
+        // library folds a search that carries on from the last one into it. Only the first page counts.
+        let viewer = caller.viewer()?;
+        if query.cursor.is_none() && viewer.account.role != wms_core::Role::Guest {
+            self.library.note_search(viewer, &query.q).await.map_err(library_problem)?;
+        }
         let query = lib::Query {
             library: query.library.as_deref().map(number).transpose()?,
             search: Some(query.q),
@@ -218,5 +251,25 @@ impl ItemsApi for App {
             ..lib::Query::default()
         };
         Ok(self.item_page(&caller, query).await?.into())
+    }
+
+    async fn stream_item_audio(&self, caller: Caller, item_id: String) -> Outcome<Response> {
+        Ok(self.stream_audio(caller, item_id).await?.into())
+    }
+}
+
+impl App {
+    /// Titles as the caller sees them, each with where they got to.
+    pub(super) async fn shown(&self, caller: &Caller, found: Vec<lib::Item>) -> Result<Vec<Item>, Problem> {
+        let viewer = caller.viewer()?;
+        let ids: Vec<i64> = found.iter().map(|i| i.id).collect();
+        let mut kept = self.library.progress_of(viewer, &ids).await.map_err(library_problem)?;
+        Ok(found
+            .into_iter()
+            .map(|i| {
+                let started = kept.remove(&i.id).map(progress);
+                item(i, started)
+            })
+            .collect())
     }
 }

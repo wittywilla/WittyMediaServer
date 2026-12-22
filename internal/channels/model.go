@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -42,7 +41,7 @@ type Definition struct {
 // Rules choose titles. Empty fields do not limit anything; lists mean "any of".
 type Rules struct {
 	Libraries       []int64  `json:"libraries,omitempty"`
-	Kinds           []string `json:"kinds,omitempty"` // episodes | movies | discs
+	Kinds           []string `json:"kinds,omitempty"` // episodes | movies
 	Genres          []string `json:"genres,omitempty"`
 	ExcludeGenres   []string `json:"excludeGenres,omitempty"`
 	Networks        []string `json:"networks,omitempty"` // a show's network, or a film's studio
@@ -67,45 +66,6 @@ type Rules struct {
 	MinMinutes      int      `json:"minMinutes,omitempty"`
 	MaxMinutes      int      `json:"maxMinutes,omitempty"`
 	Search          string   `json:"search,omitempty"`
-	// Clips are parts of discs, each a title of its own in the pool. With no
-	// other rules they are all that plays; otherwise they add to what the
-	// rules choose.
-	Clips []DiscClip `json:"clips,omitempty"`
-}
-
-// DiscClip is a disc's main feature, or a scene from any of its titles.
-type DiscClip struct {
-	ID    string  `json:"id"`
-	Item  int64   `json:"item"`
-	Title int     `json:"title,omitempty"` // the disc's title number; 0 = its main feature
-	Start float64 `json:"start,omitempty"` // seconds into the title
-	End   float64 `json:"end,omitempty"`   // 0 = to the end of the title
-	// The chapters it was picked from, for showing it again in the editor.
-	FromChapter int    `json:"fromChapter,omitempty"`
-	ToChapter   int    `json:"toChapter,omitempty"`
-	Label       string `json:"label,omitempty"`
-}
-
-// onlyClips: nothing but clips was chosen, so nothing else may play.
-func (r *Rules) onlyClips() bool {
-	if len(r.Clips) == 0 {
-		return false
-	}
-	c := *r
-	c.Clips = nil
-	b, _ := json.Marshal(c)
-	return string(b) == "{}"
-}
-
-// clipItems lists the discs clips come from.
-func (r *Rules) clipItems() []int64 {
-	var out []int64
-	for _, c := range r.Clips {
-		if !slices.Contains(out, c.Item) {
-			out = append(out, c.Item)
-		}
-	}
-	return out
 }
 
 // Order is how a pool plays.
@@ -347,7 +307,7 @@ type Visibility struct {
 var (
 	hhmm    = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 	orders  = map[string]bool{"": true, "rotate": true, "sequential": true, "aired": true, "shuffle": true}
-	kinds   = map[string]bool{"episodes": true, "movies": true, "discs": true}
+	kinds   = map[string]bool{"episodes": true, "movies": true}
 	aligns  = map[int]bool{0: true, 5: true, 10: true, 15: true, 30: true, 60: true}
 	fits    = map[string]bool{"": true, "fill": true, "overrun": true, "cut": true}
 	watched = map[string]bool{"": true, "watched": true, "unwatched": true}
@@ -363,7 +323,6 @@ const (
 	maxBumperRule = 100
 	maxBumperEach = 5
 	maxTailSec    = 600
-	minClipSec    = 3
 	maxPickLibs   = 100
 )
 
@@ -522,21 +481,6 @@ func (r *Rules) validate() error {
 	for _, l := range [][]int64{r.Libraries, r.Shows, r.ExcludeShows, r.Items, r.ExcludeItems, r.Collections} {
 		if len(l) > maxListLen {
 			return errors.New("too many choices in a rule")
-		}
-	}
-	if len(r.Clips) > maxListLen {
-		return errors.New("too many scenes")
-	}
-	for i := range r.Clips {
-		c := &r.Clips[i]
-		if c.Item <= 0 || c.Title < 0 || c.Start < 0 || c.End < 0 || c.FromChapter < 0 || c.ToChapter < 0 {
-			return errors.New("that scene is not valid")
-		}
-		if c.End != 0 && c.End-c.Start < minClipSec {
-			return fmt.Errorf("a scene must run for at least %d seconds", minClipSec)
-		}
-		if len(c.ID) > 64 || len(c.Label) > maxTextLen {
-			return errors.New("a scene's name is too long")
 		}
 	}
 	for _, k := range r.Kinds {

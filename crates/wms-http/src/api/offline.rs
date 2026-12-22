@@ -155,6 +155,13 @@ impl OfflineApi for App {
             accounts: vec![viewer.account.id],
             item: id,
             quality: body.quality.clone(),
+            subtitles: file
+                .info
+                .iter()
+                .flat_map(|i| &i.streams)
+                .filter(|s| s.kind == wms_media::StreamKind::Subtitle && wms_scan::subtitles::text_codec(&s.codec))
+                .map(|s| s.index)
+                .collect(),
             source: PathBuf::from(&file.path),
             runtime: file.runtime_sec,
             height: preset.height,
@@ -197,17 +204,13 @@ impl OfflineApi for App {
 }
 
 /// Sends a file, or the part of it a `Range` asked for, reading it a piece at a time so a film is never held whole.
-pub(super) fn send_range(
-    path: PathBuf,
-    size: u64,
-    range: Option<&str>,
-    content_type: &'static str,
-) -> Outcome<Response> {
+pub(super) fn send_range(path: PathBuf, size: u64, range: Option<&str>, mime: &'static str) -> Outcome<Response> {
     let mut headers = HeaderMap::new();
     headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
     let unsatisfiable = || {
         let mut h = HeaderMap::new();
         if let Ok(v) = HeaderValue::from_str(&format!("bytes */{size}")) {

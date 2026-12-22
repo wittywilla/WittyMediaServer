@@ -29,6 +29,8 @@ pub struct Server {
     /// The app itself, for what only code in the server calls.
     pub app: App,
     pub core: Core,
+    /// The library, for what a test sets up through it.
+    pub library: wms_library::Library,
     pub network: wms_http::Network,
     /// The server's data folder.
     pub data: std::path::PathBuf,
@@ -97,6 +99,20 @@ impl Listening {
     }
 }
 
+/// What a test's server is started with. Tools without `scanning` turn playback on.
+#[derive(Default)]
+struct Opts {
+    setup_from_home: bool,
+    fake: Option<wms_http::Fake>,
+    scanning: bool,
+    fetch: Option<wms_metadata::FixtureFetch>,
+    tools: Option<wms_media::Tools>,
+    idle: Option<std::time::Duration>,
+    updater: Option<wms_update::Updater>,
+    diag: bool,
+    offline_look: Option<std::time::Duration>,
+}
+
 impl Server {
     /// Sets one of the server's shared settings, as the settings area does.
     pub async fn set_setting(&self, key: &'static str, value: &'static str) {
@@ -119,49 +135,59 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None, false, None, None, None, false).await
+        Server::start_opts(Opts { setup_from_home, ..Opts::default() }).await
+    }
+
+    /// A server that can convert video, or nothing where this machine has no FFmpeg.
+    pub async fn start_media() -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), ..Opts::default() }).await)
+    }
+
+    /// As `start_media`, with playbacks that go after `idle` without being asked for.
+    pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
+        let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
+        Some(Server::start_opts(Opts { tools: Some(tools), idle: Some(idle), ..Opts::default() }).await)
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer), false, None, None, None, false).await
+        Server::start_opts(Opts { fake: Some(answer), ..Opts::default() }).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
-        Server::start_all(false, None, true, None, None, None, false).await
+        Server::start_opts(Opts { scanning: true, ..Opts::default() }).await
     }
 
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_all(false, None, true, Some(fetch), None, None, false).await
+        Server::start_describing_with(fetch, None).await
     }
 
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
-        Server::start_all(false, None, true, Some(fetch), tools, None, false).await
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tools, ..Opts::default() }).await
+    }
+
+    /// With the programs to make copies for devices, which look again at who may keep one this often while it is made.
+    pub async fn start_offline(tools: Option<wms_media::Tools>, look: std::time::Duration) -> Server {
+        Server::start_opts(Opts { scanning: true, tools, offline_look: Some(look), ..Opts::default() }).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_all(false, None, false, None, None, Some(updater), false).await
+        Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_all(false, None, false, None, None, None, true).await
+        Server::start_opts(Opts { diag: true, ..Opts::default() }).await
     }
 
-    async fn start_all(
-        setup_from_home: bool,
-        fake: Option<wms_http::Fake>,
-        scanning: bool,
-        fetch: Option<wms_metadata::FixtureFetch>,
-        tools: Option<wms_media::Tools>,
-        updater: Option<wms_update::Updater>,
-        with_diag: bool,
-    ) -> Server {
+    async fn start_opts(opts: Opts) -> Server {
+        let Opts { setup_from_home, fake, scanning, fetch, tools, idle, updater, diag: with_diag, offline_look } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -184,8 +210,18 @@ impl Server {
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
-        let scan =
-            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools, base);
+        let scan = wms_http::Scan::build(
+            core.clone(),
+            library.clone(),
+            &folder.path().join("metadata"),
+            fetch,
+            tools.clone(),
+            base,
+        );
+        let scan = match offline_look {
+            Some(every) => scan.offline_looks_every(every),
+            None => scan,
+        };
         // Uploads leave a megabyte free, so that a test drive is never "full".
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());
@@ -205,9 +241,19 @@ impl Server {
         if let Some(answer) = fake {
             app = app.with_fake_internet(answer);
         }
+        let mut app = app;
+        app = match tools {
+            Some(tools) if !scanning => {
+                app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2))
+            }
+            _ => app,
+        };
+        if let Some(idle) = idle {
+            app = app.playback_idle(idle);
+        }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, app, core, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, app, core, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     /// The image cache the server keeps pictures in.
@@ -372,6 +418,36 @@ pub fn contract() -> Value {
         }
     }
     contract
+}
+
+/// Runs a program that makes a test file, and fails with a clear message when it takes longer than `secs`, instead of
+/// leaving the test waiting for ever. The program is killed when time is up.
+pub fn run_timed(mut command: std::process::Command, secs: u64) -> std::process::Output {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut child =
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("the program starts");
+    let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let readers = std::thread::spawn(move || {
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        let _ = out.read_to_end(&mut o);
+        let _ = err.read_to_end(&mut e);
+        (o, e)
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed().as_secs() >= secs {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("{command:?} took longer than {secs} s and was stopped");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let (stdout, stderr) = readers.join().unwrap();
+    std::process::Output { status, stdout, stderr }
 }
 
 /// The one log of this test program, kept for as long as it runs.

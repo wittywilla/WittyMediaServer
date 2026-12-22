@@ -6,7 +6,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
-use wms_core::Change;
 use wms_metadata::SearchQuery;
 use wms_metadata::merge::{self, MatchPreview, MatchState, TitleKind, field_names};
 use wms_metadata::model::{Episodes, Source};
@@ -246,7 +245,7 @@ impl Library {
                 Ok::<_, Error>(MatchApplied { applied: rep.applied, episodes: filled })
             })
             .await?;
-        self.core.tell(Change::Items { library: lib });
+        self.items_changed(lib, &[item]);
         Ok(out)
     }
 
@@ -278,7 +277,7 @@ impl Library {
                 Ok::<_, Error>(())
             })
             .await?;
-        self.core.tell(Change::Items { library: lib });
+        self.items_changed(lib, &[item]);
         Ok(())
     }
 
@@ -318,7 +317,7 @@ impl Library {
                 Ok::<_, Error>(UndoneStep { action, titles: n })
             })
             .await?;
-        self.core.tell(Change::Items { library: lib });
+        self.items_changed(lib, &[item]);
         Ok(out)
     }
 
@@ -342,7 +341,7 @@ impl Library {
                 Ok::<_, Error>(t.library_id)
             })
             .await?;
-        self.core.tell(Change::Items { library: lib });
+        self.items_changed(lib, &[item]);
         Ok(())
     }
 
@@ -360,7 +359,7 @@ impl Library {
                 Ok::<_, Error>(t.library_id)
             })
             .await?;
-        self.core.tell(Change::Items { library: lib });
+        self.items_changed(lib, &[item]);
         Ok(())
     }
 
@@ -431,7 +430,7 @@ impl Library {
                 Ok::<_, Error>((rep.applied, filled))
             })
             .await?;
-        self.core.tell(Change::Items { library: lib });
+        self.items_changed(lib, &[item]);
         Ok(RefreshReport { source, id, applied, episodes })
     }
 }

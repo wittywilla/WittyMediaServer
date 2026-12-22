@@ -10,6 +10,7 @@
 mod books;
 mod by_module;
 mod disc;
+mod hashes;
 mod health;
 mod hooks;
 pub(crate) mod index;
@@ -26,9 +27,10 @@ mod video;
 
 pub use books::{Protection, parse_comic_name, pdf_title, protection};
 pub use disc::{DiscKind, disc_source_of, image_kind};
+pub use hashes::{HashKind, Hashes};
 pub use health::{HealthGuard, OneAtATime};
 pub use hooks::{NoHooks, ScanHooks};
-pub use job::Scanner;
-pub use modules::{ModuleFile, ModuleInfo, ModuleItem, ScanModules, own_scan};
+pub use job::{ScanNow, Scanner};
+pub use modules::{MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo, ModuleItem, ScanModules, own_scan};
 pub use schedule::{RESCAN_EVERY, rescan_due};
-pub use types::{Ending, Phase, Problem, Progress, STUCK_AFTER, ScanConfig, ScanMode, Started, State, Status};
+pub use types::{Ending, Phase, Problem, Progress, STUCK_AFTER, ScanConfig, ScanMode, Scope, Started, State, Status};

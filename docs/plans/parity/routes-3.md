@@ -229,3 +229,9 @@ Covers every line of `routes-part-02` (184 routes, `/api/modules/{id}/source` th
 - Remote access: the meaning of each `method` value (tailscale, netbird, router, proxy, vps) and the standing levels returned by `GET /api/remote/status` were not read in full.
 - SDUI page rows describe pages through the catalogue and the stock pages. The `GET /api/sdui/pages/{page}` route itself belongs to another part. Stock page IDs for library kinds beyond movies, shows, anime, music, audiobooks, podcasts, photos, books and games were not checked.
 - Section and component lists come from `pkg/sdui/catalog_data.go`; the category labels and any `Since` versions were not carried over.
+
+## Beyond Go
+
+What the Rust server offers that 0.9's Go never did. Each owner lists here what they are building, with an ID like `RT3-B001`; the counts sit beside the parity numbers in [PARITY.md](../PARITY.md).
+
+None listed yet.

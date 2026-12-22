@@ -91,6 +91,16 @@ impl PictureStore {
             .map_err(|e| Error::invalid("picture", e.to_string()))
     }
 
+    /// A still of a video at a moment in it (a chapter's picture), made the first time it is asked for and kept, a few
+    /// at a time like any thumbnail. The moment is part of what names the still.
+    pub fn video_still_at(&self, of: &StillOf<'_>, at_sec: f64, width: u32, run: &Ffmpeg) -> Result<PathBuf, Error> {
+        let at_sec = at_sec.max(0.0);
+        let key = thumb_key(&format!("{}@{}", of.path, (at_sec * 1000.0).round() as i64), of.mtime, of.size, width);
+        self.thumbs
+            .get(&key, |out| grab_frame(&**run, of.input, at_sec, width, out).map_err(|e| e.to_string()))
+            .map_err(|e| Error::invalid("picture", e.to_string()))
+    }
+
     /// The thumbnail maker, for its failure log.
     pub fn thumbnailer(&self) -> &Thumbnailer {
         &self.thumbs
@@ -178,6 +188,9 @@ impl Library {
         if todo.is_empty() {
             return Ok(0);
         }
+        let mut touched: Vec<i64> = todo.iter().map(|t| t.0).collect();
+        touched.sort_unstable();
+        touched.dedup();
         let n = self
             .db
             .write(move |tx| {
@@ -201,7 +214,7 @@ impl Library {
             })
             .await?;
         if n > 0 {
-            self.core.tell(wms_core::Change::Items { library });
+            self.items_changed(library, &touched);
         }
         Ok(n)
     }

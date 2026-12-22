@@ -48,6 +48,8 @@ pub(crate) struct Shared {
     logos: OnceLock<Arc<LogoService>>,
     /// The pictures served; a scan ending trims what they made to its limits.
     pictures: Arc<PictureStore>,
+    /// Copies for devices: a scan ending takes away those of titles that are gone.
+    offline: Arc<crate::offline::Offline>,
     /// Whether people are being served; set by the server once it knows (LIB-009).
     busy: Arc<OnceLock<Busy>>,
     /// What runs after a scan, one at a time.
@@ -274,6 +276,7 @@ impl ScanHooks for Describing {
         if let Ok(report) = tokio::task::spawn_blocking(move || pictures.trim()).await {
             tracing::debug!(library, ?report, "the picture caches were trimmed");
         }
+        self.0.offline.forget_gone().await;
         if let Some(logos) = self.0.logos.get() {
             logos.after_scan();
         }
@@ -305,6 +308,8 @@ pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct Scan {
     /// Scans, one library at a time.
     pub scanner: Scanner,
+    /// Watches the libraries' folders, and scans what changes (LIB-008).
+    pub watch: wms_library::Watch,
     pub(crate) shared: Arc<Shared>,
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
@@ -327,7 +332,12 @@ impl Scan {
         base: Config,
     ) -> Scan {
         let ffmpeg = tools.as_ref().map(ffmpeg_of);
-        let offline = Arc::new(crate::offline::Offline::new(core.clone(), tools.clone(), metadata_dir.join("offline")));
+        let offline = Arc::new(crate::offline::Offline::new(
+            core.clone(),
+            library.clone(),
+            tools.clone(),
+            metadata_dir.join("offline"),
+        ));
         let images = ImageCache::new(metadata_dir.join("images"));
         // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
         let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
@@ -342,6 +352,7 @@ impl Scan {
             tools: tools.clone(),
             logos: OnceLock::new(),
             pictures: Arc::clone(&pictures),
+            offline: Arc::clone(&offline),
             busy: Arc::clone(&busy),
             work: Work::default(),
             meta: crate::api::Meta::default(),
@@ -355,7 +366,8 @@ impl Scan {
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, pictures, check: Mutex::new(None), check_gate: Mutex::new(None), offline }
+        let watch = wms_library::Watch::new(scanner.clone(), wms_library::WatchConfig::default());
+        Scan { scanner, watch, shared, pictures, check: Mutex::new(None), check_gate: Mutex::new(None), offline }
     }
 
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
@@ -394,6 +406,13 @@ impl Scan {
         Arc::clone(&self.pictures)
     }
 
+    /// Looks at copies being made this often, to see that somebody may still keep them; for tests.
+    #[doc(hidden)]
+    pub fn offline_looks_every(self, every: std::time::Duration) -> Scan {
+        self.offline.look_every(every);
+        self
+    }
+
     /// What makes copies for devices.
     pub(crate) fn offline(&self) -> Arc<crate::offline::Offline> {
         Arc::clone(&self.offline)
@@ -417,12 +436,34 @@ impl Scan {
     /// Carries on the scans a restart cut short, and scans every library for changes every few hours, until the
     /// returned task is aborted.
     pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
+        self.start_watching();
         self.scanner.keep_going(wms_library::RESCAN_EVERY)
+    }
+
+    /// Starts watching the libraries' folders, on its own task: counting a big library's folders takes a moment.
+    pub fn start_watching(&self) {
+        let watch = self.watch.clone();
+        tokio::spawn(async move {
+            if let Err(error) = watch.start().await {
+                tracing::warn!(%error, "the libraries' folders couldn't be watched; they are scanned every few hours");
+            }
+        });
+    }
+
+    /// Sets up the watches again after a library changed, on its own task.
+    pub(crate) fn rewatch(&self) {
+        let watch = self.watch.clone();
+        tokio::spawn(async move {
+            if let Err(error) = watch.refresh().await {
+                tracing::warn!(%error, "the libraries' watches couldn't be set up again");
+            }
+        });
     }
 
     /// The server is stopping: scans end so that they carry on at the next start.
     pub fn stopping(&self) {
         self.shared.work.stop.store(true, Ordering::SeqCst);
+        self.watch.stop();
         self.scanner.stopping();
     }
 }

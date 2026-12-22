@@ -133,6 +133,8 @@ pub struct Link {
     pub created_at: i64,
     /// When it ends. None: never.
     pub expires_at: Option<i64>,
+    /// How often its page was opened.
+    pub opened: i64,
 }
 
 /// A link that was just made. The secret is kept nowhere else.
@@ -293,6 +295,7 @@ impl Shares {
             allow_download: allow,
             created_at,
             expires_at,
+            opened: 0,
         };
         Ok(Made { secret, link })
     }
@@ -315,7 +318,7 @@ impl Shares {
             .read(move |c| {
                 let mut query = c.prepare_cached(
                     "SELECT l.id, l.account_id, a.name, l.kind, l.title, l.allow_download, l.created_at, l.expires_at,
-                       count(i.item_id), min(i.item_id)
+                       count(i.item_id), min(i.item_id), l.opened
                      FROM share_links l JOIN accounts a ON a.id = l.account_id
                        LEFT JOIN share_link_items i ON i.link_id = l.id
                      WHERE ?1 OR l.account_id = ?2 GROUP BY l.id ORDER BY l.id DESC",
@@ -333,6 +336,7 @@ impl Shares {
                         allow_download: r.get(5)?,
                         created_at: r.get(6)?,
                         expires_at: r.get(7)?,
+                        opened: r.get(10)?,
                     };
                     Ok((link, r.get(9)?))
                 })?;

@@ -128,7 +128,7 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
-    /// Whether new links that share with someone without an account may be made.
+    /// Whether links that share with someone without an account may be made, and open.
     pub share_links: bool,
 }
 

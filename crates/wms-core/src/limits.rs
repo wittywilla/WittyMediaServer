@@ -95,6 +95,19 @@ impl MediaKind {
             MediaKind::Other => "other",
         }
     }
+
+    /// The kind whose limit applies to a title of this kind, as a library or a module names it. An episode, and an
+    /// extra of a show, is `tv`; anything not named here is a film, apart from photos, which follow the plain limit.
+    pub fn of(word: &str) -> MediaKind {
+        match word {
+            "game" => MediaKind::Game,
+            "book" | "comic" => MediaKind::Book,
+            "artist" | "album" | "track" | "audio" | "cd-image" | "radio" | "music" | "song" => MediaKind::Music,
+            "show" | "season" | "episode" | "tv" => MediaKind::Tv,
+            "photo" | "other" => MediaKind::Other,
+            _ => MediaKind::Film,
+        }
+    }
 }
 
 /// Age limits for one kind of title each.
@@ -384,6 +397,19 @@ impl Limits {
             && !named(&self.blocked_tags, title.tags)
     }
 
+    /// Whether something that isn't in a library may be seen: a card a module's data source gives. It has no id to
+    /// name and no library, so it's held to what it says of itself: its kind (games need the games switch), its genres,
+    /// and the age its rating is for. A module that says nothing of a rating is unrated.
+    pub fn allows_outside(&self, kind: MediaKind, age: Option<u8>, genres: &[&str]) -> bool {
+        if kind == MediaKind::Game && !self.can(Feature::Games) {
+            return false;
+        }
+        let named = |list: &[String]| list.iter().any(|w| genres.iter().any(|g| g.to_lowercase() == w.to_lowercase()));
+        self.ages_for(kind).is_none_or(|limit| limit.allows(age))
+            && self.only_genres.as_deref().is_none_or(named)
+            && !named(&self.blocked_genres)
+    }
+
     /// The same as [`Limits::allows`], as an SQL condition for a list.
     pub fn clause(&self, at: &Columns<'_>) -> Clause {
         let mut args = Vec::new();
@@ -575,6 +601,40 @@ mod tests {
         assert!(!no_games.allows(&Facts { kind: MediaKind::Game, ..FILM }));
         let tagged = Limits { blocked_tags: vec!["scary".into()], ..Limits::default() };
         assert!(!tagged.allows(&Facts { tags: &["Scary"], ..FILM }));
+    }
+
+    #[test]
+    fn a_card_from_a_module_is_held_to_what_it_says_of_itself() {
+        let kids = Limits::of_role(Role::Kids);
+        assert!(Limits::default().allows_outside(MediaKind::Game, None, &[]), "the owner sees everything");
+        assert!(kids.allows_outside(MediaKind::Film, Some(7), &["Family"]));
+        assert!(!kids.allows_outside(MediaKind::Film, Some(12), &[]), "too old");
+        assert!(!kids.allows_outside(MediaKind::Film, None, &[]), "says nothing of a rating: unrated");
+        assert!(kids.allows_outside(MediaKind::Music, None, &[]), "music has its own limit, unrated allowed");
+        let no_games = Limits { off: BTreeSet::from([Feature::Games]), ..Limits::default() };
+        assert!(!no_games.allows_outside(MediaKind::Game, Some(0), &[]));
+        assert!(no_games.allows_outside(MediaKind::Film, Some(0), &[]));
+        let genres = Limits {
+            only_genres: Some(vec!["comedy".into()]),
+            blocked_genres: vec!["Horror".into()],
+            ..Limits::default()
+        };
+        assert!(genres.allows_outside(MediaKind::Tv, None, &["Comedy"]));
+        assert!(!genres.allows_outside(MediaKind::Tv, None, &["Drama"]));
+        assert!(!genres.allows_outside(MediaKind::Tv, None, &["comedy", "HORROR"]), "blocked wins");
+        // A library's and a module's words for kinds.
+        for (word, kind) in [
+            ("movie", MediaKind::Film),
+            ("video", MediaKind::Film),
+            ("episode", MediaKind::Tv),
+            ("comic", MediaKind::Book),
+            ("track", MediaKind::Music),
+            ("radio", MediaKind::Music),
+            ("game", MediaKind::Game),
+            ("photo", MediaKind::Other),
+        ] {
+            assert_eq!(MediaKind::of(word), kind, "{word}");
+        }
     }
 
     #[test]

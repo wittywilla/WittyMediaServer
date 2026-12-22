@@ -60,7 +60,7 @@ paths:
       summary: What a share link holds, for whoever has its secret.
       description: >-
         No account. A secret that is unknown, ended or past its date answers 404 like anything missing, and so does a link
-        whose maker is gone or may no longer share. An address that keeps trying wrong secrets gets 429 and has to wait.
+        whose maker is gone or may no longer share, and every link while the server's shareLinks setting is off. An address that keeps trying wrong secrets gets 429 and has to wait.
         Only what the maker can still see is listed.
       x-witty-auth: public
       parameters:
@@ -120,8 +120,8 @@ paths:
       tags: [share]
       summary: How to play a shared video.
       description: >-
-        state file: the video plays in a browser as it is, from url. state unavailable: it cannot be played from a share
-        link, with words to show. 404 for a title that is not in the link or is not a video.
+        state file: the video plays in a browser as it is, from url. state stream: the server converts it, and url is an
+        HLS playlist. state unavailable: it cannot be played from a share link, with words to show. 404 for a title that is not in the link or is not a video.
       x-witty-auth: public
       parameters:
         - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
@@ -155,6 +155,46 @@ paths:
             video/webm:
               schema: { type: string, format: binary }
         default: { $ref: '#/components/responses/Problem' }
+  /shared/{secret}/items/{itemId}/hls/playlist.m3u8:
+    get:
+      operationId: getSharedPlaylist
+      tags: [share]
+      summary: The playlist of a shared video the server converts.
+      description: >-
+        The url getSharedPlayback gives when state is stream. The first call starts the stream, which everyone with the
+        link shares. Nothing the file says about where it was made is in it. 503 with Retry-After while the server
+        converts as many shared videos as it takes on at once.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The playlist.
+          content:
+            application/vnd.apple.mpegurl: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /shared/{secret}/items/{itemId}/hls/segments/{segment}:
+    get:
+      operationId: getSharedSegment
+      tags: [share]
+      summary: One piece of a shared video the server converts.
+      description: >-
+        As the playlist names them. 503 with Retry-After when the piece is still being made.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: secret, in: path, required: true, schema: { type: string }, description: The link's secret. }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: segment, in: path, required: true, schema: { type: string, maxLength: 32 } }
+      responses:
+        '200':
+          description: The piece.
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     ShareKind:
@@ -179,7 +219,7 @@ components:
         name: { type: string }
     Share:
       type: object
-      required: [id, kind, items, allowDownload, createdAt, by]
+      required: [id, kind, items, allowDownload, createdAt, opened, by]
       properties:
         id: { type: string }
         kind: { $ref: '#/components/schemas/ShareKind' }
@@ -188,6 +228,7 @@ components:
         allowDownload: { type: boolean }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time, description: 'Left out when it has no end.' }
+        opened: { type: integer, format: int32, minimum: 0, description: 'How often its page was opened.' }
         by: { $ref: '#/components/schemas/ShareMaker' }
     ShareList:
       type: object
@@ -224,11 +265,11 @@ components:
         items: { type: array, items: { $ref: '#/components/schemas/SharedItem' } }
     SharedPlaybackState:
       type: string
-      enum: [file, unavailable]
+      enum: [file, stream, unavailable]
     SharedPlayback:
       type: object
       required: [state]
       properties:
         state: { $ref: '#/components/schemas/SharedPlaybackState' }
-        url: { type: string, description: 'Where the video is, in this API, when state is file.' }
+        url: { type: string, description: 'Where the video is, in this API, when state is file or stream.' }
         message: { type: string, description: 'Words to show when state is unavailable.' }

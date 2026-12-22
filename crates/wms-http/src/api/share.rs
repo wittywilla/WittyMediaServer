@@ -3,16 +3,30 @@
 
 //! Share links: making and ending them, and what a visitor with a link's secret gets.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Instant, UNIX_EPOCH},
+};
 
 use axum::response::Response;
 use http::{HeaderName, HeaderValue, header};
 use wms_api::{Outcome, Problem, server::ShareApi};
+use wms_library::MediaFile;
+use wms_media::MediaInfo;
+use wms_play::{
+    hls::{HdrRange, Session, Spec},
+    plan::{self, Plan, PlanRequest, SubtitleWish},
+};
 use wms_share::{Draft, Kind, Link, Opened, Shares};
 
 use super::offline::send_range;
+use super::playback::{busy, hls_problem, text_answer};
 use super::*;
-use crate::{App, Caller};
+use crate::{App, Caller, shared_streams};
+
+/// What a playlist is sent as.
+const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
 
 /// What a visitor is told about a video that can't be played from a link. It doesn't say why.
 const UNPLAYABLE: &str = "This video can't be played from a share link.";
@@ -49,6 +63,7 @@ fn share(link: Link) -> Share {
         allow_download: link.allow_download,
         created_at: when(link.created_at),
         expires_at: link.expires_at.map(when),
+        opened: i32::try_from(link.opened).unwrap_or(i32::MAX),
         by: ShareMaker { id: link.account.to_string(), name: link.account_name },
     }
 }
@@ -93,6 +108,110 @@ impl App {
     }
 }
 
+/// Everything a shared video's stream is made from.
+struct Convertible {
+    files: Vec<MediaFile>,
+    info: MediaInfo,
+    plan: Plan,
+    seconds: f64,
+}
+
+impl App {
+    /// How a shared video is converted; None when it can't be.
+    async fn convertible(&self, files: Vec<MediaFile>, item: i64) -> Result<Option<Convertible>, Problem> {
+        let Some(first) = files.first() else { return Ok(None) };
+        // A disc plays with its menus, in its module; there is no visitor's page for that.
+        let by_module = self.library.item_modules(item).await.map_err(library_problem)?.play_route.is_some();
+        if by_module || self.engine.get().is_none() || first.path.is_dir() {
+            return Ok(None);
+        }
+        let mut length = 0;
+        let mut first_info = None;
+        for file in &files {
+            // One that can't be read, or is protected, can't be converted. Why is not for a visitor.
+            let Ok(info) = self.info_of(file).await else { return Ok(None) };
+            if wms_guard::check(&file.path, Some(&info)).is_err() {
+                return Ok(None);
+            }
+            let Some(ms) = info.duration_ms.filter(|ms| *ms > 0) else { return Ok(None) };
+            length += ms;
+            first_info.get_or_insert(info);
+        }
+        let Some(info) = first_info.filter(|info| info.video().is_some()) else { return Ok(None) };
+        let rules = self.play_rules();
+        let request = PlanRequest {
+            subtitle: SubtitleWish::Off,
+            // Never the file itself: what it says about where it was made is left out of a stream.
+            allow_direct: false,
+            remote: true,
+            limits: rules.limits,
+            remote_limits: rules.remote_limits,
+            file_parts: u32::try_from(files.len()).unwrap_or(1),
+            ..PlanRequest::default()
+        };
+        let plan = plan::plan(&info, &plan::web_browser(), &request);
+        Ok(Some(Convertible { files, info, plan, seconds: length as f64 / 1000.0 }))
+    }
+
+    /// The stream of a shared video, started when it isn't there. Everyone with the link shares it.
+    async fn shared_stream(&self, caller: &Caller, secret: &str, item_id: &str) -> Result<Arc<Session>, Problem> {
+        let (shares, link) = self.shared(caller, secret).await?;
+        let item = number(item_id)?;
+        let files = shares.files(&link, item).await.map_err(share_problem)?;
+        let first = files.first().ok_or_else(Problem::not_found)?;
+        let about = tokio::fs::metadata(&first.path).await.map_err(|_| Problem::not_found())?;
+        let modified = about.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+        // Another file in its place is another stream.
+        let id = format!("clip-{}-{item}-{}-{modified}", link.id, about.len());
+        let engine = self.engine()?;
+        let gone = self.shared_streams.admit(&id, link.id, Instant::now()).ok_or_else(busy)?;
+        shared_streams::stop(engine, gone).await;
+        if let Some(session) = engine.sessions.get(&id) {
+            return Ok(session);
+        }
+        let started = self.start_shared(engine, &id, item, files).await;
+        if started.is_err() {
+            shared_streams::stop(engine, self.shared_streams.take(&id)).await;
+        }
+        started
+    }
+
+    async fn start_shared(
+        &self,
+        engine: &crate::play::Engine,
+        id: &str,
+        item: i64,
+        files: Vec<MediaFile>,
+    ) -> Result<Arc<Session>, Problem> {
+        let found = self.convertible(files, item).await?.ok_or_else(Problem::not_found)?;
+        let (input, list) = self.stream_input(engine, id, &found.files, &found.info).await?;
+        if let Some(list) = list {
+            self.shared_streams.keep_list(id, list);
+        }
+        let picture = found.info.video();
+        let transfer = picture.and_then(|v| v.video.as_ref()).and_then(|v| v.color_transfer.as_deref());
+        let range = if transfer == Some("arib-std-b67") { HdrRange::Hlg } else { HdrRange::Pq };
+        let mut spec = Spec::from_plan(id, input, found.seconds, &found.plan, range);
+        spec.quality.hw.clone_from(&engine.hardware);
+        spec.item_id = item;
+        if let Some(stream) = picture {
+            spec.video_codec.clone_from(&stream.codec);
+            if let Some(facts) = &stream.video {
+                spec.height = Some(facts.height);
+                spec.pix_fmt = facts.pixel_format.clone().unwrap_or_default();
+            }
+        }
+        engine.sessions.cap_for_machine(&mut spec);
+        engine.sessions.ensure(spec).await.map_err(hls_problem)
+    }
+}
+
+/// An answer no search engine lists.
+fn unlisted(mut response: Response) -> Response {
+    response.headers_mut().insert(HeaderName::from_static("x-robots-tag"), HeaderValue::from_static("noindex"));
+    response
+}
+
 impl ShareApi for App {
     async fn list_shares(&self, caller: Caller, query: ListSharesQuery) -> Outcome<ShareList> {
         let all = query.all.unwrap_or(false);
@@ -118,13 +237,18 @@ impl ShareApi for App {
     }
 
     async fn end_share(&self, caller: Caller, share_id: String) -> Outcome<()> {
-        self.share_links()?.end(caller.viewer()?, number(&share_id)?).await.map_err(share_problem)?;
+        let id = number(&share_id)?;
+        self.share_links()?.end(caller.viewer()?, id).await.map_err(share_problem)?;
+        if let Some(engine) = self.engine.get() {
+            shared_streams::stop(engine, self.shared_streams.take_link(id)).await;
+        }
         Ok(().into())
     }
 
     async fn open_share(&self, caller: Caller, secret: String) -> Outcome<SharedLink> {
         let (shares, link) = self.shared(&caller, &secret).await?;
         let held = shares.contents(&link).await.map_err(share_problem)?;
+        shares.count(&link).await.map_err(share_problem)?;
         let items = held
             .items
             .into_iter()
@@ -172,22 +296,47 @@ impl ShareApi for App {
     async fn get_shared_playback(&self, caller: Caller, secret: String, item_id: String) -> Outcome<SharedPlayback> {
         let (shares, link) = self.shared(&caller, &secret).await?;
         let id = number(&item_id)?;
-        Ok(match self.shared_clip(shares, &link, id).await? {
-            Some(_) => SharedPlayback {
-                state: SharedPlaybackState::File,
-                url: Some(url_of(&secret, id, "video")),
-                message: None,
-            },
-            None => {
-                SharedPlayback { state: SharedPlaybackState::Unavailable, url: None, message: Some(UNPLAYABLE.into()) }
-            }
+        let ready = |state, what| SharedPlayback { state, url: Some(url_of(&secret, id, what)), message: None };
+        if self.shared_clip(shares, &link, id).await?.is_some() {
+            return Ok(ready(SharedPlaybackState::File, "video").into());
         }
-        .into())
+        let files = shares.files(&link, id).await.map_err(share_problem)?;
+        if self.convertible(files, id).await?.is_some() {
+            return Ok(ready(SharedPlaybackState::Stream, "hls/playlist.m3u8").into());
+        }
+        let message = Some(UNPLAYABLE.into());
+        Ok(SharedPlayback { state: SharedPlaybackState::Unavailable, url: None, message }.into())
     }
 
     async fn get_shared_video(&self, caller: Caller, secret: String, item_id: String) -> Outcome<Response> {
         let (shares, link) = self.shared(&caller, &secret).await?;
         let clip = self.shared_clip(shares, &link, number(&item_id)?).await?.ok_or_else(Problem::not_found)?;
         file(clip.path, clip.size, caller.range.as_deref(), clip.content_type)
+    }
+
+    async fn get_shared_playlist(&self, caller: Caller, secret: String, item_id: String) -> Outcome<Response> {
+        let session = self.shared_stream(&caller, &secret, &item_id).await?;
+        let piece = |n: u32| format!("segments/{n}{}", wms_play::hls::SEGMENT_EXT);
+        Ok(unlisted(text_answer(HLS_TYPE, session.playlist("segments/init.mp4", piece))).into())
+    }
+
+    async fn get_shared_segment(
+        &self,
+        caller: Caller,
+        secret: String,
+        item_id: String,
+        segment: String,
+    ) -> Outcome<Response> {
+        let session = self.shared_stream(&caller, &secret, &item_id).await?;
+        let made = if segment == "init.mp4" {
+            session.warm().await;
+            session.init_segment().await
+        } else {
+            let n = segment.strip_suffix(wms_play::hls::SEGMENT_EXT).and_then(|n| n.parse().ok());
+            session.segment(n.ok_or_else(Problem::not_found)?).await
+        };
+        let mut response = ranged::serve(&made.map_err(hls_problem)?, "video/mp4", caller.range(), None, None).await?;
+        response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        Ok(unlisted(response).into())
     }
 }

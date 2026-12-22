@@ -40,6 +40,44 @@ impl ScanMode {
     }
 }
 
+/// Part of a library a scan is kept to, when a watched folder changed (LIB-008): the rest is left as it is.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Scope {
+    /// A folder and everything under it, or a file or folder that is gone.
+    Tree(std::path::PathBuf),
+    /// The files straight inside a folder, not its folders: a library folder that holds titles' files beside each
+    /// other.
+    Files(std::path::PathBuf),
+}
+
+impl Scope {
+    /// Whether a file the library knows of lies in it. A track of a CUE sheet is the sheet's file.
+    pub fn holds(&self, path: &std::path::Path) -> bool {
+        let text = path.to_string_lossy();
+        let file = std::path::Path::new(text.split("#track=").next().unwrap_or(&text));
+        match self {
+            Scope::Tree(top) => file.starts_with(top),
+            Scope::Files(dir) => file.parent() == Some(dir.as_path()),
+        }
+    }
+
+    /// Whether scanning it scans all of another.
+    pub fn covers(&self, other: &Scope) -> bool {
+        match (self, other) {
+            (Scope::Tree(top), _) => other.path().starts_with(top),
+            (Scope::Files(dir), Scope::Files(other)) => dir == other,
+            (Scope::Files(_), Scope::Tree(_)) => false,
+        }
+    }
+
+    /// The folder or file it starts from.
+    pub fn path(&self) -> &std::path::Path {
+        match self {
+            Scope::Tree(p) | Scope::Files(p) => p,
+        }
+    }
+}
+
 /// The phases of a scan, as the activity panel names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -100,6 +138,12 @@ pub struct Progress {
     pub mode: ScanMode,
     /// A restart cut it short and it is carrying on.
     pub resumed: bool,
+    /// The scan's own id, the same through its events and for as long as it runs.
+    pub scan: String,
+    /// Files looked at so far in the whole scan (`done` counts the phase's own).
+    pub looked: u64,
+    /// Items taken in so far.
+    pub found: u64,
 }
 
 /// A thing that went wrong with a file or folder, without stopping the scan.

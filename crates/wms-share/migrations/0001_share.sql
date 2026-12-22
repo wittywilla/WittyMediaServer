@@ -14,7 +14,9 @@ CREATE TABLE share_links (
   allow_download INTEGER NOT NULL,
   created_at     INTEGER NOT NULL,
   -- NULL: no end.
-  expires_at     INTEGER
+  expires_at     INTEGER,
+  -- How often its page was opened.
+  opened         INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX share_links_account ON share_links (account_id);
 

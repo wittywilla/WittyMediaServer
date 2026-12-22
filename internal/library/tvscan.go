@@ -166,11 +166,9 @@ func (s *Scanner) indexEpisode(ctx context.Context, lib *Library, c candidate, t
 	switch {
 	case sameFile && existing.RuntimeSec > 0: // already read: no need to start ffprobe
 		it.RuntimeSec, it.Container, it.VideoCodec, it.Width, it.Height = existing.RuntimeSec, existing.Container, existing.VideoCodec, existing.Width, existing.Height
-		it.AudioLangs, it.SubLangs, it.IntroStart, it.IntroEnd, it.Disc = existing.AudioLangs, existing.SubLangs, existing.IntroStart, existing.IntroEnd, existing.Disc
-	case c.kind == "video":
-		s.probeVideo(ctx, it)
+		it.AudioLangs, it.SubLangs, it.IntroStart, it.IntroEnd = existing.AudioLangs, existing.SubLangs, existing.IntroStart, existing.IntroEnd
 	default:
-		s.probeDisc(ctx, it)
+		s.probeVideo(ctx, it)
 	}
 	if ref.Title != "" || it.Title == "" {
 		it.Title = ref.Title

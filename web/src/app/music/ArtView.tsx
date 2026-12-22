@@ -4,6 +4,7 @@
 // someone who asked for less.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { useMedia } from '../../ui/useMedia'
+import { Cover } from './cover'
 import type { Graph } from './graph'
 import type { Look } from './look'
 
@@ -79,7 +80,7 @@ export function ArtView({ src, look, playing, title, graph, canvas }: {
     <div ref={box} className={'mu-cover mu-cover-' + look.art + (look.reflection ? ' mu-reflect' : '') + (playing ? ' mu-turning' : '') + (pulse ? ' mu-pulse' : '')}
       onPointerMove={tilt} onPointerLeave={rest}>
       <div className="mu-cover-in">
-        {canvas ?? (src ? <img className="mu-art" src={src} alt="" /> : <span className="mu-art mu-noart" aria-hidden="true">♪</span>)}
+        {canvas ?? <Cover className="mu-art" src={src || undefined} />}
       </div>
       {look.art === 'polaroid' && <bdi className="mu-caption" aria-hidden="true">{title}</bdi>}
     </div>

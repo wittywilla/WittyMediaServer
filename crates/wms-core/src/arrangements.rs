@@ -7,7 +7,7 @@
 
 use wms_db::rusqlite::{OptionalExtension, params};
 
-use crate::{Core, Error, Viewer, events::Change};
+use crate::{Core, Error, Viewer, events::Change, limits::Feature};
 
 /// Whose arrangement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,7 +86,7 @@ impl Core {
         form_factor: &str,
         personal: String,
     ) -> Result<(), Error> {
-        allowed(viewer, whose)?;
+        allowed_to_rearrange(viewer, whose)?;
         if personal.len() > MOST {
             return Err(Error::Invalid { field: "/personal".into(), message: "is too long".into() });
         }
@@ -116,7 +116,7 @@ impl Core {
         whose: ArrangedFor,
         form_factor: &str,
     ) -> Result<(), Error> {
-        allowed(viewer, whose)?;
+        allowed_to_rearrange(viewer, whose)?;
         let device = device(form_factor)?;
         let (owner, page) = (owner(viewer, whose), page.to_owned());
         let write = self.inner.db.write(move |tx| {
@@ -162,7 +162,23 @@ pub(crate) fn allowed(viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> 
     Ok(())
 }
 
-/// Whether this person may arrange pages for themselves: everyone but a guest.
+/// [`allowed`] for where things go on a page: their own arrangement is also kept from a profile whose limits turn
+/// rearranging off. What an administrator arranges for everyone is not.
+pub(crate) fn allowed_to_rearrange(viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> {
+    allowed(viewer, whose)?;
+    if whose == ArrangedFor::Me && !viewer.limits.can(Feature::EditLayout) {
+        return Err(Error::FeatureOff(Feature::EditLayout));
+    }
+    Ok(())
+}
+
+/// Whether this person may rearrange pages for themselves: what [`may_arrange`] says, unless their limits turn it off.
+/// While it is off what they had arranged is kept and not used.
+pub fn may_rearrange(viewer: &Viewer) -> bool {
+    may_arrange(viewer) && viewer.limits.can(Feature::EditLayout)
+}
+
+/// Whether this person may keep choices about how pages look for themselves: everyone but a guest.
 pub fn may_arrange(viewer: &Viewer) -> bool {
     viewer.account.role != crate::Role::Guest
 }

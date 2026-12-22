@@ -192,6 +192,14 @@ impl App {
         self.karaoke.get().ok_or_else(|| unavailable("This server has no karaoke."))
     }
 
+    /// What was installed here for karaoke; nothing when the server has no karaoke.
+    pub(super) async fn karaoke_packages(&self) -> Result<Vec<kk::packages::Package>, Problem> {
+        match self.karaoke.get() {
+            Some(held) => held.service.packages().await.map_err(karaoke_problem),
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// The karaoke service, with the settings as they are now.
     async fn karaoke_now(&self) -> Result<&kk::Karaoke, Problem> {
         let held = self.karaoke_held()?;

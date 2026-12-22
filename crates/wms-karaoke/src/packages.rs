@@ -33,8 +33,8 @@ const MAX_ENTRIES: usize = 5_000;
 /// Everything installed in the separator folder `dir`: uv and Python first, the packages by name, then
 /// the model. Empty when nothing is installed.
 ///
-/// The server's own list of licences is fixed when it is built and can't know what was installed here:
-/// the Licences page should append this list to it.
+/// The server's own list of licences is fixed when it is built and can't know what was installed here, so
+/// the licence routes add this list to it.
 #[must_use]
 pub fn installed(dir: &Path) -> Vec<Package> {
     let Some(info) = install::read_info(dir) else { return Vec::new() };

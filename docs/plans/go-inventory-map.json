@@ -1100,6 +1100,9 @@
   "setting schema.metadata": "compat",
   "setting schema.music": "compat",
   "setting schema.wittytv": "compat",
+  "setting serverKey": {
+    "covered-by": "wms-instance identity: the server's ID and key, made once and kept + crates/wms-instance/src/identity.rs load_keeps_the_identity"
+  },
   "setting settings.ini.port": {
     "covered-by": "PUT /network and the port key of config.toml + crates/wms-http/tests/flows.rs the_port_is_chosen_for_the_next_start",
     "differs": "config.toml replaces settings.ini"

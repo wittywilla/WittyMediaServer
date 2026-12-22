@@ -33,7 +33,7 @@ converted. Each run prints one JSON line: `result` (`end`, or why it stopped), `
 fails at once if the server decides otherwise, so a check means what it says; `--fail-on-stall` exits 1 on
 any stall after the start, or an end before the end, in direct play too.
 
-`scripts/test/nas-playback.sh <image>` is the CI check (the `docker` job in `build.yml`): one
+`scripts/test/nas-playback.sh <image>` is the check (no workflow runs it now: its job left with the Go server): one
 processor, 1 GB, a 90-second MPEG-2 clip, played at 2× by the web player and the 0.6.3 Android player, failing on any stall after
 the start or an end before the true end; then 40 s of a direct-play clip and of a remux at 1×, 1.5×, 2× and 3×,
 failing on any stall; then sound against picture at each speed (`web/scripts/test-avsync.mjs`).

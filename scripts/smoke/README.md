@@ -1,6 +1,6 @@
 # Smoke tests
 
-End-to-end checks that a real server, built from the change being tested, does what people use it for. They run on every pull request into a release branch (`v0.*`) in `.github/workflows/smoke.yml`, and each failure leaves a log and a picture per step in the run's artifacts (`smoke-web`, `smoke-remote`).
+End-to-end checks that a real server, built from the change being tested, does what people use it for. The workflow that ran them left with the Go server it started; the Rust server's journeys run in `e2e.yml`.
 
 They exist because broken features reached people while every unit test passed. Each test below names what it would have caught.
 

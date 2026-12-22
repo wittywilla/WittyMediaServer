@@ -596,6 +596,7 @@ pub(crate) fn mark_missing(
     library: i64,
     run: &Run,
     offline: &[std::path::PathBuf],
+    scope: Option<&[super::types::Scope]>,
 ) -> Result<u64, Error> {
     let mut gone: Vec<i64> = Vec::new();
     {
@@ -605,7 +606,9 @@ pub(crate) fn mark_missing(
         )?;
         for row in q.query_map(params![library, run.token], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))? {
             let (id, path) = row?;
-            if !offline.iter().any(|o| Path::new(&path).starts_with(o)) {
+            // A scan kept to part of the library says nothing of the rest.
+            let looked = scope.is_none_or(|scope| scope.iter().any(|s| s.holds(Path::new(&path))));
+            if looked && !offline.iter().any(|o| Path::new(&path).starts_with(o)) {
                 gone.push(id);
             }
         }

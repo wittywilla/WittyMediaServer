@@ -166,6 +166,11 @@ impl App {
         self.scan.keep_going()
     }
 
+    /// Starts watching the libraries' folders, without the periodic scan: what [`App::keep_scanning`] starts too.
+    pub fn start_watching(&self) {
+        self.scan.start_watching();
+    }
+
     /// The server is stopping: scans end so that they carry on at the next start.
     pub fn stop_scanning(&self) {
         self.scan.stopping();

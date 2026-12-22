@@ -21,7 +21,7 @@ use wms_scan::walk::{WalkItem, WalkOptions, Walker};
 
 use super::hooks::ScanHooks;
 use super::store::{self, Options, Run};
-use super::types::{Ending, Phase, Problem, Progress, ScanConfig, ScanMode, Started, State, Status};
+use super::types::{Ending, Phase, Problem, Progress, ScanConfig, ScanMode, Scope, Started, State, Status};
 use crate::{Error, ItemChange, Library, LibraryEvent, now};
 
 type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -197,6 +197,16 @@ impl Scanner {
     /// Starts a scan of a library in the background (LIB-001). The mode says how much is read again (LIB-002). A scan
     /// a restart cut short carries on instead of starting over, unless a full rescan is asked for over a changes one.
     pub async fn start(&self, library: i64, mode: ScanMode) -> Result<Started, Error> {
+        self.begin(library, mode, None).await
+    }
+
+    /// Starts a changes scan kept to part of a library: what a watched folder said changed (LIB-008). It waits for the
+    /// same one-at-a-time slot as every scan. A library a module scans is scanned whole, as the module reads it whole.
+    pub async fn start_in(&self, library: i64, scope: Vec<Scope>) -> Result<Started, Error> {
+        self.begin(library, ScanMode::Changes, Some(scope)).await
+    }
+
+    async fn begin(&self, library: i64, mode: ScanMode, scope: Option<Vec<Scope>>) -> Result<Started, Error> {
         let inner = &self.inner;
         let lib = inner.library.core.library_for_server(library).await.map_err(core_error)?;
         let word = lib.kind.word();
@@ -238,7 +248,8 @@ impl Scanner {
                 return Err(e);
             }
         };
-        let runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
+        let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
+        runner.scope = scope.filter(|_| module.is_none());
         tokio::spawn(runner.go());
         Ok(Started::Started)
     }
@@ -378,6 +389,8 @@ pub(crate) struct Runner {
     /// When progress was last told to listeners, in milliseconds after the start; 0 for never.
     told_at: std::sync::atomic::AtomicU64,
     module: Option<super::modules::ModuleInfo>,
+    /// The part of the library this scan is kept to. `None` is all of it.
+    pub(crate) scope: Option<Vec<Scope>>,
 }
 
 impl Runner {
@@ -404,6 +417,7 @@ impl Runner {
             started: Instant::now(),
             told_at: std::sync::atomic::AtomicU64::new(0),
             module,
+            scope: None,
         }
     }
 
@@ -744,7 +758,10 @@ impl Runner {
         Box::pin(self.fill_sounds()).await?;
         Box::pin(self.describe_phase()).await?;
         let (library, at) = (self.library, now());
-        self.write(move |tx| store::touch_last_scan(tx, library, at)).await?;
+        if self.scope.is_none() {
+            // Part of a library isn't the library: the periodic scan still goes by the last whole one.
+            self.write(move |tx| store::touch_last_scan(tx, library, at)).await?;
+        }
         let ids_with_no_pictures = Box::pin(self.items_wanting_pictures()).await?;
         if !ids_with_no_pictures.is_empty() {
             self.inner.hooks.pictures(library, ids_with_no_pictures).await;
@@ -778,26 +795,51 @@ impl Runner {
 
     /// Walks each folder of the library, one directory at a time, so what is in memory is a folder, never a library.
     async fn walk_roots(&mut self) -> R<()> {
-        for root in self.roots.clone() {
+        // What to walk: each library folder, or the parts of them a scope names, each with the library folder it is in.
+        let targets: Vec<(PathBuf, PathBuf, bool)> = match &self.scope {
+            None => self.roots.iter().map(|r| (r.clone(), r.clone(), false)).collect(),
+            Some(scope) => scope
+                .iter()
+                .map(|s| {
+                    let root = wms_scan::names::rules::root_for(&self.roots, s.path());
+                    (root, s.path().to_path_buf(), matches!(s, Scope::Files(_)))
+                })
+                .collect(),
+        };
+        let mut reachable: HashMap<PathBuf, bool> = HashMap::new();
+        for (root, start, files_only) in targets {
             self.point().await?;
-            self.progress(|p| p.current = root.to_string_lossy().into_owned());
-            // A drive or share that is away (an unmounted mount point reads as an empty folder) is not the same as
-            // every file having been deleted (LIB-010).
-            let probe = root.clone();
-            let listed = self.blocking(move || std::fs::read_dir(&probe).map(|mut d| d.next().is_some())).await?;
-            match listed {
-                Ok(true) => {}
-                other => {
-                    tracing::warn!(library = self.library, dir = %root.display(), "library folder is empty or can't be reached; keeping its items: {other:?}");
+            if !reachable.contains_key(&root) {
+                self.progress(|p| p.current = root.to_string_lossy().into_owned());
+                // A drive or share that is away (an unmounted mount point reads as an empty folder) is not the same
+                // as every file having been deleted (LIB-010).
+                let probe = root.clone();
+                let listed = self.blocking(move || std::fs::read_dir(&probe).map(|mut d| d.next().is_some())).await?;
+                let ok = matches!(listed, Ok(true));
+                if !ok {
+                    tracing::warn!(library = self.library, dir = %root.display(), "library folder is empty or can't be reached; keeping its items: {listed:?}");
                     self.problem(
                         &root.to_string_lossy(),
                         "This folder is empty or can't be reached, so what it held is being kept for now. If it's on a drive or a share, check that it's connected.",
                     );
-                    self.offline.push(root);
+                    self.offline.push(root.clone());
+                }
+                reachable.insert(root.clone(), ok);
+            }
+            if reachable.get(&root) != Some(&true) {
+                continue;
+            }
+            if start != root {
+                // Part of a library folder that is there: when the part is gone, so is what it held.
+                let probe = start.clone();
+                if !self.blocking(move || probe.is_dir()).await? {
                     continue;
                 }
             }
-            let mut walk_opts = WalkOptions::new(self.kind, root.clone());
+            let mut walk_opts = WalkOptions::new(self.kind, start.clone());
+            if files_only {
+                walk_opts.max_depth = 0;
+            }
             walk_opts.roots = self.roots.clone();
             walk_opts.playlists = self.kind.is_audio();
             let (tx, mut rx) = mpsc::channel::<WalkItem>(256);
@@ -842,6 +884,7 @@ impl Runner {
                             }
                             continue;
                         }
+                        WalkItem::TooDeep(_) if files_only => continue, // its folders are not this scan's
                         WalkItem::TooDeep(path) => {
                             self.problem(&path.to_string_lossy(), "This folder is nested too deep to be scanned.");
                             continue;
@@ -872,7 +915,7 @@ impl Runner {
             result?;
             if unreadable > 2000 {
                 // Too many places to name: nothing under the folder can be called gone.
-                self.offline.push(root);
+                self.offline.push(start);
             }
         }
         Ok(())
@@ -900,14 +943,14 @@ impl Runner {
     pub(crate) async fn tidy(&mut self) -> R<()> {
         self.phase(Phase::Tidying);
         self.point().await?;
-        let (library, run, offline) = (self.library, self.run, self.offline.clone());
+        let (library, run, offline, scope) = (self.library, self.run, self.offline.clone(), self.scope.clone());
         // Which titles this takes away, when someone listens: the live ones that are missing after, minus before.
         let before = if self.inner.library.listened_to() {
             Some(self.read(move |c| store::live_items(c, library)).await?)
         } else {
             None
         };
-        self.write(move |tx| store::mark_missing(tx, library, &run, &offline)).await?;
+        self.write(move |tx| store::mark_missing(tx, library, &run, &offline, scope.as_deref())).await?;
         if let Some(before) = before {
             let after = self.read(move |c| store::live_items(c, library)).await?;
             let after: std::collections::HashSet<i64> = after.into_iter().collect();

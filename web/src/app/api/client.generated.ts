@@ -1885,6 +1885,23 @@ export interface ReadOnlyChoice {
   readOnly: boolean
 }
 
+/** watching: its changes are scanned as they happen. periodic: it is scanned every few hours instead (reason says why). off: watching is turned off. */
+export type WatchState = 'watching' | 'periodic' | 'off' | (string & {})
+
+export interface WatchChoice {
+  watch: boolean
+}
+
+export interface WatchStatus {
+  /** Whether watching is turned on for it. */
+  watch: boolean
+  state: WatchState
+  /** How many folders are watched. */
+  folders?: number
+  /** Why it isn't watched, in a person's words. */
+  reason?: string
+}
+
 export interface PurgeResult {
   deleted: number
 }
@@ -3187,6 +3204,9 @@ export const LIMITS = {
   ScanProblem: {
     count: { minimum: 1 },
   },
+  WatchStatus: {
+    folders: { minimum: 0 },
+  },
   PurgeResult: {
     deleted: { minimum: 0 },
   },
@@ -4423,6 +4443,12 @@ export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, op
 
 /** Mark a library read-only or writable. */
 export const setLibraryReadOnly = (http: Http, libraryId: string, body: ReadOnlyChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/read-only`, body, options)
+
+/** Whether a library's folders are watched, and if not, why. */
+export const getLibraryWatch = (http: Http, libraryId: string, options?: Options): Promise<WatchStatus> => http.json('GET', `/libraries/${segment(libraryId)}/watch`, undefined, options)
+
+/** Turn watching a library's folders on or off. */
+export const setLibraryWatch = (http: Http, libraryId: string, body: WatchChoice, options?: Options): Promise<WatchStatus> => http.json('PUT', `/libraries/${segment(libraryId)}/watch`, body, options)
 
 /** Delete the metadata files this server wrote beside the media. */
 export const purgeLibraryMetadata = (http: Http, libraryId: string, options?: Options): Promise<PurgeResult> => http.json('POST', `/libraries/${segment(libraryId)}/purge-metadata`, undefined, options)

@@ -308,6 +308,8 @@ pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
 pub struct Scan {
     /// Scans, one library at a time.
     pub scanner: Scanner,
+    /// Watches the libraries' folders, and scans what changes (LIB-008).
+    pub watch: wms_library::Watch,
     pub(crate) shared: Arc<Shared>,
     /// The pictures served, and the small copies and video stills made for them.
     pictures: Arc<PictureStore>,
@@ -364,7 +366,8 @@ impl Scan {
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
-        Scan { scanner, shared, pictures, check: Mutex::new(None), check_gate: Mutex::new(None), offline }
+        let watch = wms_library::Watch::new(scanner.clone(), wms_library::WatchConfig::default());
+        Scan { scanner, watch, shared, pictures, check: Mutex::new(None), check_gate: Mutex::new(None), offline }
     }
 
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
@@ -433,12 +436,34 @@ impl Scan {
     /// Carries on the scans a restart cut short, and scans every library for changes every few hours, until the
     /// returned task is aborted.
     pub fn keep_going(&self) -> tokio::task::JoinHandle<()> {
+        self.start_watching();
         self.scanner.keep_going(wms_library::RESCAN_EVERY)
+    }
+
+    /// Starts watching the libraries' folders, on its own task: counting a big library's folders takes a moment.
+    pub fn start_watching(&self) {
+        let watch = self.watch.clone();
+        tokio::spawn(async move {
+            if let Err(error) = watch.start().await {
+                tracing::warn!(%error, "the libraries' folders couldn't be watched; they are scanned every few hours");
+            }
+        });
+    }
+
+    /// Sets up the watches again after a library changed, on its own task.
+    pub(crate) fn rewatch(&self) {
+        let watch = self.watch.clone();
+        tokio::spawn(async move {
+            if let Err(error) = watch.refresh().await {
+                tracing::warn!(%error, "the libraries' watches couldn't be set up again");
+            }
+        });
     }
 
     /// The server is stopping: scans end so that they carry on at the next start.
     pub fn stopping(&self) {
         self.shared.work.stop.store(true, Ordering::SeqCst);
+        self.watch.stop();
         self.scanner.stopping();
     }
 }

@@ -33,6 +33,13 @@ wms-pictures.workspace = true
 wms-scan.workspace = true
 wms-play.workspace = true
 wms-guard.workspace = true
+notify.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+sysinfo.workspace = true
 
 [dev-dependencies]
 image.workspace = true

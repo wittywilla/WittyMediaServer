@@ -71,6 +71,42 @@ paths:
       responses:
         '204': { description: Saved. }
         default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/watch:
+    get:
+      operationId: getLibraryWatch
+      tags: [libraries]
+      summary: Whether a library's folders are watched, and if not, why.
+      description: 'A watched library is scanned as its folders change: only the folders and titles that changed, once they have been still a moment. One on a network share, one with more folders than can be watched, and one with watching turned off are scanned every few hours instead.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: How it is watched.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setLibraryWatch
+      tags: [libraries]
+      summary: Turn watching a library's folders on or off.
+      description: 'On unless turned off. Off, the library is scanned every few hours, or when asked.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WatchChoice' }
+      responses:
+        '200':
+          description: How it is watched now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchStatus' }
+        default: { $ref: '#/components/responses/Problem' }
   /libraries/{libraryId}/purge-metadata:
     post:
       operationId: purgeLibraryMetadata
@@ -347,6 +383,23 @@ components:
       required: [readOnly]
       properties:
         readOnly: { type: boolean }
+    WatchState:
+      type: string
+      enum: [watching, periodic, 'off']
+      description: 'watching: its changes are scanned as they happen. periodic: it is scanned every few hours instead (reason says why). off: watching is turned off.'
+    WatchChoice:
+      type: object
+      required: [watch]
+      properties:
+        watch: { type: boolean }
+    WatchStatus:
+      type: object
+      required: [watch, state]
+      properties:
+        watch: { type: boolean, description: Whether watching is turned on for it. }
+        state: { $ref: '#/components/schemas/WatchState' }
+        folders: { type: integer, format: int64, minimum: 0, description: 'How many folders are watched.' }
+        reason: { type: string, description: 'Why it isn''t watched, in a person''s words.' }
     PurgeResult:
       type: object
       required: [deleted]

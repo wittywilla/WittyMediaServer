@@ -1219,7 +1219,7 @@ async fn a_stalled_answer_ends_when_its_playback_goes_idle() {
 #[tokio::test]
 async fn a_title_a_module_plays_is_not_played_here() {
     let Some(server) = Server::start_media().await else { return };
-    let _owner = server.owner().await;
+    let owner = server.owner().await;
     let token = server.token("owner").await;
     let token = token.expose();
     let folder = tempfile::tempdir().unwrap();
@@ -1246,6 +1246,30 @@ async fn a_title_a_module_plays_is_not_played_here() {
     let (status, ..) =
         server.send("GET", &format!("/api/v2/playbacks/{}/master.m3u8", played["id"].as_str().unwrap()), &[]).await;
     assert_eq!(status, 404);
+
+    // Someone whose time is up is refused here as for a file.
+    let kid = owner
+        .create_account(&NewAccount {
+            name: "Viewer".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let time = TimeRules { school_day_minutes: Some(1), weekend_minutes: Some(1), ..TimeRules::default() };
+    let limits = Limits { time: Some(time), ..owner.get_limits(&kid.id).await.unwrap() };
+    owner.set_limits(&kid.id, &limits).await.unwrap();
+    let kid = server.token("Viewer").await;
+    let viewer = server.core.viewer(kid.expose()).await.unwrap().unwrap();
+    server.core.start_playing(&viewer).await.unwrap();
+    for seconds in [30, 40] {
+        server.core.turn_screen_clock(Duration::from_secs(seconds));
+        server.core.still_watching(&viewer).await;
+    }
+    let (status, refused) =
+        post(&server, &format!("/api/v2/items/{id}/playback"), kid.expose(), &json!({ "device": device })).await;
+    assert_eq!((status.as_u16(), refused["code"].as_str()), (403, Some("screen_time")), "{refused}");
 }
 
 /// A disc module's plan for a Blu-ray title, run by the host: the extents are 192-byte source packets of one file.

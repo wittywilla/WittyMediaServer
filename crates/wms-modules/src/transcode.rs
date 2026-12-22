@@ -163,8 +163,8 @@ pub enum ChannelKind {
 
 /// What makes a session.
 pub(crate) enum Kind {
-    /// The library's engine: a film's segments, made as they are asked for.
-    Film,
+    /// The library's engine: a film's segments, made as they are asked for. Holds the item it plays, when it is one.
+    Film(Option<i64>),
     /// The live engine.
     Live,
     /// A recording to a file: what stops it, and what says the file is finished.
@@ -716,7 +716,7 @@ impl Inner {
             None => Bound::Module,
         };
         let owned =
-            Owned { module: c.module.clone(), bound: vec![bound], lists: s.lists, kind: Kind::Film, channel: None };
+            Owned { module: c.module.clone(), bound: vec![bound], lists: s.lists, kind: Kind::Film(b.item.as_deref().and_then(|i| i.parse().ok())), channel: None };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         tracing::info!(module = c.module, session = id, "a module's transcode started");
         Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
@@ -725,7 +725,7 @@ impl Inner {
     /// Ends one session and what went with it.
     async fn end(&self, id: &str, owned: Owned) {
         match owned.kind {
-            Kind::Film => {
+            Kind::Film(_) => {
                 if let Some(t) = self.transcoding.get() {
                     t.sessions.stop(id).await;
                 }
@@ -796,7 +796,7 @@ impl Inner {
     fn session(&self, id: &str, who: Option<Watcher>) -> Option<Arc<Session>> {
         {
             let all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
-            let o = all.get(id).filter(|o| matches!(o.kind, Kind::Film))?;
+            let o = all.get(id).filter(|o| matches!(o.kind, Kind::Film(_)))?;
             if who.is_some_and(|w| !o.bound.iter().any(|b| b.serves(w))) {
                 return None;
             }

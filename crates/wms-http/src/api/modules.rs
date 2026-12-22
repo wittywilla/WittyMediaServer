@@ -285,6 +285,20 @@ impl App {
             if watched && !playing.as_ref().is_some_and(wms_core::Playing::sent) {
                 return Err(over());
             }
+            // A title of the library, such as a disc's film, is listed with what else is being watched.
+            if watched && let Some(item) = modules.item_of(&stream) {
+                let (seen, new) = self.playbacks.watching.module_title(v.account.id, item);
+                if new {
+                    let mut facts = self.stream_facts(&caller, v, item, None).await;
+                    facts.method = crate::watching::TRANSCODE;
+                    seen.show(facts);
+                }
+                // Counted as asked for, so it stays listed; its bytes are the pieces sent.
+                let counting = crate::watching::Counting::new(&seen);
+                if let modules::Served::File(path) = &served {
+                    counting.sent(tokio::fs::metadata(path).await.map_or(0, |m| usize::try_from(m.len()).unwrap_or(0)));
+                }
+            }
             match served {
                 modules::Served::Playlist(p) => Ok::<Response, Problem>(
                     ([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response(),

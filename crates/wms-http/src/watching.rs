@@ -217,6 +217,15 @@ impl Watching {
 
     /// A song or a film fetched by its title's address, whose pieces belong together. `shown` says what it is, the first time.
     pub(crate) fn title(&self, account: i64, item: i64, file: &Path) -> (Arc<Stream>, bool) {
+        self.kept(account, item, DIRECT, file)
+    }
+
+    /// The same for a title a module streams, such as a disc's: converted, and kept by its pieces alone.
+    pub(crate) fn module_title(&self, account: i64, item: i64) -> (Arc<Stream>, bool) {
+        self.kept(account, item, TRANSCODE, Path::new(""))
+    }
+
+    fn kept(&self, account: i64, item: i64, method: &'static str, file: &Path) -> (Arc<Stream>, bool) {
         let gone: Vec<Arc<Stream>>;
         let found = {
             let mut songs = self.songs.lock().unwrap_or_else(PoisonError::into_inner);
@@ -229,7 +238,7 @@ impl Watching {
         if let Some(stream) = found {
             return (stream, false);
         }
-        let stream = self.start(account, Some(item), DIRECT, file, Arc::new(Mutex::new(Instant::now())));
+        let stream = self.start(account, Some(item), method, file, Arc::new(Mutex::new(Instant::now())));
         self.songs.lock().unwrap_or_else(PoisonError::into_inner).insert((account, item), stream.clone());
         (stream, true)
     }

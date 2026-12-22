@@ -1269,6 +1269,15 @@ impl Modules {
         self.0.transcodes.lock().unwrap_or_else(PoisonError::into_inner).get(session).and_then(|o| o.channel)
     }
 
+    /// The library's title a module's stream plays, when it plays one.
+    pub fn item_of(&self, session: &str) -> Option<i64> {
+        let all = self.0.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
+        match all.get(session)?.kind {
+            transcode::Kind::Film(item) => item,
+            _ => None,
+        }
+    }
+
     /// An app session ended (its person signed out, or it was revoked): the streams modules started for it end, and
     /// their addresses stop working, and what modules play for it ends too.
     pub async fn session_ended(&self, session: i64) {

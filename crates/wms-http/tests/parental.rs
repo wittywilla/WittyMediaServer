@@ -10,7 +10,7 @@
 mod package;
 mod support;
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use axum::{body::Body, http::Request as Ask, routing::get};
 use bytes::Bytes;
@@ -18,7 +18,9 @@ use http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use support::{IntoSecret, PASSWORD, Server, Wire};
+use witty_api::host;
 use witty_client_api::{Client, Error, types::*};
+use wms_modules::Answer;
 
 const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
@@ -81,7 +83,7 @@ fn module(dir: &std::path::Path) -> std::path::PathBuf {
         "/talk": op("talk", "user", json!({"x-witty-socket": true, "x-witty-parental": "dvr"}))}});
     let list = |id: &str, source: &str| json!({"id": id, "component": "List", "props": {"title": id}, "source": {"type": source}});
     let send =
-        json!({"label": "Send", "op": "tv:record", "upload": {"name": "file", "accept": "text/plain", "maxMb": 1}});
+        json!({"label": "Send", "op": "tv:record", "upload": {"name": "file", "accept": ["text/plain"], "maxMb": 1}});
     let source = |t: &str| json!({"type": t, "label": t, "yields": ["view"], "cardStyle": "tile"});
     let mut kept = source("tv.shows");
     kept["parental"] = "dvr".into();
@@ -117,6 +119,90 @@ fn module(dir: &std::path::Path) -> std::path::PathBuf {
         ("web/index.html", json!("a page")),
     ];
     package::package(dir, &manifest, &files)
+}
+
+/// The server as modules ask it. Here they only ask who someone is, with their limits as they are now.
+struct People(wms_core::Core);
+
+fn not_here() -> witty_api::Problem {
+    witty_api::Problem::not_answered("anything but a person")
+}
+
+impl wms_modules::Server for People {
+    fn person(&self, id: i64) -> Answer<'_, witty_api::module::Person> {
+        Box::pin(async move {
+            let (account, limits) = self.0.account_for_server(id).await.map_err(|_| not_here())?;
+            Ok(wms_http::module_person(&account, &limits))
+        })
+    }
+
+    fn libraries(&self, _: Option<i64>) -> Answer<'_, Vec<host::Library>> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn users(&self) -> Answer<'_, Vec<host::User>> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn info(&self) -> Answer<'_, host::ServerInfo> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn items_allowed(&self, _: i64, _: Vec<String>) -> Answer<'_, Vec<bool>> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn ratings_allowed(&self, _: i64, _: Vec<host::RatingValue>) -> Answer<'_, Vec<bool>> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn channel_allowed(&self, _: i64, _: wms_modules::ChannelKind) -> Answer<'_, bool> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn time_left(&self, _: i64) -> Answer<'_, ()> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn library_folders(&self) -> Answer<'_, Vec<wms_modules::LibraryFolders>> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn play(&self, _: i64, _: host::PlayStartKind) -> Answer<'_, Arc<dyn wms_modules::Play>> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn stats_access(&self, _: i64) -> Answer<'_, host::StatsAccess> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn stats_catalog(&self, _: bool) -> Answer<'_, host::StatsCatalog> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn stats_now(&self, _: bool, _: Vec<String>) -> Answer<'_, host::StatsNow> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn stats_history(&self, _: String, _: Vec<String>) -> Answer<'_, host::StatsHistory> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn stats_drives(&self) -> Answer<'_, host::StatsDrives> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn stats_report(&self, _: i64, _: bool) -> Answer<'_, host::StatsReport> {
+        Box::pin(async { Err(not_here()) })
+    }
+
+    fn playing(&self) -> usize {
+        0
+    }
+
+    fn activity(&self, _: &str, _: &str, _: Option<host::ActivityPut>) {}
+
+    fn activity_failed(&self, _: &str, _: &str, _: &str) {}
 }
 
 struct Home {
@@ -206,6 +292,7 @@ async fn a_route_that_is_off_says_so_before_the_module_is_asked() {
     assert_eq!(home.get("/api/v2/modules/tv/open").await.0, 200, "what has no switch stays");
 
     // A ticket made for Sam, used by a device without a sign-in, and one made for nobody.
+    home.server.modules.set_server(Arc::new(People(home.server.core.clone()))).unwrap();
     let host = home.server.modules.host_client("tv", None).unwrap();
     let made = async |person: Option<String>| {
         let ask = witty_api::host::TicketRequest { path: "/hls/".into(), ttl: 60, person };
@@ -220,6 +307,9 @@ async fn a_route_that_is_off_says_so_before_the_module_is_asked() {
     assert_eq!(used(&nobodys).await, Ok(200), "a call with nobody behind it isn't guarded");
     home.turn(false).await;
     assert_eq!(used(&sams).await, Ok(200));
+    // It goes by what is off now, not by what was when it was made.
+    home.turn(true).await;
+    assert_eq!(used(&sams).await, Err("WM2012".into()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

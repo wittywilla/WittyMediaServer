@@ -926,7 +926,7 @@ async fn a_profiles_page_has_the_modules_switches_and_starts_unreadable_limits_a
     assert!(limits.ages.is_some() && limits.time.is_some(), "a Kids profile's own start: {limits:?}");
 
     // The page that adds a child lists them all, off, and a parent turns on what they want.
-    let (status, body) = page(&server, &adult, "profiles/all").await;
+    let (status, body) = page(&server, &owner, "profiles/all").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     for name in ["switch-echo.loud", "switch-echo.far"] {
         let shown = control(&body, name).unwrap();

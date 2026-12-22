@@ -7,9 +7,9 @@
 
 mod support;
 
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
-use axum::{Json, Router, extract::Query, http::StatusCode, routing};
+use axum::{Router, extract::RawQuery, http::StatusCode, routing};
 use support::{IntoSecret, PASSWORD, Server};
 use witty_client_api::{Error, types::*};
 use wms_metadata::{Fetch, FetchError, Request, Response, Urls, fetch::BoxFuture};
@@ -43,14 +43,15 @@ impl Fetch for Local {
 
 /// What TMDB and TheTVDB answer to a key: `good` works, any other is turned away.
 async fn stand_in() -> String {
-    let configuration = |Query(q): Query<HashMap<String, String>>| async move {
-        match q.get("api_key").map(String::as_str) {
+    let configuration = |RawQuery(q): RawQuery| async move {
+        match q.as_deref().and_then(|q| q.strip_prefix("api_key=")) {
             Some("good") => (StatusCode::OK, "{}"),
             Some("broken") => (StatusCode::INTERNAL_SERVER_ERROR, "it broke for key broken"),
             _ => (StatusCode::UNAUTHORIZED, "{}"),
         }
     };
-    let login = |Json(body): Json<serde_json::Value>| async move {
+    let login = |body: String| async move {
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
         if body["apikey"] == "good" && body["pin"] == "1234" {
             (StatusCode::OK, r#"{"data":{"token":"t"}}"#)
         } else {

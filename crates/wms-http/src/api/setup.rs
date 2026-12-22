@@ -4,7 +4,6 @@
 //! First-run setup and modules' setup steps.
 
 use http::{HeaderMap, StatusCode, header};
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::SetupApi};
 use wms_core as core;
 use wms_modules as modules;

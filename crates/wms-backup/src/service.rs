@@ -845,9 +845,9 @@ fn free_bytes(dir: &Path) -> Option<u64> {
             None => text.strip_prefix(r"\\?\").unwrap_or(text).to_owned(),
         };
         let disks =
-            sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage());
+            sysinfo::Disks::new_with_refreshed_list_specifics(sysinfo::DiskRefreshKind::nothing().with_storage())
+                .ok()?;
         disks
-            .list()
             .iter()
             .filter(|d| Path::new(&plain).starts_with(d.mount_point()))
             .max_by_key(|d| d.mount_point().as_os_str().len())

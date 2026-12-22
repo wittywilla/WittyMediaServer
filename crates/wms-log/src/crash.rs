@@ -35,7 +35,7 @@ static RECENT: Mutex<Option<HashMap<u64, Instant>>> = Mutex::new(None);
 
 /// A moment written out in full, like `2026-12-18 10:13:20.5 +00:00:00` (UTC, as short a fraction as it needs).
 fn long_text(at: Timestamp) -> String {
-    let z = at.to_zoned(TimeZone::UTC);
+    let z = at.to_zoned_datetime(TimeZone::UTC);
     let frac = format!("{:09}", z.subsec_nanosecond());
     let frac = frac.trim_end_matches('0');
     format!("{}.{} +00:00:00", z.strftime("%Y-%m-%d %H:%M:%S"), if frac.is_empty() { "0" } else { frac })

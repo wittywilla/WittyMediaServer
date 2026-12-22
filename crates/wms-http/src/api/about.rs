@@ -3,7 +3,7 @@
 
 //! What this server says about itself: legal notices, licences, and the formats it knows.
 
-use witty_client_api::{Invalid, types::*};
+use witty_client_api::Invalid;
 use wms_api::{Outcome, Problem, server::AboutApi};
 use wms_diag::{legal, licenses};
 

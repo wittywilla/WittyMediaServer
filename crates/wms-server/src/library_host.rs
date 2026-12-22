@@ -739,6 +739,8 @@ impl wms_modules::Scans for Scans {
             scan: now.scan,
             done: count(now.done),
             found: count(now.found),
+            // What is known is what each phase has left to do, not how many files the whole scan will look at.
+            total: None,
             started_at: now.started_at.and_then(time),
         }
     }

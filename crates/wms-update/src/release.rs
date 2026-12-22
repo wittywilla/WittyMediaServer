@@ -267,7 +267,7 @@ fn made_on(version: &str) -> Option<jiff::Timestamp> {
     let mut parts = v.split('-').next()?.split('.');
     let day =
         jiff::civil::Date::new(parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
-    day.ok()?.to_zoned(jiff::tz::TimeZone::UTC).ok().map(|t| t.timestamp())
+    day.ok()?.to_zoned_datetime(jiff::tz::TimeZone::UTC).ok().map(|t| t.timestamp())
 }
 
 /// Picks the newest release the channel `follows` offers that is a step forward from `current` and has a package for

@@ -3053,7 +3053,7 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, with_query(path(&["menu", "personal"])?, query)?, None::<&()>).await
     }
 
-    /// The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
+    /// One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here.
     ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_section_items_path(

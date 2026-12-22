@@ -4,7 +4,6 @@
 //! The server's settings.
 
 use serde_json::{Map, Value};
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
 use wms_media::hw;
@@ -23,7 +22,7 @@ fn zone_facts(chosen: &str) -> (String, String) {
     let computer = jiff::tz::TimeZone::system();
     let computer_name = computer.iana_name().unwrap_or("UTC").to_owned();
     let zone = if chosen.is_empty() { computer } else { jiff::tz::TimeZone::get(chosen).unwrap_or(computer) };
-    (jiff::Timestamp::now().to_zoned(zone).to_string(), computer_name)
+    (jiff::Timestamp::now().to_zoned_datetime(zone).to_string(), computer_name)
 }
 
 async fn table(core: &core::Core) -> Result<Table, core::Error> {

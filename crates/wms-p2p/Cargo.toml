@@ -23,7 +23,6 @@ subtle.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-wms-core.workspace = true
 wms-db.workspace = true
 zeroize.workspace = true
 

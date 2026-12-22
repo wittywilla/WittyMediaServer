@@ -206,7 +206,7 @@ fn stamp_of(x: &Info) -> zip::DateTime {
         .and_then(Value::as_str)
         .and_then(|s| s.parse::<jiff::Timestamp>().ok())
         .and_then(|t| {
-            let t = t.to_zoned(jiff::tz::TimeZone::UTC);
+            let t = t.to_zoned_datetime(jiff::tz::TimeZone::UTC);
             zip::DateTime::from_date_and_time(
                 u16::try_from(t.year()).ok()?,
                 t.month().unsigned_abs(),

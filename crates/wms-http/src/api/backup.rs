@@ -18,7 +18,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use http::{HeaderValue, Method, StatusCode, header};
-use witty_client_api::types::*;
 use wms_api::{Host, OPERATIONS, Outcome, Problem, server::BackupApi};
 use wms_backup as backup;
 use wms_core as core;

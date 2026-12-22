@@ -351,7 +351,7 @@ fn run(state: &mut State, rx: &Receiver<Msg>) {
 
 /// The UTC day a moment falls on: the day whose file it is written to.
 pub fn day_of(at: Timestamp) -> Date {
-    at.to_zoned(TimeZone::UTC).date()
+    at.to_zoned_datetime(TimeZone::UTC).date()
 }
 
 /// Today's date in UTC.

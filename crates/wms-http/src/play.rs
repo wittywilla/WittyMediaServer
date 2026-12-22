@@ -751,8 +751,7 @@ impl Playbacks {
     pub(crate) fn end_account(&self, account: i64) {
         let old: Vec<Arc<Entry>> = {
             let mut map = self.map();
-            let ids: Vec<String> =
-                map.iter().filter(|(_, e)| e.account == account).map(|(id, _)| id.clone()).collect();
+            let ids: Vec<String> = map.iter().filter(|(_, e)| e.account == account).map(|(id, _)| id.clone()).collect();
             ids.iter().filter_map(|id| map.remove(id)).collect()
         };
         drop(old);

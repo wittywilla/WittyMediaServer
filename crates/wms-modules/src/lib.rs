@@ -1075,6 +1075,8 @@ impl Modules {
                 // Where there's a sandbox, the command goes through it.
                 sandbox: None,
                 token: Arc::new(move || signer.mint(claims.clone(), token::PROCESS)),
+                // Nobody can turn a module's log topics on here yet, so none is.
+                log_topics: Arc::new(Vec::new),
                 log: Arc::new(move |line: String| said::log(&module, &process, &line)),
                 changed: Arc::new(move |(state, why): (State, String)| {
                     tracing::info!(target: "modules", module = module2, process = process2, ?state, why, "a module's process changed");

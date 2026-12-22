@@ -27165,6 +27165,9 @@ pub struct ScreenParams {
     /// The name of a studio, network or category.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// What a page that is for many things is about, in the page's own words: `$of` in its sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     /// What is searched for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
@@ -27201,6 +27204,9 @@ impl Validate for ScreenParams {
         }
         if let Some(v) = &self.name {
             check::length(v, Some(1), Some(300), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.of {
+            check::length(v, Some(1), Some(300), &format!("{at}/of"))?;
         }
         if let Some(v) = &self.q {
             check::length(v, Some(1), Some(300), &format!("{at}/q"))?;
@@ -36411,6 +36417,9 @@ pub struct GetSectionItemsQuery {
     /// `name`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// `of`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     /// `q`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
@@ -36470,6 +36479,9 @@ impl Validate for GetSectionItemsQuery {
         }
         if let Some(v) = &self.name {
             check::length(v, None, Some(300), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.of {
+            check::length(v, None, Some(300), &format!("{at}/of"))?;
         }
         if let Some(v) = &self.q {
             check::length(v, None, Some(300), &format!("{at}/q"))?;

@@ -1,4 +1,4 @@
-// Copied from wittywilla/WittyModule: bindings/typescript/screens.ts
+// Copied from wittywilla/WittyMediaSDK: bindings/typescript/screens.ts
 // by web/scripts/sdui-sdk.mjs. Don't edit it: change the SDK, then run `node scripts/sdui-sdk.mjs --update` in web/.
 // web/sdui-sdk.json says which commit it is from, and CI checks that it is the same.
 // SPDX-License-Identifier: AGPL-3.0-or-later

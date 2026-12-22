@@ -104,12 +104,12 @@ jobs:
         run: python3 scripts/license-headers.py
       - name: Known vulnerabilities in web packages
         run: cd web && npm audit --audit-level=high
-      # The SDUI 9 types are WittyModule's, copied at the commit web/sdui-sdk.json names: nobody edits the copy.
-      - name: The SDUI types are WittyModule's, unedited
+      # The SDUI 9 types are WittyMediaSDK's, copied at the commit web/sdui-sdk.json names: nobody edits the copy.
+      - name: The SDUI types are WittyMediaSDK's, unedited
         run: cd web && npm run sdui-sdk:check
 
   # The browser draws every SDUI 9 golden case the way the Rust apps do: each page is drawn in headless, muted Chrome,
-  # its layout is read off the page, and WittyModule's own `witty screens test` compares it with the case.
+  # its layout is read off the page, and WittyMediaSDK's own `witty screens test` compares it with the case.
   web-screens:
     needs: changes
     if: needs.changes.outputs.web == 'true'
@@ -126,7 +126,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - uses: ./.github/actions/frame-wasm
       - run: cd web && npm ci --ignore-scripts --no-audit --no-fund
-      # WittyModule's own Rust version: its checkout sits inside this repository, whose rust-toolchain.toml names another.
+      # WittyMediaSDK's own Rust version: its checkout sits inside this repository, whose rust-toolchain.toml names another.
       - name: Build witty
         run: |
           v=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' wittymodule/Cargo.toml | head -1)

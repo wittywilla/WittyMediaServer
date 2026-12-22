@@ -179,8 +179,8 @@ impl App {
         }
     }
 
-    /// The server's own screens, over its areas, in place of the bare pages: the administrator's, and the pages about
-    /// each person and the profiles they look after. Call it once the areas are added.
+    /// The server's own screens, over its areas, beside the library's: the administrator's, and the pages about each
+    /// person and the profiles they look after. Call it once the areas are added.
     pub fn server_screens(self) -> App {
         self.server_screens_and(Vec::new())
     }
@@ -190,7 +190,7 @@ impl App {
         let backend: Arc<dyn Backend> = Arc::new(self.clone());
         let admin = Admin::new(backend.clone());
         let people = People::new(backend.clone());
-        let mut builder = wms_screens::Screens::builder(self.core.clone())
+        let mut builder = crate::library_screens(&self.core, &self.library, &self.scan)
             .pages(admin.clone())
             .pages(PeoplePages::you(backend.clone()))
             .pages(PeoplePages::profiles(backend));

@@ -2531,6 +2531,19 @@ export interface FolderPlace {
   path: string
 }
 
+/** The kinds of title an age limit tells apart. other is what has no limit of its own, such as photos. */
+export type GenreMediaKind = 'film' | 'tv' | 'game' | 'music' | 'book' | 'other' | (string & {})
+
+export interface Genre {
+  name: string
+  /** The kinds of title that have it, always all of them. */
+  kinds: GenreMediaKind[]
+}
+
+export interface GenreList {
+  genres: Genre[]
+}
+
 /** One title on one day. */
 export interface WatchHistoryEntry {
   /** The day on the server's calendar, such as 2026-12-22. */
@@ -9455,6 +9468,14 @@ export interface ListFolderQuery {
   discs?: boolean
 }
 
+/** What `listGenres` can be asked. */
+export interface ListGenresQuery {
+  /** Only the genres of this kind of title. Every kind when left out. */
+  kind?: GenreMediaKind
+  /** Only the genres of this library. An unknown one, and one this account may not open, has none. */
+  library?: string
+}
+
 /** What `getAccountHistory` can be asked. */
 export interface GetAccountHistoryQuery {
   /** Only the last this many days, today included. All of it when left out. */
@@ -10841,6 +10862,9 @@ export const listFolder = (http: Http, query?: ListFolderQuery, options?: Option
 
 /** Ask for a folder with the system's own window, on the server's screen. */
 export const pickFolder = (http: Http, options?: Options): Promise<PickedFolder> => http.json('POST', '/fs/pick', undefined, options)
+
+/** The genres titles have, and which kinds of title have them. For limits by genre. */
+export const listGenres = (http: Http, query?: ListGenresQuery, options?: Options): Promise<GenreList> => http.json('GET', `/genres${search(query)}`, undefined, options)
 
 /** What a kids' or guest profile watched and listened to, for whoever looks after it. */
 export const getAccountHistory = (http: Http, accountId: string, query?: GetAccountHistoryQuery, options?: Options): Promise<WatchHistory> => http.json('GET', `/accounts/${segment(accountId)}/history${search(query)}`, undefined, options)

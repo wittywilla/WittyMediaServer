@@ -8792,6 +8792,100 @@ impl Validate for FolderPlace {
     }
 }
 
+/// The kinds of title an age limit tells apart. other is what has no limit of its own, such as photos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GenreMediaKind {
+    /// `film`
+    #[serde(rename = "film")]
+    Film,
+    /// `tv`
+    #[serde(rename = "tv")]
+    Tv,
+    /// `game`
+    #[serde(rename = "game")]
+    Game,
+    /// `music`
+    #[serde(rename = "music")]
+    Music,
+    /// `book`
+    #[serde(rename = "book")]
+    Book,
+    /// `other`
+    #[serde(rename = "other")]
+    Other,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl GenreMediaKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Film => "film",
+            Self::Tv => "tv",
+            Self::Game => "game",
+            Self::Music => "music",
+            Self::Book => "book",
+            Self::Other => "other",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for GenreMediaKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of film, tv, game, music, book, other")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Genre`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Genre {
+    /// `name`
+    pub name: String,
+    /// The kinds of title that have it, always all of them.
+    pub kinds: Vec<GenreMediaKind>,
+}
+
+impl Validate for Genre {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kinds;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `GenreList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenreList {
+    /// `genres`
+    pub genres: Vec<Genre>,
+}
+
+impl Validate for GenreList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.genres;
+        {
+            let at = &format!("{at}/genres");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// One title on one day.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WatchHistoryEntry {
@@ -32061,6 +32155,27 @@ impl Validate for ListFolderQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.path {
             check::length(v, None, Some(4096), &format!("{at}/path"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `listGenres` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ListGenresQuery {
+    /// Only the genres of this kind of title. Every kind when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<GenreMediaKind>,
+    /// Only the genres of this library. An unknown one, and one this account may not open, has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for ListGenresQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.kind {
+            v.validate(&format!("{at}/kind"))?;
         }
         Ok(())
     }

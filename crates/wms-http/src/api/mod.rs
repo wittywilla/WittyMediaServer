@@ -35,6 +35,7 @@ mod diagnoser;
 pub(crate) use diag::KeptFigures;
 mod editor;
 mod fs;
+mod genres;
 mod health;
 mod history;
 mod items;

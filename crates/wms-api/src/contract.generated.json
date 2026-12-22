@@ -6561,6 +6561,50 @@
         }
       }
     },
+    "/genres": {
+      "get": {
+        "operationId": "listGenres",
+        "tags": [
+          "genres"
+        ],
+        "summary": "The genres titles have, and which kinds of title have them. For limits by genre.",
+        "description": "Only the genres of titles this account may see. Whoever may set limits for others has none, so sees every one. Names are as the titles write them, which is what onlyGenres and blockedGenres of an account's limits match, whatever capitals they have. The categories of getBrowseShelves bring several spellings together, and don't fit a limit.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/GenreMediaKind"
+            },
+            "description": "Only the genres of this kind of title. Every kind when left out."
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the genres of this library. An unknown one, and one this account may not open, has none."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The genres, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/history": {
       "get": {
         "operationId": "getAccountHistory",
@@ -31217,6 +31261,51 @@
           },
           "path": {
             "type": "string"
+          }
+        }
+      },
+      "GenreMediaKind": {
+        "type": "string",
+        "description": "The kinds of title an age limit tells apart. other is what has no limit of its own, such as photos.",
+        "enum": [
+          "film",
+          "tv",
+          "game",
+          "music",
+          "book",
+          "other"
+        ]
+      },
+      "Genre": {
+        "type": "object",
+        "required": [
+          "name",
+          "kinds"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenreMediaKind"
+            },
+            "description": "The kinds of title that have it, always all of them."
+          }
+        }
+      },
+      "GenreList": {
+        "type": "object",
+        "required": [
+          "genres"
+        ],
+        "properties": {
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Genre"
+            }
           }
         }
       },

@@ -258,9 +258,9 @@ impl App {
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
             Read::Activity(id) => value(self.get_activity(c, id, GetActivityQuery::default()).await),
             Read::Genres => {
-                let found = self.library.facets(viewer, None).await.map_err(library_problem)?;
-                let genres: std::collections::BTreeSet<String> = found.genres.into_iter().map(|g| g.value).collect();
-                Ok(json!(genres))
+                // As titles write them: a limit matches that, and not a category's name.
+                let found = self.library.genres(viewer, None).await.map_err(library_problem)?;
+                Ok(json!(found.into_iter().map(|g| g.name).collect::<Vec<_>>()))
             }
             Read::Collections => value(self.list_collections(c).await),
             Read::Titles(ids) => {

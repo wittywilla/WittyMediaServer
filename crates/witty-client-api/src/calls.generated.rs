@@ -951,6 +951,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["fs", "pick"])?, None::<&()>).await
     }
 
+    /// The genres titles have, and which kinds of title have them. For limits by genre.
+    pub async fn list_genres(&self, query: &ListGenresQuery) -> Result<GenreList, Error> {
+        self.send(Method::GET, with_query(path(&["genres"])?, query)?, None::<&()>).await
+    }
+
     /// What a kids' or guest profile watched and listened to, for whoever looks after it.
     pub async fn get_account_history(
         &self,

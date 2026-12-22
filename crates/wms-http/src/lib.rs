@@ -15,6 +15,7 @@ mod offline;
 mod pages;
 mod play;
 mod scan;
+mod scan_modules;
 mod serve;
 mod shared_streams;
 mod watching;
@@ -84,10 +85,24 @@ pub struct App {
     figures: Arc<std::sync::Mutex<api::KeptFigures>>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// How the server reaches a transcode manager.
+    manager_net: ManagerNet,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
     /// Share links, once the server has started them.
     shares: Option<wms_share::Shares>,
     /// The shared videos being converted.
     shared_streams: Arc<shared_streams::SharedStreams>,
+}
+
+/// How the server reaches a transcode manager.
+#[derive(Clone)]
+pub(crate) struct ManagerNet(pub(crate) Arc<dyn wms_play::convert::manager::Transport>);
+
+impl std::fmt::Debug for ManagerNet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ManagerNet")
+    }
 }
 
 /// What a handler is told about the caller.
@@ -131,9 +146,16 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
     pub fn new(core: Core, library: Library, logo_dir: PathBuf, instance: String, network: Network, scan: Scan) -> App {
+        let scan = Arc::new(scan);
+        let screens = wms_library_screens::LibrarySources::new(library.clone(), core.clone())
+            .with_watch(Arc::new(scan::WatchOffers(Arc::clone(&scan))))
+            .register(wms_screens::Screens::builder(core.clone()))
+            .build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
+        let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
+        let _ = scan.shared.playing.set(Arc::clone(&engine));
         App {
             core,
             library,
@@ -143,18 +165,20 @@ impl App {
             instance,
             network,
             setup_from_home: false,
-            scan: Arc::new(scan),
+            scan,
             playbacks: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
-            engine: Arc::default(),
+            engine,
             module_reader: Arc::default(),
             modules: None,
+            screens,
             updater: None,
             backup: None,
             diag: None,
             figures: Arc::default(),
             shares: None,
             shared_streams: Arc::default(),
+            manager_net: ManagerNet(Arc::new(internet::ManagerNet::new())),
         }
     }
 
@@ -209,8 +233,20 @@ impl App {
         App { logos, internet, ..self }
     }
 
-    /// Serves the installed modules: their routes, and installing and turning them on.
+    /// Reaches the transcode manager through `transport`, so tests never leave the machine.
+    pub fn with_manager_transport(self, transport: Arc<dyn wms_play::convert::manager::Transport>) -> App {
+        App { manager_net: ManagerNet(transport), ..self }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
+    }
+
+    /// Serves the installed modules: their routes, and installing and turning them on. Libraries of a kind a module
+    /// scans are scanned by it from now on.
     pub fn modules(self, modules: wms_modules::Modules) -> App {
+        self.scan.give_modules(modules.clone());
         App { modules: Some(modules), ..self }
     }
 
@@ -278,9 +314,7 @@ impl App {
     /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have
     /// finished, and nothing when no hardware encoder is allowed.
     pub fn working_encoders(&self) -> Vec<String> {
-        let Some(engine) = self.engine.get() else { return Vec::new() };
-        let (status, _) = engine.selector.hardware_status();
-        status.into_iter().filter(|s| s.working).map(|s| s.encoder.name.to_owned()).collect()
+        self.engine.get().map(|engine| engine.working_encoders()).unwrap_or_default()
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.
@@ -319,11 +353,13 @@ impl App {
         if let Some(diag) = &self.diag {
             self.playbacks.watching.tell(diag);
         }
-        // Two routes the contract can't describe: a package as the body, and a module's own routes (api/client/modules.yaml).
-        let (install, route, upload) = (self.clone(), self.clone(), self.clone());
+        // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml) and
+        // the streams modules start.
+        let (install, route, upload, stream) = (self.clone(), self.clone(), self.clone(), self.clone());
         let api = wms_api::router(self)
             .route("/modules/install", routing::post(move |r| install.clone().install_module(r)))
             .route("/modules/{moduleId}/{*path}", routing::any(move |p, r| route.clone().module_route(p, r)))
+            .route("/module-transcodes/{stream}/{file}", routing::get(move |p, r| stream.clone().module_stream(p, r)))
             .layer(middleware::from_fn_with_state(upload, api::backup::upload_before_router))
             .fallback(async || Problem::not_found())
             .method_not_allowed_fallback(async || {
@@ -372,11 +408,10 @@ impl Host for App {
             return Err(Problem::forbidden());
         }
         let last_event = request.headers.get("last-event-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
-        let range = request.headers.get(header::RANGE).filter(|_| !request.headers.contains_key(header::IF_RANGE));
-        let range = range.and_then(|v| v.to_str().ok()).map(str::to_owned);
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, if_none_match) = (header("x-setup-code"), header("if-none-match"));
+        // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
+        let range = header("range").filter(|_| !request.headers.contains_key(header::IF_RANGE));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
         Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
     }

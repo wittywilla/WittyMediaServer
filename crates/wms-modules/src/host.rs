@@ -3,25 +3,97 @@
 
 //! The Host API, as modules call it. What isn't answered here yet answers that it isn't (RUST-SERVER.md, RS5).
 
-use crate::Inner;
-use std::sync::{PoisonError, Weak};
+use crate::{
+    Inner, Running,
+    data::{self, Failed, Schema},
+    events, scan_files,
+};
+use axum::{
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::{Arc, PoisonError, Weak},
+};
 use witty_api::{
     Problem,
-    host::{Grant, Grants, HostApi, HostInfo, Token},
+    host::{
+        EmitEvent, GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ListStoreParams, Notification,
+        PersonSettings, Progress, PutStoreParams, ReadScanFileParams, Secret, Settings, SettingsPut, StoreList,
+        StorePut, StoreValue, Token, TranscodeRequest, TranscodeStream,
+    },
 };
 use witty_hostkit::token::{self, Claims};
 
 /// The Host API. It holds the modules only weakly, so they can go.
 pub(crate) struct Api(pub(crate) Weak<Inner>);
 
+/// Who calls, by their token, and what the SDK's types can't carry yet.
+pub(crate) struct Call {
+    pub(crate) claims: Claims,
+    /// The app session of the person the call acts for, when the host made the token for one of their requests.
+    pub(crate) session: Option<i64>,
+    /// `length` of a `transcode` request.
+    pub(crate) length: Option<f64>,
+}
+
+impl std::ops::Deref for Call {
+    type Target = Claims;
+
+    fn deref(&self) -> &Claims {
+        &self.claims
+    }
+}
+
 fn gone() -> Problem {
     Problem::new(503, "WM5004", "The module is off", "the server is stopping")
 }
 
-impl HostApi for Api {
-    type Ctx = Claims;
+impl Api {
+    fn inner(&self) -> Result<Arc<Inner>, Problem> {
+        self.0.upgrade().ok_or_else(gone)
+    }
 
-    async fn hello(&self, c: Claims) -> Result<HostInfo, Problem> {
+    /// The server's modules, and the one that calls.
+    fn module(&self, c: &Claims) -> Result<(Arc<Inner>, Arc<Running>), Problem> {
+        let inner = self.inner()?;
+        let m = inner.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
+        let m = m.ok_or_else(|| Problem::new(503, "WM5004", "The module is off", format!("{} is off", c.module)))?;
+        Ok((inner, m))
+    }
+}
+
+impl Inner {
+    /// Changes a module's settings for the server, and tells it which changed.
+    pub(crate) async fn set_settings(
+        &self,
+        id: &str,
+        schema: Option<Arc<Schema>>,
+        changed: BTreeMap<String, Value>,
+    ) -> Result<(), Failed> {
+        let keys: Vec<String> = changed.keys().cloned().collect();
+        let module = id.to_owned();
+        self.db.write(move |tx| data::set_settings(tx, &module, schema.as_deref(), &changed)).await?;
+        if !keys.is_empty() {
+            self.tell(id, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
+        }
+        Ok(())
+    }
+}
+
+/// Reads a JSON file of the module's package.
+fn read(dir: &Path, name: &str) -> Result<Value, Problem> {
+    let text = std::fs::read_to_string(dir.join(name)).map_err(|e| Problem::mismatch(format!("{name}: {e}")))?;
+    serde_json::from_str(&text).map_err(|e| Problem::mismatch(format!("{name}: {e}")))
+}
+
+impl HostApi for Api {
+    type Ctx = Call;
+
+    async fn hello(&self, Call { claims: c, .. }: Call) -> Result<HostInfo, Problem> {
         Ok(HostInfo {
             host: "WittyMediaServer".into(),
             version: self.0.upgrade().ok_or_else(gone)?.version.clone(),
@@ -32,12 +104,12 @@ impl HostApi for Api {
         })
     }
 
-    async fn renew_token(&self, c: Claims) -> Result<Token, Problem> {
+    async fn renew_token(&self, Call { claims: c, .. }: Call) -> Result<Token, Problem> {
         let (token, expires) = self.0.upgrade().ok_or_else(gone)?.signer.mint(c, token::PROCESS);
         Ok(Token { token, expires })
     }
 
-    async fn grants(&self, c: Claims) -> Result<Grants, Problem> {
+    async fn grants(&self, Call { claims: c, .. }: Call) -> Result<Grants, Problem> {
         let inner = self.0.upgrade().ok_or_else(gone)?;
         let running =
             inner.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned().ok_or_else(gone)?;
@@ -65,5 +137,189 @@ impl HostApi for Api {
                 .collect(),
         };
         Ok(Grants { grants: running.manifest.permissions.iter().map(one).collect() })
+    }
+
+    async fn get_settings(&self, Call { claims: c, .. }: Call) -> Result<Settings, Problem> {
+        let (inner, m) = self.module(&c)?;
+        let (module, person) = (c.module, c.person.map(|p| p.id));
+        let schema = m.settings.clone();
+        Ok(inner.db.read(move |db| data::settings(db, &module, schema.as_deref(), person)).await?)
+    }
+
+    async fn put_settings(&self, Call { claims: c, .. }: Call, b: SettingsPut) -> Result<(), Problem> {
+        if c.person.as_ref().is_some_and(|p| !p.admin) {
+            return Err(Problem::new(403, "WM2007", "This account may not do that", "putSettings"));
+        }
+        let (inner, m) = self.module(&c)?;
+        Ok(inner.set_settings(&c.module, m.settings.clone(), b.values).await?)
+    }
+
+    async fn put_my_settings(&self, Call { claims: c, .. }: Call, b: PersonSettings) -> Result<(), Problem> {
+        let Some(person) = c.person.as_ref().map(|p| p.id) else {
+            return Err(Problem::new(
+                403,
+                "WM4003",
+                "No person",
+                "putMySettings changes a person's own settings, and this call acts for nobody",
+            )
+            .fix("Call it with a person's token: from a route a person called, not from a job or an event."));
+        };
+        let (inner, m) = self.module(&c)?;
+        let keys: Vec<String> = b.values.keys().cloned().collect();
+        let (module, schema) = (c.module.clone(), m.settings.clone());
+        let write = move |tx: &rusqlite::Transaction<'_>| {
+            data::set_person_settings(tx, &module, schema.as_deref(), person, &b.values)
+        };
+        inner.db.write(write).await?;
+        if !keys.is_empty() {
+            inner.tell(&c.module, witty_api::host::events::SETTINGS_CHANGED, json!({ "keys": keys }));
+        }
+        Ok(())
+    }
+
+    async fn get_secret(&self, Call { claims: c, .. }: Call, name: String) -> Result<Secret, Problem> {
+        let (inner, m) = self.module(&c)?;
+        let (module, schema, asked) = (c.module, m.settings.clone(), name.clone());
+        let value = inner.db.read(move |db| data::secret(db, &module, schema.as_deref(), &asked)).await?;
+        Ok(Secret { name, value })
+    }
+
+    async fn list_store(&self, Call { claims: c, .. }: Call, q: ListStoreParams) -> Result<StoreList, Problem> {
+        let inner = self.inner()?;
+        let (prefix, cursor) = (q.prefix.unwrap_or_default(), q.cursor.unwrap_or_default());
+        Ok(inner.db.read(move |db| data::list(db, &c.module, &prefix, &cursor)).await?)
+    }
+
+    async fn get_store(&self, Call { claims: c, .. }: Call, key: String) -> Result<StoreValue, Problem> {
+        data::key_fits(&key)?;
+        let inner = self.inner()?;
+        Ok(inner.db.read(move |db| data::get(db, &c.module, &key)).await?)
+    }
+
+    async fn put_store(
+        &self,
+        Call { claims: c, .. }: Call,
+        key: String,
+        q: PutStoreParams,
+        b: StorePut,
+    ) -> Result<StoreValue, Problem> {
+        data::key_fits(&key)?;
+        let inner = self.inner()?;
+        Ok(inner.db.write(move |tx| data::put(tx, &c.module, &key, q.if_match.as_deref(), &b.value)).await?)
+    }
+
+    async fn delete_store(&self, Call { claims: c, .. }: Call, key: String) -> Result<(), Problem> {
+        data::key_fits(&key)?;
+        let inner = self.inner()?;
+        Ok(inner.db.write(move |tx| data::delete(tx, &c.module, &key)).await?)
+    }
+
+    async fn notify(&self, Call { claims: c, .. }: Call, b: Notification) -> Result<(), Problem> {
+        let (inner, m) = self.module(&c)?;
+        if !m.manifest.declares.notify_kinds.iter().any(|k| k.id == b.kind) {
+            return Err(Problem::mismatch(format!("witty.json's declares.notifyKinds has no {}", b.kind)));
+        }
+        if b.title.trim().is_empty() {
+            return Err(Problem::missing("title"));
+        }
+        // Nobody named is the administrators.
+        let to = if b.to.is_empty() {
+            let admins = |db: &rusqlite::Connection| -> Result<Vec<i64>, Failed> {
+                let mut q = db.prepare_cached("SELECT id FROM accounts WHERE role = 'admin'")?;
+                let ids = q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+                Ok(ids)
+            };
+            inner.db.read(admins).await?
+        } else {
+            b.to
+        };
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Messages, b.title);
+        note.body = b.body.unwrap_or_default();
+        // A page of the module's own.
+        note.link = b.link.map(|l| format!("/modules/{}/{}", c.module, l.trim_start_matches('/'))).unwrap_or_default();
+        inner.notes.send(&to, note, "").await.map_err(|e| {
+            tracing::error!(module = c.module, error = %e, "a module's notification couldn't be kept");
+            Problem::new(500, "WM5010", "The host couldn't keep it", "the server's notifications failed")
+        })?;
+        Ok(())
+    }
+
+    async fn job_progress(&self, Call { claims: c, .. }: Call, b: Progress) -> Result<(), Problem> {
+        let inner = self.inner()?;
+        if b.done.is_some_and(|d| !(0.0..=1.0).contains(&d)) {
+            return Err(Problem::mismatch("done is from 0 to 1"));
+        }
+        let report = {
+            let runs = inner.runs.lock().unwrap_or_else(PoisonError::into_inner);
+            runs.get(&b.run).filter(|r| r.module == c.module).map(|r| r.report.clone())
+        };
+        let report = report.ok_or_else(|| {
+            Problem::new(404, "WM4001", "It isn't there", format!("there is no job run {:?} going on", b.run))
+        })?;
+        report(b.done, b.note);
+        Ok(())
+    }
+
+    async fn emit_event(&self, Call { claims: c, .. }: Call, b: EmitEvent) -> Result<(), Problem> {
+        let (inner, m) = self.module(&c)?;
+        // One of the module's own events, <module>.<type>; or one of the contract of a feature it provides, which
+        // goes out as <feature>.<type>.
+        let (kind, schema) = match m.manifest.events.emit.iter().find(|e| e.r#type == b.r#type) {
+            Some(declared) => (format!("{}.{}", m.manifest.id, b.r#type), read(&m.dir, &declared.schema)?),
+            None => {
+                let mut found = None;
+                for p in &m.manifest.provides {
+                    if let Some(s) = witty_schemas::feature_event(&read(&m.dir, &p.contract)?, &b.r#type) {
+                        found = Some((format!("{}.{}", p.name, b.r#type), s.clone()));
+                        break;
+                    }
+                }
+                found.ok_or_else(|| {
+                    Problem::mismatch(format!(
+                        "witty.json's events.emit has no {}, and no feature the module provides has that event",
+                        b.r#type
+                    ))
+                })?
+            }
+        };
+        let v = witty_schemas::compile(&schema).map_err(Problem::mismatch)?;
+        if let Some(w) = witty_schemas::mismatches(&v, &b.data).first() {
+            return Err(Problem::mismatch(format!("the event's data{}: {}", w.pointer, w.message)));
+        }
+        inner.broadcast(&events::event(&m.manifest.id, kind, b.data));
+        Ok(())
+    }
+
+    async fn get_item(&self, c: Call, id: String, q: GetItemParams) -> Result<Item, Problem> {
+        if q.watched_by.is_some() {
+            return Err(Problem::not_answered("getItem with watchedBy"));
+        }
+        self.inner()?.get_item(&c, &id, q.detail == Some(true)).await
+    }
+
+    async fn read_scan_file(
+        &self,
+        Call { claims: c, .. }: Call,
+        _: HeaderMap,
+        q: ReadScanFileParams,
+    ) -> Result<Response, Problem> {
+        let (from, to) = scan_files::range(&q.range)?;
+        let allowed = self.inner()?.scan_files.allowed(&c.module, &q.library, &q.path);
+        let allowed = allowed.ok_or_else(|| scan_files::missing(&q.path))?;
+        // A share that hangs keeps a thread waiting, never the server.
+        let part = tokio::task::spawn_blocking(move || allowed.read(from, to)).await;
+        let part = part.map_err(|e| Problem::new(500, "WM3004", "Something went wrong", e.to_string()))??;
+        let last = part.from + part.bytes.len() as u64 - 1;
+        let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
+        let range = (header::CONTENT_RANGE, format!("bytes {}-{last}/{}", part.from, part.size));
+        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], part.bytes).into_response())
+    }
+
+    async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
+        self.inner()?.transcode(&c, b).await
+    }
+
+    async fn end_transcode(&self, c: Call, session: String) -> Result<(), Problem> {
+        self.inner()?.end_transcode(&c, &session).await
     }
 }

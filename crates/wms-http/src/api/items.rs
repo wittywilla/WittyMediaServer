@@ -127,6 +127,10 @@ fn sort(s: Option<ItemSort>) -> lib::Sort {
 }
 
 impl ItemsApi for App {
+    async fn get_item_lyrics(&self, caller: Caller, item_id: String) -> Outcome<Lyrics> {
+        Ok(self.lyrics_of(&caller, &item_id).await?.into())
+    }
+
     async fn list_items(&self, caller: Caller, query: ListItemsQuery) -> Outcome<ItemPage> {
         let wanted_kind = wanted(query.kind);
         let query = lib::Query {
@@ -255,6 +259,10 @@ impl ItemsApi for App {
             ..lib::Query::default()
         };
         Ok(self.item_page(&caller, query).await?.into())
+    }
+
+    async fn get_item_file(&self, caller: Caller, item_id: String) -> Outcome<Response> {
+        Ok(self.title_file(caller, item_id).await?.into())
     }
 
     async fn stream_item_audio(&self, caller: Caller, item_id: String) -> Outcome<Response> {

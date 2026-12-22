@@ -318,6 +318,7 @@ impl Core {
         tracing::info!(account = id, by, "an account was deleted");
         self.account_changed(id);
         self.tell(Change::Accounts);
+        self.happened(crate::Happened::AccountDeleted(id));
         Ok(())
     }
 }

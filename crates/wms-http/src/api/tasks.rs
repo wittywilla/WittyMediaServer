@@ -114,6 +114,10 @@ impl TasksApi for App {
                             "This library is being scanned already",
                         ));
                     }
+                    wms_library::Started::ModuleOff { name, .. } => {
+                        return Err(Problem::new(StatusCode::CONFLICT, "module_off", "The module that scans it is off")
+                            .detail(format!("Turn {name} on to scan this library.")));
+                    }
                     wms_library::Started::NothingToScan => {
                         return Err(Problem::new(
                             StatusCode::CONFLICT,

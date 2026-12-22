@@ -6,7 +6,7 @@
 use std::{
     collections::HashMap,
     future::Future,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -126,8 +126,9 @@ pub struct Again {
 /// How a task is to be run.
 #[derive(Debug, Clone)]
 pub struct TaskSpec {
-    /// What sort of work, for programs.
-    pub kind: &'static str,
+    /// What sort of work, for programs. It may be made as the server runs, such as `module.<id>.<job>` for a module's
+    /// job.
+    pub kind: Arc<str>,
     /// Tells apart tasks of one kind that may run side by side, such as a scan of each library (its number). One of a
     /// kind and key runs at a time.
     pub key: Option<String>,
@@ -152,9 +153,9 @@ pub struct TaskSpec {
 
 impl TaskSpec {
     /// An administrators' task of a kind, with nothing else said.
-    pub fn new(kind: &'static str, title: impl Into<String>) -> TaskSpec {
+    pub fn new(kind: impl Into<Arc<str>>, title: impl Into<String>) -> TaskSpec {
         TaskSpec {
-            kind,
+            kind: kind.into(),
             key: None,
             title: title.into(),
             admin_only: true,
@@ -220,7 +221,7 @@ pub enum Job {
 }
 
 /// A task's kind and key: what runs one at a time.
-type Slot = (&'static str, Option<String>);
+type Slot = (Arc<str>, Option<String>);
 
 /// What a task is to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -428,7 +429,7 @@ impl Core {
         W: Future<Output = Result<String, Unfinished>> + Send + 'static,
     {
         let (order, orders) = watch::channel(Order::Go);
-        let slot: Slot = (spec.kind, spec.key.clone());
+        let slot: Slot = (spec.kind.clone(), spec.key.clone());
         self.inner.tasks.with(|running| {
             if running.contains_key(&slot) {
                 return Err(Error::Conflict("That's running already."));
@@ -440,7 +441,8 @@ impl Core {
             Ok(())
         })?;
         let started_at = now();
-        let (kind, can_pause, minds_itself) = (spec.kind, spec.can_pause, spec.minds_itself);
+        let (kind, written) = (spec.kind.clone(), spec.kind);
+        let (can_pause, minds_itself) = (spec.can_pause, spec.minds_itself);
         let insert = move |tx: &wms_db::rusqlite::Transaction<'_>| {
             let sql =
                 "INSERT INTO tasks (kind, title, state, started_at, admin_only, by_account, library_id, library_name, again)
@@ -448,7 +450,16 @@ impl Core {
             let (library, name) = spec.library.map_or((None, None), |(id, name)| (Some(id), Some(name)));
             tx.execute(
                 sql,
-                params![kind, spec.title, started_at, i64::from(spec.admin_only), spec.by, library, name, spec.again],
+                params![
+                    &*written,
+                    spec.title,
+                    started_at,
+                    i64::from(spec.admin_only),
+                    spec.by,
+                    library,
+                    name,
+                    spec.again
+                ],
             )?;
             let id = tx.last_insert_rowid();
             let task = tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?;
@@ -478,7 +489,7 @@ impl Core {
                 let outcome = match tokio::spawn(work).await {
                     Ok(outcome) => outcome,
                     Err(error) => {
-                        tracing::error!(%error, kind, "a task broke off");
+                        tracing::error!(%error, kind = &*kind, "a task broke off");
                         Err(Unfinished::Failed("It broke off. The server's log has the details.".into()))
                     }
                 };
@@ -490,7 +501,7 @@ impl Core {
     }
 
     async fn end_task(&self, slot: Slot, id: i64, outcome: Result<String, Unfinished>) {
-        let kind = slot.0;
+        let kind = slot.0.clone();
         let (state, detail) = match outcome {
             Ok(did) => (TaskState::Done, Some(did)),
             Err(Unfinished::Cancelled) => (TaskState::Cancelled, None),
@@ -519,10 +530,10 @@ impl Core {
         let ended = write.await;
         match ended {
             Ok(task) => {
-                tracing::info!(task = id, kind, state = state.word(), "a task ended");
+                tracing::info!(task = id, kind = &*kind, state = state.word(), "a task ended");
                 self.tell(Change::Task(Box::new(task)));
             }
-            Err(error) => tracing::error!(%error, task = id, kind, "a task's end couldn't be kept"),
+            Err(error) => tracing::error!(%error, task = id, kind = &*kind, "a task's end couldn't be kept"),
         }
     }
 

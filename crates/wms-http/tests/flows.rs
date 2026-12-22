@@ -165,6 +165,16 @@ async fn accounts_come_and_go() {
 }
 
 #[tokio::test]
+async fn an_account_number_is_never_given_twice() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let ada = add(&owner, "Ada", Role::Adult).await;
+    owner.delete_account(&ada.id).await.unwrap();
+    let bob = add(&owner, "Bob", Role::Adult).await;
+    assert_ne!(ada.id, bob.id, "the number of a deleted account is not reused");
+}
+
+#[tokio::test]
 async fn libraries() {
     let server = Server::start().await;
     let owner = server.owner().await;
@@ -977,6 +987,10 @@ async fn screen_time_is_counted_and_runs_out() {
     let token = server.token("kid").await;
     let child = server.client().with_token(token.clone());
     let viewer = server.core.viewer(token.expose()).await.unwrap().unwrap();
+    // Midday, so the 70 seconds below never cross into the next day.
+    let now = jiff::Zoned::now();
+    let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
+    server.core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
     let playing = server.core.start_playing(&viewer).await.unwrap();
     server.core.turn_screen_clock(Duration::from_secs(30));
     assert!(server.core.still_watching(&viewer).await.is_some_and(|v| v.allowed));

@@ -34,9 +34,11 @@ pub(crate) fn confidence_of(inp: &Inputs) -> (u8, Vec<String>) {
 pub struct QueueQuery {
     /// Only this library.
     pub library: Option<i64>,
-    /// Only this state: `unmatched`, `low`, `ok`, `manual` or `none`. Empty: what needs a look (`unmatched` and `low`).
+    /// Only this state: `unmatched`, `low`, `ok`, `manual` or `none`. Empty or `review`: what needs a look (`unmatched` and `low`); `all` is everything.
     pub state: Option<String>,
-    /// At most this many (1 to 200, default 50).
+    /// Only titles whose name or file name holds this text, in any case.
+    pub search: Option<String>,
+    /// At most this many (1 to 500, default 100).
     pub limit: Option<usize>,
     /// Rows to skip.
     pub offset: usize,
@@ -67,6 +69,16 @@ pub struct QueueRow {
     pub reasons: Vec<String>,
     /// What the background search found.
     pub suggestions: Vec<Candidate>,
+    /// The id of its match at its service.
+    pub provider_id: Option<String>,
+    /// Its service's name, for showing.
+    pub source_label: Option<String>,
+    /// Its page at the service.
+    pub url: Option<String>,
+    /// Its picture now.
+    pub poster: String,
+    /// When it last changed.
+    pub updated_at: i64,
 }
 
 /// A page of the queue.
@@ -76,6 +88,8 @@ pub struct MatchQueue {
     pub rows: Vec<QueueRow>,
     /// How many there are in all.
     pub total: usize,
+    /// How many titles each tab holds, before the search: `review`, `unmatched`, `low`, `ok`, `manual`, `none`, `all`.
+    pub counts: std::collections::BTreeMap<String, usize>,
 }
 
 /// How a background search is doing.
@@ -119,7 +133,7 @@ impl Library {
     }
 }
 
-/// Titles of a library that are looked up, by id.
+/// Titles of a library (or of every library) that are looked up, by id.
 fn queue_ids(c: &Connection, library: Option<i64>) -> Result<Vec<i64>, Error> {
     let mut sql = String::from(
         "SELECT i.id FROM items i JOIN libraries l ON l.id = i.library_id
@@ -138,7 +152,7 @@ fn queue_ids(c: &Connection, library: Option<i64>) -> Result<Vec<i64>, Error> {
     Ok(rows)
 }
 
-fn row_of(inp: &Inputs) -> QueueRow {
+fn row_of(inp: &Inputs, updated_at: i64) -> QueueRow {
     let (confidence, reasons) = confidence_of(inp);
     let t = &inp.title.state;
     QueueRow {
@@ -153,7 +167,16 @@ fn row_of(inp: &Inputs) -> QueueRow {
         confidence,
         reasons,
         suggestions: t.meta.suggestions.clone(),
+        provider_id: t.provider.as_ref().map(|(_, id)| id.clone()),
+        source_label: t.provider.as_ref().map(|(s, _)| s.label()),
+        url: t.provider.as_ref().map(|(s, id)| wms_metadata::matching::source_url(s, id)).filter(|u| !u.is_empty()),
+        poster: t.field("poster").into(),
+        updated_at,
     }
+}
+
+fn updated_at(c: &Connection, id: i64) -> i64 {
+    c.query_row("SELECT updated_at FROM items WHERE id = ?1", [id], |r| r.get(0)).unwrap_or(0)
 }
 
 impl Library {
@@ -162,29 +185,48 @@ impl Library {
         self.db
             .read(move |c| {
                 let want = |s: &str| match q.state.as_deref() {
-                    None | Some("") | Some("needs-look") => s == "unmatched" || s == "low",
+                    None | Some("") | Some("review") | Some("needs-look") => s == "unmatched" || s == "low",
                     Some("all") => true,
                     Some(w) => w == s,
                 };
-                let limit = q.limit.unwrap_or(50).clamp(1, 200);
-                let mut rows = Vec::new();
-                let mut total = 0;
+                let limit = q.limit.unwrap_or(100).clamp(1, 500);
+                let search = q.search.as_deref().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty());
+                let mut counts: std::collections::BTreeMap<String, usize> =
+                    ["review", "unmatched", "low", "ok", "manual", "none", "all"]
+                        .iter()
+                        .map(|k| ((*k).to_owned(), 0))
+                        .collect();
+                let mut shown = Vec::new();
                 for id in queue_ids(c, q.library)? {
                     let inp = match read_inputs(c, id) {
                         Ok(i) => i,
                         Err(Error::NotFound | Error::Invalid { .. }) => continue,
                         Err(e) => return Err(e),
                     };
-                    let row = row_of(&inp);
+                    let row = row_of(&inp, updated_at(c, id));
+                    *counts.entry("all".into()).or_default() += 1;
+                    *counts.entry(row.state.clone()).or_default() += 1;
+                    if row.state == "unmatched" || row.state == "low" {
+                        *counts.entry("review".into()).or_default() += 1;
+                    }
                     if !want(&row.state) {
                         continue;
                     }
-                    total += 1;
-                    if total > q.offset && rows.len() < limit {
-                        rows.push(row);
+                    if let Some(t) = &search
+                        && !row.title.to_lowercase().contains(t.as_str())
+                        && !row.file_name.to_lowercase().contains(t.as_str())
+                    {
+                        continue;
                     }
+                    shown.push(row);
                 }
-                Ok(MatchQueue { rows, total })
+                // The least sure first, then by name.
+                shown.sort_by(|a, b| {
+                    a.confidence.cmp(&b.confidence).then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+                });
+                let total = shown.len();
+                let rows = shown.into_iter().skip(q.offset).take(limit).collect();
+                Ok(MatchQueue { rows, total, counts })
             })
             .await
     }
@@ -230,8 +272,9 @@ impl Library {
                 for id in queue_ids(c, library)? {
                     if let Ok(inp) = read_inputs(c, id) {
                         let (conf, _) = confidence_of(&inp);
-                        let row = row_of(&inp);
-                        if row.state == "unmatched" || (row.state == "low" && conf < 70) {
+                        let row = row_of(&inp, 0);
+                        if row.suggestions.is_empty() && (row.state == "unmatched" || (row.state == "low" && conf < 70))
+                        {
                             out.push(id);
                         }
                     }
@@ -241,8 +284,8 @@ impl Library {
             .await?;
         self.set_suggest(|st| st.total = ids.len());
         each(self.suggest_status());
-        let mut touched = std::collections::BTreeSet::new();
         let mut rep = SuggestReport::default();
+        let mut touched = std::collections::BTreeSet::new();
         for id in ids {
             if stop.load(Ordering::Relaxed) {
                 rep.stopped = true;
@@ -258,13 +301,13 @@ impl Library {
                 }
                 Err(e) => return Err(e),
             };
-            touched.insert(inp.title.library_id);
             let res = s.meta.search(&crate::describe::run::query_for(&inp)).await;
             rep.looked += 1;
             match pick_suggestions(&res) {
                 Ok(list) => {
                     let found = !list.is_empty();
                     let country = inp.lib.country.clone();
+                    touched.insert(inp.title.library_id);
                     self.db
                         .write(move |tx| {
                             let mut t = store::load(tx, id)?;
@@ -291,6 +334,7 @@ impl Library {
             self.set_suggest(|st| st.done += 1);
             each(self.suggest_status());
         }
+        rep.stopped |= stop.load(Ordering::Relaxed);
         for library in touched {
             self.core.tell(Change::Items { library });
         }

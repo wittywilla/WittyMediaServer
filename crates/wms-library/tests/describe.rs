@@ -187,7 +187,7 @@ async fn a_corrected_match_survives_refresh_and_rescan() {
         .await
         .unwrap();
     assert_eq!(who, Some(1));
-    w.library.refresh_item(id, None, &s).await.unwrap();
+    w.library.refresh_item(id, None, None, &s).await.unwrap();
     assert_eq!(provider(&w, id).await.0.as_deref(), Some("12"));
     // A rescan rewrites the item row from the file name.
     w.db.write(move |tx| {
@@ -211,7 +211,7 @@ async fn locked_fields_survive_everything() {
     let mut ch = BTreeMap::new();
     ch.insert("overview".to_string(), "Mine.".to_string());
     w.library.edit_item(id, ch, true, None).await.unwrap();
-    w.library.refresh_item(id, None, &s).await.unwrap();
+    w.library.refresh_item(id, None, None, &s).await.unwrap();
     assert_eq!(fields(&w, id).await["overview"], "Mine.");
     w.db.write(move |tx| {
         Ok::<_, wms_library::Error>(tx.execute("UPDATE items SET overview = 'Other' WHERE id = ?1", [id])?)
@@ -1263,7 +1263,7 @@ async fn the_describe_futures_stay_small() {
     let sizes = [
         ("describe_items", std::mem::size_of_val(&w.library.describe_items(1, &[1], false, &s))),
         ("match_apply", std::mem::size_of_val(&w.library.match_apply(1, Source::Tmdb, "1", None, None, &s))),
-        ("refresh_item", std::mem::size_of_val(&w.library.refresh_item(1, None, &s))),
+        ("refresh_item", std::mem::size_of_val(&w.library.refresh_item(1, None, None, &s))),
     ];
     for (name, size) in sizes {
         assert!(size <= LIMIT, "{name} is {size} bytes as a future");
@@ -1289,6 +1289,36 @@ fn timed(mut command: std::process::Command, secs: u64) -> bool {
             }
         }
     }
+}
+
+#[tokio::test]
+async fn spreading_writes_a_wittyinfos_skips_and_pictures_beside_the_media_and_leaves_what_is_there() {
+    // RT4-162 to RT4-164: the other way round from gathering. The file the server keeps for a film gives a skip file
+    // and its picture; a skip file that is there already is never replaced.
+    use wms_library::{ConvertOptions, InfoTarget, StopFlag};
+    use wms_scan::sidecars::wittyinfo_edit::{Archive, ImageChange};
+    let w = world().await;
+    let id = add_film(&w, "Lamp (2011)/Lamp (2011).mkv").await;
+    let dir = w.media.join("Lamp (2011)");
+    let mut file = Archive::new("item");
+    file.manifest.insert("segments".into(), json!([{"type": "intro", "start": 10, "end": 40}]));
+    file.change_images("poster", ImageChange { picture: png(), ext: ".png".into(), ..ImageChange::default() }).unwrap();
+    w.library.info_save(InfoTarget::Item(id), file, "Someone", "1", "2026-12-18T10:00:00Z", false).await.unwrap();
+
+    let (s, _) = sources(&w, lantern_fetch(), config());
+    let s = with_saving(s);
+    let options = ConvertOptions { beside: false, ..ConvertOptions::default() };
+    let told = |_: usize, _: usize, _: &str| {};
+    let rep = w.library.spread_info(&[1], &options, &s, &StopFlag::default(), &told).await.unwrap();
+    assert_eq!((rep.titles, rep.titles_converted, rep.failed), (1, 1, 0), "{rep:?}");
+    let skips = std::fs::read_to_string(dir.join("Lamp (2011).skip.json")).unwrap();
+    assert!(skips.contains("\"intro\"") && skips.contains("10"), "{skips}");
+    assert!(dir.join("Lamp (2011)-poster.png").is_file(), "the poster went beside the film");
+
+    // What is there is left as it is.
+    std::fs::write(dir.join("Lamp (2011).skip.json"), r#"{"intro":{"start":1,"end":2}}"#).unwrap();
+    w.library.spread_info(&[1], &options, &s, &StopFlag::default(), &told).await.unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join("Lamp (2011).skip.json")).unwrap(), r#"{"intro":{"start":1,"end":2}}"#);
 }
 
 // LIB-030: the title, year and lookup a naming rule gives are what the services are asked about.

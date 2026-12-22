@@ -250,7 +250,7 @@ async fn a_shared_feature_is_called_within_its_contract() {
     let contract = json!({"$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
         "name": "maths.add", "title": "Adding", "version": "1.2.0", "calls": [{"name": "add",
         "request": {"type": "object", "required": ["a", "b"], "properties": {"a": number, "b": number}},
-        "response": {"type": "object", "required": ["sum"], "properties": {"sum": number, "for": number}},
+        "response": {"type": "object", "required": ["sum"], "properties": {"sum": number, "for": {"type": "string"}}},
         "examples": [{"request": {"a": 1, "b": 2}, "response": {"sum": 3}}]}]});
     let user = |id: &str, range: &str| {
         let permissions = [ask("features.use", json!({"features": ["maths.add"]}))];
@@ -270,10 +270,10 @@ async fn a_shared_feature_is_called_within_its_contract() {
     assert_eq!((f.name.as_str(), f.version.as_str(), f.provider.as_str()), ("maths.add", "1.2.0", "maths"));
     let sum = |a: Value, b: Value| json!({"a": a, "b": b});
     let got = tv.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap();
-    assert_eq!(got, json!({"sum": 5, "for": 0}));
+    assert_eq!(got, json!({"sum": 5, "for": "nobody"}));
     let as_sam = m.host_client("tv", Some(sam())).unwrap();
     let got = as_sam.call_feature("maths.add", "add", &sum(json!(2), json!(3))).await.unwrap();
-    assert_eq!(got["for"], 2, "the provider acts for whoever the caller does");
+    assert_eq!(got["for"], "2", "the provider acts for whoever the caller does");
     assert_eq!(code(tv.call_feature("maths.add", "add", &sum(json!("2"), json!(3))).await), "WM3002", "the request");
     assert_eq!(code(tv.call_feature("maths.add", "add", &sum(json!(13), json!(0))).await), "WM3006", "the answer");
     assert_eq!(code(tv.call_feature("maths.add", "minus", &sum(json!(1), json!(0))).await), "WM4001");

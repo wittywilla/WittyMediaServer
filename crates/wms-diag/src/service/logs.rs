@@ -596,6 +596,11 @@ impl Diag {
             .collect()
     }
 
+    /// The log topics that are on, by module.
+    pub async fn module_topics(&self) -> Result<BTreeMap<String, Vec<String>>, Error> {
+        Ok(Self::modules_of(&self.load().await?).into_iter().map(|(id, m)| (id, m.topics)).collect())
+    }
+
     /// Applies what was saved: levels, recorders, modules and the folder.
     pub(super) async fn apply_saved(&self) -> Result<(), Error> {
         let saved = self.load().await?;

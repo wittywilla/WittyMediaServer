@@ -559,7 +559,7 @@ fn a_server_in(range: &str) -> Option<String> {
     near.map(|v| v.to_string()).find(|v| range_fits(range, v, None))
 }
 
-/// Whether a permission reaches further than the one agreed to: more hosts, ports or programs.
+/// Whether a permission reaches further than the one agreed to: more hosts, ports, programs or images.
 fn wider(old: &Permission, new: &Permission) -> bool {
     fn more<T: PartialEq>(old: &[T], new: &[T]) -> bool {
         new.iter().any(|n| !old.contains(n))
@@ -568,6 +568,7 @@ fn wider(old: &Permission, new: &Permission) -> bool {
     (!old.any && (new.any || more(&old.hosts, &new.hosts)))
         || more(&old.programs, &new.programs)
         || more(&old.devices, &new.devices)
+        || more(&old.images, &new.images)
         || more(&old.features, &new.features)
         || more(&ports(old), &ports(new))
 }
@@ -1503,7 +1504,8 @@ impl Modules {
                 Err(error) => tracing::warn!(module = row.id, %error, "the libraries' folders couldn't be read"),
             }
         }
-        let now = match self.build(row, &folders, &waived, &signed_by) {
+        let engine = self.engine_for(row).await;
+        let now = match self.build(row, &folders, engine, &waived, &signed_by) {
             Err(Error::Damaged(why)) => {
                 self.mark_damaged(&row.id, &row.version, &why).await?;
                 return Err(Error::Damaged(why));

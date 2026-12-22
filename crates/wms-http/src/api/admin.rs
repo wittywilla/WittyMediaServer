@@ -179,6 +179,7 @@ impl App {
             languages: None,
             secure: false,
             site: None,
+            road: crate::gate::Road::default(),
         }
     }
 

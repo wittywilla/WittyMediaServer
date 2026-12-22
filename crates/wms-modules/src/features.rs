@@ -79,7 +79,7 @@ impl Inner {
             return Err(missing(format!("shared feature {name:?} here")));
         }
         let lease = run.acquire().await?;
-        let asked = crate::asked(self, &m.manifest.id, &m, person, c.session, process, FEATURE_TIME);
+        let asked = crate::asked(self, &m.manifest.id, &m, person, c.came(), process, FEATURE_TIME);
         if let Some(token) = crate::host::token_now() {
             self.made_on(&asked, &token);
         }

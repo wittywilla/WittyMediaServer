@@ -25,6 +25,8 @@ export interface Problem {
   triesLeft?: number
   /** With too_many_tries: when to try again. Retry-After says the same in seconds. */
   retryAt?: string
+  /** How many seconds to wait before trying again, when waiting helps. Retry-After says the same. */
+  retryAfter?: number
 }
 
 /** One wrong field of a request. */
@@ -5044,6 +5046,26 @@ export interface ModuleActionList {
   playerControls: ModulePlayerControl[]
 }
 
+/** Exactly one of item and key. */
+export interface ModulePlay {
+  module: string
+  item?: string
+  /** The module's own name of it, such as station/7. */
+  key?: string
+  /** Seconds in to begin at, 0 or more. Left out, where the person stopped. */
+  at?: number
+}
+
+export interface ModulePlayProgress {
+  /** Seconds in, 0 or more. */
+  position: number
+  /** Whether it was played to the end, when that is known. */
+  watched?: boolean
+  paused?: boolean
+  /** Which of the queue plays now, from 0, when the player went on by itself. */
+  place?: number
+}
+
 export interface ModuleStepRan {
   /** The route of the app to open, such as /page/x or /views/module/view. */
   to?: string
@@ -5118,9 +5140,12 @@ export interface View {
   features: ViewFeature[]
 }
 
-/** From extends.players: Play of an item of one of these kinds opens the view with params {item}. */
+/** From extends.players: Play of an item of one of these kinds opens the view with params {item}, or with open is asked for with openModulePlay. */
 export interface ViewPlayer {
+  /** Empty for a player that has no view. */
   view: string
+  /** The app's own player plays what openModulePlay answers. */
+  open?: boolean
   mediaKinds: string[]
   /** The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view. */
   stream?: string
@@ -5153,6 +5178,8 @@ export interface ModuleViews {
   name: string
   /** The bridge version its views speak, for hello. */
   api: string
+  /** What the server can do, for hello: people when there is more than one person. The app adds what it can do itself, such as cast and share. */
+  can: string[]
   views: View[]
   players: ViewPlayer[]
   readers: ViewReader[]
@@ -8850,6 +8877,7 @@ export type SettingsFileMistakeKind = 'name' | 'value' | 'syntax' | (string & {}
 export const LIMITS = {
   Problem: {
     triesLeft: { minimum: 0 },
+    retryAfter: { minimum: 1 },
   },
   OwnerNotice: {
     notice: { maxLength: 8000 },
@@ -9369,6 +9397,14 @@ export const LIMITS = {
   },
   ModuleBoxWaiver: {
     without: { maxItems: 16 },
+  },
+  ModulePlay: {
+    module: { minLength: 1, maxLength: 64 },
+    item: { minLength: 1, maxLength: 200 },
+    key: { minLength: 1, maxLength: 200 },
+  },
+  ModulePlayProgress: {
+    place: { minimum: 0 },
   },
   ModuleChange: {
     grants: { maxItems: 64 },
@@ -12420,6 +12456,31 @@ export const listModuleMenus = (http: Http, options?: Options): Promise<ModuleMe
 
 /** The buttons modules add to titles and libraries, and the controls they add to the player, for this person. */
 export const listModuleActions = (http: Http, options?: Options): Promise<ModuleActionList> => http.json('GET', '/modules/actions', undefined, options)
+
+/** Play something of a module's in the app's own player. */
+export const openModulePlay = (http: Http, body: ModulePlay, options?: Options): Promise<Response> => http.raw('POST', '/module-plays', body, options)
+
+/** Fresh addresses for what a module plays. Ask 60 seconds before ttl runs out. */
+export const renewModulePlay = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('POST', `/playbacks/${segment(playbackId)}/renew`, undefined, options)
+
+/**
+ * What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getModulePlayNowPath = (playbackId: string): string => `/playbacks/${segment(playbackId)}/now`
+
+/** What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying. */
+export const getModulePlayNow = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('GET', getModulePlayNowPath(playbackId), undefined, options)
+
+/** Go on with what comes next. */
+export const nextModulePlay = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('POST', `/playbacks/${segment(playbackId)}/next`, undefined, options)
+
+/** Go back to what came before, as nextModulePlay goes on. */
+export const previousModulePlay = (http: Http, playbackId: string, options?: Options): Promise<Response> => http.raw('POST', `/playbacks/${segment(playbackId)}/previous`, undefined, options)
+
+/** How far the player is. Send it every 10 seconds, when it is paused or goes on, and when stopping. */
+export const saveModulePlayProgress = (http: Http, playbackId: string, body: ModulePlayProgress, options?: Options): Promise<void> => http.none('PUT', `/playbacks/${segment(playbackId)}/progress`, body, options)
 
 /** Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off. */
 export const runModuleStep = (http: Http, moduleId: string, stepId: string, options?: Options): Promise<ModuleStepRan> => http.json('POST', `/setup/module-steps/${segment(moduleId)}/${segment(stepId)}/run`, undefined, options)

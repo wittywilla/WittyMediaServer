@@ -278,6 +278,34 @@ async fn what_a_module_sets_is_kept_and_what_is_the_same_is_not_written() {
 }
 
 #[tokio::test]
+async fn a_modules_items_and_its_own_words_for_them_are_found() {
+    let w = world().await;
+    let theirs = add(&w.db, &[("movie", "Paper Lanterns", None, None), ("movie", "Night Shift", None, None)]).await;
+    w.library.set_identified_by(theirs[0], Some("tv".into())).await.unwrap();
+    let find = async |module: Option<(String, Vec<i64>)>, word: Option<&str>| -> Vec<i64> {
+        let asked = Asked { module, module_kind: word.map(Into::into), limit: 10, ..Asked::default() };
+        w.library.told(asked).await.unwrap().iter().map(|t| t.id).collect()
+    };
+    assert_eq!(find(Some(("tv".into(), vec![])), None).await, [theirs[0]]);
+    assert_eq!(find(Some(("tv".into(), vec![1])), None).await, theirs, "what is in a library it holds too");
+    assert!(find(Some(("other".into(), vec![])), None).await.is_empty());
+    assert!(find(None, Some("reel")).await.is_empty());
+    let entry = |path: &str, title: &str| Entry {
+        path: path.into(),
+        kind: "clip".into(),
+        title: title.into(),
+        ..Entry::default()
+    };
+    let mut one = entry("a://1", "One");
+    one.module_kind = Some("reel".into());
+    let ids = w.library.put_entries(1, vec![one, entry("a://2", "Two")]).await.unwrap();
+    assert_eq!(find(None, Some("reel")).await, [ids[0]]);
+    // The word goes when the module leaves it out.
+    w.library.put_entries(1, vec![entry("a://1", "One"), entry("a://2", "Two")]).await.unwrap();
+    assert!(find(None, Some("reel")).await.is_empty());
+}
+
+#[tokio::test]
 async fn a_module_changes_a_kind_unless_it_is_fixed_or_holds_others() {
     let w = world().await;
     let ids = add(&w.db, &[("movie", "Paper Lanterns", None, None), ("movie", "Night Shift", None, None)]).await;
@@ -301,7 +329,10 @@ async fn a_module_changes_a_kind_unless_it_is_fixed_or_holds_others() {
     })
     .await
     .unwrap();
-    assert!(w.library.edit_for_module(fixed, as_show()).await.unwrap().is_none());
+    let both = Edit { title: Some("Another".into()), ..as_show() };
+    assert!(matches!(w.library.edit_for_module(fixed, both).await, Err(wms_library::Error::Conflict(_))));
+    let told = w.library.told(Asked { ids: Some(vec![fixed]), limit: 1, ..Asked::default() }).await.unwrap();
+    assert_eq!(told[0].title, "Night Shift", "nothing of a refused change is kept");
     assert_eq!(kind(fixed).await, "movie", "what was fixed by hand wins");
     let odd = Edit { kind: Some("episode".into()), ..Edit::default() };
     assert!(w.library.edit_for_module(ids[0], odd).await.is_err());

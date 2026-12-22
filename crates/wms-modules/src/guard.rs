@@ -16,6 +16,9 @@ use witty_api::{
     module::{Person, PersonKindsOff},
 };
 use witty_doc::Doc;
+/// What is off for someone, as far as a module's parts go: the modules' own switches, each with its module's id before it,
+/// and the kinds of thing. The default has nothing off.
+pub use witty_manifest::parental::Limits as PartsOff;
 pub(crate) use witty_manifest::parental::screens;
 use witty_manifest::{Manifest, parental, parental::Part};
 
@@ -23,6 +26,17 @@ use crate::{Error, Modules};
 
 /// The category, and the kind of library, of games.
 const GAMES: &str = "games";
+
+/// What is off for a person.
+pub fn parts_off(p: &Person) -> PartsOff {
+    let kind = |k: &PersonKindsOff| match k {
+        PersonKindsOff::Game => "game",
+        PersonKindsOff::Video => "video",
+        PersonKindsOff::Music => "music",
+        PersonKindsOff::Read => "read",
+    };
+    PartsOff { switches: p.limits.clone(), kinds_off: p.kinds_off.iter().map(|k| kind(k).to_owned()).collect() }
+}
 
 /// A part of a module, by the id the module gave it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,18 +103,18 @@ impl Guards {
         }
     }
 
-    /// Whether a part is there for someone with these switches off, each said with its module's id before it.
-    pub(crate) fn allow(&self, off: &[String], want: Want<'_>) -> bool {
+    /// Whether a part is there for someone with this off.
+    pub(crate) fn allow(&self, off: &PartsOff, want: Want<'_>) -> bool {
         self.allow_kept(off, &self.kept(want))
     }
 
     /// The same, of one that was kept.
-    pub(crate) fn allow_kept(&self, off: &[String], part: &Kept) -> bool {
+    pub(crate) fn allow_kept(&self, off: &PartsOff, part: &Kept) -> bool {
         // The SDK hides nothing it doesn't know. Here a part the module doesn't have is off.
         !self.hidden(part, Some(off)) && self.known.contains(&(part.0, part.1.clone()))
     }
 
-    fn hidden(&self, part: &Kept, off: Option<&[String]>) -> bool {
+    fn hidden(&self, part: &Kept, off: Option<&PartsOff>) -> bool {
         match part.0 {
             // A book's operations go with the readers of books too.
             Part::Route => self.switched.operation_hidden(&part.1, off),
@@ -114,13 +128,13 @@ impl Guards {
         self.hidden(&self.kept(want), None)
     }
 
-    /// The manifest as someone with these switches off gets it: what is off is in none of its lists.
-    pub(crate) fn manifest_for(&self, m: &Manifest, off: &[String]) -> Manifest {
+    /// The manifest as someone with this off gets it: what is off is in none of its lists.
+    pub(crate) fn manifest_for(&self, m: &Manifest, off: &PartsOff) -> Manifest {
         self.switched.manifest_for(m, Some(off))
     }
 
-    /// A screens file as someone with these switches off gets it: what is off isn't in it, nor what leads there.
-    pub(crate) fn screens_for(&self, screens: &Value, off: &[String]) -> Value {
+    /// A screens file as someone with this off gets it: what is off isn't in it, nor what leads there.
+    pub(crate) fn screens_for(&self, screens: &Value, off: &PartsOff) -> Value {
         self.switched.screens_for(screens, Some(off))
     }
 }
@@ -164,7 +178,7 @@ impl Modules {
         if kept_out(&m.manifest, person) {
             return Err(crate::views::off(id));
         }
-        if m.guards.allow(&person.limits, want) { Ok(()) } else { Err(refused(want)) }
+        if m.guards.allow(&parts_off(person), want) { Ok(()) } else { Err(refused(want)) }
     }
 }
 
@@ -191,7 +205,7 @@ mod tests {
             Want::Command("tune"),
             Want::Entry("live"),
         ] {
-            assert!(g.allow(&[], there), "{there:?}");
+            assert!(g.allow(&PartsOff::default(), there), "{there:?}");
         }
         for not in [
             Want::View("guide"),
@@ -201,8 +215,20 @@ mod tests {
             Want::Entry("guide"),
             Want::Operation("tune"),
         ] {
-            assert!(!g.allow(&[], not), "{not:?}");
+            assert!(!g.allow(&PartsOff::default(), not), "{not:?}");
         }
+    }
+
+    #[test]
+    fn what_is_only_for_a_kind_that_is_off_is_off_with_it() {
+        let m: Manifest = serde_json::from_value(json!({"id": "tv", "views": {"pad": {"root": "p"}, "watch": {"root": "w"}},
+            "extends": {"menus": [{"id": "pads", "label": "Pads", "menu": "add", "kinds": ["games"], "run": {"view": "pad"}}]}}))
+        .unwrap();
+        let g = Guards::new(&m, None, &[]);
+        let child = parts_off(&Person { kinds_off: vec![PersonKindsOff::Game], ..Person::default() });
+        assert!(!g.allow(&child, Want::View("pad")) && g.allow(&child, Want::View("watch")));
+        assert!(g.manifest_for(&m, &child).extends.menus.is_empty());
+        assert!(g.allow(&PartsOff::default(), Want::View("pad")));
     }
 
     #[test]

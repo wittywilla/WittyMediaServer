@@ -156,6 +156,10 @@ impl wms_modules::Server for People {
         Box::pin(async { Err(not_here()) })
     }
 
+    fn unrated_allowed(&self, _: i64, _: host::PlayStartKind) -> Answer<'_, bool> {
+        Box::pin(async { Err(not_here()) })
+    }
+
     fn channel_allowed(&self, _: i64, _: wms_modules::ChannelKind) -> Answer<'_, bool> {
         Box::pin(async { Err(not_here()) })
     }
@@ -333,7 +337,7 @@ async fn a_page_an_entry_and_a_section_that_are_off_are_nowhere() {
     let sam = home.server.core.viewer(&home.token).await.unwrap().unwrap();
     let who = wms_modules::Asker {
         person: wms_http::module_person(&sam.account, &sam.limits),
-        session: 1,
+        came: Some(1).into(),
         locale: String::new(),
     };
     for (source, rows) in [("shows", 0), ("nothing", 0), ("calm", 1)] {

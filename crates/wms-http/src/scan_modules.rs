@@ -252,6 +252,7 @@ fn items(mut claims: Vec<Claim>, library_kind: &str) -> Vec<ModuleItem> {
         out.push(ModuleItem {
             // A module that scans one kind of thing may leave the word out.
             kind: said.kind.filter(|k| !k.is_empty()).unwrap_or_else(|| library_kind.to_owned()),
+            word: said.module_kind.filter(|k| !k.is_empty()),
             title,
             size: file.size,
             mtime: file.mtime,

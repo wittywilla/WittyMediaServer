@@ -254,6 +254,8 @@ fn item(t: &Told) -> Item {
         tags: t.tags.clone(),
         updated_at: time(t.updated_at),
         play_route: t.play_route.clone(),
+        module: t.identified_by.clone(),
+        module_kind: t.module_kind.clone(),
         id,
         ..Item::default()
     }
@@ -286,6 +288,8 @@ impl Shelves {
             library,
             kind: q.kind,
             library_kind: q.library_kind,
+            module: q.module,
+            module_kind: q.module_kind,
             min_score: q.min_score,
             sort: q.sort.map(|s| match s {
                 SortBy::Title => ToldSort::Title,
@@ -502,7 +506,13 @@ impl Catalogue for Shelves {
             let n = number(&id).ok_or_else(|| missing("item", &id))?;
             let kind = change.kind.map(|k| wms_modules::kind_word(k).to_owned());
             let edit = Edit { title: change.title, year: change.year, fields: change.fields, kind };
-            let rekinded = self.library.edit_for_module(n, edit).await.map_err(of("item", &id))?;
+            let rekinded = self.library.edit_for_module(n, edit).await.map_err(|e| match e {
+                wms_library::Error::Conflict(_) => {
+                    let why = format!("the kind of {id:?} was set by hand, and stays");
+                    ModuleProblem::new(409, "WM4065", "An administrator chose the kind", why).fix("Leave it as it is.")
+                }
+                e => of("item", &id)(e),
+            })?;
             if let (Some(library), Some(again)) = (rekinded, self.again.get()) {
                 again(library, n);
             }
@@ -675,6 +685,7 @@ impl Catalogue for Shelves {
             let one = |e: LibraryEntry| Entry {
                 path: e.path,
                 kind: e.kind,
+                module_kind: e.module_kind,
                 title: e.title,
                 tags: e.tags,
                 fields: e.fields,
@@ -706,6 +717,14 @@ impl wms_backup::ModulesTold for Backups {
             let told = self.0.before_backup().await;
             told.into_iter().map(|p| wms_backup::ModuleFiles { module: p.module, also: p.also }).collect()
         })
+    }
+
+    fn after_backup(&self, worked: bool) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.0.after_backup(worked))
+    }
+
+    fn before_restore(&self) -> std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send + '_>> {
+        Box::pin(self.0.before_restore())
     }
 }
 
@@ -741,8 +760,7 @@ impl wms_modules::Scans for Scans {
             scan: now.scan,
             done: count(now.done),
             found: count(now.found),
-            // What is known is what each phase has left to do, not how many files the whole scan will look at.
-            total: None,
+            total: now.total.map(count),
             started_at: now.started_at.and_then(time),
         }
     }

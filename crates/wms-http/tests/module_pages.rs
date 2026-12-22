@@ -67,6 +67,10 @@ async fn child() {
         }
         Ok(Answer::message(format!("{who} on {} pressed {item} {n}", q.screen), "success"))
     }
+    /// What it hears of a command that takes the password.
+    async fn wipe(cx: Cx, q: CommandRequest) -> Result<Answer, Problem> {
+        Ok(Answer::message(format!("{} {:?}", cx.confirmed(), q.params), "success"))
+    }
     /// Titles of every sort, one of them not an item at all. The module doesn't ask what the person may see.
     async fn mixed(_: Cx, _: SourceRequest) -> Result<SourceAnswer, Problem> {
         let items = [
@@ -95,6 +99,7 @@ async fn child() {
         Err(Problem::new(409, "ECHO2", "Not signed in", "Sign in to Echo first."))
     }
     let module = Module::new().source("rows", rows).source("kept", kept).source("mixed", mixed).command("add", add);
+    let module = module.command("wipe", wipe);
     let _ = module.source("slow", slow).source("broken", broken).source("asks", asks).run().await;
 }
 
@@ -134,7 +139,7 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
             {"type": "echo.slow", "label": "Slow", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.asks", "label": "Asks", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.mixed", "label": "Mixed", "yields": ["game", "movie", "person"], "cardStyle": "tile"}],
-        "commands": [{"op": "echo:add", "label": "Add"}],
+        "commands": [{"op": "echo:add", "label": "Add"}, {"op": "echo:wipe", "label": "Wipe", "reauth": true}],
         "presets": [{"id": "echo-new", "label": "New echoes", "section": list("fresh", json!({"type": "echo.rows"}))}],
         "navigation": [{"id": "echo", "label": "Echoes", "icon": "tv", "type": "page", "page": "echo",
             "placement": {"web": "primary"}},
@@ -145,7 +150,7 @@ fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) ->
                 list("rows", json!({"type": "echo.rows", "word": "hi"})), list("kept", json!({"type": "echo.kept"})),
                 list("places", json!({"type": "server.settingsPlace", "place": "you.games"})),
                 list("profiles", json!({"type": "server.settingsPlace", "place": "people.profile", "item": "7"})),
-                button("add", "echo:add", json!({"n": 4})),
+                button("add", "echo:add", json!({"n": 4})), button("wipe", "echo:wipe", json!({})),
                 save("server", "echo", "server", json!({"port": 81})),
                 save("mine", "echo", "profile", json!({"theme": "dark"}))]},
             {"id": "echo-own", "kind": "custom", "title": "Your echoes", "slot": "you.games", "sections": []},
@@ -252,7 +257,7 @@ async fn a_module_draws_its_page_and_answers_its_command_while_it_is_on() {
     // How the person chose to see them comes along.
     let who = wms_modules::Asker {
         person: witty_api::module::Person { id: "1".into(), name: "sam".into(), ..Default::default() },
-        session: 1,
+        came: Some(1).into(),
         locale: String::new(),
     };
     let found = server.modules.source("echo", "rows", &who, BTreeMap::new(), (2, 3)).await.unwrap();
@@ -281,6 +286,30 @@ async fn a_module_draws_its_page_and_answers_its_command_while_it_is_on() {
     let (_, menu) = sam.ask("/api/v2/menu", WEB).await;
     assert!(!menu.to_string().contains("Echoes"), "{menu}");
     assert_eq!(sam.press("echo", "echo:add", json!({})).await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_that_takes_the_password_runs_only_with_it() {
+    let (server, _dir) = started().await;
+    let sam = App::of(&server, "sam").await;
+    let (_, page) = sam.page("echo").await;
+    assert!(page.to_string().contains(r#""reauth":"password""#), "the app asks for it: {page}");
+    let with = |password: &str| json!({"n": 1, "confirm": {"password": password}});
+    for (params, status, code) in [
+        (json!({"n": 1}), 403, "WM4062"),
+        (json!({"n": 1, "confirm": "yes"}), 403, "WM4062"),
+        (with("not the password"), 403, "WM2011"),
+    ] {
+        let (got, answer) = sam.press("echo", "echo:wipe", params).await;
+        assert_eq!((got, &answer["code"]), (status, &json!(code)), "{answer}");
+    }
+    let (status, answer) = sam.press("echo", "echo:wipe", with(PASSWORD)).await;
+    assert_eq!(status, 200, "{answer}");
+    let heard = answer["message"].as_str().unwrap();
+    assert!(heard.starts_with("true ") && !heard.contains("confirm\"") && !heard.contains(PASSWORD), "{heard}");
+    // One that doesn't take it: it isn't looked at, and the module doesn't get it either.
+    let (status, answer) = sam.press("echo", "echo:add", with("not the password")).await;
+    assert_eq!((status, &answer["message"]), (200, &json!("sam on echo pressed r1 1")), "{answer}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -540,7 +569,7 @@ async fn a_module_that_is_off_slow_or_broken_is_said_in_plain_words() {
     let (server, _dir) = started().await;
     let who = wms_modules::Asker {
         person: witty_api::module::Person { id: "1".into(), name: "sam".into(), ..Default::default() },
-        session: 1,
+        came: Some(1).into(),
         locale: String::new(),
     };
     let ask = async |name: &str| {

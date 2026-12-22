@@ -194,9 +194,9 @@ pub struct SetupStep {
 pub trait Modules: Send + Sync {
     /// A number that changes whenever a module is turned on or off.
     fn generation(&self) -> u64;
-    /// What every module that is on brings, for someone with these modules' parental switches off (none: all of it).
-    /// Called on a blocking thread.
-    fn brought(&self, off: &[String]) -> Vec<Brought>;
+    /// What every module that is on brings, for someone with these modules' parental switches and these features off
+    /// (none: all of it). Called on a blocking thread.
+    fn brought(&self, off: &[String], features: &[&str]) -> Vec<Brought>;
     /// One question to a data source of a module's, `name` being the source's without the module's.
     fn items<'a>(
         &'a self,
@@ -316,7 +316,7 @@ impl Screens {
         }
         let inner = self.0.clone();
         let make = move || {
-            let mut brought = inner.modules.get().map(|m| m.brought(&off.switches)).unwrap_or_default();
+            let mut brought = inner.modules.get().map(|m| m.brought(&off.switches, &off.features)).unwrap_or_default();
             brought.retain(|b| {
                 !off.channels.contains(&b.module.as_str())
                     && !b.categories.iter().any(|c| off.features.contains(&c.as_str()))

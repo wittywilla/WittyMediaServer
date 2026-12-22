@@ -852,6 +852,9 @@ impl PlaybackApi for App {
 
     async fn stop_playback(&self, caller: Caller, playback_id: String, query: StopPlaybackQuery) -> Outcome<()> {
         let viewer = caller.viewer()?;
+        if self.stop_module_play(&caller, &playback_id)? {
+            return Ok(().into());
+        }
         let entry = self.playback(&playback_id).await?;
         if entry.account != viewer.account.id && !viewer.is_admin() {
             return Err(Problem::not_found());

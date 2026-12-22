@@ -2253,6 +2253,44 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["modules", "actions"])?, None::<&()>).await
     }
 
+    /// Play something of a module's in the app's own player.
+    pub async fn open_module_play(&self, body: &ModulePlay) -> Result<bytes::Bytes, Error> {
+        self.exchange(Method::POST, path(&["module-plays"])?, Some(body)).await
+    }
+
+    /// Fresh addresses for what a module plays. Ask 60 seconds before ttl runs out.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn renew_module_play_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "renew"])
+    }
+
+    /// What is on now, such as a station's song. Ask every 15 seconds while it plays, when the stream says nowPlaying.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_module_play_now_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "now"])
+    }
+
+    /// Go on with what comes next.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn next_module_play_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "next"])
+    }
+
+    /// Go back to what came before, as nextModulePlay goes on.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn previous_module_play_path(&self, playback_id: &str) -> Result<String, Error> {
+        path(&["playbacks", playback_id, "previous"])
+    }
+
+    /// How far the player is. Send it every 10 seconds, when it is paused or goes on, and when stopping.
+    pub async fn save_module_play_progress(&self, playback_id: &str, body: &ModulePlayProgress) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["playbacks", playback_id, "progress"])?, Some(body)).await
+    }
+
     /// Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off.
     pub async fn run_module_step(&self, module_id: &str, step_id: &str) -> Result<ModuleStepRan, Error> {
         self.send(Method::POST, path(&["setup", "module-steps", module_id, step_id, "run"])?, None::<&()>).await

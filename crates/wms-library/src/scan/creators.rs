@@ -266,6 +266,13 @@ pub(crate) fn keep(c: &Connection, item: i64, made: &Made, at: i64) -> Result<()
                WHERE item_id = ?1 AND length(upload_date) >= 4)",
             [item],
         )?;
+        // And the creator they chose is still its studio and its artist.
+        c.execute(
+            "UPDATE items SET studios = json_array(cr.name), artist = cr.name
+             FROM creator_items ci JOIN creators cr ON cr.id = ci.creator_id
+             WHERE ci.item_id = items.id AND items.id = ?1",
+            [item],
+        )?;
     } else {
         let creator = ensure(c, library, &made.who, at)?;
         c.execute(

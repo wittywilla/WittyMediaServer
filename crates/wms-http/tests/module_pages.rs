@@ -616,7 +616,7 @@ async fn a_listed_command_runs_for_the_session_it_was_listed_to_and_no_other() {
     let (server, _dir) = started().await;
     let owner = server.owner().await;
     let child =
-        NewAccount { name: "kit".into(), password: Some(PASSWORD.into_secret()), role: Role::Child, picture: None };
+        NewAccount { name: "kit".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
     owner.create_account(&child).await.unwrap();
     let (films, songs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let library = |name: &str, kind, dir: &tempfile::TempDir| LibraryInput {

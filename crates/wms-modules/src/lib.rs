@@ -65,7 +65,7 @@ pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use uploads::{UploadMeta, UploadReader};
 pub use witty_api::Problem as ModuleProblem;
-pub use witty_api::module::{JobResult, JobRunWhy, Person};
+pub use witty_api::module::{CheckResult, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.
@@ -86,6 +86,11 @@ const ROUTE_TIME: Duration = Duration::from_secs(30);
 
 /// The longest a job may run when its manifest says nothing.
 const JOB_TIME: Duration = Duration::from_secs(3600);
+/// How long one of a module's own checks may take, how much longer when the module has to be started for it, and how
+/// many of them are asked.
+const CHECK_TIME: Duration = Duration::from_secs(5);
+const CHECK_START_TIME: Duration = Duration::from_secs(10);
+const MOST_CHECKS: usize = 32;
 
 /// What can go wrong with the modules.
 #[derive(Debug, thiserror::Error)]
@@ -229,6 +234,17 @@ struct How {
     command: Option<Vec<String>>,
     still: bool,
     no_forks: bool,
+}
+
+/// What a module answered to one of its own checks.
+#[derive(Debug, Clone)]
+pub struct Checked {
+    /// The check, as the module's manifest names it.
+    pub id: String,
+    /// What it asks, in words.
+    pub label: String,
+    /// How it is, or why the module couldn't say.
+    pub answer: Result<CheckResult, Problem>,
 }
 
 /// A module that is on.
@@ -705,6 +721,35 @@ impl Modules {
         let answer = c.run_job(job, &run).await;
         drop(held);
         answer
+    }
+
+    /// Asks a module that is on every check it declares, one after another: the questions an administrator's diagnostics
+    /// ask. One that rests is started for it. A module that is off, or has no checks, answers nothing.
+    pub async fn run_checks(&self, id: &str) -> Vec<Checked> {
+        let m = self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        let Some(m) = m else { return Vec::new() };
+        let mut answers = Vec::new();
+        for check in m.manifest.extends.checks.iter().take(MOST_CHECKS) {
+            let process = if check.process.is_empty() { m.manifest.main().unwrap_or("main") } else { &check.process };
+            let ask = async {
+                let p = m.processes.get(process).ok_or_else(|| {
+                    Problem::new(404, "WM5004", "The module is off", format!("{id} has no process {process}"))
+                })?;
+                let l = p.acquire().await?;
+                let asked = asked(&self.0, id, &m, None, None, process, CHECK_TIME);
+                witty_api::module::ModuleClient(l.client(&asked)?.0.within(CHECK_TIME)).run_check(&check.id).await
+            };
+            let answer = tokio::time::timeout(CHECK_START_TIME + CHECK_TIME, ask).await.unwrap_or_else(|_| {
+                Err(Problem::new(504, "WM5001", "The process didn't start", format!("{id} didn't start in time")))
+            });
+            // A module that hangs or can't start does so for each of its checks: once is enough to wait for.
+            let stuck = answer.as_ref().is_err_and(|problem| (502..=504).contains(&problem.status));
+            answers.push(Checked { id: check.id.clone(), label: check.label.clone(), answer });
+            if stuck {
+                break;
+            }
+        }
+        answers
     }
 
     /// A client of the Host API as one of a module's processes, acting for `person` when there is one: for tests,

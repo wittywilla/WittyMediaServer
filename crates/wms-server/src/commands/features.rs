@@ -6,8 +6,8 @@
 
 use std::future::Future;
 
-use wms_diag::doctor::{FeatureState, Features, ModuleHealth, ModuleOps, OverrideState, P2pState};
-use wms_modules::{Actor, Error, Installed, Managed, Modules, Risk, State};
+use wms_diag::doctor::{FeatureState, Features, ModuleFinding, ModuleHealth, ModuleOps, OverrideState, P2pState};
+use wms_modules::{Actor, Checked, Error, Installed, Managed, Modules, Risk, State};
 
 /// The parts of a running server the doctor asks. The doctor runs on a blocking thread, where waiting is fine.
 pub struct Live {
@@ -68,7 +68,41 @@ async fn modules(m: &Modules) -> Result<(Vec<ModuleHealth>, Vec<OverrideState>),
     let list = m.list().await.map_err(|error| error.to_string())?;
     let kept = |id: &str| managed.iter().find(|(k, _)| k == id).map(|(_, k)| k);
     let overrides = list.iter().filter_map(|i| skipped(i, kept(&i.id)?)).collect();
-    Ok((list.iter().map(|i| health(i, kept(&i.id))).collect(), overrides))
+    let mut all = Vec::with_capacity(list.len());
+    for i in &list {
+        let mut h = health(i, kept(&i.id));
+        // One module at a time: a small computer shouldn't start all of them at once.
+        if h.state == "installed" && h.running {
+            said(&mut h, m.run_checks(&i.id).await);
+        }
+        all.push(h);
+    }
+    Ok((all, overrides))
+}
+
+/// What a module says is wrong, in its own words, each cut to a length that fits a page.
+fn said(h: &mut ModuleHealth, answers: Vec<Checked>) {
+    const LONGEST: usize = 300;
+    let short =
+        |s: String| if s.chars().count() > LONGEST { s.chars().take(LONGEST).chain(['…']).collect() } else { s };
+    for a in answers {
+        match a.answer {
+            Ok(r) if r.ok => {}
+            Ok(r) => h.findings.push(ModuleFinding {
+                check: a.id.clone(),
+                key: a.id.clone(),
+                severity: "warn".into(),
+                title: format!("{}: {}", h.name, short(a.label)),
+                what: short(r.detail.unwrap_or_else(|| "The module found a problem, and didn't say more.".into())),
+                steps: r.fix.map(short).into_iter().collect(),
+            }),
+            Err(problem) if h.ask_error.is_empty() => {
+                h.ask_error = short(if problem.detail.is_empty() { problem.title } else { problem.detail });
+            }
+            Err(_) => {}
+        }
+        h.checks.push(a.id);
+    }
 }
 
 /// How a module is, in the doctor's words.
@@ -165,6 +199,40 @@ mod tests {
         let crashed = module(true, Some((State::Disabled, "exit code 1".into())));
         assert_eq!(said(&crashed, None), ("installed".into(), false, "exit code 1".into()));
         assert_eq!(said(&module(false, None), None).0, "disabled");
+    }
+
+    #[test]
+    fn what_a_module_finds_wrong_is_said_in_its_words() {
+        let answer = |id: &str, answer| Checked { id: id.into(), label: format!("Is {id} well"), answer };
+        let wrong = |detail: Option<&str>, fix: Option<&str>| {
+            Ok(wms_modules::CheckResult { ok: false, detail: detail.map(Into::into), fix: fix.map(Into::into) })
+        };
+        let mut h = ModuleHealth { name: "One".into(), ..ModuleHealth::default() };
+        said(
+            &mut h,
+            vec![
+                answer("disk", Ok(wms_modules::CheckResult { ok: true, ..Default::default() })),
+                answer("tuner", wrong(Some("The tuner is gone."), Some("Plug it in."))),
+                answer("words", wrong(Some(&"é".repeat(1000)), None)),
+                answer("silent", wrong(None, None)),
+                answer(
+                    "lost",
+                    Err(wms_modules::ModuleProblem::new(404, "WM3007", "There is no such operation", "the check lost")),
+                ),
+            ],
+        );
+        assert_eq!(h.checks, ["disk", "tuner", "words", "silent", "lost"]);
+        assert_eq!(h.ask_error, "the check lost");
+        let told: Vec<_> = h.findings.iter().map(|f| (f.check.as_str(), f.title.as_str(), f.steps.len())).collect();
+        let expected = [
+            ("tuner", "One: Is tuner well", 1),
+            ("words", "One: Is words well", 0),
+            ("silent", "One: Is silent well", 0),
+        ];
+        assert_eq!(told, expected);
+        assert_eq!(h.findings[0].what, "The tuner is gone.");
+        assert_eq!(h.findings[1].what.chars().count(), 301);
+        assert!(!h.findings[2].what.is_empty());
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -1462,12 +1462,10 @@
     "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
   },
   "setting remoteAccess.maxHeight": {
-    "planned": "system: playback keeps to the picture size set for away (the setting is kept and checked)",
-    "by": "RT1-168"
+    "covered-by": "RT1-168 + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
   },
   "setting remoteAccess.maxBitrate": {
-    "planned": "system: playback keeps to the bitrate set for away (the setting is kept and checked)",
-    "by": "RT1-168"
+    "covered-by": "RT1-168 + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
   },
   "setting moduleUpdateCheck": {
     "covered-by": "moduleUpdateCheck (crates/wms-settings) + modules_follow_the_settings_for_looking_and_installing, crates/wms-modules/tests/manager.rs"

@@ -137,6 +137,48 @@ pub enum Error {
     Needed(String),
 }
 
+impl Error {
+    /// What whoever runs the server can do about it, when there is something.
+    pub fn advice(&self) -> Option<&'static str> {
+        use std::io::ErrorKind;
+        match self {
+            Error::Network(_) => {
+                Some("Check that this server can reach the internet, then try again in a little while.")
+            }
+            Error::Package(_) => Some(
+                "Nothing changed. A damaged download usually goes away when you try again. If it doesn't, tell whoever publishes the module.",
+            ),
+            Error::Needs { .. } => Some("Install those first."),
+            Error::Io(e) if matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded) => {
+                Some("Free some space on the disk that holds the server's data folder, then try again.")
+            }
+            Error::Io(e) if e.kind() == ErrorKind::PermissionDenied => Some(
+                "Let the server write in its data folder, and run programs from it. A virus scanner can hold a new program for a moment too.",
+            ),
+            _ => None,
+        }
+    }
+
+    /// What happened and what to do about it, fit to show. `None` for what only the log should say.
+    pub fn told(&self) -> Option<String> {
+        use std::io::ErrorKind;
+        let what = match self {
+            Error::Db(_) => return None,
+            Error::Io(e) => match e.kind() {
+                ErrorKind::StorageFull | ErrorKind::QuotaExceeded => "The disk is full.".to_owned(),
+                ErrorKind::PermissionDenied => "The server wasn't allowed to use a file of the module's.".to_owned(),
+                _ => return None,
+            },
+            other => other.to_string(),
+        };
+        Some(match self.advice() {
+            Some(advice) if what.ends_with(['.', '!', '?']) => format!("{what} {advice}"),
+            Some(advice) => format!("{what}. {advice}"),
+            None => what,
+        })
+    }
+}
+
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Self {
         Error::Db(e.into())

@@ -803,11 +803,26 @@ async fn a_module_whose_files_are_gone_is_installed_again() {
 async fn a_package_that_isnt_what_the_catalogue_says_is_refused() {
     let s = Server::with(&[made("one", "1.0.0")]).await;
     made("one", "1.0.0").file("extra", "something else").pack(&s.shop.path("one-1.0.0.wmod"), &s.shop.maker);
-    assert!(s.install(want("one")).await.is_err());
+    let refused = s.install(want("one")).await.unwrap_err();
+    assert!(refused.told().is_some_and(|words| words.contains("Nothing changed.")), "it says what to do: {refused}");
     assert!(s.m.list().await.unwrap().is_empty());
     let left: Vec<_> = std::fs::read_dir(s.data.path().join("modules")).unwrap().flatten().collect();
     assert!(left.is_empty(), "nothing is left behind: {left:?}");
     s.m.stop().await;
+}
+
+#[test]
+fn a_failure_says_what_happened_and_what_to_do() {
+    use std::io::{Error as Io, ErrorKind};
+    let told = |e: Error| e.told().unwrap_or_default();
+    assert!(told(Error::Network("shop.example: timed out".into())).starts_with("shop.example: timed out. Check that"));
+    let needs = Error::Needs { module: "One".into(), needs: "Two".into() };
+    assert_eq!(told(needs), "One needs other modules: Two. Install those first.");
+    assert!(told(Error::Io(Io::from(ErrorKind::StorageFull))).starts_with("The disk is full. Free some space"));
+    assert!(told(Error::Io(Io::from(ErrorKind::PermissionDenied))).contains("Let the server write"));
+    // What only helps someone reading the log stays there.
+    assert_eq!(Error::Io(Io::other("inode 7")).told(), None);
+    assert_eq!(told(Error::Invalid("One has no versions yet.".into())), "One has no versions yet.");
 }
 
 #[tokio::test(flavor = "multi_thread")]

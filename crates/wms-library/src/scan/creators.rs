@@ -259,6 +259,14 @@ pub(crate) fn keep(c: &Connection, item: i64, made: &Made, at: i64) -> Result<()
         c.query_row("SELECT edited FROM creator_items WHERE item_id = ?1", [item], |r| r.get(0)).optional()?;
     if edited == Some(true) {
         c.execute("UPDATE creator_items SET vertical = ?2 WHERE item_id = ?1", params![item, made.vertical])?;
+        // The title was just written from its file: what follows from the typed details is put back.
+        c.execute(
+            "UPDATE items SET studios = json_array(cr.name), artist = cr.name,
+               year = CASE ci.upload_date WHEN '' THEN items.year ELSE CAST(substr(ci.upload_date, 1, 4) AS INTEGER) END
+             FROM creator_items ci JOIN creators cr ON cr.id = ci.creator_id
+             WHERE items.id = ?1 AND ci.item_id = ?1",
+            [item],
+        )?;
     } else {
         let creator = ensure(c, library, &made.who, at)?;
         c.execute(

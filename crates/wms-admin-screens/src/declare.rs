@@ -37,6 +37,7 @@ pub const COMMANDS: &[Command] = &[
         "Confirms the session with the password, and the sign-in code when there is one.",
     ),
     cmd("admin.settings.clearPin", "Take the parents' PIN away", "Removes the parents' PIN."),
+    cmd("admin.settings.clearSecret", "Take a key away", "Removes a saved key or PIN (params.key)."),
     cmd("admin.backup.run", "Back up now", "Makes a backup of the parts chosen, with a password when one is typed."),
     cmd("admin.backup.cancel", "Stop", "Stops the backup, check or restore that is running."),
     cmd("admin.backup.delete", "Delete a backup", "Deletes a backup file (params.name)."),

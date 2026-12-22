@@ -292,6 +292,14 @@ impl App {
                 self.change_settings(c, change).await?;
                 Ok(done("The parents' PIN was taken away."))
             }
+            "admin.settings.clearSecret" => {
+                let key = form.text("key").unwrap_or_default();
+                if !wms_settings::find(&key).is_some_and(wms_settings::Def::is_secret) {
+                    return Err(Problem::not_found().detail("There's no such key."));
+                }
+                self.change_settings(c, body(json!({"values": {key: ""}}))?).await?;
+                Ok(done("It was taken away."))
+            }
             op if op.starts_with("admin.backup.") => self.backup_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.logs.") => self.logs_command(c, op, request, &form).await,
             op if op.starts_with("admin.update.") => {
@@ -358,7 +366,11 @@ impl App {
                 put(&mut m, "syncplayCreate", form.typed("syncplayCreate"));
             }
             "updates" => put(&mut m, "updateCheck", form.flag("updateCheck")),
-            _ => return Err(Problem::not_found().detail("There's no such section of the settings.")),
+            other => {
+                let values = wms_admin_screens::settings_form(other, form.0)
+                    .ok_or_else(|| Problem::not_found().detail("There's no such section of the settings."))?;
+                m.insert("values".into(), Value::Object(values));
+            }
         }
         body(Value::Object(m))
     }

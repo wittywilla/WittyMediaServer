@@ -13,6 +13,7 @@ use crate::{
     Fault, Listing,
     backend::{Backend, Read, get},
     parts::*,
+    values,
 };
 
 /// The sections of settings: (id, title, what it holds).
@@ -39,7 +40,10 @@ pub(crate) fn page(rest: &str) -> Option<Page> {
     let Some(section) = rest.strip_prefix("settings/") else {
         return (rest == "settings").then(index);
     };
-    let (id, title, about) = SECTIONS.iter().find(|s| s.0 == section)?;
+    let (id, title, about) = match values::section(section) {
+        Some(s) => (s.id, s.title, s.about),
+        None => *SECTIONS.iter().find(|s| s.0 == section)?,
+    };
     let mut sections = vec![text("about", "body", about)];
     sections.push(form(
         "settings",
@@ -49,7 +53,7 @@ pub(crate) fn page(rest: &str) -> Option<Page> {
         "Save",
         vec![list("rows", "", "server.settings", json!({"section": id}), "")],
     ));
-    if *id == "people" {
+    if id == "people" {
         sections.push(button(
             "clear-pin",
             "Take the parents' PIN away",
@@ -70,6 +74,10 @@ fn index() -> Page {
         .map(|(id, title, about)| go(id, title, about, &format!("admin/settings/{id}"), "settings"))
         .collect();
     server.push(go("update", "Updates", "Look for a new release and install it", "admin/update", "download"));
+    let content = values::SECTIONS
+        .iter()
+        .map(|s| go(s.id, s.title, s.about, &format!("admin/settings/{}", s.id), s.icon))
+        .collect();
     let care = vec![
         go("backup", "Backup", "Back up and restore the server's data", "admin/backup", "history"),
         go("data", "Data folder", "Where the server keeps its data, and moving it", "admin/data", "folder"),
@@ -94,6 +102,7 @@ fn index() -> Page {
     ];
     let sections = vec![
         links("server", "Server", server),
+        links("content", "Playing and content", content),
         links("care", "Looking after the server", care),
         links("reach", "Reaching the server", reach),
     ];
@@ -218,7 +227,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, source: &Props) -> R
                 ),
             ),
         ],
-        _ => Vec::new(),
+        other => values::section(other).map(|section| values::items(section, &s)).unwrap_or_default(),
     };
     Ok(rows.into())
 }

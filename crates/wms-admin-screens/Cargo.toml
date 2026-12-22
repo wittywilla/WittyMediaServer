@@ -19,6 +19,7 @@ witty-client-api.workspace = true
 witty-screens.workspace = true
 wms-core.workspace = true
 wms-screens.workspace = true
+wms-settings.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true

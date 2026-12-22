@@ -25,11 +25,19 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// Every page, by its id.
-const PAGES: [&str; 11] = [
+const PAGES: [&str; 19] = [
     "admin/settings",
     "admin/settings/general",
     "admin/settings/people",
     "admin/settings/playback",
+    "admin/settings/metadata",
+    "admin/settings/language",
+    "admin/settings/converting",
+    "admin/settings/discs",
+    "admin/settings/music",
+    "admin/settings/sharing",
+    "admin/settings/activity",
+    "admin/settings/modules",
     "admin/backup",
     "admin/logs",
     "admin/health",
@@ -488,4 +496,38 @@ async fn the_areas_commands_reach_their_handlers() {
     // With no backup there is no button to delete one, so the command is not offered.
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert!(body.contains("not_offered"), "{body}");
+}
+
+#[tokio::test]
+async fn the_single_settings_are_saved_from_their_pages() {
+    let (server, _) = Server::start_admin(false, false).await;
+    let token = owner_token(&server).await;
+    let owner = server.client().with_token(server.token("owner").await);
+    let (status, body) = page(&server, &token, "admin/settings/converting").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("Largest picture") && body.contains("x264Preset"), "{body}");
+    let screen = "admin/settings/converting";
+    let save = |params: Value| command(&server, &token, "settings.save", screen, Some("converting"), params);
+    let (status, body) = save(json!({"maxHeight": 1080, "lowPower": true, "maxBitrate": "8M"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let now = owner.get_settings().await.unwrap().values;
+    assert_eq!((&now["maxHeight"], &now["lowPower"], &now["maxBitrate"]), (&json!(1080), &json!(true), &json!("8M")));
+    // What can't be kept is said beside its own control, and nothing of the form is saved.
+    let (_, body) = save(json!({"crf": 99, "maxHeight": 720})).await;
+    let answer: Value = serde_json::from_str(&body).unwrap();
+    assert!(answer["errors"]["crf"].is_string(), "{body}");
+    assert_eq!(owner.get_settings().await.unwrap().values["maxHeight"], json!(1080));
+
+    // A key is saved, never shown, and taken away again.
+    let screen = "admin/settings/metadata";
+    page(&server, &token, screen).await;
+    let key = json!({"tmdbKey": "a-secret-key"});
+    let (status, body) = command(&server, &token, "settings.save", screen, Some("metadata"), key).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = page(&server, &token, screen).await;
+    assert!(!body.contains("a-secret-key") && body.contains("admin.settings.clearSecret"), "{body}");
+    let gone = json!({"key": "tmdbKey"});
+    let (status, body) = command(&server, &token, "admin.settings.clearSecret", screen, None, gone).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(owner.get_settings().await.unwrap().secrets_set.is_empty());
 }

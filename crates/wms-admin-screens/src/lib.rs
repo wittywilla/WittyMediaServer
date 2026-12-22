@@ -29,6 +29,7 @@ mod people;
 mod profiles;
 mod settings;
 mod update;
+mod values;
 mod you;
 
 use std::sync::Arc;
@@ -40,6 +41,7 @@ use wms_screens::{Ask, BoxFuture, Error, Pages, Source};
 pub use backend::{Backend, Fault, Read};
 pub use declare::{BACKUP_SCREEN, BACKUP_UPLOAD, COMMANDS, Command, declaration, is_command};
 pub use people::People;
+pub use values::settings_form;
 
 use parts::{document, form, heading, item, list, notice, password, sign_in_code, text, with_control};
 

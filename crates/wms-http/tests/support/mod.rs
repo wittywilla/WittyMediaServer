@@ -112,7 +112,7 @@ struct Opts {
     updater: Option<wms_update::Updater>,
     diag: bool,
     offline_look: Option<std::time::Duration>,
-    module_command: Option<Vec<std::ffi::OsString>>,
+    module_command: Option<Vec<String>>,
 }
 
 impl Server {
@@ -183,7 +183,7 @@ impl Server {
     }
 
     /// With modules that run `command` instead of their own programs, for a test that is the module.
-    pub async fn start_running_modules(command: Vec<std::ffi::OsString>) -> Server {
+    pub async fn start_running_modules(command: Vec<String>) -> Server {
         Server::start_opts(Opts { scanning: true, module_command: Some(command), ..Opts::default() }).await
     }
 
@@ -199,12 +199,23 @@ impl Server {
     }
 
     async fn start_opts(opts: Opts) -> Server {
-        let Opts { setup_from_home, fake, scanning, fetch, tools, idle, updater, diag: with_diag, offline_look, module_command } =
-            opts;
+        let Opts {
+            setup_from_home,
+            fake,
+            scanning,
+            fetch,
+            tools,
+            idle,
+            updater,
+            diag: with_diag,
+            offline_look,
+            module_command,
+        } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules =
-            wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command).await.unwrap();
+        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command)
+            .await
+            .unwrap();
         let kept = modules.clone();
         let core = Core::new(db.clone()).await.unwrap();
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
@@ -265,7 +276,17 @@ impl Server {
         }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, modules: kept, app, core, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server {
+            address,
+            modules: kept,
+            app,
+            core,
+            library,
+            network,
+            data: folder.path().to_path_buf(),
+            db,
+            _folder: folder,
+        }
     }
 
     /// The image cache the server keeps pictures in.

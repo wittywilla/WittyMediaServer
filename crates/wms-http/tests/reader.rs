@@ -82,14 +82,21 @@ async fn child() {
 
 /// A signed package of a reader module for these formats. With `routes`, it takes books apart itself.
 fn package(dir: &Path, id: &str, formats: &[&str], routes: bool) -> std::path::PathBuf {
-    let op = |name: &str| format!(r#"{{"get":{{"operationId":"{name}","x-witty-auth":"host","responses":{{"200":{{}}}}}}}}"#);
+    let op = |name: &str, parts: &[&str]| {
+        let parts: Vec<Value> = parts
+            .iter()
+            .map(|p| json!({"name": p, "in": "path", "required": true, "schema": {"type": "string"}}))
+            .collect();
+        json!({"get": {"operationId": name, "x-witty-auth": "host", "parameters": parts, "responses": {"200": {"description": "It."}}}})
+            .to_string()
+    };
     let paths = if routes {
         format!(
             r#""/reader/{{item}}/info":{},"/reader/{{item}}/pages/{{n}}":{},"/reader/{{item}}/chapter":{},"/reader/{{item}}/search":{}"#,
-            op("readerInfo"),
-            op("readerPage"),
-            op("readerChapter"),
-            op("readerSearch")
+            op("readerInfo", &["item"]),
+            op("readerPage", &["item", "n"]),
+            op("readerChapter", &["item"]),
+            op("readerSearch", &["item"])
         )
     } else {
         String::new()
@@ -99,13 +106,13 @@ fn package(dir: &Path, id: &str, formats: &[&str], routes: bool) -> std::path::P
         "summary":"Reads books.","api":"7","server":">=0.10.0-alpha","routes":"api.json",
         "processes":{"main":{"limits":{"memory":"200MB","cpu":1}}},
         "permissions":[],
-        "views":{"read":{"entry":"web/read.html","title":"Read"}},
+        "views":{"read":{"root":"web","title":"Read"}},
         "extends":{"readers":[{"formats":formats,"view":"read"}]}});
     let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
     let files = BTreeMap::from([
         ("api.json".to_owned(), api.into_bytes()),
         (program, b"started from the test's own program".to_vec()),
-        ("web/read.html".to_owned(), b"<!doctype html><title>Read</title>".to_vec()),
+        ("web/index.html".to_owned(), b"<!doctype html><title>Read</title>".to_vec()),
         ("witty.json".to_owned(), manifest.to_string().into_bytes()),
     ]);
     let digests: String = files
@@ -138,10 +145,8 @@ struct Seeded {
 
 /// `texts` reads EPUBs and `pictures` comics, both taking books apart; `plain` reads PDFs from the file itself.
 async fn seed() -> Seeded {
-    let command: Vec<std::ffi::OsString> = [std::env::current_exe().unwrap().into_os_string()]
-        .into_iter()
-        .chain(["--exact", "child", "--nocapture"].map(Into::into))
-        .collect();
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let command = [exe.as_str(), "--exact", "child", "--nocapture"].map(String::from).to_vec();
     let server = Server::start_running_modules(command).await;
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path().to_path_buf();
@@ -182,7 +187,8 @@ async fn seed() -> Seeded {
         .unwrap();
     let owner_token = server.token("owner").await.expose().to_owned();
     let owner_client = server.sign_in("owner").await;
-    let kid = NewAccount { name: "Kit".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    let kid =
+        NewAccount { name: "Kit".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
     let kid = owner_client.create_account(&kid).await.unwrap();
     let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
     owner_client.set_limits(&kid.id, &limits).await.unwrap();
@@ -216,7 +222,10 @@ async fn a_book_and_a_comic_are_opened_by_the_module_that_reads_them() {
 
     let (status, book) = s.json(&s.child, epub, "").await;
     assert_eq!(status, 200, "{book}");
-    assert_eq!((&book["format"], &book["module"], &book["title"]), (&json!("epub"), &json!("texts"), &json!("lamp.epub")));
+    assert_eq!(
+        (&book["format"], &book["module"], &book["title"]),
+        (&json!("epub"), &json!("texts"), &json!("lamp.epub"))
+    );
     assert_eq!(book["spine"], json!(["ch 1.xhtml", "ch2.xhtml"]));
     assert_eq!(book["toc"], json!([{"title": "One", "href": "ch 1.xhtml"}]));
     assert_eq!(book["words"], json!([120, 80]));
@@ -248,7 +257,10 @@ async fn a_book_and_a_comic_are_opened_by_the_module_that_reads_them() {
 
     let (status, found) = s.json(&s.child, epub, "/search?q=lamp").await;
     assert_eq!(status, 200, "{found}");
-    assert_eq!(found, json!({"hits": [{"chapter": 1, "snippet": "the lamp was lit", "quote": "lamp", "prefix": "the "}]}));
+    assert_eq!(
+        found,
+        json!({"hits": [{"chapter": 1, "snippet": "the lamp was lit", "quote": "lamp", "prefix": "the "}]})
+    );
     assert_eq!(s.json(&s.child, pdf, "/search?q=lamp").await, (200, json!({"hits": []})));
     assert_eq!(s.json(&s.child, pdf, "/pages/0").await.1["code"], "WM4016");
     s.server.modules().stop().await;

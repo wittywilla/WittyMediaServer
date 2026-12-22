@@ -151,11 +151,8 @@ async fn read(id: &str, answer: Response<Body>, most: usize) -> Result<BookAnswe
     let (parts, body) = answer.into_parts();
     let status = parts.status.as_u16();
     if !parts.status.is_success() {
-        let said: Value = to_bytes(body, MOST_PROBLEM)
-            .await
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let said: Value =
+            to_bytes(body, MOST_PROBLEM).await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let word = |name: &str| said[name].as_str().map(|w| w.chars().take(300).collect::<String>());
         // What the reader can act on goes on as it is; anything else is the module failing.
         if matches!(status, 404 | 409 | 413 | 422 | 503) {

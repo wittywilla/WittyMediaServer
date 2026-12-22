@@ -261,7 +261,12 @@ impl ItemsApi for App {
         Ok(self.reader_page(&caller, &item_id, &n).await?.into())
     }
 
-    async fn get_reader_chapter(&self, caller: Caller, item_id: String, query: GetReaderChapterQuery) -> Outcome<Response> {
+    async fn get_reader_chapter(
+        &self,
+        caller: Caller,
+        item_id: String,
+        query: GetReaderChapterQuery,
+    ) -> Outcome<Response> {
         Ok(self.reader_chapter(&caller, &item_id, &query.path).await?.into())
     }
 

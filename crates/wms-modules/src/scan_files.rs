@@ -191,3 +191,24 @@ pub(crate) fn range(words: &str) -> Result<(u64, Option<u64>), Problem> {
     let to = if to.is_empty() { None } else { Some(number(to)?) };
     if to.is_some_and(|to| to < from) { Err(bad()) } else { Ok((from, to)) }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_can_be_read_for_ten_minutes_after_it_was_sent() {
+        let files = ScanFiles::default();
+        let from = Path::new("films");
+        files.send("reads", "1", "a/disc.rom", Folders { from, all: &[] });
+        assert!(files.allowed("reads", "1", "a/disc.rom").is_some());
+        assert!(files.allowed("reads", "1", "a/disc.bin").is_some());
+        let Some(long_ago) = Instant::now().checked_sub(READ_FOR + Duration::from_secs(1)) else { return };
+        for sent in files.lock().values_mut() {
+            sent.folders.get_mut("a/").unwrap().files.insert("disc.rom".into(), long_ago);
+        }
+        assert!(files.allowed("reads", "1", "a/disc.rom").is_none());
+        assert!(files.allowed("reads", "1", "a/disc.bin").is_none(), "nor what is beside it");
+    }
+}

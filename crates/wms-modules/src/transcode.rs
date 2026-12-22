@@ -935,7 +935,17 @@ impl Inner {
             spec.preset = Some("ultrafast".into());
         }
         t.sessions.cap_for_machine(&mut spec);
-        if let Err(e) = t.sessions.ensure(spec).await {
+        // Whether the first segment is made at once, before anyone asks. The request's field comes with the SDK's
+        // next pin.
+        let warm = false;
+        let started = t.sessions.ensure(spec).await;
+        if let Ok(session) = &started
+            && warm
+        {
+            let session = session.clone();
+            tokio::spawn(async move { session.warm().await });
+        }
+        if let Err(e) = started {
             if let Some(d) = &s.lists {
                 let _ = std::fs::remove_dir_all(d);
             }

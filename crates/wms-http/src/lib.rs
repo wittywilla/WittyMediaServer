@@ -25,6 +25,7 @@ use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 
+pub use api::module_person;
 pub use network::Network;
 pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 
@@ -45,6 +46,8 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// The pages and the menu.
+    screens: wms_screens::Screens,
 }
 
 /// What a handler is told about the caller.
@@ -58,6 +61,8 @@ pub struct Caller {
     page: Option<String>,
     /// The last live event the device saw.
     last_event: Option<String>,
+    /// The entity tags the device already has, for a 304.
+    if_none_match: Option<String>,
     /// The setup code a request carried in `X-Setup-Code`, for the few things allowed before there is an account.
     setup_code: Option<String>,
     /// The byte range a download asked for.
@@ -81,7 +86,23 @@ pub struct Peer(pub SocketAddr);
 impl App {
     /// A server over these rules.
     pub fn new(core: Core, instance: String, network: Network) -> App {
-        App { core, instance, network, setup_from_home: false, modules: None, updater: None, backup: None, diag: None }
+        let screens = wms_screens::Screens::builder(core.clone()).build();
+        App {
+            core,
+            instance,
+            network,
+            setup_from_home: false,
+            modules: None,
+            updater: None,
+            backup: None,
+            diag: None,
+            screens,
+        }
+    }
+
+    /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
+    pub fn screens(self, screens: wms_screens::Screens) -> App {
+        App { screens, ..self }
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on.
@@ -171,7 +192,8 @@ impl Host for App {
         let header = |name: &str| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (setup_code, range) = (header("x-setup-code"), header("range"));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent })
+        let if_none_match = header("if-none-match");
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
     }
 }
 

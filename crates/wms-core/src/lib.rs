@@ -4,6 +4,7 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod arrangements;
 mod events;
 mod guessing;
 mod happened;
@@ -26,6 +27,7 @@ use std::{
 };
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
+pub use arrangements::{ArrangedFor, may_arrange};
 pub use events::{Change, Events};
 pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};
@@ -35,7 +37,7 @@ pub use pairing::{Asking, Pairing};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Session, SignedIn, Switch, Viewer};
 pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate};
-pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
+pub use tasks::{Job, Progress, Showing, Task, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 

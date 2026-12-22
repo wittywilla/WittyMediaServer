@@ -17,9 +17,11 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        EmitEvent, GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ListStoreParams, Notification,
-        PersonSettings, Progress, PutStoreParams, Secret, Settings, SettingsPut, StoreList, StorePut, StoreValue,
-        Token, TranscodeLimits, TranscodeRequest, TranscodeStream,
+        ActivityPut, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall, GetItemParams, Grant,
+        Grants, HostApi, HostInfo, Item, Libraries, ListAuditParams, ListStoreParams, NativeFile, NativePath,
+        Notification, OpenSocketParams, PersonSettings, PlayingNow, Progress, PutStoreParams, RouteTicket, Secret,
+        ServerInfo, Settings, SettingsPut, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
+        TranscodeLimits, TranscodeRequest, TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -56,13 +58,18 @@ impl Api {
     /// The server's modules, and the one that calls.
     fn module(&self, c: &Claims) -> Result<(Arc<Inner>, Arc<Running>), Problem> {
         let inner = self.inner()?;
-        let m = inner.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
-        let m = m.ok_or_else(|| Problem::new(503, "WM5004", "The module is off", format!("{} is off", c.module)))?;
+        let m = inner.module_of(c)?;
         Ok((inner, m))
     }
 }
 
 impl Inner {
+    /// The module that calls, as it runs.
+    pub(crate) fn module_of(&self, c: &Claims) -> Result<Arc<Running>, Problem> {
+        let m = self.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned();
+        m.ok_or_else(|| Problem::new(503, "WM5004", "The module is off", format!("{} is off", c.module)))
+    }
+
     /// Changes a module's settings for the server, and tells it which changed.
     pub(crate) async fn set_settings(
         &self,
@@ -81,7 +88,7 @@ impl Inner {
 }
 
 /// Reads a JSON file of the module's package.
-fn read(dir: &Path, name: &str) -> Result<Value, Problem> {
+pub(crate) fn read(dir: &Path, name: &str) -> Result<Value, Problem> {
     let text = std::fs::read_to_string(dir.join(name)).map_err(|e| Problem::mismatch(format!("{name}: {e}")))?;
     serde_json::from_str(&text).map_err(|e| Problem::mismatch(format!("{name}: {e}")))
 }
@@ -133,6 +140,19 @@ impl HostApi for Api {
                 .collect(),
         };
         Ok(Grants { grants: running.manifest.permissions.iter().map(one).collect() })
+    }
+
+    async fn list_libraries(&self, c: Call) -> Result<Libraries, Problem> {
+        let server = self.inner()?.server().await?;
+        Ok(Libraries { libraries: server.libraries(c.person.as_ref().map(|p| p.id)).await? })
+    }
+
+    async fn list_users(&self, _: Call) -> Result<Users, Problem> {
+        Ok(Users { users: self.inner()?.server().await?.users().await? })
+    }
+
+    async fn get_server(&self, _: Call) -> Result<ServerInfo, Problem> {
+        self.inner()?.server().await?.info().await
     }
 
     async fn get_settings(&self, Call { claims: c, .. }: Call) -> Result<Settings, Problem> {
@@ -303,5 +323,75 @@ impl HostApi for Api {
 
     async fn change_transcode(&self, c: Call, session: String, b: TranscodeLimits) -> Result<(), Problem> {
         self.inner()?.change_transcode(&c, &session, &b)
+    }
+
+    async fn get_feature(&self, c: Call, name: String) -> Result<Feature, Problem> {
+        self.inner()?.get_feature(&c, name)
+    }
+
+    async fn call_feature(
+        &self,
+        c: Call,
+        name: String,
+        call: String,
+        b: FeatureCall,
+    ) -> Result<FeatureAnswer, Problem> {
+        self.inner()?.call_feature(&c, &name, &call, &b).await
+    }
+
+    async fn list_tools(&self, c: Call) -> Result<Tools, Problem> {
+        self.inner()?.list_tools(&c).await
+    }
+
+    async fn verify_native(&self, c: Call, b: NativeFile) -> Result<NativePath, Problem> {
+        Ok(NativePath { path: self.inner()?.verify_native(&c, b.file).await? })
+    }
+
+    async fn remove_native(&self, c: Call, name: String) -> Result<(), Problem> {
+        self.inner()?.remove_native(&c, name).await
+    }
+
+    async fn create_ticket(&self, c: Call, b: TicketRequest) -> Result<RouteTicket, Problem> {
+        self.inner()?.create_ticket(&c, b).await
+    }
+
+    async fn open_socket(
+        &self,
+        c: Call,
+        operation: String,
+        q: OpenSocketParams,
+        upgrade: axum::extract::ws::WebSocketUpgrade,
+    ) -> Result<axum::response::Response, Problem> {
+        self.inner()?.open_socket(&c, &operation, q.witty_socket.as_deref(), upgrade).await
+    }
+
+    async fn put_wake(&self, c: Call, key: String, b: WakePut) -> Result<(), Problem> {
+        self.inner()?.put_wake(&c, key, b).await
+    }
+
+    async fn delete_wake(&self, c: Call, key: String) -> Result<(), Problem> {
+        self.inner()?.delete_wake(&c, key).await
+    }
+
+    async fn get_activity(&self, _: Call) -> Result<PlayingNow, Problem> {
+        let playing = self.inner()?.server().await?.playing();
+        Ok(PlayingNow { playing: i64::try_from(playing).unwrap_or(i64::MAX) })
+    }
+
+    async fn put_activity(&self, c: Call, key: String, b: ActivityPut) -> Result<(), Problem> {
+        self.inner()?.put_activity(&c, key, b).await
+    }
+
+    async fn delete_activity(&self, c: Call, key: String) -> Result<(), Problem> {
+        self.inner()?.delete_activity(&c, key);
+        Ok(())
+    }
+
+    async fn add_audit(&self, c: Call, b: AuditEntry) -> Result<(), Problem> {
+        self.inner()?.add_audit(&c, b).await
+    }
+
+    async fn list_audit(&self, c: Call, q: ListAuditParams) -> Result<AuditPage, Problem> {
+        self.inner()?.list_audit(&c, q).await
     }
 }

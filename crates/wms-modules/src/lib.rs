@@ -14,13 +14,21 @@
 //! `<data>/module-events/<id>`, and are delivered at least once and in order.
 //!
 //! Modules transcode through the library's HLS engine once the server gives it ([`Modules::set_transcoding`]), and
-//! read the library through what the server gives with [`Modules::set_library`].
+//! read the library through what the server gives with [`Modules::set_library`]. What they ask about the server itself
+//! comes from what is given with [`Modules::set_server`].
 
+mod activities;
+mod audit;
 mod data;
 mod events;
+mod features;
 mod host;
 mod live;
+mod native;
+mod routes;
+mod server_calls;
 mod transcode;
+mod wakes;
 
 use axum::{
     body::Body,
@@ -36,29 +44,38 @@ use std::{
     sync::{Arc, Mutex, OnceLock, PoisonError, RwLock},
     time::Duration,
 };
-use tokio::task::JoinHandle;
+use tokio::{sync::Notify, task::JoinHandle};
 use witty_api::{Operation, Problem, host as api, module::RequestContext, socket};
 use witty_hostkit::{
     egress::{Allowed, Egress},
     outbox::{Limits, Outbox},
     package,
     process::{Asked, Config, Policy, Process},
-    routes::{self, Routes},
+    routes::{self as calls, Routes},
+    socket::{Limits as SocketLimits, Sockets},
     token::{self, Claims, Signer},
 };
 use witty_manifest::Manifest;
 use wms_db::Db;
 
+pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use server_calls::{Answer, Server};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
+pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;
+pub use witty_api::host as host_api;
 pub use witty_api::module::{JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.
 pub const AREA: &str = "modules";
-const STEPS: &[&str] =
-    &[include_str!("../migrations/0001_modules.sql"), include_str!("../migrations/0002_module_data.sql")];
+const STEPS: &[&str] = &[
+    include_str!("../migrations/0001_modules.sql"),
+    include_str!("../migrations/0002_module_data.sql"),
+    include_str!("../migrations/0003_module_wakes.sql"),
+    include_str!("../migrations/0004_module_audit.sql"),
+];
 
 /// The modules' area of the database.
 pub fn area() -> wms_db::Area {
@@ -145,6 +162,8 @@ pub(crate) struct Inner {
     root: PathBuf,
     /// Where each module keeps its own data: `<id>`.
     data: PathBuf,
+    /// Where the native files each module may run are kept: `<id>`.
+    native: PathBuf,
     /// Where the events waiting for each module's processes are kept: `<id>/<process>.jsonl`.
     events: PathBuf,
     /// Where what modules tell people goes.
@@ -157,7 +176,12 @@ pub(crate) struct Inner {
     /// The Host API's socket.
     host: String,
     running: RwLock<BTreeMap<String, Arc<Running>>>,
-    serving: std::sync::Mutex<Option<JoinHandle<()>>>,
+    /// What answers the Host API, and what fires wakes.
+    serving: std::sync::Mutex<Vec<JoinHandle<()>>>,
+    /// Rings when a wake is set, or a module starts whose wakes may be due.
+    bell: Arc<Notify>,
+    /// What modules show on the Tasks page.
+    activities: Mutex<activities::Shown>,
     /// The folder the sockets are in, which goes with the modules.
     run: tempfile::TempDir,
     /// The program every process runs, in place of its package's, for tests.
@@ -170,6 +194,8 @@ pub(crate) struct Inner {
     me: std::sync::Weak<Inner>,
     /// The library, once the server gives it.
     library: OnceLock<Arc<dyn Library>>,
+    /// The server, once it gives itself.
+    server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
     transcodes: Mutex<HashMap<String, transcode::Owned>>,
     /// The app session each token made for a person's request was made in, and when, so what a module starts for
@@ -191,6 +217,10 @@ struct Running {
     grants: Vec<String>,
     /// The events waiting for each process that subscribes to some, and what delivers them.
     outboxes: BTreeMap<String, Outbox>,
+    /// The native files it may run, when it may run any.
+    native: Option<Arc<native::Native>>,
+    /// The sockets between its processes.
+    sockets: Sockets,
     delivering: Vec<JoinHandle<()>>,
     _egress: Option<Egress>,
 }
@@ -268,6 +298,7 @@ impl Modules {
             db,
             root,
             data,
+            native: folder.join("module-native"),
             events: folder.join("module-events"),
             runs: Mutex::default(),
             version: version.into(),
@@ -275,12 +306,15 @@ impl Modules {
             host: host.clone(),
             running: RwLock::default(),
             serving: std::sync::Mutex::default(),
+            bell: Arc::default(),
+            activities: Mutex::default(),
             run,
             command,
             transcoding: OnceLock::new(),
             live: OnceLock::new(),
             me: me.clone(),
             library: OnceLock::new(),
+            server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
             discs: Mutex::default(),
@@ -301,7 +335,7 @@ impl Modules {
                 tracing::error!(%error, "the Host API stopped");
             }
         });
-        *m.0.serving.lock().unwrap_or_else(PoisonError::into_inner) = Some(serving);
+        *m.0.serving.lock().unwrap_or_else(PoisonError::into_inner) = vec![serving];
         for row in m.0.db.read(|c| rows(c, None)).await? {
             if row.enabled
                 && let Err(error) = m.start(&row)
@@ -309,6 +343,9 @@ impl Modules {
                 tracing::warn!(module = row.id, %error, "a module that is on couldn't start");
             }
         }
+        // Once the modules are on, so that wakes missed while the server was off find theirs.
+        let timer = tokio::spawn(wakes::timer(Arc::downgrade(&m.0), m.0.bell.clone()));
+        m.0.serving.lock().unwrap_or_else(PoisonError::into_inner).push(timer);
         Ok(m)
     }
 
@@ -318,10 +355,8 @@ impl Modules {
         for (id, r) in all {
             self.0.halt(&id, &r).await;
         }
-        let serving = self.0.serving.lock().unwrap_or_else(PoisonError::into_inner).take();
-        if let Some(s) = serving {
-            s.abort();
-        }
+        let serving = std::mem::take(&mut *self.0.serving.lock().unwrap_or_else(PoisonError::into_inner));
+        serving.iter().for_each(JoinHandle::abort);
     }
 
     /// A folder on the same disk as the installed modules, for a package on its way in.
@@ -482,6 +517,14 @@ impl Modules {
                 outboxes.insert(name.to_owned(), o);
             }
         }
+        let native = native::Native::open(
+            &manifest,
+            &dir,
+            self.0.native.join(&row.id),
+            data.clone(),
+            row.grants.iter().any(|g| g == "native.run"),
+        )?;
+        let native = native.map(Arc::new);
         let platform = platform();
         let mut processes = BTreeMap::new();
         for (name, p) in &manifest.processes {
@@ -494,6 +537,9 @@ impl Modules {
             if let Some(e) = egress.as_ref().filter(|_| capabilities.iter().any(|c| c == "network")) {
                 env.extend(e.env());
             }
+            if let Some(n) = native.as_ref().filter(|_| capabilities.iter().any(|c| c == "native.run")) {
+                env.push((witty_api::wire::env::NATIVE.to_owned(), n.dir().to_string_lossy().into_owned()));
+            }
             let mut program = dir.join("bin").join(&platform).join(p.program(name));
             if cfg!(windows) {
                 program.set_extension("exe");
@@ -503,6 +549,7 @@ impl Modules {
             let (module, process) = (row.id.clone(), name.clone());
             let (module2, process2) = (module.clone(), process.clone());
             let waiting = outboxes.get(name).cloned();
+            let inner = Arc::downgrade(&self.0);
             let c = Config {
                 module: row.id.clone(),
                 name: name.clone(),
@@ -523,6 +570,11 @@ impl Modules {
                     if let Some(o) = waiting.as_ref().filter(|_| state == State::Running) {
                         o.nudge();
                     }
+                    if !matches!(state, State::Starting | State::Running)
+                        && let Some(inner) = inner.upgrade()
+                    {
+                        inner.end_activities(&module2, &process2);
+                    }
                 }),
             };
             processes.insert(name.clone(), Process::new(c));
@@ -542,10 +594,13 @@ impl Modules {
             processes,
             grants: row.grants.clone(),
             outboxes,
+            native,
+            sockets: Sockets::new(SocketLimits::default()),
             delivering,
             _egress: egress,
         };
         self.0.running.write().unwrap_or_else(PoisonError::into_inner).insert(row.id.clone(), Arc::new(running));
+        self.0.bell.notify_one();
         Ok(())
     }
 
@@ -567,7 +622,7 @@ impl Modules {
                 Ok::<_, Error>(())
             })
             .await?;
-        let mut gone = vec![self.0.root.join(id), self.0.events.join(id)];
+        let mut gone = vec![self.0.root.join(id), self.0.events.join(id), self.0.native.join(id)];
         if !keep_data {
             gone.push(self.0.data.join(id));
         }
@@ -674,15 +729,21 @@ impl Modules {
         let none = || Problem::new(404, "WM3007", "There is no such operation", format!("{id} has no routes"));
         let routes = m.routes.as_ref().ok_or_else(none)?;
         let ticket = r.uri().query().into_iter().flat_map(|q| q.split('&')).find_map(|p| p.strip_prefix("ticket="));
-        let good = |op: &witty_doc::Op| {
-            let claims = ticket.and_then(|t| self.0.signer.verify(t).ok());
-            claims.is_some_and(|c| c.module == id && c.capabilities == [format!("ticket:{}", op.id)])
+        let given = ticket.and_then(|t| self.0.ticket(id, t, r.uri().path()));
+        let op = routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), |_| given.is_some())?;
+        let r = calls::limit(op, r)?;
+        // A ticket made for a person acts for them, as they are now, when nobody signed in.
+        let person = match (person, given.flatten()) {
+            (None, Some(p)) => Some(self.0.server().await?.person(p.id).await?),
+            (person, _) => person,
         };
-        routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
-        let main = m.manifest.main().unwrap_or("main").to_owned();
-        let p = m.processes.get(&main).ok_or_else(off)?;
-        let asked = asked(&self.0, id, &m, person, session, &main, ROUTE_TIME);
-        routes::forward(p.acquire().await?, &asked, r).await
+        let name = match calls::process(op) {
+            "" => m.manifest.main().unwrap_or("main"),
+            named => named,
+        };
+        let p = m.processes.get(name).ok_or_else(off)?;
+        let asked = asked(&self.0, id, &m, person, session, name, ROUTE_TIME);
+        calls::forward(p.acquire().await?, &asked, r).await
     }
 }
 
@@ -752,6 +813,11 @@ impl Modules {
     /// Lets modules read the library, for `getItem` and for transcoding its items. Given once.
     pub fn set_library(&self, l: Arc<dyn Library>) -> Result<(), Error> {
         self.0.library.set(l).map_err(|_| Error::Invalid("the library was given already".into()))
+    }
+
+    /// Answers what modules ask about the server: its libraries, its people, and what and where it is. Given once.
+    pub fn set_server(&self, s: Arc<dyn Server>) -> Result<(), Error> {
+        self.0.server.set(s).map_err(|_| Error::Invalid("the server was given already".into()))
     }
 
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with

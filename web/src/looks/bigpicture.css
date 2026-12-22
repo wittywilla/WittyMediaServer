@@ -5,3 +5,56 @@
    or html[data-experience="bigpicture"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
    html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
    put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* Easy to see: everything a step larger than any other look. Type and every control measured in rem grow by a quarter
+   (an eighth on a phone, whose column is narrow), cards are larger so a row holds fewer of them, and focus is the
+   thickest ring the app draws.
+   Values this look sets (the apps copy them):
+   - root type 125% (112.5% on a phone); a television is at 125% already (html.ten-foot) and keeps it;
+   - controls 3rem tall (2.5), small ones 2.5rem (2);
+   - focus ring 4px wide, 4px off the thing (2 and 2), scale 1.04;
+   - a row's card is 1.25 times the width the page gives it; a library's shelf card is clamp(132px, 20vw, 340px)
+     (clamp(180px, 13.8vw, 300px) on a computer, 148 and 104 below);
+   - the spotlight's title is the display size, a section's heading --text-2xl (24 before the scale), --text-xl on a phone.
+   The look's id is on .app, not on <html> (finish.css's html[data-experience="bigpicture"] never matched), and rem
+   follows <html>: so the scale is set from here with :has(). */
+html:not(.tv-mode):has(.app[data-experience="bigpicture"]) { font-size: 125%; /* design-ok: the look's own type scale, the same step as the ten-foot rule in styles.css */ }
+@media (max-width: 700px) { html:not(.tv-mode):has(.app[data-experience="bigpicture"]) { font-size: 112.5%; /* design-ok: the look's own type scale on a phone's narrow column */ } }
+html:has(.app[data-experience="bigpicture"]) { --focus-width: 4px; --focus-offset: 4px; --focus-scale: 1.04; --control-h: 3rem; --control-h-sm: 2.5rem; --control-h-lg: 3.5rem; }
+html:not(.tv-mode) .app[data-experience="bigpicture"] { --card-w: clamp(132px, 20vw, 340px); --card-wide-w: clamp(260px, 30vw, 560px); }
+.app[data-experience="bigpicture"] .sdui:not(.ff-tv) [data-card-style] .row :is(.card, .card.wide) { inline-size: calc(var(--card-w) * 1.25); }
+.app[data-experience="bigpicture"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--display); line-height: var(--leading-tight); text-wrap: balance; }
+.app[data-experience="bigpicture"] .sdui:not(.ff-tv) .sdui-hero .meta { font-size: var(--text-base); }
+.app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="bigpicture"] .br-page .hub-head h2 { font-size: var(--text-2xl); letter-spacing: var(--tracking-heading); }
+html:not(.tv-mode) .app[data-experience="bigpicture"] .card .title { font-size: var(--text-base); }
+html:not(.tv-mode) .app[data-experience="bigpicture"] .card .sub { font-size: var(--text-sm); color: var(--fg-2); }
+@media (max-width: 700px) {
+  .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="bigpicture"] .br-page .hub-head h2 { font-size: var(--text-xl); }
+}
+.app[data-experience="bigpicture"] .sdui.ff-tablet .hero.sdui-hero { aspect-ratio: 2 / 1; }
+.app[data-experience="bigpicture"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 1 / 1; }
+/* The look's own card, the tile: its picture fills it and its name lies over the foot on the image plate. (A tile with
+   a picture was drawn as one without: the picture squeezed into the top three fifths, cut to a strip, over a blank foot,
+   with the no-picture mark showing through behind it.) */
+.app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile:has(.sdui-tile-art img) .sdui-tile-art { inset: 0; block-size: 100%; }
+.app[data-experience="bigpicture"] .sdui .sdui-tile-art:has(img) .sdui-noart { display: none; }
+.app[data-experience="bigpicture"] .sdui .sdui-tile-art img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile:has(.sdui-tile-art img) .sdui-tile-txt { margin: 0 calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3)); padding: var(--sp-10) var(--sp-4) var(--sp-3); background: linear-gradient(0deg, var(--scrim) 35%, transparent); color: var(--on-image); }
+.app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile .sdui-tile-txt b { font-size: var(--text-lg); line-height: var(--leading-snug); -webkit-line-clamp: 2; }
+.app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile .sdui-tile-txt .muted { font-size: var(--text-sm); }
+.app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile:has(.sdui-tile-art img) .sdui-tile-txt .muted { color: var(--on-image); }
+/* A phone shows one huge tile across, not two small ones whose names are cut short. */
+.app[data-experience="bigpicture"] .sdui.ff-phone .sdui-grid.sdui-tiles { grid-template-columns: minmax(0, 1fr) !important; }
+/* A song's name wraps onto a second line rather than being cut after a few letters (larger words, the same column). */
+html:not(.tv-mode) .app[data-experience="bigpicture"] .track-list .tl-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; }
+html.tv-mode .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile .sdui-tile-txt b { font-size: var(--tvm-body); }
+html.tv-mode .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile .sdui-tile-txt .muted { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="bigpicture"] .sdui [data-card-style] .sdui-tile:has(.sdui-tile-art img) .sdui-tile-txt { padding: calc(var(--tvu) * 64) calc(var(--tvu) * 24) calc(var(--tvu) * 16); }
+/* The spotlight's larger words get a wider column, so a title of a few words stays on one line on a wide screen. */
+html:not(.tv-mode) .app[data-experience="bigpicture"] .sdui-hero .info { inline-size: min(46rem, calc(100% - 2 * var(--hero-inset))); }
+/* Right to left: the spotlight's words, their scrim, the side shade and the dots change sides with the rest of the page
+   (the shared rules place them with left and right, so they stayed on the left under a mirrored menu). */
+[dir="rtl"] .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hero.sdui-hero .info { left: auto; right: var(--hero-inset); }
+[dir="rtl"] .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hero.sdui-hero .info::before { inset: calc(-1 * var(--sp-16)) calc(-1 * var(--hero-inset)) calc(-1 * var(--sp-16)) calc(-1 * var(--hero-scrim-fade)); background: linear-gradient(270deg, rgb(var(--bg-rgb) / var(--hero-scrim)) calc(100% - var(--hero-scrim-fade)), rgb(var(--bg-rgb) / 0)); }
+[dir="rtl"] .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hero.sdui-hero .dots { right: auto; left: var(--hero-inset); }
+@media (min-width: 701px) { [dir="rtl"] .app[data-experience="bigpicture"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(270deg, rgb(var(--bg-rgb) / .94) 0%, rgb(var(--bg-rgb) / .78) 40%, rgb(var(--bg-rgb) / 0) 82%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); } }

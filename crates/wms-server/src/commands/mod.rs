@@ -330,6 +330,10 @@ fn keep(config: &Config, log: wms_log::Log, serving: bool) -> Kept {
                 if let Some(report) = report {
                     tracing::warn!(target: "server", report = %report.display(), "the last run did not stop cleanly");
                 }
+                // Its last words are for a crash: the log has files of its own.
+                if mark.keeps_errors() {
+                    logger.set_console(false);
+                }
                 marker = Some(mark);
             }
             Err(error) => {

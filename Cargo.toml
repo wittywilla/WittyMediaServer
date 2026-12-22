@@ -106,6 +106,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 serde-saphyr = "3"
 # Safe wrappers for process priority and the parent-death signal (no unsafe in our code).
 rustix = { version = "1", features = ["process"] }
+# Sends standard error to a file where nothing keeps it (no unsafe in our code).
+stdio-override = "0.2"
 sha1 = "0.11"
 sha2 = "0.11"
 socket2 = "0.6"

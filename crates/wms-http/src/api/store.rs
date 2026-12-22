@@ -22,7 +22,7 @@ use super::{
 use crate::{App, Caller};
 
 /// Installing and updating are one kind of task, as they are done one at a time.
-const TASK: &str = "modules";
+pub(crate) const TASK: &str = "modules";
 /// Moving modules to their channels has its own place: a choice made while it goes on is taken along.
 const MOVING: &str = "channels";
 /// An SVG picture could hold a program; opened by itself, it may do nothing.

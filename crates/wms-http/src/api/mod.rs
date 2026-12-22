@@ -76,6 +76,7 @@ mod setup;
 mod share;
 mod shows;
 mod store;
+pub(crate) use store::TASK as MODULE_TASK;
 mod stream;
 mod syncplay;
 pub use playback::StartedDisc;

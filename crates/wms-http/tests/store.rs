@@ -226,3 +226,78 @@ async fn a_package_is_sent_looked_at_and_installed() {
     owner.discard_upload(&held.token).await.unwrap();
     assert_eq!(code(owner.install_upload(&held.token, &install(&[])).await), "not_found");
 }
+
+/// Runs a page, or a command on it, as this person's app would.
+async fn screen(server: &Server, token: &str, path: &str, body: Value) -> (StatusCode, String) {
+    let auth = format!("Bearer {token}");
+    let (status, _, body) = server.json(path, &[("authorization", &auth)], &body.to_string()).await;
+    (status, body)
+}
+
+fn page(item: Option<&str>) -> Value {
+    let params = item.map_or_else(|| json!({}), |i| json!({"item": i}));
+    json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB", "params": params})
+}
+
+#[tokio::test]
+async fn only_administrators_see_and_choose_module_channels_on_the_pages() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (key, file) = (dir.path().join("key"), dir.path().join("package"));
+    std::fs::write(&key, witty_engine::pack::keygen().0).unwrap();
+    pack(&file, &key, "1.0.0", "stable");
+    let token = server.token("owner").await;
+    let bytes = Bytes::from(std::fs::read(&file).unwrap());
+    let (_, _, held) = server.bytes("POST", "/api/v2/store/uploads", Some(token.expose()), &[], bytes).await;
+    let held: ModuleUpload = serde_json::from_slice(&held).unwrap();
+    owner.install_upload(&held.token, &UploadInstall { accept: None }).await.unwrap();
+    let new =
+        NewAccount { name: "Aunt".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&new).await.unwrap();
+    let aunt = server.token("Aunt").await;
+
+    let (all, one) = ("/api/v2/screens/manage-channels", "/api/v2/screens/manage-channel");
+    let for_all = |to: &str| json!({"screen": "manage-channels", "params": {"channel": to}});
+    let for_one = |to: &str| json!({"screen": "manage-channel", "item": "one", "params": {"channel": to}});
+    let default = async || owner.get_module_channels().await.unwrap();
+    let was = default().await.default;
+
+    // Someone else gets no rows, and neither command runs, whatever page it is said to be on.
+    for (path, item) in [(all, None), (one, Some("one"))] {
+        let (status, body) = screen(&server, aunt.expose(), path, page(item)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        for told in ["channel-", "mod-one", "module.channel", "modules.channel"] {
+            assert!(!body.contains(told), "{told} is told: {body}");
+        }
+    }
+    for (op, said) in [("modules.channel", for_all("nightly")), ("module.channel", for_one("nightly"))] {
+        let (status, body) = screen(&server, aunt.expose(), &format!("/api/v2/commands/{op}"), said).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{op}: {body}");
+    }
+    let now = default().await;
+    assert_eq!((now.default, now.modules[0].channel), (was, None), "nothing changed");
+
+    // An administrator gets them all, and each command does what its operation does.
+    let (_, body) = screen(&server, token.expose(), all, page(None)).await;
+    assert!(body.contains("mod-one") && body.contains("Nothing published yet"), "{body}");
+    assert!(body.contains("follows this choice and changes with it"), "the question says who goes along: {body}");
+    let (status, body) = screen(&server, token.expose(), "/api/v2/commands/modules.channel", for_all("nightly")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(default().await.default, ModuleChannel::Nightly);
+    let (_, body) = screen(&server, token.expose(), one, page(Some("one"))).await;
+    assert!(body.contains("channel-default") && body.contains("module.channel"), "{body}");
+    let (status, body) = screen(&server, token.expose(), "/api/v2/commands/module.channel", for_one("beta")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(default().await.modules[0].channel, Some(ModuleChannel::Beta));
+    let follow = json!({"screen": "manage-channel", "item": "one", "params": {}});
+    screen(&server, token.expose(), one, page(Some("one"))).await;
+    let (status, body) = screen(&server, token.expose(), "/api/v2/commands/module.channel", follow).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(default().await.modules[0].channel, None);
+    let (_, body) = screen(&server, token.expose(), one, page(Some("one"))).await;
+    let wrong = json!({"screen": "manage-channel", "item": "one", "params": {"channel": "canary"}});
+    let (status, _) = screen(&server, token.expose(), "/api/v2/commands/module.channel", wrong).await;
+    assert!(status.is_client_error(), "{body}");
+}

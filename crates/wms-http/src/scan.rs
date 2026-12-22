@@ -18,6 +18,9 @@ use wms_pictures::ImageCache;
 
 use crate::internet::LogoService;
 
+/// Formats of the files beside the media, by name.
+pub(crate) type Formats = Mutex<std::collections::HashSet<&'static str>>;
+
 /// What runs in the background after a scan, and what is being run now.
 #[derive(Default)]
 pub(crate) struct Work {
@@ -33,6 +36,8 @@ pub(crate) struct Work {
     suggesting: Mutex<Suggesting>,
     /// Whether the services are being asked which titles they list.
     pub(crate) listing: AtomicBool,
+    /// The formats being converted to or from now, one run each.
+    pub(crate) formats: Arc<Formats>,
     /// A round of matching songs with music videos is waiting its turn: one waiting round sees every scan.
     music_queued: AtomicBool,
     /// One round of matching at a time.

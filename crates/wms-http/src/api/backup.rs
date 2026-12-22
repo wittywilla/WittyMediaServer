@@ -184,7 +184,7 @@ impl App {
             return Err(Problem::signed_out());
         }
         // The same rule as making the first account: its own computer, or the setup code.
-        let trusted = caller.origin.here || (self.setup_from_home && caller.origin.home);
+        let trusted = self.sets_up_freely(&caller);
         if !trusted {
             let code = caller.setup_code.as_deref().ok_or_else(|| problem(core::Error::SetupCode))?;
             self.core.check_setup_code(code, caller.origin.address).map_err(problem)?;

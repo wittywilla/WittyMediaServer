@@ -46,6 +46,9 @@ async fn the_first_account_needs_the_code_from_elsewhere() {
     let server = Server::start().await;
     let info = server.client().get_server().await.unwrap();
     assert!(info.setup_required);
+    // The page that makes the account knows whether to ask for the code, and whether the way here is encrypted.
+    assert_eq!((info.setup_code_required, info.unencrypted, info.open_unencrypted), (None, None, None));
+    assert_eq!(server.away().get_server().await.unwrap().setup_code_required, Some(true));
     // One identity: the ID and the key's short form (for the server details) come from it.
     assert_eq!(info.id, server.core.server_id());
     assert_eq!(info.fingerprint, Some(server.core.fingerprint()), "the key's short form, for the server details");
@@ -54,7 +57,9 @@ async fn the_first_account_needs_the_code_from_elsewhere() {
     let typed = server.core.setup_code().to_lowercase().replace('-', " ");
     let made = server.away().create_first_account(&first(Some(&typed))).await.unwrap();
     assert_eq!(made.account.role, Role::Admin);
-    assert!(!server.client().get_server().await.unwrap().setup_required);
+    let after = server.away().get_server().await.unwrap();
+    assert_eq!((after.setup_required, after.setup_code_required), (false, None));
+    assert_eq!(server.elsewhere().get_server().await.unwrap().unencrypted, Some(true));
     assert_eq!(code(server.client().create_first_account(&first(None)).await), "conflict");
 }
 

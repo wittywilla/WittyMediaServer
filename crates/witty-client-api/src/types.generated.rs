@@ -19114,6 +19114,17 @@ pub struct ServerInfo {
     /// True until the first account exists.
     #[serde(rename = "setupRequired")]
     pub setup_required: bool,
+    /// True when making the first account from here takes the code the server shows at its own computer. Left out otherwise.
+    #[serde(rename = "setupCodeRequired")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_code_required: Option<bool>,
+    /// True when this very connection crosses the internet without encryption, so a sign-in page warns before a password is typed. Left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unencrypted: Option<bool>,
+    /// True while the server lets the internet in without encryption, for its administrators to see on every page. Left out otherwise, and for everyone else.
+    #[serde(rename = "openUnencrypted")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_unencrypted: Option<bool>,
     /// The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own.
     #[serde(rename = "uiLanguage")]
     pub ui_language: String,

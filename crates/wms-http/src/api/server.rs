@@ -20,6 +20,13 @@ impl ServerApi for App {
 
     async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {
         let settings = self.core.settings().await.map_err(problem)?;
+        let setup_required = self.core.setup_required().await.map_err(problem)?;
+        let admin = caller.viewer.as_ref().is_some_and(wms_core::Viewer::is_admin);
+        let open = admin
+            && self.remote.as_ref().is_some_and(|remote| {
+                let state = remote.state();
+                state.on && state.cfg.allow_plain_away
+            });
         let info = ServerInfo {
             product: "WittyMediaServer".into(),
             name_parts: settings.name_parts().into_iter().map(name_part).collect(),
@@ -32,7 +39,10 @@ impl ServerApi for App {
             fingerprint: Some(self.core.fingerprint()),
             api: CONTRACT_VERSION.into(),
             version: caller.viewer.map(|_| env!("CARGO_PKG_VERSION").into()),
-            setup_required: self.core.setup_required().await.map_err(problem)?,
+            setup_required,
+            setup_code_required: (setup_required && !self.sets_up_freely(&caller)).then_some(true),
+            unencrypted: caller.origin.plain_away().then_some(true),
+            open_unencrypted: open.then_some(true),
             ui_language: settings.ui_language.into(),
             after_update: self.held_up().await.then_some(true),
         };

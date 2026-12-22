@@ -5177,6 +5177,12 @@ export interface ServerInfo {
   version?: string
   /** True until the first account exists. */
   setupRequired: boolean
+  /** True when making the first account from here takes the code the server shows at its own computer. Left out otherwise. */
+  setupCodeRequired?: boolean
+  /** True when this very connection crosses the internet without encryption, so a sign-in page warns before a password is typed. Left out otherwise. */
+  unencrypted?: boolean
+  /** True while the server lets the internet in without encryption, for its administrators to see on every page. Left out otherwise, and for everyone else. */
+  openUnencrypted?: boolean
   /** The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own. */
   uiLanguage: string
   /** True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise. */

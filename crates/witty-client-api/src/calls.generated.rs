@@ -1818,7 +1818,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
     }
 
-    /// The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
+    /// The work the server is doing and has done lately, the newest first. Tasks for administrators only, other people's private ones and those of libraries the caller may not open are left out for anyone else.
     pub async fn list_tasks(&self) -> Result<TaskList, Error> {
         self.send(Method::GET, path(&["tasks"])?, None::<&()>).await
     }
@@ -1828,7 +1828,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["tasks"])?, Some(body)).await
     }
 
-    /// One task. 404 for a task for administrators only, to anyone else.
+    /// One task. 404 for one the caller may not see.
     pub async fn get_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::GET, path(&["tasks", task_id])?, None::<&()>).await
     }
@@ -1836,6 +1836,11 @@ impl<T: Transport> Client<T> {
     /// Ask a running task to stop. It stops at the next safe place. 409 when it isn't running.
     pub async fn cancel_task(&self, task_id: &str) -> Result<(), Error> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
+    }
+
+    /// Start a task again that failed or was stopped, and says canRetry. 409 for any other.
+    pub async fn retry_task(&self, task_id: &str) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["tasks", task_id, "retry"])?, None::<&()>).await
     }
 
     /// The connection to a separately installed transcode manager.

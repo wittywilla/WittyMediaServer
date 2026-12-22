@@ -16696,7 +16696,7 @@ pub struct Task {
     /// What done and total count: episodes, titles, files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
-    /// The account that started it, when a person did.
+    /// The account that started it, when a person did. Others are named to administrators only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
     /// `library`
@@ -16705,6 +16705,11 @@ pub struct Task {
     /// Only administrators see it.
     #[serde(rename = "adminOnly")]
     pub admin_only: bool,
+    /// It is one person's own: only they and administrators see it, and either may stop it.
+    pub private: bool,
+    /// It ended without being finished, and an administrator can start it again (retryTask).
+    #[serde(rename = "canRetry")]
+    pub can_retry: bool,
 }
 
 impl Validate for Task {

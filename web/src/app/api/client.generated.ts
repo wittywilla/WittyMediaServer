@@ -4105,11 +4105,15 @@ export interface Task {
   total?: number
   /** What done and total count: episodes, titles, files. */
   unit?: string
-  /** The account that started it, when a person did. */
+  /** The account that started it, when a person did. Others are named to administrators only. */
   by?: string
   library?: TaskLibrary
   /** Only administrators see it. */
   adminOnly: boolean
+  /** It is one person's own: only they and administrators see it, and either may stop it. */
+  private: boolean
+  /** It ended without being finished, and an administrator can start it again (retryTask). */
+  canRetry: boolean
 }
 
 export interface TaskLibrary {
@@ -6689,17 +6693,20 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
 
-/** The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else. */
+/** The work the server is doing and has done lately, the newest first. Tasks for administrators only, other people's private ones and those of libraries the caller may not open are left out for anyone else. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)
 
 /** Do one of the server's regular jobs now. 409 when it's running already. */
 export const startTask = (http: Http, body: TaskStart, options?: Options): Promise<Task> => http.json('POST', '/tasks', body, options)
 
-/** One task. 404 for a task for administrators only, to anyone else. */
+/** One task. 404 for one the caller may not see. */
 export const getTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('GET', `/tasks/${segment(taskId)}`, undefined, options)
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
+
+/** Start a task again that failed or was stopped, and says canRetry. 409 for any other. */
+export const retryTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/retry`, undefined, options)
 
 /** The connection to a separately installed transcode manager. */
 export const getTranscodeManager = (http: Http, options?: Options): Promise<TranscodeManager> => http.json('GET', '/libtranscode/manager', undefined, options)

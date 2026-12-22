@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /me/limits:
+    get:
+      operationId: getMyLimits
+      tags: [me]
+      summary: Your own limits, so that an app can hide what is off. No title is named.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The limits.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyLimits' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: changeMyLimits
+      tags: [me]
+      summary: Change a kids' or guest profile's own time rules and age limits, on its own device, with a parent's consent.
+      description: >-
+        Takes the parents' PIN, or the name and password of someone who manages this profile. 403 for administrators and
+        adults. Wrong tries are counted as wrong sign-ins are (429, with Retry-After). What is left out stays.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MyLimitsChange' }
+      responses:
+        '200':
+          description: The limits as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyLimits' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/screen-time/extra:
+    post:
+      operationId: askForExtraTime
+      tags: [me]
+      summary: Get more screen time today, on your own device, with a parent's consent.
+      description: >-
+        Takes the parents' PIN, or the name and password of someone who manages this profile. 403 for administrators.
+        Wrong tries are counted as wrong sign-ins are (429, with Retry-After). Who gave the time is recorded.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExtraTimeRequest' }
+      responses:
+        '200':
+          description: Your screen time now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScreenTime' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/streaming:
+    get:
+      operationId: getMyStreaming
+      tags: [me]
+      summary: Your streaming quality choices, and what applies where you are now.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The choices.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyStreaming' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setMyStreaming
+      tags: [me]
+      summary: Save your streaming quality choices for home and away.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StreamingPrefs' }
+      responses:
+        '200':
+          description: As saved, in standard form.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StreamingPrefs' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/whatsnew:
+    get:
+      operationId: getMyWhatsNew
+      tags: [me]
+      summary: Whether the "what's new" notice is hidden for you.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The choice.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WhatsNewChoice' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setMyWhatsNew
+      tags: [me]
+      summary: Hide or show the "what's new" notice for you.
+      x-witty-auth: admin
+      x-witty-max-body: 1024
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WhatsNewChoice' }
+      responses:
+        '200':
+          description: As saved.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WhatsNewChoice' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    MyLimits:
+      type: object
+      required: [limited, role, features, screenTime, parentsPinSet, pinToLeave]
+      properties:
+        limited: { type: boolean, description: Whether there is any limit at all. }
+        role: { $ref: '#/components/schemas/Role' }
+        ages: { $ref: '#/components/schemas/AgeLimit' }
+        kinds: { $ref: '#/components/schemas/KindAges' }
+        time: { $ref: '#/components/schemas/TimeRules' }
+        features: { $ref: '#/components/schemas/MyFeatures' }
+        screenTime: { $ref: '#/components/schemas/ScreenTime' }
+        parentsPinSet: { type: boolean }
+        pinToLeave: { type: boolean, description: Whether leaving this profile on a device takes the parents' PIN. }
+    MyFeatures:
+      type: object
+      description: What this profile may do.
+      required: [games, recordings, downloads, sharing, comments, writeComments, watchParties, remoteControl, away, editProfile, editLayout, liveTv]
+      properties:
+        games: { type: boolean }
+        recordings: { type: boolean }
+        downloads: { type: boolean }
+        sharing: { type: boolean, description: Make share links. Never for kids and guests. }
+        comments: { type: boolean, description: See comments. }
+        writeComments: { type: boolean, description: Write them. Never for kids and guests. }
+        watchParties: { type: boolean }
+        remoteControl: { type: boolean }
+        away: { type: boolean }
+        editProfile: { type: boolean }
+        editLayout: { type: boolean }
+        liveTv: { type: boolean, description: Watch channels from tuners and internet TV. }
+    MyLimitsChange:
+      type: object
+      additionalProperties: false
+      properties:
+        time: { $ref: '#/components/schemas/TimeRules' }
+        maxAge: { type: integer, format: int32, minimum: -1, maximum: 21, description: 'The highest age rating allowed, or -1 for no limit.' }
+        kinds: { $ref: '#/components/schemas/KindMaxAges' }
+        parentsPin: { type: string, format: password, minLength: 4, maxLength: 12, description: The parents' PIN. Or name and password. }
+        name: { type: string, minLength: 1, maxLength: 64, description: Someone who manages this profile. }
+        password: { type: string, format: password, minLength: 1, maxLength: 256 }
+        code: { type: string, maxLength: 32, description: 'Their two-factor code, when they have two-factor sign-in.' }
+    KindMaxAges:
+      type: object
+      description: 'The highest age rating for single kinds of title. -1 is no age limit for that kind. A kind left out stays.'
+      additionalProperties: false
+      properties:
+        film: { type: integer, format: int32, minimum: -1, maximum: 21 }
+        tv: { type: integer, format: int32, minimum: -1, maximum: 21 }
+        game: { type: integer, format: int32, minimum: -1, maximum: 21 }
+        music: { type: integer, format: int32, minimum: -1, maximum: 21 }
+        book: { type: integer, format: int32, minimum: -1, maximum: 21 }
+    ExtraTimeRequest:
+      type: object
+      additionalProperties: false
+      required: [minutes]
+      properties:
+        minutes: { type: integer, format: int32, minimum: 1, maximum: 240 }
+        parentsPin: { type: string, format: password, minLength: 4, maxLength: 12, description: The parents' PIN. Or name and password. }
+        name: { type: string, minLength: 1, maxLength: 64, description: Someone who manages this profile. }
+        password: { type: string, format: password, minLength: 1, maxLength: 256 }
+        code: { type: string, maxLength: 32, description: 'Their two-factor code, when they have two-factor sign-in.' }
+    StreamingMode:
+      type: string
+      description: 'auto: the server decides. original: no change of your own. limits: the limits given.'
+      enum: [auto, original, limits]
+    StreamingChoice:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode: { $ref: '#/components/schemas/StreamingMode' }
+        maxHeight: { type: integer, format: int32, minimum: 144, maximum: 4320, description: The most lines of picture. }
+        maxKbps: { type: integer, format: int32, minimum: 200, maximum: 400000, description: 'Picture and sound together, kbit/s.' }
+        videoCodec: { $ref: '#/components/schemas/StreamingCodec' }
+        audioKbps: { type: integer, format: int32, minimum: 96, maximum: 384, description: 'Converted sound: 96, 128, 160, 192, 256, 320 or 384.' }
+        audioChannels: { type: integer, format: int32, minimum: 2, maximum: 6, description: "2 for stereo, 6 for surround." }
+    StreamingCodec:
+      type: string
+      description: The video codec to convert anything else to.
+      enum: [h264]
+    StreamingPrefs:
+      type: object
+      additionalProperties: false
+      properties:
+        home: { $ref: '#/components/schemas/StreamingChoice' }
+        away: { $ref: '#/components/schemas/StreamingChoice' }
+    StreamingLimits:
+      type: object
+      description: The owner's limits on streams to viewers away from home. One left out isn't there.
+      properties:
+        maxHeight: { type: integer, format: int64 }
+        maxKbps: { type: integer, format: int64 }
+    MyStreaming:
+      type: object
+      required: [prefs, choice, away, awayLimits]
+      properties:
+        prefs: { $ref: '#/components/schemas/StreamingPrefs' }
+        choice: { $ref: '#/components/schemas/StreamingChoice' }
+        away: { type: boolean, description: Whether this request came from away from home. }
+        awayLimits: { $ref: '#/components/schemas/StreamingLimits' }
+    WhatsNewChoice:
+      type: object
+      additionalProperties: false
+      required: [hidden]
+      properties:
+        hidden: { type: boolean }

@@ -303,6 +303,7 @@ input[type=range] { accent-color: var(--accent); }
 .brand span b { color: var(--brand-accent); font-weight: 700; }
 /* The words of the server's name in the theme colour, wherever the name is drawn. */
 .brand-name b { color: var(--brand-accent); font-weight: inherit; }
+.brand .brand-name { color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Its copy for screen readers isn't copied with the name. */
 .brand-name > .sr-only { user-select: none; }
 

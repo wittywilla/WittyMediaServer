@@ -177,6 +177,29 @@
   .dp-remote .remote-colours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-height: 560px) and (min-width: 701px) { .sheet-keys { grid-template-columns: 1fr auto; grid-template-areas: "menus dpad" "tracks dpad" "transport transport"; } }
+/* The number page: digits beside the colours where the sheet is wide enough. */
+.dp-remote.remote-sheet { container-type: inline-size; }
+.sheet-numbers { display: grid; gap: var(--sp-3); }
+@container (min-width: 560px) {
+  .sheet-numbers { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: center; }
+  .dp-remote .sheet-numbers .remote-colours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Every key of the sheet is big enough for a finger. */
+.dp-remote :is(.sheet-menus, .sheet-tracks, .sheet-transport, .sheet-digits, .remote-colours) .rk { min-block-size: 2.75rem; }
+.dp-remote :is(.sheet-menus, .sheet-tracks, .remote-colours) .rk, .dp-remote.remote-sheet .rk.pill { min-inline-size: 2.75rem; }
+.dp-remote .sheet-head .rk.round { inline-size: 2.75rem; block-size: 2.75rem; }
+.dp-remote .remote-dpad .rk.d { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+/* TV mode: keys a remote can be aimed at from across the room. */
+html.tv-mode .dp-remote :is(.sheet-menus, .sheet-tracks, .sheet-transport, .sheet-digits, .remote-colours) .rk { block-size: 66px; min-block-size: 66px; font-size: var(--text-lg); }
+html.tv-mode .dp-remote .sheet-head .rk.round { inline-size: 66px; block-size: 66px; }
+html.tv-mode .dp-remote .sheet-page { min-block-size: 66px; min-inline-size: 66px; font-size: var(--text-md); }
+html.tv-mode .dp-remote .remote-dpad { inline-size: 240px; block-size: 240px; }
+html.tv-mode .dp-remote .remote-dpad .rk.d { inline-size: 66px; block-size: 66px; min-inline-size: 66px; min-block-size: 66px; }
+html.tv-mode .dp-remote .remote-dpad :is(.up, .down) { left: calc(50% - 33px); }
+html.tv-mode .dp-remote .remote-dpad :is(.left, .right) { top: calc(50% - 33px); }
+html.tv-mode .dp-remote .remote-dpad .rk.enter { inline-size: 88px; block-size: 88px; left: calc(50% - 44px); top: calc(50% - 44px); }
+html.tv-mode .dp-remote .sheet-keys { grid-template-columns: minmax(0, 1fr) 240px; }
+html.tv-mode .dp-remote .sheet-transport { grid-template-columns: repeat(4, minmax(66px, 1fr)); }
 
 .dp-remote-bar { position: absolute; left: 50%; transform: translateX(-50%); bottom: 110px; z-index: 6; display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100% - 24px); overflow-x: auto; padding: var(--sp-2) 8px; border-radius: var(--r-md); background: rgb(var(--bg-rgb) / .9); transition: opacity .3s; scrollbar-width: none; }
 .dp.controls-hidden .dp-remote-bar { opacity: 0; pointer-events: none; }

@@ -228,3 +228,13 @@
 /* A notice at the top of Home or Settings stands clear of what follows, a picture that opens the page included. */
 .upd-banner { margin-block-end: var(--sp-6); }
 .content:has(.upd-banner) .sdui > .hero:first-child, .content:has(.upd-banner) .sdui > .sr-only + .hero { margin-top: 0; }
+
+/* The menu that opens from a Pop button. */
+.mp-menu { display: grid; gap: 1px; }
+.mp-menu button { display: flex; align-items: center; gap: var(--sp-3); min-block-size: 44px; inline-size: 100%; padding: 0 var(--sp-3); border: 0; border-radius: var(--r-md); background: none; color: inherit; font: inherit; font-size: var(--text-md); text-align: start; cursor: pointer; white-space: nowrap; }
+.mp-menu button:is(:hover, :focus-visible) { background: var(--hover); }
+
+/* The small size of a field (inputSize="sm"), a code typed or shown in one, and the wide dialog. */
+.input.sm, .select.sm { min-height: var(--control-h-sm); padding: 0 var(--sp-2); font-size: var(--text-sm); }
+.input.mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+.modal.ui-dialog.wide { max-width: 980px; }

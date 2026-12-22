@@ -8,7 +8,7 @@ import { Field, Input, Select, Switch } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, getRatings, getScreenTime, giveExtraTime, getBrowseFilters, getMyLimits, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
+  createAccount, deleteAccount, getLimits, getRatings, getScreenTime, giveExtraTime, getBrowseFilters, getMyLimits, listGenres, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
   type Account, type LimitFeature, type Limits, type Picture, type RatingGuide, type Role,
 } from '../api/client.generated'
 import { useChanges } from '../events'
@@ -339,6 +339,7 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
   // Only explains the ages, so the page does without when it can't be read.
   const ratings = useReload(() => getRatings(http))
   // The genres and tags there are, to tick. Without them they can still be typed.
+  const titled = useReload(() => listGenres(http))
   const filters = useReload(() => getBrowseFilters(http))
   // Whether there is a parents' PIN, which keeping an account on its devices goes by. Not known is as not set.
   const mine = useReload(() => getMyLimits(http))
@@ -349,7 +350,7 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
       {loaded.failed ? <LoadFailed what={t('Limits')} why={why(loaded.failed)} retry={loaded.reload} />
         : libraries.failed && !libraries.value ? <LoadFailed what={t('Your libraries')} why={why(libraries.failed)} retry={libraries.reload} />
         : !ready ? <Spinner />
-        : <LimitsForm account={account} guide={ratings.value ?? undefined} genres={(filters.value?.genres ?? []).map((g) => g.value)} tags={(filters.value?.tags ?? []).map((x) => x.value)} pinSet={mine.value?.parentsPinSet === true} base={loaded.value!} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
+        : <LimitsForm account={account} guide={ratings.value ?? undefined} genres={(titled.value?.genres ?? []).map((g) => g.name)} tags={(filters.value?.tags ?? []).map((x) => x.value)} pinSet={mine.value?.parentsPinSet === true} base={loaded.value!} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
     </Dialog>
   )
 }

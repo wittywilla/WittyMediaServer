@@ -412,7 +412,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   ) : undefined
   return (
     <ControlErrors.Provider value={errors}>
-      {!place && <WindowTitle name={said(doc.page.title) || ''} />}
+      {!place && <WindowTitle name={said(doc.page.title) || (firstOf(doc.root, 'DetailHeader')?.props as { title?: string } | undefined)?.title || ''} />}
       {failure && <div className="sdui-problem" role="alert">
         <strong>{failure.title}</strong>
         {failure.detail && <p>{failure.detail}</p>}

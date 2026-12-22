@@ -60,7 +60,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-050 | Item page (disc, admin) | admins only; entries come from the disc module’s item menu | web/src/pages/ItemPage.tsx:46,86,163,232 | none | module WittyDisc | module |  |
 | WEB-051 | Item page (disc) | message depends on start mode and tray effect | web/src/pages/ItemPage.tsx:76-78,170 | none | module WittyDisc | module |  |
 | WEB-052 | Item page | show or library target | web/src/pages/ItemPage.tsx:210-212 | none | web | written, untested |  |
-| WEB-053 | Item page | shown per metadata provider of the title; the TMDB line is shown on TMDB-sourced titles | web/src/pages/ItemPage.tsx:189-197 | none | web | written in part, untested |  |
+| WEB-053 | Item page | shown per metadata provider of the title; the TMDB line is shown on TMDB-sourced titles | web/src/pages/ItemPage.tsx:189-197 | none | web | written, untested |  |
 | WEB-054 | Item page | disc titles show a disc source (image or folder); file path row for admins only | web/src/pages/ItemPage.tsx:199-206 | none | web | written, untested |  |
 | WEB-055 | Item page | shown for titles not in a show | web/src/pages/ItemPage.tsx:209 | none | web | written, untested |  |
 | WEB-056 | Item page | phone only | web/src/pages/ItemPage.tsx:88 | none | web | server draws it |  |
@@ -75,7 +75,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-065 | Show page (admin) | admins only; desktop button or More sheet; opens the FindIntros dialog for the selected season | web/src/pages/ShowPage.tsx:37-38,106,114,159 | none | web | written, untested |  |
 | WEB-066 | Show page (admin) | admins only | web/src/pages/ShowPage.tsx:77 | none | web | written, untested |  |
 | WEB-067 | Show page | Edit from a link with `?edit=` opens the edit dialog at that section; the parameter is removed afterwards | web/src/pages/ShowPage.tsx:35,49 | none | web | written, untested |  |
-| WEB-068 | Show page | shown when the show has a network | web/src/pages/ShowPage.tsx:83 | none | web | written in part, untested |  |
+| WEB-068 | Show page | shown when the show has a network | web/src/pages/ShowPage.tsx:83 | none | web | written, untested |  |
 | WEB-069 | Show page | one tab per season (specials season 0 listed last among others when present); Other videos tab when some episodes have no season; selected from the `season` address parameter | web/src/pages/ShowPage.tsx:53-55,120-129 | none | web | server draws it | WMS#1100 web `npm run test:screens`: detail-show-season, detail-show |
 | WEB-070 | Show page | cards; playlist (table); the show’s own choice is saved for admins | web/src/pages/ShowPage.tsx:62-67,131-137 | none | web | written in part, untested | WMS#1100 web `npm run test:screens`: detail-show-episodes-as-a-list, detail-show-playlist-no-pictures. The choice is saved as Personal view (LAY-228) |
 | WEB-071 | Show page | shown only when the show has its own layout | web/src/pages/ShowPage.tsx:137 | none | web | written, untested |  |
@@ -83,7 +83,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-073 | Show page | card and playlist views | web/src/pages/ShowPage.tsx:178,204 | none | web | server draws it | WMS#1100 web `npm run test:screens`: detail-show-episodes-as-a-list, detail-show-playlist-no-pictures |
 | WEB-074 | Show page | columns: number, title, aired date, length | web/src/pages/ShowPage.tsx:165-189 | none | web | server draws it | WMS#1100 web `npm run test:screens`: detail-show-playlist-no-pictures |
 | WEB-075 | Show page | one link | web/src/pages/ShowPage.tsx:147 | none | web | written, untested |  |
-| WEB-076 | Show page | per provider of the show | web/src/pages/ShowPage.tsx:148-151 | none | web | written in part, untested |  |
+| WEB-076 | Show page | per provider of the show | web/src/pages/ShowPage.tsx:148-151 | none | web | written, untested |  |
 | WEB-077 | Show page | shown for the first episode | web/src/pages/ShowPage.tsx:146 | none | web | written, untested |  |
 | WEB-078 | `GET /search` (search page) | with a query: Shows section then Everything else section; without a query: “Find anything on this server” help | web/src/pages/SearchPage.tsx:24-72 | none | web | server draws it | WMS#1100 web `npm run test:screens`: search-idle, search-recent, search-results |
 | WEB-079 | Search | a failed search shows “The search didn’t work” with the message; no matches shows “No results” | web/src/pages/SearchPage.tsx:30-35,51-58,63 | none | web | written, untested |  |

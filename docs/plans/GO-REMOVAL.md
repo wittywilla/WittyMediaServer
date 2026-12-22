@@ -150,7 +150,7 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1279 .go files left** in 84 folders, and go.mod and go.sum.
+**1078 .go files left** in 75 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
@@ -174,7 +174,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 528 | 50 | 63 | 0 | 148 |  |
 | `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 17 |  |
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 241 |  |
@@ -182,6 +181,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
+| `internal/server` | 40 | core | 528 | 50 | 63 | 0 | 148 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/ffmpeg` | 29 | library | 32 | 2 | 1 | 0 | 0 |  |
@@ -189,23 +189,20 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/diagnose` | 26 | system | 0 | 4 | 11 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
-| `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 0 |  |
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |
+| `internal/server` | 18 | wittytv | 106 | 0 | 0 | 0 | 0 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
-| `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 0 |  |
 | `internal/backup` | 16 | system | 0 | 1 | 19 | 0 | 0 |  |
 | `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/uninstall` | 16 | system | 2 | 2 | 10 | 0 | 22 |  |
 | `internal/themes` | 15 | sdui | 20 | 0 | 0 | 0 | 0 |  |
-| `internal/config` | 14 | core | 6 | 0 | 52 | 2 | 2 |  |
 | `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 0 |  |
 | `internal/mediaextras` | 14 | library | 18 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyinfo` | 14 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/remote` | 12 | system | 0 | 2 | 13 | 0 | 0 |  |
-| `internal/auth` | 11 | core | 27 | 0 | 7 | 0 | 0 |  |
 | `internal/tuner` | 11 | wittytv | 13 | 0 | 0 | 0 | 0 |  |
 | `internal/desktop` | 10 | system | 2 | 3 | 4 | 0 | 2 |  |
-| `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
+| `internal/config` | 9 | core | 6 | 0 | 52 | 2 | 2 |  |
 | `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyconnect` | 8 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
@@ -214,54 +211,48 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/playback` | 7 | library | 30 | 0 | 0 | 0 | 0 |  |
 | `internal/archive` | 6 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `internal/ebook` | 6 | library | 14 | 0 | 0 | 0 | 0 |  |
-| `internal/logging` | 6 | core | 2 | 2 | 20 | 0 | 0 |  |
 | `internal/mediatypes` | 6 | library | 5 | 0 | 1 | 0 | 0 |  |
-| `internal/appcontrol` | 5 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
-| `internal/datahome` | 5 | system | 0 | 0 | 8 | 0 | 0 | **yes** |
 | `internal/instance` | 5 | system | 2 | 0 | 5 | 0 | 0 |  |
-| `internal/reset` | 5 | system | 0 | 0 | 8 | 0 | 0 | **yes** |
-| `internal/search` | 5 | library | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/subtitle` | 5 | library | 5 | 0 | 0 | 0 | 0 |  |
-| `internal/syncplay` | 5 | core | 0 | 0 | 13 | 0 | 8 |  |
-| `internal/tasks` | 5 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `cmd/wittymediaserver-tray` | 4 | system | 1 | 1 | 16 | 0 | 0 |  |
 | `cmd/wittymediaserver-uninstall` | 4 | system | 3 | 1 | 0 | 0 | 0 |  |
+| `internal/auth` | 4 | core | 27 | 0 | 7 | 0 | 0 |  |
+| `internal/db` | 4 | core | 4 | 0 | 9 | 0 | 0 |  |
+| `internal/logging` | 4 | core | 2 | 2 | 20 | 0 | 0 |  |
 | `internal/music` | 4 | library | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/notify` | 4 | system | 0 | 3 | 9 | 0 | 0 |  |
-| `internal/parental` | 4 | core | 1 | 1 | 7 | 0 | 0 |  |
+| `internal/tasks` | 4 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/watchxref` | 4 | library | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/brandname` | 3 | sdui | 0 | 1 | 5 | 0 | 0 |  |
-| `internal/discovery` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/introdetect` | 3 | library | 2 | 0 | 0 | 0 | 0 |  |
 | `internal/licenses` | 3 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
-| `internal/metrics` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/sduistore` | 3 | sdui | 11 | 0 | 0 | 0 | 0 |  |
 | `internal/wittyremote` | 3 | system | 0 | 0 | 6 | 0 | 14 |  |
 | `scripts/pairing-lab` | 3 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `cmd/wittyconnect` | 2 | system | 2 | 0 | 0 | 0 | 13 |  |
 | `cmd/wittyinfo` | 2 | system | 9 | 0 | 0 | 0 | 37 |  |
-| `docs/whatsnew` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `internal/i18n` | 2 | core | 1 | 0 | 0 | 0 | 0 |  |
 | `internal/layout` | 2 | sdui | 2 | 0 | 0 | 0 | 0 |  |
 | `internal/legal` | 2 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `internal/midi` | 2 | library | 3 | 0 | 0 | 0 | 0 |  |
-| `internal/pace` | 2 | core | 2 | 1 | 5 | 0 | 0 |  |
-| `internal/seamcheck` | 2 | core | 0 | 1 | 0 | 0 | 0 |  |
+| `internal/parental` | 2 | core | 1 | 1 | 7 | 0 | 0 |  |
+| `internal/search` | 2 | library | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/server` | 2 | wittyradio | 23 | 0 | 0 | 0 | 0 |  |
-| `pkg/connectsteps` | 2 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `pkg/langtag` | 2 | library | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/sdui-catalog` | 2 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/sign` | 2 | system | 1 | 0 | 0 | 0 | 0 |  |
 | `themes` | 2 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
+| `docs/whatsnew` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `go.mod` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `go.sum` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `gomod.go` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `internal/trayicon` | 1 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
+| `internal/i18n` | 1 | core | 1 | 0 | 0 | 0 | 0 |  |
+| `internal/pace` | 1 | core | 2 | 1 | 5 | 0 | 0 |  |
+| `internal/seamcheck` | 1 | core | 0 | 1 | 0 | 0 | 0 |  |
+| `internal/syncplay` | 1 | core | 0 | 0 | 13 | 0 | 8 |  |
+| `pkg/connectsteps` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
+| `pkg/langtag` | 1 | library | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/corebuilds` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/genicon` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/p2p-netsim` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/pack` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/settingsini` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/test` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `web` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 <!-- /go-removal -->

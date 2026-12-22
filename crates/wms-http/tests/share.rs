@@ -334,6 +334,17 @@ async fn an_ended_expired_or_orphaned_link_is_like_one_that_never_was() {
     }
     w.owner.set_limits(&adult_id, &Limits::default()).await.unwrap();
     assert_eq!(get(&w, &picture).await.0, StatusCode::OK);
+}
+
+/// On its own, so that the guesses the other endings count don't make this address wait.
+#[tokio::test]
+async fn a_link_goes_with_its_makers_account() {
+    let w = world().await;
+    let (adult, adult_id) = person(&w, "Ada", Role::Adult).await;
+    let kept = adult.create_share(&new_share(ShareKind::Item, &[w.grown])).await.unwrap();
+    let secret = kept.secret.expose();
+    let picture = item(secret, w.grown, "picture");
+    assert_eq!(get(&w, &picture).await.0, StatusCode::OK);
 
     w.owner.delete_account(&adult_id).await.unwrap();
     for path in [at(secret), picture] {
@@ -373,11 +384,16 @@ async fn a_video_is_sent_as_it_is_only_when_that_is_safe() {
     let (plain, placed, old, webm) =
         (dir.join("plain.mp4"), dir.join("placed.mp4"), dir.join("old.mp4"), dir.join("small.webm"));
     video(&tools, &plain, "libx264", &["-c:a", "aac"]);
-    video(&tools, &placed, "libx264", &["-c:a", "aac", "-metadata", "location=+52.0000+004.0000/"]);
+    // FFmpeg notes a place as `loci` in an MP4, and as `©xyz` (as phones do) in QuickTime's kind of the same file.
+    let quicktime = dir.join("phone.mp4");
+    let place = "location=+52.0000+004.0000/";
+    video(&tools, &placed, "libx264", &["-c:a", "aac", "-metadata", place]);
+    video(&tools, &quicktime, "libx264", &["-c:a", "aac", "-metadata", place, "-f", "mov"]);
     video(&tools, &old, "mpeg4", &["-c:a", "aac"]);
     video(&tools, &webm, "libvpx", &["-c:a", "libopus"]);
     let mut ids = Vec::new();
-    for (title, file) in [("Plain", &plain), ("Placed", &placed), ("Old", &old), ("Web", &webm)] {
+    for (title, file) in [("Plain", &plain), ("Placed", &placed), ("Old", &old), ("Web", &webm), ("Phone", &quicktime)]
+    {
         ids.push(add(&w.server, "video", title, 0, file, None).await);
     }
     let made = w.owner.create_share(&new_share(ShareKind::Photos, &ids)).await.unwrap();
@@ -397,8 +413,9 @@ async fn a_video_is_sent_as_it_is_only_when_that_is_safe() {
         assert_eq!(status, StatusCode::PARTIAL_CONTENT);
         assert_eq!(body.as_ref(), &bytes[bytes.len() - 10..]);
     }
-    assert!(has(&std::fs::read(&placed).unwrap(), "+52.0000"), "the file says where");
-    for id in [ids[1], ids[2]] {
+    assert!(has(&std::fs::read(&placed).unwrap(), "loci"), "the file says where");
+    assert!(has(&std::fs::read(&quicktime).unwrap(), "+52.0000"), "the file says where");
+    for id in [ids[1], ids[2], ids[4]] {
         let (status, how) = read(&w, &item(secret, id, "playback")).await;
         assert_eq!(status, StatusCode::OK, "{how}");
         assert_eq!(how, json!({ "state": "unavailable", "message": "This video can't be played from a share link." }));

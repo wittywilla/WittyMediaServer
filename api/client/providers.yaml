@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /metadata/test:
+    post:
+      operationId: testMetadataKey
+      tags: [providers]
+      summary: Check a metadata provider's key before it is saved. The key is not kept.
+      description: Answers 200 whether or not the key works; ok says which.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProviderKey' }
+      responses:
+        '200':
+          description: What came of it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProviderCheck' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    MetadataProvider:
+      type: string
+      enum: [tmdb, tvdb]
+    ProviderKey:
+      type: object
+      additionalProperties: false
+      required: [provider, key]
+      properties:
+        provider: { $ref: '#/components/schemas/MetadataProvider' }
+        key: { type: string, format: password, minLength: 1, maxLength: 2048 }
+        pin: { type: string, format: password, maxLength: 128, description: "Only for tvdb, and only for some of its keys." }
+    ProviderCheck:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        error: { type: string, description: 'Why not, fit to show.' }

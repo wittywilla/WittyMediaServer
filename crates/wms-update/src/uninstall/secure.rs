@@ -130,6 +130,39 @@ mod tests {
         assert!(refuse_links(&data).is_err());
     }
 
+    /// Takes an administrator, as the installer is and as the test machines are.
+    #[cfg(windows)]
+    #[test]
+    fn only_the_service_and_administrators_get_into_a_secured_folder() {
+        let dir = tempfile::tempdir().expect("folder");
+        let data = dir.path().join("Witty data");
+        let kept = data.join("sub").join("kept.txt");
+        std::fs::create_dir_all(data.join("sub")).expect("dirs");
+        std::fs::write(&kept, "x").expect("file");
+        // Someone made the folder first and let everyone in, on the folder and on what's in it.
+        for path in [&data, &kept] {
+            let out = std::process::Command::new("icacls").arg(path).args(["/grant", "*S-1-1-0:F"]).output();
+            assert!(out.expect("icacls").status.success());
+        }
+        secure_service_data(&data).expect("secured");
+        std::fs::write(data.join("new.txt"), "y").expect("an administrator still writes in it");
+        for path in [data.clone(), data.join("sub"), kept, data.join("new.txt")] {
+            let ask = "(Get-Acl -LiteralPath $env:WITTY_TEST_PATH).Sddl";
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", ask])
+                .env("WITTY_TEST_PATH", &path)
+                .output()
+                .expect("powershell");
+            let sddl = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+            assert!(sddl.starts_with("O:BA"), "administrators own {}: {sddl}", path.display());
+            let rules = sddl.split("D:").nth(1).unwrap_or_default();
+            let mut who: Vec<&str> =
+                rules.split(')').filter_map(|r| r.rsplit_once(';')).map(|(_, account)| account).collect();
+            who.sort_unstable();
+            assert_eq!(who, ["BA", "LS", "SY"], "{}: {sddl}", path.display());
+        }
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn securing_is_for_windows_only() {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The program's command line, run as a person would. Nothing here starts a server.
+//! The program's command line, run as a person would.
 
 use std::process::{Command, Output};
 
@@ -352,4 +352,63 @@ fn health_reads_the_address_from_the_variable_too() {
     let out = program(dir.path()).env("WITTY_LISTEN", &address).arg("health").output().expect("the program runs");
     assert_eq!(out.status.code(), Some(1), "it asked the address from the variable, which nobody answers");
     assert!(text(&out.stderr).contains("not answering"), "{}", text(&out.stderr));
+}
+
+/// Asks a program this test started to stop, as a person at its terminal or the system would.
+fn ask_to_stop(pid: u32) {
+    let pid = pid.to_string();
+    #[cfg(unix)]
+    let out = Command::new("kill").args(["-TERM", &pid]).output();
+    // Ctrl+Break is the one key press that Windows sends to a chosen group of programs.
+    #[cfg(windows)]
+    let out = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(
+            "$k = Add-Type -PassThru -Name Keys -Namespace WittyTest -MemberDefinition \
+             '[DllImport(\"kernel32.dll\", SetLastError=true)] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g);'; \
+             if (-not $k::GenerateConsoleCtrlEvent(1, [uint32]$env:WITTY_TEST_PID)) { exit 3 }",
+        )
+        .env("WITTY_TEST_PID", &pid)
+        .output();
+    let out = out.expect("asked");
+    assert!(out.status.success(), "{:?}: {}", out.status, text(&out.stderr));
+}
+
+#[test]
+fn a_server_that_is_told_to_stop_ends_cleanly_and_remembers_why() {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().expect("folder");
+    let address = free_address();
+    let mut command = in_data(dir.path());
+    command.args(["--listen", &address]).stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NEW_PROCESS_GROUP: the key press reaches this program, and not the test.
+        command.creation_flags(0x200);
+    }
+    let mut server = command.spawn().expect("the server starts");
+    let until = Instant::now() + Duration::from_secs(60);
+    while run(&["health", "--listen", &address]).status.code() != Some(0) {
+        assert!(Instant::now() < until && server.try_wait().expect("its state").is_none(), "it never answered");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    ask_to_stop(server.id());
+    let until = Instant::now() + Duration::from_secs(30);
+    let status = loop {
+        if let Some(status) = server.try_wait().expect("its state") {
+            break status;
+        }
+        if Instant::now() > until {
+            let _ = server.kill();
+            panic!("it did not stop");
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(status.success(), "{status:?}");
+    let last =
+        std::fs::read_to_string(dir.path().join("data").join("run").join("last-run.json")).expect("the last run");
+    // In a container, whoever sends SIGTERM is taken for the container's own stop.
+    let whys = if cfg!(windows) { ["Ctrl+Break"; 2] } else { ["SIGTERM", "the container was stopped"] };
+    assert!(whys.iter().any(|why| last.contains(why)), "{last}");
 }

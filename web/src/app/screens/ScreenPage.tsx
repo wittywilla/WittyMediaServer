@@ -6,7 +6,7 @@
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
-import { t } from '../../i18n'
+import { said, t } from '../../i18n'
 import { toast } from '../../ui/Toast'
 import { LinkButton } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
@@ -14,7 +14,7 @@ import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
 import { mayManage } from '../edit/rules.ts'
 import { Customise } from './Customise'
-import { AddLibraryTile, EmptyHome, Greeting, ShufflePlace, Welcome } from './Home'
+import { withAddLibrary, EmptyHome, Greeting, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
 import { LibraryShelves, SHELVED } from '../browse/Shelves'
 import { LibraryViews } from './LibraryViews'
@@ -53,6 +53,7 @@ import { nativeScreen, ownAddress } from './natives'
 import { missingWords } from './words'
 import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
+import { useTitle } from '../ui/a11y'
 import { why } from '../words'
 
 type Problem = { status: number; message: string; older?: Older; error: unknown }
@@ -74,6 +75,12 @@ export type Place = {
   /** An Answer's `set` is for the page under it. */
   set: (values: Record<string, unknown>) => void
   title: (title: string) => void
+}
+
+// The window is named after the page once it is drawn. A page in a layer leaves the title to the one under it.
+function WindowTitle({ name }: { name: string }) {
+  useTitle(name)
+  return null
 }
 
 export default function ScreenPage({ page, params, place }: { page: string; params: Record<string, string>; place?: Place }) {
@@ -130,6 +137,9 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   useEffect(() => { if (title) placeRef.current?.title(title) }, [title])
   const docRef = useRef(doc)
   docRef.current = doc
+  // What is drawn: for an administrator, Home's libraries end in a tile that adds one.
+  const adds = !place && page === 'home' && me?.role === 'admin'
+  const drawn = useMemo(() => (doc && adds ? withAddLibrary(doc) : doc), [doc, adds])
 
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {
@@ -383,35 +393,43 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     const what = home ? t('Home') : page === 'search' ? t('The search') : t('This page')
     return <LoadFailed what={what} why={why(problem.error)} retry={reread} />
   }
-  if (!doc || photo) return <Spinner />
+  if (!doc || !drawn || photo) return <Spinner />
   // The server's shuffle has no year, length or another go: the app's own card takes its place.
   const shuffle = home && !!findNode(doc.root, 'shuffle')
   const personal = !place && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null
   // A page in a layer is a follow-up form, with nothing of its own to manage.
   const about = place ? null : aboutPage(doc.page, header, libraries)
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
+  const manage = about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
+  // A library's actions stand on its title's row.
+  const shelved = about?.page === 'library' && SHELVED.includes(about.kind)
+  const tools = about?.page === 'library' ? (
+    <div className="screen-title-tools">
+      <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
+      {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
+      {manage}
+    </div>
+  ) : undefined
   return (
     <ControlErrors.Provider value={errors}>
+      {!place && <WindowTitle name={said(doc.page.title) || ''} />}
       {failure && <div className="sdui-problem" role="alert">
         <strong>{failure.title}</strong>
         {failure.detail && <p>{failure.detail}</p>}
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
-      {about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
+      {about?.page !== 'library' && manage}
       {home && !firstOf(doc.root, 'Hero') && <Greeting />}
       {!place && page === 'collections' && <CollectionTools onChanged={reread} go={nav} />}
       {!place && params.collection && <CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />}
-      {about?.page === 'library' && <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />}
-      {about?.page === 'library' && SHELVED.includes(about.kind) && <div className="screen-bar"><MoreFilters key={about.id} library={about.id} search={loc.search} go={nav} /></div>}
       <ControlSets.Provider value={sets}>
-        {about?.page === 'library' && SHELVED.includes(about.kind)
-          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search}><PageView doc={doc} device={device} handlers={handlers} /></LibraryShelves>
-          : <><PageView doc={doc} device={device} handlers={handlers} />{shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}</>}
+        {about && shelved
+          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search} tools={tools}><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} /></LibraryShelves>
+          : <><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}</>}
       </ControlSets.Provider>
       {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
       {!place && page === 'search' && noResults(doc.root, params.q) && <p className="screen-card" role="status">{t('No results')}</p>}
       {about?.page === 'library' && me?.role === 'admin' && !loc.search && emptyLibrary(doc.root) && <div className="screen-bar"><LinkButton to="/settings/libraries">{t('Check its folders')}</LinkButton></div>}
-      {home && me?.role === 'admin' && <AddLibraryTile changed={doc} />}
       {!place && me?.role === 'admin' && header?.kind === 'album' && header.itemId && <div className="screen-bar"><LinkButton size="sm" variant="ghost" to={'/canvas/' + encodeURIComponent(header.itemId)}>{t('Canvas')}</LinkButton></div>}
       {(personal || (home && me?.role === 'admin')) && <div className="screen-bar">
         {personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />}

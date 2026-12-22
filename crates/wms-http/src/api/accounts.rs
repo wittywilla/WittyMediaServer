@@ -160,7 +160,7 @@ fn reason(r: core::Reason) -> ScreenTimeReason {
 }
 
 /// 20261222 as 2026-12-22.
-fn day(number: i32) -> String {
+pub(super) fn day(number: i32) -> String {
     format!("{:04}-{:02}-{:02}", number / 10_000, number / 100 % 100, number % 100)
 }
 

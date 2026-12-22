@@ -543,6 +543,18 @@ impl Library {
         })
     }
 
+    /// Whether the viewer may see a title. Unlike [`Library::item`], nothing is written down when they may not: it is
+    /// for what the server asks by itself, such as whom to tell of new episodes.
+    pub async fn may_open(&self, viewer: &Viewer, id: i64) -> Result<bool, Error> {
+        let viewer = viewer.clone();
+        let found = self.db.read(move |c| match get(c, &viewer, id) {
+            Ok(_) => Ok(true),
+            Err(Error::NotFound) => Ok(false),
+            Err(error) => Err(error),
+        });
+        found.await
+    }
+
     /// One title as an account would be shown it, asked on this thread: for a watch party or a remote control, which
     /// ask about others than the caller and can't wait. A missing title, a hidden one and no such account look the
     /// same.

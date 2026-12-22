@@ -175,6 +175,18 @@ fn watched_over(c: &Connection, viewer: &Viewer, id: i64) -> Result<Limits, Erro
     crate::limits::read(c, &account)
 }
 
+/// Makes sure this person may see, and clear, another account's watch history: a kids' or guest profile they look
+/// after. What an adult watched is nobody else's, an administrator's included.
+pub fn history_watched_over(c: &Connection, viewer: &Viewer, id: i64) -> Result<(), Error> {
+    if id == viewer.account.id {
+        return Err(Error::NotAllowed("Your own history is in your own profile."));
+    }
+    if accounts::looked_after(c, viewer, id)?.role.is_adult() {
+        return Err(Error::NotAllowed("Only that person can see and clear what they watched."));
+    }
+    Ok(())
+}
+
 /// Drops what is too old to show.
 pub(crate) fn prune(tx: &Connection, core: &Core) -> Result<(), Error> {
     let old = core.day_before(ACTIVITY_DAYS);

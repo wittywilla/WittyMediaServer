@@ -396,7 +396,7 @@ fn stock_json(page: &str) -> Result<Option<Value>, Error> {
     if page == MENU_PAGE {
         return serde_json::to_value(&ws::catalogue::catalogue().stock_navigation).map(Some).map_err(failed);
     }
-    ws::catalogue::stock_page(page).map(serde_json::to_value).transpose().map_err(failed)
+    crate::builtin::stock_page(page).map(serde_json::to_value).transpose().map_err(failed)
 }
 
 /// Whether a page's ID can be stored: the catalogue's rule, or the menu's.

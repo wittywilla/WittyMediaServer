@@ -684,6 +684,9 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const standing = menuAfter ? buttons.slice(0, menuAfter) : buttons
   const inMenu = menuAfter ? buttons.slice(menuAfter) : []
   const overview = view.text.overview
+  // With no backdrop the header is short, and a title with no poster stands a placeholder of its own in the poster's
+  // place. Without either column the words have the whole width, never the narrow poster column.
+  const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact'))
   const button = (b: (typeof buttons)[number]) => {
     const step = plan(b.action, { externalLinks: page.layout.externalLinks })
     if (step.do === 'nothing') return null
@@ -704,9 +707,9 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
           <div className="shade" />
         </div>
       )}
-      <div className={'detail' + (layout === 'compact' ? ' compact' : '')}>
+      <div className={'detail' + (layout === 'compact' ? ' compact' : '') + (!poster && !stands ? ' solo' : '')}>
         {poster && <div><div className={'poster' + (poster.aspect === '1/1' ? ' square' : '')}><Picture image={poster} kind={p.kind} title={p.title} /></div></div>}
-        {!poster && layout === 'poster' && <div><div className={'poster' + (SQUARE_KINDS.includes(p.kind || '') ? ' square' : '')}><Picture image={undefined} kind={p.kind} title={p.title} /></div></div>}
+        {stands && <div><div className={'poster' + (SQUARE_KINDS.includes(p.kind || '') ? ' square' : '')}><Picture image={undefined} kind={p.kind} title={p.title} /></div></div>}
         <div>
           {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}

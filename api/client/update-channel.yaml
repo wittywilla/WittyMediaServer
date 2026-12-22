@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Which channel the server's own new versions come from. Until an administrator chooses, it is the running version's own.
+# A server is never taken back to an older version, on another channel neither: an older one couldn't open its data.
+paths:
+  /update/channel:
+    put:
+      operationId: setUpdateChannel
+      tags: [update-channel]
+      summary: Choose the channel the server's own updates come from, or without one the running version's own. Nothing is installed; the next check looks there. 409 while an update is being installed.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateChannelChoice' }
+      responses:
+        '200':
+          description: The status, on that channel. What an earlier check found on another one is gone.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpdateStatus' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    UpdateChannelChoice:
+      type: object
+      additionalProperties: false
+      properties:
+        channel: { $ref: '#/components/schemas/ModuleChannel' }

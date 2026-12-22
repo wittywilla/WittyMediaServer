@@ -13,7 +13,10 @@
 use std::collections::BTreeMap;
 
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
-use wms_update::post_update::{LAST_RUN_VERSION, POST_UPDATE_FROM};
+use wms_update::{
+    post_update::{LAST_RUN_LINE, LAST_RUN_VERSION, POST_UPDATE_FROM},
+    version::line_of,
+};
 
 use crate::{Change, Core, Error, accounts, now};
 
@@ -153,6 +156,7 @@ impl Core {
                 set(tx, DONE, "1")?;
                 set(tx, FINISHED_ON, version)?;
                 set(tx, LAST_RUN_VERSION, version)?;
+                set(tx, LAST_RUN_LINE, &line_of(version).map(|l| l.to_string()).unwrap_or_default())?;
                 set(tx, POST_UPDATE_FROM, "")?;
             }
             Ok::<_, Error>((changed, read(tx)?))

@@ -8,7 +8,7 @@ The logo is called **orbitw**: the W in its orbit.
 
 
 **Every form of every logo, rendered** (SVG, PNG at 16 to 1024 pixels, JPEG; colour, black and white on transparency;
-icons and name lockups): [brand/orbitw/README.md](brand/orbitw/README.md).
+icons and name lockups).
 
 Contents: [The idea](#the-idea) · [Construction](#construction) · [Colours](#colours) · [The name](#the-name) ·
 [Every form](#every-form) · [Using it](#using-it) · [Small sizes and one colour](#small-sizes-and-one-colour) ·
@@ -90,7 +90,7 @@ picture) are Inter Regular.
 
 ## Every form
 
-[brand/orbitw/README.md](brand/orbitw/README.md) shows and links every file. For each app:
+Every file of the kit is in `docs/brand/orbitw`. For each app:
 
 | Form | What it is for | Files |
 |---|---|---|

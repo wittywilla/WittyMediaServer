@@ -34,6 +34,7 @@ mod stream;
 mod tasks;
 mod together;
 mod two_factor;
+mod update_channel;
 mod views;
 
 use std::{
@@ -48,6 +49,7 @@ pub use accounts::{
 pub use accounts::{MAX_ACCOUNT_NAME, MAX_DISPLAY_NAME};
 pub use activity::{
     ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
+    history_watched_over,
 };
 pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
 pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};

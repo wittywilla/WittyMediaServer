@@ -614,7 +614,23 @@ components:
         audioTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
         subtitleTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
         chapters: { type: array, items: { $ref: '#/components/schemas/PlaybackChapter' } }
+        source: { $ref: '#/components/schemas/PlaybackSource' }
         maxSpeedPercent: { type: integer, format: int32, description: 'The fastest this may be played, in hundredths of the usual speed. Offer no faster one.' }
+    PlaybackSource:
+      type: object
+      description: >-
+        The file being played, as it lies in the library: not what it is converted to on the way. Left out for a disc and for
+        a title a module plays. What isn't known is left out. Codecs have FFmpeg's names, such as hevc, eac3 and subrip.
+      required: [audioCodecs, subtitleCodecs]
+      properties:
+        container: { type: string, description: 'FFmpeg''s names of the container, such as matroska,webm.' }
+        sizeBytes: { type: integer, format: int64 }
+        bitrateKbps: { type: integer, format: int64, description: 'Of the whole file, in kilobits a second.' }
+        videoCodec: { type: string }
+        width: { type: integer, format: int32 }
+        height: { type: integer, format: int32 }
+        audioCodecs: { type: array, items: { type: string }, description: 'Each once, in the file''s order.' }
+        subtitleCodecs: { type: array, items: { type: string }, description: 'Of the subtitles inside the file, each once.' }
     PlaybackKind:
       type: string
       description: What is playing, so a player knows how to show it.

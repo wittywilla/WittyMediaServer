@@ -27,7 +27,7 @@ on:
         required: false
         type: string
       folder:
-        description: For a Go module in a folder (such as wittydvdplayer), that folder; the tag is then <folder>/v<version>
+        description: For a module in a folder (such as wittydvdplayer), that folder; the tag is then <folder>/v<version>
         required: false
         type: string
       dry_run:

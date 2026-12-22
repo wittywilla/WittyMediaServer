@@ -6,8 +6,7 @@
   Builds self-contained WittyMediaServer release archives for every supported platform from Windows.
 .DESCRIPTION
   A thin wrapper around scripts/build-release.sh (the single source of truth for targets, FFmpeg
-  sources and packaging), run with Git for Windows' bash. Install Git for Windows, Rust (with Visual Studio's C++ tools), Node.js, and Go for the
-  icons. Only the Windows programs can be built here; name the targets, or give BIN_DIR.
+  sources and packaging), run with Git for Windows' bash. Install Git for Windows, Rust (with Visual Studio's C++ tools) and Node.js. Only the Windows programs can be built here; name the targets, or give BIN_DIR.
 .EXAMPLE
   scripts\build-release.ps1 -Version 0.4.0-alpha
   scripts\build-release.ps1 -Version 0.4.0-alpha -Targets windows/amd64,windows/arm64

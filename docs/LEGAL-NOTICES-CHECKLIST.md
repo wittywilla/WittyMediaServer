@@ -44,8 +44,7 @@ a notice of its own.
 | Age limits and Kids profiles | `ratings` | Add profile, profile limits |
 | Something likely to flash | `flashing` | Part of `games` today. WittyVisualizer has its own, stronger notice instead: see below |
 
-If nothing fits, add a kind to `notices.json` with its `section` on the Legal page, and to the list in
-`internal/legal/legal_test.go`. Keep the core words for third-party content: *aren't created by,
+If nothing fits, add a kind to `notices.json` with its `section` on the Legal page, and keep the core words for third-party content: *aren't created by,
 associated with, endorsed by or checked by the WittyMediaServer project, its contributors or affiliates*.
 
 ## Screens with more to keep
@@ -70,17 +69,17 @@ Keep to these when changing one of these areas. Don't edit a notice's words for 
 
 ## Before merging
 
-1. `go test ./internal/legal ./internal/server`. It fails when:
-   - a screen in the table in `internal/legal/legal_test.go` lost its notice (add new screens there);
-   - the code names a host that isn't on the privacy list (add it to `services` in
-     `internal/legal/legal.json`, or to `notContacted` if it's only a link for people to click);
-   - anything tells people to decrypt a disc;
-   - the wording names another media server.
+1. Check by hand that:
+   - each new screen has its notice;
+   - every host the code names is on the privacy list (`services` in `crates/wms-diag/data/legal.json`, or
+     `notContacted` if it's only a link for people to click);
+   - nothing tells people to decrypt a disc;
+   - the wording names no other media server (`scripts/docs-check.py`).
 2. A new migration wasn't needed for this work: it stores everything in existing settings.
 
 ## Still to fill in
 
-The owner replaces these marked gaps in `internal/legal/legal.json`. The Legal page shows them as marked until then.
+The owner replaces these marked gaps in `crates/wms-diag/data/legal.json`. The Legal page shows them as marked until then.
 
 - [[FILL IN: a contact for legal questions about the project, such as an email address set up for this]]
 

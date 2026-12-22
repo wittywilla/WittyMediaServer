@@ -956,8 +956,7 @@ For each module repository:
    read them from `WITTYMODULE_SETTINGS`, `settings.changed` and each request's
    `settings`. A web module's settings that the bundle drew itself become rows here.
 6. **Run `wittymodule check`** on the folder, and fix what it says.
-7. **Try it on a server.** Build the server against your checkout with
-   `node scripts/dev-modules.mjs <Repo>=<your folder>`, install the module from a test
+7. **Try it on a server.** Install the module from a test
    catalogue ([Developing a server and a module together](MODULES.md#developing-a-server-and-a-module-together)),
    and check: the install isn't refused; its page, rows and menu entry appear on the web
    app and one television app; its sections fill; its settings show under

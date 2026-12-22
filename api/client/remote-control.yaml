@@ -352,7 +352,7 @@ components:
       properties:
         v: { type: integer, format: int32 }
         type: { type: string }
-        itemId: { type: string, description: 'play: the item.' }
+        itemId: { type: string, description: 'play: the item. A show is played by its next episode.' }
         queue: { type: array, items: { type: string }, description: 'play: the queue.' }
         queueIndex: { type: integer, format: int32, description: 'play: where in the queue to start.' }
         positionSec: { type: number, description: 'play and seek: where, in seconds from the start.' }

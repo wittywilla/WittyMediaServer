@@ -76,14 +76,6 @@ Tdarr's rules apply, not this server's. None of the checks in [What it does to y
 | Tdarr said no to that request | Tdarr understood and refused. Look in Tdarr's own log |
 | None of those files could be named in Tdarr's terms | Check **Folder name here** and **Folder name in Tdarr** for this library |
 
-## For developers
-
-To check the connection against a real Tdarr you've installed yourself:
-
-```bash
-WMS_TDARR_URL=http://192.168.1.20:8266 WMS_TDARR_KEY=your-key go test ./internal/libtranscode/tdarr -run TestLive -v
-```
-
 ---
 
 <sub>WittyMediaServer documentation</sub>

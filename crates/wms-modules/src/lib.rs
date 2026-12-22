@@ -138,6 +138,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0007_module_notes.sql"),
     include_str!("../migrations/0008_module_libraries.sql"),
     include_str!("../migrations/0009_module_told.sql"),
+    include_str!("../migrations/0010_moving_asked.sql"),
 ];
 
 /// The modules' area of the database.

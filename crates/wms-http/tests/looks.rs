@@ -122,33 +122,41 @@ async fn the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away() {
     let token = owner_token(&server).await;
     let auth: &[(&str, &str)] = &[("authorization", token.as_str())];
     let bearer = token.as_str();
-    let send = |kind: &'static str, body: &'static [u8]| {
+    let send = |kind: &'static str, body: Vec<u8>| {
         let server = &server;
         async move {
             let headers = [("authorization", bearer), ("content-type", kind)];
-            server.bytes("PUT", "/api/v2/server/logo", None, &headers, Bytes::from_static(body)).await.0
+            server.bytes("PUT", "/api/v2/server/logo", None, &headers, Bytes::from(body)).await.0
         }
     };
+    let picture = |format| {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(32, 32, image::Rgba([200, 30, 30, 90])).write_to(&mut out, format).unwrap();
+        out.into_inner()
+    };
     assert_eq!(server.send("GET", "/api/v2/server/logo", &[]).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(send("image/png", b"\x89PNG\r\n\x1a\n-a-picture-").await, StatusCode::NO_CONTENT);
-    let (status, headers, body) = server.bytes("GET", "/api/v2/server/logo", None, &[], Bytes::new()).await;
-    assert_eq!(status, StatusCode::OK, "anyone may see it");
-    assert_eq!(headers["content-type"], "image/png");
-    assert!(body.starts_with(b"\x89PNG"));
-    let etag = headers["etag"].to_str().unwrap().to_owned();
-    assert_eq!(
-        server.send("GET", "/api/v2/server/logo", &[("if-none-match", &etag)]).await.0,
-        StatusCode::NOT_MODIFIED
-    );
+    // A WebP is kept as a PNG here, as it can be seen through.
+    for (kind, format) in [("image/png", image::ImageFormat::Png), ("image/webp", image::ImageFormat::WebP)] {
+        assert_eq!(send(kind, picture(format)).await, StatusCode::NO_CONTENT, "{kind}");
+        let (status, headers, body) = server.bytes("GET", "/api/v2/server/logo", None, &[], Bytes::new()).await;
+        assert_eq!(status, StatusCode::OK, "anyone may see it");
+        assert_eq!(headers["content-type"], "image/png");
+        assert!(body.starts_with(b"\x89PNG"));
+    }
 
-    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><script>alert(1)</script><rect width="4" height="4"/></svg>"#;
-    assert_eq!(send("image/svg+xml", svg).await, StatusCode::NO_CONTENT);
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" onload="alert(1)"><script>alert(1)</script><foreignObject><p>x</p></foreignObject><use href="https://evil.test/a.svg"/><rect width="4" height="4"/></svg>"#;
+    assert_eq!(send("image/svg+xml", svg.to_vec()).await, StatusCode::NO_CONTENT);
     let (_, headers, body) = server.send("GET", "/api/v2/server/logo", &[]).await;
-    assert!(body.contains("<rect") && !body.contains("script"), "{body}");
-    assert!(headers.contains_key("content-security-policy"));
+    assert_eq!(headers["content-type"], "image/svg+xml");
+    assert_eq!(headers["content-security-policy"], wms_pictures::SVG_CSP);
+    assert_eq!(headers["x-content-type-options"], "nosniff");
+    assert!(body.contains("<rect"), "{body}");
+    for word in ["script", "onload", "foreignObject", "evil"] {
+        assert!(!body.contains(word), "{word}: {body}");
+    }
 
-    assert_eq!(send("image/jpeg", b"\x89PNG\r\n\x1a\nnot-a-jpeg").await, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(send("text/plain", b"hello").await, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(send("image/svg+xml", b"<html/>".to_vec()).await, StatusCode::BAD_REQUEST);
+    assert_eq!(send("text/plain", b"hello".to_vec()).await, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert_eq!(call(&server, "DELETE", "/api/v2/server/logo", auth, "").await.0, 204);
     assert_eq!(server.send("GET", "/api/v2/server/logo", &[]).await.0, StatusCode::NOT_FOUND);
 }

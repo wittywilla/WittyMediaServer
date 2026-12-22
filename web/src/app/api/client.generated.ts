@@ -929,6 +929,20 @@ export interface RemovedModule {
   waiting: string[]
 }
 
+export interface AlbumExtraList {
+  files: AlbumExtra[]
+}
+
+export interface AlbumExtra {
+  /** Its path from the album's folder, such as Scans/back.jpg. */
+  name: string
+  kind: MusicExtraKind
+  /** In bytes. */
+  size: number
+  /** Open it as it is, relative to the server's own address. It ends after an hour: list the files again then. */
+  url: string
+}
+
 export type BackupJobKind = 'create' | 'inspect' | 'restore' | (string & {})
 
 export type BackupFrequency = 'off' | 'daily' | 'weekly' | (string & {})
@@ -2567,6 +2581,40 @@ export interface FolderPlace {
   path: string
 }
 
+/** The kinds of title an age limit tells apart. other is what has no limit of its own, such as photos. */
+export type GenreMediaKind = 'film' | 'tv' | 'game' | 'music' | 'book' | 'other' | (string & {})
+
+export interface Genre {
+  name: string
+  /** The kinds of title that have it, always all of them. */
+  kinds: GenreMediaKind[]
+}
+
+export interface GenreList {
+  genres: Genre[]
+}
+
+/** One title on one day. */
+export interface WatchHistoryEntry {
+  /** The day on the server's calendar, such as 2026-12-22. */
+  day: string
+  itemId: string
+  kind: ItemKind
+  title: string
+  /** The show an episode is from. */
+  showId?: string
+  /** The name of that show. */
+  show?: string
+  /** How long it was watched that day. */
+  seconds: number
+}
+
+export interface WatchHistory {
+  entries: WatchHistoryEntry[]
+  /** The cursor of the next page. Left out on the last one. */
+  next?: string
+}
+
 export interface Reading {
   /** The file's ending, such as epub, pdf or cbz. */
   format: string
@@ -2647,8 +2695,33 @@ export interface Item {
   attachedTo?: AttachedTo
   source?: ItemSourceKind
   disc?: ItemDisc
+  /** The network a show is on. */
+  network?: string
+  /** Its id at TMDB. A film's and a show's ids are separate there: kind says which it is. */
+  tmdbId?: string
+  /** Its ids at every service it is known at, TMDB included. Left out when there are none. */
+  serviceIds?: ItemServiceId[]
+  describedBy?: ItemDescribedBy
+  /** What this account said of it with setReaction: 1 likes, -1 dislikes, 0 neither. Only getItem tells it. */
+  reaction?: number
+  /** Where its first file is, on the server's computer. Only getItem tells it, and only an administrator is told. */
+  path?: string
   /** The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one. */
   motion?: string
+}
+
+export interface ItemServiceId {
+  /** Such as tmdb, imdb or tvdb. */
+  service: string
+  id: string
+}
+
+/** The metadata provider its details come from. An episode or a season is described by its show's. Only getItem tells it. Left out when none did. */
+export interface ItemDescribedBy {
+  /** Such as tmdb, tvdb, tvmaze, anilist or wikidata. agent for a custom one. */
+  provider: string
+  /** What to call it on a page. */
+  name: string
 }
 
 /** Where its file comes from: a plain file, a disc image, or a disc's folder. */
@@ -2657,7 +2730,7 @@ export type ItemSourceKind = 'file' | 'disc-image' | 'disc-folder' | (string & {
 /** Set when the title comes off a disc, also when it is a file ripped from one. */
 export interface ItemDisc {
   kind: DiscKind
-  /** The folder that holds the disc, for a disc folder. */
+  /** The folder that holds the disc, for a disc folder. Only an administrator is told. */
   root?: string
 }
 
@@ -4205,6 +4278,18 @@ export interface LyricsResults {
   results: LyricsResult[]
 }
 
+/** Both are needed. Without either, the answer is invalid, and names the one that is missing. */
+export interface RecoveryCodesRequest {
+  /** Needed. */
+  password?: string
+  /** Needed too. From the authenticator app, or an unused recovery code. */
+  code?: string
+}
+
+export interface LeaveProfile {
+  parentsPin: string
+}
+
 export interface MyLimits {
   /** Whether there is any limit at all. */
   limited: boolean
@@ -4941,7 +5026,8 @@ export type MusicSongSort = 'title' | 'artist' | 'album' | 'year' | 'added' | 'r
 
 export type MusicSongView = 'all' | 'liked' | 'mostPlayed' | 'recent' | 'added' | (string & {})
 
-export type MusicExtraKind = 'booklet' | 'text' | (string & {})
+/** A PDF, words to read, or a scan such as the back of the sleeve. Only an album has pictures. */
+export type MusicExtraKind = 'booklet' | 'text' | 'picture' | (string & {})
 
 export interface MusicSong {
   id: string
@@ -4963,6 +5049,7 @@ export interface MusicSong {
   /** Where this account stopped, when it did. */
   positionMs?: number
   pictures?: Pictures
+  loudness?: MusicLoudness
 }
 
 export interface MusicAlbum {
@@ -4976,6 +5063,7 @@ export interface MusicAlbum {
   runtimeMs: number
   addedAt: string
   pictures?: Pictures
+  loudness?: MusicLoudness
 }
 
 export interface MusicArtist {
@@ -5059,7 +5147,7 @@ export interface MusicExtraText {
   text: string
 }
 
-/** What is not known is left out. */
+/** What to add to the volume, in decibels, to bring a song or a whole album to -18 LUFS, and the highest sample as a share of full scale. It is what the files say, or else what the server measured once after a scan. What is not known is left out. A song has all four; an album has the two of the album, once every song of it was listened to. */
 export interface MusicLoudness {
   trackGainDb?: number
   albumGainDb?: number
@@ -5767,8 +5855,25 @@ export interface Playback {
   audioTracks: Track[]
   subtitleTracks: Track[]
   chapters: PlaybackChapter[]
+  source?: PlaybackSource
   /** The fastest this may be played, in hundredths of the usual speed. Offer no faster one. */
   maxSpeedPercent?: number
+}
+
+/** The file being played, as it lies in the library: not what it is converted to on the way. Left out for a disc and for a title a module plays. What isn't known is left out. Codecs have FFmpeg's names, such as hevc, eac3 and subrip. */
+export interface PlaybackSource {
+  /** FFmpeg's names of the container, such as matroska,webm. */
+  container?: string
+  sizeBytes?: number
+  /** Of the whole file, in kilobits a second. */
+  bitrateKbps?: number
+  videoCodec?: string
+  width?: number
+  height?: number
+  /** Each once, in the file's order. */
+  audioCodecs: string[]
+  /** Of the subtitles inside the file, each once. */
+  subtitleCodecs: string[]
 }
 
 /** What is playing, so a player knows how to show it. */
@@ -6301,7 +6406,7 @@ export interface RemoteAnswer {
 export interface RemoteCommand {
   v?: number
   type: string
-  /** play: the item. */
+  /** play: the item. A show is played by its next episode. */
   itemId?: string
   /** play: the queue. */
   queue?: string[]
@@ -7465,6 +7570,12 @@ export interface ShowEpisodeLayout {
   serverDefault: EpisodeLayout
 }
 
+export interface StationStart {
+  songId: string
+  /** How many songs in all. 50 when left out. */
+  limit?: number
+}
+
 /** What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. */
 export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
 
@@ -8164,6 +8275,10 @@ export interface TranscodeManagerSent {
   message: string
 }
 
+export interface UpdateChannelChoice {
+  channel?: ModuleChannel
+}
+
 /** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
 export type UpdatePhase = 'idle' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'failed' | (string & {})
 
@@ -8235,6 +8350,9 @@ export interface BeforeUpdate {
 export interface UpdateStatus {
   /** The running version. */
   current: string
+  channel: ModuleChannel
+  /** Whether an administrator chose that channel. Until then it is the running version's own. */
+  channelChosen: boolean
   latest?: UpdateRelease
   /** Why the running version was taken back by the project's signed list. */
   withdrawn?: string
@@ -8542,6 +8660,9 @@ export const LIMITS = {
   ProgressInput: {
     positionMs: { minimum: 0 },
   },
+  Item: {
+    reaction: { minimum: -1, maximum: 1 },
+  },
   LinkInput: {
     label: { maxLength: 80 },
   },
@@ -8655,6 +8776,13 @@ export const LIMITS = {
   },
   LyricsSearch: {
     q: { maxLength: 300 },
+  },
+  RecoveryCodesRequest: {
+    password: { minLength: 1, maxLength: 256 },
+    code: { minLength: 6, maxLength: 32 },
+  },
+  LeaveProfile: {
+    parentsPin: { minLength: 4, maxLength: 12 },
   },
   MyLimitsChange: {
     maxAge: { minimum: -1, maximum: 21 },
@@ -9100,6 +9228,9 @@ export const LIMITS = {
     items: { minimum: 0 },
     opened: { minimum: 0 },
   },
+  StationStart: {
+    limit: { minimum: 2, maximum: 200 },
+  },
   StoreInstall: {
     store: { maxLength: 64 },
     version: { maxLength: 64 },
@@ -9182,6 +9313,16 @@ export interface GetActivityQuery {
   days?: number
 }
 
+/** What `getWatchHistory` can be asked. */
+export interface GetWatchHistoryQuery {
+  /** Only the last this many days, today included. All of it when left out. */
+  days?: number
+  /** Where to carry on: next of the page before. */
+  cursor?: string
+  /** 50 when left out. */
+  limit?: number
+}
+
 /** What `getYearInReview` can be asked. */
 export interface GetYearInReviewQuery {
   /** This year when left out. */
@@ -9233,6 +9374,14 @@ export interface ListForYouQuery {
 /** What `forgetRecentSearches` can be asked. */
 export interface ForgetRecentSearchesQuery {
   q?: string
+}
+
+/** What `getAlbumExtra` can be asked. */
+export interface GetAlbumExtraQuery {
+  name: string
+  a: string
+  exp: string
+  sig: string
 }
 
 /** What `downloadBackup` can be asked. */
@@ -9483,6 +9632,24 @@ export interface ListFolderQuery {
   hidden?: boolean
   /** List only folders and disc images, and mark the discs, to pick one for checkDisc. */
   discs?: boolean
+}
+
+/** What `listGenres` can be asked. */
+export interface ListGenresQuery {
+  /** Only the genres of this kind of title. Every kind when left out. */
+  kind?: GenreMediaKind
+  /** Only the genres of this library. An unknown one, and one this account may not open, has none. */
+  library?: string
+}
+
+/** What `getAccountHistory` can be asked. */
+export interface GetAccountHistoryQuery {
+  /** Only the last this many days, today included. All of it when left out. */
+  days?: number
+  /** Where to carry on: next of the page before. */
+  cursor?: string
+  /** 50 when left out. */
+  limit?: number
 }
 
 /** What `listItems` can be asked. */
@@ -10191,6 +10358,12 @@ export interface GetSharedPictureQuery {
   w?: number
 }
 
+/** What `startStation` can be asked. */
+export interface StartStationQuery {
+  /** The version this is based on. */
+  version?: number
+}
+
 /** What `removeModule` can be asked. */
 export interface RemoveModuleQuery {
   /** Whether its data stays, for when it comes back. It does unless this says not. */
@@ -10427,6 +10600,9 @@ export const redeemInvite = (http: Http, body: InviteCode, options?: Options): P
 /** Approve the device, which signs it in, or refuse it. */
 export const answerPairing = (http: Http, pairingId: string, body: PairingAnswer, options?: Options): Promise<void> => http.none('POST', `/pairings/${segment(pairingId)}/answer`, body, options)
 
+/** What this account watched and listened to, on which day and for how long, the newest day first. */
+export const getWatchHistory = (http: Http, query?: GetWatchHistoryQuery, options?: Options): Promise<WatchHistory> => http.json('GET', `/me/history${search(query)}`, undefined, options)
+
 /** Forget what this account watched and listened to. Its places, likes and lists stay. */
 export const clearWatchHistory = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/me/history', undefined, options)
 
@@ -10477,6 +10653,19 @@ export const keepModuleOff = (http: Http, moduleId: string, options?: Options): 
 
 /** Remove a module that needs a choice, and keep its data. Unlike removeModule, a library that needs it doesn't stop this. */
 export const removeUnfitModule = (http: Http, moduleId: string, options?: Options): Promise<RemovedModule> => http.json('POST', `/server/after-update/modules/${segment(moduleId)}/remove`, undefined, options)
+
+/** Booklets, notes and scans kept beside an album, each with an address to open it. */
+export const listAlbumExtras = (http: Http, albumId: string, options?: Options): Promise<AlbumExtraList> => http.json('GET', `/music/albums/${segment(albumId)}/extras`, undefined, options)
+
+/**
+ * One of those files.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getAlbumExtraPath = (albumId: string, query: GetAlbumExtraQuery): string => `/music/albums/${segment(albumId)}/extras/file${search(query)}`
+
+/** One of those files. */
+export const getAlbumExtra = (http: Http, albumId: string, query: GetAlbumExtraQuery, options?: Options): Promise<Response> => http.raw('GET', getAlbumExtraPath(albumId, query), undefined, options)
 
 /** The backups kept, the folder and schedule, and how the job going is. */
 export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)
@@ -10870,6 +11059,15 @@ export const listFolder = (http: Http, query?: ListFolderQuery, options?: Option
 
 /** Ask for a folder with the system's own window, on the server's screen. */
 export const pickFolder = (http: Http, options?: Options): Promise<PickedFolder> => http.json('POST', '/fs/pick', undefined, options)
+
+/** The genres titles have, and which kinds of title have them. For limits by genre. */
+export const listGenres = (http: Http, query?: ListGenresQuery, options?: Options): Promise<GenreList> => http.json('GET', `/genres${search(query)}`, undefined, options)
+
+/** What a kids' or guest profile watched and listened to, for whoever looks after it. */
+export const getAccountHistory = (http: Http, accountId: string, query?: GetAccountHistoryQuery, options?: Options): Promise<WatchHistory> => http.json('GET', `/accounts/${segment(accountId)}/history${search(query)}`, undefined, options)
+
+/** Forget what a kids' or guest profile watched and listened to, for whoever looks after it. */
+export const clearAccountHistory = (http: Http, accountId: string, options?: Options): Promise<void> => http.none('DELETE', `/accounts/${segment(accountId)}/history`, undefined, options)
 
 /** Titles, filtered and sorted by the server. */
 export const listItems = (http: Http, query?: ListItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/items${search(query)}`, undefined, options)
@@ -11440,6 +11638,12 @@ export const searchLyrics = (http: Http, itemId: string, body: LyricsSearch, opt
 
 /** Forget every answer found online. Corrections stay. */
 export const clearLyricsCache = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/music/lyrics-cache', undefined, options)
+
+/** Get new recovery codes. The old ones stop working, and two-factor sign-in stays on. */
+export const renewRecoveryCodes = (http: Http, body: RecoveryCodesRequest, options?: Options): Promise<RecoveryCodes> => http.json('POST', '/me/two-factor/recovery-codes', body, options)
+
+/** Sign this device out of a kids' or guest profile that is kept on it, with the parents' PIN. */
+export const leaveKeptProfile = (http: Http, body: LeaveProfile, options?: Options): Promise<void> => http.none('POST', '/sessions/leave', body, options)
 
 /** Your own limits, so that an app can hide what is off. No title is named. */
 export const getMyLimits = (http: Http, options?: Options): Promise<MyLimits> => http.json('GET', '/me/limits', undefined, options)
@@ -12145,8 +12349,8 @@ export const getServerLogoPath = (query?: GetServerLogoQuery): string => `/serve
 /** The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it. */
 export const getServerLogo = (http: Http, query?: GetServerLogoQuery, options?: Options): Promise<Response> => http.raw('GET', getServerLogoPath(query), undefined, options)
 
-/** Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB. */
-export const uploadServerLogo = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg', options?: Options): Promise<void> => http.upload('PUT', '/server/logo', body, contentType, options).then(() => undefined)
+/** Show this picture beside the server's name, for everyone. A PNG, JPEG, WebP or SVG of up to 2 MB. */
+export const uploadServerLogo = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml', options?: Options): Promise<void> => http.upload('PUT', '/server/logo', body, contentType, options).then(() => undefined)
 
 /** Take the owner's own picture away. The app's own is shown again. */
 export const removeServerLogo = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/server/logo', undefined, options)
@@ -12286,6 +12490,9 @@ export const setShowEpisodeLayout = (http: Http, showId: string, body: EpisodeLa
 
 /** Leave one show's layout to the server's setting again. Sends the event server. */
 export const resetShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<void> => http.none('DELETE', `/shows/${segment(showId)}/episode-layout`, undefined, options)
+
+/** Start the queue over with a station: a song, then others like it. */
+export const startStation = (http: Http, body: StationStart, query?: StartStationQuery, options?: Options): Promise<Queue> => http.json('POST', `/queue/station${search(query)}`, body, options)
 
 /** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
 export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)
@@ -12483,6 +12690,9 @@ export const testTranscodeManager = (http: Http, body: TranscodeManagerTest, opt
 
 /** Send files of a library to the transcode manager, or ask it to look through the library. */
 export const sendToTranscodeManager = (http: Http, body: TranscodeManagerSend, options?: Options): Promise<TranscodeManagerSent> => http.json('POST', '/libtranscode/manager/send', body, options)
+
+/** Choose the channel the server's own updates come from, or without one the running version's own. Nothing is installed; the next check looks there. 409 while an update is being installed. */
+export const setUpdateChannel = (http: Http, body: UpdateChannelChoice, options?: Options): Promise<UpdateStatus> => http.json('PUT', '/update/channel', body, options)
 
 /** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
 export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)

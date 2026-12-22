@@ -4,6 +4,7 @@
 .set-search:focus-within { outline: var(--focus-width) solid var(--focus); outline-offset: 1px; color: var(--fg); }
 .set-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--text-md); padding: var(--sp-2) 0; outline: none; }
 .set-search input::placeholder { color: var(--fg-3, var(--fg-2)); }
+.set-search input::-webkit-search-cancel-button { display: none; } /* the field has its own Clear button */
 .set-search-none { margin: var(--sp-4) var(--sp-2); overflow-wrap: anywhere; }
 .set-nav .set-search { margin-block: var(--sp-2); }
 @media (forced-colors: active) { .set-search { border-color: CanvasText; } }

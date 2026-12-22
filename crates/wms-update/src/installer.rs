@@ -18,7 +18,7 @@ use crate::{
     release::{Asset, Release, installer_name},
     updater::{Inner, Updater},
     verify::file_sha256,
-    version::{compare, valid},
+    version::{channel_of, newer, valid},
 };
 
 /// Where an installer download stands.
@@ -68,10 +68,19 @@ pub(crate) fn installer_for(inner: &Inner, rel: Option<&Release>, kind: Kind) ->
     rel.assets.get(&name).cloned()
 }
 
+/// Whether a package manager takes `version` for an older one than `current`, although it's the later release: going
+/// from a build named by its date to a numbered release.
+pub(crate) fn looks_older(version: &str, current: &str) -> bool {
+    channel_of(current).in_progress() && !channel_of(version).in_progress()
+}
+
 /// What installs a package the package manager owns. The server never runs it: it needs the computer's administrator.
-pub fn install_command(kind: Kind, path: &Path) -> Option<String> {
+/// `lower`: the package's number is a lower one than what is installed has, see [`looks_older`].
+pub fn install_command(kind: Kind, path: &Path, lower: bool) -> Option<String> {
     let quoted = shell_quote(&path.to_string_lossy());
     Some(match kind {
+        Kind::Deb if lower => format!("sudo apt install --allow-downgrades {quoted}"),
+        Kind::Rpm if lower => format!("sudo dnf downgrade {quoted}"),
         Kind::Deb => format!("sudo apt install {quoted}"),
         Kind::Rpm => format!("sudo dnf install {quoted}"),
         Kind::FreeBsdPkg => format!("pkg add -f {quoted}"),
@@ -152,7 +161,7 @@ impl Updater {
                 }
                 Ok(path) => {
                     s.dl.phase = InstallerPhase::Ready;
-                    s.dl.command = install_command(me.kind(), &path);
+                    s.dl.command = install_command(me.kind(), &path, looks_older(&rel.version, &me.0.current));
                     s.dl.path = Some(path.clone());
                     s.dl.done = asset.size;
                     drop(s);
@@ -221,7 +230,7 @@ impl Updater {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let stale = entry.file_type().is_ok_and(|t| t.is_dir())
-                || installer_version(&name).is_none_or(|v| compare(&v, &self.0.current).is_le());
+                || installer_version(&name).is_none_or(|v| !valid(&v) || newer(&v, &self.0.current) == Some(false));
             if stale {
                 let path = entry.path();
                 let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
@@ -275,12 +284,17 @@ mod tests {
     #[test]
     fn install_commands_quote_the_path() {
         let p = Path::new("/home/a b/it's.deb");
-        assert_eq!(install_command(Kind::Deb, p).as_deref(), Some(r"sudo apt install '/home/a b/it'\''s.deb'"));
+        assert_eq!(install_command(Kind::Deb, p, false).as_deref(), Some(r"sudo apt install '/home/a b/it'\''s.deb'"));
         assert_eq!(
-            install_command(Kind::Snap, Path::new("/x/y.snap")).as_deref(),
+            install_command(Kind::Snap, Path::new("/x/y.snap"), true).as_deref(),
             Some("sudo snap install --dangerous /x/y.snap")
         );
-        assert_eq!(install_command(Kind::Msi, p), None);
+        assert_eq!(install_command(Kind::Msi, p, false), None);
+        // A date is a higher number than a release has, whichever came later.
+        assert!(looks_older("0.10.0-alpha", "2026.12.22-testing.1"));
+        assert!(!looks_older("2026.12.22-testing.1", "0.10.0-alpha") && !looks_older("0.10.1", "0.10.0"));
+        let rpm = install_command(Kind::Rpm, Path::new("/x/y.rpm"), true);
+        assert_eq!(rpm.as_deref(), Some("sudo dnf downgrade /x/y.rpm"));
     }
 
     #[test]

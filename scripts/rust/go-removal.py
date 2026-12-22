@@ -1,29 +1,22 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-"""The Go-removal ledger: 0.10.0 leaves no Go in the server (docs/plans/GO-REMOVAL.md). Prints:
+"""The Go-removal ledger (docs/plans/GO-REMOVAL.md). No Go is left; what the Go server gave is listed in
+docs/plans/GO-INVENTORY.json, and this matches it against the Rust server (rust-inventory.py): every route, setting,
+flag, environment variable, host API call, job and event either has its Rust replacement, a parity row marked dropped,
+or is unmatched.
 
-- every Go folder left, with its file count and the session that deletes it (scripts/rust/go-removal.json);
-- the parity rows whose Go source is in that folder, by status: the folder goes when none is todo or partial;
-- the mechanical inventory (docs/plans/GO-INVENTORY.json, made by go-inventory.py from the last Go commit) matched
-  against the Rust server (rust-inventory.py): every route, setting, table, column, flag, environment variable,
-  host API call, job and event either has its Rust replacement, a parity row marked dropped, or is unmatched.
-
-    python3 scripts/rust/go-removal.py           prints the tables (never kept in git, where every branch would conflict)
-    python3 scripts/rust/go-removal.py --planned OWNER    abilities being built (planned in Rust's contract or in the map)
-    python3 scripts/rust/go-removal.py --rows OWNER       the parity rows todo or partial in that owner's folders
-    python3 scripts/rust/go-removal.py --ci BASE  CI: the summary; fails only if this change removes Go that gave an
-                                                  ability Rust doesn't have yet (covered or dropped is fine)
+    python3 scripts/rust/go-removal.py                   prints the table by owner
     python3 scripts/rust/go-removal.py --unmatched OWNER   lists that owner's unmatched entries
+    python3 scripts/rust/go-removal.py --planned OWNER     abilities being built (planned in Rust's contract or in the map)
+    python3 scripts/rust/go-removal.py --rows OWNER        the parity rows todo or partial in that owner's part
 
-A folder may be deleted only when its rows are done or dropped and it has no unmatched entries. A match that the
-names alone can't make is written by its owner in docs/plans/go-inventory-map.json:
+A match that the names alone can't make is written by its owner in docs/plans/go-inventory-map.json:
     {"route GET /api/themes": "route GET /api/v2/themes"}   the Rust entry that replaces it
     {"setting foo.bar": "dropped LAY-005"}                   a parity row marked dropped, with the owner's OK
 """
 import fnmatch
 import json
-import os
 import pathlib
 import re
 import subprocess
@@ -54,15 +47,6 @@ OS_ENV = {"HOME", "PATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILE
 def shape(kind, key):
     return kind in SHAPES or (kind == "job" and key.startswith(SHAPE_JOBS)) or (kind == "env" and key in OS_ENV)
 KINDS = ["route", "setting", "table", "column", "flag", "env", "hostcall", "job", "event", "capability"]
-
-
-def git(*args):
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-
-
-def folder(path):
-    parts = path.split("/")
-    return "/".join(parts[:2]) if len(parts) > 2 else parts[0] if len(parts) > 1 else path
 
 
 def rules():
@@ -233,116 +217,32 @@ def match(go, rust, rows, manual, rs, route_rules=(), job_rules=None, bridges=No
     return result
 
 
-# ---------------------------------------------------------------- the page
+# ---------------------------------------------------------------- the table
 
 
-def generated(go_files, rows, matched, rs, owners):
-    # A folder shared by owners (internal/server's routes) is one line per owner.
-    by_folder = {}
-    for f in go_files:
-        by_folder.setdefault((folder(f), owner_of(f, rs)), []).append(f)
-    row_status = {}
-    for rid, status, paths, _ in rows:
-        for key in {(folder(p), owner_of(p, rs)) for p in paths}:
-            row_status.setdefault(key, {}).setdefault(status, 0)
-            row_status[key][status] += 1
-    unmatched = {}
-    for m in matched:
-        if m["outcome"] == "unmatched":
-            key = (folder(m["where"].split(":")[0]), m["owner"])
-            unmatched[key] = unmatched.get(key, 0) + 1
-    n_go = sum(1 for f in go_files if f.endswith(".go"))
-    L = ["", f"**{n_go} .go files left** in {len({d for d, _ in by_folder})} folders"
-         + (", and go.mod and go.sum" if len(go_files) > n_go else "") + ".", ""]
-    if matched:
-        L += ["### The inventory, matched against Rust", "",
-              "| Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |",
-              "|---|---:|---:|---:|---:|---:|---:|"]
-        for owner in owners:
-            ms = [m for m in matched if m["owner"] == owner]
-            if ms:
-                c = {o: sum(1 for m in ms if m["outcome"] == o) for o in OUTCOMES}
-                L.append(f"| {owner} | {len(ms)} | " + " | ".join(str(c[o]) for o in OUTCOMES) + " |")
-        c = {o: sum(1 for m in matched if m["outcome"] == o) for o in OUTCOMES}
-        L.append(f"| **All** | **{len(matched)}** | " + " | ".join(f"**{c[o]}**" for o in OUTCOMES) + " |")
-        L += ["", "By kind: " + ", ".join(
-            f"{k} {sum(1 for m in matched if m['kind'] == k and m['outcome'] == 'unmatched')} unmatched of "
-            f"{sum(1 for m in matched if m['kind'] == k)}" for k in KINDS if any(m['kind'] == k for m in matched)) + ".", ""]
-    L += ["### Folders", "",
-          "A folder is deleted by its owner in the pull request that finishes its last row, or right after. "
-          "Rows counts are the parity rows whose Go source is in that folder.", "",
-          "| Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |",
-          "|---|---:|---|---:|---:|---:|---:|---:|---|"]
-    for (d, owner), files in sorted(by_folder.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-        st = row_status.get((d, owner), {})
-        ready = not st.get("todo") and not st.get("partial") and not unmatched.get((d, owner)) and matched
-        L.append(f"| `{d}` | {len(files)} | {owner} | {st.get('todo', 0)} | {st.get('partial', 0)} | "
-                 f"{st.get('done', 0)} | {st.get('dropped', 0)} | {unmatched.get((d, owner), 0) if matched else '–'} | "
-                 f"{'**yes**' if ready else ''} |")
-    return "\n".join(L) + "\n"
-
-
-def inventory_at(rev):
-    """The Go inventory of another commit: its Go files (and the SQL beside them) unpacked, read by this
-    go-inventory.py."""
-    import shutil
-    import tempfile
-    files = [f for f in git("ls-tree", "-r", "--name-only", rev).splitlines() if f.endswith((".go", ".sql", "go.mod"))]
-    with tempfile.TemporaryDirectory() as tmp:
-        if files:
-            archive = subprocess.run(["git", "archive", rev, "--", *files], cwd=ROOT, capture_output=True, check=True)
-            subprocess.run(["tar", "-x", "-C", tmp], input=archive.stdout, check=True)
-        (pathlib.Path(tmp) / "scripts/rust").mkdir(parents=True, exist_ok=True)
-        shutil.copy(HERE / "go-inventory.py", pathlib.Path(tmp) / "scripts/rust/go-inventory.py")
-        subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)  # it names the commit it was made from
-        out = subprocess.run([sys.executable, "scripts/rust/go-inventory.py", "--stdout"], cwd=tmp,
-                             capture_output=True, text=True)
-        if out.returncode != 0:
-            raise SystemExit(f"go-inventory.py failed on {rev}:\n{out.stderr[-2000:]}")
-        return json.loads(out.stdout)
-
-
-def ci(base, new, rows, manual, rs, route_rules, job_rules, bridges):
-    """The CI check: the numbers in the run's summary, and a failure only when this change removes Go that gave an
-    ability Rust doesn't have yet. Any Go may go, from any folder, so long as every ability it removes is covered or
-    dropped; deleting a whole folder is the same rule for each of its entries."""
-    before, after = inventory_at(base), inventory_at("HEAD")
-    now = {(e["kind"], e["key"]) for e in after["entries"]}
-    removed = [e for e in before["entries"] if (e["kind"], e["key"]) not in now]
-    rust = rust_inventory()
-    judged = match({"entries": removed}, rust, rows, manual, rs, route_rules, job_rules, bridges)
-    lost = [m for m in judged if m["outcome"] == "unmatched" and m["kind"] != "capability"]
-    # A bridge's capability is lost when its last wire call goes and no Rust feature covers it.
-    caps_now = {m["key"] for m in match(after, rust, rows, manual, rs, route_rules, job_rules, bridges) if m["kind"] == "capability"}
-    lost += [m for m in match(before, rust, rows, manual, rs, route_rules, job_rules, bridges)
-             if m["kind"] == "capability" and m["key"] not in caps_now and m["outcome"] == "unmatched"]
-    report = ["## Go removal", "", new.split("### Folders")[0].strip(), ""]
-    if removed:
-        report.append(f"This change removes {len(removed)} Go inventory entries: "
-                      f"{len(removed) - len([m for m in lost if m['kind'] != 'capability']) - sum(1 for e in removed if shape(e['kind'], e['key']))} abilities "
-                      f"accounted for (in Rust, or dropped), {sum(1 for e in removed if shape(e['kind'], e['key']))} for reference only, "
-                      f"{len(lost)} lost.")
-    if lost:
-        report.append("\n**These abilities would be lost:** give each a covered-by line (Rust feature + test) or a "
-                      "dropped row in docs/plans/go-inventory-map.json, or keep its Go until Rust has it.\n")
-        report += [f"- {m['owner']}: {m['kind']} `{m['key']}` ({m['where']})" for m in lost[:200]]
-    print("\n".join(report))
-    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(summary, "a", encoding="utf-8") as f:
-            f.write("\n".join(report) + "\n")
-    return 1 if lost else 0
+def table(matched, owners):
+    L = ["### The Go server's inventory, matched against Rust", "",
+         "| Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |",
+         "|---|---:|---:|---:|---:|---:|---:|"]
+    for owner in owners:
+        ms = [m for m in matched if m["owner"] == owner]
+        if ms:
+            c = {o: sum(1 for m in ms if m["outcome"] == o) for o in OUTCOMES}
+            L.append(f"| {owner} | {len(ms)} | " + " | ".join(str(c[o]) for o in OUTCOMES) + " |")
+    c = {o: sum(1 for m in matched if m["outcome"] == o) for o in OUTCOMES}
+    L.append(f"| **All** | **{len(matched)}** | " + " | ".join(f"**{c[o]}**" for o in OUTCOMES) + " |")
+    L += ["", "By kind: " + ", ".join(
+        f"{k} {sum(1 for m in matched if m['kind'] == k and m['outcome'] == 'unmatched')} unmatched of "
+        f"{sum(1 for m in matched if m['kind'] == k)}" for k in KINDS if any(m['kind'] == k for m in matched)) + "."]
+    return "\n".join(L)
 
 
 def main():
     rs = rules()
-    go_files = [f for f in git("ls-files", "*.go", "go.mod", "go.sum").splitlines() if f]
     rows = parity_rows()
     manual = json.loads(MAP.read_text()) if MAP.exists() else {}
-    matched = []
-    if INVENTORY.exists():
-        matched = match(json.loads(INVENTORY.read_text()), rust_inventory(), rows, manual, rs["rules"],
-                        rs.get("routeRules", []), rs.get("jobRules", {}),
-                        rs.get("bridges", {}))
+    matched = match(json.loads(INVENTORY.read_text()), rust_inventory(), rows, manual, rs["rules"],
+                    rs.get("routeRules", []), rs.get("jobRules", {}), rs.get("bridges", {}))
     for flag, outcome in (("--unmatched", "unmatched"), ("--planned", "planned")):
         if flag in sys.argv:
             owner = sys.argv[sys.argv.index(flag) + 1]
@@ -359,11 +259,7 @@ def main():
             if status in ("todo", "partial") and mine:
                 print(f"{rid:10} {status:8} {', '.join(mine)[:70]:70} {feature[:80]}")
         return 0
-    new = generated(go_files, rows, matched, rs["rules"], list(rs["owners"]))
-    if "--ci" in sys.argv:
-        return ci(sys.argv[sys.argv.index("--ci") + 1], new, rows, manual, rs["rules"], rs.get("routeRules", []),
-                  rs.get("jobRules", {}), rs.get("bridges", {}))
-    print(new)
+    print(table(matched, list(rs["owners"])))
     return 0
 
 

@@ -14,7 +14,7 @@ import { useChanges } from '../events'
 import { LibraryForm } from '../libraries'
 import { addLibrary } from '../scans'
 import { useMe, useSession } from '../session'
-import { IconPlus } from '../../icons'
+import type { Document, Node } from '../../sdui/screens'
 import './screens.css'
 
 const name = (me: ReturnType<typeof useMe>) => me?.displayName || me?.name || ''
@@ -94,36 +94,23 @@ export function ShufflePlace({ changed, play }: { changed: unknown; play: (item:
   </>)
 }
 
-/** For an administrator, a tile that adds a library, at the end of Home's row of libraries (where the page has one). */
-export function AddLibraryTile({ changed }: { changed: unknown }) {
-  const marker = useRef<HTMLSpanElement | null>(null)
-  const [box, setBox] = useState<HTMLElement | null>(null)
-  useEffect(() => {
-    let made: HTMLElement | null = null
-    // The row is drawn a little after the page arrives, or when it comes near.
-    const place = () => {
-      if (made?.isConnected) return
-      const tile = marker.current?.parentElement?.querySelector<HTMLElement>('[data-type="Card"][data-card-style="tile"][href^="/library/"]')
-      const row = tile?.closest<HTMLElement>('[role="list"]')
-      if (!row) return
-      made = document.createElement('div')
-      made.className = 'sdui-item screen-add'
-      made.setAttribute('role', 'listitem')
-      row.append(made)
-      setBox(made)
+/** Home with a tile that adds a library at the end of its libraries (where the page has them), drawn and reached as the
+    others are. The server's library cards are tiles whose items are "lib<number>". */
+export function withAddLibrary(doc: Document): Document {
+  const isLibrary = (n: Node) => n.type === 'Card' && n.props?.style === 'tile' && /^lib\d+$/.test(n.props.itemId ?? '')
+  let added = false
+  const walk = (n: Node): Node => {
+    if (added || !n.children?.length) return n
+    if (n.children.some(isLibrary)) {
+      added = true
+      const tile: Node = { id: 'add-library', type: 'Card', props: { style: 'tile', title: t('Add a library'), icon: 'plus' }, action: { type: 'navigate', to: '/settings/libraries' } }
+      return { ...n, children: [...n.children, tile] } as Node
     }
-    place()
-    const watch = new MutationObserver(place)
-    if (marker.current?.parentElement) watch.observe(marker.current.parentElement, { childList: true, subtree: true })
-    return () => { watch.disconnect(); made?.remove(); setBox(null) }
-  }, [changed])
-  return (<>
-    <span ref={marker} hidden />
-    {box && createPortal(<Link to="/settings/libraries" className="sdui-tile">
-      <span className="sdui-tile-art"><span className="sdui-noart" aria-hidden="true"><IconPlus /></span></span>
-      <span className="sdui-tile-txt"><b>{t('Add a library')}</b><span>{t('Another folder of media')}</span></span>
-    </Link>, box)}
-  </>)
+    const kids = n.children.map(walk)
+    return kids.some((k, i) => k !== n.children![i]) ? { ...n, children: kids } as Node : n
+  }
+  const root = walk(doc.root)
+  return added ? { ...doc, root: root as Document['root'] } : doc
 }
 
 /** Libraries, but nothing on Home yet. The words differ while a scan runs. */

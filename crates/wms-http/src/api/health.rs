@@ -43,6 +43,22 @@ fn row(r: report::Row) -> HealthRow {
     }
 }
 
+fn module_row(m: wms_modules::Ailing) -> HealthRow {
+    let fix = if m.newer { HealthFixKind::Update } else { HealthFixKind::Open };
+    HealthRow {
+        key: format!("modules:{}", m.id),
+        target: "module".into(),
+        id: m.id,
+        library_id: String::new(),
+        title: m.name,
+        year: None,
+        path: String::new(),
+        detail: m.why,
+        members: Vec::new(),
+        fixes: vec![fix],
+    }
+}
+
 fn invalid(field: &str, words: &str) -> Problem {
     Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
 }
@@ -67,7 +83,7 @@ impl HealthApi for App {
         let scanning = self.scanning().await?;
         let found =
             self.library.health(lib::HealthQuery { library, limit, only, scanning }).await.map_err(library_problem)?;
-        let sections = found
+        let mut sections: Vec<HealthSection> = found
             .sections
             .into_iter()
             .filter_map(|s| {
@@ -79,6 +95,18 @@ impl HealthApi for App {
                 })
             })
             .collect();
+        // Modules belong to no library, so asking for one library leaves them out.
+        if library.is_none() && matches!(query.section, None | Some(HealthSectionId::Modules)) {
+            if let Some(modules) = self.modules.as_ref() {
+                let ailing = modules.ailing().await.map_err(super::modules::trouble)?;
+                sections.push(HealthSection {
+                    id: HealthSectionId::Modules,
+                    count: i64::try_from(ailing.len()).unwrap_or(i64::MAX),
+                    rows: ailing.into_iter().take(limit).map(module_row).collect(),
+                    checked: None,
+                });
+            }
+        }
         Ok(LibraryHealth {
             sections,
             set_aside: i64::try_from(found.set_aside).unwrap_or(i64::MAX),

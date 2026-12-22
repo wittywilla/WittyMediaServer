@@ -765,10 +765,13 @@ async fn a_newer_server_leaves_a_module_for_the_older_one_off() {
     let there = m.get("one").await.unwrap();
     assert!(there.enabled && there.state.is_none(), "it's on, and doesn't run");
     assert!(m.managed().await.unwrap()[0].1.needs_update);
+    let ails = m.ailing().await.unwrap();
+    assert!(ails.len() == 1 && ails[0].id == "one" && ails[0].newer && ails[0].why.contains("update"), "{ails:?}");
     assert!(matches!(m.set("one", true, vec!["data".into()], &by()).await, Err(Error::Invalid(_))));
     let plan = m.plan(want("one")).await.unwrap();
     let now = m.carry_out(plan, &by(), &|_, _| {}).await.unwrap();
     assert!(now.enabled && now.state.is_some(), "the version for this server runs");
+    assert!(m.ailing().await.unwrap().is_empty());
     m.stop().await;
 }
 

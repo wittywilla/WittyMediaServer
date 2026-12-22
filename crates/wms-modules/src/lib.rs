@@ -23,6 +23,7 @@
 
 mod activities;
 mod after_update;
+mod ailing;
 mod audit;
 mod boxed;
 mod channels;
@@ -62,6 +63,7 @@ mod views;
 mod wakes;
 
 pub use after_update::{AfterUpdate, Choice, Situation, Standing};
+pub use ailing::Ailing;
 pub use channels::{Channels, Due, Followed, Installs, Moved, Newest, Wait, WaitReason};
 pub use copies::Prepared;
 pub use jobs::ModuleJob;

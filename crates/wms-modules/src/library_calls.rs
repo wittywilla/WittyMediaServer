@@ -730,6 +730,9 @@ impl Inner {
 
     /// `updateItem`.
     pub(crate) async fn update_item(self: &Arc<Self>, c: &Call, id: &str, mut b: ItemPatch) -> Result<Item, Problem> {
+        if b.kind.is_some() {
+            return Err(Problem::not_answered("updateItem with a kind"));
+        }
         if let Some(t) = &mut b.title {
             *t = t.trim().to_owned();
             if t.is_empty() || t.chars().count() > 500 {

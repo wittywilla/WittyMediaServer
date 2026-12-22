@@ -858,6 +858,9 @@ impl Inner {
     /// `transcode`: one FFmpeg session for what the module asks, and where apps play it.
     pub(crate) async fn transcode(&self, c: &Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let length = b.length;
+        if b.media.is_some() && b.route.is_some() {
+            return Err(later("media whose bytes come from a route"));
+        }
         let sources = [
             b.item.is_some(),
             b.input.is_some(),

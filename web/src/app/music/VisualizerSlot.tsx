@@ -2,26 +2,23 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // Where the visualizer module draws, in the cover's place (its docs/EMBEDDING.md, "web app"). Everything it shows,
 // its notice about moving lights and its flash guard included, is its own: this only mounts it and takes it away.
-// Its data files are those of the module's view `visualizer` (root dist/), read at a signed address; no code of the
-// module's package runs in the app.
+// The code that draws is the module's web part, pinned in web/visualizer.json and loaded only when the visualizer is
+// opened.
+// Its data files are those of the installed module's view `visualizer`, read at a signed address and never run as
+// code. It stops by itself while the page is hidden or out of sight, and after the music was paused.
+import type { Mounted, Saved } from '@wittywilla/wittyvisualizer'
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
+import { setPadTaker } from '../../ui/gamepad'
 import { toast } from '../../ui/Toast'
 import { getModuleSettings, getMyUi, saveModuleSettings, setMyUi, signViewAddress } from '../api/client.generated'
 import type { Http } from '../api/http'
+import { wholeAddress } from '../views/bridge'
 import { loadViews } from '../views/catalog'
 import type { Engine } from './useEngine'
 
-type Saved = { module: Record<string, unknown>; player: { notice: boolean; on: boolean; favourites: string[] } }
-type Mounted = { setPlayback: (s: 'playing' | 'paused' | 'stopped') => void; turnOn: () => void; unmount: () => void }
-type Package = {
-  mount: (place: HTMLElement, options: Record<string, unknown>) => Promise<Mounted>
-  deviceStore: (person: string) => unknown
-}
-
-// The module's web part, when this build of the app has it. A glob, so that a build without it is still a build.
-const found = import.meta.glob<Package>('/node_modules/@wittywilla/wittyvisualizer/dist/index.js')
-const load = Object.values(found)[0]
+// The module's web part, in a chunk of its own.
+const load = () => import('@wittywilla/wittyvisualizer')
 
 const MODULE = 'wittyvisualizer'
 const VIEW = 'visualizer'
@@ -30,7 +27,7 @@ const VIEW = 'visualizer'
 export function useVisualizer(http: Http, wanted: boolean) {
   const [has, setHas] = useState(false)
   useEffect(() => {
-    if (!load || !wanted) return
+    if (!wanted) return
     let gone = false
     loadViews(http).then(
       (list) => { if (!gone) setHas(list.modules.some((m) => m.module === MODULE && m.views.some((v) => v.name === VIEW))) },
@@ -41,19 +38,24 @@ export function useVisualizer(http: Http, wanted: boolean) {
   return has
 }
 
+/** Turns it on with the full player for someone who chose that in the visualizer's own settings. */
+export function useVisualizerWithPlayer(http: Http, open: boolean, turnOn: () => void) {
+  const turn = useRef(turnOn)
+  turn.current = turnOn
+  useEffect(() => {
+    if (!open) return
+    let gone = false
+    getMyUi(http).then((ui) => { if (!gone && (ui.document.visualizerPlayer as Partial<Saved['player']> | undefined)?.on) turn.current() }, () => {})
+    return () => { gone = true }
+  }, [http, open])
+}
+
 export function VisualizerSlot({ http, engine, person, off }: { http: Http; engine: Engine; person: string; off: () => void }) {
   const place = useRef<HTMLDivElement>(null)
   const shown = useRef<Mounted | null>(null)
-  const [hidden, setHidden] = useState(document.hidden)
   const paused = useRef(engine.time.paused)
   paused.current = engine.time.paused
   useEffect(() => {
-    const see = () => setHidden(document.hidden)
-    document.addEventListener('visibilitychange', see)
-    return () => document.removeEventListener('visibilitychange', see)
-  }, [])
-  useEffect(() => {
-    if (hidden || !load) return
     let gone = false, wait = 0
     let last: Saved | null = null
     const keep = () => {
@@ -68,11 +70,11 @@ export function VisualizerSlot({ http, engine, person, off }: { http: Http; engi
       const [v, kept, ui] = await Promise.all([load(), getModuleSettings(http, MODULE, { scope: 'person' }), getMyUi(http)])
       if (gone || !place.current) return
       const graph = engine.graph.current
-      // All of them are read while it mounts, and it mounts again each time the page is seen: one address is enough.
-      const signed = signViewAddress(http, MODULE, VIEW, { kind: 'files' })
+      // The installed module's data, at one signed address: all of it is read while it mounts, and it needs no cookie.
+      const signed = signViewAddress(http, MODULE, VIEW, { kind: 'files' }).then((a) => wholeAddress(a.url, window.location.href, false))
       const mounted = await v.mount(place.current, {
         files: async (path: string) => {
-          const r = await fetch((await signed).url + path)
+          const r = await fetch(new URL(path, await signed), { credentials: 'omit' })
           if (!r.ok) throw new Error(`${path}: ${r.status}`)
           return r.text()
         },
@@ -90,11 +92,13 @@ export function VisualizerSlot({ http, engine, person, off }: { http: Http; engi
       })
       if (gone) { mounted.unmount(); return }
       shown.current = mounted
+      // A controller's buttons are the visualizer's first; what it doesn't take goes on as the app's own.
+      setPadTaker(mounted.pad)
       mounted.turnOn()
       mounted.setPlayback(paused.current ? 'paused' : 'playing')
     })().catch(() => { if (!gone) { toast(t('The visualizer couldn’t be loaded.'), { tone: 'danger' }); off() } })
-    return () => { gone = true; keep(); shown.current?.unmount(); shown.current = null }
-  }, [hidden, http, person]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { gone = true; keep(); setPadTaker(null); shown.current?.unmount(); shown.current = null }
+  }, [http, person]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => shown.current?.setPlayback(engine.time.paused ? 'paused' : 'playing'), [engine.time.paused])
   return <div ref={place} className="mu-viz" />
 }

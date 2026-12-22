@@ -72,6 +72,31 @@ export type PadOptions = {
 const standardLayout = (p: Pad, o: PadOptions) => p.mapping === 'standard' || !!o.android
 const knownLayout = (p: Pad, o: PadOptions) => (standardLayout(p, o) ? null : KNOWN_LAYOUTS.find(([id]) => id.test(p.id))?.[1] || null)
 
+// What may take a button before it becomes a key (the visualizer, while it is up), by its place in the standard layout.
+let taker: ((button: number) => boolean) | null = null
+export function setPadTaker(fn: ((button: number) => boolean) | null) { taker = fn }
+// The buttons seen down, and whether they were taken: each press is offered once, and stays taken until let go.
+const offered = new Map<string, boolean>()
+
+/** The pads with the buttons that were taken shown as not pressed. */
+export function offerPads(pads: readonly (Pad | null)[]): readonly (Pad | null)[] {
+  if (!taker && !offered.size) return pads
+  return pads.map((p, n) => {
+    if (!p || p.mapping !== 'standard') return p
+    const buttons = p.buttons.map((b, i) => {
+      const key = n + ':' + i
+      if (!b.pressed) { offered.delete(key); return b }
+      let took = offered.get(key)
+      if (took === undefined) {
+        const s = (padSwap ?? isNintendo(p.id)) && i < 2 ? 1 - i : i
+        offered.set(key, (took = taker?.(s) ?? false))
+      }
+      return took ? { pressed: false } : b
+    })
+    return { id: p.id, mapping: p.mapping, buttons, axes: p.axes }
+  })
+}
+
 // padKeys: the keys the controllers are holding down at the moment.
 export function padKeys(pads: readonly (Pad | null)[], o: PadOptions): Set<string> {
   const down = new Set<string>()

@@ -21,6 +21,10 @@
       "vite/client"
     ],
     "paths": {
+      "@wittywilla/wittyvisualizer": [
+        "./.cache/wittyvisualizer/web/dist/index.d.ts",
+        "./src/app/music/wittyvisualizer.unbuilt.d.ts"
+      ],
       "react": [
         "./node_modules/@types/react"
       ],

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { partFor, screenFor, type TvLevel, type TvLevelTable } from '../../../tvmode/levels.ts'
 
-// The settings menu (pkg/sdui/data/settingsmenu.json, docs/SETTINGS-MENU.md): the Android phone app's You page,
+// The settings menu (web/src/pages/settings/menu/settingsmenu.json, docs/SETTINGS-MENU.md): the Android phone app's You page,
 // which the web, its TV mode, the desktop app and every other client draw the same. These are its rules with
 // nothing from the page, so they can be tested (model.test.mjs); table.ts holds the file itself.
 

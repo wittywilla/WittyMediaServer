@@ -100,17 +100,17 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1324 .go files left** in 95 folders, and go.mod and go.sum.
+**1207 .go files left** in 91 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 17 | 56 | 0 | 44 | 278 |
+| core | 396 | 17 | 56 | 0 | 44 | 279 |
 | library | 291 | 3 | 6 | 4 | 0 | 278 |
 | system | 530 | 10 | 155 | 1 | 0 | 364 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
-| sdui | 84 | 28 | 0 | 0 | 0 | 56 |
+| sdui | 83 | 28 | 0 | 0 | 0 | 55 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
@@ -124,13 +124,11 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 530 | 48 | 63 | 0 | 194 |  |
+| `internal/server` | 161 | core | 630 | 49 | 63 | 0 | 195 |  |
 | `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
-| `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
-| `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 242 |  |
+| `internal/modules` | 83 | core | 45 | 3 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
-| `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
-| `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
+| `internal/server` | 54 | library | 231 | 3 | 4 | 0 | 242 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
@@ -140,14 +138,13 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/diagnose` | 26 | system | 0 | 4 | 11 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
-| `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 0 |  |
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
 | `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |
+| `internal/server` | 17 | wittytv | 106 | 0 | 0 | 0 | 0 |  |
 | `internal/backup` | 16 | system | 0 | 1 | 19 | 0 | 0 |  |
 | `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/uninstall` | 16 | system | 2 | 2 | 10 | 0 | 22 |  |
-| `internal/themes` | 15 | sdui | 20 | 0 | 0 | 0 | 0 |  |
 | `internal/config` | 14 | core | 6 | 0 | 52 | 2 | 46 |  |
 | `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 0 |  |
 | `internal/mediaextras` | 14 | library | 18 | 0 | 0 | 0 | 0 |  |
@@ -159,6 +156,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |
+| `internal/server` | 8 | sdui | 6 | 1 | 0 | 0 | 55 |  |
 | `pkg/wittyconnect` | 8 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/lyrics` | 7 | library | 14 | 0 | 0 | 0 | 0 |  |
 | `internal/metafolder` | 7 | library | 8 | 0 | 0 | 0 | 0 |  |
@@ -185,7 +183,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/introdetect` | 3 | library | 2 | 0 | 0 | 0 | 0 |  |
 | `internal/licenses` | 3 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `internal/metrics` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
-| `internal/sduistore` | 3 | sdui | 11 | 0 | 0 | 0 | 0 |  |
 | `internal/wittyremote` | 3 | system | 0 | 0 | 6 | 0 | 14 |  |
 | `scripts/pairing-lab` | 3 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `cmd/wittyconnect` | 2 | system | 2 | 0 | 0 | 0 | 13 |  |
@@ -208,10 +205,8 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `pkg/langtag` | 2 | library | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/knowncheck` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/perf` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `scripts/sdui-catalog` | 2 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/sign` | 2 | system | 1 | 0 | 0 | 0 | 0 |  |
 | `scripts/vulncheck` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `themes` | 2 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `go.mod` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `go.sum` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `gomod.go` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
@@ -224,5 +219,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `scripts/settingsini` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/test` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/testshard` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
+| `themes` | 1 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `web` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 <!-- /go-removal -->

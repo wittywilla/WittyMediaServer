@@ -141,7 +141,7 @@ Overlays render into `<body>` through a portal, so nothing around them can clip 
 
 ### Roles, elevation, density (Design 2)
 
-[plans/DESIGN-2.md](plans/DESIGN-2.md) section 2 is the contract; `themes/tokens.json` is the data, generated from
+[plans/DESIGN-2.md](plans/DESIGN-2.md) section 2 is the contract; `web/src/tokens.json` is the data, generated from
 `web/src/styles.css` by `scripts/design-tokens.py`.
 
 - **Type roles** (`--role-<name>-size|weight|leading|tracking`): `display`, `pageTitle`, `heading`, `title`, `body`,
@@ -453,7 +453,7 @@ The Apple TV and Android TV apps use this design. `python scripts/design-tokens.
 
 | File | Holds |
 |---|---|
-| `themes/tokens.json` | type (with roles), space (with named steps), shape, depth, elevation, layers, motion, control and card sizes, focus, density, breakpoints, input, nav, `tv` units, poster tilt, the ten-foot rules |
+| `web/src/tokens.json` | type (with roles), space (with named steps), shape, depth, elevation, layers, motion, control and card sizes, focus, density, breakpoints, input, nav, `tv` units, poster tilt, the ten-foot rules |
 | `themes/<id>/theme.json` | `colors`: every colour of that theme as `#rrggbb` or `#rrggbbaa`; `radius`, `shape`, `type`, and `tv` (the ten-foot colours: `ringColor`, `heroScrim`, `tvText`) |
 
 Sizes are CSS pixels at normal scale: use them as dp or pt. Times are milliseconds, tracking is in em,

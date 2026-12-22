@@ -6,8 +6,6 @@
   "scanItemsPerSecond": { "movies": 4, "music": 10 },
   "routeAllocKiB": {
     "/api/home": 450,
-    "/api/sdui/pages/home": 320,
-    "/api/sdui/pages/library?library={id}": 280,
     "/api/browse?library={id}": 550,
     "/api/browse/facets?library={id}": 260,
     "/api/items?limit=60&search=film": 300,
@@ -16,8 +14,6 @@
   },
   "routeStatements": {
     "/api/home": 14,
-    "/api/sdui/pages/home": 7,
-    "/api/sdui/pages/library?library={id}": 6,
     "/api/browse?library={id}": 10,
     "/api/browse/facets?library={id}": 12,
     "/api/items?limit=60&search=film": 7,

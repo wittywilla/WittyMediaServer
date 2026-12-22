@@ -24,7 +24,7 @@ setting up a server; this page is for whoever changes setup.
 6. **The words**: no "port", "P2P", "NFO", "metadata agent" or "API key" on a quick-setup page. A module is a
    module everywhere (not an add-on, not an extension). The server is named once on any page.
 7. **TV mode**: a part a remote does badly (colouring letters, importing a file, pasting keys) says so in the
-   app's usual words (`pkg/sdui/data/tvlevels.json`, docs/TV-MODE.md). Quick setup never needs one of them.
+   app's usual words (`web/src/tvmode/tvlevels.json`, docs/TV-MODE.md). Quick setup never needs one of them.
 
 ## The steps
 

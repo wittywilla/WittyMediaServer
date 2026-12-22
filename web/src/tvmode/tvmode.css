@@ -7,7 +7,7 @@
 
 html.tv-mode {
   --tvu: max(.5px, min(calc(100vw / 1920), calc(100vh / 1080)));
-  /* The tokens (themes/tokens.json `tv`, as --tv-* unitless numbers in styles.css) in lengths at this window's scale.
+  /* The tokens (web/src/tokens.json `tv`, as --tv-* unitless numbers in styles.css) in lengths at this window's scale.
      Type roles: display 76, page title 57, heading 48, title 38, body 29, caption and label 25. The shorter names
      the rules below use map onto the roles. */
   --tvm-display: calc(var(--tvu) * var(--tv-type-display));

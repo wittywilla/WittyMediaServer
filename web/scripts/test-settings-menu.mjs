@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The settings menu (#612, pkg/sdui/data/settingsmenu.json) on the web: the same groups and rows, in the same order,
+// The settings menu (#612, web/src/pages/settings/menu/settingsmenu.json) on the web: the same groups and rows, in the same order,
 // as the Android phone app's You page, on a computer, a phone and in TV mode.
 //   desktop 1920x1080  /settings: the person on the left, every group on the right; a settings page has the same
 //                      rows beside it, the open one marked
@@ -16,7 +16,7 @@ import { open, wait } from './shots-lib.mjs'
 const server = process.env.WMS_SERVER
 const token = readFileSync(process.env.WMS_TOKEN_FILE, 'utf8').trim()
 const [out] = process.argv.slice(2)
-const menu = JSON.parse(readFileSync(new URL('../../pkg/sdui/data/settingsmenu.json', import.meta.url), 'utf8'))
+const menu = JSON.parse(readFileSync(new URL('../src/pages/settings/menu/settingsmenu.json', import.meta.url), 'utf8'))
 const results = []
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); console.log(ok ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) }
 

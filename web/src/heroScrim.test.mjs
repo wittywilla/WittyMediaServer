@@ -33,9 +33,3 @@ test('a title header is at least --hero-scrim where its words overlap it', () =>
   assert.match(r, /var\(--hero-scrim\)\) 42%/)
   assert.doesNotMatch(css.match(/\.detail h1 \{[^}]*\}/)[0], /rgba\(0,\s*0,\s*0/, 'a black shadow under dark words on a light theme')
 })
-
-test('the default --hero-scrim is the one the server sends native clients', () => {
-  const ours = css.match(/--hero-scrim:\s*([\d.]+)/)[1]
-  const go = readFileSync(new URL('../../internal/themes/design.go', import.meta.url), 'utf8').match(/DefaultHeroScrim = ([\d.]+)/)[1]
-  assert.equal(Number(ours), Number(go))
-})

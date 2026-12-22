@@ -127,16 +127,6 @@ func mustBeJSONFile(rel string, _ []byte) error {
 	return nil
 }
 
-func mustBeZipName(rel string, head []byte) error {
-	if strings.Contains(rel, "/") || strings.ToLower(path.Ext(rel)) != ".zip" {
-		return errors.New("a theme is one ZIP file")
-	}
-	if !bytes.HasPrefix(head, []byte("PK")) {
-		return errors.New("it isn't a ZIP file")
-	}
-	return nil
-}
-
 func moduleSettingsFile(rel string, _ []byte) error {
 	if !moduleSettings[rel] {
 		return errors.New("only a module's settings can be in a backup, never its program")

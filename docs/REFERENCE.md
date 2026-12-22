@@ -285,7 +285,7 @@ internal/server        routes, streaming, security, the built-in web app
 | `internal/auth`, `internal/identity`, `internal/remote`, `internal/portmap`, `internal/discovery` | Accounts, this server's identity, remote access, router ports, and being found on the home network |
 | `internal/backup`, `internal/reset`, `internal/metafolder`, `internal/diagnose` | Backups, resets, the metadata folder, repair and the diagnoser |
 | `internal/update`, `internal/layout`, `internal/uninstall` | Updating, what a package holds and what each program is called, and removing everything |
-| `internal/db`, `internal/config`, `internal/logging`, `internal/themes`, `internal/legal`, `internal/licenses` | Storage, configuration, logs, themes, legal wording, licences |
+| `internal/db`, `internal/config`, `internal/logging`, `internal/legal`, `internal/licenses` | Storage, configuration, logs, legal wording, licences |
 | `packaging` | The installers: MSI, `.deb`, `.rpm`, AppImage, Flatpak, snap, the macOS and FreeBSD `.pkg`, and `install.sh` |
 | `web` | The web app. What a module shows in the browser arrives as a web bundle at run time |
 | `deploy`, `scripts` | Kubernetes, and developer tools. `scripts/README.md` lists them |

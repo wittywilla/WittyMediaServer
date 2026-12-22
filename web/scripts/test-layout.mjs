@@ -34,7 +34,7 @@ const noShots = !!process.env.LAYOUT_NO_SHOTS
 
 // Every page the settings menu opens, as the web's menu links it (found as the test runs: the rows of settingsmenu.json,
 // drawn inside Settings, and the pages modules add), and every settings page of the server's own (SettingsPage.tsx).
-const menu = JSON.parse(readFileSync(new URL('../../pkg/sdui/data/settingsmenu.json', import.meta.url), 'utf8'))
+const menu = JSON.parse(readFileSync(new URL('../src/pages/settings/menu/settingsmenu.json', import.meta.url), 'utf8'))
 const CORE = ['libraries', 'pages', 'metadata', 'playback', 'quality', 'channels', 'transcoding', 'library-transcoding', 'appearance', 'users',
   'sharing', 'logs', 'network', 'data-folder', 'remote', 'security', 'activity', 'notifications', 'diagnoser', 'repair', 'health', 'backup',
   'reset', 'about', 'legal', 'module-settings', 'modules'].map((p) => '/settings/' + p)

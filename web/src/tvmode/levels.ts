@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 // How much of each screen a television offers (docs/TV-MODE.md). The table is the server's
-// (pkg/sdui/data/tvlevels.json, the catalogue's tvLevels), so the web app's TV mode and every app's
+// (web/src/tvmode/tvlevels.json, the catalogue's tvLevels), so the web app's TV mode and every app's
 // TV screens follow the same list. These are its rules with nothing from the page, so they can be
 // tested (levels.test.mjs); levelTable.ts holds the table itself.
 

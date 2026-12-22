@@ -1,0 +1,297 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /me/history:
+    delete:
+      operationId: clearWatchHistory
+      tags: [activity]
+      summary: Forget what this account watched and listened to. Its places, likes and lists stay.
+      x-witty-auth: user
+      responses:
+        '204': { description: Forgotten. }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/review:
+    get:
+      operationId: getYearInReview
+      tags: [activity]
+      summary: What this account watched in a year, added up from its own record.
+      x-witty-auth: user
+      parameters:
+        - { name: year, in: query, schema: { type: integer, format: int32, minimum: 2000, maximum: 3000 }, description: This year when left out. }
+      responses:
+        '200':
+          description: The review.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/YearReview' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/recommended:
+    get:
+      operationId: listRecommended
+      tags: [activity]
+      summary: Films, videos and shows to start, picked from what this account watches. Nothing leaves the server.
+      x-witty-auth: user
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 50 }, description: 20 when left out. }
+      responses:
+        '200':
+          description: The titles, and the genres that say why.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recommended' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/continue-watching:
+    get:
+      operationId: listContinueWatching
+      tags: [activity]
+      summary: Titles this account started and didn't finish, the latest first.
+      x-witty-auth: user
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 100 }, description: 20 when left out. }
+      responses:
+        '200':
+          description: The titles.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/next-up:
+    get:
+      operationId: listNextUp
+      tags: [activity]
+      summary: The next episode of each show this account is part way through.
+      x-witty-auth: user
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 100 }, description: 20 when left out. }
+      responses:
+        '200':
+          description: The episodes.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/stats:
+    get:
+      operationId: getWatchStats
+      tags: [activity]
+      summary: The most watched titles, shows or libraries, with the time spent on each.
+      description: Only titles this account may see count. An administrator may ask for everyone's time.
+      x-witty-auth: user
+      parameters:
+        - { name: by, in: query, schema: { type: string }, description: 'title (the default), show or library.' }
+        - { name: days, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 3660 }, description: Only the last this many days. All time when left out. }
+        - { name: library, in: query, schema: { type: string }, description: Only this library. }
+        - { name: everyone, in: query, schema: { type: boolean }, description: 'Everyone''s time, not just this account''s. Administrators only.' }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 500 }, description: 20 when left out. }
+      responses:
+        '200':
+          description: The totals, the most first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchStats' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/for-you:
+    get:
+      operationId: listForYou
+      tags: [activity]
+      summary: A page of a library's For You feed, ordered from this account's own likes, comments, full watches and skips.
+      description: The same seed gives the same order, so pages follow on from each other. Without one the order changes each day.
+      x-witty-auth: user
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+        - { name: vertical, in: query, schema: { type: boolean }, description: Only upright (true) or only wide (false) videos. }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 50 }, description: 12 when left out. }
+        - { name: offset, in: query, schema: { type: integer, format: int32, minimum: 0 } }
+        - { name: seed, in: query, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ForYouPage' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/watch-next:
+    get:
+      operationId: getWatchNext
+      tags: [activity]
+      summary: One title to watch once this one has ended.
+      description: >-
+        After a film, another of its library this account hasn't watched; after an episode, another show with something
+        left to watch, and the episode to start it with. Nothing when there is none.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The title.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchNext' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/reaction:
+    put:
+      operationId: setReaction
+      tags: [activity]
+      summary: Like or dislike a title, or clear it. Guests can't.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Reaction' }
+      responses:
+        '200':
+          description: Kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reaction' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/view:
+    post:
+      operationId: recordView
+      tags: [activity]
+      summary: Count one play of a title, for statistics and the For You feed.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ViewEvent' }
+      responses:
+        '204': { description: Counted. }
+        default: { $ref: '#/components/responses/Problem' }
+  /search/recent:
+    get:
+      operationId: listRecentSearches
+      tags: [activity]
+      summary: What this account searched for lately, the newest first.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: The searches.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecentSearches' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: rememberSearch
+      tags: [activity]
+      summary: Keep a search among the recent ones. A search that carries on from the newest one takes its place.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RememberedSearch' }
+      responses:
+        '204': { description: Kept. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: forgetRecentSearches
+      tags: [activity]
+      summary: Forget all recent searches, or with q just that one.
+      x-witty-auth: user
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        '204': { description: Forgotten. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ItemList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+    Recommended:
+      type: object
+      required: [items, because]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+        because: { type: string, description: 'The genres they were picked for, such as "Comedy and Drama". Empty when nothing was.' }
+    ReviewEntry:
+      type: object
+      required: [name, seconds]
+      properties:
+        id: { type: string, description: 'The title or show, when the line is one.' }
+        name: { type: string }
+        sub: { type: string }
+        seconds: { type: number }
+    YearReview:
+      type: object
+      required: [year, seconds, items, days, longestRun, byType, byMonth, topTitles, topShows, topArtists, topCreators, topGenres, years]
+      properties:
+        year: { type: integer, format: int32 }
+        seconds: { type: number }
+        items: { type: integer, format: int64, description: How many titles. }
+        days: { type: integer, format: int64, description: On how many days. }
+        longestRun: { type: integer, format: int64, description: The most days in a row. }
+        busiestDay: { type: integer, format: int32, description: 'YYYYMMDD.' }
+        busiestSeconds: { type: number }
+        byType: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' }, description: Time by kind of library. }
+        byMonth: { type: array, items: { type: number }, description: 'Twelve numbers, January first.' }
+        topTitles: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
+        topShows: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
+        topArtists: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
+        topCreators: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
+        topGenres: { type: array, items: { $ref: '#/components/schemas/ReviewEntry' } }
+        years: { type: array, items: { type: integer, format: int32 }, description: 'The years with something watched, newest first.' }
+    WatchTotal:
+      type: object
+      required: [id, name, seconds, people, titles]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        seconds: { type: number }
+        people: { type: integer, format: int64, description: How many accounts watched it. }
+        titles: { type: integer, format: int64, description: How many titles of it were watched. }
+    WatchStats:
+      type: object
+      required: [totals]
+      properties:
+        totals: { type: array, items: { $ref: '#/components/schemas/WatchTotal' } }
+    WatchNext:
+      type: object
+      properties:
+        item: { $ref: '#/components/schemas/Item' }
+        show: { $ref: '#/components/schemas/Item' }
+    ForYouCard:
+      type: object
+      required: [item]
+      properties:
+        item: { $ref: '#/components/schemas/Item' }
+        reason: { type: string, description: 'Why it is there, such as "More from a creator". Left out when there is nothing to say.' }
+    ForYouPage:
+      type: object
+      required: [cards, more]
+      properties:
+        cards: { type: array, items: { $ref: '#/components/schemas/ForYouCard' } }
+        more: { type: boolean }
+    Reaction:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value: { type: integer, format: int32, minimum: -1, maximum: 1, description: '1 likes, -1 dislikes, 0 clears.' }
+    ViewEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        seconds: { type: number }
+        completed: { type: boolean }
+        skipped: { type: boolean }
+    RecentSearches:
+      type: object
+      required: [recent]
+      properties:
+        recent: { type: array, items: { type: string } }
+    RememberedSearch:
+      type: object
+      additionalProperties: false
+      required: [q]
+      properties:
+        q: { type: string, minLength: 1, maxLength: 200 }

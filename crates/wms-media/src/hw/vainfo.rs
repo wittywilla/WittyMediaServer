@@ -201,15 +201,13 @@ vainfo: Supported profile and entrypoints
     #[cfg(unix)]
     #[tokio::test]
     async fn a_vainfo_that_fails_says_why() {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
         let fake = dir.path().join("vainfo");
-        std::fs::write(
+        crate::proc::write_program(
             &fake,
             "#!/bin/sh\necho 'libva error: vaGetDriverNames() failed with unknown libva error' >&2\nexit 1\n",
         )
-        .unwrap_or_default();
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap_or_default();
+        .unwrap_or_else(|e| panic!("{e}"));
         let v = read_va_info(Some(&fake), "/dev/dri/renderD128").await;
         assert!(v.decode.is_empty() && v.error.contains("vaGetDriverNames"), "{v:?}");
     }

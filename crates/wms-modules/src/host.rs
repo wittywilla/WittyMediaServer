@@ -6,9 +6,12 @@
 use crate::{
     Inner, Running,
     data::{self, Failed, Schema},
-    events,
+    events, scan_files,
 };
-use axum::{http::HeaderMap, response::Response};
+use axum::{
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -21,9 +24,9 @@ use witty_api::{
         ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
         GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ItemPage, Libraries, ListAuditParams, ListItemsParams,
         ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings, PlayingNow, Progress,
-        PutStoreParams, RatingsAllowed, RatingsAllowedRequest, RouteTicket, Secret, ServerInfo, Settings, SettingsPut,
-        StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest,
-        TranscodeStream, Users, WakePut,
+        PutStoreParams, RatingsAllowed, RatingsAllowedRequest, ReadScanFileParams, RouteTicket, Secret, ServerInfo,
+        Settings, SettingsPut, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools, TranscodeLimits,
+        TranscodeRequest, TranscodeStream, Users, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -330,6 +333,24 @@ impl HostApi for Api {
 
     async fn get_picture(&self, _: Call, headers: HeaderMap, id: String) -> Result<Response, Problem> {
         self.inner()?.get_picture(&headers, &id).await
+    }
+
+    async fn read_scan_file(
+        &self,
+        Call { claims: c, .. }: Call,
+        _: HeaderMap,
+        q: ReadScanFileParams,
+    ) -> Result<Response, Problem> {
+        let (from, to) = scan_files::range(&q.range)?;
+        let allowed = self.inner()?.scan_files.allowed(&c.module, &q.library, &q.path);
+        let allowed = allowed.ok_or_else(|| scan_files::missing(&q.path))?;
+        // A share that hangs keeps a thread waiting, never the server.
+        let part = tokio::task::spawn_blocking(move || allowed.read(from, to)).await;
+        let part = part.map_err(|e| Problem::new(500, "WM3004", "Something went wrong", e.to_string()))??;
+        let last = part.from + part.bytes.len() as u64 - 1;
+        let kind = (header::CONTENT_TYPE, "application/octet-stream".to_owned());
+        let range = (header::CONTENT_RANGE, format!("bytes {}-{last}/{}", part.from, part.size));
+        Ok((StatusCode::PARTIAL_CONTENT, [kind, range], part.bytes).into_response())
     }
 
     async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {

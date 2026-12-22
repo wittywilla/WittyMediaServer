@@ -78,7 +78,12 @@ impl ws::Resolver for Bridge<'_> {
                 .collect()),
             other => {
                 let titles = self.titles.ok_or_else(|| not_served(other))?;
-                self.handle.block_on(titles.each(self.ask, other.to_owned(), kinds.to_vec(), limit))
+                let mut found = self.handle.block_on(titles.each(self.ask, other.to_owned(), kinds.to_vec(), limit))?;
+                // What was found is in groups the server names; anything else is what somebody called it.
+                if other == "searchGroups" {
+                    found.iter_mut().for_each(|e| self.words.put(&mut e.label));
+                }
+                Ok(found)
             }
         }
     }

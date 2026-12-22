@@ -663,7 +663,13 @@ async fn titles_say_what_their_page_is_about() {
     assert_eq!(keys(each("searchGroups", &[("q", "rooms")], &[]).await), ["albums"]);
     assert_eq!(keys(each("searchGroups", &[("q", "lantern")], &["films", "videos"]).await), ["films"]);
     assert_eq!(keys(each("searchGroups", &[("q", "mira")], &[]).await), ["people"]);
-    assert!(each("searchGroups", &[("q", "rooms")], &["films"]).await.is_empty());
+    // Nothing found is one group that says so, and no search is no group.
+    assert_eq!(
+        each("searchGroups", &[("q", "rooms")], &["films"]).await,
+        [("films".to_owned(), "No results".to_owned())]
+    );
+    assert_eq!(keys(each("searchGroups", &[("q", "xyzzyx")], &[]).await), ["films"]);
+    assert!(each("searchGroups", &[("q", "r")], &[]).await.is_empty());
     assert!(w.sources.facets(&w.ask, "99".into(), vec!["genre".into()]).await.unwrap().is_empty());
 }
 
@@ -1551,6 +1557,7 @@ async fn the_top_shelf_has_real_titles() {
     assert_eq!(first["title"], "Paper Lantern", "{first}");
     assert_eq!(first["playRoute"], format!("/watch/{}", w.ids.lantern));
     assert!(first["progress"].as_f64().unwrap() > 0.0);
+    assert!(first["runtimeSec"].as_i64().unwrap() > 0, "how long it is: {first}");
 }
 
 /// LAY-154: what is chosen in the filter bar is in the page's address, and the page follows it.

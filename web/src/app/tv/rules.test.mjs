@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { TV_LEVELS } from '../../sdui/tvLevels.ts'
-import { addressFor, backFrom, beside, fits, keyOf, partLevel, screenFor, tabAt, tabsOf } from './rules.ts'
+import { addressFor, backFrom, beside, findSpot, fits, keyOf, partLevel, screenFor, tabAt, tabsOf } from './rules.ts'
 
 test('an address fits a pattern part by part, and a star takes the rest or nothing', () => {
   assert.ok(fits('/settings/modules/*', '/settings/modules'))
@@ -78,4 +78,16 @@ test('every remote\'s Back is Back, and Backspace only when nothing is being typ
   assert.equal(keyOf({ key: 'PageDown' }, false), 'after')
   assert.equal(keyOf({ key: 'PageDown' }, true), null)
   assert.equal(keyOf({ key: 'a' }, false), null)
+})
+
+test('focus goes back to the control that says the same, the one nearest its old place', () => {
+  assert.equal(findSpot(['a', 'b', 'a', 'c'], { sig: 'a', at: 3 }), 2)
+  assert.equal(findSpot(['a', 'b'], { sig: 'b', at: 9 }), 1)
+  assert.equal(findSpot(['a'], { sig: 'z', at: 0 }), -1)
+})
+
+test('a page only the server\'s own table lists has its level too', () => {
+  assert.equal(screenFor('/tv/channels')?.level, 'view')
+  assert.equal(screenFor('/tv/channels/3')?.level, 'desktopOnly')
+  assert.equal(screenFor('/design')?.level, 'desktopOnly')
 })

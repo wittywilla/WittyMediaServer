@@ -14,6 +14,7 @@ import { useSession } from '../session'
 import { Device, type Player } from './device'
 
 const PlayOn = lazy(() => import('./PlayOn'))
+const Invites = lazy(() => import('../together/Invites'))
 
 /** What is handed to another device: a title, with what plays it here when something does. */
 export type Handed = {
@@ -31,12 +32,14 @@ type Remote = {
   device: Device | null
   /** Whether this profile may play on other devices here. */
   allowed: boolean
+  /** The most titles a queue handed to a device may have. */
+  queueItems: number
   open: (handed?: Handed) => void
   /** Whether other devices may play on this one: this browser's own choice. */
   target: boolean
   setTarget: (on: boolean) => void
 }
-const Context = createContext<Remote>({ device: null, allowed: false, open: () => {}, target: false, setTarget: () => {} })
+const Context = createContext<Remote>({ device: null, allowed: false, queueItems: 200, open: () => {}, target: false, setTarget: () => {} })
 export const useRemote = () => useContext(Context)
 
 const ID = 'witty.remote.device', OFF = 'witty.remote.off'
@@ -84,17 +87,18 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
 
   const [asked, setAsked] = useState<{ handed?: Handed } | null>(null)
   const remote = useMemo<Remote>(() => ({
-    device, allowed: !!info?.canControl, target,
+    device, allowed: !!info?.canControl, queueItems: info?.limits.queueItems ?? 200, target,
     open: (handed) => {
       // A dialog can't show over a player that has the whole screen to itself.
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
       setAsked({ handed })
     },
     setTarget: (yes) => { write(browser, OFF, yes ? '' : '1'); setTargetNow(yes) },
-  }), [device, info?.canControl, target])
+  }), [device, info?.canControl, info?.limits.queueItems, target])
   return (
     <Context.Provider value={remote}>
       {children}
+      {me && <Suspense fallback={null}><Invites /></Suspense>}
       {asked && <Suspense fallback={null}><PlayOn handed={asked.handed} onClose={() => setAsked(null)} /></Suspense>}
     </Context.Provider>
   )

@@ -43,11 +43,11 @@
   "bar-offset": 1,
   "spacing": 22
  },
- "pages/settings/settings.css": {
+ "app/shared/settings/settings.css": {
   "bar-offset": 2,
   "spacing": 12
  },
- "pages/setup/setup.css": {
+ "app/shared/setup/setup.css": {
   "spacing": 2
  },
  "pages/tv/onnow.css": {

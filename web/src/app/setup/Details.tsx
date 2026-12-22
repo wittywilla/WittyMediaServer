@@ -25,10 +25,10 @@ export function DetailsStep({ head, actions }: StepProps) {
       {!value ? (failed ? <LoadFailed what={t('Settings')} why={why(failed)} retry={reload} /> : <Spinner />) : (
         <Section>
           <Row label={t('Look up shows on TVmaze')} desc={t('No key needed.')}>
-            <Switch label={t('Look up shows on TVmaze')} checked={value.metadata.tvmaze} onChange={(tvmaze) => void save({ metadata: { tvmaze } })} />
+            <Switch label={t('Look up shows on TVmaze')} checked={value.values.tvmaze === true} onChange={(tvmaze) => void save({ values: { tvmaze } })} />
           </Row>
           <Row label={t('Look up films on Wikidata and Wikipedia')} desc={t('No key needed. Used when there is no TMDB key.')}>
-            <Switch label={t('Look up films on Wikidata and Wikipedia')} checked={value.metadata.wikidata} onChange={(wikidata) => void save({ metadata: { wikidata } })} />
+            <Switch label={t('Look up films on Wikidata and Wikipedia')} checked={value.values.wikidata === true} onChange={(wikidata) => void save({ values: { wikidata } })} />
           </Row>
           <Key name={t('TMDB key')} provider="tmdb" set={value.tmdbKeySet} save={(key) => save({ tmdbKey: key })} />
           <Key name={t('TheTVDB key')} provider="tvdb" set={value.tvdbKeySet} save={(key) => save({ tvdbKey: key })} />

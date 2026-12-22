@@ -437,6 +437,8 @@ let holdingA = false
 const onCard = () => !!(document.activeElement as HTMLElement | null)?.closest?.('.card, [data-sdui-card]') && !ownPad()
 
 function poll() {
+  // A tab nobody sees reads no controller: it starts again when the tab shows (installTVInput).
+  if (document.hidden) { held.clear(); clearInterval(pollTimer); pollTimer = 0; return }
   const pads = navigator.getGamepads ? navigator.getGamepads() : []
   let connected = false
   let changed = ++sinceFullRead >= FULL_READ_EVERY
@@ -487,6 +489,7 @@ let installed = false
 export function installTVInput() {
   if (installed) return
   installed = true
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.getGamepads?.().some(Boolean)) startPolling() })
   // A TV app around this page answers Back itself when the page has nothing to close, and asks here.
   document.documentElement.dataset.ownBack = OWN_BACK
   window.addEventListener('keydown', onKey)

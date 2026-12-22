@@ -1,24 +1,44 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Which addresses are server-driven pages (sdui/routes.ts). The renderer loads only when one is opened, so the app's
-// first screen stays small.
+// Which addresses are server-driven pages (sdui/routes.ts and natives.ts), and which the app draws itself (browse/).
+// Both load only when one is opened, so the app's first screen stays small.
 
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useContext, type ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { resolve } from '../../sdui/routes'
+import { resolve, ROUTES } from '../../sdui/routes'
+import { videoKind } from '../browse/model.ts'
 import { Spinner } from '../ui/parts'
-import { ownAddress } from './natives'
+import { AppLibraries } from './libraries'
+import { MORE_ROUTES, ownAddress, ownPage } from './natives'
 
 const ScreenPage = lazy(() => import('./ScreenPage'))
+const Review = lazy(() => import('../browse/Review').then((m) => ({ default: m.Review })))
+const Watch = lazy(() => import('../browse/Watch').then((m) => ({ default: m.Watch })))
+const CreatorPage = lazy(() => import('../browse/Creators').then((m) => ({ default: m.CreatorPage })))
+const ChannelsLibrary = lazy(() => import('../browse/Creators').then((m) => ({ default: m.ChannelsLibrary })))
+const ShortsLibrary = lazy(() => import('../browse/Shorts').then((m) => ({ default: m.ShortsLibrary })))
 
-// The page at this address, or `fallback` where the address is no server page. It is drawn inside ServerFrame, whose
+const later = (page: ReactNode) => <Suspense fallback={<Spinner />}>{page}</Suspense>
+
+// The page at this address, or `fallback` where the address is none. It is drawn inside ServerFrame, whose
 // host has set the wire.
 export function ScreenRoute({ fallback }: { fallback: ReactNode }) {
   const loc = useLocation()
+  const { list, failed } = useContext(AppLibraries)
   // Fixing matches is a settings page here; the server's own pages for it are for other apps.
   const to = loc.pathname + loc.search
   if (ownAddress(to) !== to) return <Navigate to={ownAddress(to)} replace />
-  const at = resolve(loc.pathname, loc.search)
+  const own = ownPage(loc.pathname)
+  if (own) return later(own.page === 'review' ? <Review /> : own.page === 'video' ? <Watch id={own.id} /> : <CreatorPage key={own.id} id={own.id} />)
+  // A library's kind decides who draws it, so it is waited for.
+  const library = /^\/library\/([^/]+)\/?$/.exec(loc.pathname)?.[1]
+  if (library) {
+    if (!list && !failed) return <Spinner />
+    const found = list?.find((l) => l.id === library)
+    const kind = videoKind(found?.kind)
+    if (found && kind) return later(kind === 'shorts' ? <ShortsLibrary key={found.id} library={found} /> : <ChannelsLibrary key={found.id} library={found} />)
+  }
+  const at = resolve(loc.pathname, loc.search, [...MORE_ROUTES, ...ROUTES])
   if (!at || at.kind !== 'page' || !at.page) return <>{fallback}</>
-  return <Suspense fallback={<Spinner />}><ScreenPage page={at.page} params={at.params} /></Suspense>
+  return later(<ScreenPage page={at.page} params={at.params} />)
 }

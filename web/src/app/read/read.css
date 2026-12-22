@@ -3,8 +3,8 @@
 /* The readers over the whole window, and the audiobook page's lists. Logical properties only. */
 
 .rd-page { position: fixed; inset: 0; z-index: var(--z-fullscreen); display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
-.rd-theme-sepia { background: #f4ecd8; color: #43372a; color-scheme: light; --bg: #f4ecd8; --bg-2: #ece2ca; --bg-3: #e4d8bc; --fg: #43372a; --fg-2: #5c4d3c; --border: #d5c7a6; }
-.rd-theme-night { background: #000; color: #c9c9c9; color-scheme: dark; --bg: #000; --bg-2: #101010; --bg-3: #1a1a1a; --fg: #c9c9c9; --fg-2: #a0a0a0; --border: #2a2a2a; }
+.rd-theme-sepia { background: var(--bg); color: var(--fg); color-scheme: light; --bg: #f4ecd8; --bg-2: #ece2ca; --bg-3: #e4d8bc; --fg: #43372a; --fg-2: #5c4d3c; --border: #d5c7a6; }
+.rd-theme-night { background: var(--bg); color: var(--fg); color-scheme: dark; --bg: #000; --bg-2: #101010; --bg-3: #1a1a1a; --fg: #c9c9c9; --fg-2: #a0a0a0; --border: #2a2a2a; }
 .rd-bar, .rd-foot { display: flex; flex: none; align-items: center; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3); }
 .rd-bar { flex-wrap: wrap; border-block-end: 1px solid var(--border); }
 .rd-foot { flex-direction: column; border-block-start: 1px solid var(--border); }

@@ -6,8 +6,8 @@
 import type { ReactNode } from 'react'
 import { LIMITS, type Settings, type SettingsChange } from '../../api/client.generated.ts'
 
-/** Where a setting lives: on its own, under playback or metadata, or among the named values. */
-export type Target = 'top' | 'playback' | 'metadata' | 'values'
+/** Where a setting lives: on its own, under playback, or among the named values. */
+export type Target = 'top' | 'playback' | 'values'
 /** Another field's value as the person sees it now. */
 export type Get = (id: string) => unknown
 
@@ -101,7 +101,7 @@ type Bounds = { minimum?: number; maximum?: number; maxLength?: number; maxItems
 
 /** The contract's limits for a field, where it has any, with the field's own over them. */
 export function limitsOf(f: FieldSpec): Bounds {
-  const table = f.in === 'playback' ? LIMITS.PlaybackSettingsChange : f.in === 'metadata' ? LIMITS.MetadataSettingsChange : f.in === 'values' ? {} : LIMITS.SettingsChange
+  const table = f.in === 'playback' ? LIMITS.PlaybackSettingsChange : f.in === 'values' ? {} : LIMITS.SettingsChange
   const own: Bounds = { ...(table as Record<string, Bounds>)[f.name] }
   if (f.kind === 'number') {
     if (f.min !== undefined) own.minimum = f.min

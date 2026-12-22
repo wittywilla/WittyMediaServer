@@ -4,10 +4,19 @@
 // Going somewhere, back, a link, playing and a section's further items are the app's to do here. A command is posted to
 // runCommand (POST /api/v2/commands/{op}) after what it asks first, and its Answer is carried out in order (commands.ts).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { toast } from '../../ui/Toast'
+import { LinkButton } from '../../ui/Button'
+import { EmptyState } from '../../ui/EmptyState'
+import { CollectionTools } from '../browse/CollectionTools'
+import { videoKind, videoPath } from '../browse/model.ts'
+import { mayManage } from '../edit/rules.ts'
+import { Customise } from './Customise'
+import { Greeting, ShuffleCard, Welcome } from './Home'
+import { AppLibraries } from './libraries'
+import { LibraryViews } from './LibraryViews'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
@@ -21,7 +30,7 @@ import { startQueue, getItem, runCommand } from '../api/client.generated'
 import { mediaKind } from '../remote/rules'
 import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
-import { useSession } from '../session'
+import { useMe, useSession } from '../session'
 import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf, type Failure } from './commands'
 import { CommandAsk, type Given } from './CommandAsk'
 import { CopyByHand } from './CopyByHand'
@@ -74,6 +83,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   placeRef.current = place
   // Going anywhere else from a layer closes it.
   const nav = useCallback((to: string) => { placeRef.current?.close(); void navigate(to) }, [navigate])
+  const me = useMe()
+  const { list: allLibraries, reload: reloadLibraries } = useContext(AppLibraries)
   const back = useCallback(() => { if (placeRef.current) placeRef.current.back(); else void navigate(-1) }, [navigate])
   const [layer, setLayer] = useState('')
   const [sets, setSets] = useState<{ n: number; values: Record<string, unknown> }>({ n: 0, values: {} })
@@ -120,8 +131,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {
     const stop = new AbortController()
-    setProblem(null)
-    fetchPage(page, device, params, { signal: stop.signal }).then(setDoc, (e) => {
+    fetchPage(page, device, params, { signal: stop.signal }).then((d) => { setDoc(d); setProblem(null) }, (e) => {
       if (stop.signal.aborted) return
       const found = problemOf(e)
       // What is gone (a title taken out of its library) isn't left standing.
@@ -131,12 +141,44 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     return () => stop.abort()
   }, [page, key, device, n]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => setOpened(null), [page, key])
+  useEffect(() => { setOpened(null); setProblem(null) }, [page, key])
+  // While the server can't be reached it is asked again every five seconds, and at once when the network is back.
+  const unreachable = !!problem && problem.status === 0 && !problem.older
+  useEffect(() => {
+    if (!problem || !unreachable) return
+    const timer = window.setTimeout(reread, 5000)
+    window.addEventListener('online', reread)
+    return () => { window.clearTimeout(timer); window.removeEventListener('online', reread) }
+  }, [problem, unreachable, reread])
 
   // A photo has no page of the server's worth showing: the app's viewer is it.
   const header = doc ? firstOf(doc.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined : undefined
   const photo = !place && doc?.page.kind === 'detail' && header?.kind === 'photo' && header.itemId && header.itemId === params.item ? header.itemId : ''
   useEffect(() => { if (photo) void navigate('/photo/' + encodeURIComponent(photo), { replace: true }) }, [photo, navigate])
+
+  // A creator's video has a page of the app's own, and an upright one plays in its library's feed.
+  const videoLibraries = !!allLibraries?.some((l) => videoKind(l.kind))
+  const titleId = !place && videoLibraries && doc?.page.kind === 'detail' && header?.itemId && header.itemId === params.item ? header.itemId : ''
+  useEffect(() => {
+    if (!titleId) return
+    let on = true
+    getItem(http, titleId).then((i) => {
+      const kind = videoKind(allLibraries?.find((l) => l.id === i.libraryId)?.kind)
+      if (!on || !kind || i.kind === 'show') return
+      void navigate(kind === 'shorts' ? `/library/${encodeURIComponent(i.libraryId)}?v=${encodeURIComponent(i.id)}` : videoPath(i.id), { replace: true })
+    }, () => {})
+    return () => { on = false }
+  }, [titleId, http, navigate]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A link with ?edit= (coming back from picking a time in the player) opens the editor, and the address loses it.
+  const wantsEdit = !place && doc?.page.kind === 'detail' && new URLSearchParams(loc.search).has('edit')
+  useEffect(() => {
+    if (!wantsEdit || !doc) return
+    const about = aboutPage(doc.page, header, libraries)
+    if (about?.page !== 'title') return
+    if (mayManage(me)) openDialog('edit', about.id)
+    void navigate(withQuery(loc.pathname, loc.search, { edit: '' }), { replace: true })
+  }, [wantsEdit, doc, libraries]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const more = useCallback((sectionId: string, url?: string, replace?: boolean) => {
     // Without an address, the section's own further items.
@@ -299,8 +341,28 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   }), [act, more, query, busy, failed])
 
   if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.admin} />
-  if (problem && !doc) return <LoadFailed what={t('This page')} why={why(problem.error)} retry={() => setN((x) => x + 1)} />
+  const home = !place && page === 'home'
+  if (home && allLibraries && !allLibraries.length) return <Welcome added={() => { reloadLibraries(); reread() }} />
+  if (problem && !doc) {
+    if (problem.status === 404) {
+      return <><h1 className="sr-only">{t('Page not found')}</h1><EmptyState title={params.show ? t('This show isn’t available') : params.item ? t('This title isn’t available') : t('This page isn’t available')}
+        text={t('It may have been removed, or this profile may not be allowed to see it.')} action={<LinkButton variant="primary" to="/">{t('Back to home')}</LinkButton>} /></>
+    }
+    if (unreachable) {
+      return <div className="empty" role="alert">
+        <h1 className="empty-title">{t('Can’t reach your server')}</h1>
+        <p>{t('Check that WittyMediaServer is running on its computer and that this device is on the same network. This page tries again by itself every few seconds.')}</p>
+        <button type="button" className="btn primary" onClick={reread}>{t('Try again')}</button>
+      </div>
+    }
+    const what = home ? t('Home') : page === 'search' ? t('The search') : t('This page')
+    return <LoadFailed what={what} why={why(problem.error)} retry={reread} />
+  }
   if (!doc || photo) return <Spinner />
+  // The server's shuffle has no year, length or another go: the app's own card stands in for it.
+  const shuffle = home && !!findNode(doc.root, 'shuffle')
+  const shown = shuffle ? { ...doc, root: replaceNode(doc.root, 'shuffle', () => null) } : doc
+  const personal = home && doc.personal?.editable && doc.personal.sections?.length ? doc.personal : null
   // A page in a layer is a follow-up form, with nothing of its own to manage.
   const about = place ? null : aboutPage(doc.page, header, libraries)
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
@@ -312,7 +374,16 @@ export default function ScreenPage({ page, params, place }: { page: string; para
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
       {about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
-      <ControlSets.Provider value={sets}><PageView doc={doc} device={device} handlers={handlers} /></ControlSets.Provider>
+      {home && !firstOf(doc.root, 'Hero') && <Greeting />}
+      {!place && page === 'collections' && <CollectionTools onChanged={reread} go={nav} />}
+      {!place && params.collection && <CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />}
+      {about?.page === 'library' && <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />}
+      <ControlSets.Provider value={sets}><PageView doc={shown} device={device} handlers={handlers} /></ControlSets.Provider>
+      {shuffle && <ShuffleCard play={(item) => play(item, true)} />}
+      {home && (personal || me?.role === 'admin') && <div className="screen-bar">
+        {personal && <Customise page="home" info={personal} label={t('Customize home')} changed={reread} />}
+        {me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to="/settings/libraries">{t('Manage libraries')}</LinkButton>}
+      </div>}
       {opened && <Dialogs opened={opened} close={closeDialog} onChanged={reread} />}
       {layer && <Layer to={layer} onClose={closeLayer} onSet={give} />}
       {asking && <CommandAsk action={asking.a} done={(given) => { const was = asking; setAsking(null); if (given) void begin(was.a, was.from, given).then(was.done); else was.done(false) }} />}

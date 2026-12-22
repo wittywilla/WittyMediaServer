@@ -81,3 +81,17 @@
 }
 @media (prefers-reduced-motion: no-preference) { .mu-big-line span { transition: color var(--dur-2) var(--ease-standard); } }
 @media (forced-colors: active) { .mu-queue li[aria-current="true"], .mu-big-line .sung { outline: 1px solid Highlight; } }
+
+/* The player made small: a ring of how far it is, round its play button. */
+.mu-bar:has(.mu-ring) { inset-inline-start: auto; border-radius: var(--r-lg); }
+:root:has(.mu-ring) #main { padding-block-end: 5rem; }
+.mu-ring { display: flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1); }
+.mu-ring > :first-child { border: 3px solid transparent; background: linear-gradient(var(--accent), var(--accent)) padding-box, conic-gradient(var(--accent) var(--done), var(--border) 0) border-box; }
+
+.mu-viz { flex: none; inline-size: min(100%, 48rem); block-size: min(60vh, 32rem); }
+.mu-chip { margin: 0; padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-lg); font-variant-numeric: tabular-nums; }
+.mu-set { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.mu-band { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) 4em; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
+.mu-lists { margin: 0; padding: 0; list-style: none; max-block-size: 40vh; overflow: auto; }
+.mu-new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); margin-block: var(--sp-3); }
+.mu-big-count { margin: 0; font-size: var(--text-xl); font-weight: 700; color: var(--accent-text); }

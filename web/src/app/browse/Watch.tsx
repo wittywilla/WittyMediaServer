@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+// One creator's video: the picture, who made it, what people said and what comes next.
+
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { num, t, tn } from '../../i18n'
+import { Button } from '../../ui/Button'
+import { Field, Input, Textarea } from '../../ui/Field'
+import { Dialog } from '../../ui/Overlay'
+import { editVideo, getVideo, listRelatedVideos, type Video } from '../api/client.generated'
+import { useMe, useSession } from '../session'
+import { LoadFailed, Spinner } from '../ui/parts'
+import { useTitle } from '../ui/a11y'
+import { why } from '../words'
+import { Avatar, VideoCard } from './cards'
+import { Clip } from './Clip'
+import { Comments } from './Comments'
+import { creatorPath, listed, mayCreate, sourceOf } from './model'
+import { Reactions } from './Reactions'
+import './browse.css'
+
+const ShareDialog = lazy(() => import('../edit/ShareDialog').then((m) => ({ default: m.ShareDialog })))
+const EditDetails = lazy(() => import('../edit/EditDetails').then((m) => ({ default: m.EditDetails })))
+
+export function Watch({ id }: { id: string }) {
+  const { http } = useSession()
+  const me = useMe()
+  const go = useNavigate()
+  const [video, setVideo] = useState<Video | null>(null)
+  const [next, setNext] = useState<Video[]>([])
+  const [failed, setFailed] = useState<unknown>(null)
+  const [n, setN] = useState(0)
+  const [wide, setWide] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [dialog, setDialog] = useState<'share' | 'edit' | 'video' | null>(null)
+  useEffect(() => { setVideo(null); setNext([]); setOpen(false) }, [id])
+  useEffect(() => {
+    let on = true
+    setFailed(null)
+    getVideo(http, id).then((v) => { if (on) setVideo(v) }, (e) => { if (on) setFailed(e) })
+    listRelatedVideos(http, id).then((p) => { if (on) setNext(p.videos) }, () => {})
+    return () => { on = false }
+  }, [http, id, n])
+  useTitle(video?.item.title ?? t('Loading'))
+  if (failed && !video) return <LoadFailed what={t('This video')} why={why(failed)} retry={() => setN((x) => x + 1)} />
+  if (!video) return <Spinner />
+  const source = sourceOf(video)
+  const overview = video.item.overview ?? ''
+  const views = video.views + video.origViews
+  return (
+    <div className={'br-watch' + (wide ? ' theatre' : '')}>
+      <div className="br-stage">
+        <Clip key={id} id={id} label={video.item.title} controls onEnded={() => { if (next[0]) go('/video/' + encodeURIComponent(next[0].item.id)) }} />
+      </div>
+      <div className="br-about">
+        <h1><bdi>{video.item.title}</bdi></h1>
+        <p className="muted">{tn('{count} view', '{count} views', views)}{video.uploadDate ? ' · ' + video.uploadDate : ''}{video.platform ? ' · ' + video.platform : ''}</p>
+        <div className="br-tools">
+          <Link className="br-by" to={creatorPath(video.creatorId)}><Avatar id={video.creatorId} has={video.hasAvatar} name={video.creator} /> <b><bdi>{video.creator}</bdi></b></Link>
+          <Reactions video={video} />
+          {mayCreate(me) && <Button size="sm" onClick={() => setDialog('share')}>{t('Share')}</Button>}
+          <Button size="sm" aria-pressed={wide} onClick={() => setWide((x) => !x)}>{t('Theatre mode')}</Button>
+          {me?.role === 'admin' && <>
+            <Button size="sm" onClick={() => setDialog('edit')}>{t('Edit details')}</Button>
+            <Button size="sm" onClick={() => setDialog('video')}>{t('Source and tags')}</Button>
+          </>}
+        </div>
+        {overview && <p className={open ? 'br-text' : 'br-text br-clamp'} dir="auto">{overview}</p>}
+        {overview.length > 200 && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen((x) => !x)}>{open ? t('Show less') : t('Show more')}</Button>}
+        {source && <p><a href={source} target="_blank" rel="noopener noreferrer">{t('Source')}</a>{video.origViews > 0 && <span className="muted"> · {t('{count} views there', { count: num(video.origViews) })}</span>}</p>}
+        {!!video.custom?.length && <dl className="br-custom">{video.custom.map((c) => <div key={c.name}><dt>{c.name}</dt><dd>{c.value}</dd></div>)}</dl>}
+        <Comments id={id} />
+      </div>
+      <aside className="br-next" aria-label={t('Up next')}>
+        <h2>{t('Up next')}</h2>
+        <ul className="br-videos">{next.map((v) => <VideoCard key={v.item.id} v={v} />)}</ul>
+      </aside>
+      <Suspense fallback={null}>
+        {dialog === 'share' && <ShareDialog itemId={id} close={() => setDialog(null)} />}
+        {dialog === 'edit' && <EditDetails itemId={id} close={() => setDialog(null)} onChanged={() => setN((x) => x + 1)} />}
+      </Suspense>
+      {dialog === 'video' && <VideoDetails video={video} onClose={() => setDialog(null)} onSaved={(v) => { setVideo(v); setDialog(null) }} />}
+    </div>
+  )
+}
+
+function VideoDetails({ video, onClose, onSaved }: { video: Video; onClose: () => void; onSaved: (v: Video) => void }) {
+  const { http } = useSession()
+  const [f, setF] = useState({ creator: video.creator, platform: video.platform ?? '', sourceUrl: video.sourceUrl ?? '', uploadDate: video.uploadDate ?? '', playlist: video.playlist ?? '' })
+  // The video doesn't carry its tags here, so they are only sent when someone types new ones.
+  const [tags, setTags] = useState('')
+  const [custom, setCustom] = useState((video.custom ?? []).map((c) => c.name + ': ' + c.value).join('\n'))
+  const [failure, setFailure] = useState('')
+  const [busy, setBusy] = useState(false)
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true); setFailure('')
+    const fields = custom.split('\n').flatMap((line) => { const i = line.indexOf(':'); return i > 0 ? [{ name: line.slice(0, i).trim(), value: line.slice(i + 1).trim() }] : [] })
+    try { onSaved(await editVideo(http, video.item.id, { ...f, ...(tags.trim() ? { tags: listed(tags) } : {}), custom: fields })) } catch (x) { setFailure(why(x)); setBusy(false) }
+  }
+  const field = (k: keyof typeof f, label: string) => <Field label={label}><Input value={f[k]} onChange={(e) => setF((was) => ({ ...was, [k]: e.target.value }))} required={k === 'creator'} /></Field>
+  return (
+    <Dialog title={t('Source and tags')} onClose={onClose}
+      actions={<><Button variant="ghost" onClick={onClose}>{t('Cancel')}</Button><Button variant="primary" type="submit" form="br-video" busy={busy}>{t('Save')}</Button></>}>
+      <form id="br-video" className="ui-dialog-form" onSubmit={(e) => void save(e)}>
+        {field('creator', t('Creator'))}
+        {field('platform', t('Where it came from'))}
+        {field('sourceUrl', t('Source address'))}
+        {field('uploadDate', t('Date'))}
+        {field('playlist', t('Playlist'))}
+        <Field label={t('New tags, separated by commas')} hint={t('Left empty, the tags stay as they are.')}><Input value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
+        <Field label={t('Your own fields, one per line (name: value)')}><Textarea rows={3} value={custom} onChange={(e) => setCustom(e.target.value)} /></Field>
+        {failure && <div className="error" role="alert">{failure}</div>}
+      </form>
+    </Dialog>
+  )
+}

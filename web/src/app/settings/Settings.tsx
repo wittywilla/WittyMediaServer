@@ -68,9 +68,9 @@ const NARROW = '(max-width: 760px)'
 const watchNarrow = (changed: () => void) => { const q = matchMedia(NARROW); q.addEventListener('change', changed); return () => q.removeEventListener('change', changed) }
 const useNarrow = () => useSyncExternalStore(watchNarrow, () => matchMedia(NARROW).matches)
 
-function RowLink({ r, on }: { r: MenuLine; on: boolean }) {
+function RowLink({ r, on, picked }: { r: MenuLine; on: boolean; picked?: () => void }) {
   return (
-    <Link to={r.to} className={'sm-row' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined}>
+    <Link to={r.to} className={'sm-row' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} onClick={picked}>
       <span className="sm-ic" style={{ '--tint': r.tint } as CSSProperties} aria-hidden="true">{r.icon}</span>
       <span className="sm-name">{r.title}</span>
       <IconRight className="sm-go" />
@@ -134,7 +134,7 @@ function Menu({ menu, me, variant }: { menu: MenuPart[]; me: Account; variant: '
         found.length ? (
           <div className={'sm-groups sm-' + variant}>
             <section className="sm-group" aria-label={t('Found')}>
-              <div className="sm-rows" onClick={() => setQuery('')}>{found.map((f) => <RowLink key={f.line.id} r={f.line} on={false} />)}</div>
+              <div className="sm-rows">{found.map((f) => <RowLink key={f.line.id} r={f.line} on={false} picked={() => setQuery('')} />)}</div>
             </section>
           </div>
         ) : <p className="set-search-none muted">{t('Nothing in Settings matches “{query}”.', { query: query.trim() })}</p>

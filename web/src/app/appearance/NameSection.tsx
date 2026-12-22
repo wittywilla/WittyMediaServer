@@ -12,7 +12,7 @@ import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { changeSettings, getSettings, LIMITS, removeServerLogo, setServerLogo, type Settings, type ThemeSummary } from '../api/client.generated'
+import { changeSettings, getSettings, LIMITS, removeServerLogo, uploadServerLogo, type Settings, type ThemeSummary } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -22,7 +22,7 @@ import { why } from '../words'
 import { colorsOf, nameFaint, NameInTheme, type NameDraft } from './shared'
 
 const MAX_LOGO = 2 * 1024 * 1024
-const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'] as const
+const LOGO_TYPES = ['image/png', 'image/jpeg'] as const
 
 function draftOf(s: Settings): BrandDraft {
   const length = Array.from(s.serverName).length
@@ -64,10 +64,10 @@ function Editor({ saved, themes, reload }: { saved: Settings; themes: ThemeSumma
   const upload = async (f: File) => {
     setProblem('')
     const type = LOGO_TYPES.find((x) => x === f.type)
-    if (!type) { setProblem(t('Use a PNG, JPEG, WebP or SVG picture.')); return }
+    if (!type) { setProblem(t('Use a PNG or JPEG picture.')); return }
     if (f.size > MAX_LOGO) { setProblem(t('The logo must be 2 MB or smaller.')); return }
     setBusy(true)
-    try { await setServerLogo(http, f, type); await refresh(); toast(t('Logo saved'), { tone: 'ok' }) } catch (e) { setProblem(why(e)) } finally { setBusy(false) }
+    try { await uploadServerLogo(http, f, type); await refresh(); toast(t('Logo saved'), { tone: 'ok' }) } catch (e) { setProblem(why(e)) } finally { setBusy(false) }
   }
   const takeAway = async () => {
     if (!await ask({ title: t('Remove the logo?'), body: t('The app’s own picture is shown instead.'), confirm: t('Remove logo'), danger: true })) return
@@ -76,7 +76,7 @@ function Editor({ saved, themes, reload }: { saved: Settings; themes: ThemeSumma
   return (
     <>
       <NameEditor draft={draft} onChange={setDraft} logoUrl={picture ?? ''} onLogoError={setProblem} canUpload={false} maxName={LIMITS.SettingsChange.serverName.maxLength} />
-      <Row label={t('Logo')} desc={t('A PNG, JPEG, WebP or SVG picture up to 2 MB, shown when the mark is set to Logo. It is saved at once.')}>
+      <Row label={t('Logo')} desc={t('A PNG or JPEG picture up to 2 MB, shown when the mark is set to Logo. It is saved at once.')}>
         <input ref={file} type="file" accept={LOGO_TYPES.join(',')} hidden aria-label={t('Logo file')} onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} />
         <Button disabled={busy} onClick={() => file.current?.click()}>{picture ? t('Replace the logo…') : t('Upload a logo…')}</Button>
         {picture && <Button variant="ghost" disabled={busy} onClick={() => void takeAway()}>{t('Remove the logo')}</Button>}

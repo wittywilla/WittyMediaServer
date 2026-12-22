@@ -19,7 +19,7 @@ import '../tvmode/tvmode.css'
 import './tv/tv.css'
 import { serverSpeaks, setLanguage, startingLanguage, useLanguage } from '../i18n'
 import { installTVInput } from '../tv'
-import { installTvMode } from '../tvmode/mode'
+import { installTvMode, useTvMode } from '../tvmode/mode'
 import App from './App'
 
 // A TV remote, a game controller and the arrow keys move the focus, and Back goes back, as in every Witty app.
@@ -41,7 +41,10 @@ window.addEventListener('vite:preloadError', (e) => {
 
 // The whole app is drawn again when the language changes, so every word follows it.
 function InLanguage({ children }: { children: ReactNode }) {
-  return <Fragment key={useLanguage()}>{children}</Fragment>
+  // Turning TV mode on or off draws the app again, as a new language does: every part reads the kind of device once.
+  const lang = useLanguage()
+  const tv = useTvMode()
+  return <Fragment key={lang + (tv ? ':tv' : '')}>{children}</Fragment>
 }
 
 // This app's server says its pages in the app's language itself.

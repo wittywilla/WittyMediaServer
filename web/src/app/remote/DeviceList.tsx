@@ -8,14 +8,15 @@ import { t } from '../../i18n'
 import { IconDevices, IconTv } from '../../icons'
 import { Button } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
-import { sendRemoteCommand, type RemoteCommand, type RemoteDevice } from '../api/client.generated'
+import { getQueue, sendRemoteCommand, type RemoteCommand, type RemoteDevice } from '../api/client.generated'
 import { playPath } from '../player/media'
 import { useSession } from '../session'
+import { Failed } from '../api/http'
 import { LoadFailed, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import DeviceRemote from './DeviceRemote'
 import { useRemote, type Handed } from './RemoteProvider'
-import { placeNow, plays } from './rules'
+import { handOver, placeNow, plays } from './rules'
 import { useDevices } from './useDevices'
 import './remote.css'
 
@@ -23,13 +24,30 @@ const doing = (d: RemoteDevice) => {
   if (!d.online) return t('Can’t be reached right now')
   const s = d.state.status
   if (!s || s === 'idle') return t('Nothing playing')
+  if (s === 'buffering') return t('Loading')
   if (d.hidden || !d.title) return t('Playing something')
   return s === 'paused' ? t('Paused: {title}', { title: d.title }) : t('Playing {name}', { name: d.title })
 }
 
+/** Why a device didn't do what was asked, with its name. */
+function refusal(e: unknown, name: string): string {
+  switch (e instanceof Failed ? e.code : '') {
+    case 'offline': case 'no-device': return t('{name} isn’t connected. It comes back here by itself.', { name })
+    case 'unsupported': return t('{name} can’t do that.', { name })
+    case 'timeout': return t('{name} didn’t answer in time.', { name })
+    case 'busy': return t('{name} is still busy with what was asked before.', { name })
+    case 'rate': return t('Too many presses at once. Wait a moment.')
+    case 'no-item': return t('{name} can’t find that title.', { name })
+    case 'nothing-playing': return t('{name} isn’t playing anything.', { name })
+    case 'disabled': return t('Remote control is turned off on this server.')
+    // A refusal in the device's own words, and not-allowed-there in the server's.
+    default: return why(e)
+  }
+}
+
 export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () => void }) {
   const { http } = useSession()
-  const { device, allowed, target, setTarget } = useRemote()
+  const { device, allowed, target, setTarget, queueItems } = useRemote()
   const navigate = useNavigate()
   const { devices, failed, serverNow } = useDevices()
   const [open, setOpen] = useState('')
@@ -37,14 +55,16 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
   // What was last refused stays on screen, for a screen reader and for anyone who missed the toast.
   const [problem, setProblem] = useState<{ id: string; text: string } | null>(null)
 
-  const refused = (d: RemoteDevice, e: unknown) => { const text = why(e); setProblem({ id: d.id, text }); toast(text, { tone: 'warn' }) }
+  const refused = (d: RemoteDevice, e: unknown) => { const text = refusal(e, d.name); setProblem({ id: d.id, text }); toast(text, { tone: 'warn' }) }
   const send = (d: RemoteDevice) => async (command: RemoteCommand) => {
     try { await sendRemoteCommand(http, d.id, command); setProblem(null); return true } catch (e) { refused(d, e); return false }
   }
   const give = async (d: RemoteDevice) => {
     if (!handed || busy) return
     setBusy(d.id)
-    const queue = device?.queueOf(handed.item)
+    // The whole queue goes along: the one another device sent here, else this sign-in's own queue while the title is what it plays.
+    let queue = device?.queueOf(handed.item)
+    if (!queue) queue = await getQueue(http).then((q) => handOver(q, handed.item, queueItems), () => undefined)
     const ok = await send(d)({ type: 'play', ...(queue ?? { itemId: handed.item }), ...handed.now?.() })
     setBusy('')
     if (!ok) return

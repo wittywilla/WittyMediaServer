@@ -1,0 +1,49 @@
+/* The browsing pages the app draws itself: creators, upright videos, the year, collections. */
+.br-page { display: flex; flex-direction: column; gap: var(--sp-4); }
+.br-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.br-group { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+.br-group legend { padding: 0; margin-block-end: var(--sp-2); }
+.br-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--sp-3); }
+.br-switch { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); }
+.br-preview { display: flex; flex-wrap: wrap; gap: var(--sp-2); list-style: none; padding: 0; }
+.br-preview img { inline-size: 64px; border-radius: var(--r-md); }
+.br-totals { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--sp-4); }
+.br-totals dd { margin: 0; font-size: var(--text-xl); font-weight: 700; display: flex; flex-direction: column; }
+.br-totals dd span { font-size: var(--text-sm); font-weight: 400; }
+.br-months { display: flex; align-items: flex-end; gap: var(--sp-2); list-style: none; padding: 0; margin: 0; }
+.br-months li { flex: 1; display: flex; flex-direction: column; align-items: center; font-size: var(--text-sm); }
+.br-bar { block-size: 8rem; inline-size: 100%; display: flex; align-items: flex-end; }
+.br-bar i { display: block; inline-size: 100%; background: var(--accent); border-radius: var(--r-sm); }
+.br-top li > span { margin-inline-end: var(--sp-3); }
+.br-videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--sp-5) var(--sp-4); list-style: none; padding: 0; margin: 0; }
+.br-video { display: flex; flex-direction: column; gap: var(--sp-1); text-align: start; }
+.br-shot { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r-md); overflow: hidden; background: var(--picture-bg); }
+.br-shot.tall { aspect-ratio: 9 / 12; }
+.br-shot img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.br-time { position: absolute; inset-block-end: var(--sp-1); inset-inline-end: var(--sp-1); background: var(--scrim); color: var(--on-image); padding-inline: var(--sp-1); border-radius: var(--r-sm); font-size: var(--text-sm); }
+.br-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--sp-4); list-style: none; padding: 0; }
+.br-people a { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); text-align: center; }
+.br-avatar { inline-size: 3rem; block-size: 3rem; border-radius: 50%; object-fit: cover; display: inline-grid; place-items: center; background: var(--picture-bg); flex: none; }
+.br-people .br-avatar { inline-size: 5.25rem; block-size: 5.25rem; }
+.br-banner { inline-size: 100%; max-block-size: 14rem; object-fit: cover; border-radius: var(--r-md); }
+.br-text { white-space: pre-line; }
+.br-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.br-by { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.br-watch { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: var(--sp-4); align-items: start; }
+.br-watch.theatre { grid-template-columns: minmax(0, 1fr); }
+.br-watch.theatre .br-stage { grid-column: 1 / -1; }
+.br-stage { grid-column: 1; }
+.br-stage video { inline-size: 100%; max-block-size: 75vh; background: var(--picture-bg); border-radius: var(--r-md); }
+.br-about { grid-column: 1; min-inline-size: 0; }
+.br-next { grid-column: 2; grid-row: 1 / span 2; }
+.br-next .br-videos { grid-template-columns: 1fr; }
+.br-watch.theatre .br-next { grid-column: 1; grid-row: auto; }
+@media (max-width: 900px) { .br-watch { grid-template-columns: minmax(0, 1fr); } .br-next { grid-column: 1; grid-row: auto; } }
+.br-comments ul { list-style: none; padding-inline-start: 0; }
+.br-comments li ul { padding-inline-start: var(--sp-5); }
+.br-comments form { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; }
+.br-comments textarea { inline-size: 100%; }
+.br-feed { display: flex; gap: var(--sp-4); justify-content: center; align-items: flex-end; flex-wrap: wrap; }
+.br-short { block-size: min(75vh, 48rem); aspect-ratio: 9 / 16; max-inline-size: 100%; background: var(--picture-bg); border-radius: var(--r-md); overflow: hidden; touch-action: none; }
+.br-short video { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.br-rail { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); max-inline-size: 16rem; }

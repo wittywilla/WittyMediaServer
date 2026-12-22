@@ -5,10 +5,10 @@
 // The arrows elsewhere are tv.ts's, as everywhere in the app.
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import type { Menu } from '../../sdui/screens'
 import { focusFirst, OWN_BACK, typing } from '../../tv'
-import { backFrom, beside, keyOf, tabAt, tabsOf, type Tab } from './rules'
+import { backFrom, beside, findSpot, keyOf, tabAt, tabsOf, type Spot, type Tab } from './rules'
 
 // Whatever is over the page answers Back itself.
 const BUSY = `${OWN_BACK}, .wp-playing, .wp-capture`
@@ -16,7 +16,23 @@ const FRAME = '.sdui-frame'
 
 const inMenu = (el: Element | null) => !!el?.closest(FRAME)
 // The menu's own stop for the page that is open, else its first.
-const current = () => document.querySelector<HTMLElement>(`${FRAME} [aria-current=page]`) ?? document.querySelector<HTMLElement>(`${FRAME} .sdui-frame-stop`)
+const current = () => document.querySelector<HTMLElement>(`${FRAME} [aria-current]`) ?? document.querySelector<HTMLElement>(`${FRAME} .sdui-frame-stop`)
+
+// The page's controls, in order, and what each says it is: enough to find one again after the page is drawn anew.
+const CONTROLS = 'a[href], button:not([disabled]), summary, input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const controls = () => Array.from(document.querySelectorAll<HTMLElement>(`#main :is(${CONTROLS})`)).filter((el) => !el.hasAttribute('data-nav-skip') && el.getClientRects().length > 0)
+const sigOf = (el: HTMLElement) => [el.getAttribute('href'), el.getAttribute('data-sdui-focus'), el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 60)].join('|')
+
+/** Focuses where focus was left on a page; false when that control isn't there (yet). */
+function restore(spot: Spot | undefined): boolean {
+  if (!spot) return false
+  const all = controls()
+  const el = all[findSpot(all.map(sigOf), spot)]
+  if (!el) return false
+  el.focus({ preventScroll: true })
+  el.scrollIntoView({ block: 'nearest' })
+  return true
+}
 
 type MenuFrame = { listOpen: boolean; shut: () => void; setOpen: (open: boolean) => void; rightToLeft: boolean }
 
@@ -31,10 +47,13 @@ export function useTvKeys(on: boolean, menu: Menu | null, frame: MenuFrame): { t
   now.current = { tabs, tab, frame, side }
   const lastTab = useRef<Tab | null>(tab)
   if (tab) lastTab.current = tab
-  // Where focus was in each tab, for coming back down to it.
-  const left = useRef(new Map<string, HTMLElement>())
+  // Where focus was on each page, for coming back down to it and for Back.
+  const left = useRef(new Map<string, Spot>())
   // The menu is to have the focus once the page it goes to is current.
   const toMenu = useRef(false)
+  // TV mode has only just started here, and nothing has been given the focus yet.
+  const arriving = useRef(true)
+  const how = useNavigationType()
 
   const choose = useCallback((to: Tab) => {
     if (now.current.tab?.id === to.id) { current()?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); return }
@@ -47,33 +66,24 @@ export function useTvKeys(on: boolean, menu: Menu | null, frame: MenuFrame): { t
     else void go(lastTab.current?.path ?? now.current.tabs[0]?.path ?? '/', { replace: true })
   }, [go])
 
-  // After the frame has drawn the new current entry.
-  useEffect(() => {
-    if (!toMenu.current) return
-    toMenu.current = false
-    const id = requestAnimationFrame(() => { window.scrollTo({ top: 0 }); current()?.focus({ preventScroll: true }) })
-    return () => cancelAnimationFrame(id)
-  }, [pathname])
-
   useEffect(() => {
     if (!on) return
     const focused = (e: FocusEvent) => {
       const el = e.target as HTMLElement
-      if (now.current.tab && el.id !== 'main' && el.closest?.('#main')) left.current.set(location.pathname, el)
+      if (el.id !== 'main' && !/^H[1-6]$/.test(el.tagName) && el.closest?.('#main')) {
+        const at = controls().indexOf(el)
+        if (at >= 0) left.current.set(location.pathname, { sig: sigOf(el), at })
+      }
       if (now.current.side) now.current.frame.setOpen(inMenu(el))
     }
-    const intoPage = () => {
-      const was = left.current.get(location.pathname)
-      if (!was?.isConnected || !was.getClientRects().length) return focusFirst()
-      was.focus({ preventScroll: true })
-      was.scrollIntoView({ block: 'nearest' })
-      return true
-    }
+    const intoPage = () => restore(left.current.get(location.pathname)) || focusFirst()
     const pressed = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || document.querySelector(BUSY)) return
+      if (e.defaultPrevented || e.altKey || e.metaKey || (e.ctrlKey && e.key !== '[' && e.key !== ']') || document.querySelector(BUSY)) return
       const stop = () => { e.preventDefault(); e.stopImmediatePropagation() }
       const { tabs, tab, frame, side } = now.current
       const target = e.target instanceof Element ? e.target : null
+      // Escape in a field with words in it is the field's: it clears them.
+      if (e.key === 'Escape' && target instanceof HTMLInputElement && typing(target) && target.value) return
       const menuHas = inMenu(target)
       const into = side ? (frame.rightToLeft ? 'ArrowLeft' : 'ArrowRight') : 'ArrowDown'
       if (e.key === into && menuHas && !frame.listOpen) { if (intoPage()) stop(); return }
@@ -110,18 +120,47 @@ export function useTvKeys(on: boolean, menu: Menu | null, frame: MenuFrame): { t
     }
   }, [on, choose, back])
 
-  // A page that has just come up starts with something in focus: a remote has nothing to see until then. Pages still
-  // loading are looked at again.
+  // A page that has just come up starts with something in focus: a remote has nothing to see until then. A tab chosen
+  // from the menu, and the tab TV mode starts on, keep it on their entry in the menu; Back returns to where it was left;
+  // any other page starts in the page. Pages and the frame arrive late, and the app moves focus to a new page's heading
+  // (ui/a11y), so this is looked at for a few seconds, until the person presses something.
   useEffect(() => {
-    if (!on) return
-    let tries = 0
-    const timer = window.setInterval(() => {
+    if (!on) { arriving.current = true; return }
+    const spot = how === 'POP' ? left.current.get(pathname) : undefined
+    // OK on a tab leaves focus on it, as the bumpers do.
+    if (inMenu(document.activeElement)) toMenu.current = true
+    let ticks = 0, placed = false
+    const done = () => { window.clearInterval(timer); arriving.current = false; toMenu.current = false }
+    const look = () => {
+      if (++ticks > 50) return done()
+      const { tabs, tab } = now.current
+      // The menu says which addresses are tabs.
+      if (arriving.current && !tabs.length && ticks < 30) return
+      if (document.querySelector(BUSY)) return
       const el = document.activeElement
-      const placed = !!el && el !== document.body && el.id !== 'main' && !/^H[1-6]$/.test(el.tagName)
-      if (placed || toMenu.current || focusFirst() || ++tries > 40) window.clearInterval(timer)
-    }, 150)
-    return () => window.clearInterval(timer)
-  }, [on, pathname])
+      const loose = !el || el === document.body || el.id === 'main' || /^H[1-6]$/.test(el.tagName)
+      if (toMenu.current || (arriving.current && !!tab)) {
+        const stop = current()
+        if (!stop) { if (ticks > 30 && loose) focusFirst(); return }
+        if (placed && !loose) return
+        window.scrollTo({ top: 0 })
+        stop.focus({ preventScroll: true })
+        placed = true
+      } else if (spot) {
+        if (placed && !loose) return
+        if (restore(spot)) placed = true
+        else if (ticks > 20 && loose) focusFirst()
+      } else if (loose) focusFirst()
+    }
+    const timer = window.setInterval(look, 100)
+    window.addEventListener('keydown', done, true)
+    window.addEventListener('pointerdown', done, true)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('keydown', done, true)
+      window.removeEventListener('pointerdown', done, true)
+    }
+  }, [on, pathname]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return { tab, back }
 }

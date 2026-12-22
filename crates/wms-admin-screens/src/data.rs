@@ -68,7 +68,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask) -> Page {
         let confirm = confirm_form(ask, "Deleting the old copy can't be undone, so type your password first.");
         if confirm.is_empty() {
             let sure = "Delete the old copy for good?";
-            s.push(button("delete-old", "Delete the old copy", "admin.data.deleteOld", json!({}), sure, "danger"));
+            s.push(button("delete-old", "Delete the old copy", "admin.data.deleteOld", json!({}), sure, "secondary"));
         }
         s.extend(confirm);
     }

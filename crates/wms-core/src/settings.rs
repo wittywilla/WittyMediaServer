@@ -8,6 +8,11 @@ use wms_db::rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     Core, Error, clean_name,
     events::Change,
+    libraries::LibraryGrouping,
+    metadata_settings::{
+        AnimeTitles, KeptAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange, header_to_try,
+        kept_agents, shown,
+    },
     name::{self, MAX_NAME, Mark, Part, Span},
     play_settings::{PlaybackSettings, PlaybackSettingsChange},
 };
@@ -28,8 +33,17 @@ const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
+/// Whether folders join the library of their kind.
+pub(crate) const LIBRARY_GROUPING: &str = "libraryGrouping";
 /// The playback settings, as JSON.
 const PLAYBACK: &str = "playback";
+/// The switches of the metadata sources, under the names and texts the settings table has always had for them.
+const TVMAZE: &str = "tvmaze";
+const WIKIDATA: &str = "wikidata";
+const ANIME_TITLES: &str = "animeTitles";
+/// The custom metadata agents, as JSON, with their keys. A backup treats a setting of this name as a secret, and as
+/// addresses the server asks.
+const AGENTS: &str = "agents";
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -134,8 +148,12 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// What happens to a folder of a kind there is a library of already.
+    pub library_grouping: LibraryGrouping,
     /// Direct play, the limits on streams, and how video is converted.
     pub playback: PlaybackSettings,
+    /// Which sources titles are looked up in.
+    pub metadata: MetadataSettings,
 }
 
 /// The keys of the services the server asks, as the person typed them.
@@ -149,6 +167,8 @@ pub struct MetadataKeys {
     pub tvdb_pin: Option<String>,
     /// The programme guide's key.
     pub guide: Option<String>,
+    /// The custom metadata agents as JSON, each with the header its key is in.
+    pub agents: Option<String>,
 }
 
 impl std::fmt::Debug for MetadataKeys {
@@ -159,6 +179,7 @@ impl std::fmt::Debug for MetadataKeys {
             .field("tvdb", &set(&self.tvdb))
             .field("tvdb_pin", &set(&self.tvdb_pin))
             .field("guide", &set(&self.guide))
+            .field("agents", &set(&self.agents))
             .finish()
     }
 }
@@ -212,8 +233,12 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::library_grouping`].
+    pub library_grouping: Option<LibraryGrouping>,
     /// See [`Settings::playback`].
     pub playback: Option<PlaybackSettingsChange>,
+    /// See [`Settings::metadata`].
+    pub metadata: Option<MetadataSettingsChange>,
 }
 
 /// A key as it is kept: trimmed, and no longer than a key is.
@@ -225,7 +250,7 @@ fn clean_key(key: String, field: &str) -> Result<String, Error> {
     Ok(key)
 }
 
-fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
+pub(crate) fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
     let mut query = c.prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
     Ok(query.query_row([key], |r| r.get(0)).optional()?)
 }
@@ -234,6 +259,11 @@ fn set(c: &Connection, key: &str, value: &str) -> Result<(), Error> {
     let sql = "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2";
     c.execute(sql, params![key, value])?;
     Ok(())
+}
+
+/// The custom agents that are kept.
+fn agents(c: &Connection) -> Result<Vec<KeptAgent>, Error> {
+    Ok(get(c, AGENTS)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
 }
 
 impl Settings {
@@ -275,12 +305,19 @@ impl Settings {
                 Some("robust") => RemoteStreaming::Robust,
                 _ => RemoteStreaming::Standard,
             },
+            library_grouping: LibraryGrouping::of(get(c, LIBRARY_GROUPING)?.as_deref()),
             syncplay_create: match get(c, SYNCPLAY_CREATE)?.as_deref() {
                 Some("adults") => SyncplayCreate::Adults,
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
             playback: get(c, PLAYBACK)?.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default(),
+            metadata: MetadataSettings {
+                tvmaze: get(c, TVMAZE)?.is_none_or(|v| v != "0"),
+                wikidata: get(c, WIKIDATA)?.is_none_or(|v| v != "0"),
+                anime_titles: AnimeTitles::of(get(c, ANIME_TITLES)?.as_deref()),
+                agents: shown(agents(c)?),
+            },
         })
     }
 
@@ -353,9 +390,15 @@ impl Core {
                     tvdb: key(TVDB_KEY)?,
                     tvdb_pin: key(TVDB_PIN)?,
                     guide: key(GUIDE_KEY)?,
+                    agents: key(AGENTS)?,
                 })
             })
             .await
+    }
+
+    /// The header a custom agent would be kept with, for trying it: the one given, or the one kept for its id.
+    pub async fn agent_header(&self, agent: MetadataAgentChange) -> Result<String, Error> {
+        self.inner.db.read(move |c| header_to_try(&agent, &agents(c)?)).await
     }
 
     /// Changes all of these settings, or none when one can't be used.
@@ -479,6 +522,9 @@ impl Core {
             if let Some(mode) = change.remote_streaming {
                 set(tx, REMOTE_STREAMING, if mode == RemoteStreaming::Robust { "robust" } else { "standard" })?;
             }
+            if let Some(grouping) = change.library_grouping {
+                set(tx, LIBRARY_GROUPING, grouping.word())?;
+            }
             if let Some(who) = change.syncplay_create {
                 let who = match who {
                     SyncplayCreate::Everyone => "everyone",
@@ -490,6 +536,21 @@ impl Core {
             if let Some(change) = change.playback {
                 let now = was.playback.changed(change)?;
                 set(tx, PLAYBACK, &serde_json::to_string(&now).map_err(|e| Error::Kept(e.to_string()))?)?;
+            }
+            if let Some(change) = change.metadata {
+                if let Some(on) = change.tvmaze {
+                    set(tx, TVMAZE, one(on))?;
+                }
+                if let Some(on) = change.wikidata {
+                    set(tx, WIKIDATA, one(on))?;
+                }
+                if let Some(titles) = change.anime_titles {
+                    set(tx, ANIME_TITLES, titles.word())?;
+                }
+                if let Some(list) = change.agents {
+                    let list = kept_agents(&list, &agents(tx)?)?;
+                    set(tx, AGENTS, &serde_json::to_string(&list).map_err(|e| Error::Kept(e.to_string()))?)?;
+                }
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;

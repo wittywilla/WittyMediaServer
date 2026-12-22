@@ -11,6 +11,7 @@ mod guessing;
 mod happened;
 mod libraries;
 mod limits;
+mod metadata_settings;
 mod name;
 mod pairing;
 mod password;
@@ -32,8 +33,11 @@ pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use arrangements::{ArrangedFor, may_arrange};
 pub use events::{Change, Events};
 pub use happened::Happened;
-pub use libraries::{Library, LibraryDraft, LibraryKind};
+pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
+pub use metadata_settings::{
+    AnimeTitles, MAX_AGENTS, MetadataAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange,
+};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Asking, Pairing};
 pub use play_settings::{

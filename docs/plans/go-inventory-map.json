@@ -334,6 +334,10 @@
     "planned": "library: deleting a saved view",
     "by": "LAY-168"
   },
+  "route GET /api/agents": {
+    "covered-by": "GET /api/v2/settings metadata.agents + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried",
+    "differs": "part of the settings; an agent's header shows its name only"
+  },
   "route GET /api/artwork/credits": {
     "covered-by": "getArtworkCredits GET /api/v2/artwork/credits + crates/wms-http/tests/shows.rs: pictures_are_credited_and_looked_at_before_they_are_chosen"
   },
@@ -942,6 +946,9 @@
     "covered-by": "WittyTV host stream /api/streams/... (D25): the host serves HLS files for the streams the module opens + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
     "differs": "the gate is the host's"
   },
+  "route POST /api/agents/test": {
+    "covered-by": "tryMetadataAgent POST /api/v2/settings/metadata/agents/try + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried"
+  },
   "route POST /api/channels": {
     "covered-by": "WittyTV module route POST /m/wittytv/channels + crates/wittytv/src/tests.rs::channel_lifecycle"
   },
@@ -1127,6 +1134,10 @@
     "planned": "library: saving a filter as a view",
     "by": "LAY-166"
   },
+  "route PUT /api/agents": {
+    "covered-by": "PATCH /api/v2/settings metadata.agents + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried",
+    "differs": "part of the settings; a kept header never follows an agent to another server"
+  },
   "route PUT /api/annotations/{}": {
     "planned": "readers: changing your highlight",
     "by": "RT1-007"
@@ -1250,7 +1261,13 @@
     "planned": "library: changing a saved view",
     "by": "RT4-160"
   },
+  "setting agents": {
+    "covered-by": "GET and PATCH /api/v2/settings metadata.agents + crates/wms-http/tests/meta.rs: custom_agents_are_checked_kept_and_tried"
+  },
   "setting agesFilled": "compat",
+  "setting animeTitles": {
+    "covered-by": "GET and PATCH /api/v2/settings metadata.animeTitles + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
+  },
   "setting bdjEnabled": {
     "covered-by": "WittyBluray: the bdjEnabled preference turns on a disc's Java menus, GET /bdj/status (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: the_java_status_is_asked_of_the_bdj_process, crates/wittybluray/tests/bdj_process.rs + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",
     "differs": "it is WittyBluray's module preference, and the module needs the programs permission from the host to start Java The module's key is `bdj`."
@@ -1325,6 +1342,10 @@
   "setting libraryEndsEarly": {
     "covered-by": "the scan keeps a file's early end with its title, shown in the library health check + crates/wms-library/tests/scan.rs: a_file_that_ends_before_its_header_says_is_given_where_it_really_ends + crates/wms-scan/src/sidecars/health.rs: finds_each_kind",
     "differs": "kept on the title, not as one setting"
+  },
+  "setting libraryGrouping": {
+    "covered-by": "GET and PATCH /api/v2/settings libraryGrouping, and addLibraryFolders POST /api/v2/libraries/folders + crates/wms-http/tests/flows.rs: folders_of_a_kind_join_its_library_or_become_one_of_their_own",
+    "differs": "the server puts the folders where they belong; in Go the web page did"
   },
   "setting libtranscode.settings": {
     "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), every field + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
@@ -1520,9 +1541,15 @@
   "setting tvUpNext": {
     "covered-by": "WittyTV setting tvUpNext (same key), a channel follows it or has its own + crates/wittytv/src/tests/pages_chan_look.rs::coming_up_next_follows_the_server_or_is_the_channels_own"
   },
+  "setting tvmaze": {
+    "covered-by": "GET and PATCH /api/v2/settings metadata.tvmaze + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
+  },
   "setting uiLanguage": {
     "planned": "library: the language of the app and of the details kept",
     "by": "SET-087"
+  },
+  "setting wikidata": {
+    "covered-by": "GET and PATCH /api/v2/settings metadata.wikidata + crates/wms-http/tests/meta.rs: a_source_that_is_switched_off_is_not_asked"
   },
   "setting wittytvLookAsk": {
     "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",

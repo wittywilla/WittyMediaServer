@@ -167,12 +167,18 @@ impl Server {
 
     /// The same, with TVmaze answering too (from the fixtures), as a second source for shows.
     pub async fn start_describing_with_maze(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tvmaze: true, ..Opts::default() }).await
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch.into()), tvmaze: true, ..Opts::default() }).await
+    }
+
+    /// The same, with every service that needs no key answering from fixtures the test keeps, to see who was asked.
+    pub async fn start_asking(fetch: std::sync::Arc<wms_metadata::FixtureFetch>) -> Server {
+        let opts = Opts { scanning: true, fetch: Some(fetch), tvmaze: true, wikidata: true, ..Opts::default() };
+        Server::start_opts(opts).await
     }
 
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
-        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tools, ..Opts::default() }).await
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch.into()), tools, ..Opts::default() }).await
     }
 
     /// With the programs to make copies for devices, which look again at who may keep one this often while it is made.
@@ -209,6 +215,7 @@ impl Server {
             fetch,
             tools,
             tvmaze,
+            wikidata,
             idle,
             updater,
             diag: with_diag,
@@ -232,10 +239,10 @@ impl Server {
             core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
         }
         // Nothing here asks the internet: the services answer from fixtures.
-        let fetch = std::sync::Arc::new(fetch.unwrap_or_default());
+        let fetch = fetch.unwrap_or_default();
         let base = wms_metadata::Config {
             tvmaze_on: tvmaze,
-            wikidata_on: false,
+            wikidata_on: wikidata,
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
@@ -570,9 +577,10 @@ struct Opts {
     setup_from_home: bool,
     fake: Option<wms_http::Fake>,
     scanning: bool,
-    fetch: Option<wms_metadata::FixtureFetch>,
+    fetch: Option<std::sync::Arc<wms_metadata::FixtureFetch>>,
     tools: Option<wms_media::Tools>,
     tvmaze: bool,
+    wikidata: bool,
     idle: Option<std::time::Duration>,
     updater: Option<wms_update::Updater>,
     diag: bool,

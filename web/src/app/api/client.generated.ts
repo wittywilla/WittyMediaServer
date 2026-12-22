@@ -1655,8 +1655,20 @@ export interface LibraryList {
 export interface LibraryInput {
   name: string
   kind: LibraryKind
+  /** Full paths of folders on the server's computer. At least one, but for podcasts, anime and radio, which may have none. */
+  folders: string[]
+}
+
+/** What happens to a folder of a kind there is a library of already. combine puts it in that library, the oldest when there are several; separate makes it a library of its own. */
+export type LibraryGrouping = 'combine' | 'separate' | (string & {})
+
+export interface LibraryFoldersInput {
+  kind: LibraryKind
   /** Full paths of folders on the server's computer. */
   folders: string[]
+  /** What a new library is called. Needed when one is made; a library that is there keeps its name. */
+  name?: string
+  grouping?: LibraryGrouping
 }
 
 export type ConversionCodec = 'keep' | 'h264' | 'hevc' | 'av1' | (string & {})
@@ -3875,6 +3887,84 @@ export interface PortChange {
   port: number
 }
 
+/** Which sources titles are looked up in. A change counts from the next lookup. Nothing is asked in between. */
+export interface MetadataSettings {
+  /** Whether shows are looked up at TVmaze, which needs no key. On until it is turned off. */
+  tvmaze: boolean
+  /** Whether films are looked up at Wikidata and Wikipedia when there is no TMDB key. On until it is turned off. */
+  wikidata: boolean
+  animeTitles: AnimeTitles
+  /** The owner's own agents, in the order they are asked: before the built-in sources, and only for what a title is missing. */
+  agents: MetadataAgent[]
+}
+
+/** The metadata settings to change. The others stay. */
+export interface MetadataSettingsChange {
+  tvmaze?: boolean
+  wikidata?: boolean
+  animeTitles?: AnimeTitles
+  /** The whole list, in the order they are asked. */
+  agents?: MetadataAgentInput[]
+}
+
+/** Which name an anime is shown by. english: the English one, where there is one. romaji: the Japanese one in Latin letters. native: the one in its own script. */
+export type AnimeTitles = 'english' | 'romaji' | 'native' | (string & {})
+
+/** A kind of library an agent answers for. */
+export type AgentKind = 'movies' | 'discs' | 'videos' | (string & {})
+
+/** A web service of the owner's own that titles are looked up in. */
+export interface MetadataAgent {
+  /** Its short id. */
+  id: string
+  /** Its name, for people. */
+  name: string
+  /** Its address, with {title}, {year} and {type} where those go. */
+  url: string
+  /** The name of the header its key is sent in, when it has one. The key itself is never shown. */
+  headerName?: string
+  kinds: AgentKind[]
+  enabled: boolean
+}
+
+export interface MetadataAgentInput {
+  /** Lower case letters, digits and dashes. */
+  id: string
+  name: string
+  /** http:// or https://, with {title} where the title goes. {year} and {type} may be there too. It may be on the home network. */
+  url: string
+  /** A header such as "X-Key: value", or empty for none. Left out, the one that is kept for this id stays, as long as the address is on the same server. */
+  header?: string
+  kinds: AgentKind[]
+  enabled: boolean
+}
+
+export interface MetadataAgentTry {
+  agent: MetadataAgentInput
+  title: string
+  year?: number
+}
+
+/** What an agent says about a title. What it left out is empty. */
+export interface MetadataAgentAnswer {
+  /** Its own id for the title. */
+  id: string
+  title: string
+  year?: number
+  overview: string
+  tagline: string
+  genres: string[]
+  /** 0 to 10. */
+  rating?: number
+  contentRating: string
+  studio: string
+  runtimeMinutes?: number
+  /** Its address, or empty. */
+  poster: string
+  /** Its address, or empty. */
+  backdrop: string
+}
+
 /** What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own). */
 export type NoPosterChoice = 'frame' | 'title' | 'none' | (string & {})
 
@@ -3920,7 +4010,9 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  libraryGrouping: LibraryGrouping
   playback: PlaybackSettings
+  metadata: MetadataSettings
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -3968,7 +4060,9 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  libraryGrouping?: LibraryGrouping
   playback?: PlaybackSettingsChange
+  metadata?: MetadataSettingsChange
 }
 
 /** What the owner decided about playing. A change counts from the next playback. */
@@ -4493,7 +4587,11 @@ export const LIMITS = {
   },
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
+    folders: { maxItems: 100 },
+  },
+  LibraryFoldersInput: {
     folders: { minItems: 1, maxItems: 100 },
+    name: { minLength: 1, maxLength: 100 },
   },
   ConversionVideo: {
     accept: { maxItems: 32 },
@@ -4775,6 +4873,20 @@ export const LIMITS = {
   },
   PortChange: {
     port: { minimum: 1, maximum: 65535 },
+  },
+  MetadataSettingsChange: {
+    agents: { maxItems: 20 },
+  },
+  MetadataAgentInput: {
+    id: { minLength: 1, maxLength: 40 },
+    name: { minLength: 1, maxLength: 60 },
+    url: { minLength: 1, maxLength: 2000 },
+    header: { maxLength: 1000 },
+    kinds: { minItems: 1, maxItems: 3 },
+  },
+  MetadataAgentTry: {
+    title: { minLength: 1, maxLength: 300 },
+    year: { minimum: 1800, maximum: 3000 },
   },
   Settings: {
     ratingCountry: { minLength: 2, maxLength: 2 },
@@ -5995,6 +6107,9 @@ export const listLibraries = (http: Http, options?: Options): Promise<LibraryLis
 /** Add a library. */
 export const createLibrary = (http: Http, body: LibraryInput, options?: Options): Promise<Library> => http.json('POST', '/libraries', body, options)
 
+/** Add folders of one kind. They join the library of that kind there is already, or become a library of their own, as the libraryGrouping setting or this request says. */
+export const addLibraryFolders = (http: Http, body: LibraryFoldersInput, options?: Options): Promise<Library> => http.json('POST', '/libraries/folders', body, options)
+
 /** One library. */
 export const getLibrary = (http: Http, libraryId: string, options?: Options): Promise<Library> => http.json('GET', `/libraries/${segment(libraryId)}`, undefined, options)
 
@@ -6688,6 +6803,9 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** Ask one custom metadata agent about a title, as it is given here, and change nothing. */
+export const tryMetadataAgent = (http: Http, body: MetadataAgentTry, options?: Options): Promise<MetadataAgentAnswer> => http.json('POST', '/settings/metadata/agents/try', body, options)
 
 /** The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else. */
 export const listTasks = (http: Http, options?: Options): Promise<TaskList> => http.json('GET', '/tasks', undefined, options)

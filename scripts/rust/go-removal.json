@@ -328,6 +328,10 @@
       "sdui"
     ],
     [
+      "internal/server/sdui*",
+      "sdui"
+    ],
+    [
       "internal/server/*",
       "core"
     ],

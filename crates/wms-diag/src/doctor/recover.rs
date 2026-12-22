@@ -10,7 +10,7 @@
 //! The swap can't happen while a server has the file open, so then a request is written and the server carries it out
 //! at its next start, before anything opens the database (see `wms_backup::repair`, which keeps the request).
 
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{fs, path::Path};
 
 use jiff::Timestamp;
 use wms_backup::repair::{self, RepairRequest};
@@ -46,11 +46,7 @@ fn columns(c: &Connection, table: &str) -> rusqlite::Result<Vec<String>> {
 
 fn build(src: &Path, stage: &Path, areas: &[wms_db::Area]) -> Result<Recovered, String> {
     // The server's own code makes the new file, so it has this version's tables, with every area's among them.
-    let newest: BTreeMap<String, i64> = std::iter::once(wms_db::core_area())
-        .chain(areas.iter().copied())
-        .map(|a| (a.name.to_owned(), a.steps.len() as i64))
-        .collect();
-    wms_db::build_at(stage, areas, &newest).map_err(|e| format!("could not start a new database: {e}"))?;
+    wms_db::build(stage, areas).map_err(|e| format!("could not start a new database: {e}"))?;
     let fresh = Connection::open(stage.join(wms_db::FILE)).map_err(|e| e.to_string())?;
     fresh.pragma_update(None, "foreign_keys", false).map_err(|e| e.to_string())?;
     let tables: Vec<String> = {

@@ -270,8 +270,7 @@ fn recovery_in_a_server_waits_for_its_next_start() {
     let mut fx = fixture();
     // Tables another part of the server keeps come through too.
     let area = wms_db::Area::new("extra", &["CREATE TABLE extra_things (name TEXT);"]);
-    wms_db::bring_up(&fx.env.data, &[wms_db::core_area(), area]).expect("its table");
-    fx.sql("INSERT INTO extra_things (name) VALUES ('kept')");
+    fx.sql("CREATE TABLE extra_things (name TEXT); INSERT INTO extra_things (name) VALUES ('kept')");
     fx.env.areas = vec![area];
     fx.corrupt();
     fx.env.in_server = true;

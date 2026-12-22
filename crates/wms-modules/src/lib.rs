@@ -286,6 +286,19 @@ pub struct Installed {
     pub state: Option<(State, String)>,
 }
 
+/// The parental switches an installed module, on or off, declares in its manifest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Switches {
+    /// The module's id.
+    pub module: String,
+    /// Its name.
+    pub name: String,
+    /// Whether an administrator turned it on.
+    pub enabled: bool,
+    /// Each switch: its name as limits keep it, `<module id>.<id>`, and its label.
+    pub switches: Vec<(String, String)>,
+}
+
 /// How the modules are run.
 #[derive(Debug, Clone, Default)]
 pub struct Setup {
@@ -691,6 +704,21 @@ impl Modules {
     pub async fn list(&self) -> Result<Vec<Installed>, Error> {
         let rows = self.0.db.read(|c| rows(c, None)).await?;
         Ok(rows.into_iter().filter_map(|r| self.installed(r)).collect())
+    }
+
+    /// The parental switches of every installed module that has some, by the modules' ids. A module whose manifest can't
+    /// be read is left out: what is off of it stays off.
+    pub async fn parental_switches(&self) -> Result<Vec<Switches>, Error> {
+        let rows = self.0.db.read(|c| rows(c, None)).await?;
+        let one = |r: Row| {
+            let read = self.manifest(&r.id, &r.version);
+            let m = read
+                .inspect_err(|error| tracing::warn!(module = r.id, %error, "an installed module's manifest can't be read"))
+                .ok()?;
+            let named = m.declares.parental.iter().map(|s| (format!("{}.{}", r.id, s.id), s.label.clone())).collect();
+            Some(Switches { name: m.name, enabled: r.enabled, switches: named, module: r.id })
+        };
+        Ok(rows.into_iter().filter_map(one).filter(|m| !m.switches.is_empty()).collect())
     }
 
     /// One installed module.
@@ -1337,7 +1365,15 @@ fn both_may(p: &Person, capability: &str) -> bool {
     p.admin || !["library.write", "library.files.write", "users.read"].contains(&capability)
 }
 
-/// What a call for someone, or for nobody, says to the module, with a token to act for them.
+/// A person as one module is told of them: of the modules' own parental switches that are off, only its own.
+fn told_to(id: &str, mut p: Person) -> Person {
+    p.limits.retain(|l| l.strip_prefix(id).is_some_and(|rest| rest.starts_with('.')));
+    p
+}
+
+/// What a call for someone, or for nobody, says to the module, with a token to act for them. `person` is as the server
+/// told of them, or as this same module was told: the person of another module's call has only that one's switches, so
+/// they are asked for again first ([`Inner::person_now`]).
 fn asked(
     inner: &Inner,
     id: &str,
@@ -1348,6 +1384,7 @@ fn asked(
     within: Duration,
 ) -> Asked {
     let came = came.into();
+    let person = person.map(|p| told_to(id, p));
     let context = RequestContext {
         request: witty_hostkit::secret()[..12].to_owned(),
         person: person.clone(),
@@ -1447,4 +1484,19 @@ fn said(found: Vec<witty_diag::Diagnostic>) -> Error {
 /// What a process may do: what it asks for and was agreed to.
 fn granted(m: &Manifest, process: &str, grants: &[String]) -> Vec<String> {
     m.capabilities(process).into_iter().filter(|c| grants.contains(c)).collect()
+}
+
+#[cfg(test)]
+mod told {
+    use super::{Person, told_to};
+
+    #[test]
+    fn a_module_hears_of_its_own_switches_only() {
+        let limits = ["wittytv.live-tv", "wittytv.recordings", "wittytv2.live-tv", "wittyplay.shop", "wittytv", ""];
+        let kim = Person { limits: limits.map(Into::into).into(), limited: true, ..Default::default() };
+        let told = |id: &str| told_to(id, kim.clone());
+        assert_eq!(told("wittytv").limits, ["wittytv.live-tv", "wittytv.recordings"]);
+        assert_eq!(told("wittytv2").limits, ["wittytv2.live-tv"]);
+        assert!(told("wittydvd").limits.is_empty() && told("wittydvd").limited, "limited all the same");
+    }
 }

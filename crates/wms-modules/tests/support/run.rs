@@ -97,7 +97,8 @@ impl wms_modules::Server for House {
             |name: &str| Person { id: id.to_string(), name: name.into(), admin: id == 1, ..Default::default() };
         let answer = match id {
             1 => Ok(person("ada")),
-            2 => Ok(person("sam")),
+            // Sam has switches of two modules off.
+            2 => Ok(Person { limits: vec!["maths.add".into(), "tv.live".into()], limited: true, ..person("sam") }),
             _ => Err(Problem::new(404, "WM4001", "It isn't there", "there is no such person")),
         };
         Box::pin(async move { answer })

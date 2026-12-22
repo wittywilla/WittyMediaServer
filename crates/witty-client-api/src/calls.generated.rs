@@ -211,6 +211,20 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["accounts", account_id, "limits"])?, Some(body)).await
     }
 
+    /// The parental switches the installed modules bring, as they are for an account you look after.
+    pub async fn get_module_switches(&self, account_id: &str) -> Result<ModuleSwitches, Error> {
+        self.send(Method::GET, path(&["accounts", account_id, "module-switches"])?, None::<&()>).await
+    }
+
+    /// Turn modules' parental switches off or on for an account you look after.
+    pub async fn set_module_switches(
+        &self,
+        account_id: &str,
+        body: &ModuleSwitchesChange,
+    ) -> Result<ModuleSwitches, Error> {
+        self.send(Method::PUT, path(&["accounts", account_id, "module-switches"])?, Some(body)).await
+    }
+
     /// An account's screen time today, as its time rules count it. Anyone may see their own.
     pub async fn get_screen_time(&self, account_id: &str) -> Result<ScreenTime, Error> {
         self.send(Method::GET, path(&["accounts", account_id, "screen-time"])?, None::<&()>).await

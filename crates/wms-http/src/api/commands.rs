@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::{
     AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
     CollectionTitles, CommandRequest, CommentInput, ForgetRecentSearchesQuery, ForgetRequest, InterfaceChange,
-    LibraryInput, MatchChoice, QueueAdd, QueuePlace, ScanMode, ScanRequest, SubscribeInput,
+    IntroRequest, LibraryInput, MatchChoice, QueueAdd, QueuePlace, ScanMode, ScanRequest, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
@@ -128,7 +128,7 @@ fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
 }
 
 /// The commands that do what an operation of the API does.
-const SAME_AS: [(&str, &str); 26] = [
+const SAME_AS: [(&str, &str); 27] = [
     ("watched.set", "setWatched"),
     ("watched.clear", "clearWatched"),
     ("watchLater.add", "addToWatchLater"),
@@ -155,6 +155,7 @@ const SAME_AS: [(&str, &str); 26] = [
     ("search.forgetRecent", "forgetRecentSearches"),
     ("history.clear", "clearWatchHistory"),
     ("interface.save", "changeMyInterface"),
+    ("intros.find", "detectIntros"),
 ];
 
 /// The operation a command does the work of.
@@ -243,6 +244,10 @@ impl App {
                 let mode = if op == "library.scan" { ScanMode::Changes } else { ScanMode::Full };
                 self.start_scan(me, said.item.to_owned(), ScanRequest { mode: Some(mode) }).await?;
                 Ok(done("The scan has started"))
+            }
+            "intros.find" => {
+                self.detect_intros(me, said.title()?, IntroRequest { season: None }).await?;
+                Ok(done("Listening for intros and credits"))
             }
             "library.forgetMetadata" => {
                 self.forget_library_metadata(me, said.item.to_owned(), forget_all()).await?;

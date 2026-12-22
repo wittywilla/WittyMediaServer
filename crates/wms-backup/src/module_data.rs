@@ -36,6 +36,11 @@ pub struct ModuleFiles {
 pub trait ModulesTold: Send + Sync {
     /// Tells every module that is on, and gives what each said. One that doesn't answer isn't waited for.
     fn before_backup(&self) -> std::pin::Pin<Box<dyn Future<Output = Vec<ModuleFiles>> + Send + '_>>;
+    /// Tells them that it is over, and whether it worked. Always called after [`ModulesTold::before_backup`].
+    fn after_backup(&self, worked: bool) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>>;
+    /// Tells them to close their files, before the server stops for a restore. An error is why one said no, and then
+    /// nothing is restored.
+    fn before_restore(&self) -> std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send + '_>>;
 }
 
 fn is_id(id: &str) -> bool {

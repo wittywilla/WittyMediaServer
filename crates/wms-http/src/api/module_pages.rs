@@ -11,8 +11,8 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::CommandRequest;
 use witty_screens::{Action, Programme};
 use wms_api::Problem;
-use wms_core::{Core, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
-use wms_modules::{Asker, ModuleCommand, Modules, Want};
+use wms_core::{Core, Feature, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
+use wms_modules::{Asker, Came, ModuleCommand, Modules, PartsOff, Reached, Want};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
     kept_from_channels, kept_from_module, kept_from_views, views_for_grown_ups,
@@ -29,8 +29,15 @@ use crate::{
 /// The modules, as the pages see them.
 pub(crate) struct ModulePages(pub Modules, pub Core, pub wms_library::Library);
 
-fn asker(viewer: &Viewer, locale: &str) -> Asker {
-    Asker { person: acting(viewer), session: viewer.session, locale: locale.into() }
+/// Whoever asks for a page, as the modules on it are told of them.
+fn asker(ask: &Ask) -> Asker {
+    let came = Came {
+        session: Some(ask.viewer.session),
+        away: ask.away,
+        reached: ask.reached.clone().map(|(host, port)| Reached { host, port: port.into() }),
+        confirmed: false,
+    };
+    Asker { person: acting(&ask.viewer), came, locale: ask.locale.clone() }
 }
 
 /// The library's title an address in the app leads to, or shows a picture of.
@@ -101,7 +108,7 @@ impl wms_screens::Modules for ModulePages {
         self.0.generation()
     }
 
-    fn brought(&self, off: &[String]) -> Vec<Brought> {
+    fn brought(&self, off: &[String], features: &[&str]) -> Vec<Brought> {
         let offer = |o: wms_modules::ItemOffer, grown_ups: bool| ItemOffer {
             grown_ups: grown_ups && o.action.to.starts_with("/views/"),
             id: o.id,
@@ -123,7 +130,10 @@ impl wms_screens::Modules for ModulePages {
                 library_actions: b.library_actions.into_iter().map(|o| offer(o, grown_ups)).collect(),
             }
         };
-        self.0.brought(off).into_iter().map(one).collect()
+        // As `person` says it of someone.
+        let games = features.contains(&Feature::Games.word());
+        let kinds_off = games.then(|| "game".to_owned()).into_iter().collect();
+        self.0.brought(&PartsOff { switches: off.to_vec(), kinds_off }).into_iter().map(one).collect()
     }
 
     fn items<'a>(
@@ -144,7 +154,7 @@ impl wms_screens::Modules for ModulePages {
             let filters = req.filter.into_iter().map(|(k, v)| (k, Value::String(v)));
             let own = req.source.into_iter().filter(|(k, _)| k != "type" && k != "filterable");
             let params: BTreeMap<String, Value> = filters.chain(own).collect();
-            let who = asker(&ask.viewer, &ask.locale);
+            let who = asker(ask);
             let found = self.0.source(module, name, &who, params, (req.offset, req.limit)).await;
             let found = found.map_err(|e| SourceError::Said(e.to_string()))?;
             let country = self.1.settings().await.map(|s| s.rating_country).ok();
@@ -298,23 +308,32 @@ impl App {
         }
     }
 
-    /// Passes a module's command to it, for whoever pressed the button.
+    /// The name a module knows a command of its by, when this person may run it.
+    pub(super) async fn command_of<'a>(&self, caller: &Caller, module: &str, op: &'a str) -> Result<&'a str, Problem> {
+        if !self.screens.module_command(op).await.map_err(|e| Problem::internal(&e))? {
+            return Err(Problem::not_found().detail("There's no such command."));
+        }
+        self.modules_for(caller.viewer()?, module)?;
+        Ok(op.split_once(':').map_or(op, |(_, name)| name))
+    }
+
+    /// Passes a module's command to it, for whoever pressed the button. `confirmed` is whether they gave their password
+    /// for it just now.
     pub(crate) async fn module_command(
         &self,
         caller: &Caller,
         module: &str,
         op: &str,
+        confirmed: bool,
         body: CommandRequest,
     ) -> Result<Value, Problem> {
         let viewer = caller.viewer()?;
-        if !self.screens.module_command(op).await.map_err(|e| Problem::internal(&e))? {
-            return Err(Problem::not_found().detail("There's no such command."));
-        }
-        let name = op.split_once(':').map_or(op, |(_, name)| name);
+        let name = self.command_of(caller, module, op).await?;
         let CommandRequest { screen, section, item, params } = body;
         let body = ModuleCommand { screen, section, item, params: params.unwrap_or_default().into_iter().collect() };
         let locale = wms_words::chosen(self.core.ui_language(), caller.languages.as_deref().unwrap_or_default());
-        let who = asker(viewer, locale);
+        let came = Came { confirmed, ..caller.came() };
+        let who = Asker { person: acting(viewer), came, locale: locale.into() };
         let answer = self.modules_for(viewer, module)?.command(module, name, &who, &body).await.map_err(said)?;
         serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
     }

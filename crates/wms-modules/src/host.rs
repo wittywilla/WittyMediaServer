@@ -4,7 +4,7 @@
 //! The Host API, as modules call it. What isn't answered here yet answers that it isn't (RUST-SERVER.md, RS5).
 
 use crate::{
-    Actor, Inner, Running,
+    Actor, Came, Error, Inner, Running,
     data::{self, Failed, Schema},
     events, folders, scan_files,
     server_calls::account,
@@ -25,17 +25,17 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, EncoderList, Feature, FeatureAnswer,
-        FeatureCall, Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants,
-        HistoryPut, HostApi, HostInfo, Item, ItemFacets, ItemLocation, ItemPage, ItemPatch, ItemReaction, Libraries,
-        Library, LibraryEntries, LibraryFileWritten, LibraryItemIds, LibraryNew, LibraryRename, LibraryScan,
-        ListAuditParams, ListFacetsParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile, NativePath,
-        Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute, PlaySession,
-        PlayStart, PlayingNow, Progress, PutLibraryFileParams, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
-        ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut,
-        StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TaskMade,
-        TaskNew, TaskPatch, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users,
-        VersionReport, WakePut,
+        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, ContainerEngine, EmitEvent, EncoderList, Feature,
+        FeatureAnswer, FeatureCall, Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams,
+        Grant, Grants, HistoryPut, HostApi, HostInfo, Item, ItemFacets, ItemLocation, ItemPage, ItemPatch,
+        ItemReaction, Libraries, Library, LibraryEntries, LibraryFileWritten, LibraryItemIds, LibraryNew,
+        LibraryRename, LibraryScan, ListAuditParams, ListFacetsParams, ListFolderParams, ListItemsParams,
+        ListStoreParams, NativeFile, NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places,
+        PlayChange, PlayRoute, PlaySession, PlayStart, PlayingNow, Progress, PutLibraryFileParams, PutStoreParams,
+        RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted,
+        Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport,
+        StoreList, StorePut, StoreValue, TaskMade, TaskNew, TaskPatch, TicketRequest, Token, Tools, TranscodeLimits,
+        TranscodeRequest, TranscodeStream, Users, VersionReport, WakePut,
     },
     module::{Person, PersonLimits},
 };
@@ -59,6 +59,19 @@ pub(crate) struct Call {
     pub(crate) claims: Claims,
     /// The app session of the person the call acts for, when the host made the token for one of their requests.
     pub(crate) session: Option<i64>,
+    /// How that request came, for whatever hears of it next.
+    came: Came,
+}
+
+impl Call {
+    pub(crate) fn of(claims: Claims, came: Came) -> Call {
+        Call { claims, session: came.session, came }
+    }
+
+    /// How the request came that the call is made for: another process, or another module, is told the same.
+    pub(crate) fn came(&self) -> Came {
+        self.came.clone()
+    }
 }
 
 impl std::ops::Deref for Call {
@@ -124,6 +137,7 @@ impl Inner {
         by: Option<Actor>,
     ) -> Result<(), Failed> {
         self.check_folders(schema.as_deref().map(|s| &s.0), &changed).await?;
+        self.check_picture_hosts(id, schema.as_deref(), &changed).await?;
         let keys: Vec<String> = changed.keys().cloned().collect();
         let folders = schema.as_ref().is_some_and(|s| keys.iter().any(|k| folders::access(&s.0, k).is_some()));
         let module = id.to_owned();
@@ -137,6 +151,56 @@ impl Inner {
             crate::Modules(self.clone()).start_again(id);
         }
         Ok(())
+    }
+
+    /// Checks the addresses that views load pictures from (`imageSettings`), and every address template: only a host on
+    /// the internet may get into a view's content rules.
+    async fn check_picture_hosts(
+        self: &Arc<Self>,
+        id: &str,
+        schema: Option<&Schema>,
+        changed: &BTreeMap<String, Value>,
+    ) -> Result<(), Failed> {
+        let given = |v: &Value| v.as_str().filter(|a| !a.trim().is_empty()).map(str::to_owned);
+        let given: Vec<(&String, String)> = changed.iter().filter_map(|(k, v)| Some((k, given(v)?))).collect();
+        if given.is_empty() {
+            return Ok(());
+        }
+        let here = self.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+        let named: Vec<String> = match here {
+            Some(m) => image_settings(&m.manifest),
+            None => {
+                let asked = id.to_owned();
+                let row = self.db.read(move |c| crate::rows(c, Some(&asked))).await?.pop();
+                let Some(row) = row else { return Ok(()) };
+                image_settings(&crate::Modules(self.clone()).manifest(id, &row.version)?)
+            }
+        };
+        for (k, address) in given {
+            let template = schema.is_some_and(|s| is_template(s, k));
+            if !template && !named.contains(k) {
+                continue;
+            }
+            if let Err(why) = witty_hostkit::egress::picture_hosts(&address, template).await {
+                let why = format!("{k}: {address:?} {why}");
+                return Err(Problem::new(400, "WM4057", "Pictures can't come from there", why)
+                    .fix("Give the https address of a host on the internet, by its name.")
+                    .into());
+            }
+        }
+        Ok(())
+    }
+
+    /// What this server can do that not every one can, for a module that asks and for its views. Only what works: it
+    /// casts nothing of a view's to another device, and has no share dialog to hand things to.
+    pub(crate) async fn can(&self) -> Vec<String> {
+        // Counted here: a module asks as it starts, which may be before the server is ready to answer.
+        let count = self.db.read(|c| Ok::<_, Error>(c.query_row("SELECT count(*) FROM accounts", [], |r| r.get(0))?));
+        let people: i64 = count.await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "how many people there are couldn't be read");
+            0
+        });
+        (people > 1).then(|| "people".to_owned()).into_iter().collect()
     }
 
     /// Changes what a person set for themselves, and tells the module which changed.
@@ -162,6 +226,16 @@ impl Inner {
     }
 }
 
+/// The settings that say where a module's views load pictures from.
+fn image_settings(m: &witty_manifest::Manifest) -> Vec<String> {
+    m.views.values().flat_map(|v| v.image_settings.iter().cloned()).collect()
+}
+
+/// Whether a setting holds an address template.
+pub(crate) fn is_template(schema: &Schema, key: &str) -> bool {
+    schema.0["properties"][key]["format"] == "address-template"
+}
+
 /// Reads a JSON file of the module's package.
 pub(crate) fn read(dir: &Path, name: &str) -> Result<Value, Problem> {
     let text = std::fs::read_to_string(dir.join(name)).map_err(|e| Problem::mismatch(format!("{name}: {e}")))?;
@@ -172,21 +246,35 @@ impl HostApi for Api {
     type Ctx = Call;
 
     async fn hello(&self, Call { claims: c, .. }: Call) -> Result<HostInfo, Problem> {
+        let inner = self.0.upgrade().ok_or_else(gone)?;
         Ok(HostInfo {
+            can: inner.can().await,
             host: "WittyMediaServer".into(),
-            version: self.0.upgrade().ok_or_else(gone)?.version.clone(),
+            version: inner.version.clone(),
             api: witty_schemas::API.into(),
             module: c.module,
             process: c.process,
             capabilities: c.capabilities,
-            // Nothing is named here before it works.
-            can: Vec::new(),
         })
     }
 
     async fn renew_token(&self, Call { claims: c, .. }: Call) -> Result<Token, Problem> {
         let (token, expires) = self.0.upgrade().ok_or_else(gone)?.signer.mint(c, token::PROCESS);
         Ok(Token { token, expires })
+    }
+
+    async fn get_container_engine(&self, Call { claims: c, .. }: Call) -> Result<ContainerEngine, Problem> {
+        let inner = self.0.upgrade().ok_or_else(gone)?;
+        let m =
+            inner.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned().ok_or_else(gone)?;
+        let engines = m.manifest.permission("containers").map(|p| p.engines.clone()).unwrap_or_default();
+        let found = witty_hostkit::containers::find(&engines).await;
+        // Its box was made with the engine that answered then: it can't reach another one.
+        if inner.launcher.is_some() && found.there && found.address != m.engine {
+            let why = "The container engine started after the module did. Turn the module off and on again to use it.";
+            return Ok(ContainerEngine { there: false, why: Some(why.into()), ..Default::default() });
+        }
+        Ok(found)
     }
 
     async fn grants(&self, Call { claims: c, .. }: Call) -> Result<Grants, Problem> {
@@ -439,6 +527,10 @@ impl HostApi for Api {
             inner.judged(&c, id).await?;
         }
         Ok(made)
+    }
+
+    async fn get_transcode(&self, c: Call, session: String) -> Result<(), Problem> {
+        self.inner()?.runs(&c, &session)
     }
 
     async fn end_transcode(&self, c: Call, session: String) -> Result<(), Problem> {

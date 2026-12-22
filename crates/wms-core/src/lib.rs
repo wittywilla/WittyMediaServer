@@ -200,6 +200,9 @@ struct Inner {
     db: Db,
     passwords: Passwords,
     guessing: Guessing,
+    /// Wrong passwords given to confirm what a module does, by account and apart from sign-in tries.
+    // In memory for now, so a restart ends a wait: the stored counter comes with a later SDK commit.
+    confirming: Guessing,
     /// Wrong link secrets, apart from sign-in tries.
     links: Guessing,
     hub: events::Hub,
@@ -255,6 +258,7 @@ impl Core {
                 db,
                 passwords: Passwords::new(),
                 guessing: Guessing::default(),
+                confirming: Guessing::default(),
                 links: Guessing::default(),
                 hub: events::Hub::new(token(6)?),
                 pairings: pairing::Pairings::default(),

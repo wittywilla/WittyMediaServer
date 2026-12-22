@@ -8,7 +8,7 @@ use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc};
 use serde::{Serialize, de::DeserializeOwned};
 
 use wms_config::Config;
-use wms_core::{Core, Feature, Happened, Limits, Playing, Showing, TaskState};
+use wms_core::{Core, Feature, Happened, Limits, MediaKind, Playing, Showing, TaskState};
 use wms_diag::service::{self as diag, Diag};
 use wms_modules::{
     Answer, Cancel, ChannelKind, LibraryFolders, ModuleProblem, Modules, Person, Play, Server,
@@ -186,6 +186,20 @@ impl Server for ForModules {
         Box::pin(async move {
             let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
             Ok(ratings.iter().map(|r| limits.allows_rating(&r.system, &r.value)).collect())
+        })
+    }
+
+    fn unrated_allowed(&self, person: i64, kind: PlayStartKind) -> Answer<'_, bool> {
+        Box::pin(async move {
+            let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            let kinds: &[MediaKind] = match kind {
+                PlayStartKind::Music => &[MediaKind::Music],
+                // It may be either: nobody says which.
+                PlayStartKind::Video => &[MediaKind::Film, MediaKind::Tv],
+                PlayStartKind::Game => &[MediaKind::Game],
+                PlayStartKind::Read => &[MediaKind::Book],
+            };
+            Ok(kinds.iter().all(|k| limits.allows_outside(*k, None, &[])))
         })
     }
 
@@ -400,9 +414,9 @@ mod tests {
     use wms_modules::{
         Transcoding, Watcher,
         host_api::{
-            AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename,
-            ListItemsParams, ListStoreParams, PlayRoute, PlayStart, PutStoreParams, RatingsAllowedRequest,
-            ReadItemFileParams, StorePut, TranscodeRequest,
+            AllowedRequest, GetItemParams, HistoryPut, ItemPatch, ItemPatchKind, LibraryEntry, LibraryNew,
+            LibraryRename, ListItemsParams, ListStoreParams, PlayRoute, PlayStart, PutStoreParams,
+            RatingsAllowedRequest, ReadItemFileParams, StorePut, TranscodeRequest,
         },
     };
     use wms_play::hls;
@@ -706,6 +720,8 @@ mod tests {
         ] {
             assert_eq!(h.put_library_items(&made.id, &vec![wrong]).await.map_err(code).unwrap_err(), "WM3002");
         }
+        let filed = LibraryEntry { file: Some("a.bin".into()), ..entry(4, "Filed") };
+        assert_eq!(h.put_library_items(&made.id, &vec![filed]).await.map_err(code).unwrap_err(), "WM3001");
         assert_eq!(other.put_library_items(&made.id, &vec![]).await.map_err(code).unwrap_err(), "WM4009");
         assert_eq!(h.put_library_items("9999", &vec![]).await.map_err(code).unwrap_err(), "WM4001");
 
@@ -728,8 +744,18 @@ mod tests {
         let ids = Some(format!("{},9999,{}", again[0].id, again[1].id));
         assert_eq!(titles(ListItemsParams { ids, ..Default::default() }).await, ["Bread", "Green tea"]);
 
+        // Whose an item is, and only a module's own, by its own word for them.
+        assert_eq!(page.items[0].module.as_deref(), Some("shelf"));
+        let of = |m: &str| ListItemsParams { module: Some(m.into()), ..Default::default() };
+        assert_eq!(titles(of("shelf")).await, ["Green tea", "Bread"]);
+        assert!(titles(of("other")).await.is_empty());
+        assert!(titles(ListItemsParams { module_kind: Some("spot".into()), ..of("shelf") }).await.is_empty());
+
         // Changes, and a picture, which every reader gets by its id.
         let tea = again[1].id.clone();
+        let show = ItemPatch { kind: Some(ItemPatchKind::Show), ..Default::default() };
+        assert_eq!(other.update_item(&tea, &show).await.map_err(code).unwrap_err(), "WM4009");
+        assert_eq!(h.update_item(&tea, &show).await.map_err(code).unwrap_err(), "WM4064", "it never listed it");
         let patch = ItemPatch {
             year: Some(1999),
             fields: [("other.seen".to_owned(), json!(true))].into(),

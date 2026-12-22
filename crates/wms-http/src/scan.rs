@@ -499,11 +499,17 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
             return;
         };
         for t in taken {
-            let (item, lib) = (t.item.to_string(), library.to_string());
             if let Err(error) = shared.library.mark_described(t.item, t.module.clone()).await {
                 tracing::warn!(item = t.item, %error, "who describes a title couldn't be kept");
             }
-            match modules.describe(&t.module, &item, &lib, &t.kind, &t.path, DESCRIBE_TIME).await {
+            let ask = wms_modules::Describe {
+                item: t.item.to_string(),
+                library: library.to_string(),
+                kind: t.kind,
+                module_kind: t.module_kind,
+                path: t.path,
+            };
+            match modules.describe(&t.module, &ask, DESCRIBE_TIME).await {
                 Ok(Some(said)) => {
                     let said = wms_library::Description { title: said.title, year: said.year, fields: said.fields };
                     if let Err(error) = shared.library.apply_description(t.item, said).await {
@@ -533,8 +539,14 @@ async fn ask_about_discs(shared: &Shared, modules: &wms_modules::Modules, librar
                 tracing::warn!(item, %error, "who describes a title couldn't be kept");
                 continue;
             }
-            let (id, lib) = (item.to_string(), library.to_string());
-            if let Err(error) = modules.describe(module, &id, &lib, &disc, &path, DESCRIBE_TIME).await {
+            let ask = wms_modules::Describe {
+                item: item.to_string(),
+                library: library.to_string(),
+                kind: disc.clone(),
+                module_kind: None,
+                path: path.clone(),
+            };
+            if let Err(error) = modules.describe(module, &ask, DESCRIBE_TIME).await {
                 tracing::warn!(item, module = %module, ?error, "a disc couldn't be described")
             }
         }

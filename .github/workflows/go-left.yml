@@ -1,15 +1,15 @@
 # 0.10.0 leaves no Go in the server (docs/plans/GO-REMOVAL.md). This counts the Go files left by folder and by the
-# session that deletes them, on every pull request and push. It fails when:
+# session that deletes them, on pull requests and pushes to nightly and alpha, and on every tag. It fails when:
 # - a pull request adds a .go file;
 # - the count goes over the ceiling in scripts/rust/go-left.json (it only comes down);
 # - any tag but a 0.9 one is pushed while any Go is left: a dated testing or nightly build, 0.10.0-alpha or later.
 name: go-left
 on:
   push:
-    branches: [testing, nightly, alpha]
+    branches: [nightly, alpha]
     tags: ["v*"]
   pull_request:
-    branches-ignore: [rust-server-0.10]
+    branches: [nightly, alpha]
   workflow_dispatch:
 
 permissions:
@@ -50,7 +50,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD~1' }}
         run: python3 scripts/rust/go-removal.py --ci "$BASE"
-      # Here because this runs for every pull request, whatever it changes.
+      # Here because this runs for every pull request into nightly or alpha, whatever it changes.
       - name: Every source file has its licence header, and scripts can be run
         if: ${{ !cancelled() }}
         run: python3 scripts/license-headers.py && bash scripts/check-executable.sh

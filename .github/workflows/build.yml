@@ -4,9 +4,9 @@ name: build
 # tag. Nothing is signed or published: the artifacts are kept a week for looking at.
 on:
   push:
-    branches: [v0.8.0-alpha, master, main, 'v0.*']
+    branches: [nightly, alpha]
   pull_request:
-    branches-ignore: [rust-server-0.10]
+    branches: [nightly, alpha]
   workflow_dispatch:
 
 # Every job asks for only what it needs.
@@ -482,8 +482,8 @@ jobs:
           node-version: 24
       - name: A catalogue with WittyPlay
         env:
-          # As in ci.yml's with-modules: a PR's base, or this release line by name.
-          BASE: ${{ github.base_ref || 'v0.9.0-alpha' }}
+          # A pull request's base, or alpha.
+          BASE: ${{ github.base_ref || 'alpha' }}
         run: |
           scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPlay
           (cd "$RUNNER_TEMP/repos/WittyPlay" && npm ci --ignore-scripts --no-audit --no-fund)

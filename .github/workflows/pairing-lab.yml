@@ -3,14 +3,14 @@ name: pairing-lab
 # UDP blocked, the owner's own WittyRelay, direct), phone states and server states, on the first
 # try: scripts/pairing-lab/README.md says what each case is and how to read the results.
 #
-#   every pull request and push to a release branch that touches pairing (the paths below): the fast
+#   every pull request and push to nightly or alpha that touches pairing (the paths below): the fast
 #     set (about a dozen cases). Other changes wait for the nightly run, which keeps the runner queue short.
-#   nightly, on the default branch: the whole matrix, in shards
+#   nightly, on the nightly branch: the whole matrix, in shards
 #   by hand (Actions, pairing-lab, Run workflow; or gh workflow run pairing-lab.yml -r <branch> -f set=full):
 #     the whole matrix before a release tag. tag.yml wants every check on the commit green, this one included.
 on:
   pull_request:
-    branches: ['v0.*', 'rust-server-0.10']
+    branches: [nightly, alpha]
     paths:
       - 'crates/wms-p2p/**'
       - 'crates/wittymediaserver-connect/**'
@@ -20,7 +20,7 @@ on:
       - 'scripts/pairing-lab/**'
       - '.github/workflows/pairing-lab.yml'
   push:
-    branches: ['v0.*', 'rust-server-0.10']
+    branches: [nightly, alpha]
     paths:
       - 'crates/wms-p2p/**'
       - 'crates/wittymediaserver-connect/**'
@@ -66,6 +66,8 @@ jobs:
           PICK: ${{ inputs.server_ref }}
         run: |
           ref=${PICK:-${{ github.sha }}}
+          # Nightly: the branch the nightly builds come from.
+          [ "$EVENT" = schedule ] && ref=nightly
           set=fast
           [ "$EVENT" = schedule ] && set=full
           [ "$EVENT" = workflow_dispatch ] && set=${SET:-full}

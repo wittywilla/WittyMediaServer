@@ -2,9 +2,9 @@
 name: rust
 on:
   push:
-    branches: [testing, nightly, alpha]
+    branches: [nightly, alpha]
   pull_request:
-    branches-ignore: [rust-server-0.10]
+    branches: [nightly, alpha]
     paths:
       - "api/**"
       - "crates/**"

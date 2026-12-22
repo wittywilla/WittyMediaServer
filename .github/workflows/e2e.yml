@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  # A newer push to a pull request replaces its run. On rust-server-0.10 every merge's run finishes (a newer one
+  # A newer push to a pull request replaces its run. On a branch every run finishes (a newer one
   # waits), so the base always has a result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

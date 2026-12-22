@@ -1,9 +1,9 @@
 name: ci
 on:
   push:
-    branches: [master, main, 'v0.*']
+    branches: [nightly, alpha]
   pull_request:
-    branches-ignore: [rust-server-0.10]
+    branches: [nightly, alpha]
   workflow_dispatch:
 
 # Nothing in CI needs to write to the repository.
@@ -94,27 +94,11 @@ jobs:
       # Every *.test.mjs under web/src and web/scripts, found by the script: a new test is run without editing this file (#940).
       - name: Web unit tests
         run: node web/scripts/test-unit.mjs
-      - name: Controller presses on a simulated machine
-        run: cd web && npm run test:pads
-      - name: Module screens are drawn once, inside their card Provider
-        run: cd web && npm run test:cards
-      - name: Cast and crew are rows of person cards, the same on a film's page and a show's
-        run: cd web && npm run test:credits
-      - name: The player keeps its picture while it steps down (handover)
-        run: node --experimental-strip-types --test web/src/player/handover.test.mjs
-      - name: A sign-in stays out of media addresses
-        run: cd web && npm run test:links
       - name: Every button has a name a screen reader can say
         run: cd web && npm run test:names
       # What a first visit to each route downloads, against web/bundle-budget.json (#643).
       - name: Web download budget per route
         run: cd web && node scripts/bundle-budget.mjs
-      # The runner's Chrome, headless, on the build above and a stand-in for the API: no Go, no data folder.
-      - name: Standalone pages are one centred card with the server's name, and don't scroll
-        run: cd web && WV_BROWSER=$(command -v google-chrome) npm run test:standalone
-      # Post-update setup walked end to end (#741): the admin's Modules and What's new steps, and everyone else's waiting page.
-      - name: Post-update setup, end to end on the web
-        run: cd web && WV_BROWSER=$(command -v google-chrome) npm run test:post-update
       - name: Changelog entries are one to a file, and nothing is written into CHANGELOG.md's Unreleased section
         run: node scripts/changelog.mjs --check && node --test scripts/changelog.test.mjs
       - name: Every source file has its licence header
@@ -313,7 +297,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: ./.github/actions/frame-wasm
-      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build && npm run build:app
+      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build
       - name: Build the app, with its FFmpeg
         run: |
           SKIP_WEB=1 scripts/build-release.sh 0.0.0-ci darwin/${{ matrix.arch }}

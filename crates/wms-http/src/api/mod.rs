@@ -48,6 +48,7 @@ mod looks;
 mod lyrics;
 mod markers;
 mod me;
+mod me_extra;
 mod meta;
 mod metafolder;
 pub(crate) mod module_pages;

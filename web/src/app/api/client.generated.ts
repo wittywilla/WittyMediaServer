@@ -4203,6 +4203,16 @@ export interface LyricsResults {
   results: LyricsResult[]
 }
 
+export interface RecoveryCodesRequest {
+  password?: string
+  /** From the authenticator app, or an unused recovery code. */
+  code?: string
+}
+
+export interface LeaveProfile {
+  parentsPin: string
+}
+
 export interface MyLimits {
   /** Whether there is any limit at all. */
   limited: boolean
@@ -8629,6 +8639,13 @@ export const LIMITS = {
   LyricsSearch: {
     q: { maxLength: 300 },
   },
+  RecoveryCodesRequest: {
+    password: { minLength: 1, maxLength: 256 },
+    code: { minLength: 6, maxLength: 32 },
+  },
+  LeaveProfile: {
+    parentsPin: { minLength: 4, maxLength: 12 },
+  },
   MyLimitsChange: {
     maxAge: { minimum: -1, maximum: 21 },
     parentsPin: { minLength: 4, maxLength: 12 },
@@ -11441,6 +11458,12 @@ export const searchLyrics = (http: Http, itemId: string, body: LyricsSearch, opt
 
 /** Forget every answer found online. Corrections stay. */
 export const clearLyricsCache = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/music/lyrics-cache', undefined, options)
+
+/** Get new recovery codes. The old ones stop working, and two-factor sign-in stays on. */
+export const renewRecoveryCodes = (http: Http, body: RecoveryCodesRequest, options?: Options): Promise<RecoveryCodes> => http.json('POST', '/me/two-factor/recovery-codes', body, options)
+
+/** Sign this device out of a kids' or guest profile that is kept on it, with the parents' PIN. */
+export const leaveKeptProfile = (http: Http, body: LeaveProfile, options?: Options): Promise<void> => http.none('POST', '/sessions/leave', body, options)
 
 /** Your own limits, so that an app can hide what is off. No title is named. */
 export const getMyLimits = (http: Http, options?: Options): Promise<MyLimits> => http.json('GET', '/me/limits', undefined, options)

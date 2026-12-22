@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /me/two-factor/recovery-codes:
+    post:
+      operationId: renewRecoveryCodes
+      tags: [me-extra]
+      summary: Get new recovery codes. The old ones stop working, and two-factor sign-in stays on.
+      description: >-
+        Takes this account's password, or a code from its authenticator app or an unused recovery code: one of the two,
+        not both. Wrong tries are counted as wrong sign-ins are (429, with Retry-After). 409 when two-factor sign-in is
+        off.
+      x-witty-auth: adult
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecoveryCodesRequest' }
+      responses:
+        '200':
+          description: The new recovery codes, shown only now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryCodes' }
+        default: { $ref: '#/components/responses/Problem' }
+  /sessions/leave:
+    post:
+      operationId: leaveKeptProfile
+      tags: [me-extra]
+      summary: Sign this device out of a kids' or guest profile that is kept on it, with the parents' PIN.
+      description: >-
+        For a profile whose pinToLeave (getMyLimits) is true, which deleteSession refuses with parents_pin. 403 wrong_pin
+        for a wrong PIN, and the device stays signed in; wrong tries are counted as wrong sign-ins are (429, with
+        Retry-After). 409 for a profile that isn't kept: deleteSession signs it out. switchProfile takes the same PIN to go
+        to another account.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeaveProfile' }
+      responses:
+        '204': { description: This device is signed out. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    RecoveryCodesRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        password: { type: string, format: password, minLength: 1, maxLength: 256 }
+        code: { type: string, minLength: 6, maxLength: 32, description: 'From the authenticator app, or an unused recovery code.' }
+    LeaveProfile:
+      type: object
+      additionalProperties: false
+      required: [parentsPin]
+      properties:
+        parentsPin: { type: string, format: password, minLength: 4, maxLength: 12 }

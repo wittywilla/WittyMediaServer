@@ -1881,6 +1881,16 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["music", "lyrics-cache"])?, None::<&()>).await
     }
 
+    /// Get new recovery codes. The old ones stop working, and two-factor sign-in stays on.
+    pub async fn renew_recovery_codes(&self, body: &RecoveryCodesRequest) -> Result<RecoveryCodes, Error> {
+        self.send(Method::POST, path(&["me", "two-factor", "recovery-codes"])?, Some(body)).await
+    }
+
+    /// Sign this device out of a kids' or guest profile that is kept on it, with the parents' PIN.
+    pub async fn leave_kept_profile(&self, body: &LeaveProfile) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["sessions", "leave"])?, Some(body)).await
+    }
+
     /// Your own limits, so that an app can hide what is off. No title is named.
     pub async fn get_my_limits(&self) -> Result<MyLimits, Error> {
         self.send(Method::GET, path(&["me", "limits"])?, None::<&()>).await

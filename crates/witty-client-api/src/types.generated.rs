@@ -15592,6 +15592,48 @@ impl Validate for LyricsResults {
     }
 }
 
+/// `RecoveryCodesRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RecoveryCodesRequest {
+    /// `password`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// From the authenticator app, or an unused recovery code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+impl Validate for RecoveryCodesRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.password {
+            check::length(v.expose(), Some(1), Some(256), &format!("{at}/password"))?;
+        }
+        if let Some(v) = &self.code {
+            check::length(v, Some(6), Some(32), &format!("{at}/code"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `LeaveProfile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeaveProfile {
+    /// `parentsPin`
+    #[serde(rename = "parentsPin")]
+    pub parents_pin: Secret,
+}
+
+impl Validate for LeaveProfile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.parents_pin;
+        check::length(v.expose(), Some(4), Some(12), &format!("{at}/parentsPin"))?;
+
+        Ok(())
+    }
+}
+
 /// `MyLimits`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MyLimits {

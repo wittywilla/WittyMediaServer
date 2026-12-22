@@ -78,7 +78,7 @@ pub use stream::{STREAM_LIFETIME, media_path};
 pub use tasks::{
     Again, HISTORY_PAGE, Job, Pauses, Progress, Showing, Task, TaskQuery, TaskSpec, TaskState, Unfinished,
 };
-pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
+pub use two_factor::{OwnProof, TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;
 

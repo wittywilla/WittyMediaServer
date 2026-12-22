@@ -23,8 +23,8 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_api::{
     Problem,
     host::{
-        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemPatchKind, ItemWatched, Library,
-        LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
+        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemPatchKind, ItemWatched,
+        Library, LibraryEntry, LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
     },
 };
 
@@ -407,7 +407,11 @@ fn check_route(module: &str, route: &str) -> Result<(), Problem> {
         && parts.next() == Some(module)
         && parts.next().is_some();
     let lower = route.to_ascii_lowercase();
-    let leaves = lower.contains("..") || lower.contains("%2e") || lower.contains("//") || lower.contains("://");
+    let leaves = lower.contains("..")
+        || lower.contains("%2e")
+        || lower.contains("//")
+        || lower.contains("://")
+        || crate::routes::climbs(route);
     let odd = route.chars().any(|c| c == '#' || c == '\\' || c.is_whitespace() || c.is_control());
     if !starts || leaves || odd || route.len() > 512 {
         let why = format!("a play route starts /play/<kind>/{module}/, has at most 512 characters, and no .. or #");

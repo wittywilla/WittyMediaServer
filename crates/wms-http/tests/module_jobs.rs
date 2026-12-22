@@ -51,7 +51,7 @@ async fn module(jobs: Value) -> (TempDir, Modules) {
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
     let db = wms_db::Db::open(&data).unwrap();
     let modules = Modules::open_running(db, &data, "0.10.0-alpha", Some(command), false).await.unwrap();
-    modules.install(&package(dir.path(), jobs), &Actor::default()).await.unwrap();
+    modules.install_trusted(&package(dir.path(), jobs), &Actor::default()).await.unwrap();
     modules.set("echo", true, vec!["jobs".into()], &Actor::default()).await.unwrap();
     (dir, modules)
 }

@@ -34,6 +34,7 @@ use crate::{
     Actor, Came, Modules, ROUTE_TIME, Running, Want, asked, data,
     guard::{self, Guards},
     library_calls::picture_type,
+    routes::hides_parts,
     rows, schema,
 };
 
@@ -200,7 +201,7 @@ fn wanted(view: &str, op: &Op, target: &str) -> Result<Wanted, Problem> {
 fn target_fits(target: &str) -> Result<&str, Problem> {
     let path = target.split('?').next().unwrap_or_default();
     let odd = target.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '#' | '\\'))
-        || path.split('/').any(|s| matches!(s, "." | ".."))
+        || hides_parts(path)
         || path.contains("//")
         || target.contains("signed=");
     if !path.starts_with('/') || odd || target.parse::<axum::http::Uri>().is_err() {
@@ -278,7 +279,7 @@ impl Modules {
                 (kind, book.as_str(), BOOK)
             }
         };
-        if matches!(what, Use::Socket(_) | Use::Media(_)) {
+        if matches!(what, Use::Socket(_) | Use::Media(_) | Use::Image(_)) {
             let path = target_fits(target)?;
             let none = || Problem::new(404, "WM3007", "There is no such operation", format!("GET {path}"));
             let op = m.routes.as_ref().ok_or_else(none)?.allow("GET", path, Some(person), |_| true)?;
@@ -564,10 +565,31 @@ mod tests {
 
     #[test]
     fn only_a_plain_route_is_one() {
-        for good in ["/rooms/4", "/rooms/a%20b/live?since=x&n=1", "/"] {
+        for good in ["/rooms/4", "/rooms/a%20b/live?since=x&n=1", "/", "/rooms/a..b/100%25?at=%2Fa%2F..", "/rooms/..."]
+        {
             target_fits(good).expect(good);
         }
         for bad in ["", "rooms", "//evil.example/x", "/a/../b", "/a b", "/a#b", "/a\\b", "/a?signed=x", "/a\n"] {
+            assert_eq!(target_fits(bad).expect_err(bad).code, "WM3002", "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_route_that_reads_as_another_isnt_one() {
+        for bad in [
+            "/a/./b",
+            "/a/%2e%2e/b",
+            "/a/%2E%2e/b",
+            "/a/.%2E/b?n=1",
+            "/a/%2e",
+            "/a/%252e%252E/b",
+            "/a/%25252e./b",
+            "/a%2Fb",
+            "/a%2f..%2fb",
+            "/a%5Cb",
+            "/a%252fb",
+            "/a%255cb",
+        ] {
             assert_eq!(target_fits(bad).expect_err(bad).code, "WM3002", "{bad:?}");
         }
     }

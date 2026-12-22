@@ -35,8 +35,8 @@ pub(crate) struct Given<'a> {
     pub(crate) native: Option<&'a Path>,
     /// The server's own tools, by name.
     pub(crate) tools: &'a BTreeMap<String, PathBuf>,
-    /// Whether asking for one of the server's tools also lets it start the other programs installed on the system.
-    /// Never for WittyTuner, which would run what an administrator typed, unless the owner allowed that at the server.
+    /// Whether it may also start the other programs installed on the system. Only for WittyTuner, which then runs what
+    /// an administrator typed, and only when the owner allowed that at the server.
     pub(crate) others: bool,
     /// The socket of the container engine, when one answers.
     pub(crate) engine: Option<&'a Path>,
@@ -58,11 +58,9 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
     if let Some(asked) = granted("programs") {
         for name in &asked.programs {
             if let Some(tool) = name.strip_prefix("tool:") {
-                p.tools = given.others;
-                if !given.others {
-                    // A tool installed there still reads what belongs to it. The system's other folders it reads anyway.
-                    p.read.push("/opt".into());
-                }
+                p.tools |= given.others;
+                // A tool installed there still reads what belongs to it. The system's other folders it reads anyway.
+                p.read.push("/opt".into());
                 // Where `listTools` says it is, which may be none of the system's folders.
                 p.run.extend(given.tools.get(tool).cloned().or_else(|| on_path(tool)));
             } else {
@@ -90,19 +88,20 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
         p.devices.clone_from(&asked.devices);
     }
     let (network, lan) = (granted("network"), granted("network.listen.lan"));
-    p.network = match (network, lan, given.way_out) {
-        (Some(n), None, Some(port)) if !n.any => Network::Proxy(port),
-        // `network.internet` alone: any public address, and only through the way out, which refuses the others.
-        (None, None, Some(port)) if granted("network.internet").is_some() => Network::Proxy(port),
-        (None, None, _) => Network::None,
-        _ => {
-            let ranges = |protocol: &str| {
-                let all = network.into_iter().chain(lan).flat_map(|a| &a.ports);
-                let port = |n: u32| u16::try_from(n).ok();
-                all.filter(|r| r.protocol == protocol).filter_map(|r| Some((port(r.from)?, port(r.to)?))).collect()
-            };
-            Network::Open { tcp: ranges("tcp"), udp: ranges("udp") }
-        }
+    let ranges = |protocol: &str| -> Vec<(u16, u16)> {
+        let all = network.into_iter().chain(lan).flat_map(|a| &a.ports);
+        let port = |n: u32| u16::try_from(n).ok();
+        all.filter(|r| r.protocol == protocol).filter_map(|r| Some((port(r.from)?, port(r.to)?))).collect()
+    };
+    let (tcp, udp) = (ranges("tcp"), ranges("udp"));
+    // With listed hosts, or `network.internet`, every connection goes through the way out, which refuses the others.
+    let way_out = given.way_out.filter(|_| network.is_some() || granted("network.internet").is_some());
+    p.network = if network.is_some_and(|n| n.any) {
+        Network::Open { tcp, udp }
+    } else if !tcp.is_empty() || !udp.is_empty() {
+        Network::Listen { proxy: way_out, tcp, udp }
+    } else {
+        way_out.map_or(Network::None, Network::Proxy)
     };
     p
 }
@@ -130,7 +129,7 @@ mod tests {
     use serde_json::{Value, json};
 
     fn limits(permissions: Value, granted: &[&str], way_out: Option<u16>) -> Policy {
-        limits_of(permissions, granted, way_out, true)
+        limits_of(permissions, granted, way_out, false)
     }
 
     fn limits_of(permissions: Value, granted: &[&str], way_out: Option<u16>, others: bool) -> Policy {
@@ -172,7 +171,7 @@ mod tests {
         assert_eq!(p.sockets, [PathBuf::from("/run/host.sock")]);
         let p = limits(asks, &["network", "programs", "devices"], Some(4000));
         assert_eq!(p.network, Network::Open { tcp: vec![], udp: vec![] });
-        assert!(p.tools && p.devices == ["tuner"]);
+        assert!(!p.tools && p.programs() && p.devices == ["tuner"]);
     }
 
     #[test]
@@ -249,11 +248,14 @@ mod tests {
     }
 
     #[test]
-    fn a_module_kept_from_other_programs_starts_only_the_servers_tool() {
+    fn a_named_tool_is_the_only_program_it_starts() {
         let asks = || json!([{"capability":"programs","why":"It converts.","programs":["tool:ffmpeg"]}]);
+        let unknown = json!([{"capability":"programs","why":"It converts.","programs":["tool:wms-no-such-tool"]}]);
+        let none = limits(unknown, &["programs"], None);
+        assert!(!none.tools && none.run.is_empty(), "one that isn't here opens nothing else");
         let kept = limits_of(asks(), &["programs"], None, false);
         assert!(!kept.tools && kept.run == [PathBuf::from("/server/ffmpeg")]);
-        assert!(limits_of(asks(), &["programs"], None, true).tools);
+        assert!(limits_of(asks(), &["programs"], None, true).tools, "what the owner allowed at the server");
         assert!(!limits_of(asks(), &[], None, true).programs(), "and nothing without the permission");
     }
 
@@ -265,8 +267,13 @@ mod tests {
              "ports":[{"protocol":"udp","from":47998,"to":48000,"why":"Video and sound."}]}
         ]);
         assert_eq!(limits(asks.clone(), &["network"], Some(4000)).network, Network::Proxy(4000));
-        let both = limits(asks, &["network", "network.listen.lan"], Some(4000));
-        assert_eq!(both.network, Network::Open { tcp: vec![], udp: vec![(47998, 48000)] });
+        let both = limits(asks.clone(), &["network", "network.listen.lan"], Some(4000));
+        let udp = vec![(47998, 48000)];
+        let listens = |proxy| Network::Listen { proxy, tcp: vec![], udp: udp.clone() };
+        assert_eq!(both.network, listens(Some(4000)), "connections still go through the way out");
+        let alone = limits(asks.clone(), &["network.listen.lan"], Some(4000));
+        assert_eq!(alone.network, listens(None), "a way out it wasn't granted isn't one");
+        assert_eq!(limits(asks, &["network", "network.listen.lan"], None).network, listens(None));
         let asks = json!([{"capability":"network.internet","why":"It asks anyone."}]);
         assert_eq!(limits(asks.clone(), &["network.internet"], Some(4000)).network, Network::Proxy(4000));
         assert_eq!(limits(asks, &[], Some(4000)).network, Network::None);

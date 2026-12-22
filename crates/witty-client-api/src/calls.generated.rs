@@ -2226,6 +2226,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["match", "queue"])?, query)?, None::<&()>).await
     }
 
+    /// Which parts of the box this system has, and which modules may run without.
+    pub async fn get_module_box(&self) -> Result<ModuleBox, Error> {
+        self.send(Method::GET, path(&["store", "box"])?, None::<&()>).await
+    }
+
+    /// Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop.
+    pub async fn set_module_box_waiver(&self, body: &ModuleBoxWaiver) -> Result<ModuleBox, Error> {
+        self.send(Method::PUT, path(&["store", "box"])?, Some(body)).await
+    }
+
     /// Everything a module keeps, as the ZIP the module makes of it.
     ///
     /// This only makes the address, for the app to open with its own reader.

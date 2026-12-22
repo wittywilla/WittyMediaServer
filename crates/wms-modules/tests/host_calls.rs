@@ -133,7 +133,7 @@ async fn child() {
 
 /// Installs a module and turns it on, agreeing to all it asks for.
 async fn on(m: &Modules, dir: &Path, manifest: &Value, files: &[(&str, Value)]) -> HostClient {
-    m.install(&package(dir, manifest, files), &wms_modules::Actor::default()).await.unwrap();
+    m.install_trusted(&package(dir, manifest, files), &wms_modules::Actor::default()).await.unwrap();
     let id = manifest["id"].as_str().unwrap();
     let asks = manifest["permissions"].as_array().unwrap();
     let all = asks.iter().map(|p| p["capability"].as_str().unwrap().to_owned()).collect();
@@ -353,7 +353,7 @@ async fn a_module_waits_for_the_feature_it_needs_and_only_one_offers_it() {
         (manifest("maths", &[], gives.clone()), &add),
         (manifest("other", &[], gives), &add),
     ] {
-        m.install(&package(dir.path(), &manifest, files), &wms_modules::Actor::default()).await.unwrap();
+        m.install_trusted(&package(dir.path(), &manifest, files), &wms_modules::Actor::default()).await.unwrap();
     }
     let (uses, provides) = (vec!["features.use".to_owned()], vec!["features.provide".to_owned()]);
     let waits = Some((State::Stopped, "needs maths.add ^1.0.0, which no module in use offers".to_owned()));

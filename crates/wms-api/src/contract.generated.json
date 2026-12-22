@@ -15199,6 +15199,64 @@
         }
       }
     },
+    "/store/box": {
+      "get": {
+        "operationId": "getModuleBox",
+        "tags": [
+          "module-box"
+        ],
+        "summary": "Which parts of the box this system has, and which modules may run without.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The box.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleBox"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setModuleBoxWaiver",
+        "tags": [
+          "module-box"
+        ],
+        "summary": "Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleBoxWaiver"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The box, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleBox"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/module-exports/{moduleId}": {
       "get": {
         "operationId": "exportModuleData",
@@ -21370,7 +21428,7 @@
           "screens"
         ],
         "summary": "Send a file for a page's upload action, for its command to use.",
-        "description": "The body is the file's bytes as they are, streamed, never held in memory. action is <screen>/<name>: the page that screen last sent this person has to have offered an upload action of that name (403 otherwise), and the action's maxMb is the most it takes (413 above it, refused up front when Content-Length says so, and on the body as it arrives when not), and its accept names the types taken (415 wrong_type otherwise: a type, a type/* wildcard, */*, or a file ending, which takes application/octet-stream). At most 4 files wait for one account and 64 in all (429 too_many). The file is written to a temporary folder as it arrives, never held in memory, and is deleted when its command is done or after an hour. The answer is {\"upload\": id}. The action's command takes the id as params.upload: once, within an hour, and for this account and this command only; any other answers 410 upload_gone from runCommand, before the command runs. Whatever the refusal, what is left of the body is read first (up to 1 MiB), or the connection is closed after the answer. Served before the router, as the generated code can't hand a handler a body that isn't JSON.",
+        "description": "The body is the file's bytes as they are, streamed, never held in memory. action is <screen>/<name>: the page that screen last sent this person has to have offered an upload action of that name (403 otherwise), and the action's maxMb is the most it takes (413 above it, refused up front when Content-Length says so, and on the body as it arrives when not), and its accept names the types taken (415 wrong_type otherwise: a type, a type/* wildcard, */*, or a file ending, which takes application/octet-stream). One account can have 4 files arriving and waiting, and 16 with those a module's command took; there are 64 places in all (429 too_many). A file the disk has no room for is refused before it is sent, or while it arrives (507 no_room). The file is written to a temporary folder as it arrives, never held in memory, and is deleted when its command is done or after an hour. The answer is {\"upload\": id}. The action's command takes the id as params.upload: once, within an hour, and for this account and this command only; any other answers 410 upload_gone from runCommand, before the command runs. Whatever the refusal, what is left of the body is read first (up to 1 MiB), or the connection is closed after the answer. Served before the router, as the generated code can't hand a handler a body that isn't JSON.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -41216,6 +41274,76 @@
           }
         }
       },
+      "ModuleBox": {
+        "type": "object",
+        "required": [
+          "parts",
+          "any",
+          "starts"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleBoxPart"
+            }
+          },
+          "any": {
+            "type": "boolean",
+            "description": "Whether this system has a box at all."
+          },
+          "starts": {
+            "type": "boolean",
+            "description": "Whether modules start: no part is missing that wasn't let go."
+          }
+        }
+      },
+      "ModuleBoxPart": {
+        "type": "object",
+        "required": [
+          "name",
+          "there",
+          "without",
+          "waived"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What the waiver calls it, such as files."
+          },
+          "there": {
+            "type": "boolean",
+            "description": "Whether this system has it."
+          },
+          "without": {
+            "type": "string",
+            "description": "What a module could do without it, in plain words."
+          },
+          "waived": {
+            "type": "boolean",
+            "description": "Whether modules may run without it."
+          }
+        }
+      },
+      "ModuleBoxWaiver": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "without"
+        ],
+        "properties": {
+          "without": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "description": "The names of the parts."
+          }
+        }
+      },
       "ModuleEntryRun": {
         "type": "object",
         "description": "What picking an entry does. Exactly one of the three is given.",
@@ -41607,7 +41735,8 @@
         "type": "object",
         "required": [
           "modules",
-          "unprotected"
+          "unprotected",
+          "waived"
         ],
         "properties": {
           "modules": {
@@ -41619,6 +41748,13 @@
           "unprotected": {
             "type": "array",
             "description": "What a module could still do on this system that it was not allowed, in plain words, because the system lacks a part of the box modules run in. Empty when it has all of it.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "waived": {
+            "type": "array",
+            "description": "Which of those an administrator lets modules run without, in the same words. While something is unprotected and not here, no module with programs starts.",
             "items": {
               "type": "string"
             }
@@ -50387,14 +50523,15 @@
       },
       "ModuleRisk": {
         "type": "string",
-        "description": "What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed.",
+        "description": "What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. publisher: it's new here, and signed with a key this server hasn't seen before, which its detail tells to compare by eye.",
         "enum": [
           "unfinished",
           "broken",
           "failed",
           "older",
           "server",
-          "key"
+          "key",
+          "publisher"
         ]
       },
       "ModuleRefusal": {
@@ -50681,6 +50818,10 @@
               "$ref": "#/components/schemas/FailedVersion"
             },
             "description": "Versions that kept failing here."
+          },
+          "damaged": {
+            "type": "string",
+            "description": "What is wrong with its files, when they aren't the ones that were installed. It stays stopped until it is installed again."
           }
         }
       },
@@ -50725,7 +50866,7 @@
           },
           "problem": {
             "type": "string",
-            "description": "Why the last look failed. What it said before is still used."
+            "description": "Why the last look failed, such as a catalogue older than the last one. What it said before is still used."
           }
         }
       },

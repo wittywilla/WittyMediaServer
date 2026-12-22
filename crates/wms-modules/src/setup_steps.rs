@@ -83,7 +83,7 @@ impl Modules {
     pub fn step_call(&self, id: &str, operation: &str) -> Result<(Option<String>, String, String), Problem> {
         let module = self.on(id)?;
         let none = || Problem::new(404, "WM3007", "There is no such operation", operation.to_owned());
-        let command = crate::ui::screens(id, &module, &[]).1.get(operation).cloned();
+        let command = crate::ui::screens(id, &module, &crate::PartsOff::default()).1.get(operation).cloned();
         if let Some(command) = command {
             let name = command.split_once(':').map_or(command.as_str(), |(_, name)| name).to_owned();
             return Ok((Some(name), String::new(), String::new()));

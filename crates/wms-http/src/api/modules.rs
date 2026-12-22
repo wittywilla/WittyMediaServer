@@ -35,7 +35,10 @@ impl ModulesApi for App {
     async fn list_modules(&self, _: Caller) -> Outcome<ModuleList> {
         let list = self.running_modules()?.list().await.map_err(trouble)?;
         let unprotected = self.running_modules()?.unprotected().await.into_iter().map(Into::into).collect();
-        Ok(ModuleList { modules: self.related(list.into_iter().map(module).collect()).await?, unprotected }.into())
+        let waived = self.running_modules()?.box_state().await.map_err(trouble)?.waived();
+        let waived = waived.into_iter().map(Into::into).collect();
+        let modules = self.related(list.into_iter().map(module).collect()).await?;
+        Ok(ModuleList { modules, unprotected, waived }.into())
     }
 
     async fn list_views(&self, caller: Caller) -> Outcome<ViewList> {
@@ -193,14 +196,20 @@ impl App {
         wms_api::Host::authorize(self, operation, request).await
     }
 
-    /// `POST /modules/install`: a package in the body, from an administrator. It's installed off.
+    /// `POST /modules/install`: a package in the body, from an administrator. It's installed off. `?accept=publisher`
+    /// says that its publisher, whom the server doesn't know, was accepted: that takes the password, as in the module
+    /// manager.
     pub(crate) async fn install_module(self, request: Request) -> Response {
         let (parts, body) = request.into_parts();
         let answer = async {
-            let by = super::store::actor(&self.caller(&parts, Auth::Admin).await?)?;
+            let caller = self.caller(&parts, Auth::Admin).await?;
+            let by = super::store::actor(&caller)?;
+            let query = parts.uri.query().unwrap_or_default();
+            let publisher = query.split('&').any(|p| p == "accept=publisher").then(|| vec![ModuleRisk::Publisher]);
+            let accept = super::store::accepted(&caller, publisher)?;
             let modules = self.running_modules()?;
             let file = receive(modules, body).await?;
-            let m = modules.install(file.path(), &by).await.map_err(trouble)?;
+            let m = modules.install(file.path(), accept, &by).await.map_err(trouble)?;
             let m = self.related_one(module(m)).await?;
             let json = serde_json::to_vec(&m).map_err(|e| Problem::internal(&e))?;
             Ok::<_, Problem>(([(http::header::CONTENT_TYPE, "application/json")], json))
@@ -455,6 +464,16 @@ pub(crate) fn trouble(e: modules::Error) -> Problem {
         }
         e @ modules::Error::Needs { .. } => {
             Problem::new(StatusCode::CONFLICT, "needs_modules", "It needs other modules").detail(e.to_string())
+        }
+        modules::Error::Unboxed(words) => {
+            Problem::new(StatusCode::CONFLICT, "unboxed", "Modules can't be kept in their box here").detail(words)
+        }
+        modules::Error::Damaged(words) => {
+            let problem = Problem::new(StatusCode::CONFLICT, "damaged", "The module is damaged");
+            problem.detail(told.unwrap_or(words))
+        }
+        modules::Error::Older(words) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "store", "The store can't be used").detail(words)
         }
         modules::Error::Needed(words) => {
             Problem::new(StatusCode::CONFLICT, "needed", "It's still needed").detail(words)

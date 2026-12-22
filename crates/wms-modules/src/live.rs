@@ -171,8 +171,17 @@ impl Inner {
             Some(to) => self.record(c, origin, to, asked),
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
-                let made =
-                    self.show(c, origin, window, shape, b.low_power == Some(true), channel, (title, shown), asked, place)?;
+                let made = self.show(
+                    c,
+                    origin,
+                    window,
+                    shape,
+                    b.low_power == Some(true),
+                    channel,
+                    (title, shown),
+                    asked,
+                    place,
+                )?;
                 if let (Some(broke), Some(id), Some(me)) = (broke, &made.session, self.me.upgrade()) {
                     me.watch_broken(id.clone(), broke);
                 }
@@ -425,7 +434,7 @@ impl Inner {
             || route.len() > 512
             || route.contains(['?', '#', '\\'])
             || route.chars().any(|c| c.is_control() || c.is_whitespace())
-            || route.split('/').any(|s| s.to_ascii_lowercase().replace("%2e", ".") == "..");
+            || crate::routes::climbs(route);
         if bad {
             return Err(mismatch(
                 "feature.route starts with / and is at most 512 characters, with no query and no .. segment",
@@ -466,6 +475,9 @@ impl Inner {
                 "route.path needs a value for {}",
                 rest.split('}').next().unwrap_or_default()
             )));
+        }
+        if crate::routes::climbs(&path) {
+            return Err(mismatch("route.path has a step up in it"));
         }
         let query: Vec<String> = r.query.iter().map(|(k, v)| format!("{}={}", escaped(k), escaped(v))).collect();
         if !query.is_empty() {

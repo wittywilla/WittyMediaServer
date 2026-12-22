@@ -75,7 +75,7 @@ async fn send(
     files: &[(&str, Value)],
 ) -> Result<wms_modules::Installed, Error> {
     let man = manifest("notes", &[("data", false), ("store", false)], json!({ "version": version }));
-    m.install(&package(dir, &man, files), &Actor::default()).await
+    m.install_trusted(&package(dir, &man, files), &Actor::default()).await
 }
 
 async fn install(m: &Modules, dir: &Path, version: &str, files: &[(&str, Value)]) {

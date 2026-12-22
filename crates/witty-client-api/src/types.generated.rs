@@ -18320,6 +18320,73 @@ impl Validate for MatchQueue {
     }
 }
 
+/// `ModuleBox`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleBox {
+    /// `parts`
+    pub parts: Vec<ModuleBoxPart>,
+    /// Whether this system has a box at all.
+    pub any: bool,
+    /// Whether modules start: no part is missing that wasn't let go.
+    pub starts: bool,
+}
+
+impl Validate for ModuleBox {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.parts;
+        {
+            let at = &format!("{at}/parts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleBoxPart`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleBoxPart {
+    /// What the waiver calls it, such as files.
+    pub name: String,
+    /// Whether this system has it.
+    pub there: bool,
+    /// What a module could do without it, in plain words.
+    pub without: String,
+    /// Whether modules may run without it.
+    pub waived: bool,
+}
+
+impl Validate for ModuleBoxPart {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ModuleBoxWaiver`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleBoxWaiver {
+    /// The names of the parts.
+    pub without: Vec<String>,
+}
+
+impl Validate for ModuleBoxWaiver {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.without;
+        check::count(v.len(), None, Some(16), &format!("{at}/without"))?;
+        {
+            let at = &format!("{at}/without");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, Some(1), Some(32), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// What picking an entry does. Exactly one of the three is given.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -18809,6 +18876,8 @@ pub struct ModuleList {
     pub modules: Vec<Module>,
     /// What a module could still do on this system that it was not allowed, in plain words, because the system lacks a part of the box modules run in. Empty when it has all of it.
     pub unprotected: Vec<String>,
+    /// Which of those an administrator lets modules run without, in the same words. While something is unprotected and not here, no module with programs starts.
+    pub waived: Vec<String>,
 }
 
 impl Validate for ModuleList {
@@ -30215,7 +30284,7 @@ impl Validate for StationStart {
     }
 }
 
-/// What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed.
+/// What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed. publisher: it's new here, and signed with a key this server hasn't seen before, which its detail tells to compare by eye.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ModuleRisk {
     /// `unfinished`
@@ -30236,6 +30305,9 @@ pub enum ModuleRisk {
     /// `key`
     #[serde(rename = "key")]
     Key,
+    /// `publisher`
+    #[serde(rename = "publisher")]
+    Publisher,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -30251,6 +30323,7 @@ impl ModuleRisk {
             Self::Older => "older",
             Self::Server => "server",
             Self::Key => "key",
+            Self::Publisher => "publisher",
             Self::Unknown => "unknown",
         }
     }
@@ -30259,7 +30332,9 @@ impl ModuleRisk {
 impl Validate for ModuleRisk {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of unfinished, broken, failed, older, server, key")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of unfinished, broken, failed, older, server, key, publisher"))
+            }
             _ => Ok(()),
         }
     }
@@ -30580,6 +30655,9 @@ pub struct ManagedModule {
     pub withdrawn: Option<String>,
     /// Versions that kept failing here.
     pub failed: Vec<FailedVersion>,
+    /// What is wrong with its files, when they aren't the ones that were installed. It stays stopped until it is installed again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damaged: Option<String>,
 }
 
 impl Validate for ManagedModule {
@@ -30628,7 +30706,7 @@ pub struct ModuleStore {
     #[serde(rename = "checkedAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checked_at: Option<String>,
-    /// Why the last look failed. What it said before is still used.
+    /// Why the last look failed, such as a catalogue older than the last one. What it said before is still used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
 }

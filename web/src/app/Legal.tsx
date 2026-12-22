@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom'
 import legal from '../../../crates/wms-diag/data/legal.json'
 import { WebLink } from '../components/WebLink'
 import { t, tx } from '../i18n'
+import { OwnerNotice } from './OwnerNotice'
 import { useSession } from './session'
 import { useHeadingFocus, useTitle } from './ui/a11y'
 import { Brand, BrandMark, PageHead, Section } from './ui/parts'
@@ -74,6 +75,7 @@ function Doc() {
       <nav className="legal-toc" aria-label={t('On this page')}>
         <ul>{legal.sections.map((s) => <li key={s.id}><a href={`#${s.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(s.id)?.scrollIntoView({ block: 'start' }) }}>{tx(s.title)}</a></li>)}</ul>
       </nav>
+      <OwnerNotice />
       {legal.sections.map((s) => (
         <Section key={s.id} id={s.id} title={tx(s.title)}>
           <div className="set-prose"><Body lines={s.body} /></div>

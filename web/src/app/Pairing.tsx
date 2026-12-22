@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { date, t } from '../i18n'
+import { QrCode } from '../components/QrCode'
 import { Button } from '../ui/Button'
 import { claimPairing, LIMITS, startPairing, type Pairing as Started } from './api/client.generated'
 import { Failed } from './api/http'
@@ -98,6 +99,8 @@ export default function Pairing({ back }: { back: () => void }) {
     return () => window.removeEventListener('keydown', key)
   }, [back])
 
+  // Another device can't open an address that only means this one.
+  const reachable = !/^(localhost|127\.|\[::1\])/.test(window.location.hostname)
   // The dash is only there to read the code by, and needn't be typed.
   const chars = pairing ? Array.from(pairing.code).filter((c) => c.trim()) : []
   return (
@@ -106,10 +109,11 @@ export default function Pairing({ back }: { back: () => void }) {
       {stage.is === 'starting' && <Spinner />}
       {pairing && (
         <>
-          <p className="sa-lead">{t('On a device that is already signed in, open Settings, then Your account, then Approve a device, and type this code.')}</p>
+          <p className="sa-lead">{t('On a device that is already signed in, open Settings, then Your account, then Approve a device, and type this code. Or scan the QR code with a phone that is signed in.')}</p>
           <div className="app-code">
             <span className="spec-code-chars" role="img" aria-label={t('Your code: {code}', { code: chars.filter((c) => c !== '-').join(' ') })}>{chars.map((c, i) => c === '-' ? <i key={i} aria-hidden="true" /> : <b key={i} aria-hidden="true">{c}</b>)}</span>
           </div>
+          {reachable && <div className="app-qr"><QrCode text={`${window.location.origin}/pair#${pairing.code}`} label={t('QR code that opens this server with the code filled in')} /></div>}
           <p className="sa-lead" role="status">{trouble || t('Waiting for it to be approved…')}</p>
           <p className="sa-foot">{t('The code works until {time}.', { time: date(pairing.expiresAt, { timeStyle: 'short' }) })}</p>
         </>

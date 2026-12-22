@@ -97,7 +97,7 @@ const browsers = []
 async function person() {
   // GitHub's own runners don't let Chrome make its sandbox, and have no graphics card.
   const theirs = process.env.RUNNER_ENVIRONMENT === 'github-hosted'
-  const browser = await launch({ width: 1280, height: 900, software: !!process.env.CI, startMs: 90000, args: ['--lang=en', ...(theirs ? ['--no-sandbox'] : [])] })
+  const browser = await launch({ width: 1280, height: 900, software: !!process.env.CI, startMs: 90000, args: ['--lang=en', '--host-resolver-rules=MAP witty.test 127.0.0.1', ...(theirs ? ['--no-sandbox'] : [])] })
   browsers.push(browser)
   const page = await browser.open()
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: EYES })
@@ -268,6 +268,17 @@ test('a library’s folder is picked from the server’s own', async () => {
   await a.gone('Choose a folder')
   ok((await a.field('Folders', 'value')).length > 0, 'the folder is not in the form')
   await a.press('Cancel')
+})
+
+test('an administrator reads the legal notice once', async () => {
+  await a.go('/')
+  await a.see('Before you share this server')
+  await a.press('I’ve read this')
+  await a.gone('Before you share this server')
+  await a.go('/settings/general')
+  await a.see('Parents’ PIN')
+  await new Promise((d) => setTimeout(d, 500))
+  ok(!await a.has('Before you share this server'), 'the notice came back')
 })
 
 test('people are added, each with what their kind needs', async () => {
@@ -607,9 +618,22 @@ test('a kid whose screen time is over is told why, and a parent’s PIN gives mo
   await c.go('/')
   await c.is('toni')
   ok(!await c.has('It’s a bit early'), 'told again after more time was given')
+  // Its own limits, changed there by a parent.
+  await c.go('/settings/account')
+  await c.see('Your limits')
+  await c.press('Change, with a parent')
+  if (await c.page.eval(`window.see.button('Limit by age rating').getAttribute('aria-checked')`) !== 'true') await c.press('Limit by age rating')
+  await c.choose('Highest age rating', '6')
+  await c.press('Save limits')
+  await c.see('The PIN is four to twelve digits.')
+  await c.type('The parents’ PIN', '4821')
+  if (shots) writeFileSync(join(shots, 'own-limits.png'), await c.page.shot())
+  await c.tryAt('Save limits')
+  await c.told('Limits saved')
+  await c.see('Highest age rating 6')
   const d = await person()
   await d.go('/')
-  await d.press('lee')
+  await d.tryAt('lee')
   await d.see('minutes of screen time left')
 })
 
@@ -649,6 +673,44 @@ test('the guides are found, read and searched, signed in or not', async () => {
   await c.see('On this page')
   await c.press('Back to the sign-in page')
   await c.see('Who’s watching?')
+})
+
+test('the owner’s own notice is written, and read by anyone', async () => {
+  await a.go('/settings/legal')
+  await a.type('Your notice', 'Quiet after ten.\nAsk before you add a device.')
+  await a.type('Contact', 'the blue door, floor 2')
+  await a.press('Save')
+  await a.told('Saved')
+  await a.see('From this server’s owner')
+  const c = await person()
+  await c.go('/legal')
+  await c.see('Quiet after ten.')
+  await c.see('the blue door, floor 2')
+  ok(!await c.has('Only you see this form'), 'the form is shown to someone signed out')
+  await a.type('Your notice', '')
+  await a.type('Contact', '')
+  await a.press('Save')
+  await a.gone('From this server’s owner')
+})
+
+test('a device is connected from its QR code, and /away says how', async () => {
+  const c = await person()
+  await c.go('/away')
+  await c.see('Type the code under Approve a device')
+  // By a name, as another device reaches it: then there is a QR code to scan.
+  await c.page.go(base.replace('127.0.0.1', 'witty.test') + '/')
+  await c.press('Sign in with your phone')
+  await c.see('The code works until')
+  ok(await c.page.eval(`!!document.querySelector('.app-qr [aria-label^="QR code that opens"], .app-qr [role=img]')`), 'no QR code')
+  const code = await c.page.eval(`[...document.querySelectorAll('.app-code b')].map((x) => x.textContent).join('')`)
+  await a.go('/pair#' + code)
+  await a.see('Connect a device')
+  same(await a.field('Code', 'value'), code, 'the code filled in')
+  await a.tryAt('Find the device')
+  await a.see('Is this the device?')
+  await a.tryAt('Refuse')
+  await a.told('was refused.')
+  await a.go('/')
 })
 
 test('the legal page is there for anyone, and in Settings', async () => {
@@ -709,7 +771,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
     await a.page.eval(`localStorage.setItem('wms.uiLanguage', '${lang}')`)
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
-      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
         await a.go(path)
         await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, [aria-busy="true"]')`, 15000, `${path} in ${lang}`)
         same(await a.page.eval('document.documentElement.dir'), lang === 'en' ? 'ltr' : 'rtl', `the direction of ${path} in ${lang}`)
@@ -720,6 +782,8 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
         for (const x of await a.page.eval(CHECK)) wrong.push(`${lang} ${width} ${path}: ${x.what}: “${x.text}” (${x.where})`)
         const over = await a.page.eval('document.documentElement.scrollWidth - innerWidth')
         if (over > 1) wrong.push(`${lang} ${width} ${path}: ${over}px wider than the screen`)
+        // The menu around the page comes a moment after it.
+        await a.page.until(`!!document.querySelector('.app-framed .sdui-frame-stop')`, 15000, `the menu of ${path} in ${lang}`)
         if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, `${lang}-${width}${path.replaceAll('/', '-')}.png`), await a.page.shot()) }
         texts++
       }
@@ -729,7 +793,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
   await a.page.eval(`localStorage.setItem('wms.uiLanguage', 'en')`)
   await a.go('/')
   ok(!wrong.length, wrong.length + ' wrong: ' + [...new Set(wrong)].slice(0, 12).join(' | '))
-  same(texts, shots ? 66 : 44, 'the pages looked at')
+  same(texts, shots ? 78 : 52, 'the pages looked at')
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

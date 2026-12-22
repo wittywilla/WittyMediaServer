@@ -4,11 +4,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { date, t, tn } from '../i18n'
 import { Button } from '../ui/Button'
-import { Field, Input, Select } from '../ui/Field'
+import { Field, Select } from '../ui/Field'
 import { Dialog } from '../ui/Overlay'
-import { askForExtraTime, getMyLimits, LIMITS, type MyLimits, type ScreenTime as Time } from './api/client.generated'
-import { Failed } from './api/http'
-import { CodeField, codeAsked, codeProblem } from './code'
+import { askForExtraTime, getMyLimits, type MyLimits, type ScreenTime as Time } from './api/client.generated'
+import { CONSENT_FIELDS, useConsent, type ConsentField } from './Consent'
 import { useChanges } from './events'
 import { useFormState } from './forms'
 import { usePlayerHostActions } from './player/PlayerHost'
@@ -104,35 +103,16 @@ export function ScreenTime() {
   return null
 }
 
-// How much more, and the parents' PIN or a parent's own name and password, typed on the child's device and not kept.
+// How much more, and a parent's word for it.
 function AskParent({ pin, back, close, given }: { pin: boolean; back: () => void; close: () => void; given: () => void }) {
   const { http } = useSession()
   const [minutes, setMinutes] = useState('30')
-  const [byPin, setByPin] = useState(pin)
-  const [code, setCode] = useState('')
-  const [name, setName] = useState('')
-  const [password, setPassword] = useState('')
-  const [two, setTwo] = useState('')
-  const [askTwo, setAskTwo] = useState(false)
-  const f = useFormState<'parentsPin' | 'name' | 'password' | 'code'>()
+  const consent = useConsent(pin)
+  const f = useFormState<ConsentField>()
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (f.busy) return
-    const found: Partial<Record<'parentsPin' | 'name' | 'password' | 'code', string>> = {}
-    if (byPin) { if (!/^[0-9]{4,12}$/.test(code)) found.parentsPin = t('The PIN is four to twelve digits.') } else {
-      if (!name.trim()) found.name = t('Type a name to sign in with.')
-      if (!password) found.password = t('Type their password.')
-      if (askTwo && !two.trim()) found.code = t('Type the code from your authenticator app.')
-    }
-    if (!f.check(found)) return
-    const body = { minutes: Number(minutes), ...(byPin ? { parentsPin: code } : { name: name.trim(), password, ...(askTwo ? { code: two } : {}) }) }
-    void f.send(['parentsPin', 'name', 'password', 'code'], async () => { await askForExtraTime(http, body); setCode(''); setPassword(''); close(); given() }, (err) => {
-      if (codeAsked(err)) { setAskTwo(true); return { code: codeProblem(err) } }
-      if (!(err instanceof Failed) || err.code === 'too_many_tries') return undefined
-      if (err.code === 'wrong_pin') return { parentsPin: t('That isn’t the parents’ PIN. Try again.') }
-      if (err.code === 'wrong_password') return { password: t('That name or password isn’t right. Try again.') }
-      return undefined
-    })
+    if (f.busy || !f.check(consent.found())) return
+    void f.send(CONSENT_FIELDS, async () => { await askForExtraTime(http, { minutes: Number(minutes), ...consent.body() }); consent.forget(); close(); given() }, consent.refused)
   }
   return (
     <Dialog title={t('Ask a parent')} size="sm" description={t('A parent can give this profile more time today.')} onClose={close}>
@@ -140,20 +120,7 @@ function AskParent({ pin, back, close, given }: { pin: boolean; back: () => void
         <Field label={t('How much more')}>
           <Select value={minutes} onChange={(e) => setMinutes(e.target.value)} options={[{ value: '15', label: t('15 minutes') }, { value: '30', label: t('30 minutes') }, { value: '60', label: t('1 hour') }]} />
         </Field>
-        {byPin
-          ? <Field label={t('The parents’ PIN')} required error={f.problems.parentsPin}>
-            <Input type="password" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} maxLength={LIMITS.ExtraTimeRequest.parentsPin.maxLength} autoComplete="off" autoFocus />
-          </Field>
-          : <>
-            <Field label={t('The name a parent signs in with')} required error={f.problems.name}>
-              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.ExtraTimeRequest.name.maxLength} autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus />
-            </Field>
-            <Field label={t('Their password')} required error={f.problems.password}>
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={LIMITS.ExtraTimeRequest.password.maxLength} autoComplete="off" />
-            </Field>
-            {askTwo && <CodeField value={two} onChange={setTwo} error={f.problems.code} />}
-          </>}
-        {pin && <Button size="sm" variant="ghost" onClick={() => { setByPin(!byPin); f.check({}) }}>{byPin ? t('Use a parent’s password instead') : t('Use the parents’ PIN instead')}</Button>}
+        {consent.fields(f.problems, true)}
         {f.failure && <div className="error" role="alert">{f.failure}</div>}
         <div className="actions app-actions">
           <Button variant="ghost" onClick={back}>{t('Back')}</Button>

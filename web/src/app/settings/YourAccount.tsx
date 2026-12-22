@@ -20,6 +20,7 @@ import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
+import { OwnLimits } from './OwnLimits'
 
 type Problems = { current?: string; password?: string; again?: string }
 
@@ -116,12 +117,12 @@ function Devices({ sessions, failed, reload }: { sessions: Session[] | undefined
 
 // A TV or another browser shows a code; an adult types it here to sign that device in, as themselves or as a kids' or guest
 // account they look after, or to refuse it.
-function Approve() {
+export function Approve({ code: first = '' }: { code?: string }) {
   const { http } = useSession()
   const me = useMe()
   const accounts = useReload(() => listAccounts(http))
   useChanges(['accounts'], accounts.reload)
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(first)
   const [problem, setProblem] = useState('')
   const [found, setFound] = useState<PairingRequest | null>(null)
   const [as, setAs] = useState('')
@@ -320,6 +321,7 @@ export function YourAccount() {
       {adult
         ? <><Password onChanged={sessions.reload} /><TwoStep /></>
         : <Section title={t('Your password')}><p className="set-prose">{t('Ask whoever looks after your account to change your password.')}</p></Section>}
+      {!adult && <OwnLimits />}
       <Devices sessions={sessions.value?.sessions} failed={sessions.failed} reload={sessions.reload} />
       {adult && <Approve />}
     </>

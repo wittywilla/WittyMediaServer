@@ -19,6 +19,7 @@ import { why } from './words'
 const Setup = lazy(() => import('./setup/Setup'))
 // The guides, for anyone: signed in or not, set up or not.
 const PublicLegal = lazy(() => import('./Legal').then((m) => ({ default: m.PublicLegal })))
+const PublicAway = lazy(() => import('./Away').then((m) => ({ default: m.PublicAway })))
 const PublicHelp = lazy(() => import('./help/Help').then((m) => ({ default: m.PublicHelp })))
 
 // The first thing a visit sees: the server isn't known yet, or can't be reached.
@@ -59,6 +60,7 @@ function Root() {
   setSiteName(server.name)
   if ((setup || !me) && /^\/help(\/|$)/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicHelp /></Suspense>
   if ((setup || !me) && /^\/legal\/?$/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicLegal /></Suspense>
+  if (!setup && !me && /^\/away\/?$/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicAway /></Suspense>
   if (setup) {
     return (
       <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}>

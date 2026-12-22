@@ -108,10 +108,10 @@ pub fn best_offset(curve: &[f32], starts: &[i64]) -> Heard {
         f64::from(near.fold(0f32, |m, &v| m.max(v)))
     };
     let scores: Vec<f64> = (-steps..=steps).map(|k| starts.iter().map(|&t| at(t, k)).sum()).collect();
-    let (best_at, best) = scores
-        .iter()
-        .enumerate()
-        .fold((0, f64::MIN), |b, (i, &v)| if v > b.1 { (i, v) } else { b });
+    let best = scores.iter().copied().fold(0.0, f64::max);
+    // A voice's start is a few steps wide, so several moves often fit equally well: the middle one is meant.
+    let ties: Vec<usize> = (0..scores.len()).filter(|&i| scores[i] >= best * (1.0 - 1e-9)).collect();
+    let best_at = ties[ties.len() / 2];
     if best <= 0.0 {
         return nothing(0.0);
     }
@@ -190,7 +190,7 @@ mod tests {
         for shift in [-1500, -300, 0, 450, 1900] {
             let sung: Vec<i64> = LINES.iter().map(|t| t + shift).collect();
             let heard = best_offset(&voice(&sung, 40), &LINES);
-            assert!((heard.offset_ms - shift).abs() <= 100, "{shift}: {heard:?}");
+            assert!((heard.offset_ms - shift).abs() <= 50, "{shift}: {heard:?}");
             assert!(heard.sure >= SURE);
         }
     }
@@ -211,8 +211,13 @@ mod tests {
     fn the_curve_hears_the_middle_of_the_mix_in_any_pieces() {
         let step = 400; // samples in 50 ms
         let middle: Vec<u8> = (0..step).flat_map(|i| [(i as i16 % 100) * 100; 2]).flat_map(i16::to_le_bytes).collect();
-        let sides: Vec<u8> =
-            (0..step).flat_map(|i| { let v = (i as i16 % 100) * 100; [v, -v] }).flat_map(i16::to_le_bytes).collect();
+        let sides: Vec<u8> = (0..step)
+            .flat_map(|i| {
+                let v = (i as i16 % 100) * 100;
+                [v, -v]
+            })
+            .flat_map(i16::to_le_bytes)
+            .collect();
         let mut curve = Curve::default();
         for piece in [middle, sides].concat().chunks(7) {
             curve.feed(piece);

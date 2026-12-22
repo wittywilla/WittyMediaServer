@@ -66,7 +66,10 @@ mod tests {
     #[test]
     fn old_codepages() {
         for (encoding, words) in [
-            (encoding_rs::WINDOWS_1252, "Voil\u{e0} l'\u{e9}t\u{e9}, d\u{e9}j\u{e0} fini, \u{e0} c\u{f4}t\u{e9} de la fen\u{ea}tre"),
+            (
+                encoding_rs::WINDOWS_1252,
+                "Voil\u{e0} l'\u{e9}t\u{e9}, d\u{e9}j\u{e0} fini, \u{e0} c\u{f4}t\u{e9} de la fen\u{ea}tre",
+            ),
             (encoding_rs::WINDOWS_1251, "Тихая река течёт мимо старого дома, и вечер приходит в сад"),
             (encoding_rs::SHIFT_JIS, "静かな川が古い家のそばを流れて、夕方が庭に来る"),
             (encoding_rs::EUC_KR, "조용한 강이 오래된 집 옆을 흐르고 저녁이 정원에 온다"),

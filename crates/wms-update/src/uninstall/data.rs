@@ -18,6 +18,7 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
     ("cache", "artwork and other caches"),
     ("transcode", "temporary video"),
     ("logs", "logs"),
+    ("service.log", "what the service printed"),
     ("crash", "crash reports"),
     ("diagnostics", "saved diagnostic reports"),
     ("certs", "HTTPS certificates"),
@@ -28,6 +29,7 @@ pub const DATA_ENTRIES: &[(&str, &str)] = &[
     ("separator", "the karaoke voice separator"),
     ("lyrics-corrections", "lyrics you corrected"),
     ("modules", "downloaded modules"),
+    ("module-data", "what modules keep"),
     ("themes", "themes"),
     ("metadata", "text files for fixing titles by hand"),
     ("setup-code.txt", "the code for setting up from another network"),
@@ -151,6 +153,16 @@ pub(crate) fn data_dir_from_command(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Purging a .deb removes by name, so it has to know every name the uninstaller does.
+    #[test]
+    fn the_packages_purge_removes_every_name_the_server_makes() {
+        let script = include_str!("../../../../packaging/linux/scripts/postremove.sh");
+        let words: Vec<&str> = script.split([' ', '\n', ';', '\\']).collect();
+        for (name, _) in DATA_ENTRIES {
+            assert!(words.contains(name), "packaging/linux/scripts/postremove.sh doesn't remove {name}");
+        }
+    }
 
     #[test]
     fn a_data_folder_is_found_in_a_command() {

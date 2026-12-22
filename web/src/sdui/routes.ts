@@ -102,6 +102,8 @@ export type Step =
   | { do: 'layer'; to: string }
   | { do: 'back' }
   | { do: 'play'; item: string; resume: boolean; shuffle?: boolean }
+  // A stream this server gives by address (a play action's url), in the app's own player.
+  | { do: 'stream'; url: string; title?: string; muted: boolean }
   // Add an album's songs (the album of this song) to the end of what is playing.
   | { do: 'queue'; item: string }
   | { do: 'open'; url: string }
@@ -169,12 +171,37 @@ export function commandRequest(spec: CommandSpec, a: Action): Step {
   return { do: 'request', method, path, body: parsed }
 }
 
+/**
+ * A stream address the app plays, or null: only a path of this server under /api/v2/ (no other host, no scheme, no
+ * way out of /api/v2/ with . or .. or a backslash), at most 2048 characters. What comes after # is dropped.
+ */
+export function serverStream(url: unknown): string | null {
+  if (typeof url !== 'string' || url.length > 2048) return null
+  const at = url.split('#')[0]
+  if (!at.startsWith('/api/v2/') || at.startsWith('//') || at.includes('\\') || /[\u0000-\u001f\s]/.test(at)) return null
+  const path = at.split('?')[0]
+  for (const part of path.split('/')) {
+    let d: string
+    try { d = decodeURIComponent(part) } catch { return null }
+    if (d === '.' || d === '..' || d.includes('/') || d.includes('\\')) return null
+  }
+  return at
+}
+
 export function plan(a: Action | undefined, opts: { externalLinks?: boolean } = {}): Step {
   if (!a) return { do: 'nothing' }
   switch (a.type) {
     case 'navigate': return a.to && safeRoute(a.to) ? { do: a.as === 'layer' ? 'layer' : 'go', to: a.to } : { do: 'nothing' }
     case 'back': return { do: 'back' }
-    case 'play': return a.item ? { do: 'play', item: a.item, resume: a.params?.resume !== false, ...(a.params?.shuffle === true ? { shuffle: true } : {}) } : { do: 'nothing' }
+    case 'play': {
+      // An item or an address, never both: a play that names both is refused, as one whose address isn't this server's.
+      if (a.item && a.url !== undefined) return { do: 'nothing' }
+      if (a.item) return { do: 'play', item: a.item, resume: a.params?.resume !== false, ...(a.params?.shuffle === true ? { shuffle: true } : {}) }
+      const url = serverStream(a.url)
+      if (!url) return { do: 'nothing' }
+      const title = typeof a.params?.title === 'string' && a.params.title.trim() ? a.params.title.trim().slice(0, 200) : undefined
+      return { do: 'stream', url, ...(title ? { title } : {}), muted: a.params?.muted === true }
+    }
     case 'external': return a.url && /^https?:\/\//i.test(a.url) && opts.externalLinks !== false ? { do: 'open', url: a.url } : { do: 'nothing' }
     case 'native': {
       if (!a.to) return { do: 'nothing' }

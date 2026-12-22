@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from '../ui/Toast'
 import { Failed } from './api/http'
 import { useChanges } from './events'
+import { onDialogs, openDialogs } from './views/open'
 import { useSession } from './session'
+import { forgetViews } from './views/catalog'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
@@ -18,6 +20,11 @@ const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
 const PlayRoute = lazy(() => import('./player/PlayRoute'))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
+// A module's view (API 7): a game's player, a dialog that gives folders, a module's own page.
+const ViewRoute = lazy(() => import('./views/ViewRoute'))
+// A module's dialog views, over the page: loaded only once one opens.
+const ViewDialogs = lazy(() => import('./views/ViewDialogs').then((m) => ({ default: m.ViewDialogs })))
+const StreamRoute = lazy(() => import('./player/PlayRoute').then((m) => ({ default: m.StreamRoute })))
 
 /** The native screen signOut (/sign-out, the menu's stock Sign out): signs out once, then the sign-in page shows. */
 function SignOut({ out }: { out: () => Promise<void> }) {
@@ -28,11 +35,14 @@ function SignOut({ out }: { out: () => Promise<void> }) {
 
 /** The signed-in app: the server's menu (ServerFrame) around the page. */
 export default function Frame({ arrived }: { arrived: boolean }) {
-  const { me, signOut, refresh } = useSession()
+  const { http, me, signOut, refresh } = useSession()
   // A new name, or new colours for it, from this device or another.
   useChanges(['server'], () => void refresh())
+  // The modules' views are read again once a module changes.
+  useChanges(['module'], () => forgetViews(http))
   const here = useLocation().pathname
   const go = useNavigate()
+  const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
   if (!me) return null
@@ -52,9 +62,12 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="sign-out" element={<SignOut out={out} />} />
               <Route path="play/disc/:module/:item" element={<DiscRoute />} />
               <Route path="play/:item" element={<PlayRoute />} />
+              <Route path="stream/:url" element={<StreamRoute />} />
+              <Route path="views/:module/:view" element={<ViewRoute />} />
               <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
             </Routes>
           </Suspense>
+          {dialogs.length > 0 && <Suspense fallback={null}><ViewDialogs /></Suspense>}
         </PlayerHost>
       </ServerFrame>
     </Suspense>

@@ -1079,6 +1079,10 @@ async fn a_cd_image_with_a_track_sheet_is_one_disc() {
     scan(&s, id, ScanMode::Changes).await;
     let rows = w.rows("SELECT count(*) FROM items WHERE kind = 'track'").await;
     assert_eq!(rows, vec![vec!["1"]], "the sheet is the disc, the raw file beside it is not another");
+    // It is told as what it is: an audio CD, not a film disc.
+    let track: i64 = w.rows("SELECT id FROM items WHERE kind = 'track'").await[0][0].parse().unwrap();
+    let from = w.library.item_source(track).await.unwrap();
+    assert_eq!((from.source, from.disc_kind.as_deref()), ("disc-image", Some("cd")));
     assert!(s.status(id).problems.iter().any(|p| p.path.ends_with("Not A Disc.cue")));
 }
 

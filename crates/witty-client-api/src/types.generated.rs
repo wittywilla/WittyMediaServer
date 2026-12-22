@@ -5025,6 +5025,9 @@ pub enum DiscKind {
     /// `bluray`
     #[serde(rename = "bluray")]
     Bluray,
+    /// `cd`
+    #[serde(rename = "cd")]
+    Cd,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -5036,6 +5039,7 @@ impl DiscKind {
         match self {
             Self::Dvd => "dvd",
             Self::Bluray => "bluray",
+            Self::Cd => "cd",
             Self::Unknown => "unknown",
         }
     }
@@ -5044,7 +5048,7 @@ impl DiscKind {
 impl Validate for DiscKind {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of dvd, bluray")),
+            Self::Unknown => Err(Invalid::new(at, "must be one of dvd, bluray, cd")),
             _ => Ok(()),
         }
     }

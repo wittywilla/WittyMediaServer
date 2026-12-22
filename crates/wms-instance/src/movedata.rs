@@ -628,6 +628,13 @@ mod tests {
         let other = crate::probe::http_get(&base, "/", Duration::from_secs(2)).unwrap();
         assert_eq!(other.status, 503);
         notice.stop();
-        assert!(TcpListener::bind(addr).is_ok(), "the port is free again");
+        // Another program may be given the freed port for a moment, so this tries for a while.
+        let free = (0..100).any(|_| {
+            TcpListener::bind(addr).is_ok() || {
+                std::thread::sleep(Duration::from_millis(100));
+                false
+            }
+        });
+        assert!(free, "the port is free again");
     }
 }

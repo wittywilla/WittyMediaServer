@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+# Makes a Rust build quick on whichever machine a job got. On GitHub's runners: rust-cache. On ours (linux-box,
+# windows-pc) nothing goes through GitHub's cache: build folders stay on the machine, one for each runner and name,
+# and compiled crates are shared through sccache. Each build folder is emptied when it passes 20 GB.
+#
+# Checkout deletes untracked files, so on Linux each workspace's target/ is a link to a folder outside the checkout.
+# On Windows CARGO_TARGET_DIR names that folder: there, use it instead of target/.
+name: Rust build folders
+description: Restores compiled crates, from GitHub's cache or from our own machine.
+inputs:
+  name:
+    description: Names this job's build folder. Jobs that build differently have different names.
+    required: true
+  workspaces:
+    description: The folders with a Cargo workspace, one a line.
+    default: "."
+runs:
+  using: composite
+  steps:
+    - if: runner.environment == 'github-hosted'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: ${{ inputs.workspaces }}
+        key: ${{ inputs.name }}
+    - if: runner.environment == 'self-hosted' && runner.os == 'Linux'
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        WORKSPACES: ${{ inputs.workspaces }}
+      run: |
+        store="$HOME/WittyDev/cache/ci/$RUNNER_NAME/$NAME"
+        if [ -d "$store" ] && [ "$(du -sm "$store" | cut -f1)" -gt 20000 ]; then rm -rf "$store"; fi
+        while IFS= read -r folder; do
+          [ -n "$folder" ] || continue
+          mkdir -p "$store/$folder/target"
+          rm -rf "$folder/target"
+          ln -s "$store/$folder/target" "$folder/target"
+        done <<<"$WORKSPACES"
+        {
+          echo "RUSTC_WRAPPER=sccache"
+          echo "SCCACHE_DIR=$HOME/WittyDev/cache/sccache"
+          echo "SCCACHE_CACHE_SIZE=80G"
+          # A server of its own: the runner stops what a job started, and must not stop another build's.
+          echo "SCCACHE_SERVER_PORT=$((20000 + $(printf %s "$RUNNER_NAME" | cksum | cut -d' ' -f1) % 10000))"
+          # The machine has 24 cores and up to four of these jobs, beside other builds.
+          echo "CARGO_BUILD_JOBS=8"
+          echo "RUST_TEST_THREADS=8"
+        } >> "$GITHUB_ENV"
+    - if: runner.environment == 'self-hosted' && runner.os == 'Windows'
+      shell: powershell
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        $store = "D:\WittyDev\ci\$env:RUNNER_NAME\$env:NAME"
+        if (Test-Path $store) {
+          $size = (Get-ChildItem $store -Recurse -File -Force | Measure-Object Length -Sum).Sum
+          if ($size -gt 20GB) { Remove-Item $store -Recurse -Force }
+        }
+        New-Item -ItemType Directory -Force $store | Out-Null
+        $n = 0; foreach ($c in $env:RUNNER_NAME.ToCharArray()) { $n = ($n * 31 + [int]$c) % 10000 }
+        @(
+          "CARGO_TARGET_DIR=$store"
+          "RUSTC_WRAPPER=sccache"
+          "SCCACHE_DIR=D:\WittyDev\cache\sccache"
+          "SCCACHE_CACHE_SIZE=60G"
+          "SCCACHE_SERVER_PORT=$(20000 + $n)"
+          "CARGO_BUILD_JOBS=8"
+        ) | Out-File $env:GITHUB_ENV -Append -Encoding utf8

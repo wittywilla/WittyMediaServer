@@ -51,6 +51,10 @@ impl LibrarySources {
             if viewer.limits.can(wms_core::Feature::Sharing) {
                 item.can = vec!["share".into()];
             }
+            // Play and Shuffle: only for a list that holds something this person can play now.
+            if self.library.collection_plays(viewer, id).await.map_err(failed)? && !self.shown(ask).no_play().await {
+                item.can.insert(0, "play".into());
+            }
             if let Some(cover) = c.cover_id {
                 item.images.insert("poster".into(), format!("/api/v2/pictures/{cover}-poster"));
             }

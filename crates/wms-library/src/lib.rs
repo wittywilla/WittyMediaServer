@@ -22,6 +22,7 @@ mod convert_store;
 mod creators;
 mod credits;
 mod describe;
+mod disc_titles;
 mod events;
 mod extras;
 mod facets;
@@ -112,6 +113,7 @@ pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use playing::{MediaFile, SideFile};
+pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
     Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
@@ -272,6 +274,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0018_canvas_markers.sql"),
     include_str!("../migrations/0019_browse.sql"),
     include_str!("../migrations/0020_loudness.sql"),
+    include_str!("../migrations/0021_disc_titles.sql"),
 ];
 
 /// Seconds since 1970.

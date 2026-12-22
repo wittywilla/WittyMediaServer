@@ -185,6 +185,26 @@ async fn the_key_and_the_port_outlive_a_restart() {
 }
 
 #[tokio::test]
+async fn an_open_invite_outlives_a_restart() {
+    let rig = rig().await;
+    let (ann, session) = account(&rig.db, "ann", "admin").await;
+    turn_on(&rig).await;
+    let invite = rig.service.make_invite(ann, session, ann).await.unwrap();
+    let Rig { service, db, _dir, .. } = rig;
+    drop(service);
+
+    let helper = FakeHelper::new();
+    let service = Service::start(db.clone(), Arc::new(helper.clone())).await.unwrap();
+    let after = Rig { service, helper, db, _dir };
+    after.service.resume("Home").await;
+    assert!(after.helper.last_settings().unwrap().enrol_ids.contains(&invite.enrol_id), "relays are told of it again");
+    let device = a_device();
+    let answer = show(&after, invite_event(&device, &invite.secret)).await;
+    assert!(answer.ok, "{answer:?}");
+    assert_eq!(after.service.admit(&device), Admit::Listed);
+}
+
+#[tokio::test]
 async fn a_port_set_on_the_machine_wins_and_is_not_saved() {
     let rig = rig().await;
     rig.service.set_port_override(9796);

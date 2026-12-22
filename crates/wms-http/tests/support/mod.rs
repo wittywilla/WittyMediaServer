@@ -40,6 +40,7 @@ pub struct Server {
 struct Outside {
     media: Option<wms_media::Locate>,
     metadata: Option<(Arc<dyn wms_metadata::Fetch>, wms_metadata::Urls)>,
+    network_paths: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -127,6 +128,11 @@ impl Server {
         Server::start_app(setup_from_home, None, false, Outside::default()).await
     }
 
+    /// Whose owner said folders on other machines may be chosen from anywhere.
+    pub async fn start_network_paths() -> Server {
+        Server::start_app(false, None, false, Outside { network_paths: true, ..Outside::default() }).await
+    }
+
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_app(false, Some(updater), false, Outside::default()).await
@@ -167,6 +173,7 @@ impl Server {
         let backups = wms_backup::Service::open(db.clone(), folders, "test", rules).await.unwrap();
         let mut app = App::new(core.clone(), "test".into(), network.clone())
             .setup_from_home(setup_from_home)
+            .network_paths(outside.network_paths)
             .backup(backups)
             .modules(modules);
         // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".

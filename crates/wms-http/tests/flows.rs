@@ -1017,3 +1017,47 @@ async fn http2_is_answered_on_one_connection() {
         answer.into_body().collect().await.unwrap();
     }
 }
+
+/// A folder on another machine can't be chosen from another device: opening it would sign the server in there with
+/// its own account, which a stolen session mustn't be able to make it do.
+#[tokio::test]
+async fn folders_on_another_machine_are_chosen_only_at_the_server() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let away = server.away().with_token(server.token("owner").await);
+    let share = r"\\nas\films".to_owned();
+    let input = |folders: Vec<String>| LibraryInput { name: "Films".into(), kind: LibraryKind::Movies, folders };
+
+    // Every spelling Windows takes to another machine or a device.
+    for path in
+        [r"\\nas\films", "//nas/films", r"\\?\UNC\nas\films", r"\\.\pipe\x", r"\??\UNC\nas\films", r" \\nas\films"]
+    {
+        let refused = away.create_library(&input(vec![path.to_owned()])).await;
+        assert_eq!(code(refused), "other_machine", "{path}");
+        let query = ListFolderQuery { path: Some(path.to_owned()) };
+        assert_eq!(code(away.list_folder(&query).await), "other_machine", "{path}");
+    }
+    let body = BackupFolder { folder: share.clone() };
+    assert_eq!(code(away.set_backup_folder(&body).await), "confirm_needed", "the password comes first");
+    away.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    assert_eq!(code(away.set_backup_folder(&body).await), "other_machine");
+
+    // At the server's own computer it's looked at like any other folder. A device's path asks no other machine.
+    let pipe = r"\\.\pipe\nothing-here".to_owned();
+    assert_eq!(code(owner.create_library(&input(vec![pipe.clone()])).await), "invalid");
+    let looked = code(owner.list_folder(&ListFolderQuery { path: Some(pipe.clone()) }).await);
+    assert_ne!(looked, "other_machine");
+
+    // A folder a library already has stays when it's changed from elsewhere; a new one is refused.
+    let folder = tempfile::tempdir().unwrap();
+    let here = folder.path().to_str().unwrap().to_owned();
+    let made = owner.create_library(&input(vec![here.clone()])).await.unwrap();
+    away.update_library(&made.id, &LibraryInput { name: "Renamed".into(), ..input(vec![here.clone()]) }).await.unwrap();
+    assert_eq!(code(away.update_library(&made.id, &input(vec![here, share.clone()])).await), "other_machine");
+
+    // An owner who said so in the config file may, from anywhere.
+    let open = Server::start_network_paths().await;
+    open.owner().await;
+    let away = open.away().with_token(open.token("owner").await);
+    assert_eq!(code(away.create_library(&input(vec![pipe])).await), "invalid");
+}

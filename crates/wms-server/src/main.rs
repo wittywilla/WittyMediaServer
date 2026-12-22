@@ -275,6 +275,7 @@ async fn start(
     let counted = core.clone();
     let mut app = App::new(core, instance, network)
         .setup_from_home(config.setup_from_home)
+        .network_paths(config.allow_network_paths)
         .backup(backups)
         .ffmpeg(ffmpeg(config.ffmpeg.as_deref()));
     if let Some(m) = modules.clone() {

@@ -52,6 +52,8 @@ pub struct App {
     network: Network,
     /// Whether the first account can be made from the home network without the setup code.
     setup_from_home: bool,
+    /// Whether a folder on another machine may be chosen from any device, as the config file can say.
+    network_paths: bool,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
     updater: Option<wms_update::Updater>,
     /// Backups, when the server has them.
@@ -110,6 +112,7 @@ impl App {
             instance,
             network,
             setup_from_home: false,
+            network_paths: false,
             modules: None,
             updater: None,
             backup: None,
@@ -143,6 +146,43 @@ impl App {
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
+    }
+
+    /// Lets an administrator choose folders on other machines from any device, as the config file can say
+    /// (`allowNetworkPaths`). Without it they can only be chosen at the server's own computer.
+    pub fn network_paths(self, on: bool) -> App {
+        App { network_paths: on, ..self }
+    }
+
+    /// Refuses folders on another machine that are given from another device, leaving out those `already` in use.
+    ///
+    /// An administrator's account isn't meant to have the machine: on Windows, opening `\\host\share` sends the
+    /// server's own sign-in to that host (the machine's, when it runs as a service), and a stolen session mustn't be
+    /// able to make it. Someone at the server's own computer may, and so may a server whose owner said so.
+    pub(crate) fn admin_paths<'a>(
+        &self,
+        caller: &Caller,
+        paths: impl IntoIterator<Item = (&'a str, String)>,
+        already: &[String],
+    ) -> Result<(), Problem> {
+        if self.network_paths || caller.origin.here {
+            return Ok(());
+        }
+        let known = |p: &str| already.iter().any(|a| a.trim() == p.trim());
+        match paths.into_iter().find(|(p, _)| folders::other_machine(p) && !known(p)) {
+            None => Ok(()),
+            Some((_, field)) => Err(Problem::new(
+                StatusCode::FORBIDDEN,
+                "other_machine",
+                "That folder is on another machine",
+            )
+            .detail(
+                "The server would sign in there with its own account, so it can't be chosen from this device. Add it \
+                 at the server's own computer, give it a drive letter or mount it on the server, or, if this is your \
+                 own storage, set allowNetworkPaths in the server's config file.",
+            )
+            .field(field)),
+        }
     }
 
     /// Lets the update operations reach the server's updater. Cloning an updater shares it.

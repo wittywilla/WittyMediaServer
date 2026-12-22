@@ -29,6 +29,7 @@ impl FsApi for App {
         // Where libraries already are come first. An administrator is told where their files are.
         let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
         let path = query.path.filter(|p| !p.is_empty());
+        self.admin_paths(&caller, path.as_deref().map(|p| (p, "/path".to_owned())), &[])?;
         let (listing, mut places) = tokio::task::spawn_blocking(move || {
             let listing = path.as_deref().map(folders::list).transpose();
             (listing, folders::places())

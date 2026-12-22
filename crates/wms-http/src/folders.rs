@@ -233,6 +233,14 @@ fn unescape(field: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Whether Windows takes a path to another machine or a device: `\\host\share`, `//host/share`, `\\?\UNC\...`,
+/// `\\.\pipe\`, and the NT spelling of the same, `\??\UNC\host\share`. Opening one signs the server in there with
+/// its own account.
+pub(crate) fn other_machine(path: &str) -> bool {
+    let path = path.trim().replace('\\', "/");
+    path.starts_with("//") || path.starts_with("/??/")
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

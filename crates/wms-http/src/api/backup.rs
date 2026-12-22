@@ -402,6 +402,8 @@ impl BackupApi for App {
     async fn set_backup_folder(&self, caller: Caller, body: BackupFolder) -> Outcome<BackupView> {
         let service = self.backups()?;
         caller.viewer()?.confirmed().map_err(problem)?;
+        let now = service.folders().store.map(|f| f.to_string_lossy().into_owned());
+        self.admin_paths(&caller, [(body.folder.as_str(), "/folder".to_owned())], now.as_slice())?;
         service.set_folder(&body.folder).await.map_err(|e| match e {
             backup::Error::Failed(_) => {
                 Problem::new(StatusCode::BAD_REQUEST, "folder_refused", "That folder can't be used")

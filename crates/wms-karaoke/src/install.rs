@@ -167,9 +167,14 @@ pub fn supported_on(os: &str, arch: &str, musl: bool) -> std::result::Result<(),
 
 /// [`supported_on`] for this machine.
 pub fn supported() -> std::result::Result<(), String> {
+    // A glibc system can have musl installed beside it, so musl's loader alone says nothing.
+    let has = |dir: &str, name: &str| {
+        std::fs::read_dir(dir)
+            .is_ok_and(|rd| rd.filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().starts_with(name)))
+    };
     let musl = cfg!(target_os = "linux")
-        && std::fs::read_dir("/lib")
-            .is_ok_and(|rd| rd.filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().starts_with("ld-musl-")));
+        && has("/lib", "ld-musl-")
+        && (Path::new("/etc/alpine-release").exists() || !(has("/lib", "ld-linux") || has("/lib64", "ld-linux")));
     supported_on(std::env::consts::OS, std::env::consts::ARCH, musl)
 }
 

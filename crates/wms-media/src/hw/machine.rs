@@ -103,7 +103,7 @@ pub fn parse_cpuinfo_count(text: &str) -> usize {
     text.lines().filter(|l| l.split(':').next().is_some_and(|k| k.trim() == "processor")).count()
 }
 
-/// The class `WMS_MACHINE` forces (`tiny`, `small`, `roomy` or `large`), for a machine this reads wrongly and for trying the
+/// The class `WITTY_MACHINE` forces (`tiny`, `small`, `roomy` or `large`), for a machine this reads wrongly and for trying the
 /// small settings on a large one.
 pub fn parse_override(v: &str) -> Option<Class> {
     match v.trim().to_lowercase().as_str() {
@@ -152,13 +152,13 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// Works the machine out: reads its processors and memory, and `WMS_MACHINE`. Starts a program on macOS, FreeBSD and
+    /// Works the machine out: reads its processors and memory, and `WITTY_MACHINE`. Starts a program on macOS, FreeBSD and
     /// Windows to read the memory, so it is asked once ([`Machine::current`]).
     pub fn detect() -> Machine {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let host_cores = host_cores().max(cores);
         let memory_mb = machine_memory_mb(total_memory_mb(), container_limit());
-        let class = std::env::var("WMS_MACHINE")
+        let class = std::env::var("WITTY_MACHINE")
             .ok()
             .as_deref()
             .and_then(parse_override)

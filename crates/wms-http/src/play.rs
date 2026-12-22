@@ -158,6 +158,15 @@ impl PlayRules {
         }
     }
 
+    /// Holds everyone's limits to what one account may be sent at most, wherever it is.
+    pub(crate) fn held_to(mut self, account: wms_core::StreamLimits) -> PlayRules {
+        self.limits = Limits {
+            max_height: smallest(self.limits.max_height, account.max_height),
+            max_kbps: smallest(self.limits.max_kbps, account.max_kbps),
+        };
+        self
+    }
+
     /// Puts the owner's quality into a conversion that was made from a plan. The plan's own rate stays where it is lower.
     pub(crate) fn apply(&self, spec: &mut Spec) {
         spec.quality.preset = Some(self.preset.to_owned());

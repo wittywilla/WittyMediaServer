@@ -798,6 +798,10 @@ impl Inner {
         if b.year.is_some_and(|y| !(0..=9999).contains(&y)) {
             return Err(Problem::mismatch("year is 1 to 9999, or 0 for none"));
         }
+        if b.rating.is_some() {
+            // Said to be kept when it isn't, it would leave the item there for people it isn't for.
+            return Err(Problem::not_answered("updateItem with a rating"));
+        }
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;
         if let Some(kind) = b.kind.map(kind_word) {

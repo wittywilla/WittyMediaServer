@@ -124,7 +124,7 @@ pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
-pub use guard::Want;
+pub use guard::{PartsOff, Want, parts_off};
 pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, LibraryPlace, SortBy, kind_word};
 pub use open_play::PlayReport;
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
@@ -1578,7 +1578,7 @@ impl Inner {
     /// Whether a part of a module is there for someone still. A module that isn't on has none.
     fn part_allowed(&self, (id, part): &Part, person: &Person) -> bool {
         let m = self.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
-        m.is_some_and(|m| !guard::kept_out(&m.manifest, person) && m.guards.allow_kept(&person.limits, part))
+        m.is_some_and(|m| !guard::kept_out(&m.manifest, person) && m.guards.allow_kept(&guard::parts_off(person), part))
     }
 
     /// Remembers how a stream was asked for: the items, and by the token of the call that started it, the part of the

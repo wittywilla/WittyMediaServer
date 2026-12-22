@@ -11,8 +11,8 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::CommandRequest;
 use witty_screens::{Action, Programme};
 use wms_api::Problem;
-use wms_core::{Core, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
-use wms_modules::{Asker, Came, ModuleCommand, Modules, Reached, Want};
+use wms_core::{Core, Feature, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
+use wms_modules::{Asker, Came, ModuleCommand, Modules, PartsOff, Reached, Want};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
     kept_from_channels, kept_from_module, kept_from_views, views_for_grown_ups,
@@ -108,7 +108,7 @@ impl wms_screens::Modules for ModulePages {
         self.0.generation()
     }
 
-    fn brought(&self, off: &[String]) -> Vec<Brought> {
+    fn brought(&self, off: &[String], features: &[&str]) -> Vec<Brought> {
         let offer = |o: wms_modules::ItemOffer, grown_ups: bool| ItemOffer {
             grown_ups: grown_ups && o.action.to.starts_with("/views/"),
             id: o.id,
@@ -130,7 +130,10 @@ impl wms_screens::Modules for ModulePages {
                 library_actions: b.library_actions.into_iter().map(|o| offer(o, grown_ups)).collect(),
             }
         };
-        self.0.brought(off).into_iter().map(one).collect()
+        // As `person` says it of someone.
+        let games = features.contains(&Feature::Games.word());
+        let kinds_off = games.then(|| "game".to_owned()).into_iter().collect();
+        self.0.brought(&PartsOff { switches: off.to_vec(), kinds_off }).into_iter().map(one).collect()
     }
 
     fn items<'a>(

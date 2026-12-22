@@ -236,9 +236,9 @@ impl Modules {
         };
         let theirs = |m: &Arc<Running>| {
             let all = m.routes.iter().flat_map(|r| r.all()).filter(has);
-            let there = |op: &&Op| m.guards.allow(&person.limits, Want::Operation(&op.id));
+            let there = |op: &&Op| m.guards.allow(&crate::guard::parts_off(person), Want::Operation(&op.id));
             Views {
-                manifest: m.guards.manifest_for(&m.manifest, &person.limits),
+                manifest: m.guards.manifest_for(&m.manifest, &crate::guard::parts_off(person)),
                 operations: all.filter(there).cloned().collect(),
             }
         };
@@ -347,7 +347,7 @@ impl Modules {
     /// Whether a view of a module that is on is a reader of books of this format, for this person.
     pub fn reads_format(&self, id: &str, view: &str, format: &str, person: &Person) -> bool {
         self.module_on(id).is_ok_and(|m| {
-            let theirs = m.guards.manifest_for(&m.manifest, &person.limits);
+            let theirs = m.guards.manifest_for(&m.manifest, &crate::guard::parts_off(person));
             let mut entries = theirs.extends.readers.iter().filter(|r| r.view == view);
             entries.any(|r| r.formats.iter().any(|f| f.trim_start_matches('.').eq_ignore_ascii_case(format)))
         })
@@ -508,7 +508,7 @@ impl Modules {
         let s = schema(&dir, &m).map_err(db)?;
         let routes = guard::routes(&dir, &m).map_err(db)?;
         let guards = Guards::new(&m, routes.as_ref(), &guard::screens(&dir, &m));
-        let theirs = guards.manifest_for(&m, &person.limits).settings_pages;
+        let theirs = guards.manifest_for(&m, &crate::guard::parts_off(person)).settings_pages;
         Ok((s.map(Arc::new), Pages { all: m.settings_pages, theirs }))
     }
 

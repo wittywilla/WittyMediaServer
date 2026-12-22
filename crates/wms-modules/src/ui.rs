@@ -21,7 +21,7 @@ use crate::{
     Came, Modules, ROUTE_TIME, Running, asked,
     failure::{Failure, explain},
     guard,
-    guard::Want,
+    guard::{PartsOff, Want},
 };
 
 /// The most items one call asks a module's data source for, as the Module API says.
@@ -222,9 +222,9 @@ fn needs_password<'a>(id: &str, command: &str, files: impl IntoIterator<Item = O
     })
 }
 
-/// A module's screens files as someone with these parental switches off gets them, with each command that names one of
+/// A module's screens files as someone with this off gets them, with each command that names one of
 /// its operations given that operation's address, and the commands by the operation they call.
-pub(crate) fn screens(id: &str, m: &Running, off: &[String]) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
+pub(crate) fn screens(id: &str, m: &Running, off: &PartsOff) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
     let operation = |name: &str| {
         let op = m.routes.as_ref().map(Routes::all)?.iter().find(|o| o.id == name)?;
         Some((op.method.clone(), op.path.clone()))
@@ -281,9 +281,8 @@ impl Modules {
         self.0.generation.load(Ordering::Acquire)
     }
 
-    /// What every module that is on brings to the pages, for someone with these parental switches off (each with its
-    /// module's id before it). It reads their packages, so it belongs on a blocking thread.
-    pub fn brought(&self, off: &[String]) -> Vec<Brought> {
+    /// What every module that is on brings to the pages, for someone with this off. It reads their packages, so it belongs on a blocking thread.
+    pub fn brought(&self, off: &PartsOff) -> Vec<Brought> {
         let on: Vec<(String, Arc<Running>)> = {
             let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
             running.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
@@ -323,7 +322,7 @@ impl Modules {
     ) -> Result<Found, Unanswered> {
         let m = self.on(id).map_err(|_| Unanswered::Off)?;
         // A source that is off for this person answers as one with nothing in it, wherever its section is.
-        if !m.guards.allow(&who.person.limits, Want::Source(source)) {
+        if !m.guards.allow(&guard::parts_off(&who.person), Want::Source(source)) {
             return Ok(Found::default());
         }
         let name = m.manifest.name.clone();

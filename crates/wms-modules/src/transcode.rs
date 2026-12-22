@@ -1536,7 +1536,7 @@ impl Inner {
             if !may && let Some(owned) = self.keep_from(&id, |b| theirs(b) == Some(session)) {
                 let module = owned.module.clone();
                 self.end(&id, owned).await;
-                self.tell_ended(&module, &id, wms_live::End::Stopped);
+                self.tell_ended(&module, &id, "stopped");
             }
         }
     }
@@ -1603,7 +1603,7 @@ impl Inner {
                 tokio::spawn(async move {
                     let module = owned.module.clone();
                     inner.end(&id, owned).await;
-                    inner.tell_ended(&module, &id, wms_live::End::Stopped);
+                    inner.tell_ended(&module, &id, "stopped");
                 });
                 return;
             }

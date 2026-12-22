@@ -155,7 +155,7 @@ impl Inner {
         Sockets::address(op, &w)?;
         let person = self.person_now(c).await?;
         let want = Want::Operation(&op.id);
-        if person.as_ref().is_some_and(|p| !m.guards.allow(&p.limits, want)) {
+        if person.as_ref().is_some_and(|p| !m.guards.allow(&guard::parts_off(p), want)) {
             return Err(guard::refused(want));
         }
         let slot = m.sockets.slot()?;

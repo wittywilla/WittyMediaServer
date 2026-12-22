@@ -169,6 +169,7 @@ paths:
         - { name: cat, in: query, schema: { type: string }, description: 'Areas, separated by commas.' }
         - { name: session, in: query, schema: { type: string }, description: 'Only this session. Looks in the files too.' }
         - { name: module, in: query, schema: { type: string } }
+        - { name: request, in: query, schema: { type: string }, description: 'Only what was said while this request was handled: the X-Request-Id of its answer. Looks in the files too.' }
         - { name: kind, in: query, schema: { type: string }, description: 'A kind of work from LogSettings.kinds, or audit.' }
         - { name: q, in: query, schema: { type: string }, description: 'Text to look for.' }
         - { name: after, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: 'Only what came after this number: to follow the log.' }
@@ -715,6 +716,8 @@ components:
         flight: { type: boolean, description: 'Whether the last minutes are kept in memory for when something goes wrong.' }
         trace: { type: boolean, description: 'Whether the execution trace of the last seconds is kept.' }
         kinds: { type: array, items: { $ref: '#/components/schemas/SessionKind' } }
+        maxSize: { type: integer, format: int64, description: 'The most bytes of log files kept. The oldest go first.' }
+        keepDays: { type: integer, format: int32, description: 'How many days of log files are kept, today included.' }
     ModuleLogChange:
       type: object
       description: How to log one module. Both left out takes its own settings away.
@@ -736,6 +739,8 @@ components:
         recordMinutes: { type: integer, format: int32, minimum: 0, maximum: 240, description: 'Record everything for this long. 0 stops.' }
         flight: { type: boolean }
         trace: { type: boolean }
+        maxSize: { type: integer, format: int64, minimum: 20971520, maximum: 1099511627776, description: 'The most bytes of log files to keep. What is beyond it is deleted at once, oldest first.' }
+        keepDays: { type: integer, format: int32, minimum: 1, maximum: 3650, description: 'How many days of log files to keep, today included. Older ones are deleted at once.' }
     LogAttr:
       type: object
       description: One detail of a log entry.
@@ -756,6 +761,7 @@ components:
         attrs: { type: array, items: { $ref: '#/components/schemas/LogAttr' } }
         session: { type: string }
         module: { type: string }
+        request: { type: string, description: 'The request that was being handled: the X-Request-Id of its answer. On what an app reports, the request that failed.' }
         audit: { type: boolean }
         explain: { $ref: '#/components/schemas/LogExplanation' }
     LogExplanation:

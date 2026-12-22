@@ -130,11 +130,19 @@ components:
         files: { type: integer, format: int64 }
         bytes: { type: integer, format: int64 }
         error: { type: string, description: 'What went wrong, in words.' }
+    DataChosenBy:
+      type: string
+      enum: [default, file, environment, command, moved, portable, install, container, service]
+      description: >-
+        What decided the data folder: nothing (the system's usual place), the settings file, an environment variable, the
+        command line, a choice made in setup or Settings, a portable server's own folder, data found in the install
+        folder, a container's volume, or the folder of the package's service.
     DataLocation:
       type: object
       required: [path, movable, ask, files, bytes, options, apart]
       properties:
         path: { type: string, description: The data folder. }
+        chosenBy: { $ref: '#/components/schemas/DataChosenBy' }
         movable: { type: boolean }
         why: { type: string, description: 'Why it can''t be moved from here, in a sentence.' }
         ask: { type: boolean, description: 'Setup should ask where to keep the data: the server is new and nothing chose.' }

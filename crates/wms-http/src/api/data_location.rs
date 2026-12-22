@@ -98,6 +98,7 @@ impl KeptPlace {
             bytes: count(bytes),
             synced_by: self.synced(&place.data),
             options: if movable.is_ok() { place.options().into_iter().map(option).collect() } else { Vec::new() },
+            chosen_by: Some(super::upkeep_extra::chosen_by(self.from())),
             apart: place.apart.iter().map(|p| text(p)).collect(),
             waiting: movedata::pending(&place.data).map(|r| text(&r.to)),
             last: movedata::last(&place.data).map(result),

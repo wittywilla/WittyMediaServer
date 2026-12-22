@@ -15,10 +15,12 @@ pub mod crashes;
 pub mod explain;
 mod hub;
 pub mod level;
+pub mod limits;
 pub mod proc;
 pub mod query;
 pub mod record;
 pub mod redact;
+pub mod request;
 pub mod sanitize;
 pub mod settings;
 pub mod trace;
@@ -30,10 +32,11 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 pub use hub::{HubLayer, Logger, ModuleActivity, ModuleLog, logger};
 pub use level::{CATEGORIES, Category, Level};
+pub use limits::Limits;
 pub use record::Record;
 pub use settings::Settings;
 
-/// How many days of log files are kept.
+/// How many days of log files are kept, unless the owner chose.
 pub const KEPT: usize = 14;
 
 /// Why logging couldn't start.

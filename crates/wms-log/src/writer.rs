@@ -20,9 +20,11 @@ use std::{
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde::Serialize;
 
-/// Start a new file after this many bytes.
+use crate::limits::{self, Limits};
+
+/// Start a new file after this many bytes, or sooner when little is kept ([`Limits::file_size`]).
 pub const MAX_FILE: u64 = 20 << 20;
-/// Keep the newest files that fit in this, whatever their age.
+/// Keep the newest files that fit in this, whatever their age, unless the owner chose.
 pub const MAX_TOTAL: u64 = 200 << 20;
 /// How many lines wait for the folder, at most.
 const WAITING: usize = 4096;
@@ -54,6 +56,8 @@ pub struct Health {
     pub low_disk: bool,
     /// Lines left out because the drive is nearly full.
     pub quieted: u64,
+    /// How much is kept.
+    pub limits: Limits,
 }
 
 pub(crate) enum Msg {
@@ -61,6 +65,7 @@ pub(crate) enum Msg {
     Line(Date, String, bool),
     Flush(SyncSender<()>),
     Dir(PathBuf, SyncSender<Result<(), String>>),
+    Limits(Limits),
     Stop,
 }
 
@@ -88,34 +93,7 @@ pub fn file_name(day: Date, part: u32) -> String {
 
 /// Whether a file name is one of the server's log files.
 pub fn is_log_file(name: &str) -> bool {
-    name.starts_with("server-") && name.ends_with(".log")
-}
-
-/// Deletes the log files that are too old or beyond the size limit; returns how many went.
-pub fn clean(dir: &Path, keep_days: usize, max_total: u64) -> usize {
-    let mut files: Vec<(String, u64, PathBuf)> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().into_owned();
-            is_log_file(&name).then(|| (name, e.metadata().map_or(0, |m| m.len()), e.path()))
-        })
-        .collect();
-    files.sort_by(|a, b| b.0.cmp(&a.0)); // newest name first (dates sort as text)
-    let (mut total, mut days, mut removed, mut last_day) = (0u64, 0usize, 0, String::new());
-    for (name, size, path) in files {
-        let day = name.chars().skip(7).take(10).collect::<String>();
-        if day != last_day {
-            days += 1;
-            last_day = day;
-        }
-        total += size;
-        if (days > keep_days || total > max_total) && fs::remove_file(path).is_ok() {
-            removed += 1;
-        }
-    }
-    removed
+    limits::day_and_part(name).is_some()
 }
 
 struct State {
@@ -127,6 +105,8 @@ struct State {
     free: Arc<OnceLock<FreeBytes>>,
     looked: Option<Instant>,
     low: bool,
+    /// How much is kept. Until the owner's choice is known nothing is deleted, or a start would clean by the defaults.
+    limits: Option<Limits>,
 }
 
 impl State {
@@ -146,13 +126,30 @@ impl State {
         Ok(())
     }
 
+    fn file_size(&self) -> u64 {
+        self.limits.unwrap_or_default().file_size()
+    }
+
+    /// Deletes what is beyond the owner's limits.
+    fn clean(&self, today: Date) {
+        if let Some(limits) = self.limits {
+            self.clean_to(today, limits);
+        }
+    }
+
+    fn clean_to(&self, today: Date, limits: Limits) {
+        let growing = self.file.as_ref().map(|(day, part, ..)| file_name(*day, *part));
+        limits::clean(&self.dir, today, limits, growing.as_deref());
+    }
+
     fn open(&mut self, day: Date) -> Result<(), String> {
         check_dir(&self.dir)?;
-        let mut part = 1;
+        // On from the newest part: the earlier ones may have been cleaned away.
+        let mut part = limits::newest_part(&self.dir, day);
         loop {
             let path = self.dir.join(file_name(day, part));
             let size = fs::metadata(&path).map_or(0, |m| m.len());
-            if size >= MAX_FILE {
+            if size >= self.file_size() {
                 part += 1;
                 continue;
             }
@@ -162,14 +159,14 @@ impl State {
                 .open(&path)
                 .map_err(|e| format!("{}: {e}", path.display()))?;
             self.file = Some((day, part, size, BufWriter::new(f)));
-            clean(&self.dir, crate::KEPT, MAX_TOTAL);
+            self.clean(day);
             return Ok(());
         }
     }
 
     fn write(&mut self, day: Date, line: &str) -> Result<(), String> {
         let need_new = match &self.file {
-            Some((d, _, size, _)) => *d != day || *size >= MAX_FILE,
+            Some((d, _, size, _)) => *d != day || *size >= self.file_size(),
             None => true,
         };
         if need_new {
@@ -201,7 +198,8 @@ impl State {
             if low {
                 let (free_mb, dir) = (free.unwrap_or(0) >> 20, self.dir.display());
                 tracing::error!(target: "server", free_mb, %dir, "the drive the logs are on is nearly full: only warnings and errors are written");
-                clean(&self.dir, crate::KEPT, MAX_FILE);
+                let keep_days = self.limits.map_or(limits::MOST_DAYS, |l| l.keep_days);
+                self.clean_to(day_of(Timestamp::now()), Limits { max_size: MAX_FILE, keep_days });
             } else {
                 tracing::info!(target: "server", "the drive the logs are on has room again");
             }
@@ -264,6 +262,7 @@ impl Writer {
             free: free.clone(),
             looked: None,
             low: false,
+            limits: None,
         };
         if let Err(e) = check_dir(dir) {
             state.set_problem(Some(e));
@@ -292,6 +291,12 @@ impl Writer {
         wait.recv_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?
     }
 
+    /// Changes how much is kept. What is beyond it goes at once.
+    pub(crate) fn set_limits(&self, limits: Limits) {
+        self.health.lock().unwrap_or_else(PoisonError::into_inner).limits = limits;
+        let _ = self.tx.send(Msg::Limits(limits));
+    }
+
     pub(crate) fn stop(&self) {
         let _ = self.tx.send(Msg::Stop);
         if let Some(t) = self.thread.lock().unwrap_or_else(PoisonError::into_inner).take() {
@@ -318,6 +323,10 @@ fn run(state: &mut State, rx: &Receiver<Msg>) {
             Ok(Msg::Line(day, line, important)) => state.put(day, line, important),
             Ok(Msg::Dir(dir, ack)) => {
                 let _ = ack.send(state.move_to(dir));
+            }
+            Ok(Msg::Limits(limits)) => {
+                state.limits = Some(limits);
+                state.clean(day_of(Timestamp::now()));
             }
             Ok(Msg::Flush(ack)) => {
                 state.retry();
@@ -387,12 +396,12 @@ mod tests {
         w.flush();
         let text = fs::read_to_string(dir.path().join(file_name(today(), 1))).expect("file");
         assert_eq!(text, "one\ntwo\n");
-        w.stop();
         for d in 1..=20 {
             fs::write(dir.path().join(format!("server-2020-01-{d:02}.log")), "x").expect("write");
         }
-        let removed = clean(dir.path(), 14, MAX_TOTAL);
-        assert_eq!(removed, 7); // 21 days of files, 14 kept
+        w.set_limits(Limits::default());
+        w.stop();
+        assert_eq!(fs::read_dir(dir.path()).expect("folder").count(), 1, "only today's is left");
     }
 
     #[test]

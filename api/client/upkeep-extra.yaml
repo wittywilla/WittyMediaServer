@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# The server's settings file (config.toml). openapi.yaml says how these files fit together.
+paths:
+  /settings-file:
+    get:
+      operationId: getSettingsFile
+      tags: [upkeep-extra]
+      summary: Where the server's settings file is, and what is wrong in it.
+      description: >-
+        The file is read again for each answer, so a mistake shows as soon as it is saved. The server doesn't start with
+        a file that has mistakes, so these are what the next start would stop at.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SettingsFile' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    SettingsFile:
+      type: object
+      required: [path, exists, mistakes]
+      properties:
+        path: { type: string, description: 'The whole path. Without a file, where one would be read from.' }
+        exists: { type: boolean }
+        unreadable: { type: string, description: 'Why it can''t be read, when it can''t.' }
+        mistakes: { type: array, items: { $ref: '#/components/schemas/SettingsFileMistake' }, description: In the order of the file. }
+    SettingsFileMistake:
+      type: object
+      required: [kind, message]
+      properties:
+        kind: { $ref: '#/components/schemas/SettingsFileMistakeKind' }
+        line: { type: integer, format: int32, description: 'The line, from 1.' }
+        key: { type: string, description: The setting as the file names it. }
+        message: { type: string, description: 'What is wrong, in a sentence.' }
+    SettingsFileMistakeKind:
+      type: string
+      enum: [name, value, syntax]
+      description: A name the server doesn't know, a value the setting can't have, or text that isn't a settings file.

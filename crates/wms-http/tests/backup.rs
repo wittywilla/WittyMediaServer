@@ -425,25 +425,6 @@ async fn every_table_of_a_full_server_is_in_a_part_of_a_backup_or_never() {
 }
 
 #[tokio::test]
-async fn a_reset_needs_the_word_a_confirmed_session_and_waits_for_the_restart() {
-    let server = Server::start().await;
-    let owner = server.owner().await;
-    let ask = |word: &str, delete: Option<bool>| ResetRequest { confirm: word.into(), delete };
-    assert_eq!(code(owner.reset_server(&ask("reset please", None)).await), "invalid", "the word is checked first");
-    assert_eq!(code(owner.reset_server(&ask("RESET", None)).await), "confirm_needed");
-    assert!(!server.data.join("reset-request.json").exists());
-    confirm(&owner).await;
-    assert!(owner.reset_server(&ask("RESET", None)).await.unwrap().restarting);
-    let kept = std::fs::read_to_string(server.data.join("reset-request.json")).unwrap();
-    assert!(kept.contains("keep-copy"), "a copy is kept unless it is asked not to: {kept}");
-    tokio::time::timeout(Duration::from_secs(5), server.network.restart_asked()).await.unwrap();
-    // Asking again with delete replaces what waits.
-    owner.reset_server(&ask("RESET", Some(true))).await.unwrap();
-    let kept = std::fs::read_to_string(server.data.join("reset-request.json")).unwrap();
-    assert!(kept.contains("\"delete\""), "{kept}");
-}
-
-#[tokio::test]
 async fn backups_start_off_with_the_documented_parts_and_the_schedule_is_range_checked() {
     let server = Server::start().await;
     let owner = server.owner().await;

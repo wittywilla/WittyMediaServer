@@ -62,6 +62,10 @@ pub struct App {
     backup: Option<wms_backup::Service>,
     /// Logs, crash reports, system facts and statistics, once the server has started them.
     diag: Option<wms_diag::service::Diag>,
+    /// The doctor, for the repair page.
+    repair: Option<wms_diag::doctor::Service>,
+    /// What a reset starts over, for the reset page.
+    reset: Option<wms_backup::reset::Folders>,
     /// Notifications. Without it their operations answer 503.
     notify: Option<wms_notify::Service>,
     /// Remote access. Without it its operations answer 503.
@@ -144,6 +148,8 @@ impl App {
             updater: None,
             backup: None,
             diag: None,
+            repair: None,
+            reset: None,
             diagnoser: None,
             notify: None,
             remote: None,
@@ -256,6 +262,18 @@ impl App {
         std::sync::Arc::new(self.uploads.clone())
     }
 
+    /// Lets the routes under `/repair` look at and fix this server.
+    pub fn repair(mut self, service: wms_diag::doctor::Service) -> App {
+        self.repair = Some(service);
+        self
+    }
+
+    /// Lets the routes under `/reset` start the server's data over.
+    pub fn reset(mut self, folders: wms_backup::reset::Folders) -> App {
+        self.reset = Some(folders);
+        self
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
         // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml), the
@@ -299,7 +317,11 @@ impl App {
             .layer(
                 CompressionLayer::new().compress_when(
                     tower_http::compression::DefaultPredicate::new()
-                        .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
+                        .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip"))
+                        // The speed test's zeros would shrink to nothing.
+                        .and(tower_http::compression::predicate::NotForContentType::const_new(
+                            "application/octet-stream",
+                        )),
                 ),
             );
         if let Some(remote) = remote {

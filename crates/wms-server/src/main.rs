@@ -338,6 +338,9 @@ async fn start(
         let core = core.clone();
         tokio::spawn(async move { m.look_after(move || core.update_check_enabled()).await })
     });
+    let live = commands::features::Live::new(modules.clone(), Some(p2p.clone()));
+    let doctor =
+        wms_diag::doctor::Service::of_server(commands::doctor_settings(&config, address), std::sync::Arc::new(live));
     let counted = core.clone();
     let mut app = App::new(core, instance, network)
         .setup_from_home(config.setup_from_home)
@@ -345,7 +348,9 @@ async fn start(
         .diagnoser(diagnoser)
         .data_place(wms_http::DataPlace::new(&config))
         .allow_network_paths(config.allow_network_paths)
-        .web_folder(config.dev.then(|| "web/dist-app".into()));
+        .web_folder(config.dev.then(|| "web/dist-app".into()))
+        .repair(doctor)
+        .reset(commands::reset_folders(&config));
     if let Some(m) = modules.clone() {
         // The files sent for modules' commands are read from the upload store.
         m.uploads(app.module_uploads());

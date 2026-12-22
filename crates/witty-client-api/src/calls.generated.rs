@@ -295,14 +295,26 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["backup", "undo"])?, Some(body)).await
     }
 
-    /// Start the server's data over, as a new install, when it next starts, and restart. Takes a confirmed session.
-    pub async fn reset_server(&self, body: &ResetRequest) -> Result<Restarting, Error> {
-        self.send(Method::POST, path(&["reset"])?, Some(body)).await
-    }
-
     /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
     pub async fn restore_reset_copy(&self, body: &BackupUndo) -> Result<Restarting, Error> {
         self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
+    }
+
+    /// Whether the server could answer on a port. Nothing is saved.
+    pub async fn check_port(&self, body: &PortCheckRequest) -> Result<PortCheck, Error> {
+        self.send(Method::POST, path(&["network", "check"])?, Some(body)).await
+    }
+
+    /// Zeros to download, to measure the connection.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn speed_test_path(&self, query: &SpeedTestQuery) -> Result<String, Error> {
+        with_query(path(&["playback", "speedtest"])?, query)
+    }
+
+    /// The built-in device profiles, and the picture sizes a player's quality menu offers.
+    pub async fn list_playback_profiles(&self) -> Result<PlaybackProfiles, Error> {
+        self.send(Method::GET, path(&["playback", "profiles"])?, None::<&()>).await
     }
 
     /// Where the server's data is, the places it can move to, and how the last move went.
@@ -890,6 +902,51 @@ impl<T: Transport> Client<T> {
     /// Start an outside test: a one-time address that something outside the house has to visit, such as a phone on mobile data. It lasts 15 minutes. 400 unless the address is one of the status's addresses.
     pub async fn start_remote_test(&self, body: &RemoteTestStart) -> Result<RemoteTest, Error> {
         self.send(Method::POST, path(&["remote", "test"])?, Some(body)).await
+    }
+
+    /// The repair page: the last check, the fixes on offer, the work going on and any repair waiting.
+    pub async fn get_repair(&self) -> Result<RepairView, Error> {
+        self.send(Method::GET, path(&["repair"])?, None::<&()>).await
+    }
+
+    /// Look for trouble, with all the checks or some.
+    pub async fn run_health_checks(&self, body: &RepairCheckRequest) -> Result<RepairView, Error> {
+        self.send(Method::POST, path(&["repair", "check"])?, Some(body)).await
+    }
+
+    /// Apply fixes from the last check, by key or every safe one.
+    pub async fn apply_repair_fixes(&self, body: &RepairFixRequest) -> Result<RepairView, Error> {
+        self.send(Method::POST, path(&["repair", "fix"])?, Some(body)).await
+    }
+
+    /// A drive or folder moved: see what would change, or point the records at the new place.
+    pub async fn remap_folder(&self, body: &RemapRequest) -> Result<RemapPlan, Error> {
+        self.send(Method::POST, path(&["repair", "remap"])?, Some(body)).await
+    }
+
+    /// Restart so that a rebuilt database takes over.
+    pub async fn restart_for_repair(&self) -> Result<Restarting, Error> {
+        self.send(Method::POST, path(&["repair", "restart"])?, None::<&()>).await
+    }
+
+    /// Starting over: the copies kept, a reset that waits, how the last went and why one can't run.
+    pub async fn get_reset(&self) -> Result<ResetView, Error> {
+        self.send(Method::GET, path(&["reset"])?, None::<&()>).await
+    }
+
+    /// Start the server's data over, and restart.
+    pub async fn request_reset(&self, body: &ResetAsk) -> Result<Restarting, Error> {
+        self.send(Method::POST, path(&["reset"])?, Some(body)).await
+    }
+
+    /// Delete a copy kept by an earlier reset for good. Takes a confirmed session.
+    pub async fn delete_reset_copy(&self, name: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["reset", "copies", name])?, None::<&()>).await
+    }
+
+    /// Take back a reset that waits for the next start.
+    pub async fn cancel_reset(&self) -> Result<Cancelled, Error> {
+        self.send(Method::DELETE, path(&["reset", "request"])?, None::<&()>).await
     }
 
     /// A page built for this person and this device, as an SDUI document. The first page is called home.

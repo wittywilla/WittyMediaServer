@@ -33,6 +33,8 @@ pub struct Hooks {
     pub module_host: Option<Arc<dyn ModuleHost>>,
     /// The metadata area's tables.
     pub metadata: Option<Arc<dyn MetadataSource>>,
+    /// Every part of the database the server keeps tables in, for a rebuild.
+    pub areas: Vec<wms_db::Area>,
     /// Windows' Smart App Control.
     pub app_control: Option<Arc<dyn AppControl>>,
 }
@@ -179,6 +181,7 @@ fn make_env(options: wms_config::Options, hooks: &Hooks, try_port: bool) -> Resu
     if let Some(m) = &hooks.metadata {
         env.metadata = Arc::clone(m);
     }
+    env.areas = hooks.areas.clone();
     env.app_control = hooks.app_control.clone();
     Ok(env)
 }

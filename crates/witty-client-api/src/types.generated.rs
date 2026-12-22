@@ -2779,26 +2779,6 @@ impl Validate for BackupUndo {
     }
 }
 
-/// `ResetRequest`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ResetRequest {
-    /// The word RESET, typed to be sure.
-    pub confirm: String,
-    /// Keep no copy, and remove earlier copies too. Off by default.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delete: Option<bool>,
-}
-
-impl Validate for ResetRequest {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.confirm;
-        check::length(v, None, Some(20), &format!("{at}/confirm"))?;
-
-        Ok(())
-    }
-}
-
 /// `Restarting`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Restarting {
@@ -2820,6 +2800,103 @@ pub struct Cancelled {
 }
 
 impl Validate for Cancelled {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PortCheckRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortCheckRequest {
+    /// `port`
+    pub port: i64,
+}
+
+impl Validate for PortCheckRequest {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PortCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PortCheck {
+    /// Why the server couldn't answer there. Empty when it could.
+    pub problems: Vec<String>,
+    /// Worth knowing, though it would work.
+    pub warnings: Vec<String>,
+}
+
+impl Validate for PortCheck {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `PlaybackProfiles`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaybackProfiles {
+    /// `profiles`
+    pub profiles: Vec<BuiltInProfile>,
+    /// Largest first.
+    pub qualities: Vec<PictureQuality>,
+}
+
+impl Validate for PlaybackProfiles {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.profiles;
+        {
+            let at = &format!("{at}/profiles");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.qualities;
+        {
+            let at = &format!("{at}/qualities");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `BuiltInProfile`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BuiltInProfile {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `device`
+    pub device: PlaybackDevice,
+}
+
+impl Validate for BuiltInProfile {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.device;
+        v.validate(&format!("{at}/device"))?;
+
+        Ok(())
+    }
+}
+
+/// `PictureQuality`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PictureQuality {
+    /// `name`
+    pub name: String,
+    /// `height`
+    pub height: i32,
+    /// Picture and sound together, at most.
+    pub kbps: i32,
+}
+
+impl Validate for PictureQuality {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -9820,6 +9897,755 @@ impl Validate for RemoteEnded {
     }
 }
 
+/// `RepairArea`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepairArea {
+    /// `data`
+    #[serde(rename = "data")]
+    Data,
+    /// `metadata`
+    #[serde(rename = "metadata")]
+    Metadata,
+    /// `modules`
+    #[serde(rename = "modules")]
+    Modules,
+    /// `install`
+    #[serde(rename = "install")]
+    Install,
+    /// `features`
+    #[serde(rename = "features")]
+    Features,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RepairArea {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Data => "data",
+            Self::Metadata => "metadata",
+            Self::Modules => "modules",
+            Self::Install => "install",
+            Self::Features => "features",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RepairArea {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of data, metadata, modules, install, features")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RepairSeverity`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepairSeverity {
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// `info`
+    #[serde(rename = "info")]
+    Info,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `problem`
+    #[serde(rename = "problem")]
+    Problem,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RepairSeverity {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Info => "info",
+            Self::Warn => "warn",
+            Self::Problem => "problem",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RepairSeverity {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of ok, info, warn, problem")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// safe loses nothing. careful changes data after a safety copy. manual is for a person to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepairSafety {
+    /// `safe`
+    #[serde(rename = "safe")]
+    Safe,
+    /// `careful`
+    #[serde(rename = "careful")]
+    Careful,
+    /// `manual`
+    #[serde(rename = "manual")]
+    Manual,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RepairSafety {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Safe => "safe",
+            Self::Careful => "careful",
+            Self::Manual => "manual",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RepairSafety {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of safe, careful, manual")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RepairDoing`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RepairDoing {
+    /// `check`
+    #[serde(rename = "check")]
+    Check,
+    /// `fix`
+    #[serde(rename = "fix")]
+    Fix,
+    /// `remap`
+    #[serde(rename = "remap")]
+    Remap,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl RepairDoing {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Check => "check",
+            Self::Fix => "fix",
+            Self::Remap => "remap",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for RepairDoing {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of check, fix, remap")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `RepairRunning`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairRunning {
+    /// `doing`
+    pub doing: RepairDoing,
+    /// What it is looking at, in words.
+    pub step: String,
+    /// `percent`
+    pub percent: i32,
+}
+
+impl Validate for RepairRunning {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.doing;
+        v.validate(&format!("{at}/doing"))?;
+
+        Ok(())
+    }
+}
+
+/// `RepairCheckInfo`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairCheckInfo {
+    /// `id`
+    pub id: String,
+    /// `area`
+    pub area: RepairArea,
+    /// A question in plain words.
+    pub title: String,
+}
+
+impl Validate for RepairCheckInfo {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.area;
+        v.validate(&format!("{at}/area"))?;
+
+        Ok(())
+    }
+}
+
+/// `RepairChecked`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairChecked {
+    /// `id`
+    pub id: String,
+    /// `area`
+    pub area: RepairArea,
+    /// `title`
+    pub title: String,
+    /// `found`
+    pub found: i32,
+}
+
+impl Validate for RepairChecked {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.area;
+        v.validate(&format!("{at}/area"))?;
+
+        Ok(())
+    }
+}
+
+/// `RepairOption`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairOption {
+    /// `id`
+    pub id: String,
+    /// `label`
+    pub label: String,
+    /// `what`
+    pub what: String,
+    /// It goes online.
+    pub network: bool,
+}
+
+impl Validate for RepairOption {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RepairIssue`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairIssue {
+    /// The same trouble has the same key on the next check.
+    pub key: String,
+    /// `check`
+    pub check: String,
+    /// `area`
+    pub area: RepairArea,
+    /// `severity`
+    pub severity: RepairSeverity,
+    /// `title`
+    pub title: String,
+    /// What was found.
+    pub what: String,
+    /// What the fix does, or what is wanted of the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+    /// `safety`
+    pub safety: RepairSafety,
+    /// `canFix`
+    #[serde(rename = "canFix")]
+    pub can_fix: bool,
+    /// The check couldn't run.
+    #[serde(rename = "notChecked")]
+    pub not_checked: bool,
+    /// The fix needs an answer; remap is the new place of a folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<String>,
+    /// `steps`
+    pub steps: Vec<String>,
+    /// `details`
+    pub details: Vec<String>,
+    /// `names`
+    pub names: Vec<String>,
+    /// `count`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<i64>,
+    /// How many names and details were left out.
+    pub more: i64,
+    /// `options`
+    pub options: Vec<RepairOption>,
+}
+
+impl Validate for RepairIssue {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.area;
+        v.validate(&format!("{at}/area"))?;
+
+        let v = &self.severity;
+        v.validate(&format!("{at}/severity"))?;
+
+        let v = &self.safety;
+        v.validate(&format!("{at}/safety"))?;
+
+        let v = &self.options;
+        {
+            let at = &format!("{at}/options");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RepairReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairReport {
+    /// `at`
+    pub at: String,
+    /// `tookMs`
+    #[serde(rename = "tookMs")]
+    pub took_ms: i64,
+    /// `checks`
+    pub checks: Vec<RepairChecked>,
+    /// Worst first.
+    pub issues: Vec<RepairIssue>,
+    /// `problems`
+    pub problems: i32,
+    /// `warnings`
+    pub warnings: i32,
+    /// `notes`
+    pub notes: i32,
+    /// `fixable`
+    pub fixable: i32,
+}
+
+impl Validate for RepairReport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.checks;
+        {
+            let at = &format!("{at}/checks");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.issues;
+        {
+            let at = &format!("{at}/issues");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `RepairFixResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairFixResult {
+    /// `key`
+    pub key: String,
+    /// `title`
+    pub title: String,
+    /// `ok`
+    pub ok: bool,
+    /// What was done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<String>,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Where the safety copy is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// It takes over at the next start.
+    pub restart: bool,
+}
+
+impl Validate for RepairFixResult {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RepairOutcome`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairOutcome {
+    /// `ok`
+    pub ok: bool,
+    /// Where the old files are, in the data folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `at`
+    pub at: String,
+}
+
+impl Validate for RepairOutcome {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `RepairView`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepairView {
+    /// The checks there are.
+    pub available: Vec<RepairCheckInfo>,
+    /// `running`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running: Option<RepairRunning>,
+    /// `report`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<RepairReport>,
+    /// `results`
+    pub results: Vec<RepairFixResult>,
+    /// A rebuilt database waits for the next start.
+    #[serde(rename = "restartNeeded")]
+    pub restart_needed: bool,
+    /// `lastRepair`
+    #[serde(rename = "lastRepair")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_repair: Option<RepairOutcome>,
+}
+
+impl Validate for RepairView {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.available;
+        {
+            let at = &format!("{at}/available");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.running {
+            v.validate(&format!("{at}/running"))?;
+        }
+        if let Some(v) = &self.report {
+            v.validate(&format!("{at}/report"))?;
+        }
+        let v = &self.results;
+        {
+            let at = &format!("{at}/results");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.last_repair {
+            v.validate(&format!("{at}/lastRepair"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RepairCheckRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RepairCheckRequest {
+    /// Check ids or areas. Left out or empty, every check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<Vec<String>>,
+}
+
+impl Validate for RepairCheckRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.only {
+            check::count(v.len(), None, Some(100), &format!("{at}/only"))?;
+            {
+                let at = &format!("{at}/only");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(60), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `RepairFixRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct RepairFixRequest {
+    /// `keys`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<Vec<String>>,
+    /// Every fix that loses nothing too.
+    #[serde(rename = "allSafe")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all_safe: Option<bool>,
+    /// Another way of fixing that the one issue named offers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
+}
+
+impl Validate for RepairFixRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.keys {
+            check::count(v.len(), None, Some(500), &format!("{at}/keys"))?;
+            {
+                let at = &format!("{at}/keys");
+                for (i, v) in v.iter().enumerate() {
+                    check::length(v, None, Some(1000), &format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.option {
+            check::length(v, None, Some(60), &format!("{at}/option"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `RemapRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemapRequest {
+    /// `from`
+    pub from: String,
+    /// `to`
+    pub to: String,
+    /// False only shows what would change.
+    pub apply: bool,
+}
+
+impl Validate for RemapRequest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.from;
+        check::length(v, Some(1), Some(4096), &format!("{at}/from"))?;
+
+        let v = &self.to;
+        check::length(v, Some(1), Some(4096), &format!("{at}/to"))?;
+
+        Ok(())
+    }
+}
+
+/// `RemapPlan`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemapPlan {
+    /// `from`
+    pub from: String,
+    /// `to`
+    pub to: String,
+    /// Library folders that change.
+    pub roots: i64,
+    /// Every value that would change.
+    pub rows: i64,
+    /// `checked`
+    pub checked: i64,
+    /// `found`
+    pub found: i64,
+    /// `sample`
+    pub sample: Vec<String>,
+    /// `notFound`
+    #[serde(rename = "notFound")]
+    pub not_found: Vec<String>,
+    /// `canApply`
+    #[serde(rename = "canApply")]
+    pub can_apply: bool,
+    /// `why`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// `applied`
+    pub applied: bool,
+    /// Where the safety copy is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+}
+
+impl Validate for RemapPlan {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ResetMode`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ResetMode {
+    /// `keep-copy`
+    #[serde(rename = "keep-copy")]
+    KeepCopy,
+    /// `delete`
+    #[serde(rename = "delete")]
+    Delete,
+    /// `restore`
+    #[serde(rename = "restore")]
+    Restore,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ResetMode {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::KeepCopy => "keep-copy",
+            Self::Delete => "delete",
+            Self::Restore => "restore",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ResetMode {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of keep-copy, delete, restore")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `ResetCopy`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResetCopy {
+    /// `name`
+    pub name: String,
+    /// `at`
+    pub at: String,
+    /// `bytes`
+    pub bytes: i64,
+}
+
+impl Validate for ResetCopy {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ResetWaiting`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResetWaiting {
+    /// `mode`
+    pub mode: ResetMode,
+    /// `copy`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// `at`
+    pub at: String,
+}
+
+impl Validate for ResetWaiting {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.mode;
+        v.validate(&format!("{at}/mode"))?;
+
+        Ok(())
+    }
+}
+
+/// `ResetOutcome`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResetOutcome {
+    /// `ok`
+    pub ok: bool,
+    /// `mode`
+    pub mode: ResetMode,
+    /// `copy`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// `error`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// `notes`
+    pub notes: Vec<String>,
+    /// `at`
+    pub at: String,
+}
+
+impl Validate for ResetOutcome {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.mode;
+        v.validate(&format!("{at}/mode"))?;
+
+        Ok(())
+    }
+}
+
+/// `ResetView`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResetView {
+    /// `dataDir`
+    #[serde(rename = "dataDir")]
+    pub data_dir: String,
+    /// Folders set elsewhere. A reset moves what is in them into a folder of their own there, and deletes none of it.
+    pub outside: Vec<String>,
+    /// Newest first.
+    pub copies: Vec<ResetCopy>,
+    /// `pending`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<ResetWaiting>,
+    /// `last`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<ResetOutcome>,
+    /// `canRestart`
+    #[serde(rename = "canRestart")]
+    pub can_restart: bool,
+    /// Whether confirming takes a code too.
+    #[serde(rename = "twoFactor")]
+    pub two_factor: bool,
+    /// Why a reset can't run now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<String>,
+}
+
+impl Validate for ResetView {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.copies;
+        {
+            let at = &format!("{at}/copies");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.pending {
+            v.validate(&format!("{at}/pending"))?;
+        }
+        if let Some(v) = &self.last {
+            v.validate(&format!("{at}/last"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ResetAsk`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetAsk {
+    /// Must be exactly RESET.
+    pub confirm: String,
+    /// False keeps everything in a copy in the data folder. True deletes everything, earlier copies too.
+    pub delete: bool,
+}
+
+impl Validate for ResetAsk {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.confirm;
+        check::length(v, None, Some(20), &format!("{at}/confirm"))?;
+
+        Ok(())
+    }
+}
+
 /// `UploadMade`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -13121,6 +13947,21 @@ impl Validate for DownloadBackupQuery {
         let v = &self.st;
         check::length(v, Some(1), Some(200), &format!("{at}/st"))?;
 
+        Ok(())
+    }
+}
+
+/// What `speedTest` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SpeedTestQuery {
+    /// `kb`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kb: Option<i64>,
+}
+
+impl Validate for SpeedTestQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

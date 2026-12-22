@@ -39,6 +39,8 @@ pub struct Server {
     pub data: std::path::PathBuf,
     /// The server's database.
     pub db: Db,
+    /// Its doctor, so that a test can hold the one turn there is.
+    pub repair: wms_diag::doctor::Service,
     _folder: TempDir,
 }
 
@@ -212,7 +214,13 @@ impl Server {
         let rules = wms_backup::Rules { protect: Vec::new(), free_floor: 1 << 20 };
         let folders = wms_backup::Folders::new(folder.path());
         let backups = wms_backup::Service::open(db.clone(), folders, "test", rules).await.unwrap();
+        let mut settings = wms_diag::doctor::Settings::new(folder.path(), "0.10.0-alpha");
+        settings.areas = vec![wms_db::core_area(), wms_modules::area()];
+        let repair = wms_diag::doctor::Service::new(settings);
+        let reset = wms_backup::reset::Folders { data: folder.path().to_path_buf(), ..Default::default() };
         let mut app = App::new(core.clone(), "test".into(), network.clone())
+            .repair(repair.clone())
+            .reset(reset)
             .setup_from_home(setup_from_home)
             .backup(backups)
             .modules(modules)
@@ -273,6 +281,7 @@ impl Server {
             network,
             data: folder.path().to_path_buf(),
             db,
+            repair,
             _folder: folder,
         }
     }

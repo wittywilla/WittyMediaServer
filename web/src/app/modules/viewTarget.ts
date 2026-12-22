@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+// Makes a module's game or live TV view what a remote steers, while it is open. The view says which it is with its
+// entry in extends.players (media kind game or livetv), and it is steered by the title it was opened for.
+
+import { useState, type MutableRefObject } from 'react'
+import type { ModuleViews } from '../api/client.generated'
+import { usePageTarget } from '../remote/RemoteProvider'
+import type { ControlParams } from '../views/bridge'
+import type { ViewControl } from '../views/ViewFrame'
+
+/** `leave` closes the view's page. Any other view, or one opened for no title, is not steered. */
+export function useViewTarget(
+  module: ModuleViews | undefined, view: string, params: Record<string, unknown> | undefined,
+  control: MutableRefObject<ViewControl | null>, leave: () => void,
+) {
+  const kinds = module?.players.find((p) => p.view === view)?.mediaKinds ?? []
+  const game = kinds.includes('game')
+  const item = (game || kinds.includes('livetv')) && typeof params?.item === 'string' && params.item ? params.item : null
+  const [playing, setPlaying] = useState(true)
+  const ask = (action: ControlParams['action']) => control.current?.control({ action }) ?? Promise.resolve(false)
+  usePageTarget(game ? 'game' : 'tv', item, {
+    stop: () => { void ask('stop'); leave() },
+    // A game has the keys and the controller to itself: a remote only stops it.
+    ...(game ? {} : {
+      next: () => void ask('next'),
+      previous: () => void ask('previous'),
+      playing,
+      setPlaying: (on: boolean) => void ask(on ? 'play' : 'pause').then((did) => { if (did) setPlaying(on) }),
+    }),
+  })
+}

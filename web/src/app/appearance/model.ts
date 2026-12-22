@@ -14,10 +14,14 @@ export type Seed = typeof SEEDS[number]
 export const WORKED = ['accentHover', 'accentFg', 'accentText', 'controlLine'] as const
 export type Worked = typeof WORKED[number]
 
-export type MadeDraft = { name: string; scheme: 'dark' | 'light'; seeds: Record<Seed, string>; overrides: Partial<Record<Worked, string>>; radius: number }
+export type MadeDraft = { name: string; scheme: 'dark' | 'light'; seeds: Record<Seed, string>; overrides: Partial<Record<Worked, string>>; radius: number; scale: number }
 
 export const MAX_NAME = 40
 export const MAX_RADIUS = 24
+/** How big a theme's writing may be against the usual size. */
+export const MIN_SCALE = 0.8
+export const MAX_SCALE = 1.5
+export const scaleOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(MIN_SCALE, Math.min(MAX_SCALE, v)) : 1)
 
 const FALLBACK: Record<'dark' | 'light', Record<Seed, string>> = {
   dark: { bg: '#0f1115', bg2: '#171a21', bg3: '#1f232c', bg4: '#2a2f3a', fg: '#e8eaf0', fg2: '#a9afbd', fg3: '#848b99', accent: '#7955ff', danger: '#ff5c6c', ok: '#3ad29f', warn: '#e0a030' },
@@ -37,7 +41,7 @@ export function paletteOf(v: unknown): Palette {
 export function blankDraft(scheme: 'dark' | 'light', from: Palette = {}, radius = 10, name = ''): MadeDraft {
   const seeds = {} as Record<Seed, string>
   for (const s of SEEDS) seeds[s] = from[s]?.slice(0, 7).toLowerCase() || FALLBACK[scheme][s]
-  return { name, scheme, seeds, overrides: {}, radius: Math.max(0, Math.min(MAX_RADIUS, radius)) }
+  return { name, scheme, seeds, overrides: {}, radius: Math.max(0, Math.min(MAX_RADIUS, radius)), scale: 1 }
 }
 
 /** What makeTheme takes. */

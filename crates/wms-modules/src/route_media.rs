@@ -17,9 +17,10 @@ use futures_util::StreamExt as _;
 use std::{
     future::Future,
     pin::Pin,
-    sync::{Arc, OnceLock, Weak},
+    sync::{Arc, Weak},
     time::Duration,
 };
+use tokio::sync::watch;
 use witty_api::Problem;
 
 /// The most read from the module at once: whole packets of any of the disc's containers (2048, 188 and 192 bytes).
@@ -89,7 +90,7 @@ pub(crate) struct Source {
     tag: String,
     transport: bool,
     /// Why the stream is over, once it is.
-    broken: OnceLock<Problem>,
+    broken: watch::Sender<Option<Problem>>,
 }
 
 /// One read, with everything about it held to what was asked: the length and the ETag too, once they are known.
@@ -146,7 +147,7 @@ impl Source {
         if spans.iter().any(|s| s.offset.checked_add(s.length).is_none_or(|end| end > length)) {
             return Err(mismatch("media.extents reach past the end of the route's bytes"));
         }
-        let source = Source { ask, length, tag, transport, broken: OnceLock::new() };
+        let source = Source { ask, length, tag, transport, broken: watch::Sender::new(None) };
         let sampled = spans.len().min(MOST_SAMPLED);
         for n in 0..sampled {
             let span = spans[n * (spans.len() - 1) / sampled.max(2).saturating_sub(1)];
@@ -157,8 +158,8 @@ impl Source {
 
     /// Block `n` of a stretch, read and looked at.
     async fn block(&self, span: Span, n: u64) -> Result<Bytes, Problem> {
-        if let Some(why) = self.broken.get() {
-            return Err(why.clone());
+        if let Some(why) = self.broken() {
+            return Err(why);
         }
         let from = span.offset + n * BLOCK;
         let to = (from + BLOCK).min(span.offset + span.length) - 1;
@@ -169,12 +170,18 @@ impl Source {
         };
         got.await.inspect_err(|why: &Problem| {
             tracing::warn!(%why, "a module's disc stream is ended");
-            let _ = self.broken.set(why.clone());
+            // The first reason stays.
+            self.broken.send_if_modified(|b| b.is_none() && b.replace(why.clone()).is_none());
         })
     }
 
     pub(crate) fn broken(&self) -> Option<Problem> {
-        self.broken.get().cloned()
+        self.broken.borrow().clone()
+    }
+
+    /// Hears of it when the source stops being usable. It keeps nothing of the source alive.
+    pub(crate) fn watch(&self) -> watch::Receiver<Option<Problem>> {
+        self.broken.subscribe()
     }
 }
 
@@ -393,6 +400,24 @@ mod tests {
         assert_eq!(source.block(span, 0).await.unwrap_err().code, "WM2012");
         *now.lock().unwrap() = "";
         assert_eq!(source.block(span, 0).await.unwrap_err().code, "WM2012", "turned on again, it is started anew");
+    }
+
+    #[tokio::test]
+    async fn whoever_watches_a_source_hears_when_it_breaks() {
+        let bytes = sectors(2);
+        let n = bytes.len() as u64;
+        let wrong = Arc::new(Mutex::new(""));
+        let fake = Fake { bytes, wrong: wrong.clone() };
+        let all = Span { offset: 0, length: n };
+        let source = Source::open(Box::new(fake), &[all], false).await.unwrap();
+        let mut heard = source.watch();
+        assert!(heard.borrow_and_update().is_none());
+        *wrong.lock().unwrap() = "tag";
+        let first = source.block(all, 0).await.unwrap_err();
+        let why = heard.wait_for(Option::is_some).await.unwrap().clone().unwrap();
+        assert_eq!(why.detail, first.detail);
+        drop(source);
+        assert!(heard.changed().await.is_err(), "nothing of the source is kept alive");
     }
 
     #[tokio::test]

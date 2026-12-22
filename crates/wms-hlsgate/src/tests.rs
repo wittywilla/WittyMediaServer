@@ -659,3 +659,39 @@ async fn dropping_the_gate_ends_it() {
     assert!(matches!(res, Ok(Err(_))), "the gate still listens: {res:?}");
     let _ = Response::<()>::new(());
 }
+
+/// A server whose answer begins as a playlist and never ends.
+struct Endless;
+
+impl crate::Upstream for Endless {
+    fn get(
+        &self,
+        request: crate::UpstreamRequest,
+    ) -> crate::BoxFuture<'_, Result<crate::UpstreamResponse, crate::UpstreamError>> {
+        use futures_util::StreamExt as _;
+        use http_body_util::{BodyExt as _, StreamBody};
+        let first = hyper::body::Frame::data(bytes::Bytes::from_static(b"#EXTM3U\n#EXTINF:4,\nseg.ts\n"));
+        let frames =
+            futures_util::stream::iter([Ok::<_, std::io::Error>(first)]).chain(futures_util::stream::pending());
+        Box::pin(async move {
+            Ok(crate::UpstreamResponse {
+                status: http::StatusCode::OK,
+                headers: http::HeaderMap::new(),
+                url: request.url,
+                body: StreamBody::new(frames).boxed_unsync(),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_playlist_that_never_ends_is_given_up() {
+    let addr = "http://upstream.invalid/live.m3u8";
+    let options = GateOptions::new(true, |_| {})
+        .upstream(std::sync::Arc::new(Endless))
+        .answer_time(std::time::Duration::from_millis(200));
+    let g = HlsGate::start(addr, &["-i".to_owned(), addr.to_owned()], options).await.expect("gate");
+    let entry = g.args(&["-i".to_owned(), addr.to_owned()]);
+    let got = crate::testutil::get(entry.last().expect("an address")).await;
+    assert_eq!(got.code, 504);
+}

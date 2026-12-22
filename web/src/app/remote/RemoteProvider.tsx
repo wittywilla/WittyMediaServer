@@ -149,15 +149,16 @@ export function useSteered(player: Player | null, media: () => HTMLMediaElement 
   now.current = player
   const kind = player?.kind, item = player?.item, film = !!player?.toFilm
   useEffect(() => {
-    if (!device || !kind || !item) return
+    if (!device || !kind || item === undefined) return
     return device.register({
       kind, item,
       state: () => now.current?.state() ?? { status: 'idle' },
       command: (c) => now.current?.command(c),
+      ...(now.current?.takes ? { takes: (c: RemoteCommand) => !!now.current?.takes?.(c) } : {}),
       ...(film ? { toFilm: () => now.current?.toFilm?.() } : {}),
     })
-  }, [device, kind, item, film])
-  useEffect(() => { if (item) device?.changed() }, changes) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [device, kind, item, film, !!player?.takes])
+  useEffect(() => { if (item !== undefined) device?.changed() }, changes) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const m = media()
     if (!m || !device || !item) return
@@ -178,19 +179,25 @@ export type PageDoes = {
   /** A slideshow: whether it runs, and how to start and hold it. */
   playing?: boolean
   setPlaying?: (on: boolean) => void
+  /** A view that says what it takes: these commands and stop, and no others. */
+  only?: { takes: (c: RemoteCommand) => boolean; run: (c: RemoteCommand) => void }
 }
 
-/** Makes an open book, picture or game what a remote steers, for as long as it is mounted. None (null) until it is there. */
+/** Makes an open book, picture or view what a remote steers, for as long as it is mounted. None (null) until it is there;
+ * empty for a view opened for no title. */
 export function usePageTarget(kind: PlayerKind, item: string | null, does: PageDoes) {
   const run = (c: RemoteCommand) => {
+    if (does.only && c.type !== 'stop') { does.only.run(c); return }
     const what = c.type === 'stop' ? does.stop : c.type === 'next' ? does.next : c.type === 'previous' ? does.previous
       : does.setPlaying && (c.type === 'pause' || c.type === 'resume') ? () => does.setPlaying!(c.type === 'resume') : undefined
     if (!what) throw new Error(t('This device can’t do that.'))
     what()
   }
-  useSteered(item ? {
+  const only = does.only
+  useSteered(item !== null ? {
     kind, item,
     state: () => ({ status: does.setPlaying && !does.playing ? 'paused' : 'playing' }),
     command: run,
+    ...(only ? { takes: (c: RemoteCommand) => c.type === 'stop' || only.takes(c) } : {}),
   } : null, () => null, [does.playing])
 }

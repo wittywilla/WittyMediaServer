@@ -305,4 +305,13 @@ async fn a_module_changes_a_kind_unless_it_is_fixed_or_holds_others() {
     assert_eq!(kind(fixed).await, "movie", "what was fixed by hand wins");
     let odd = Edit { kind: Some("episode".into()), ..Edit::default() };
     assert!(w.library.edit_for_module(ids[0], odd).await.is_err());
+
+    // By hand it changes even what is fixed, and is fixed then against a module.
+    assert!(w.library.set_kind(fixed, "show".into()).await.unwrap().is_some());
+    assert!(w.library.set_kind(fixed, "show".into()).await.unwrap().is_none(), "it is one already");
+    let as_film = Edit { kind: Some("movie".into()), ..Edit::default() };
+    assert!(w.library.edit_for_module(fixed, as_film).await.unwrap().is_none());
+    assert_eq!(kind(fixed).await, "show");
+    assert!(w.library.set_kind(fixed, "album".into()).await.is_err());
+    assert!(w.library.set_kind(999_999, "movie".into()).await.is_err());
 }

@@ -513,8 +513,11 @@ impl AccountsApi for App {
     }
 
     async fn set_limits(&self, caller: Caller, account_id: String, body: Limits) -> Outcome<Limits> {
-        let limits = self.core.set_limits(caller.viewer()?, number(&account_id)?, asked_limits(body)?).await;
-        Ok(shown_limits(limits.map_err(problem)?).into())
+        let account = number(&account_id)?;
+        let limits = self.core.set_limits(caller.viewer()?, account, asked_limits(body)?).await.map_err(problem)?;
+        // An address already given out was judged by the limits as they were: the player asks again and is judged anew.
+        self.playbacks.end_account(account);
+        Ok(shown_limits(limits).into())
     }
 
     async fn start_limits_anew(&self, caller: Caller, account_id: String) -> Outcome<Limits> {

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asked, choiceOf, entryOf, holds, PRESETS, rate } from './quality.ts'
+import { asked, choiceOf, entryOf, holds, PRESETS, qualityAsked, rate, rungId } from './quality.ts'
 
 const device = { containers: [{ name: 'mp4' }], video: [{ codec: 'h264' }, { codec: 'hevc', hdr: ['hdr10'] }], audio: [{ codec: 'aac' }, { codec: 'opus', maxChannels: 2 }], subtitles: [], hls: true }
 const mine = (more = {}) => ({ prefs: {}, choice: { mode: 'auto' }, away: false, awayLimits: {}, ...more })
@@ -42,6 +42,16 @@ test('a choice goes along with a request to play, and no choice changes nothing'
   assert.deepEqual(custom.device.video, [{ codec: 'h264' }])
   assert.deepEqual(custom.device.audio.map((a) => a.maxChannels), [6, 2])
   assert.equal('maxBitrateKbps' in custom, false)
+})
+
+test('a step of a title’s ladder is asked for by its name, and following the account names none', () => {
+  const id = rungId({ height: 720, bitrateKbps: 3000 })
+  assert.equal(id, 'h720-b3000')
+  assert.deepEqual(choiceOf(id), { mode: 'limits', maxHeight: 720, maxKbps: 3000 })
+  assert.deepEqual(qualityAsked(id), { quality: id })
+  assert.deepEqual(qualityAsked('original'), { quality: 'original' })
+  assert.deepEqual(qualityAsked('720p'), { quality: 'h720-b4000' })
+  assert.deepEqual(qualityAsked('auto'), {})
 })
 
 test('data rates read as people say them', () => {

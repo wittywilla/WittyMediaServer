@@ -18,6 +18,7 @@ import { useDevice } from '../../sdui/useDevice'
 import { ask } from '../../ui/Overlay'
 import { toast, type ToastOptions } from '../../ui/Toast'
 import { confirmed, confirmHeaders, CONFIRM_NEEDED, type Confirm } from '../modules/confirm'
+import { stoppedBy, takesAction, type Action, type Stopped } from '../modules/controls'
 import { usePasswordAsk } from '../modules/PasswordAsk'
 import {
   getModuleSettings, getModuleStorage, listModuleStorage, putModuleStorage, removeModuleStorage, saveModuleSettings, saveProgress,
@@ -50,25 +51,39 @@ export const handedBack = new WeakSet<Event>()
 export type ViewControl = {
   /** The person went back: true when the view handled it (within a second), and the page stays. */
   back: () => Promise<boolean>
-  /** A player's key (play, pause and the rest): true when the view handled it, 'refused' when it can't now. */
+  /** A player's action (play, pause and the rest): true when the view handled it, 'refused' when it can't now. */
   control: (c: ControlParams) => Promise<ViewAnswer>
-  /** Before closing it: asks stop (once, however often asked meanwhile). False when the view can't stop yet. */
-  stop: () => Promise<boolean>
+  /** Whether a media key's action is the view's: what it said (witty.controls), else whether it is a player view. */
+  takes: (action: Action) => boolean
+  /** Before closing it: asks stop (once, however often asked meanwhile), and says how it answered. */
+  stop: () => Promise<Stopped>
 }
 
-/** Whether the person's close may go on: a view that can't stop yet is closed only when they say so. */
-export async function mayClose(control: { readonly current: ViewControl | null }): Promise<boolean> {
+// Views that have refused to stop once: asking to close again offers it.
+const refused = new WeakSet<ViewControl>()
+
+/**
+ * Whether the person's close, or a link away, may go on. A view that can't stop yet keeps them where they are, with a
+ * way to close it all the same (`anyway`); one that isn't answering asks them. Nobody is kept by a view.
+ */
+export async function mayClose(control: { readonly current: ViewControl | null }, anyway: () => void): Promise<boolean> {
   const view = control.current
   if (!view) return true
-  const stopped = await view.stop()
+  const answer = await view.stop()
+  const still = () => control.current === view
   // Gone meanwhile: there is nothing left to close.
-  if (control.current !== view) return false
-  if (stopped) return true
-  const anyway = await ask({
-    title: t('Close it anyway?'), body: t('This view can’t stop yet. Closing it now may lose what it is saving.'),
-    confirm: t('Close anyway'), danger: true,
+  if (!still()) return false
+  if (answer === 'close') { refused.delete(view); return true }
+  const warn = (title: string) => ask({ title, body: t('Closing it now may lose what it is saving.'), confirm: t('Close anyway'), danger: true })
+  if (answer === 'silent') return (await warn(t('This view isn’t answering.'))) && still()
+  // A toast can't be reached from inside a dialog view: the second try asks.
+  if (refused.has(view)) return (await warn(t('This view can’t close yet.'))) && still()
+  refused.add(view)
+  toast(t('This view can’t close yet.'), {
+    tone: 'warn',
+    action: { label: t('Close anyway'), run: () => { void warn(t('Close it anyway?')).then((yes) => { if (yes && still()) anyway() }) } },
   })
-  return anyway && control.current === view
+  return false
 }
 
 type Props = {
@@ -81,6 +96,8 @@ type Props = {
   /** The view closed itself, with what it gives when it gives something. */
   onClose: (result: unknown) => void
   control?: MutableRefObject<ViewControl | null>
+  /** What the view takes now (witty.controls): null when it has said nothing since it loaded. */
+  onControls?: (actions: Action[] | null) => void
 }
 
 const seg = encodeURIComponent
@@ -141,7 +158,7 @@ async function problemFrom(answer: Response): Promise<Problem> {
   }
 }
 
-export function ViewFrame({ module, view, params, fill, onClose, control }: Props) {
+export function ViewFrame({ module, view, params, fill, onClose, control, onControls }: Props) {
   const { http, me } = useSession()
   const nav = useNavigate()
   const device = useDevice()
@@ -156,9 +173,22 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
   const greeted = useRef(false)
   const stopping = useRef<Promise<ViewAnswer> | null>(null)
   const [finishing, setFinishing] = useState(false)
+  // It said it can't stop, or didn't answer: the tab isn't closed without asking. A view has no other way to say that
+  // something is unsaved.
+  const [stuck, setStuck] = useState(false)
+  useEffect(() => {
+    if (!stuck) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [stuck])
+  const said = useRef<Action[] | null>(null)
   const [self] = useState<{ current: ViewControl }>(() => {
     const control = (c: ControlParams): Promise<ViewAnswer> => {
-      if (c.action !== 'stop') return bridge.current?.ask('control', c) ?? Promise.resolve(false)
+      if (c.action !== 'stop') {
+        if (said.current && !said.current.includes(c.action)) return Promise.resolve(false)
+        return bridge.current?.ask('control', c) ?? Promise.resolve(false)
+      }
       if (stopping.current) return stopping.current
       if (!bridge.current) return Promise.resolve(false)
       // Shown only when it takes a moment.
@@ -175,7 +205,13 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       current: {
         back: async () => (await (bridge.current?.ask('back') ?? Promise.resolve(false))) !== false,
         control,
-        stop: async () => !greeted.current || (await control({ action: 'stop' })) !== 'refused',
+        takes: (action) => takesAction(said.current, live.current.module.players.some((p) => p.view === live.current.view.name), action),
+        stop: async () => {
+          if (!greeted.current) return 'close'
+          const answer = stoppedBy(await control({ action: 'stop' }))
+          setStuck(answer !== 'close')
+          return answer
+        },
       },
     }
   })
@@ -184,8 +220,8 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
     getModuleSettings(http, live.current.module.module, { scope: 'person' }).then((r) => bridge.current?.tell('settings', { values: r.values }), () => {})
   })
   // The latest of what the handlers read, so the bridge needn't be made again as the page draws.
-  const live = useRef({ module, view, params, device, me, nav, onClose, player, renewed })
-  live.current = { module, view, params, device, me, nav, onClose, player, renewed }
+  const live = useRef({ module, view, params, device, me, nav, onClose, onControls, player, renewed })
+  live.current = { module, view, params, device, me, nav, onClose, onControls, player, renewed }
 
   const handlers = useMemo<Handlers>(() => {
     const id = () => live.current.module.module
@@ -313,10 +349,11 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
       },
       notify: (p) => toast(p.text, { tone: TONE[p.tone ?? 'info'] }),
       resize: (p) => setHeight(p.height),
+      controls: (actions) => { said.current = actions; live.current.onControls?.(actions) },
       key: (name) => {
         // Escape and Back leave the view (or its dialog), as the app's Back would, without asking the view again.
         if (isBackKeyName(name)) {
-          setTimeout(() => { void mayClose(self).then((yes) => { if (yes) live.current.onClose(undefined) }) })
+          setTimeout(() => { const close = () => live.current.onClose(undefined); void mayClose(self, close).then((yes) => { if (yes) close() }) })
           return
         }
         const again = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
@@ -363,6 +400,9 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
     // A view that starts over asked for nothing.
     password.cancel()
     greeted.current = false
+    said.current = null
+    live.current.onControls?.(null)
+    setStuck(false)
     const channel = new MessageChannel()
     const mine = channel.port1
     const b = createBridge(handlers, ({ message, transfer }) => mine.postMessage(message, transfer))
@@ -375,6 +415,7 @@ export function ViewFrame({ module, view, params, fill, onClose, control }: Prop
   }, [handlers, password.cancel])
 
   useEffect(() => () => {
+    live.current.onControls?.(null)
     bridge.current?.end()
     port.current?.close()
     bridge.current = null

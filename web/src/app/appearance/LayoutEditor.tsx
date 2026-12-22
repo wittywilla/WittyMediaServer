@@ -27,10 +27,14 @@ import './appearance.css'
 
 type Got = { experience?: string; look?: string; regions: Region[]; placements: Placements; own?: Placements | null; editable?: boolean }
 type Entry = { id: string; title: string; hidden?: boolean }
-type Menu = { order?: string[]; hidden?: string[]; grouped?: boolean; overflow?: string; density?: string; top?: string[] }
+// Beside the arrangement, what the server keeps for the menu (getMenuPersonal). `inForce` is what is gone by where
+// this scope has no choice of its own.
+type MenuChoices = { sideFolded?: boolean; foldedShows?: 'icons' | 'nothing'; entryGroups?: Record<string, string>; menuStyle?: 'side' | 'top' | 'both' }
+type Menu = MenuChoices & { order?: string[]; hidden?: string[]; grouped?: boolean; overflow?: string; density?: string; top?: string[]; inForce?: MenuChoices }
 type Draft = { placements: Placements; changed: string[]; menu: Menu; menuChanged: boolean }
 
 const DEVICES: [string, string][] = [['web', tk('Web browser')], ['desktop', tk('Computer app')], ['phone', tk('Phone')], ['tablet', tk('Tablet')], ['tv', tk('Television')], ['headset', tk('Headset')]]
+const GROUPS = [tk('Watch'), tk('Listen'), tk('Read'), tk('Play')]
 const WORDS: Record<string, string> = {
   start: tk('Left'), end: tk('Right'), center: tk('Centre'), top: tk('Top'), bottom: tk('Bottom'), side: tk('Side'), nav: tk('In the menu'), dock: tk('In the controls row'),
   floating: tk('Floating'), centre: tk('Centre'), billboard: tk('Billboard'), banner: tk('Banner'), carousel: tk('Carousel'), row: tk('Row'),
@@ -153,6 +157,14 @@ function Editor({ got, entries, kept, lookName, everyone, formFactor, scope, aga
     setMenu({ order: ids, hidden: hiddenNow })
   }
 
+  const folded = d.menu.sideFolded ?? d.menu.inForce?.sideFolded ?? false
+  const groupOf = d.menu.entryGroups ?? {}
+  const setGroup = (id: string, group: string) => {
+    const next = Object.fromEntries(Object.entries(groupOf).filter(([k]) => k !== id))
+    if (group) next[id] = group
+    setMenu({ entryGroups: next, hidden: hiddenNow })
+  }
+
   return (
     <>
       {!editable && <p role="status" className="muted">{t('The layout is set by an administrator for this profile.')}</p>}
@@ -206,6 +218,30 @@ function Editor({ got, entries, kept, lookName, everyone, formFactor, scope, aga
             <ArrangeList rows={rows} label={t('Menu entries, in order')} canMove canHide onMove={move}
               onHidden={(id, hidden) => setMenu({ hidden: hidden ? [...hiddenNow, id] : hiddenNow.filter((x) => x !== id), order: rows.map((r) => r.id) })} />
             <Row label={t('Group entries under headings')}><Switch label={t('Group entries under headings')} checked={!!d.menu.grouped} onChange={(grouped) => setMenu({ grouped, hidden: hiddenNow })} /></Row>
+            {!!d.menu.grouped && rows.map((r) => {
+              const own = groupOf[r.id] ?? ''
+              const names = GROUPS.map((g) => tx(g))
+              if (own && !names.includes(own)) names.push(own)
+              return (
+                <Row key={r.id} label={t('Group of {name}', { name: r.title })}>
+                  <Select aria-label={t('Group of {name}', { name: r.title })} value={own} onChange={(e) => setGroup(r.id, e.target.value)}
+                    options={[{ value: '', label: t('Its usual group') }, ...names.map((n) => ({ value: n, label: n }))]} />
+                </Row>
+              )
+            })}
+            <Row label={t('Where the menu is')}>
+              <Select aria-label={t('Where the menu is')} value={d.menu.menuStyle ?? ''} onChange={(e) => setMenu({ menuStyle: (e.target.value || undefined) as MenuChoices['menuStyle'], hidden: hiddenNow })}
+                options={[{ value: '', label: scope === 'everyone' ? t('The look’s own') : t('As set for everyone') }, { value: 'side', label: t('Side') }, { value: 'top', label: t('Top') }, { value: 'both', label: t('Side and top') }]} />
+            </Row>
+            <Row label={t('Fold the side menu')} desc={t('On a wide window.')}>
+              <Switch label={t('Fold the side menu')} checked={folded} onChange={(sideFolded) => setMenu({ sideFolded, hidden: hiddenNow })} />
+            </Row>
+            {folded && (
+              <Row label={t('When folded')}>
+                <Segmented label={t('When folded')} value={d.menu.foldedShows ?? d.menu.inForce?.foldedShows ?? 'icons'} onChange={(foldedShows: 'icons' | 'nothing') => setMenu({ foldedShows, hidden: hiddenNow })}
+                  options={[{ value: 'icons', label: t('Keep the icons') }, { value: 'nothing', label: t('Hide it') }]} />
+              </Row>
+            )}
             <Row label={t('When the entries don’t all fit')}>
               <Segmented label={t('When the entries don’t all fit')} value={d.menu.overflow === 'scroll' ? 'scroll' : 'more'} onChange={(overflow) => setMenu({ overflow, hidden: hiddenNow })}
                 options={[{ value: 'more', label: t('Under More') }, { value: 'scroll', label: t('Scroll') }]} />

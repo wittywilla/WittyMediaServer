@@ -9,6 +9,9 @@ import { subpicUrl, subsPath } from './urls'
 // design-ok: subtitles are the disc's own, in its colours; these are what it leaves out
 const SUB_COLOUR = '#fff', SUB_SHADOW = '0 0 3px #000, 0 0 3px #000'
 
+/** How many two-minute windows of subtitles are kept. */
+const SUB_KEPT = 6
+
 /** A text-shadow ring in the disc's outline colour (#rrggbb), or nothing when it names none. */
 const outlineShadow = (c?: string) => (c && /^#[0-9a-fA-F]{6}$/.test(c) ? [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([x, y]) => `${x}px ${y}px 2px ${c}`).join(', ') : undefined)
 
@@ -35,6 +38,8 @@ export function SubtitleLayer({ http, base, sid, video, title, rect, size = 1, s
       const key = `${ttn}:${stream}:${w}`
       if (cache.current.has(key) || w < 0) return
       cache.current.set(key, 'loading')
+      // Only the windows lately asked for are kept: a long film doesn't pile them all up.
+      for (const old of cache.current.keys()) { if (cache.current.size <= SUB_KEPT) break; cache.current.delete(old) }
       http.json<SubEvent[]>('GET', subsPath(base, sid, ttn, stream, w * SUB_WINDOW, (w + 1) * SUB_WINDOW))
         .then((events) => { cache.current.set(key, events); if (!gone) upd() })
         .catch(() => cache.current.delete(key))
@@ -116,13 +121,17 @@ export function StereoLayer({ video, rect, mode, out }: { video: React.RefObject
       if (stop) return
       paint()
       const rvfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (f: () => void) => number }).requestVideoFrameCallback
-      if (typeof rvfc === 'function') rvfc.call(v, draw); else raf = requestAnimationFrame(draw)
+      if (typeof rvfc === 'function') rvfc.call(v, draw)
+      // Frames of the screen go on while the video stands still: nothing is drawn then.
+      else if (!v.paused) raf = requestAnimationFrame(draw)
     }
+    const again = () => { if (!('requestVideoFrameCallback' in v)) { cancelAnimationFrame(raf); draw() } }
+    v.addEventListener('play', again)
     draw()
     // New frames arrive only while playing; a paused or seeked video is painted once, so switching modes never leaves the picture blank.
     const evs = ['seeked', 'loadeddata', 'pause'] as const
     evs.forEach((e) => v.addEventListener(e, paint))
-    return () => { stop = true; cancelAnimationFrame(raf); evs.forEach((e) => v.removeEventListener(e, paint)) }
+    return () => { stop = true; cancelAnimationFrame(raf); v.removeEventListener('play', again); evs.forEach((e) => v.removeEventListener(e, paint)) }
   }, [video, mode, out])
   return (
     <>

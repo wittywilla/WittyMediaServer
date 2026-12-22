@@ -116,10 +116,11 @@ const ALL: [Part; 10] = [
     Part {
         id: LYRICS,
         label: "Lyrics corrections",
-        desc: "Lyrics someone corrected on this server. Left out unless you ask, because they're the words of songs.",
+        desc: "Lyrics an admin typed or chose on this server. Left out unless you ask, because they're the words of \
+               songs.",
         default: false,
-        needs: &[],
-        has_tables: false,
+        needs: &[LIBRARY, USERS],
+        has_tables: true,
     },
     Part {
         id: RECORDINGS,
@@ -214,6 +215,10 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // Which version of each installed module runs and what it was allowed: it goes with the modules' files.
     ("modules", MODULES),
     ("log_settings", SETTINGS),
+    // Lyrics an admin typed or chose, the timing set for everyone, and each person's own.
+    ("lyrics_overrides", LYRICS),
+    ("lyrics_shared_offsets", LIBRARY),
+    ("lyrics_offsets", HISTORY),
     // What each account turned off being told.
     ("notify_muted", USERS),
 ];
@@ -238,6 +243,9 @@ pub const NEVER_TABLES: &[&str] = &[
     "file_hashes",
     "listing_checks",
     "notifications",
+    // Answers from online lyrics sources and what listening to a song found: both are asked or worked out again.
+    "lyrics_cache",
+    "lyrics_timing",
 ];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {
@@ -294,14 +302,13 @@ impl Source {
 
 /// Every folder a backup takes from. Nothing else in the data folder is read: not logs, reports, caches, modules, keys
 /// or certificates.
-pub(crate) fn sources() -> [Source; 9] {
+pub(crate) fn sources() -> [Source; 8] {
     let data = |sub: &'static str| -> fn(&Folders) -> PathBuf {
         match sub {
             "branding" => |f| f.data.join("branding"),
             "channel-logos" => |f| f.data.join("channel-logos"),
             "bumpers" => |f| f.data.join("bumpers"),
             "metadata" => |f| f.data.join("metadata"),
-            "lyrics-corrections" => |f| f.data.join("lyrics-corrections"),
             "recordings" => |f| f.data.join("recordings"),
             "themes" => |f| f.data.join("themes"),
             _ => |f| f.data.join("modules"),
@@ -319,13 +326,6 @@ pub(crate) fn sources() -> [Source; 9] {
         },
         Source { part: CHANNELS, prefix: "bumpers/", root: data("bumpers"), check: not_a_program, skip: None },
         Source { part: META_FILES, prefix: "metadata/", root: data("metadata"), check: metadata_file, skip: None },
-        Source {
-            part: LYRICS,
-            prefix: "lyrics-corrections/",
-            root: data("lyrics-corrections"),
-            check: must_be_json_file,
-            skip: None,
-        },
         Source { part: RECORDINGS, prefix: "recordings/", root: data("recordings"), check: not_a_program, skip: None },
         Source {
             part: SETTINGS,
@@ -401,10 +401,6 @@ fn metadata_file(rel: &str, head: &[u8]) -> Result<(), &'static str> {
         }
         _ => Err("only text files and pictures belong in the metadata folder"),
     }
-}
-
-fn must_be_json_file(rel: &str, _: &[u8]) -> Result<(), &'static str> {
-    if ext(rel) == "json" { Ok(()) } else { Err("only JSON files belong here") }
 }
 
 fn must_be_zip_name(rel: &str, head: &[u8]) -> Result<(), &'static str> {

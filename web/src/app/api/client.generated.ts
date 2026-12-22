@@ -1397,7 +1397,7 @@ export interface ItemDisc {
   root?: string
 }
 
-export type DiscKind = 'dvd' | 'bluray' | (string & {})
+export type DiscKind = 'dvd' | 'bluray' | 'cd' | (string & {})
 
 export type LinkKind = 'extra' | 'version' | (string & {})
 

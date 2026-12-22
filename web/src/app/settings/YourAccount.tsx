@@ -26,6 +26,7 @@ import { useChanges } from '../events'
 import { focusInvalid, useFormState, useReload, wrongField } from '../forms'
 import { PicturePicker } from '../profiles'
 import { roleName } from '../roles'
+import { useRemote } from '../remote/RemoteProvider'
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
@@ -515,6 +516,7 @@ export function YourAccount() {
   useChanges(['me', 'accounts'], limits.reload)
   // Adults, and administrators, who are adults too.
   const adult = me.role === 'admin' || me.role === 'adult'
+  const remote = useRemote()
   return (
     <>
       <PageHead title={t('Your account')} desc={t('{name}, {role}', { name: me.displayName || me.name, role: roleName(me.role) })} />
@@ -528,9 +530,9 @@ export function YourAccount() {
       {!adult && <OwnLimits />}
       <YourHistory />
       <Devices sessions={sessions.value?.sessions} failed={sessions.failed} reload={sessions.reload} />
-      <Section title={t('Other devices')} desc={t('See what plays on your other devices, steer it, or move it here.')}>
+      {remote.allowed && <Section title={t('Other devices')} desc={t('See what plays on your other devices, steer it, or move it here.')}>
         <div className="app-pad"><Link className={btnClass(undefined, 'sm')} to="/remote">{t('Open the remote')}</Link></div>
-      </Section>
+      </Section>}
       {adult && <Approve />}
       {adult && <Invite />}
     </>

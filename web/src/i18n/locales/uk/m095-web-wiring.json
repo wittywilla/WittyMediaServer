@@ -1,0 +1,13 @@
+{
+  "Picture {n} of {total}": "Зображення {n} з {total}",
+  "Note (optional)": "Нотатка (необов’язково)",
+  "Add bookmark here": "Додати закладку тут",
+  "Bookmark added": "Закладку додано",
+  "No bookmarks yet.": "Закладок ще немає.",
+  "Bookmark deleted": "Закладку видалено",
+  "Pictures beside your files": "Зображення поруч із файлами",
+  "Choose posters and backgrounds from the files beside each title again.": "Знову вибрати постери й тла з файлів поруч із кожною назвою.",
+  "Check pictures": "Перевірити зображення",
+  "Check the pictures of {name}": "Перевірити зображення в {name}",
+  "Checking the pictures. Tasks shows how it’s going.": "Зображення перевіряються. Перебіг видно в розділі «Завдання»."
+}

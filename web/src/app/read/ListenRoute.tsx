@@ -16,6 +16,7 @@ import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { thisDevice } from '../player/device'
 import { clock } from '../player/media'
+import { TimedBookmarks, type Place } from '../player/TimedBookmarks'
 import { mediaSpec } from '../player/mediaSpec'
 import { usePlayerHost } from '../player/PlayerHost'
 import { useSession } from '../session'
@@ -25,7 +26,7 @@ import './read.css'
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
-type Book = { title: string; tracks: Item[]; chapters: PlaybackChapter[] }
+type Book = { id: string; title: string; tracks: Item[]; chapters: PlaybackChapter[] }
 
 async function loadBook(http: Http, id: string): Promise<Book> {
   let item = await getItem(http, id)
@@ -51,7 +52,7 @@ async function loadBook(http: Http, id: string): Promise<Book> {
       if (p.id) await stopPlayback(http, p.id)
     } catch { /* no chapters to show; playing says what is wrong */ }
   }
-  return { title: item.title, tracks, chapters }
+  return { id: item.id, title: item.title, tracks, chapters }
 }
 
 export function ListenRoute() {
@@ -118,6 +119,13 @@ function Listen({ id }: { id: string }) {
   const here = now ? now.at * 1000 : resumeAt
   const chapter = inside.findIndex((c) => here >= c.startMs && here < c.endMs)
   const skip = (by: number) => { const m = playerMedia(); if (m) m.currentTime = Math.max(0, Math.min(m.duration || Infinity, m.currentTime + by)) }
+  // Where a new bookmark goes: what is playing, else where to carry on. Named by its chapter's file, with its number.
+  const marked = () => {
+    const file = track ?? resume
+    const at = track ? playerMedia()?.currentTime ?? now?.at ?? 0 : resumeAt / 1000
+    return { item: file.id, seconds: Math.floor(at), ...(book.tracks.length > 1 ? { track: book.tracks.indexOf(file) } : {}) }
+  }
+  const goTo = (p: Place) => { const file = book.tracks[p.track ?? 0] ?? book.tracks[0]; start(file.id, p.seconds * 1000) }
   const toggle = () => { const m = playerMedia(); if (!track || !m) return start(resume.id, resumeAt || 0); if (m.paused) void m.play().catch(() => {}); else m.pause() }
 
   return (
@@ -146,6 +154,9 @@ function Listen({ id }: { id: string }) {
               options={[{ value: 'off', label: t('Off') }, ...[15, 30, 45, 60].map((n) => ({ value: String(n), label: t('{n} minutes', { n }) })), { value: 'chapter', label: t('End of chapter') }]} />
           </Field>
         </div>
+      </Section>
+      <Section title={t('Bookmarks')}>
+        <TimedBookmarks key={book.id} item={book.id} here={marked} go={goTo} chapter={book.tracks.length > 1 ? (n) => book.tracks[n]?.title ?? t('Chapter {n}', { n: n + 1 }) : undefined} />
       </Section>
       <Section title={t('Chapters')}>
         <ol className="rd-chapters">

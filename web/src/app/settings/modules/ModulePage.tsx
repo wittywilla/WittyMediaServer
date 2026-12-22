@@ -21,6 +21,7 @@ import { LoadFailed, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
 import { attempt, useModules, type Modules } from './data'
 import { mainOffer, pick, shownAs, storeName, type Item } from './list'
+import { Pictures } from './Pictures'
 import { AgreeDialog, Asks, megabytes, ModuleIcon, Note, Notes, OnOff, RemoveDialog, StatePill, useInstall, Working } from './parts'
 
 const refusal = (r: ModuleRefusal): string => {
@@ -98,6 +99,7 @@ function Page({ item, modules }: { item: Item; modules: Modules }) {
       {m && <p className="mod-more"><Link to={'/settings/module-settings/' + encodeURIComponent(item.id)}>{t('Settings of {name}', { name: item.name })}</Link>{channel && <a href="#channel">{t('Release channel')}</a>}</p>}
       {m?.enabled && <Views module={item.id} />}
       {channel && modules.channels && <ModuleChannel module={channel} channels={modules.channels} off={off} changed={modules.reload} follow={modules.follow} />}
+      {offer && <Pictures id={item.id} offer={offer} />}
       {(latest || newest) && <Section title={t('What’s new in {version}', { version: (latest || newest)!.version })}><Notes text={(latest || newest)!.changelog} /></Section>}
       {m ? (
         <Section title={t('What it may do')} actions={m.asks.some((a) => a.optional) && <Button size="sm" disabled={off} onClick={() => setOpen('permissions')}>{t('Change')}</Button>}>

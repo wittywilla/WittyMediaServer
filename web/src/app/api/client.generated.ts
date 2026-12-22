@@ -658,7 +658,7 @@ export interface ModuleSwitch {
   /** What it is called, in the module's words. Plain text. */
   label: string
   /** Whether it is turned off for this account. */
-  off?: boolean
+  off: boolean
   /** Nobody who looks after this account has decided on it yet. It is on until they do. */
   new: boolean
 }
@@ -669,7 +669,7 @@ export interface ModuleSwitchesChange {
 
 export interface ModuleSwitchChoice {
   id: string
-  off?: boolean
+  off: boolean
 }
 
 /** Age limits for one kind of title each, in place of ages. Most songs have no rating, so music often has its own. */

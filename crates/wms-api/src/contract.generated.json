@@ -25184,7 +25184,7 @@
         "required": [
           "id",
           "label",
-          false,
+          "off",
           "new"
         ],
         "properties": {
@@ -25228,7 +25228,7 @@
         "additionalProperties": false,
         "required": [
           "id",
-          false
+          "off"
         ],
         "properties": {
           "id": {

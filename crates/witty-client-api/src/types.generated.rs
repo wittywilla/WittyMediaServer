@@ -2245,8 +2245,7 @@ pub struct ModuleSwitch {
     /// What it is called, in the module's words. Plain text.
     pub label: String,
     /// Whether it is turned off for this account.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub off: Option<bool>,
+    pub off: bool,
     /// Nobody who looks after this account has decided on it yet. It is on until they do.
     pub new: bool,
 }
@@ -2287,8 +2286,7 @@ pub struct ModuleSwitchChoice {
     /// `id`
     pub id: String,
     /// `off`
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub off: Option<bool>,
+    pub off: bool,
 }
 
 impl Validate for ModuleSwitchChoice {

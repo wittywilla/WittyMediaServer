@@ -39,6 +39,7 @@ mod lifecycle;
 mod live;
 mod manage;
 mod native;
+mod pictures;
 mod plays;
 mod reader;
 mod registry;

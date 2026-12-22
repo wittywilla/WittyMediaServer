@@ -83,6 +83,7 @@ mod share;
 mod shows;
 mod stations;
 mod store;
+mod store_pictures;
 pub(crate) use store::TASK as MODULE_TASK;
 mod stream;
 mod syncplay;

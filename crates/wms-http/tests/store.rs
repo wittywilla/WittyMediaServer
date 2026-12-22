@@ -301,3 +301,16 @@ async fn only_administrators_see_and_choose_module_channels_on_the_pages() {
     let (status, _) = screen(&server, token.expose(), "/api/v2/commands/module.channel", wrong).await;
     assert!(status.is_client_error(), "{body}");
 }
+
+#[tokio::test]
+async fn a_stores_pictures_are_for_administrators_and_only_the_catalogues() {
+    let server = Server::start().await;
+    server.owner().await;
+    let token = server.token("owner").await;
+    for path in ["/api/v2/store/pictures/nothing/0", "/api/v2/store/pictures/nothing/first"] {
+        let (status, _, _) = server.raw("GET", path, Some(token.expose()), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+    let (status, _, _) = server.raw("GET", "/api/v2/store/pictures/nothing/0", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}

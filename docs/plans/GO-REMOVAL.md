@@ -107,14 +107,14 @@ the parity pages.
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
 | core | 395 | 17 | 60 | 0 | 44 | 274 |
-| library | 291 | 66 | 92 | 126 | 2 | 5 |
+| library | 291 | 67 | 92 | 125 | 2 | 5 |
 | system | 530 | 10 | 176 | 1 | 0 | 343 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **284** | **328** | **127** | **81** | **679** |
+| **All** | **1499** | **285** | **328** | **126** | **81** | **679** |
 
 By kind: route 307 unmatched of 749, setting 142 unmatched of 245, flag 109 unmatched of 233, env 51 unmatched of 68, hostcall 15 unmatched of 134, job 9 unmatched of 16, event 46 unmatched of 48, capability 0 unmatched of 6.
 

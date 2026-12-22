@@ -4,7 +4,7 @@
 //! The Host API, as modules call it. What isn't answered here yet answers that it isn't (RUST-SERVER.md, RS5).
 
 use crate::{
-    Actor, Came, Inner, Running,
+    Actor, Came, Error, Inner, Running,
     data::{self, Failed, Schema},
     events, folders, scan_files,
     server_calls::account,
@@ -121,7 +121,7 @@ impl Inner {
     /// Checks the addresses that views load pictures from (`imageSettings`), and every address template: only a host on
     /// the internet may get into a view's content rules.
     async fn check_picture_hosts(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         schema: Option<&Schema>,
         changed: &BTreeMap<String, Value>,
@@ -138,8 +138,7 @@ impl Inner {
                 let asked = id.to_owned();
                 let row = self.db.read(move |c| crate::rows(c, Some(&asked))).await?.pop();
                 let Some(row) = row else { return Ok(()) };
-                let text = read(&self.root.join(id).join(&row.version), witty_manifest::FILE)?.to_string();
-                image_settings(&witty_manifest::parse(&text).map_err(|e| Problem::mismatch(e.to_string()))?)
+                image_settings(&crate::Modules(self.clone()).manifest(id, &row.version)?)
             }
         };
         for (k, address) in given {
@@ -160,11 +159,13 @@ impl Inner {
     /// What this server can do that not every one can, for a module that asks and for its views. Only what works: it
     /// casts nothing of a view's to another device, and has no share dialog to hand things to.
     pub(crate) async fn can(&self) -> Vec<String> {
-        let people = match self.server().await {
-            Ok(s) => s.users().await.is_ok_and(|all| all.len() > 1),
-            Err(_) => false,
-        };
-        people.then(|| "people".to_owned()).into_iter().collect()
+        // Counted here: a module asks as it starts, which may be before the server is ready to answer.
+        let count = self.db.read(|c| Ok::<_, Error>(c.query_row("SELECT count(*) FROM accounts", [], |r| r.get(0))?));
+        let people: i64 = count.await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "how many people there are couldn't be read");
+            0
+        });
+        (people > 1).then(|| "people".to_owned()).into_iter().collect()
     }
 
     /// Changes what a person set for themselves, and tells the module which changed.

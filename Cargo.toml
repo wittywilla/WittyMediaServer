@@ -43,6 +43,7 @@ wms-db = { path = "crates/wms-db" }
 wms-diag = { path = "crates/wms-diag" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
+wms-karaoke = { path = "crates/wms-karaoke" }
 wms-modules = { path = "crates/wms-modules" }
 wms-log = { path = "crates/wms-log" }
 wms-net = { path = "crates/wms-net" }

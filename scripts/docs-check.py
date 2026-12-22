@@ -183,9 +183,9 @@ def app_links_to_help_lead_somewhere():
 
 def settings_pages_have_help():
     """Every settings page has help, and a guide's "Settings -> Repair" knows where that is."""
-    src = read(ROOT / "web/src/pages/SettingsPage.tsx")
+    src = read(ROOT / "web/src/app/settings/pages.tsx")
     guides = read(ROOT / "web/src/help/guides.ts") + read(ROOT / "web/src/help/settingsHelp.ts")
-    for name, label in re.findall(r"\{ to: '([a-z-]+)', label: '([^']+)'", src):
+    for name, label in re.findall(r"\{ slug: '([a-z-]+)', title: \(\) => t\('([^']+)'\)", src):
         if not re.search(r"\n\s*'?" + re.escape(name) + r"'?: '[a-z0-9#_-]+',", guides):
             problem(f"settings page {name} has no entry in settingsHelp")
         if f"'{label}': '{name}'" not in guides and f"{label}: '{name}'" not in guides:

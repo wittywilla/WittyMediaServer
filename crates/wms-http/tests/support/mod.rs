@@ -212,8 +212,9 @@ impl Server {
             p2p = Some(service);
             helper = Some(fake);
         }
-        let router = build(app).router();
-        tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
+        let app = build(app);
+        let limits = app.connections();
+        tokio::spawn(wms_http::serve(listener, app.router(), limits, std::future::pending()));
         Server {
             address,
             core,

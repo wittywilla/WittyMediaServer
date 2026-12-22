@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Getting a certificate from Let's Encrypt with `instant-acme` (feature `acme`). The domain is
+//! Getting a certificate from Let's Encrypt with `instant-acme`, in every build. The domain is
 //! proved over the HTTPS port itself (TLS-ALPN-01, RFC 8737), so no other port needs opening.
 //! The account is made once and kept in the certificates folder.
 
@@ -15,10 +15,7 @@ use instant_acme::{
 };
 use rcgen::{CertificateParams, CustomExtension, KeyPair};
 
-use crate::{
-    certs,
-    https::{BoxFuture, IssueRequest, Issued, Issuer},
-};
+use crate::https::{BoxFuture, IssueRequest, Issued, Issuer};
 
 /// The most an ACME server's answer may hold. Real answers are a few kilobytes; a certificate chain is under 10 KiB.
 const MAX_ANSWER: u64 = 4 * 1024 * 1024;
@@ -163,7 +160,12 @@ fn challenge_cert(domain: &str, digest: &[u8]) -> Result<rustls::sign::Certified
     let mut params = CertificateParams::new(vec![domain.to_string()]).map_err(|e| e.to_string())?;
     params.custom_extensions.push(CustomExtension::new_acme_identifier(digest));
     let cert = params.self_signed(&key).map_err(|e| e.to_string())?;
-    certs::certified_key(cert.pem().as_bytes(), key.serialize_pem().as_bytes()).map_err(|e| e.to_string())
+    // Made here with its own key, so the usual check that key and certificate belong together is not needed, and
+    // can't be done: it reads the certificate as a web certificate, which refuses the critical extension the proof
+    // must carry (RFC 8737). Found by the test against Pebble.
+    let der = rustls::pki_types::PrivateKeyDer::from(rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der()));
+    let signer = rustls::crypto::ring::sign::any_supported_type(&der).map_err(|e| e.to_string())?;
+    Ok(rustls::sign::CertifiedKey::new(vec![cert.der().clone()], signer))
 }
 
 impl Issuer for LetsEncrypt {

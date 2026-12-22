@@ -298,8 +298,10 @@ async fn start(
     }
     let together = wms_together::Service::new(commands::areas::CoreSwitches(counted.clone()), wms_together::NoItems);
     let together_tasks = together.start();
+    remote.connections().set_total(usize::try_from(config.max_connections).unwrap_or(usize::MAX));
     let app = app.notify(notify).remote(remote.clone()).together(together).p2p(p2p.clone());
-    wms_http::serve(listener, app.router(), stop).await;
+    let limits = app.connections();
+    wms_http::serve(listener, app.router(), limits, stop).await;
     if let Some(discovery) = discovery {
         discovery.stop().await;
     }

@@ -26,7 +26,6 @@ pub mod settings;
 pub mod throttle;
 pub mod words;
 
-#[cfg(feature = "acme")]
 pub mod acme;
 pub mod certs;
 

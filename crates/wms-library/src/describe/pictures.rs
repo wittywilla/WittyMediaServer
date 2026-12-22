@@ -143,7 +143,7 @@ impl Library {
     /// else to point at, the picture is forgotten and the next scan makes a poster. Returns how many changed.
     pub async fn fix_stale_art(&self, library: i64) -> Result<usize, Error> {
         type Row = (i64, String, String, String);
-        let rows: Vec<Row> = self
+        let rows: Vec<(Row, String)> = self
             .db
             .read(move |c| {
                 let mut stmt = c.prepare(

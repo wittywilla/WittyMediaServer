@@ -13,10 +13,10 @@ use std::{
 };
 
 use jiff::Timestamp;
-use wms_core::{Core, LibraryDraft, LibraryKind, Limits};
-use wms_library::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldSort, Watched};
+use wms_core::{Core, LibraryDraft, LibraryKind, Limits, Role};
+use wms_library::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldFacet, ToldSort, Watched};
 use wms_modules::{
-    Answer, Catalogue, Found, ItemsAsked, ModuleProblem, Person, Place, ScanAsker, SortBy,
+    Answer, Catalogue, FacetCounts, Found, ItemsAsked, ModuleProblem, Person, Place, ScanAsker, SortBy,
     host_api::{
         Item, ItemCollection, ItemDetail, ItemDetailSource, ItemFile, ItemMarkers, ItemPatch, ItemPictures, ItemShow,
         ItemWatched, Library, LibraryEntry, LibraryScan, MarkerFrom, MarkerSpan,
@@ -238,7 +238,51 @@ fn item(t: &Told) -> Item {
     }
 }
 
+/// The facet of a name a module asks by.
+fn facet(name: &str) -> Result<ToldFacet, ModuleProblem> {
+    ToldFacet::named(name)
+        .ok_or_else(|| ModuleProblem::new(400, "WM4052", "No such facet", format!("{name:?} isn't a facet")))
+}
+
 impl Shelves {
+    /// What a module asks for, as the library is asked, with whose lists it may be told of. None: nothing can fit.
+    async fn asked(&self, q: ItemsAsked) -> Result<Option<(Asked, ListsOf)>, ModuleProblem> {
+        let library = match q.library.as_deref().map(number) {
+            Some(None) => return Ok(None),
+            l => l.flatten(),
+        };
+        // A reaction is someone's: without a person nothing has it.
+        let reaction = match (q.reaction, q.person) {
+            (Some(value), Some(person)) => Some((person, value)),
+            (Some(_), None) => return Ok(None),
+            (None, _) => None,
+        };
+        let wanted = q.wanted.into_iter().map(|(n, v)| Ok((facet(&n)?, v))).collect::<Result<_, ModuleProblem>>()?;
+        let (limits, lists) = self.asker(q.person).await?;
+        let asked = Asked {
+            limits,
+            library,
+            kind: q.kind,
+            library_kind: q.library_kind,
+            min_score: q.min_score,
+            sort: q.sort.map(|s| match s {
+                SortBy::Title => ToldSort::Title,
+                SortBy::Added => ToldSort::Added,
+                SortBy::Year => ToldSort::Year,
+                SortBy::Score => ToldSort::Score,
+            }),
+            desc: q.desc,
+            skip: q.skip,
+            words: q.words,
+            ids: q.ids.map(|ids| ids.iter().filter_map(|i| number(i)).collect()),
+            after: q.after.as_deref().and_then(number),
+            limit: q.limit,
+            reaction,
+            wanted,
+        };
+        Ok(Some((asked, lists)))
+    }
+
     /// The library over the server's own. The pictures modules give are kept in `pictures`.
     pub fn new(core: Core, db: wms_core::Db, library: wms_library::Library, pictures: PathBuf) -> Shelves {
         Shelves { core, db, library, pictures, made: AtomicU64::new(0) }
@@ -365,32 +409,39 @@ impl wms_modules::Library for Shelves {
 impl Catalogue for Shelves {
     fn items(&self, q: ItemsAsked) -> Answer<'_, Vec<Item>> {
         Box::pin(async move {
-            let library = match q.library.as_deref().map(number) {
-                Some(None) => return Ok(vec![]),
-                l => l.flatten(),
-            };
-            let (limits, lists) = self.asker(q.person).await?;
-            let asked = Asked {
-                limits,
-                library,
-                kind: q.kind,
-                library_kind: q.library_kind,
-                min_score: q.min_score,
-                sort: q.sort.map(|s| match s {
-                    SortBy::Title => ToldSort::Title,
-                    SortBy::Added => ToldSort::Added,
-                    SortBy::Year => ToldSort::Year,
-                    SortBy::Score => ToldSort::Score,
-                }),
-                desc: q.desc,
-                skip: q.skip,
-                words: q.words,
-                ids: q.ids.map(|ids| ids.iter().filter_map(|i| number(i)).collect()),
-                after: q.after.as_deref().and_then(number),
-                limit: q.limit,
-            };
+            let detail = q.detail;
+            let Some((asked, lists)) = self.asked(q).await? else { return Ok(vec![]) };
             let all = self.library.told(asked).await.map_err(unread)?;
-            Ok(self.items_of(all, q.detail.then_some(lists)).await?.into_iter().map(|(item, _)| item).collect())
+            Ok(self.items_of(all, detail.then_some(lists)).await?.into_iter().map(|(item, _)| item).collect())
+        })
+    }
+
+    fn facets(&self, q: ItemsAsked, by: Vec<String>) -> Answer<'_, FacetCounts> {
+        Box::pin(async move {
+            let by = by.iter().map(|n| facet(n)).collect::<Result<Vec<_>, _>>()?;
+            let Some((asked, _)) = self.asked(q).await? else { return Ok((0, vec![Vec::new(); by.len()])) };
+            self.library.told_facets(asked, by).await.map_err(unread)
+        })
+    }
+
+    fn reactions(&self, person: i64, items: Vec<String>) -> Answer<'_, Vec<i64>> {
+        Box::pin(async move {
+            let ids: Vec<i64> = items.iter().map(|i| number(i).unwrap_or(-1)).collect();
+            let found = self.library.reactions_of(person, ids.clone()).await.map_err(unread)?;
+            Ok(ids.iter().map(|i| found.get(i).copied().unwrap_or(0)).collect())
+        })
+    }
+
+    fn set_reaction(&self, person: i64, item: String, value: i64) -> Answer<'_, ()> {
+        Box::pin(async move {
+            let id = number(&item).ok_or_else(|| missing("item", &item))?;
+            // As over the server's own route: a guest keeps nothing.
+            let (account, _) = self.core.account_for_server(person).await.map_err(problem)?;
+            if account.role == Role::Guest {
+                let why = "a guest's account keeps no likes";
+                return Err(ModuleProblem::new(403, "WM2003", "Not for this person", why));
+            }
+            self.library.set_reaction_of(person, id, value).await.map_err(of("item", &item))
         })
     }
 

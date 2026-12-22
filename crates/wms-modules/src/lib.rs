@@ -109,7 +109,7 @@ pub use activities::MOST_ACTIVITIES;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use failure::Failure;
 pub use gathered::ItemChange;
-pub use library_calls::{Catalogue, ItemsAsked, SortBy};
+pub use library_calls::{Catalogue, FacetCounts, ItemsAsked, SortBy};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;

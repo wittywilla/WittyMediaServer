@@ -24,8 +24,8 @@ use witty_api::{
     host::{
         ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
         Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut,
-        HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds, LibraryNew,
-        LibraryRename, LibraryScan, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile,
+        HostApi, HostInfo, Item, ItemFacets, ItemPage, ItemReaction, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds, LibraryNew,
+        LibraryRename, LibraryScan, ListAuditParams, ListFacetsParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile,
         NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute,
         PlaySession, PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
         ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut,
@@ -507,6 +507,14 @@ impl HostApi for Api {
 
     async fn list_items(&self, c: Call, q: ListItemsParams) -> Result<ItemPage, Problem> {
         self.inner()?.list_items(&c, q).await
+    }
+
+    async fn list_facets(&self, c: Call, q: ListFacetsParams) -> Result<ItemFacets, Problem> {
+        self.inner()?.list_facets(&c, q).await
+    }
+
+    async fn put_item_reaction(&self, c: Call, id: String, b: ItemReaction) -> Result<(), Problem> {
+        self.inner()?.put_item_reaction(&c, &id, b.value).await
     }
 
     async fn update_item(&self, c: Call, id: String, b: ItemPatch) -> Result<Item, Problem> {

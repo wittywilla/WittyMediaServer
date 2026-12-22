@@ -23,8 +23,8 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use witty_api::{
     Problem,
     host::{
-        HistoryPut, Item, ItemPage, ItemPatch, ItemWatched, Library, LibraryEntry, LibraryItemId, LibraryNew,
-        ListItemsParams, PictureMade,
+        HistoryPut, Item, ItemFacet, ItemFacetValue, ItemFacets, ItemPage, ItemPatch, ItemWatched, Library, LibraryEntry,
+        LibraryItemId, LibraryNew, ListFacetsParams, ListItemsParams, PictureMade,
     },
 };
 
@@ -115,6 +115,79 @@ pub struct ItemsAsked {
     pub limit: usize,
     /// With their detail.
     pub detail: bool,
+    /// Only what `person` liked (1) or disliked (-1). With no person nothing fits.
+    pub reaction: Option<i64>,
+    /// Only what has, for each of these facets, one of its values. The names have been checked.
+    pub wanted: Vec<(String, Vec<String>)>,
+}
+
+/// How many items fit, and for each facet asked for, in that order, its values with how many items have each.
+pub type FacetCounts = (i64, Vec<Vec<(String, i64)>>);
+
+/// The most facets one call may name.
+const MOST_FACETS: usize = 16;
+
+/// Whether this is a facet: a shared name, or a module's own field as `<module>.<name>`.
+fn facet_name(name: &str) -> Result<(), Problem> {
+    let shared = ["genre", "studio", "network", "certificate", "year", "decade", "kind", "library", "tag"];
+    let field = name.split_once('.').is_some_and(|(m, f)| !m.is_empty() && !f.is_empty());
+    if shared.contains(&name) || field && !name.contains(['"', '\\']) {
+        return Ok(());
+    }
+    Err(Problem::new(400, "WM4052", "No such facet", format!("{name:?} isn't a facet"))
+        .fix("Use one listFacets names (genre, year, tag …), or a module's own field as <module>.<name>."))
+}
+
+/// A `where` of `listItems` and `listFacets`: a JSON object of facet names, each with a value or a list of values.
+fn wanted(asked: Option<&str>) -> Result<Vec<(String, Vec<String>)>, Problem> {
+    let wrong = || Problem::mismatch("where is a JSON object of facet names, each with a text or a list of texts");
+    let text = |v: &Value| match v {
+        Value::String(s) if !s.is_empty() => Ok(s.clone()),
+        Value::Number(_) | Value::Bool(_) => Ok(v.to_string()),
+        _ => Err(wrong()),
+    };
+    let all: BTreeMap<String, Value> = asked.map_or(Ok(BTreeMap::new()), serde_json::from_str).map_err(|_| wrong())?;
+    if all.len() > MOST_FACETS {
+        return Err(Problem::mismatch(format!("where names more than {MOST_FACETS} facets")));
+    }
+    all.into_iter()
+        .map(|(name, v)| {
+            facet_name(&name)?;
+            let values = match &v {
+                Value::Array(all) => all.iter().map(text).collect::<Result<_, _>>()?,
+                v => vec![text(v)?],
+            };
+            Ok((name, values))
+        })
+        .collect()
+}
+
+/// The reaction `listItems` filters by: it needs reactions.read and a person.
+fn reaction_filter(c: &Call, value: i64) -> Result<i64, Problem> {
+    if !c.capabilities.iter().any(|x| x == "reactions.read") {
+        let why = "reaction needs the capability reactions.read";
+        return Err(Problem::new(403, "WM2003", "The module may not do this", why)
+            .fix("Ask for reactions.read in witty.json's permissions."));
+    }
+    if c.person.is_none() {
+        return Err(no_reaction_person("the reaction filter"));
+    }
+    if value != 1 && value != -1 {
+        return Err(bad_reaction());
+    }
+    Ok(value)
+}
+
+/// A reaction is for the person a call acts for.
+fn no_reaction_person(what: &str) -> Problem {
+    let why = format!("{what} is for the person the call acts for, and this call acts for nobody");
+    Problem::new(400, "WM4050", "A reaction needs a person", why)
+}
+
+fn bad_reaction() -> Problem {
+    let why = "1 likes an item, -1 dislikes it and 0 takes the reaction away";
+    Problem::new(400, "WM4051", "A reaction is -1, 0 or 1", why)
+        .fix("Send -1, 0 or 1 (and ask for 1 or -1 in the reaction filter).")
 }
 
 /// The library as modules list and change it: the server gives one with [`Modules::set_catalogue`]. Who may do what
@@ -122,6 +195,15 @@ pub struct ItemsAsked {
 pub trait Catalogue: Send + Sync + 'static {
     /// Items, in an order that stays the same from one page to the next.
     fn items(&self, asked: ItemsAsked) -> Answer<'_, Vec<Item>>;
+
+    /// Counts these facets over the items asked for. The order and the page of `asked` mean nothing here.
+    fn facets(&self, asked: ItemsAsked, by: Vec<String>) -> Answer<'_, FacetCounts>;
+
+    /// What this person reacted to each of these items: 1, -1 or 0.
+    fn reactions(&self, person: i64, items: Vec<String>) -> Answer<'_, Vec<i64>>;
+
+    /// Keeps a person's like (1), dislike (-1) or neither (0) of an item they may see.
+    fn set_reaction(&self, person: i64, item: String, value: i64) -> Answer<'_, ()>;
 
     /// What each of these people watched of each of these items, in the order asked.
     fn watched(&self, items: Vec<String>, people: Vec<i64>) -> Answer<'_, Vec<Vec<ItemWatched>>>;
@@ -425,25 +507,15 @@ impl Inner {
         let people = self.watched_by(c, watched_by).await?;
         let mut item = self.get_item(c, id, detail).await?;
         self.add_watched(std::slice::from_mut(&mut item), people).await?;
+        self.add_reactions(c, std::slice::from_mut(&mut item)).await?;
         Ok(item)
     }
 
     /// `listItems`. The detail of a disc is only there once `getItem` or a page asked for it: a list doesn't start a
     /// disc module for each of its rows.
     pub(crate) async fn list_items(&self, c: &Call, q: ListItemsParams) -> Result<ItemPage, Problem> {
-        if q.reaction.is_some() {
-            if !c.capabilities.iter().any(|x| x == "reactions.read") {
-                let why = "reaction needs the capability reactions.read";
-                return Err(Problem::new(403, "WM2003", "The module may not do this", why)
-                    .fix("Ask for reactions.read in witty.json's permissions."));
-            }
-            // Nobody reacts to items on this server yet: a list without the filter would say that they did.
-            return Err(Problem::not_answered("listItems with reaction"));
-        }
-        if q.r#where.is_some() {
-            // The same: without the filter the answer would hold items that don't fit.
-            return Err(Problem::not_answered("listItems with where"));
-        }
+        let reaction = q.reaction.map(|v| reaction_filter(c, v)).transpose()?;
+        let wanted = wanted(q.r#where.as_deref())?;
         let sort = q
             .sort
             .as_deref()
@@ -473,6 +545,8 @@ impl Inner {
             desc: q.desc == Some(true),
             words: q.q,
             detail,
+            reaction,
+            wanted,
             ..ItemsAsked::default()
         };
         let (mut items, next) = match q.ids.as_deref() {
@@ -527,7 +601,62 @@ impl Inner {
             }
         }
         self.add_watched(&mut items, people).await?;
+        self.add_reactions(c, &mut items).await?;
         Ok(ItemPage { items, next })
+    }
+
+    /// Says what the person the call acts for thinks of these items, to a module that may read it.
+    async fn add_reactions(&self, c: &Call, items: &mut [Item]) -> Result<(), Problem> {
+        let Some(person) = &c.person else { return Ok(()) };
+        if items.is_empty() || !c.capabilities.iter().any(|x| x == "reactions.read") {
+            return Ok(());
+        }
+        let Ok(catalogue) = self.catalogue() else { return Ok(()) };
+        let ids = items.iter().map(|i| i.id.clone()).collect();
+        let values = catalogue.reactions(account(&person.id)?, ids).await?;
+        for (item, value) in items.iter_mut().zip(values) {
+            item.reaction = Some(value);
+        }
+        Ok(())
+    }
+
+    /// `listFacets`: counted over what the person the call acts for may see.
+    pub(crate) async fn list_facets(&self, c: &Call, q: ListFacetsParams) -> Result<ItemFacets, Problem> {
+        let by: Vec<String> = q.by.split(',').filter(|n| !n.is_empty()).map(str::to_owned).collect();
+        if by.is_empty() || by.len() > MOST_FACETS {
+            return Err(Problem::mismatch(format!("by names 1 to {MOST_FACETS} facets")));
+        }
+        by.iter().try_for_each(|n| facet_name(n))?;
+        if q.min_score.is_some_and(|s| !(0.0..=10.0).contains(&s)) {
+            return Err(Problem::mismatch("minScore is 0 to 10"));
+        }
+        let asked = ItemsAsked {
+            person: c.person.as_ref().map(|p| account(&p.id)).transpose()?,
+            library: q.library,
+            kind: q.kind,
+            library_kind: q.library_kind,
+            min_score: q.min_score,
+            words: q.q,
+            wanted: wanted(q.r#where.as_deref())?,
+            ..ItemsAsked::default()
+        };
+        let (count, counted) = self.catalogue()?.facets(asked, by.clone()).await?;
+        let value = |(value, count)| ItemFacetValue { value, count };
+        let facets = by.into_iter().zip(counted);
+        let facets = facets.map(|(name, values)| ItemFacet { name, values: values.into_iter().map(value).collect() });
+        Ok(ItemFacets { count, facets: facets.collect() })
+    }
+
+    /// `putItemReaction`: the person's own, of an item they may see.
+    pub(crate) async fn put_item_reaction(&self, c: &Call, id: &str, value: i64) -> Result<(), Problem> {
+        let Some(person) = &c.person else { return Err(no_reaction_person("putItemReaction")) };
+        if !(-1..=1).contains(&value) {
+            return Err(bad_reaction());
+        }
+        // What a person may not see isn't there for them.
+        let seen = self.library("an item")?.item(id, Some(person)).await?;
+        seen.ok_or_else(|| missing("item", id))?;
+        self.catalogue()?.set_reaction(account(&person.id)?, id.to_owned(), value).await
     }
 
     /// `updateItem`.

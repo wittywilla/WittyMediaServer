@@ -331,7 +331,7 @@ impl HostApi for Api {
         call: String,
         b: FeatureCall,
     ) -> Result<FeatureAnswer, Problem> {
-        Ok(FeatureAnswer { body: self.inner()?.call_feature(&c, &name, &call, &b.body).await? })
+        self.inner()?.call_feature(&c, &name, &call, &b).await
     }
 
     async fn list_tools(&self, c: Call) -> Result<Tools, Problem> {

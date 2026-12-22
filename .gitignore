@@ -24,10 +24,6 @@ Thumbs.db
 *.key
 .wms-signing/
 
-# For building against local module repositories: scripts/dev-modules.mjs
-go.work
-go.work.sum
-.dev-modules
 web/src/sdui/frame/pkg/
 web/.cache/
 

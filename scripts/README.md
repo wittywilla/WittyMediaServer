@@ -36,7 +36,6 @@ What a package holds, and the name of everything in it, is in one place: `crates
 | `build-release.sh` | Builds the package folder and archive for each platform. `build-release.ps1` runs it from PowerShell. Unsigned unless `SIGN=1` |
 | `build-ffmpeg-static.sh` | A static FFmpeg for FreeBSD, which has no prebuilt one. Run on FreeBSD; the `ffmpeg-freebsd` workflow does |
 | `bump-server.sh` | Raises the server's version everywhere it's written. A bump isn't a release |
-| `dev-modules.mjs` | Run once in each checkout: makes `go.work` and links the module repositories beside it. See [docs/REPOSITORIES.md](../docs/REPOSITORIES.md) |
 | `sync-brand.sh` | Brings `web/public`'s icons and `docs/brand` up to date with `witty-icons` (`--check` only checks) |
 
 ## Signing

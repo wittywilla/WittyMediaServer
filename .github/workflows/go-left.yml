@@ -45,11 +45,6 @@ jobs:
           python3 scripts/rust/go-left.py "${args[@]}"
       - name: The release gate works
         run: python3 -m unittest discover -s scripts/rust -p 'test_*.py'
-      - name: The ledger, and no Go deleted before its abilities are in Rust (docs/plans/GO-REMOVAL.md)
-        if: github.ref_type != 'tag'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD~1' }}
-        run: python3 scripts/rust/go-removal.py --ci "$BASE"
       # Here because this runs for every pull request into nightly or alpha, whatever it changes.
       - name: Every source file has its licence header, and scripts can be run
         if: ${{ !cancelled() }}

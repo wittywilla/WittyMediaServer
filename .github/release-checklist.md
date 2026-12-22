@@ -4,8 +4,8 @@ Checklist for **{{VERSION}}**, from `.github/release-checklist.md`. To change th
 
 - [ ] Every issue in the milestone closed, or moved with a comment saying why
 - [ ] Soak run of at least 4 hours on Linux passed, or what it found has an issue
-- [ ] Full Linux run of `go test ./...` with real modules (`WMS_TEST_CATALOG`), SKIP lines counted
-- [ ] Windows `go test ./...`
+- [ ] Linux and Windows `cargo test --workspace` (the `rust` workflow) green
+- [ ] The `e2e` journeys, with the real modules, green
 - [ ] Web build and `npm run test:tv`
 - [ ] Design check, light and dark
 

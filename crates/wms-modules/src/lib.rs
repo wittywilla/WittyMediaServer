@@ -470,6 +470,10 @@ pub(crate) struct Inner {
     scans: OnceLock<Arc<dyn Scans>>,
     /// The libraries being removed by the module that holds them, which isn't told of it.
     removing: Mutex<HashMap<String, String>>,
+    /// The log topics that are on, by module.
+    topics: RwLock<BTreeMap<String, Vec<String>>>,
+    /// The jobs a module was too busy for, by module and job, and when each runs again.
+    put_off: Mutex<HashMap<(String, String), Timestamp>>,
     /// The server, once it gives itself.
     server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
@@ -537,6 +541,8 @@ struct Running {
     outboxes: BTreeMap<String, Outbox>,
     /// The native files it may run, when it may run any.
     native: Option<Arc<native::Native>>,
+    /// The address of the container engine its processes may reach, as the Host API says it.
+    engine: Option<String>,
     /// The sockets between its processes, and those views and apps have open to it.
     sockets: Sockets,
     /// When it was turned on, or the server started with it on.
@@ -707,6 +713,8 @@ impl Modules {
             catalogue: OnceLock::new(),
             scans: OnceLock::new(),
             removing: Mutex::default(),
+            topics: RwLock::default(),
+            put_off: Mutex::default(),
             server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
@@ -902,7 +910,14 @@ impl Modules {
     }
 
     /// Makes everything a module that is on runs with, without starting it.
-    fn build(&self, row: &Row, folders: &folders::Picked) -> Result<Running, Error> {
+    /// The address of the container engine that answers now, for a module that may use one.
+    async fn engine_for(&self, row: &Row) -> Option<String> {
+        let m = self.manifest(&row.id, &row.version).ok()?;
+        let p = m.permission("containers").filter(|_| row.grants.iter().any(|g| g == "containers"))?;
+        witty_hostkit::containers::find(&p.engines).await.address
+    }
+
+    fn build(&self, row: &Row, folders: &folders::Picked, engine: Option<String>) -> Result<Running, Error> {
         let dir = self.0.root.join(&row.id).join(&row.version);
         let manifest = self.manifest(&row.id, &row.version)?;
         if self.0.running.read().unwrap_or_else(PoisonError::into_inner).contains_key(&row.id) {
@@ -1027,6 +1042,7 @@ impl Modules {
                     native: native.as_ref().map(|n| n.dir()),
                     tools: &self.0.tools,
                     others: row.id != TUNER || self.0.tuner_commands,
+                    engine: engine.as_deref().and_then(|a| a.strip_prefix("unix://")).map(Path::new),
                     own_read: own_folders(&row.id, &self.0.tuner_files),
                 };
                 command = l.wrap(&boxed::policy(&manifest, &capabilities, &platform, &given), command);
@@ -1037,6 +1053,12 @@ impl Modules {
             let (module2, process2) = (module.clone(), process.clone());
             let waiting = outboxes.get(name).cloned();
             let (inner, version) = (Arc::downgrade(&self.0), row.version.clone());
+            let declared: Vec<String> = manifest.declares.log_topics.iter().map(|t| t.id.clone()).collect();
+            let topics = {
+                let (inner, module, declared) = (inner.clone(), row.id.clone(), declared.clone());
+                Arc::new(move || inner.upgrade().map(|i| i.topics_on(&module, &declared)).unwrap_or_default())
+            };
+            let topics_on = topics.clone();
             let c = Config {
                 module: row.id.clone(),
                 name: name.clone(),
@@ -1057,7 +1079,8 @@ impl Modules {
                 // Where there's a sandbox, the command goes through it.
                 sandbox: None,
                 token: Arc::new(move || signer.mint(claims.clone(), token::PROCESS)),
-                log: Arc::new(move |line: String| said::log(&module, &process, &line)),
+                log_topics: topics,
+                log: Arc::new(move |line: String| said::log(&module, &process, &line, &declared, || topics_on())),
                 changed: Arc::new(move |(state, why): (State, String)| {
                     tracing::info!(target: "modules", module = module2, process = process2, ?state, why, "a module's process changed");
                     // What waited for it to run can go now.
@@ -1093,6 +1116,7 @@ impl Modules {
             grants: row.grants.clone(),
             outboxes,
             native,
+            engine,
             delivering: Vec::new(),
             sockets: Sockets::new(SocketLimits::default()),
             since: jobs::this_second(),
@@ -1168,6 +1192,8 @@ impl Modules {
             why,
             deadline: Some(Timestamp::now() + within),
         };
+        let key = (id.to_owned(), job.to_owned());
+        self.0.put_off.lock().unwrap_or_else(PoisonError::into_inner).remove(&key);
         let held = Held(&self.0, run.run.clone());
         let r = Run { module: id.into(), report: Arc::new(report) };
         self.0.runs.lock().unwrap_or_else(PoisonError::into_inner).insert(run.run.clone(), r);
@@ -1179,7 +1205,19 @@ impl Modules {
         drop(held);
         match answer {
             Ok(done) => Ok(done),
-            Err(e) => Err(failure::explain(p, began, within, e).await),
+            Err(e) => {
+                let mut e = failure::explain(p, began, within, e).await;
+                // One that is busy says until when, and the job runs again then.
+                if let Some(again) = failure::busy_for(&e).and_then(|wait| Timestamp::now().checked_add(wait).ok()) {
+                    self.0.put_off.lock().unwrap_or_else(PoisonError::into_inner).insert(key, again);
+                    self.0.turned.send_replace(());
+                }
+                // Why it can't now, in the server's own words.
+                if matches!(e.code.as_str(), "WM4053" | "WM4054" | "WM4055" | "WM4056") {
+                    e.detail = ui::Unanswered::of(&m.manifest.name, &e).to_string();
+                }
+                Err(e)
+            }
         }
     }
 

@@ -451,6 +451,9 @@ impl LogsApi for App {
             keep_days: body.keep_days.map(|n| usize::try_from(n).unwrap_or(0)),
         };
         diag.change(change).await.map_err(failed)?;
+        if let Some(m) = &self.modules {
+            m.set_log_topics(diag.module_topics().await.map_err(failed)?);
+        }
         Ok(self.log_settings(&caller).await?.into())
     }
 

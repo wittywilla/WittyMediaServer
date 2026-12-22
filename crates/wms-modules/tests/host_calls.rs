@@ -94,6 +94,18 @@ async fn child() {
                 .route("/hls/{*file}", get(hello)),
         )
         .backup(|_| async { Ok(witty_api::module::BackupPrepared { extra: vec!["named".into()] }) })
+        .backed_up(|cx, over| async move {
+            let kept = StorePut { value: json!(over.worked) };
+            cx.host().put_store("backed-up", &PutStoreParams::default(), &kept).await?;
+            Ok(())
+        })
+        .restoring(|cx| async move {
+            // One that was told that a backup failed isn't ready.
+            if cx.host().get_store("backed-up").await.is_ok_and(|e| e.value == json!(false)) {
+                return Err(witty_api::rt::Failure::Off.into());
+            }
+            Ok(())
+        })
         .restore(|cx| async move {
             cx.host().put_store("restored", &PutStoreParams::default(), &StorePut { value: json!(true) }).await?;
             Ok(())
@@ -614,6 +626,13 @@ async fn a_module_is_told_of_backups_and_restores_and_gives_what_it_keeps() {
     let told: Vec<_> = told.iter().map(|p| (p.module.as_str(), p.also.clone())).collect();
     assert_eq!(told, [("tv", vec!["named".to_owned()])], "the other's data is not for backups");
 
+    m.after_backup(true).await;
+    assert_eq!(h.get_store("backed-up").await.unwrap().value, json!(true));
+    assert_eq!(m.before_restore().await, Ok(()));
+    m.after_backup(false).await;
+    let no = m.before_restore().await.unwrap_err();
+    assert!(no.contains("turned off"), "in the server's own words: {no}");
+
     let zip = to_bytes(m.export("tv").await.unwrap().into_body(), 1 << 20).await.unwrap();
     assert_eq!(&zip[..], b"all it keeps");
     assert_eq!(code(m.export("ear").await.map(drop)), "WM3007", "its manifest doesn't say that it can");
@@ -633,6 +652,22 @@ async fn a_module_is_told_of_backups_and_restores_and_gives_what_it_keeps() {
         (count(dir.path(), "SELECT count(*) FROM module_told WHERE restored = 1") == 0).then_some(())
     })
     .await;
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_container_engine_is_looked_for_only_with_the_permission() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_db, m) = open(dir.path()).await;
+    let mut may = manifest("tv", &[("store", false)], json!({}));
+    let asks = ask("containers", json!({"images": ["registry.example.org/a:1.0.0"], "engines": ["podman"]}));
+    may["permissions"].as_array_mut().unwrap().push(asks);
+    let h = on(&m, dir.path(), &may, &[]).await;
+    let other = on(&m, dir.path(), &manifest("ear", &[("store", false)], json!({})), &[]).await;
+    assert_eq!(code(other.get_container_engine().await), "WM2003");
+    // This computer may have one or not; either way the module hears which, or why not.
+    let found = h.get_container_engine().await.unwrap();
+    assert_eq!((found.address.is_some(), found.why.is_some()), (found.there, !found.there), "{found:?}");
     m.stop().await;
 }
 

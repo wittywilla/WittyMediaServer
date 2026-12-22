@@ -39,6 +39,8 @@ pub struct ModuleJob {
     pub since: Timestamp,
     /// When the first of its jobs may run.
     pub settled: Timestamp,
+    /// When it runs again because the module was too busy for it, whatever else it waits for.
+    pub again: Option<Timestamp>,
 }
 
 impl ModuleJob {
@@ -46,6 +48,9 @@ impl ModuleJob {
     /// the server was off is due soon after it starts.
     pub fn due(&self, last: Option<Timestamp>, zone: &TimeZone) -> Option<Timestamp> {
         let settled = self.settled;
+        if let Some(again) = self.again {
+            return Some(again.max(settled));
+        }
         let at_start = (self.at_start && last.is_none_or(|last| last < self.since)).then_some(settled);
         let every = self.every.and_then(|every| match last {
             Some(last) => last.checked_add(SignedDuration::try_from(every.max(LEAST)).ok()?).ok(),
@@ -75,11 +80,14 @@ impl Modules {
     /// The jobs of every module that is on.
     pub fn jobs(&self) -> Vec<ModuleJob> {
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+        let again = self.0.put_off.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let settle = if self.0.eager { SignedDuration::ZERO } else { SETTLE };
         let mut jobs: Vec<ModuleJob> = running
             .iter()
             .flat_map(|(id, m)| {
+                let again = &again;
                 m.manifest.extends.jobs.iter().map(move |j| ModuleJob {
+                    again: again.get(&(id.clone(), j.id.clone())).copied(),
                     module: id.clone(),
                     module_name: m.manifest.name.clone(),
                     id: j.id.clone(),
@@ -124,6 +132,7 @@ mod tests {
             by_hand: true,
             since: time("2026-06-10T12:00:00Z"),
             settled: time("2026-06-10T12:02:00Z"),
+            again: None,
         }
     }
 
@@ -143,6 +152,9 @@ mod tests {
         let once = job(None, None, true);
         assert_eq!(once.due(Some(time("2026-06-10T11:00:00Z")), &utc), settled, "not since it was turned on");
         assert_eq!(once.due(Some(time("2026-06-10T12:02:00Z")), &utc), None);
+
+        let busy = ModuleJob { again: Some(time("2026-06-10T12:40:00Z")), ..hourly };
+        assert_eq!(busy.due(Some(time("2026-06-10T12:30:00Z")), &utc), Some(time("2026-06-10T12:40:00Z")));
     }
 
     #[test]

@@ -451,6 +451,12 @@ async fn start(
         app = app.updater(updater);
     }
     if let Some(diag) = diag {
+        if let Some(m) = &modules {
+            match diag.module_topics().await {
+                Ok(on) => m.set_log_topics(on),
+                Err(error) => tracing::warn!(%error, "which log topics of modules are on couldn't be read"),
+            }
+        }
         app = app.diag(diag);
     }
     let together = wms_together::Service::new(

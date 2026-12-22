@@ -582,6 +582,14 @@ impl wms_backup::ModulesTold for Backups {
             told.into_iter().map(|p| wms_backup::ModuleFiles { module: p.module, also: p.also }).collect()
         })
     }
+
+    fn after_backup(&self, worked: bool) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.0.after_backup(worked))
+    }
+
+    fn before_restore(&self) -> std::pin::Pin<Box<dyn Future<Output = Result<(), String>> + Send + '_>> {
+        Box::pin(self.0.before_restore())
+    }
 }
 
 impl wms_modules::Scans for Scans {

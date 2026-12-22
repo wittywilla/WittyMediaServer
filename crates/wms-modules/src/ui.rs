@@ -48,6 +48,15 @@ pub enum Unanswered {
     /// It has more to do than it can take on now.
     #[error("{0} is busy. Try again in a moment.")]
     Busy(String),
+    /// That part of it is turned off.
+    #[error("This part of {0} is turned off.")]
+    TurnedOff(String),
+    /// It isn't set up yet.
+    #[error("{0} isn't set up yet. An administrator can do that on its page.")]
+    NotSetUp(String),
+    /// Something it needs isn't there.
+    #[error("{0} needs something that isn't there: {1}")]
+    Lacks(String, String),
     /// What the module says about it: something for the person to do, such as signing in to a service.
     #[error("{0}")]
     Said(String),
@@ -59,7 +68,7 @@ pub enum Unanswered {
 impl Unanswered {
     /// What a problem means to someone looking at a page of the module called `name`. The host's own problems have
     /// codes that start with WM; any other refusal is the module's, in its own words.
-    fn of(name: &str, p: &Problem) -> Self {
+    pub(crate) fn of(name: &str, p: &Problem) -> Self {
         let words = if p.detail.is_empty() { &p.title } else { &p.detail };
         // Its own words say more than any of the host's.
         if !p.code.starts_with("WM") && (400..500).contains(&p.status) && !words.is_empty() {
@@ -71,6 +80,9 @@ impl Unanswered {
             Failure::GaveUp => Self::GaveUp(name.into()),
             Failure::Late => Self::Slow(name.into()),
             Failure::Busy => Self::Busy(name.into()),
+            Failure::TurnedOff => Self::TurnedOff(name.into()),
+            Failure::NotSetUp => Self::NotSetUp(name.into()),
+            Failure::Lacks => Self::Lacks(name.into(), words.clone()),
             Failure::NotAllowed | Failure::Refused | Failure::Failed => Self::Failed(name.into()),
         }
     }

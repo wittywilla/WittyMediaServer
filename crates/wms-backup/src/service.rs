@@ -399,6 +399,12 @@ impl Service {
         crate::ask_undo(&self.folders(), copy)
     }
 
+    /// Has the modules close their files, for data that is put back at the next start. When one says no, what was
+    /// asked for is taken back.
+    pub async fn close_modules(&self) -> Result<(), Error> {
+        self.inner.restoring().await
+    }
+
     /// Makes a backup. The slot is let go when it's done.
     pub async fn create(
         &self,
@@ -407,7 +413,8 @@ impl Service {
         observer: Option<Observer>,
     ) -> Result<String, Error> {
         let (folders, version, hooks) = (self.folders(), self.inner.version.clone(), slot.hooks(observer));
-        let module_files = self.inner.told(&request.parts).await;
+        let parts = request.parts.clone();
+        let module_files = self.inner.told(&parts).await;
         let work = tokio::task::spawn_blocking(move || {
             crate::create(Options {
                 folders: Some(folders),
@@ -421,6 +428,7 @@ impl Service {
         });
         let made =
             work.await.unwrap_or_else(|_| Err(Error::Failed("It broke off. The server's log has the details.".into())));
+        self.inner.told_after(&parts, made.is_ok()).await;
         match made {
             Ok((path, manifest)) => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -507,6 +515,12 @@ impl Service {
             work.await.unwrap_or_else(|_| Err(Error::Failed("It broke off. The server's log has the details.".into())));
         match staged {
             Ok(request) => {
+                if request.parts.iter().any(|p| p == crate::parts::MODULES)
+                    && let Err(error) = self.inner.restoring().await
+                {
+                    slot.fail(&error);
+                    return Err(error);
+                }
                 lock(&self.inner.state).inspection = None;
                 slot.finish(|job| {
                     job.result = "Ready. The server restarts to bring it in.".into();
@@ -648,6 +662,24 @@ impl Inner {
             _ => Vec::new(),
         }
     }
+
+    /// Tells the same modules that it is over.
+    async fn told_after(&self, parts: &[String], worked: bool) {
+        if let Some(m) = self.modules.get().filter(|_| parts.iter().any(|p| p == crate::parts::MODULES)) {
+            m.after_backup(worked).await;
+        }
+    }
+
+    /// Has the modules close their files before a restore that is asked for. When one says no, it is taken back.
+    async fn restoring(&self) -> Result<(), Error> {
+        let Some(m) = self.modules.get() else { return Ok(()) };
+        if let Err(why) = m.before_restore().await {
+            tracing::warn!(why, "a module isn't ready for a restore");
+            crate::cancel(&self.folders())?;
+            return Err(Error::Failed(format!("Nothing was restored: {why}")));
+        }
+        Ok(())
+    }
 }
 
 struct Scheduled(Arc<Inner>);
@@ -663,6 +695,10 @@ impl Jobs for Scheduled {
 
     fn prepare<'a>(&'a self, parts: &'a [String]) -> Pin<Box<dyn Future<Output = Vec<ModuleFiles>> + Send + 'a>> {
         Box::pin(self.0.told(parts))
+    }
+
+    fn finished<'a>(&'a self, parts: &'a [String], worked: bool) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
+        Box::pin(self.0.told_after(parts, worked))
     }
 
     fn end(&self, outcome: Result<&Ran, &Error>) {

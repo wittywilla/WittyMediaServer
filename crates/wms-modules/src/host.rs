@@ -22,8 +22,8 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
-        Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut,
+        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, ContainerEngine, EmitEvent, Feature, FeatureAnswer,
+        FeatureCall, Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut,
         HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds, LibraryNew,
         LibraryRename, LibraryScan, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile,
         NativePath, Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute,
@@ -225,6 +225,19 @@ impl HostApi for Api {
     async fn renew_token(&self, Call { claims: c, .. }: Call) -> Result<Token, Problem> {
         let (token, expires) = self.0.upgrade().ok_or_else(gone)?.signer.mint(c, token::PROCESS);
         Ok(Token { token, expires })
+    }
+
+    async fn get_container_engine(&self, Call { claims: c, .. }: Call) -> Result<ContainerEngine, Problem> {
+        let inner = self.0.upgrade().ok_or_else(gone)?;
+        let m = inner.running.read().unwrap_or_else(PoisonError::into_inner).get(&c.module).cloned().ok_or_else(gone)?;
+        let engines = m.manifest.permission("containers").map(|p| p.engines.clone()).unwrap_or_default();
+        let found = witty_hostkit::containers::find(&engines).await;
+        // Its box was made with the engine that answered then: it can't reach another one.
+        if inner.launcher.is_some() && found.there && found.address != m.engine {
+            let why = "The container engine started after the module did. Turn the module off and on again to use it.";
+            return Ok(ContainerEngine { there: false, why: Some(why.into()), ..Default::default() });
+        }
+        Ok(found)
     }
 
     async fn grants(&self, Call { claims: c, .. }: Call) -> Result<Grants, Problem> {

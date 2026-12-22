@@ -4,10 +4,19 @@
 //! What modules write to the log. A module's process writes lines to its output: JSON, as log libraries write it, with
 //! a level and maybe one of the topics its manifest names; or plain text, which is information.
 
-use serde_json::{Map, Value};
-use std::sync::PoisonError;
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, PoisonError},
+    time::Duration,
+};
 
-use crate::Modules;
+use serde_json::{Map, Value};
+use witty_api::module::{LogTopics, ModuleClient};
+
+use crate::{Inner, Modules, Running, State};
+
+/// How long a process may take to hear which topics are on.
+const TELL: Duration = Duration::from_secs(10);
 
 /// The longest line kept, in characters.
 const LONGEST: usize = 8000;
@@ -53,6 +62,60 @@ impl Modules {
             })
             .collect()
     }
+
+    /// Turns the modules' log topics on, by module: what isn't named is off. Processes that run are told at once, and
+    /// one that starts later hears it as it starts.
+    pub fn set_log_topics(&self, on: BTreeMap<String, Vec<String>>) {
+        let before = std::mem::replace(&mut *self.0.topics.write().unwrap_or_else(PoisonError::into_inner), on);
+        let running: Vec<(String, Arc<Running>)> = {
+            let all = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+            all.iter().map(|(id, m)| (id.clone(), m.clone())).collect()
+        };
+        for (id, m) in running {
+            let declared: Vec<String> = m.manifest.declares.log_topics.iter().map(|t| t.id.clone()).collect();
+            let on = self.0.topics_on(&id, &declared);
+            if on == those_on(before.get(&id), &declared) {
+                continue;
+            }
+            let modules = self.clone();
+            self.0.tasks.spawn(async move { modules.tell_topics(&id, &m, on).await });
+        }
+    }
+
+    async fn tell_topics(&self, id: &str, m: &Arc<Running>, on: Vec<String>) {
+        for (name, p) in m.processes.iter().filter(|(_, p)| p.state() == State::Running) {
+            let told = async {
+                let lease = p.acquire().await?;
+                let asked = crate::asked(&self.0, id, m, None, None, name, TELL);
+                ModuleClient(lease.client(&asked)?.0.within(TELL)).set_log_topics(&LogTopics { on: on.clone() }).await
+            };
+            match told.await {
+                // One that doesn't take the call hears it when it next starts.
+                Ok(()) => {}
+                Err(e) if e.code == "WM3001" || e.status == 404 => {}
+                Err(e) => tracing::warn!(module = id, process = name, code = e.code, why = e.detail,
+                    "a module couldn't be told which log topics are on"),
+            }
+        }
+    }
+}
+
+impl Inner {
+    /// Which of the topics a module declares are on.
+    pub(crate) fn topics_on(&self, module: &str, declared: &[String]) -> Vec<String> {
+        those_on(self.topics.read().unwrap_or_else(PoisonError::into_inner).get(module), declared)
+    }
+}
+
+fn those_on(on: Option<&Vec<String>>, declared: &[String]) -> Vec<String> {
+    let is_on = |t: &&String| on.is_some_and(|on| on.iter().any(|o| o.eq_ignore_ascii_case(t)));
+    declared.iter().filter(is_on).cloned().collect()
+}
+
+/// Whether a line is kept: warnings and errors always, and what is on a topic the module declares only while it is on.
+fn kept(level: Level, topic: Option<&str>, declared: &[String], on: &[String]) -> bool {
+    matches!(level, Level::Warn | Level::Error)
+        || topic.is_none_or(|t| !declared.iter().any(|d| d == t) || on.iter().any(|o| o == t))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,10 +172,11 @@ fn read(line: &str) -> Line {
     Line { level, topic, text: text.chars().take(LONGEST).collect() }
 }
 
-/// Puts a line of a module's process in the server's log.
-pub(crate) fn log(module: &str, process: &str, line: &str) {
+/// Puts a line of a module's process in the server's log. `declared` are the module's topics, and `on` gives those that
+/// are on.
+pub(crate) fn log(module: &str, process: &str, line: &str, declared: &[String], on: impl Fn() -> Vec<String>) {
     let Line { level, topic, text } = read(line);
-    if text.is_empty() {
+    if text.is_empty() || !kept(level, topic.as_deref(), declared, &on()) {
         return;
     }
     macro_rules! put {
@@ -134,6 +198,18 @@ pub(crate) fn log(module: &str, process: &str, line: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_topic_is_off_until_it_is_turned_on() {
+        let declared = ["scan".to_owned(), "tuner".to_owned()];
+        let on = those_on(Some(&vec!["SCAN".into(), "nope".into()]), &declared);
+        assert_eq!(on, ["scan"], "only what it declares, by its own name");
+        assert!(those_on(None, &declared).is_empty());
+        assert!(kept(Level::Info, Some("scan"), &declared, &on) && kept(Level::Debug, Some("scan"), &declared, &on));
+        assert!(!kept(Level::Info, Some("tuner"), &declared, &on));
+        assert!(kept(Level::Warn, Some("tuner"), &declared, &on), "what goes wrong is always written");
+        assert!(kept(Level::Info, None, &declared, &on) && kept(Level::Info, Some("other"), &declared, &on));
+    }
 
     fn line(level: Level, topic: Option<&str>, text: &str) -> Line {
         Line { level, topic: topic.map(Into::into), text: text.into() }

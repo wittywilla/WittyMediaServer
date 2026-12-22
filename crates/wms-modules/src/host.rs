@@ -388,6 +388,10 @@ impl HostApi for Api {
         self.inner()?.transcode(&c, b).await
     }
 
+    async fn get_transcode(&self, c: Call, session: String) -> Result<(), Problem> {
+        self.inner()?.runs(&c, &session)
+    }
+
     async fn end_transcode(&self, c: Call, session: String) -> Result<(), Problem> {
         self.inner()?.end_transcode(&c, &session).await
     }

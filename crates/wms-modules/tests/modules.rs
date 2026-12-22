@@ -24,10 +24,10 @@ use witty::{
 };
 use witty_api::{
     host::{
-        EmitEvent, FeatureSource, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, LiveWindow,
-        Notification, PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SettingsPut, Slate,
+        DiscMedia, EmitEvent, FeatureSource, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, LiveWindow,
+        Notification, PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SecondAudio, SettingsPut, Slate,
         SlateNext, StorePut, StreamSource, TranscodeLimits, TranscodeOutput, TranscodeOutputFormat, TranscodeRequest,
-        TranscodeRequestProfile,
+        TranscodeRequestHdr, TranscodeRequestProfile,
     },
     module::{Event, JobRun, Person},
 };
@@ -714,12 +714,33 @@ async fn a_disc_title_plays_its_range_in_one_session() {
     let spec = m.transcode_spec(other.session.as_deref().unwrap()).unwrap();
     assert_eq!((spec.stretch, spec.duration), (Some(1.0), 3.0));
 
+    // Whether it runs is for the module that started it to know, and asking doesn't keep it going.
+    tv.get_transcode(&id).await.unwrap();
+    assert_eq!(code(tv.get_transcode("clip-never").await), "WM4001");
+    // A copy that can't be had is said; and what isn't done here is refused, never left out in silence.
+    let copy = tv.transcode(&TranscodeRequest { copy_video: Some(true), ..part.clone() }).await.unwrap();
+    assert!(copy.video_copied == Some(false) && copy.video_not_copied.is_some_and(|why| !why.is_empty()));
+    let plain = TranscodeRequest { hdr: Some(TranscodeRequestHdr::Keep), ..part.clone() };
+    assert!(tv.transcode(&plain).await.is_ok(), "a picture in the normal range stays as it is");
+    let second = TranscodeRequest {
+        title: None,
+        media: Some(DiscMedia::default()),
+        second_audio: Some(SecondAudio::default()),
+        ..part.clone()
+    };
+    assert_eq!(code(tv.transcode(&second).await), "WM4061");
+    let still = TranscodeRequest { warm: Some(true), still: Some(true), length: None, ..part.clone() };
+    assert_eq!(code(tv.transcode(&still).await), "WM3002");
+
     // Only the module that started it ends it, and hears that it ended.
     let echo = manifest("echo", &[("transcode", false)], json!({}));
     m.install(&package(dir.path(), &echo, &[]), &Actor::default()).await.unwrap();
     m.set("echo", true, vec!["transcode".into()], &Actor::default()).await.unwrap();
-    assert_eq!(code(m.host_client("echo", None).unwrap().end_transcode(&id).await), "WM4001");
+    let echo = m.host_client("echo", None).unwrap();
+    assert_eq!(code(echo.get_transcode(&id).await), "WM4001");
+    assert_eq!(code(echo.end_transcode(&id).await), "WM4001");
     tv.end_transcode(&id).await.unwrap();
+    assert_eq!(code(tv.get_transcode(&id).await), "WM4001");
     assert!(m.transcode_spec(&id).is_none() && sessions.get(&id).is_none());
     assert_eq!(code(tv.end_transcode(&id).await), "WM4001");
     let ended =

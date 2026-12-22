@@ -15,7 +15,7 @@ use crate::{
     server_calls::account,
     transcode::{
         Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, Title, WORK, failed, fixed, inside, later, mismatch,
-        none, relative, session_id,
+        none, not_offered, relative, session_id,
     },
 };
 use axum::{body::Body, http::Request};
@@ -31,7 +31,7 @@ use witty_api::{
     Problem,
     host::{
         DiscMedia, PlayoutEntry, RouteSource, Slate, SlateNext, TranscodeLimits, TranscodeOutputFormat,
-        TranscodeRequest, TranscodeRequestProfile, TranscodeStream,
+        TranscodeRequest, TranscodeRequestHdr, TranscodeRequestProfile, TranscodeStream,
     },
 };
 use wms_live::{
@@ -56,13 +56,13 @@ pub(crate) fn is_live(b: &TranscodeRequest) -> bool {
     b.live.is_some()
         || b.stream.is_some()
         || b.feature.is_some()
-        || b.route.is_some()
+        || (b.route.is_some() && b.media.is_none())
         || b.playout.len() > 1
         || b.playout.first().is_some_and(|e| e.slate.is_some())
 }
 
-/// The kind of channel a request plays, if it's one. Whatever comes in live from outside the libraries counts as one from
-/// a tuner: a limit holds for a stream that can't be told from television.
+/// The kind of channel a request plays, if it's one. Whatever comes in live from outside the libraries counts as one
+/// from a tuner: a limit holds for a stream that can't be told from television.
 fn channel_of(b: &TranscodeRequest) -> Option<ChannelKind> {
     if b.stream.is_some() || b.feature.is_some() || b.route.is_some() {
         Some(ChannelKind::Tuner)
@@ -115,6 +115,22 @@ impl Inner {
                 return Err(mismatch("live is a playlist: output hls to stream, and no audio file"));
             }
         }
+        if b.media.is_some() && b.route.is_some() {
+            return Err(later("media with route as a live stream"));
+        }
+        match b.hdr {
+            Some(TranscodeRequestHdr::Keep) if !recording => {
+                return Err(not_offered("hdr keep: a live picture is made in the normal range"));
+            }
+            Some(TranscodeRequestHdr::Normal) if recording => {
+                return Err(not_offered("hdr normal: a recording is what came, as it came"));
+            }
+            _ => {}
+        }
+        if recording && b.warm == Some(true) {
+            return Err(mismatch("warm is for a stream"));
+        }
+        let asked = b.copy_video == Some(true);
         let sound = b.profile == TranscodeRequestProfile::AudioHls;
         let convert = b.copy_video == Some(false);
         let shape = Shape { max_height: height(b.max_height)?, sound, convert, ..Shape::default() };
@@ -139,10 +155,14 @@ impl Inner {
         let origin = self.origin(c, &b, &title).await?;
         self.forget_ended();
         match to {
-            Some(to) => self.record(c, origin, to),
+            Some(to) => self.record(c, origin, to, asked),
             None => {
                 let window = b.live.as_ref().map_or(MOST_WINDOW, |l| l.window);
-                self.show(c, origin, window, shape, b.low_power == Some(true), channel, title)
+                let mut made = self.show(c, origin, window, shape, b.low_power == Some(true), channel, title)?;
+                // Each stretch is looked at as it comes, long after this answer.
+                made.video_copied = asked.then_some(false);
+                made.video_not_copied = asked.then(|| "only the parts every player shows are copied".into());
+                Ok(made)
             }
         }
     }
@@ -371,7 +391,7 @@ impl Inner {
     }
 
     /// One of the module's own routes.
-    fn own_route(&self, c: &Call, r: &RouteSource) -> Result<Route, Problem> {
+    pub(crate) fn own_route(&self, c: &Call, r: &RouteSource) -> Result<Route, Problem> {
         let m = self.running(&c.module)?;
         let routes = m.routes.as_ref().ok_or_else(|| mismatch("route: the module has no routes"))?;
         let op = routes.named(&r.operation_id).ok_or_else(|| none(&format!("the route {}", r.operation_id)))?;
@@ -430,7 +450,7 @@ impl Inner {
             };
             // A module that ended it itself was told then.
             if let Some(module) = module {
-                inner.tell_ended(&module, &ended, why);
+                inner.tell_ended(&module, &ended, why.word());
             }
         });
         if !engine.start(Start { id: id.clone(), origin, window, shape, low_power: low, on_end }) {
@@ -443,11 +463,15 @@ impl Inner {
             ));
         }
         tracing::info!(module = c.module, session = id, "a module's live stream started");
-        Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
+        Ok(TranscodeStream {
+            url: format!("{SERVED_AT}/{id}/{PLAYLIST}"),
+            session: Some(id),
+            ..Default::default()
+        })
     }
 
-    pub(crate) fn tell_ended(&self, module: &str, session: &str, why: End) {
-        let ended = json!({ "session": session, "reason": why.word() });
+    pub(crate) fn tell_ended(&self, module: &str, session: &str, why: &str) {
+        let ended = json!({ "session": session, "reason": why });
         self.tell(module, witty_api::host::events::TRANSCODE_ENDED, ended);
     }
 
@@ -508,7 +532,7 @@ impl Inner {
         Ok(RecordTo { path, append })
     }
 
-    fn record(&self, c: &Call, origin: Origin, to: RecordTo) -> Result<TranscodeStream, Problem> {
+    fn record(&self, c: &Call, origin: Origin, to: RecordTo, asked: bool) -> Result<TranscodeStream, Problem> {
         let tools = self.transcoding()?.tools.clone();
         let id = session_id();
         let (stop, stopped) = watch::channel(false);
@@ -526,12 +550,13 @@ impl Inner {
             if let Some(inner) = inner.upgrade() {
                 let owned = inner.transcodes.lock().unwrap_or_else(PoisonError::into_inner).remove(&ended);
                 if let Some(o) = owned {
-                    inner.tell_ended(&o.module, &ended, why);
+                    inner.tell_ended(&o.module, &ended, why.word());
                 }
             }
             over.send_replace(true);
         });
-        Ok(TranscodeStream { url: String::new(), session: Some(id) })
+        // A recording is what came, as it came.
+        Ok(TranscodeStream { session: Some(id), video_copied: asked.then_some(true), ..Default::default() })
     }
 
     // ------------------------------------------------------------------------------------------------ while it runs
@@ -644,9 +669,8 @@ fn escaped(v: &str) -> String {
 }
 
 /// What an entry's end credits make room for.
-// The pinned SDK's PlayoutEntry has no `squeeze` yet. Once it has: `e.squeeze.as_ref().map(|s| &s.next)`.
-fn squeezed_for(_e: &PlayoutEntry) -> Option<&SlateNext> {
-    None
+fn squeezed_for(e: &PlayoutEntry) -> Option<&SlateNext> {
+    e.squeeze.as_ref().map(|s| &s.next)
 }
 
 /// Checks what is said of what comes next.
@@ -950,10 +974,10 @@ enum Of {
 }
 
 /// A route of a module's, read by the host itself as a transport stream.
-struct Route {
+pub(crate) struct Route {
     inner: Weak<Inner>,
     of: Of,
-    path: String,
+    pub(crate) path: String,
 }
 
 impl Route {

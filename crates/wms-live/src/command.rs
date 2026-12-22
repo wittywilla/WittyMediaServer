@@ -124,6 +124,11 @@ impl Facts {
         self.video.filter(|_| self.plain && self.range.is_none())
     }
 
+    /// The picture's high dynamic range, which a conversion here maps away.
+    pub fn range(&self) -> Option<HdrRange> {
+        self.range
+    }
+
     /// The lines of the picture; 0 when that isn't known.
     pub fn height(&self) -> u32 {
         self.height

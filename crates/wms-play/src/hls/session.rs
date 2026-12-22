@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The on-demand HLS engine: [`Sessions`] holds the sessions (LIB2-030), each with its own folder, FFmpeg run and state.
+//! The on-demand HLS engine: [`Sessions`] holds the sessions (LIB2-030), each with its own folder, FFmpeg run and
+//! state.
 //!
 //! The server writes the playlist itself from the known duration, forces keyframes on segment boundaries and (re)starts
 //! FFmpeg at whichever segment a client asks for. That gives instant seeking anywhere without converting the whole file
 //! first.
 //!
-//! Nothing runs when nothing plays. A session's FFmpeg is owned by one task that looks at the segments only while FFmpeg
-//! runs (every 250 ms, every 25 ms while a request waits); the sweep sleeps until the next deadline of any session and is
-//! woken only when a session or run is added. A rest (far ahead of the viewer, or idle for 90 s) stops FFmpeg, and the
-//! next request starts it again.
+//! Nothing runs when nothing plays. A session's FFmpeg is owned by one task that looks at the segments only while
+//! FFmpeg runs (every 250 ms, every 25 ms while a request waits); the sweep sleeps until the next deadline of any
+//! session and is woken only when a session or run is added. A rest (far ahead of the viewer, or idle for 90 s) stops
+//! FFmpeg, and the next request starts it again.
 //!
 //! Locks: the manager's map lock may be taken before a session's state lock, never the other way round, and no lock is
 //! held across an await.
@@ -43,17 +44,18 @@ use super::spec::Spec;
 /// Every duration the engine waits for; tests shorten them.
 #[derive(Debug, Clone)]
 pub struct Timings {
-    /// A viewer who has asked for nothing for this long gives up their place when someone else needs to start a transcode
-    /// (they restart on return).
+    /// A viewer who has asked for nothing for this long gives up their place when someone else needs to start a
+    /// transcode (they restart on return).
     pub yield_after: Duration,
     /// A session with others watching pauses after this much quiet (LIB2-033).
     pub pause_after: Duration,
     /// Finished segments stay this long after the last request, for a viewer who comes back (LIB2-032).
     pub clean_after: Duration,
-    /// The session itself is kept longer (it costs next to nothing), so a film paused for hours still plays when resumed.
+    /// The session itself is kept longer (it costs next to nothing), so a film paused for hours still plays when
+    /// resumed.
     pub forget_after: Duration,
-    /// How long a request waits for a segment being made (LIB2-045). Players give up on one after a minute, so the server
-    /// answers first.
+    /// How long a request waits for a segment being made (LIB2-045). Players give up on one after a minute, so the
+    /// server answers first.
     pub segment_wait: Duration,
     /// How long a restart waits for the FFmpeg it stopped to be gone (LIB2-046).
     pub exit_wait: Duration,
@@ -61,6 +63,8 @@ pub struct Timings {
     pub burst_gap: Duration,
     /// ... and waits this long before starting, which lets a newer seek take its place.
     pub burst_settle: Duration,
+    /// A stream made ahead of its viewer ends when nobody has asked for it by then.
+    pub unasked_after: Duration,
     /// How long a page that went away waits before its stream stops (leave-soon).
     pub gone_grace: Duration,
     /// How long a rung the player has left keeps converting.
@@ -80,6 +84,7 @@ impl Default for Timings {
             exit_wait: Duration::from_secs(3),
             burst_gap: Duration::from_secs(1),
             burst_settle: Duration::from_millis(250),
+            unasked_after: Duration::from_secs(60),
             gone_grace: Duration::from_secs(3),
             sibling_rest: Duration::from_secs(6),
             growing_wait: Duration::from_secs(45),
@@ -118,12 +123,12 @@ pub struct Config {
 pub const DEFAULT_MAX_TRANSCODES: usize = 4;
 /// Sessions held at once.
 pub const MAX_SESSIONS: usize = 200;
-/// Growing streams at once: each runs FFmpeg until it finishes or expires, needs no request to keep going, and a new one
-/// starts at every seek past what exists, so they must not be able to pile up.
+/// Growing streams at once: each runs FFmpeg until it finishes or expires, needs no request to keep going, and a new
+/// one starts at every seek past what exists, so they must not be able to pile up.
 pub const MAX_GROWING: usize = 8;
 
-/// The limit on running transcodes (LIB2-035): `WMS_MAX_TRANSCODES` when it is a number above 0, else the setting when it
-/// is above 0, else 4. At least 1.
+/// The limit on running transcodes (LIB2-035): `WMS_MAX_TRANSCODES` when it is a number above 0, else the setting when
+/// it is above 0, else 4. At least 1.
 pub fn max_transcodes(setting: Option<usize>, env: Option<&str>) -> usize {
     if let Some(v) = env.and_then(|e| e.trim().parse::<usize>().ok()).filter(|v| *v > 0) {
         return v;
@@ -226,8 +231,8 @@ impl Job {
         }
     }
 
-    /// Waits up to `d` for FFmpeg to be gone. A stopped run is waited for before the next starts, so the two never write in
-    /// the same folder at once.
+    /// Waits up to `d` for FFmpeg to be gone. A stopped run is waited for before the next starts, so the two never
+    /// write in the same folder at once.
     async fn wait_gone(&self, d: Duration) {
         let mut rx = self.done.subscribe();
         let _ = tokio::time::timeout(d, rx.wait_for(|g| *g)).await;
@@ -275,12 +280,12 @@ struct State {
     last_start: Option<Instant>,
     pruned_to: u32,
     last_prune: Option<Instant>,
-    /// Who has been watching lately (several accounts can share one stream), so one of them leaving doesn't end it for the
-    /// others.
+    /// Who has been watching lately (several accounts can share one stream), so one of them leaving doesn't end it for
+    /// the others.
     viewers: HashMap<String, Instant>,
-    /// The manager let go of this session: nothing starts FFmpeg in it again. A segment request that was waiting when its
-    /// viewer left (the page's last one, still open while the page went) restarted the run the goodbye had just stopped, in
-    /// a session no sweep could see any more.
+    /// The manager let go of this session: nothing starts FFmpeg in it again. A segment request that was waiting when
+    /// its viewer left (the page's last one, still open while the page went) restarted the run the goodbye had just
+    /// stopped, in a session no sweep could see any more.
     ended: bool,
     /// Its segments were cleaned up for idleness.
     cleaned: bool,
@@ -327,6 +332,10 @@ pub struct Session {
     bitrate: Mutex<Option<String>>,
     allowed: Mutex<Option<StillAllowed>>,
     news: watch::Sender<News>,
+    /// It was made ahead of its viewer, and nobody has asked for anything of it yet.
+    unasked: AtomicBool,
+    /// Whether it is over for good.
+    over: watch::Sender<bool>,
 }
 
 fn level_from(n: u32) -> Level {
@@ -406,8 +415,8 @@ impl Session {
         self.st().log_id.clone()
     }
 
-    /// Moves the stream's logging to another session: a stream outlives the disc session that made it, and the next one to
-    /// open that disc takes it over.
+    /// Moves the stream's logging to another session: a stream outlives the disc session that made it, and the next one
+    /// to open that disc takes it over.
     pub fn tie_to(&self, id: &str) {
         if !id.is_empty() {
             self.st().log_id = id.to_string();
@@ -425,7 +434,13 @@ impl Session {
         self.news.subscribe()
     }
 
+    /// Turns true when the stream is over for good: it was stopped, forgotten, or another took its place.
+    pub fn over(&self) -> watch::Receiver<bool> {
+        self.over.subscribe()
+    }
+
     fn touch(&self) {
+        self.unasked.store(false, Ordering::Relaxed);
         let mut st = self.st();
         st.last_used = Instant::now();
         st.cleaned = false;
@@ -433,6 +448,7 @@ impl Session {
 
     /// Records who is using a stream.
     pub fn see(&self, viewer: &str) {
+        self.unasked.store(false, Ordering::Relaxed);
         let now = Instant::now();
         let mut st = self.st();
         st.viewers.insert(viewer.to_string(), now);
@@ -453,9 +469,9 @@ impl Session {
         }
     }
 
-    /// Records the player's playback rate (1 = normal speed) for this stream and the other rungs of its ladder. Rates out
-    /// of range are clamped; 0 or less is ignored (paused). A rate much faster than before wakes a resting stream whose
-    /// lead has become short.
+    /// Records the player's playback rate (1 = normal speed) for this stream and the other rungs of its ladder. Rates
+    /// out of range are clamped; 0 or less is ignored (paused). A rate much faster than before wakes a resting stream
+    /// whose lead has become short.
     pub fn set_rate(self: &Arc<Self>, r: f64) {
         let Some(r) = pace::clamp_rate(r) else { return };
         self.store_rate(r);
@@ -473,9 +489,9 @@ impl Session {
         self.rate.store(r.to_bits(), Ordering::Relaxed);
         let started = self.st().last_start.is_some();
         if r > old * 1.2 && started && !self.spec.growing {
-            // Faster: the lead that was enough may not be now. A resting stream starts again if what is made falls short of
-            // the new lead (wake looks), as it would at the next segment. A stream nothing has asked for yet waits for its
-            // first request.
+            // Faster: the lead that was enough may not be now. A resting stream starts again if what is made falls
+            // short of the new lead (wake looks), as it would at the next segment. A stream nothing has asked for yet
+            // waits for its first request.
             let n = self.last_asked.load(Ordering::Relaxed);
             if n >= 0 {
                 let me = self.clone();
@@ -492,8 +508,8 @@ impl Session {
         pace::rest_ahead(self.rate())
     }
 
-    /// The faster setting this stream's jobs use: the steps it took itself, or, on a small machine, the first one from the
-    /// start: waiting to find out cost the first film after every start of the server.
+    /// The faster setting this stream's jobs use: the steps it took itself, or, on a small machine, the first one from
+    /// the start: waiting to find out cost the first film after every start of the server.
     fn step(&self) -> u32 {
         let st = self.pace_step.load(Ordering::Relaxed);
         if st == 0 && self.small() && self.faster_helps() {
@@ -513,8 +529,8 @@ impl Session {
         self.spec.quality.video_args.is_empty() && self.choose(&m, self.spec.preset.clone()).encoder.codec == "libx264"
     }
 
-    /// The libx264 preset this stream's next job uses: its own, or the profile's, made faster for a stream that couldn't
-    /// keep up. None leaves it to the profile.
+    /// The libx264 preset this stream's next job uses: its own, or the profile's, made faster for a stream that
+    /// couldn't keep up. None leaves it to the profile.
     pub fn preset(&self) -> Option<String> {
         if self.step() == 0 {
             return self.spec.preset.clone();
@@ -599,7 +615,8 @@ impl Session {
         vod_playlist(self.spec.duration, self.seg_sec(), init_url, seg_url)
     }
 
-    /// The master playlist: the stream and its subtitle renditions (LIB2-038). `subs(i)` names rendition `i`'s playlist.
+    /// The master playlist: the stream and its subtitle renditions (LIB2-038). `subs(i)` names rendition `i`'s
+    /// playlist.
     pub fn master_playlist(&self, media: &str, subs: impl Fn(usize) -> String) -> String {
         master_playlist(self.spec.variant.as_ref(), media, subs)
     }
@@ -677,9 +694,9 @@ impl Session {
         }
     }
 
-    /// The path of segment `n`, starting or restarting FFmpeg as needed and waiting (up to the segment wait) until the file
-    /// is complete (LIB2-045). Every read first asks the screen-time hook whether the viewer may still watch; if not, the
-    /// session ends.
+    /// The path of segment `n`, starting or restarting FFmpeg as needed and waiting (up to the segment wait) until the
+    /// file is complete (LIB2-045). Every read first asks the screen-time hook whether the viewer may still watch; if
+    /// not, the session ends.
     pub async fn segment(self: &Arc<Self>, n: u32) -> Result<PathBuf, HlsError> {
         let mgr = self.mgr()?;
         if !self.check_allowed() {
@@ -702,10 +719,10 @@ impl Session {
             self.wake(n).await;
             return Ok(p);
         }
-        // A stream that holds its last frame (DVD menus and interactive clips) is never entered part-way: such clips often
-        // carry a second of video and then minutes of sound over that one picture, so a seek past the last frame leaves
-        // nothing to show and the segments come out empty. It is converted from the start, which is quick for these short,
-        // simple clips, and later segments wait for it.
+        // A stream that holds its last frame (DVD menus and interactive clips) is never entered part-way: such clips
+        // often carry a second of video and then minutes of sound over that one picture, so a seek past the last frame
+        // leaves nothing to show and the segments come out empty. It is converted from the start, which is quick for
+        // these short, simple clips, and later segments wait for it.
         let from = if self.spec.hold_last_frame { 0 } else { n };
         let mut j = self.start_for(n, from).await?;
         let deadline = Instant::now() + mgr.cfg.timings.segment_wait;
@@ -721,8 +738,9 @@ impl Session {
                     return Ok(p);
                 }
                 if j.stopped.load(Ordering::Relaxed) {
-                    // Stopped on purpose, which says nothing about this segment: usually a seek elsewhere took the stream
-                    // over. Wait for whatever runs now if it will get here, and give way to the newer request if not.
+                    // Stopped on purpose, which says nothing about this segment: usually a seek elsewhere took the
+                    // stream over. Wait for whatever runs now if it will get here, and give way to the newer request if
+                    // not.
                     j = self.after_stop(n, from).await?;
                     continue;
                 }
@@ -740,8 +758,8 @@ impl Session {
                     if file_ready(&p) {
                         return Ok(p);
                     }
-                    // What FFmpeg said goes to the log only: the error reaches viewers, and a cut-off path in it would get
-                    // past what hides paths from them.
+                    // What FFmpeg said goes to the log only: the error reaches viewers, and a cut-off path in it would
+                    // get past what hides paths from them.
                     tracing::warn!(target: "transcode", session = %self.log_session(), segment = n, ffmpeg = %j.said(500), "a segment took too long");
                     return Err(j.too_slow(n));
                 }
@@ -750,8 +768,9 @@ impl Session {
     }
 
     /// Seeks: starts FFmpeg at the segment holding `sec` unless a run will get there soon, and returns that segment's
-    /// number, which is keyframe-aligned (keyframes are forced at every segment start) (LIB2-046). The newest seek wins: an
-    /// older request waiting for another place gives way ([`HlsError::Superseded`]). Ask for the segment itself next.
+    /// number, which is keyframe-aligned (keyframes are forced at every segment start) (LIB2-046). The newest seek
+    /// wins: an older request waiting for another place gives way ([`HlsError::Superseded`]). Ask for the segment
+    /// itself next.
     pub async fn seek(self: &Arc<Self>, sec: f64) -> Result<u32, HlsError> {
         self.touch();
         let _asking = AskGuard::new(&self.asking);
@@ -786,8 +805,8 @@ impl Session {
         Self::stop_locked(&mut self.st());
     }
 
-    /// Returns a job that will produce segment `n` for a request that gives up when its future is dropped, starting FFmpeg
-    /// at segment `from` if nothing running will get there soon.
+    /// Returns a job that will produce segment `n` for a request that gives up when its future is dropped, starting
+    /// FFmpeg at segment `from` if nothing running will get there soon.
     ///
     /// Seeks come in bursts (a viewer pressing skip five times, or dragging along the timeline), and each one would
     /// otherwise stop FFmpeg and start another. The newest request wins: one that finds a newer one asked for a start
@@ -813,8 +832,8 @@ impl Session {
             old.wait_gone(t.exit_wait).await;
         }
         if burst {
-            // FFmpeg was started a moment ago: another seek is likely on its way, and starting FFmpeg for a place the viewer
-            // is already leaving costs more than this short wait.
+            // FFmpeg was started a moment ago: another seek is likely on its way, and starting FFmpeg for a place the
+            // viewer is already leaving costs more than this short wait.
             tokio::time::sleep(t.burst_settle).await;
         }
         // Without the session's lock: make_room looks at the other sessions.
@@ -844,9 +863,9 @@ impl Session {
         }
     }
 
-    /// What a request waiting for segment `n` does when the run it waited on was stopped on purpose: wait on the run that
-    /// replaced it if that will make `n`, start one if nothing runs (a rest, or the limit on transcodes, stopped it), and
-    /// give way to a newer request if that moved the stream elsewhere.
+    /// What a request waiting for segment `n` does when the run it waited on was stopped on purpose: wait on the run
+    /// that replaced it if that will make `n`, start one if nothing runs (a rest, or the limit on transcodes, stopped
+    /// it), and give way to a newer request if that moved the stream elsewhere.
     async fn after_stop(self: &Arc<Self>, n: u32, from: u32) -> Result<Arc<Job>, HlsError> {
         let moved = {
             let st = self.st();
@@ -882,7 +901,8 @@ impl Session {
         }
     }
 
-    /// Removes segments far behind the viewer, so a long film doesn't fill a small disk with what was watched an hour ago.
+    /// Removes segments far behind the viewer, so a long film doesn't fill a small disk with what was watched an hour
+    /// ago.
     fn prune(&self, n: u32) {
         let (from, to) = {
             let mut st = self.st();
@@ -900,8 +920,8 @@ impl Session {
         }
     }
 
-    /// Starts FFmpeg on the first segment in the background (if nothing has been produced yet) so a stream the viewer is
-    /// about to see is ready sooner.
+    /// Starts FFmpeg on the first segment in the background (if nothing has been produced yet) so a stream the viewer
+    /// is about to see is ready sooner.
     pub async fn warm(self: &Arc<Self>) {
         let busy = self.st().job.is_some() || file_ready(&self.seg_path(0));
         if busy {
@@ -913,8 +933,8 @@ impl Session {
     }
 
     /// Starts FFmpeg at the segment holding `sec`, if nothing there is made or being made, so that a stream a player is
-    /// about to fetch is ready sooner: the player still has the master playlist, the media playlist and the segment to ask
-    /// for, each a round trip, which on a slow connection is a second or more.
+    /// about to fetch is ready sooner: the player still has the master playlist, the media playlist and the segment to
+    /// ask for, each a round trip, which on a slow connection is a second or more.
     pub async fn warm_at(self: &Arc<Self>, sec: f64) {
         let n = (sec / self.seg_sec()) as i64;
         if self.spec.growing || self.spec.hold_last_frame || n < 0 || n >= i64::from(self.segment_count()) {
@@ -932,8 +952,8 @@ impl Session {
         }
     }
 
-    /// For starts nobody is waiting on, so nobody receives the error. A server at its limit will try again when the viewer
-    /// gets there.
+    /// For starts nobody is waiting on, so nobody receives the error. A server at its limit will try again when the
+    /// viewer gets there.
     fn log_failed_start(&self, msg: &str, e: &HlsError) {
         let id = self.log_session();
         if matches!(e, HlsError::Busy | HlsError::Superseded | HlsError::Ended) {
@@ -943,8 +963,8 @@ impl Session {
         }
     }
 
-    /// Lets the other rungs of this stream's ladder rest once nobody asks for them: a player takes one rung at a time, and
-    /// a rung it left would otherwise run on far ahead, for nobody, taking the processor the new rung needs.
+    /// Lets the other rungs of this stream's ladder rest once nobody asks for them: a player takes one rung at a time,
+    /// and a rung it left would otherwise run on far ahead, for nobody, taking the processor the new rung needs.
     fn rest_siblings(self: &Arc<Self>, mgr: &Arc<Manager>) {
         let Some(g) = &self.spec.group else { return };
         let asked = Instant::now();
@@ -963,8 +983,8 @@ impl Session {
         }
     }
 
-    /// Stops the run and removes the segments. It waits for the process to go: an open file can't be deleted on Windows, and
-    /// a process that is still writing would put files back in the folder.
+    /// Stops the run and removes the segments. It waits for the process to go: an open file can't be deleted on
+    /// Windows, and a process that is still writing would put files back in the folder.
     async fn stop_and_clean(&self, wait: Duration) {
         let job = {
             let mut st = self.st();
@@ -982,6 +1002,7 @@ impl Session {
     fn end(&self) {
         self.st().ended = true;
         self.news.send_modify(|n| n.over = true);
+        self.over.send_replace(true);
     }
 
     // --- FFmpeg -----------------------------------------------------------------------------------------------------
@@ -1029,8 +1050,8 @@ impl Session {
     }
 
     /// A job that used the chip, or its encoder, ended in failure. The stream's next jobs use less of it (see
-    /// [`step_down`]), and when the job failed before it made anything, for a reason other than the chip being full, other
-    /// streams of the same kind don't try that either.
+    /// [`step_down`]), and when the job failed before it made anything, for a reason other than the chip being full,
+    /// other streams of the same kind don't try that either.
     fn hw_exit(&self, mgr: &Manager, j: &Job) {
         if !j.failed.load(Ordering::Relaxed) || j.stopped.load(Ordering::Relaxed) {
             return;
@@ -1051,8 +1072,8 @@ impl Session {
         tracing::warn!(target: "transcode", session = %self.log_session(), encoder = %j.hw.encoder.codec, gpu_pipeline = j.hw.on_gpu(), gpu_tone_map = j.hw.placebo, level = ?next, for_all = forget, ffmpeg = %tail, "FFmpeg failed using the graphics chip: the stream goes on with less of it");
     }
 
-    /// The watch's look at a running job's speed: a job that is slower than the player while the player is close behind it
-    /// is restarted with the faster setting, once (LIB2-050).
+    /// The watch's look at a running job's speed: a job that is slower than the player while the player is close behind
+    /// it is restarted with the faster setting, once (LIB2-050).
     fn check_pace(self: &Arc<Self>, j: &Arc<Job>, now: Instant) {
         if self.spec.hold_last_frame || self.spec.copy_video || self.spec.low_latency {
             return;
@@ -1106,9 +1127,9 @@ impl Session {
         }
     }
 
-    /// Holds the picture to another bitrate, in kilobits a second, from the segment after the one a player asked for last.
-    /// What was made further ahead is made again. False when this stream has no bitrate of its own to change: its picture
-    /// is passed through, there is none, or the owner's expert options set it.
+    /// Holds the picture to another bitrate, in kilobits a second, from the segment after the one a player asked for
+    /// last. What was made further ahead is made again. False when this stream has no bitrate of its own to change: its
+    /// picture is passed through, there is none, or the owner's expert options set it.
     pub async fn set_bitrate(self: &Arc<Self>, kbps: u32) -> Result<bool, HlsError> {
         let s = &self.spec;
         if s.copy_video || s.no_video || s.growing || s.hold_last_frame || !s.quality.video_args.is_empty() {
@@ -1168,8 +1189,8 @@ impl Session {
     }
 }
 
-/// How often a request waiting for a growing stream's file looks for it: often at first (a stream's first segment is usually
-/// there within a second or two), then less.
+/// How often a request waiting for a growing stream's file looks for it: often at first (a stream's first segment is
+/// usually there within a second or two), then less.
 fn poll_every(deadline: Instant) -> Duration {
     if deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(47) {
         Duration::from_millis(20)
@@ -1178,8 +1199,8 @@ fn poll_every(deadline: Instant) -> Duration {
     }
 }
 
-/// Owns one run of FFmpeg: reads what it says, looks at the segments it makes, rests it when it is far enough ahead, and
-/// sees it out. Ends with the process; while nothing runs, nothing runs here.
+/// Owns one run of FFmpeg: reads what it says, looks at the segments it makes, rests it when it is far enough ahead,
+/// and sees it out. Ends with the process; while nothing runs, nothing runs here.
 async fn run_job(s: Arc<Session>, mgr: Arc<Manager>, job: Arc<Job>, mut child: Child, cmdline: String, from: u32) {
     let started = Instant::now();
     let err_task = child.inner_mut().stderr.take().map(|mut r| {
@@ -1398,6 +1419,29 @@ impl Sessions {
         Ok(s)
     }
 
+    /// As [`Sessions::ensure`], for a stream somebody is likely to play next: its first segment is made at once. Until
+    /// it is asked for it takes nobody's place, gives way to a stream that is, and ends after
+    /// [`Timings::unasked_after`].
+    ///
+    /// # Errors
+    /// [`HlsError::Busy`] when there is no room for it, and otherwise whatever kept it from starting. It is gone then.
+    pub async fn ensure_ahead(&self, spec: Spec) -> Result<Arc<Session>, HlsError> {
+        if self.len() >= self.inner.cfg.max_sessions {
+            return Err(HlsError::Busy);
+        }
+        let (s, created) = self.inner.ensure(spec)?;
+        if !created {
+            return Ok(s);
+        }
+        s.unasked.store(true, Ordering::Relaxed);
+        self.inner.sweep_wake.notify_one();
+        if let Err(e) = s.start_for(0, 0).await {
+            self.stop(&s.spec.id).await;
+            return Err(e);
+        }
+        Ok(s)
+    }
+
     /// Puts a stream made to `spec` in the place of the one running under its id: the same addresses, made anew from
     /// the next request on.
     ///
@@ -1428,8 +1472,8 @@ impl Sessions {
         }
     }
 
-    /// One viewer is done with a stream; it stops when nobody else has used it lately (LIB2-033). A ladder's rungs are left
-    /// together.
+    /// One viewer is done with a stream; it stops when nobody else has used it lately (LIB2-033). A ladder's rungs are
+    /// left together.
     pub async fn leave(&self, id: &str, viewer: &str) {
         let Some(s) = self.get(id) else { return };
         if let Some(g) = &s.spec.group {
@@ -1442,9 +1486,9 @@ impl Sessions {
     }
 
     /// As [`Sessions::leave`] for a page that is going away (the tab closed, reloaded, or went to another address): the
-    /// request saying so can reach the server after the next page has already opened the same stream, and stopping it then
-    /// cut that page's conversion off part way. So it waits a moment, and leaves only if nothing has asked for the stream
-    /// since and no request is still waiting on it (LIB2-034).
+    /// request saying so can reach the server after the next page has already opened the same stream, and stopping it
+    /// then cut that page's conversion off part way. So it waits a moment, and leaves only if nothing has asked for the
+    /// stream since and no request is still waiting on it (LIB2-034).
     pub fn leave_soon(&self, id: &str, viewer: &str) {
         let Some(s) = self.get(id) else { return };
         let at = Instant::now();
@@ -1461,11 +1505,11 @@ impl Sessions {
         });
     }
 
-    /// One viewer has moved to the stream `keep`: every other stream whose id starts with `prefix` (the same film in another
-    /// size or with other tracks) that this viewer used is left, and stops now unless someone else is watching it. A viewer
-    /// converts one stream of a film at a time: on a small machine the stream a player stepped down from, still converting
-    /// next to the new one, kept both slower than the film and the picture black. Streams of a ladder are left together,
-    /// and growing streams are left alone (LIB2-034).
+    /// One viewer has moved to the stream `keep`: every other stream whose id starts with `prefix` (the same film in
+    /// another size or with other tracks) that this viewer used is left, and stops now unless someone else is watching
+    /// it. A viewer converts one stream of a film at a time: on a small machine the stream a player stepped down from,
+    /// still converting next to the new one, kept both slower than the film and the picture black. Streams of a ladder
+    /// are left together, and growing streams are left alone (LIB2-034).
     pub async fn leave_others(&self, viewer: &str, prefix: &str, keep: &str) {
         if viewer.is_empty() || prefix.is_empty() {
             return;
@@ -1489,8 +1533,8 @@ impl Sessions {
         }
     }
 
-    /// Sweeps once: idle streams rest, idle sessions are cleaned, old ones are forgotten (LIB2-032). The timer does this by
-    /// itself; this is for tests and for a caller that wants it now.
+    /// Sweeps once: idle streams rest, idle sessions are cleaned, old ones are forgotten (LIB2-032). The timer does
+    /// this by itself; this is for tests and for a caller that wants it now.
     pub async fn sweep_once(&self) {
         self.inner.sweep_once().await;
     }
@@ -1596,6 +1640,8 @@ impl Manager {
             bitrate: Mutex::new(None),
             allowed: Mutex::new(None),
             news: watch::channel(News::default()).0,
+            unasked: AtomicBool::new(false),
+            over: watch::channel(false).0,
         });
         if growing {
             self.evict_growing(map, self.cfg.max_growing.saturating_sub(1));
@@ -1615,7 +1661,8 @@ impl Manager {
         }
     }
 
-    /// Ends the longest-unused growing streams, leaving at most `keep`. A viewer still on one gets a 404 and opens it again.
+    /// Ends the longest-unused growing streams, leaving at most `keep`. A viewer still on one gets a 404 and opens it
+    /// again.
     fn evict_growing(&self, map: &mut HashMap<String, Arc<Session>>, keep: usize) {
         loop {
             let growing: Vec<(&String, Instant)> =
@@ -1652,15 +1699,17 @@ impl Manager {
         }
     }
 
-    /// Called before starting FFmpeg for session `s`. When the limit is reached, the transcode nobody has asked anything of
-    /// for the longest time gives way; if everyone is watching, `s` has to wait ([`HlsError::Busy`]) (LIB2-035).
+    /// Called before starting FFmpeg for session `s`. When the limit is reached, the transcode nobody has asked
+    /// anything of for the longest time gives way; if everyone is watching, `s` has to wait ([`HlsError::Busy`])
+    /// (LIB2-035). One made ahead of its viewer ends before that, and takes no place itself.
     fn make_room(&self, s: &Arc<Session>) -> Result<(), HlsError> {
         if s.spec.growing {
             return Ok(()); // growing streams copy, and have their own limit
         }
-        let map = lock(&self.map);
+        let mut map = lock(&self.map);
         let mut running = 0;
         let mut oldest: Option<(Arc<Session>, Instant)> = None;
+        let mut unasked: Option<(Arc<Session>, Instant)> = None;
         let mut siblings: Vec<Arc<Session>> = Vec::new(); // other rungs of s's ladder
         for o in map.values() {
             if Arc::ptr_eq(o, s) || o.spec.growing {
@@ -1676,8 +1725,9 @@ impl Manager {
             }
             if active {
                 running += 1;
-                if oldest.as_ref().is_none_or(|(_, t)| used < *t) {
-                    oldest = Some((o.clone(), used));
+                let first = if o.unasked.load(Ordering::Relaxed) { &mut unasked } else { &mut oldest };
+                if first.as_ref().is_none_or(|(_, t)| used < *t) {
+                    *first = Some((o.clone(), used));
                 }
             }
         }
@@ -1691,6 +1741,17 @@ impl Manager {
             o.stop_run();
         }
         if running < max {
+            return Ok(());
+        }
+        if s.unasked.load(Ordering::Relaxed) {
+            return Err(HlsError::Busy);
+        }
+        if let Some((o, _)) = unasked {
+            tracing::info!(target: "transcode", session = %o.log_session(), "transcode limit reached: ending a stream made ahead of its viewer");
+            map.remove(&o.spec.id);
+            o.end();
+            o.stop_run();
+            let _ = std::fs::remove_dir_all(&o.dir);
             return Ok(());
         }
         if let Some((o, used)) = oldest {
@@ -1720,7 +1781,8 @@ impl Manager {
                 let growing = s.spec.growing;
                 // A growing stream can't continue where it was stopped; it is paced, so it may run on until its session
                 // expires, and then it is opened again.
-                if idle > t.forget_after || (idle > t.clean_after && growing) {
+                let unasked = s.unasked.load(Ordering::Relaxed) && idle > t.unasked_after;
+                if unasked || idle > t.forget_after || (idle > t.clean_after && growing) {
                     s.end();
                     map.remove(&id);
                     clean.push(s);
@@ -1739,8 +1801,8 @@ impl Manager {
         }
     }
 
-    /// When the sweep next has something to do: the soonest moment a session's rest, clean-up or forgetting falls due. None
-    /// when there are no sessions, so an idle server sleeps until one is made.
+    /// When the sweep next has something to do: the soonest moment a session's rest, clean-up or forgetting falls due.
+    /// None when there are no sessions, so an idle server sleeps until one is made.
     fn next_deadline(&self) -> Option<Instant> {
         let t = &self.cfg.timings;
         let now = Instant::now();
@@ -1750,7 +1812,9 @@ impl Manager {
             let st = s.st();
             let lu = st.last_used;
             let mut due = Vec::new();
-            if s.spec.growing {
+            if s.unasked.load(Ordering::Relaxed) {
+                due.push(lu + t.unasked_after);
+            } else if s.spec.growing {
                 due.push(lu + t.clean_after);
             } else {
                 if st.job.is_some() {

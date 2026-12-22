@@ -24158,7 +24158,7 @@
           },
           "route": {
             "type": "string",
-            "description": "Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used."
+            "description": "Set when a module plays this title (a disc, with its menus): the page of the app that plays it, such as /play/disc/{module}/{item}, with a query when the disc has settings of its own. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used."
           },
           "reasons": {
             "type": "array",

@@ -3506,7 +3506,7 @@ export interface Playback {
   /** Intro, recap, credits and preview, from the title's stored markers. Empty when there are none. */
   segments: PlaybackSegment[]
   stereo3d?: Stereo3d
-  /** Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used. */
+  /** Set when a module plays this title (a disc, with its menus): the page of the app that plays it, such as /play/disc/{module}/{item}, with a query when the disc has settings of its own. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used. */
   route?: string
   /** Why it isn't direct. Empty when it is. */
   reasons: PlaybackReason[]

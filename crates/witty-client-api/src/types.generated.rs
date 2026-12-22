@@ -13974,7 +13974,7 @@ pub struct Playback {
     /// `stereo3d`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stereo3d: Option<Stereo3d>,
-    /// Set when a module plays this title (a disc, with its menus): the route of that module, relative to the server's address. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used.
+    /// Set when a module plays this title (a disc, with its menus): the page of the app that plays it, such as /play/disc/{module}/{item}, with a query when the disc has settings of its own. Nothing is started here, so there is nothing to stop and method, url and the tracks are not used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<String>,
     /// Why it isn't direct. Empty when it is.

@@ -307,7 +307,8 @@ async fn administrators_see_who_is_locked_out_and_let_them_go() {
     let report = owner.get_security().await.unwrap();
     assert_eq!(report.refused_lately, 5);
     let [locked] = &report.lockouts[..] else { panic!("{report:?}") };
-    assert_eq!((locked.address.as_deref(), locked.name.as_deref(), locked.tries), (Some("192.0.2.1"), None, 5));
+    // Nobody named this proxy, so it is the one locked out: who it says it asks for may be made up.
+    assert_eq!((locked.address.as_deref(), locked.name.as_deref(), locked.tries), (Some("127.0.0.1"), None, 5));
     assert!(parse(&locked.until) >= jiff::Timestamp::now().as_second() - 1, "{locked:?}");
 
     owner.clear_remote_lockouts().await.unwrap();

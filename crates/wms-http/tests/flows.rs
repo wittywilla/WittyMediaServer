@@ -231,7 +231,9 @@ async fn libraries() {
     let feeds = owner.create_library(&LibraryInput { kind: LibraryKind::Podcasts, ..none.clone() }).await.unwrap();
     assert_eq!((feeds.folders, feeds.titles), (None, 0));
     owner.delete_library(&feeds.id).await.unwrap();
-    // Every kind 0.9 had, modules' included, can be made and reads back the same.
+    // Every kind the server scans itself can be made and reads back the same. Games need their module.
+    let games = LibraryInput { kind: LibraryKind::Games, ..input.clone() };
+    assert_eq!(code(owner.create_library(&games).await), "no_module");
     for kind in [
         LibraryKind::Movies,
         LibraryKind::Discs,
@@ -248,7 +250,6 @@ async fn libraries() {
         LibraryKind::Channels,
         LibraryKind::Musicvideos,
         LibraryKind::Radio,
-        LibraryKind::Games,
     ] {
         let made =
             owner.create_library(&LibraryInput { name: "Of a kind".into(), kind, ..input.clone() }).await.unwrap();

@@ -9,6 +9,7 @@ use std::{
     future::Future,
     path::{Path, PathBuf},
     pin::Pin,
+    sync::OnceLock,
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -37,6 +38,8 @@ pub struct Shelves {
     pictures: PathBuf,
     /// Makes the names of new pictures differ.
     made: AtomicU64,
+    /// Looks a title up again.
+    again: OnceLock<Box<dyn Fn(i64, i64) + Send + Sync>>,
 }
 
 /// A library's or an item's number. What isn't one names nothing.
@@ -181,7 +184,12 @@ fn item(t: &Told) -> Item {
 impl Shelves {
     /// The library over the server's own. The pictures modules give are kept in `pictures`.
     pub fn new(core: Core, db: wms_core::Db, library: wms_library::Library, pictures: PathBuf) -> Shelves {
-        Shelves { core, db, library, pictures, made: AtomicU64::new(0) }
+        Shelves { core, db, library, pictures, made: AtomicU64::new(0), again: OnceLock::new() }
+    }
+
+    /// What looks a title up again, given its library and its number. Told once, when there is a scan to do it.
+    pub fn look_again_with(&self, again: impl Fn(i64, i64) + Send + Sync + 'static) {
+        let _ = self.again.set(Box::new(again));
     }
 
     async fn limits(&self, person: Option<i64>) -> Result<Option<Limits>, ModuleProblem> {
@@ -366,8 +374,13 @@ impl Catalogue for Shelves {
     fn change_item(&self, id: String, change: ItemPatch) -> Answer<'_, ()> {
         Box::pin(async move {
             let n = number(&id).ok_or_else(|| missing("item", &id))?;
-            let edit = Edit { title: change.title, year: change.year, fields: change.fields };
-            self.library.edit_for_module(n, edit).await.map_err(of("item", &id))
+            // The kind comes with the SDK's next pin.
+            let edit = Edit { title: change.title, year: change.year, fields: change.fields, kind: None };
+            let rekinded = self.library.edit_for_module(n, edit).await.map_err(of("item", &id))?;
+            if let (Some(library), Some(again)) = (rekinded, self.again.get()) {
+                again(library, n);
+            }
+            Ok(())
         })
     }
 

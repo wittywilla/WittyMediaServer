@@ -1023,6 +1023,16 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::PUT, path(&["items", item_id, "progress"])?, Some(body)).await
     }
 
+    /// Where this account got to in each title of a disc that holds several episodes.
+    pub async fn get_disc_titles(&self, item_id: &str) -> Result<DiscTitles, Error> {
+        self.send(Method::GET, path(&["items", item_id, "disc-titles"])?, None::<&()>).await
+    }
+
+    /// Keep where this account got to in one title of a disc. Send it as saveProgress is sent.
+    pub async fn save_disc_title(&self, item_id: &str, title: &str, body: &DiscTitleInput) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["items", item_id, "disc-titles", title])?, Some(body)).await
+    }
+
     /// The sound of a song, as the file holds it, for a player that asks for pieces.
     ///
     /// This only makes the address, for the app to open with its own reader.

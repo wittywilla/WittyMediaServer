@@ -2695,6 +2695,31 @@ export interface ProgressInput {
   watched?: boolean
 }
 
+export interface DiscTitle {
+  /** Its number on the disc. */
+  title: number
+  /** Its place among the episodes, from 1. */
+  episode: number
+  positionMs: number
+  runtimeMs?: number
+  watched: boolean
+}
+
+export interface DiscTitles {
+  /** The disc's own page in the app; add ttn= (and t=, seconds) to play one title. */
+  route?: string
+  titles: DiscTitle[]
+}
+
+export interface DiscTitleInput {
+  positionMs: number
+  runtimeMs: number
+  /** Set it to mark the title by hand. */
+  watched?: boolean
+  /** The disc's episode-length titles, in viewing order. */
+  episodes: number[]
+}
+
 export interface Item {
   id: string
   libraryId: string
@@ -8865,6 +8890,14 @@ export const LIMITS = {
   ProgressInput: {
     positionMs: { minimum: 0 },
   },
+  DiscTitle: {
+    positionMs: { minimum: 0 },
+  },
+  DiscTitleInput: {
+    positionMs: { minimum: 0, maximum: 172800000 },
+    runtimeMs: { minimum: 1, maximum: 172800000 },
+    episodes: { minItems: 1, maxItems: 99 },
+  },
   Item: {
     reaction: { minimum: -1, maximum: 1 },
   },
@@ -11326,6 +11359,12 @@ export const getProgress = (http: Http, itemId: string, options?: Options): Prom
 
 /** Keep where this account got to. Send it every 10 seconds and when stopping. */
 export const saveProgress = (http: Http, itemId: string, body: ProgressInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/progress`, body, options)
+
+/** Where this account got to in each title of a disc that holds several episodes. */
+export const getDiscTitles = (http: Http, itemId: string, options?: Options): Promise<DiscTitles> => http.json('GET', `/items/${segment(itemId)}/disc-titles`, undefined, options)
+
+/** Keep where this account got to in one title of a disc. Send it as saveProgress is sent. */
+export const saveDiscTitle = (http: Http, itemId: string, title: string, body: DiscTitleInput, options?: Options): Promise<void> => http.none('PUT', `/items/${segment(itemId)}/disc-titles/${segment(title)}`, body, options)
 
 /**
  * The sound of a song, as the file holds it, for a player that asks for pieces.

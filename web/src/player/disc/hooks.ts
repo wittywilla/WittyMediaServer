@@ -100,7 +100,7 @@ export const onTv = () => document.documentElement.classList.contains('tv-mode')
 /** Phones, a window as short as one on its side, and a television: the remote is a sheet along the bottom. */
 export const useSheetLayout = () => { const small = useMedia('(max-width: 700px), (max-height: 560px)'); return onTv() || small }
 
-const NAV = '.dp-top button, .dp-bottom button, .dp-remote button, .dp-remote-bar button'
+const NAV = '.dp-msg button, .dp-top button, .dp-bottom button, .dp-remote button, .dp-remote-bar button'
 const usable = (e: HTMLElement) => !(e as HTMLButtonElement).disabled && e.tabIndex >= 0 && e.offsetParent !== null
 
 /** The player's own buttons, in the order they are on screen. */

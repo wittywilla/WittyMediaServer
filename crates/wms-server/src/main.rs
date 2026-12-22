@@ -262,10 +262,12 @@ async fn start(
     }
     .map_err(listen)?;
     let address = listener.local_addr()?;
+    let mut looks_up = None;
     if let Some(m) = &modules {
         let pictures = config.data_dir.join("module-pictures");
         let shelves =
             std::sync::Arc::new(library_host::Shelves::new(core.clone(), db.clone(), library.clone(), pictures));
+        looks_up = Some(shelves.clone());
         let taken = m.set_library(shelves.clone()).and_then(|()| m.set_catalogue(shelves));
         taken.map_err(|e| std::io::Error::other(e.to_string()))?;
         let server = module_host::server(
@@ -404,6 +406,9 @@ async fn start(
     let counted = core.clone();
     let titles = library.clone();
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.data_dir, &config.metadata_dir).await;
+    if let Some(shelves) = &looks_up {
+        shelves.look_again_with(scan.looking_again());
+    }
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
     let kept_pace = kept.pace.clone();

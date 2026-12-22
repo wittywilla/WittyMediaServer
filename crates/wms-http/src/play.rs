@@ -8,7 +8,7 @@
 use std::{
     collections::HashMap,
     future::Future,
-    path::{Path, PathBuf},
+    path::PathBuf,
     pin::Pin,
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
@@ -353,48 +353,6 @@ impl Drop for DiscRun {
     }
 }
 
-/// The numbers of the pieces of a live stream that come after a break.
-pub(crate) type Breaks = Arc<std::sync::Mutex<Vec<u32>>>;
-
-/// A live stream that is running: FFmpeg writing a short window of pieces, and what feeds it.
-#[derive(Debug)]
-pub(crate) struct LiveRun {
-    pub dir: PathBuf,
-    pub playlist: PathBuf,
-    /// How far from the end a player is told to start, seconds.
-    pub hold_back_sec: u32,
-    /// The first pieces of the runs of FFmpeg that followed another one.
-    pub breaks: Breaks,
-    /// The tallest picture wanted; changing it starts FFmpeg again where it was.
-    pub height: tokio::sync::watch::Sender<Option<u32>>,
-    pub task: tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
-}
-
-impl LiveRun {
-    pub(crate) fn breaks(&self) -> Vec<u32> {
-        self.breaks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
-    }
-
-    pub(crate) async fn stop(&self) {
-        if let Some(task) = self.task.lock().await.take() {
-            // The task owns FFmpeg (killed when dropped) and the read of the source (released when dropped).
-            task.abort();
-            let _ = task.await;
-        }
-    }
-}
-
-impl Drop for LiveRun {
-    fn drop(&mut self) {
-        if let Ok(mut task) = self.task.try_lock()
-            && let Some(task) = task.take()
-        {
-            task.abort();
-        }
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
-
 /// How a playback reaches the device.
 #[derive(Debug)]
 pub(crate) enum How {
@@ -404,10 +362,6 @@ pub(crate) enum How {
     Hls,
     /// A disc title converted as it plays.
     Disc(Arc<DiscRun>),
-    /// A live stream, as HLS pieces in a window that slides.
-    Live(Arc<LiveRun>),
-    /// A file being written (`Entry::media`) from a source.
-    Write,
 }
 
 /// Where a subtitle track comes from.
@@ -479,12 +433,8 @@ pub(crate) struct Entry {
     pub sessions: Vec<String>,
     /// Which of them a player starts at.
     pub start: usize,
-    /// What counts the account's screen time; none for what only writes a file.
-    pub playing: Option<Playing>,
-    /// Not let go when nobody asks for it: a recording goes on until it is stopped.
-    pub keep: bool,
-    /// How long it may go unasked for, where that isn't the usual time (a live stream).
-    pub idle: Option<Duration>,
+    /// What counts the account's screen time.
+    pub playing: Playing,
     /// What the statistics know of it, for what someone watches.
     pub stream: Option<Arc<Stream>>,
     /// The list that joins the parts of a film, removed with the playback.
@@ -504,10 +454,6 @@ impl std::fmt::Debug for Entry {
 
 impl Entry {
     pub(crate) fn new(account: i64, login: i64, how: How, media: PathBuf, playing: Playing) -> Entry {
-        Entry::build(account, login, how, media, Some(playing))
-    }
-
-    fn build(account: i64, login: i64, how: How, media: PathBuf, playing: Option<Playing>) -> Entry {
         Entry {
             item: None,
             replaceable: false,
@@ -522,8 +468,6 @@ impl Entry {
             sessions: Vec::new(),
             start: 0,
             playing,
-            keep: false,
-            idle: None,
             stream: None,
             list: None,
             stopper: None,
@@ -533,19 +477,9 @@ impl Entry {
         }
     }
 
-    /// One that writes a file and plays nothing: no screen time, and it lasts until it is stopped.
-    pub(crate) fn writing(account: i64, login: i64, how: How, file: PathBuf) -> Entry {
-        let mut entry = Entry::build(account, login, how, file, None);
-        entry.keep = true;
-        entry
-    }
-
-    /// Resolves when the account's time is up; never for what isn't counted.
+    /// Resolves when the account's time is up.
     pub(crate) async fn ended(&self) {
-        match &self.playing {
-            Some(p) => p.ended().await,
-            None => std::future::pending().await,
-        }
+        self.playing.ended().await;
     }
 
     /// The title it plays: modules are told when it starts and stops.
@@ -559,13 +493,6 @@ impl Entry {
     #[must_use]
     pub(crate) fn replaceable(mut self, yes: bool) -> Entry {
         self.replaceable = yes;
-        self
-    }
-
-    /// It ends when nothing has asked for it for this long.
-    #[must_use]
-    pub(crate) fn idle_after(mut self, idle: Duration) -> Entry {
-        self.idle = Some(idle);
         self
     }
 
@@ -594,13 +521,11 @@ impl Entry {
     /// that on an account without limits).
     #[must_use]
     pub(crate) fn stopping(mut self, stopper: Stopper) -> Entry {
-        if let Some(playing) = self.playing.clone() {
-            let stop = stopper.clone();
-            self.watch = Some(tokio::spawn(async move {
-                playing.ended().await;
-                stop().await;
-            }));
-        }
+        let (playing, stop) = (self.playing.clone(), stopper.clone());
+        self.watch = Some(tokio::spawn(async move {
+            playing.ended().await;
+            stop().await;
+        }));
         self.stopper = Some(stopper);
         self
     }
@@ -701,9 +626,9 @@ impl Playbacks {
         drop(old);
     }
 
-    /// How many titles are being played now: what only writes a file isn't one.
+    /// How many titles are being played now.
     pub(crate) fn playing(&self) -> usize {
-        self.map().values().filter(|e| e.playing.is_some()).count()
+        self.map().len()
     }
 
     /// Adds one. Ones nobody has used lately go now, so nothing needs a timer.
@@ -720,7 +645,8 @@ impl Playbacks {
             });
             let _ = self.events.send(PlaybackEvent { started: true, item, user: entry.account });
             // The account's time running out stops it too, though its address stays until it is let go.
-            if let (Some(playing), true) = (entry.playing.clone(), tokio::runtime::Handle::try_current().is_ok()) {
+            if tokio::runtime::Handle::try_current().is_ok() {
+                let playing = entry.playing.clone();
                 let again = announce.clone();
                 entry.time_watch = Some(tokio::spawn(async move {
                     playing.ended().await;
@@ -729,17 +655,14 @@ impl Playbacks {
             }
             entry.announce = Some(announce);
         }
-        if entry.playing.is_some() {
-            let method = match entry.how {
-                How::Direct { .. } => watching::DIRECT,
-                How::Live(_) => watching::LIVE,
-                How::Hls | How::Disc(_) | How::Write => watching::TRANSCODE,
-            };
-            let stream = self.watching.start(entry.account, entry.item, method, &entry.media, entry.used.clone());
-            entry.stream = Some(stream);
-        }
+        let method = match entry.how {
+            How::Direct { .. } => watching::DIRECT,
+            How::Hls | How::Disc(_) => watching::TRANSCODE,
+        };
+        let stream = self.watching.start(entry.account, entry.item, method, &entry.media, entry.used.clone());
+        entry.stream = Some(stream);
         let mut map = self.map();
-        map.retain(|_, e| e.keep || used(e).elapsed() < e.idle.unwrap_or(self.idle));
+        map.retain(|_, e| used(e).elapsed() < self.idle);
         map.insert(id, Arc::new(entry));
     }
 
@@ -748,7 +671,7 @@ impl Playbacks {
     pub(crate) fn get(&self, id: &str) -> Result<Arc<Entry>, Problem> {
         let mut map = self.map();
         let entry = map.get(id).cloned().ok_or_else(Problem::not_found)?;
-        if !entry.keep && used(&entry).elapsed() >= entry.idle.unwrap_or(self.idle) {
+        if used(&entry).elapsed() >= self.idle {
             map.remove(id);
             return Err(Problem::not_found());
         }
@@ -761,8 +684,7 @@ impl Playbacks {
     pub(crate) fn left(&self, id: &str) -> Option<Duration> {
         let mut map = self.map();
         let entry = map.get(id)?;
-        let idle = entry.idle.unwrap_or(self.idle);
-        let left = if entry.keep { idle } else { idle.saturating_sub(used(entry).elapsed()) };
+        let left = self.idle.saturating_sub(used(entry).elapsed());
         if left.is_zero() {
             let gone = map.remove(id);
             // Dropped outside the lock: that is what stops it.
@@ -787,11 +709,6 @@ impl Playbacks {
     /// What the statistics know of a playback, without counting this as using it.
     pub(crate) fn stream(&self, id: &str) -> Option<Arc<Stream>> {
         self.map().get(id).and_then(|e| e.stream.clone())
-    }
-
-    /// Whether a running session is writing this file.
-    pub(crate) fn writing(&self, path: &Path) -> bool {
-        self.map().values().any(|e| matches!(e.how, How::Write) && e.media == path)
     }
 
     pub(crate) fn remove(&self, id: &str) -> Option<Arc<Entry>> {
@@ -954,32 +871,6 @@ mod tests {
     }
 
     use super::redact;
-
-    /// A live stream goes when nothing has asked for it for its own short time, though the others wait longer (LIB2-085).
-    #[tokio::test]
-    async fn a_live_stream_ends_after_its_own_idle_time() {
-        let folder = tempfile::tempdir().unwrap();
-        let core = wms_core::Core::new(wms_db::Db::open(folder.path()).unwrap()).await.unwrap();
-        let here = wms_core::Origin {
-            address: std::net::Ipv4Addr::LOCALHOST.into(),
-            here: true,
-            home: true,
-            secure: false,
-            proxied: false,
-        };
-        let made = core.create_first_account("owner", "a long enough password".into(), "one".into(), None, here).await;
-        let viewer = core.viewer(&made.unwrap().token).await.unwrap().unwrap();
-        let playbacks = Playbacks::default();
-        for (id, idle) in [("v-live", Some(Duration::from_millis(50))), ("v-film", None)] {
-            let playing = core.start_playing(&viewer).await.unwrap();
-            let entry = Entry::new(1, viewer.session, How::Hls, PathBuf::new(), playing);
-            playbacks.insert(id.into(), if let Some(idle) = idle { entry.idle_after(idle) } else { entry });
-        }
-        assert!(playbacks.get("v-live").is_ok());
-        tokio::time::sleep(Duration::from_millis(120)).await;
-        assert!(playbacks.get("v-live").is_err(), "the live stream went");
-        assert!(playbacks.get("v-film").is_ok(), "the film waits its usual time");
-    }
 
     /// What a sign-in started ends with it, and nothing else does.
     #[tokio::test]

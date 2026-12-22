@@ -810,13 +810,439 @@ impl Validate for CornerChoice {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UiDocument {
-    /// The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal) out of what the apps write.
+    /// The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal, preferences) out of what the apps write.
     pub document: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Validate for UiDocument {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
+    }
+}
+
+/// What a person chose about watching and playing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preferences {
+    /// `autoSkip`
+    #[serde(rename = "autoSkip")]
+    pub auto_skip: AutoSkip,
+    /// `content`
+    pub content: ContentChoices,
+    /// `gameTitles`
+    #[serde(rename = "gameTitles")]
+    pub game_titles: GameTitleChoice,
+    /// Show moving pictures behind music.
+    pub canvases: bool,
+    /// Posters tilt under the pointer.
+    #[serde(rename = "posterTilt")]
+    pub poster_tilt: bool,
+    /// Show which keys do what.
+    #[serde(rename = "keyLegend")]
+    pub key_legend: bool,
+    /// Spell out the legal notices beside content.
+    #[serde(rename = "legalNotes")]
+    pub legal_notes: bool,
+    /// Show the activity button, for those the server lets see it.
+    #[serde(rename = "activityButton")]
+    pub activity_button: bool,
+    /// The version of a server update to say nothing more about. Empty: none.
+    #[serde(rename = "updateLater")]
+    pub update_later: String,
+}
+
+impl Validate for Preferences {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.auto_skip;
+        v.validate(&format!("{at}/autoSkip"))?;
+
+        let v = &self.content;
+        v.validate(&format!("{at}/content"))?;
+
+        let v = &self.game_titles;
+        v.validate(&format!("{at}/gameTitles"))?;
+
+        let v = &self.update_later;
+        check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
+
+        Ok(())
+    }
+}
+
+/// The choices to change. What is left out stays as it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PreferencesChange {
+    /// `autoSkip`
+    #[serde(rename = "autoSkip")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_skip: Option<AutoSkipChange>,
+    /// `content`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<ContentChoicesChange>,
+    /// `gameTitles`
+    #[serde(rename = "gameTitles")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_titles: Option<GameTitleChoice>,
+    /// Show moving pictures behind music.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvases: Option<bool>,
+    /// Posters tilt under the pointer.
+    #[serde(rename = "posterTilt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster_tilt: Option<bool>,
+    /// Show which keys do what.
+    #[serde(rename = "keyLegend")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_legend: Option<bool>,
+    /// Spell out the legal notices beside content.
+    #[serde(rename = "legalNotes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_notes: Option<bool>,
+    /// Show the activity button, for those the server lets see it.
+    #[serde(rename = "activityButton")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity_button: Option<bool>,
+    /// The version of a server update to say nothing more about. Empty: none.
+    #[serde(rename = "updateLater")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_later: Option<String>,
+}
+
+impl Validate for PreferencesChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.auto_skip {
+            v.validate(&format!("{at}/autoSkip"))?;
+        }
+        if let Some(v) = &self.content {
+            v.validate(&format!("{at}/content"))?;
+        }
+        if let Some(v) = &self.game_titles {
+            v.validate(&format!("{at}/gameTitles"))?;
+        }
+        if let Some(v) = &self.update_later {
+            check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What the player skips without being asked. Each time it offers to undo, and a part someone went back to is left to play.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AutoSkip {
+    /// Jump to where the intro ends.
+    pub intros: bool,
+    /// Skip the look back before an episode.
+    pub recaps: bool,
+    /// Go on to the next episode when the credits start, after a countdown that can be stopped.
+    pub credits: bool,
+    /// Skip advert breaks left in a recording.
+    pub adverts: bool,
+    /// Skip the look at the next episode.
+    pub previews: bool,
+    /// Skip anything else someone marked to skip.
+    pub others: bool,
+    /// Skip the parts a video's own file says to skip by itself. On until it is turned off.
+    #[serde(rename = "asFileSays")]
+    pub as_file_says: bool,
+}
+
+impl Validate for AutoSkip {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The kinds of part to change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct AutoSkipChange {
+    /// Jump to where the intro ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intros: Option<bool>,
+    /// Skip the look back before an episode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recaps: Option<bool>,
+    /// Go on to the next episode when the credits start, after a countdown that can be stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<bool>,
+    /// Skip advert breaks left in a recording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adverts: Option<bool>,
+    /// Skip the look at the next episode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previews: Option<bool>,
+    /// Skip anything else someone marked to skip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub others: Option<bool>,
+    /// Skip the parts a video's own file says to skip by itself. On until it is turned off.
+    #[serde(rename = "asFileSays")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_file_says: Option<bool>,
+}
+
+impl Validate for AutoSkipChange {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What the player does at parts of a video someone marked. Videos without such marks play as they are.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContentChoices {
+    /// `violence`
+    pub violence: ContentAct,
+    /// `language`
+    pub language: ContentAct,
+    /// `nudity`
+    pub nudity: ContentAct,
+    /// `sex`
+    pub sex: ContentAct,
+    /// `drugs`
+    pub drugs: ContentAct,
+    /// `frightening`
+    pub frightening: ContentAct,
+    /// `flashing`
+    pub flashing: ContentAct,
+    /// `discrimination`
+    pub discrimination: ContentAct,
+    /// `other`
+    pub other: ContentAct,
+    /// `atLeast`
+    #[serde(rename = "atLeast")]
+    pub at_least: ContentStrength,
+}
+
+impl Validate for ContentChoices {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.violence;
+        v.validate(&format!("{at}/violence"))?;
+
+        let v = &self.language;
+        v.validate(&format!("{at}/language"))?;
+
+        let v = &self.nudity;
+        v.validate(&format!("{at}/nudity"))?;
+
+        let v = &self.sex;
+        v.validate(&format!("{at}/sex"))?;
+
+        let v = &self.drugs;
+        v.validate(&format!("{at}/drugs"))?;
+
+        let v = &self.frightening;
+        v.validate(&format!("{at}/frightening"))?;
+
+        let v = &self.flashing;
+        v.validate(&format!("{at}/flashing"))?;
+
+        let v = &self.discrimination;
+        v.validate(&format!("{at}/discrimination"))?;
+
+        let v = &self.other;
+        v.validate(&format!("{at}/other"))?;
+
+        let v = &self.at_least;
+        v.validate(&format!("{at}/atLeast"))?;
+
+        Ok(())
+    }
+}
+
+/// The kinds of content to change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ContentChoicesChange {
+    /// `violence`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub violence: Option<ContentAct>,
+    /// `language`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<ContentAct>,
+    /// `nudity`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nudity: Option<ContentAct>,
+    /// `sex`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sex: Option<ContentAct>,
+    /// `drugs`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drugs: Option<ContentAct>,
+    /// `frightening`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frightening: Option<ContentAct>,
+    /// `flashing`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flashing: Option<ContentAct>,
+    /// `discrimination`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discrimination: Option<ContentAct>,
+    /// `other`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other: Option<ContentAct>,
+    /// `atLeast`
+    #[serde(rename = "atLeast")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_least: Option<ContentStrength>,
+}
+
+impl Validate for ContentChoicesChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.violence {
+            v.validate(&format!("{at}/violence"))?;
+        }
+        if let Some(v) = &self.language {
+            v.validate(&format!("{at}/language"))?;
+        }
+        if let Some(v) = &self.nudity {
+            v.validate(&format!("{at}/nudity"))?;
+        }
+        if let Some(v) = &self.sex {
+            v.validate(&format!("{at}/sex"))?;
+        }
+        if let Some(v) = &self.drugs {
+            v.validate(&format!("{at}/drugs"))?;
+        }
+        if let Some(v) = &self.frightening {
+            v.validate(&format!("{at}/frightening"))?;
+        }
+        if let Some(v) = &self.flashing {
+            v.validate(&format!("{at}/flashing"))?;
+        }
+        if let Some(v) = &self.discrimination {
+            v.validate(&format!("{at}/discrimination"))?;
+        }
+        if let Some(v) = &self.other {
+            v.validate(&format!("{at}/other"))?;
+        }
+        if let Some(v) = &self.at_least {
+            v.validate(&format!("{at}/atLeast"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What the player does at a marked part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ContentAct {
+    /// `play`
+    #[serde(rename = "play")]
+    Play,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `mute`
+    #[serde(rename = "mute")]
+    Mute,
+    /// `skip`
+    #[serde(rename = "skip")]
+    Skip,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ContentAct {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Play => "play",
+            Self::Warn => "warn",
+            Self::Mute => "mute",
+            Self::Skip => "skip",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ContentAct {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of play, warn, mute, skip")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ContentStrength {
+    /// `any`
+    #[serde(rename = "any")]
+    Any,
+    /// `moderate`
+    #[serde(rename = "moderate")]
+    Moderate,
+    /// `strong`
+    #[serde(rename = "strong")]
+    Strong,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl ContentStrength {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::Moderate => "moderate",
+            Self::Strong => "strong",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for ContentStrength {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of any, moderate, strong")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Which of a game's names to show. romanized is the title as listed, native its name in its own script, english its English release's, and both the native name with the English one under it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GameTitleChoice {
+    /// `romanized`
+    #[serde(rename = "romanized")]
+    Romanized,
+    /// `native`
+    #[serde(rename = "native")]
+    Native,
+    /// `english`
+    #[serde(rename = "english")]
+    English,
+    /// `both`
+    #[serde(rename = "both")]
+    Both,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl GameTitleChoice {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Romanized => "romanized",
+            Self::Native => "native",
+            Self::English => "english",
+            Self::Both => "both",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for GameTitleChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of romanized, native, english, both")),
+            _ => Ok(()),
+        }
     }
 }
 

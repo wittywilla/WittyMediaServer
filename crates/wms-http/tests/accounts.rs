@@ -136,6 +136,32 @@ async fn the_corner_and_the_interface_belong_to_each_account() {
 }
 
 #[tokio::test]
+async fn choices_about_playing_are_each_accounts_own_and_change_one_at_a_time() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    owner.create_account(&new("kid", Some("1234"), Role::Kids)).await.unwrap();
+    let child = sign_in_with(&server, "kid", "1234").await;
+    let first = child.get_my_preferences().await.unwrap();
+    assert!(!first.auto_skip.intros && first.auto_skip.as_file_says && first.canvases && first.legal_notes);
+    assert_eq!(first.content.violence, ContentAct::Play);
+    let change = |text: &str| -> PreferencesChange { serde_json::from_str(text).unwrap() };
+    child.change_my_preferences(&change(r#"{"content":{"violence":"skip"},"canvases":false}"#)).await.unwrap();
+    // Another device changes something else: both stay.
+    let now = child
+        .change_my_preferences(&change(r#"{"content":{"atLeast":"strong"},"gameTitles":"both","updateLater":"9.9.9"}"#))
+        .await
+        .unwrap();
+    assert_eq!((now.content.violence, now.content.at_least), (ContentAct::Skip, ContentStrength::Strong));
+    assert!(!now.canvases && now.game_titles == GameTitleChoice::Both && now.update_later == "9.9.9");
+    assert_eq!(child.get_my_preferences().await.unwrap(), now);
+    assert_eq!(owner.get_my_preferences().await.unwrap(), first, "nobody else's changed");
+    // The apps' own document can't undo them.
+    let doc = UiDocument { document: serde_json::from_str(r#"{"preferences":{"canvases":true},"x":1}"#).unwrap() };
+    child.set_my_ui(&doc).await.unwrap();
+    assert_eq!(child.get_my_preferences().await.unwrap(), now);
+}
+
+#[tokio::test]
 async fn only_kids_and_guests_can_go_without_a_password() {
     let server = Server::start().await;
     let owner = server.owner().await;

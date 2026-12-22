@@ -208,9 +208,120 @@ export interface CornerChoice {
 }
 
 export interface UiDocument {
-  /** The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal) out of what the apps write. */
+  /** The apps' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn't read it, except that it keeps its own keys (sdui, modules, themePersonal, preferences) out of what the apps write. */
   document: Record<string, unknown>
 }
+
+/** What a person chose about watching and playing. */
+export interface Preferences {
+  autoSkip: AutoSkip
+  content: ContentChoices
+  gameTitles: GameTitleChoice
+  /** Show moving pictures behind music. */
+  canvases: boolean
+  /** Posters tilt under the pointer. */
+  posterTilt: boolean
+  /** Show which keys do what. */
+  keyLegend: boolean
+  /** Spell out the legal notices beside content. */
+  legalNotes: boolean
+  /** Show the activity button, for those the server lets see it. */
+  activityButton: boolean
+  /** The version of a server update to say nothing more about. Empty: none. */
+  updateLater: string
+}
+
+/** The choices to change. What is left out stays as it is. */
+export interface PreferencesChange {
+  autoSkip?: AutoSkipChange
+  content?: ContentChoicesChange
+  gameTitles?: GameTitleChoice
+  /** Show moving pictures behind music. */
+  canvases?: boolean
+  /** Posters tilt under the pointer. */
+  posterTilt?: boolean
+  /** Show which keys do what. */
+  keyLegend?: boolean
+  /** Spell out the legal notices beside content. */
+  legalNotes?: boolean
+  /** Show the activity button, for those the server lets see it. */
+  activityButton?: boolean
+  /** The version of a server update to say nothing more about. Empty: none. */
+  updateLater?: string
+}
+
+/** What the player skips without being asked. Each time it offers to undo, and a part someone went back to is left to play. */
+export interface AutoSkip {
+  /** Jump to where the intro ends. */
+  intros: boolean
+  /** Skip the look back before an episode. */
+  recaps: boolean
+  /** Go on to the next episode when the credits start, after a countdown that can be stopped. */
+  credits: boolean
+  /** Skip advert breaks left in a recording. */
+  adverts: boolean
+  /** Skip the look at the next episode. */
+  previews: boolean
+  /** Skip anything else someone marked to skip. */
+  others: boolean
+  /** Skip the parts a video's own file says to skip by itself. On until it is turned off. */
+  asFileSays: boolean
+}
+
+/** The kinds of part to change. */
+export interface AutoSkipChange {
+  /** Jump to where the intro ends. */
+  intros?: boolean
+  /** Skip the look back before an episode. */
+  recaps?: boolean
+  /** Go on to the next episode when the credits start, after a countdown that can be stopped. */
+  credits?: boolean
+  /** Skip advert breaks left in a recording. */
+  adverts?: boolean
+  /** Skip the look at the next episode. */
+  previews?: boolean
+  /** Skip anything else someone marked to skip. */
+  others?: boolean
+  /** Skip the parts a video's own file says to skip by itself. On until it is turned off. */
+  asFileSays?: boolean
+}
+
+/** What the player does at parts of a video someone marked. Videos without such marks play as they are. */
+export interface ContentChoices {
+  violence: ContentAct
+  language: ContentAct
+  nudity: ContentAct
+  sex: ContentAct
+  drugs: ContentAct
+  frightening: ContentAct
+  flashing: ContentAct
+  discrimination: ContentAct
+  other: ContentAct
+  atLeast: ContentStrength
+}
+
+/** The kinds of content to change. */
+export interface ContentChoicesChange {
+  violence?: ContentAct
+  language?: ContentAct
+  nudity?: ContentAct
+  sex?: ContentAct
+  drugs?: ContentAct
+  frightening?: ContentAct
+  flashing?: ContentAct
+  discrimination?: ContentAct
+  other?: ContentAct
+  atLeast?: ContentStrength
+}
+
+/** What the player does at a marked part. */
+export type ContentAct = 'play' | 'warn' | 'mute' | 'skip' | (string & {})
+
+/** How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts. */
+export type ContentStrength = 'any' | 'moderate' | 'strong' | (string & {})
+
+/** Which of a game's names to show. romanized is the title as listed, native its name in its own script, english its English release's, and both the native name with the English one under it. */
+export type GameTitleChoice = 'romanized' | 'native' | 'english' | 'both' | (string & {})
 
 export interface WeakAccount {
   id: string
@@ -3226,6 +3337,12 @@ export const LIMITS = {
   StreamTokenRequest: {
     scope: { minLength: 1, maxLength: 512 },
   },
+  Preferences: {
+    updateLater: { maxLength: 60 },
+  },
+  PreferencesChange: {
+    updateLater: { maxLength: 60 },
+  },
   SecurityReport: {
     adminsWithoutTwoFactor: { minimum: 0 },
     plainSessions: { minimum: 0 },
@@ -3822,6 +3939,12 @@ export const getMyUi = (http: Http, options?: Options): Promise<UiDocument> => h
 
 /** Keep the apps' interface choices for this account, replacing what was kept. */
 export const setMyUi = (http: Http, body: UiDocument, options?: Options): Promise<UiDocument> => http.json('PUT', '/me/ui', body, options)
+
+/** What you chose about watching and playing, on every device you use. */
+export const getMyPreferences = (http: Http, options?: Options): Promise<Preferences> => http.json('GET', '/me/preferences', undefined, options)
+
+/** Change the choices that are given and leave the others, so two devices changing different things both keep their change. */
+export const changeMyPreferences = (http: Http, body: PreferencesChange, options?: Options): Promise<Preferences> => http.json('PATCH', '/me/preferences', body, options)
 
 /** What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins. */
 export const getSecurity = (http: Http, options?: Options): Promise<SecurityReport> => http.json('GET', '/security', undefined, options)

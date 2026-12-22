@@ -69,6 +69,8 @@ pub enum Read {
     Accounts,
     /// The person asking.
     Me,
+    /// What this person chose about watching and playing.
+    Preferences,
     /// The devices this person is signed in on. An administrator's are everyone's.
     Sessions,
     /// Whether this person signs in with a code as well, and how many recovery codes are left.

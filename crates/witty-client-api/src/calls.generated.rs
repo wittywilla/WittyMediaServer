@@ -81,6 +81,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["me", "ui"])?, Some(body)).await
     }
 
+    /// What you chose about watching and playing, on every device you use.
+    pub async fn get_my_preferences(&self) -> Result<Preferences, Error> {
+        self.send(Method::GET, path(&["me", "preferences"])?, None::<&()>).await
+    }
+
+    /// Change the choices that are given and leave the others, so two devices changing different things both keep their change.
+    pub async fn change_my_preferences(&self, body: &PreferencesChange) -> Result<Preferences, Error> {
+        self.send(Method::PATCH, path(&["me", "preferences"])?, Some(body)).await
+    }
+
     /// What an administrator should look at, which is weak passwords, administrators without two-factor sign-in, and unencrypted sign-ins.
     pub async fn get_security(&self) -> Result<SecurityReport, Error> {
         self.send(Method::GET, path(&["security"])?, None::<&()>).await

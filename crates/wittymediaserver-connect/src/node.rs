@@ -16,7 +16,9 @@ use std::{
 
 use futures::StreamExt;
 use libp2p::{
-    Multiaddr, PeerId, SwarmBuilder, dcutr, identify,
+    Multiaddr, PeerId, SwarmBuilder,
+    core::ConnectedPoint,
+    dcutr, identify,
     identity::Keypair,
     kad::{self, store::MemoryStore},
     multiaddr::Protocol,
@@ -777,7 +779,11 @@ fn command(swarm: &mut Swarm<Behaviour>, me: &mut Loop, cmd: Cmd) {
 fn happened(swarm: &mut Swarm<Behaviour>, me: &mut Loop, event: SwarmEvent<BehaviourEvent>) {
     match event {
         SwarmEvent::ConnectionEstablished { peer_id, connection_id, endpoint, .. } => {
-            let addr = endpoint.get_remote_address().clone();
+            // A device that came in through a relay names no relay in its own address: the place it arrived at does.
+            let addr = match &endpoint {
+                ConnectedPoint::Listener { local_addr, .. } if relay_of(local_addr).is_some() => local_addr.clone(),
+                _ => endpoint.get_remote_address().clone(),
+            };
             if endpoint.is_dialer() && me.outbound.len() < 4096 {
                 me.outbound.insert(connection_id);
             }

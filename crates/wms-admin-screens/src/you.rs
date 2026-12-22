@@ -7,7 +7,8 @@
 
 use serde_json::json;
 use witty_client_api::types::{
-    Account, NotificationChoices, NotificationList, P2pDeviceList, P2pInfo, ScreenTime, SessionList, TwoFactor,
+    Account, NotificationChoices, NotificationList, P2pDeviceList, P2pInfo, Preferences, ScreenTime, SessionList,
+    TwoFactor,
 };
 use witty_screens::{Control, ControlCondition, Item, Page, Section};
 use wms_screens::Ask;
@@ -24,6 +25,8 @@ use crate::{
 pub(crate) const ACCOUNT: &str = "you/account";
 /// The devices they are signed in on, and connecting another.
 pub(crate) const DEVICES: &str = "you/devices";
+/// What the player skips and shows for them.
+pub(crate) const PLAYING: &str = "you/playing";
 /// Their notifications.
 pub(crate) const NOTIFICATIONS: &str = "you/notifications";
 
@@ -41,6 +44,7 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     Some(match id {
         ACCOUNT => account(backend, ask).await,
         DEVICES => devices(backend, ask).await,
+        PLAYING => playing(),
         NOTIFICATIONS => notifications(backend, ask).await,
         _ => return None,
     })
@@ -97,6 +101,7 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
     }
     let mut places = vec![
         go("devices", "Your devices", "Where you are signed in, and connecting another", DEVICES, "devices"),
+        go("playing", "Watching and playing", "What the player skips, and what is shown", PLAYING, "play"),
         go("notifications", "Notifications", "What you're told about", NOTIFICATIONS, "info"),
     ];
     if adult {
@@ -300,6 +305,57 @@ async fn away(backend: &dyn Backend, ask: &Ask) -> Vec<Section> {
 }
 
 /// Notifications: the bell's list, and the kinds this person is told about.
+fn playing() -> Page {
+    let part = |id: &str, about: &str, kind: &str| {
+        vec![
+            text(&format!("{id}-about"), "body", about),
+            form(
+                &format!("{id}-form"),
+                "",
+                "you.playing",
+                "",
+                "Save",
+                vec![list(&format!("{id}-rows"), "", kind, json!({}), "")],
+            ),
+        ]
+    };
+    let parts = vec![
+        (
+            "skips",
+            "Skipping",
+            part(
+                "skips",
+                "What the player skips by itself, for you, on every device. Each time, a note offers Undo, and a part you went back to is left to play. For what is off here, the player shows a button to press instead.",
+                "server.youSkips",
+            ),
+        ),
+        (
+            "content",
+            "Content",
+            part(
+                "content",
+                "What to do about parts of a video someone marked. Videos without such marks play as they are.",
+                "server.youContent",
+            ),
+        ),
+        ("shown", "What's shown", part("shown", "How things look for you, on every device.", "server.youShown")),
+    ];
+    document("you-playing", "Watching and playing", "play", vec![tabs("parts", parts)])
+}
+
+/// What can be marked in a video, and its words.
+const CONTENT: [(&str, &str); 9] = [
+    ("violence", "Violence"),
+    ("language", "Strong language"),
+    ("nudity", "Nudity"),
+    ("sex", "Sex"),
+    ("drugs", "Drugs"),
+    ("frightening", "Frightening scenes"),
+    ("flashing", "Flashing lights"),
+    ("discrimination", "Discrimination"),
+    ("other", "Anything else marked"),
+];
+
 async fn notifications(backend: &dyn Backend, ask: &Ask) -> Page {
     let list_now: NotificationList = match get(backend, &ask.viewer, Read::Notifications).await {
         Ok(l) => l,
@@ -582,6 +638,83 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
                 })
                 .collect::<Vec<Item>>()
                 .into()
+        }
+        "server.youSkips" => {
+            let p: Preferences = get(backend, v, Read::Preferences).await?;
+            let s = p.auto_skip;
+            [
+                ("intros", "Skip intros", "Jumps to where the intro ends.", s.intros),
+                ("recaps", "Skip recaps", "The look back before an episode.", s.recaps),
+                (
+                    "credits",
+                    "Skip credits",
+                    "Goes on to the next episode when the credits start, after a short countdown you can stop.",
+                    s.credits,
+                ),
+                ("adverts", "Skip adverts", "Advert breaks left in a recording.", s.adverts),
+                ("previews", "Skip previews", "A look at the next episode, where someone marked one.", s.previews),
+                ("others", "Skip other marked parts", "Anything else someone marked to skip.", s.others),
+                (
+                    "asFileSays",
+                    "Do as the video's file says",
+                    "A video's own file can say to skip a part by itself. Off, you are offered a button for those.",
+                    s.as_file_says,
+                ),
+            ]
+            .into_iter()
+            .map(|(id, title, about, on)| with_control(item(id, title, about), switch(id, on)))
+            .collect::<Vec<_>>()
+            .into()
+        }
+        "server.youContent" => {
+            let p: Preferences = get(backend, v, Read::Preferences).await?;
+            let chosen = serde_json::to_value(&p.content).unwrap_or_default();
+            let mut rows: Vec<Item> = CONTENT
+                .iter()
+                .map(|(id, title)| {
+                    let now = chosen.get(id).and_then(serde_json::Value::as_str).unwrap_or("play");
+                    let acts = [("play", "Play it"), ("warn", "Warn me"), ("mute", "Mute it"), ("skip", "Skip it")];
+                    with_control(item(id, title, ""), select(id, now, &acts))
+                })
+                .collect();
+            rows.push(with_control(
+                item(
+                    "atLeast",
+                    "Only when it is at least",
+                    "Parts that say how strong something is: milder ones play as they are.",
+                ),
+                select(
+                    "atLeast",
+                    &word(&p.content.at_least),
+                    &[("any", "Any strength"), ("moderate", "Moderate"), ("strong", "Strong")],
+                ),
+            ));
+            rows.into()
+        }
+        "server.youShown" => {
+            let p: Preferences = get(backend, v, Read::Preferences).await?;
+            let names = [
+                ("romanized", "As listed, in Latin letters"),
+                ("native", "In the game's own script"),
+                ("english", "In English"),
+                ("both", "Its own script, with English under it"),
+            ];
+            let mut rows = vec![with_control(
+                item("gameTitles", "Names of games", "Where a game has no such name, the listed one is shown"),
+                select("gameTitles", &word(&p.game_titles), &names),
+            )];
+            rows.extend(
+                [
+                    ("canvases", "Moving pictures behind music", "", p.canvases),
+                    ("posterTilt", "Posters tilt under the pointer", "", p.poster_tilt),
+                    ("keyLegend", "Show which keys do what", "", p.key_legend),
+                    ("legalNotes", "Legal notices spelled out", "Off, they are a small sign to open.", p.legal_notes),
+                    ("activityButton", "The activity button", "For those this server lets see it.", p.activity_button),
+                ]
+                .into_iter()
+                .map(|(id, title, about, on)| with_control(item(id, title, about), switch(id, on))),
+            );
+            rows.into()
         }
         "server.youChoices" => {
             let c: NotificationChoices = get(backend, v, Read::NotificationChoices).await?;

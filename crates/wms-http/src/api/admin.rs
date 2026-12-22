@@ -232,6 +232,7 @@ impl App {
             Read::Notifications => value(self.list_notifications(c, ListNotificationsQuery::default()).await),
             Read::Accounts => value(self.list_accounts(c).await),
             Read::Me => value(self.get_me(c).await),
+            Read::Preferences => value(self.get_my_preferences(c).await),
             Read::Sessions => value(self.list_sessions(c).await),
             Read::TwoFactor => value(self.get_two_factor(c).await),
             Read::Limits(id) => value(self.get_limits(c, id).await),

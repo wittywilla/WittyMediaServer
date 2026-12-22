@@ -147,6 +147,35 @@ impl App {
                 self.set_my_corner(c, choice).await?;
                 Ok(Answer::message("Saved.", "success"))
             }
+            "you.playing" => {
+                // Each tab is a form of its own: what it doesn't hold stays as it is.
+                let flags = |names: &[&str]| -> Map<String, Value> {
+                    names.iter().filter_map(|n| Some(((*n).to_owned(), form.flag(n)?.into()))).collect()
+                };
+                let typed = |names: &[&str]| -> Map<String, Value> {
+                    names.iter().filter_map(|n| Some(((*n).to_owned(), form.typed(n)?.into()))).collect()
+                };
+                let mut change = flags(&["canvases", "posterTilt", "keyLegend", "legalNotes", "activityButton"]);
+                change.extend(typed(&["gameTitles"]));
+                let skips = ["intros", "recaps", "credits", "adverts", "previews", "others", "asFileSays"];
+                change.insert("autoSkip".into(), flags(&skips).into());
+                let content = [
+                    "violence",
+                    "language",
+                    "nudity",
+                    "sex",
+                    "drugs",
+                    "frightening",
+                    "flashing",
+                    "discrimination",
+                    "other",
+                    "atLeast",
+                ];
+                change.insert("content".into(), typed(&content).into());
+                let change: PreferencesChange = body(change.into())?;
+                self.change_my_preferences(c, change).await?;
+                Ok(done("Saved."))
+            }
             "you.password" => {
                 let new = twice(&form)?;
                 let change: PasswordChange =

@@ -14,7 +14,7 @@
 //! `admin/health`, `admin/update`, `admin/data`, `admin/connect` and `admin/notifications`.
 //!
 //! The same crate makes the pages for everyone else, about themselves and the profiles they look after ([`PeoplePages`]
-//! and [`People`]): `you/account`, `you/devices`, `you/notifications`, `profiles/all` and `profiles/<id>`.
+//! and [`People`]): `you/account`, `you/devices`, `you/playing`, `you/notifications`, `profiles/all` and `profiles/<id>`.
 
 mod backend;
 mod backup;

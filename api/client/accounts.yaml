@@ -223,7 +223,7 @@ paths:
       tags: [accounts]
       summary: Keep the apps' interface choices for this account, replacing what was kept.
       description: >-
-        The document is any JSON object up to 16 KB; the server doesn't read it. The keys sdui, modules and themePersonal are the
+        The document is any JSON object up to 16 KB; the server doesn't read it. The keys sdui, modules, themePersonal and preferences are the
         server's own, written through their own operations, so they are left as they are whatever is sent here: an app
         that read the object a moment ago and writes it back can't undo what another device just saved, or set them
         unchecked.
@@ -239,6 +239,36 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UiDocument' }
+        default: { $ref: '#/components/responses/Problem' }
+  /me/preferences:
+    get:
+      operationId: getMyPreferences
+      tags: [accounts]
+      summary: What you chose about watching and playing, on every device you use.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: Every choice, at its default when you never changed it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preferences' }
+        default: { $ref: '#/components/responses/Problem' }
+    patch:
+      operationId: changeMyPreferences
+      tags: [accounts]
+      summary: Change the choices that are given and leave the others, so two devices changing different things both keep their change.
+      x-witty-auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreferencesChange' }
+      responses:
+        '200':
+          description: Every choice, as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preferences' }
         default: { $ref: '#/components/responses/Problem' }
   /security:
     get:
@@ -781,7 +811,106 @@ components:
       additionalProperties: false
       required: [document]
       properties:
-        document: { type: object, description: 'The apps'' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn''t read it, except that it keeps its own keys (sdui, modules, themePersonal) out of what the apps write.' }
+        document: { type: object, description: 'The apps'' own choices for the interface: any JSON object, up to 16 KB once written. The server doesn''t read it, except that it keeps its own keys (sdui, modules, themePersonal, preferences) out of what the apps write.' }
+    Preferences:
+      type: object
+      additionalProperties: false
+      description: 'What a person chose about watching and playing.'
+      required: [autoSkip, content, gameTitles, canvases, posterTilt, keyLegend, legalNotes, activityButton, updateLater]
+      properties:
+        autoSkip: { $ref: '#/components/schemas/AutoSkip' }
+        content: { $ref: '#/components/schemas/ContentChoices' }
+        gameTitles: { $ref: '#/components/schemas/GameTitleChoice' }
+        canvases: { type: boolean, description: 'Show moving pictures behind music.' }
+        posterTilt: { type: boolean, description: 'Posters tilt under the pointer.' }
+        keyLegend: { type: boolean, description: 'Show which keys do what.' }
+        legalNotes: { type: boolean, description: 'Spell out the legal notices beside content.' }
+        activityButton: { type: boolean, description: 'Show the activity button, for those the server lets see it.' }
+        updateLater: { type: string, maxLength: 60, description: 'The version of a server update to say nothing more about. Empty: none.' }
+    PreferencesChange:
+      type: object
+      additionalProperties: false
+      description: 'The choices to change. What is left out stays as it is.'
+      properties:
+        autoSkip: { $ref: '#/components/schemas/AutoSkipChange' }
+        content: { $ref: '#/components/schemas/ContentChoicesChange' }
+        gameTitles: { $ref: '#/components/schemas/GameTitleChoice' }
+        canvases: { type: boolean, description: 'Show moving pictures behind music.' }
+        posterTilt: { type: boolean, description: 'Posters tilt under the pointer.' }
+        keyLegend: { type: boolean, description: 'Show which keys do what.' }
+        legalNotes: { type: boolean, description: 'Spell out the legal notices beside content.' }
+        activityButton: { type: boolean, description: 'Show the activity button, for those the server lets see it.' }
+        updateLater: { type: string, maxLength: 60, description: 'The version of a server update to say nothing more about. Empty: none.' }
+    AutoSkip:
+      type: object
+      additionalProperties: false
+      description: 'What the player skips without being asked. Each time it offers to undo, and a part someone went back to is left to play.'
+      required: [intros, recaps, credits, adverts, previews, others, asFileSays]
+      properties:
+        intros: { type: boolean, description: 'Jump to where the intro ends.' }
+        recaps: { type: boolean, description: 'Skip the look back before an episode.' }
+        credits: { type: boolean, description: 'Go on to the next episode when the credits start, after a countdown that can be stopped.' }
+        adverts: { type: boolean, description: 'Skip advert breaks left in a recording.' }
+        previews: { type: boolean, description: 'Skip the look at the next episode.' }
+        others: { type: boolean, description: 'Skip anything else someone marked to skip.' }
+        asFileSays: { type: boolean, description: 'Skip the parts a video''s own file says to skip by itself. On until it is turned off.' }
+    AutoSkipChange:
+      type: object
+      additionalProperties: false
+      description: 'The kinds of part to change.'
+      properties:
+        intros: { type: boolean, description: 'Jump to where the intro ends.' }
+        recaps: { type: boolean, description: 'Skip the look back before an episode.' }
+        credits: { type: boolean, description: 'Go on to the next episode when the credits start, after a countdown that can be stopped.' }
+        adverts: { type: boolean, description: 'Skip advert breaks left in a recording.' }
+        previews: { type: boolean, description: 'Skip the look at the next episode.' }
+        others: { type: boolean, description: 'Skip anything else someone marked to skip.' }
+        asFileSays: { type: boolean, description: 'Skip the parts a video''s own file says to skip by itself. On until it is turned off.' }
+    ContentChoices:
+      type: object
+      additionalProperties: false
+      description: 'What the player does at parts of a video someone marked. Videos without such marks play as they are.'
+      required: [violence, language, nudity, sex, drugs, frightening, flashing, discrimination, other, atLeast]
+      properties:
+        violence: { $ref: '#/components/schemas/ContentAct' }
+        language: { $ref: '#/components/schemas/ContentAct' }
+        nudity: { $ref: '#/components/schemas/ContentAct' }
+        sex: { $ref: '#/components/schemas/ContentAct' }
+        drugs: { $ref: '#/components/schemas/ContentAct' }
+        frightening: { $ref: '#/components/schemas/ContentAct' }
+        flashing: { $ref: '#/components/schemas/ContentAct' }
+        discrimination: { $ref: '#/components/schemas/ContentAct' }
+        other: { $ref: '#/components/schemas/ContentAct' }
+        atLeast: { $ref: '#/components/schemas/ContentStrength' }
+    ContentChoicesChange:
+      type: object
+      additionalProperties: false
+      description: 'The kinds of content to change.'
+      properties:
+        violence: { $ref: '#/components/schemas/ContentAct' }
+        language: { $ref: '#/components/schemas/ContentAct' }
+        nudity: { $ref: '#/components/schemas/ContentAct' }
+        sex: { $ref: '#/components/schemas/ContentAct' }
+        drugs: { $ref: '#/components/schemas/ContentAct' }
+        frightening: { $ref: '#/components/schemas/ContentAct' }
+        flashing: { $ref: '#/components/schemas/ContentAct' }
+        discrimination: { $ref: '#/components/schemas/ContentAct' }
+        other: { $ref: '#/components/schemas/ContentAct' }
+        atLeast: { $ref: '#/components/schemas/ContentStrength' }
+    ContentAct:
+      type: string
+      description: What the player does at a marked part.
+      enum: [play, warn, mute, skip]
+    ContentStrength:
+      type: string
+      description: How strong a marked part has to be before anything is done about it. A part that doesn't say how strong it is always counts.
+      enum: [any, moderate, strong]
+    GameTitleChoice:
+      type: string
+      description: >-
+        Which of a game's names to show. romanized is the title as listed, native its name in its own script, english
+        its English release's, and both the native name with the English one under it.
+      enum: [romanized, native, english, both]
     WeakAccount:
       type: object
       required: [id, name, admin, unknown]

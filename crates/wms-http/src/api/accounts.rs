@@ -163,6 +163,11 @@ pub(crate) fn screen_time(v: core::Verdict) -> ScreenTime {
     }
 }
 
+/// The same choices in the contract's words: the two are written alike.
+fn preferences(kept: &wms_core::Preferences) -> Result<Preferences, Problem> {
+    serde_json::to_value(kept).and_then(serde_json::from_value).map_err(|e| Problem::internal(&e))
+}
+
 impl AccountsApi for App {
     async fn create_first_account(&self, caller: Caller, body: FirstAccount) -> Outcome<SignedIn> {
         let code = body.setup_code.unwrap_or_default();
@@ -274,6 +279,19 @@ impl AccountsApi for App {
     async fn set_my_corner(&self, caller: Caller, body: CornerChoice) -> Outcome<Account> {
         let chosen = self.core.set_my_corner(caller.viewer()?, body.show_username).await;
         Ok(account(chosen.map_err(problem)?).into())
+    }
+
+    async fn get_my_preferences(&self, caller: Caller) -> Outcome<Preferences> {
+        Ok(preferences(&self.core.my_preferences(caller.viewer()?).await.map_err(problem)?)?.into())
+    }
+
+    async fn change_my_preferences(&self, caller: Caller, body: PreferencesChange) -> Outcome<Preferences> {
+        let change = match serde_json::to_value(&body) {
+            Ok(serde_json::Value::Object(change)) => change,
+            _ => serde_json::Map::new(),
+        };
+        let now = self.core.change_my_preferences(caller.viewer()?, change).await.map_err(problem)?;
+        Ok(preferences(&now)?.into())
     }
 
     async fn get_my_ui(&self, caller: Caller) -> Outcome<UiDocument> {

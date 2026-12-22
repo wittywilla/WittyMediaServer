@@ -422,7 +422,7 @@ impl Core {
     }
 
     /// Keeps the apps' interface choices for the signed-in account in place of what was kept. The server doesn't read
-    /// them, except that the keys it writes through operations of their own (`sdui`, `modules` and `themePersonal`)
+    /// them, except that the keys it writes through operations of their own (`sdui`, `modules`, `themePersonal` and `preferences`)
     /// are left as they are, so an app writing back what it read a moment ago can't undo what another device just
     /// saved there, or set them unchecked. Says what is kept now.
     pub async fn set_my_ui(
@@ -430,7 +430,7 @@ impl Core {
         viewer: &Viewer,
         mut ui: serde_json::Map<String, serde_json::Value>,
     ) -> Result<serde_json::Map<String, serde_json::Value>, Error> {
-        const OWNED: [&str; 3] = ["sdui", "modules", "themePersonal"];
+        const OWNED: [&str; 4] = ["sdui", "modules", "themePersonal", crate::preferences::KEY];
         let too_big = || Error::invalid("/document", "That is more than 16 KB.");
         for key in OWNED {
             ui.remove(key);

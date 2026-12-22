@@ -108,7 +108,7 @@ fn reason(p: &Problem) -> &'static str {
     }
 }
 
-fn kind_off() -> Problem {
+pub(crate) fn kind_off() -> Problem {
     Problem::new(403, "WM4013", "This is turned off for them", "the person's limits don't let them play this")
 }
 

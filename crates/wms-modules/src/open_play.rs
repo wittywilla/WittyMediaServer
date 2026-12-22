@@ -34,7 +34,8 @@ use crate::{
     Asker, Came, Inner, Modules, Running, asked,
     data::Failed,
     failure::explain,
-    plays::{Kept, NowPlaying},
+    guard,
+    plays::{Kept, NowPlaying, kind_off},
     routes::{PLAY, TICKET, climbs},
     server_calls::{Server, account},
 };
@@ -496,9 +497,14 @@ impl Modules {
         // As they are now. What is refused here, the module isn't asked.
         let person = server.person(id).await?;
         server.time_left(id).await?;
+        if guard::kept_out(&m.manifest, &person) {
+            return Err(kind_off());
+        }
+        // A player that is off for them opens nothing.
+        let theirs = m.guards.manifest_for(&m.manifest, &guard::parts_off(&person));
         let opens = |kind: Option<&str>| {
             let of_kind = |p: &witty_manifest::Opens| kind.is_none_or(|k| p.media_kinds.iter().any(|m| m == k));
-            m.manifest.extends.players.iter().any(|p| p.open && of_kind(p))
+            theirs.extends.players.iter().any(|p| p.open && of_kind(p))
         };
         let mut kind = PlayStartKind::Video;
         let (takes, left) = match which {

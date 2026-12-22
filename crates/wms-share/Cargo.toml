@@ -27,6 +27,7 @@ wms-pictures.workspace = true
 wms-play.workspace = true
 
 [dev-dependencies]
+wms-backup.workspace = true
 image.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

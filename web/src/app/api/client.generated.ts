@@ -1959,6 +1959,8 @@ export interface UpdateRelease {
   title: string
   /** The release notes, in Markdown. */
   notes: string
+  /** What changed in each version after the running one, the newest first. At most 20. */
+  changes: UpdateChange[]
   /** The release's page. */
   url: string
   publishedAt?: string
@@ -1967,6 +1969,12 @@ export interface UpdateRelease {
   signed: boolean
   /** The package's size in bytes. */
   size: number
+}
+
+export interface UpdateChange {
+  version: string
+  /** What it changed, in Markdown. */
+  notes: string
 }
 
 export interface UpdateInstaller {
@@ -2478,6 +2486,9 @@ export const listSessions = (http: Http, options?: Options): Promise<SessionList
 
 /** Sign in with a name and password, or with a tap. */
 export const createSession = (http: Http, body: Credentials, options?: Options): Promise<SignedIn> => http.json('POST', '/sessions', body, options)
+
+/** Sign this account out on every device but this one. */
+export const deleteOtherSessions = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/sessions', undefined, options)
 
 /** Sign this device in to another account, and out of this one. */
 export const switchProfile = (http: Http, body: ProfileSwitch, options?: Options): Promise<SignedIn> => http.json('POST', '/sessions/switch', body, options)

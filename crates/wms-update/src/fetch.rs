@@ -130,6 +130,14 @@ impl Fetcher {
         Ok(Releases { list, etag: new_etag, unchanged: false })
     }
 
+    /// The server's changelog as it was at a version.
+    pub(crate) async fn changelog(&self, repo: &str, version: &str) -> Result<String, Error> {
+        let url = format!("{}/repos/{repo}/contents/CHANGELOG.md?ref=v{}", self.api_base, escape(version));
+        let res = self.get(&url, Some("application/vnd.github.raw+json")).await?;
+        let bytes = read_limited(res, crate::changes::MAX_CHANGELOG_BYTES, &url).await?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
     /// Streams a download. The caller reads the body; a file is never held whole in memory.
     pub async fn download(&self, raw: &str) -> Result<Download, Error> {
         let res = self.get(raw, Some("application/octet-stream")).await?;

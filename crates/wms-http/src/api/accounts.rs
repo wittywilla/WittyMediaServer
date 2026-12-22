@@ -246,6 +246,11 @@ impl AccountsApi for App {
         Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response().into())
     }
 
+    async fn delete_other_sessions(&self, caller: Caller) -> Outcome<()> {
+        self.core.sign_out_others(caller.viewer()?).await.map_err(problem)?;
+        Ok(().into())
+    }
+
     async fn delete_session(&self, caller: Caller, session_id: String) -> Outcome<()> {
         let viewer = caller.viewer()?;
         let session = if session_id == "current" { viewer.session } else { number(&session_id)? };

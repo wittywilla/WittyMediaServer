@@ -44,7 +44,7 @@ async fn github() -> String {
     let asset = |name: &str, size: usize| serde_json::json!({"name": name, "size": size, "browser_download_url": format!("{base}/dl/{name}")});
     let archive = wms_update::release::archive_name(version, LINUX);
     let feed = serde_json::json!([{
-        "tag_name": format!("v{version}"), "name": "Version 0.10.0", "body": "notes", "html_url": format!("{base}/r"),
+        "tag_name": format!("v{version}"), "name": "Version 0.10.0", "body": "Files.\n\n## What's new\n\n- pages\n\n## Downloads\n\na table", "html_url": format!("{base}/r"),
         "draft": false, "prerelease": false, "published_at": "2026-12-01T10:00:00Z",
         "assets": [asset(&archive, 10), asset(&installer, INSTALLER.len()), asset(&sums_name(version), sums.len()),
                    asset(&format!("{}.sig", sums_name(version)), 90)]
@@ -146,6 +146,7 @@ async fn a_release_is_found_and_its_installer_is_downloaded_checked_and_sent() {
     let found = owner.check_for_update().await.unwrap();
     let latest = found.latest.clone().unwrap();
     assert_eq!((latest.version.as_str(), latest.signed, latest.published_at.is_some()), ("0.10.0", true, true));
+    assert_eq!((latest.changes[0].version.as_str(), latest.changes[0].notes.as_str()), ("0.10.0", "- pages"));
     assert!(found.checked_at.is_some() && found.check_error.is_none(), "{found:?}");
     assert_eq!(found.method, Some(UpdateMethod::Installer));
 

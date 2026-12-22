@@ -55,6 +55,15 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SignedIn' }
         default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteOtherSessions
+      tags: [accounts]
+      summary: Sign this account out on every device but this one.
+      description: A child's account that's kept on its device can't (parents_pin), as for deleteSession.
+      x-witty-auth: user
+      responses:
+        '204': { description: Signed out on the others. }
+        default: { $ref: '#/components/responses/Problem' }
   /sessions/switch:
     post:
       operationId: switchProfile

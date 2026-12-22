@@ -72,6 +72,14 @@
 .app-sub { margin: 0; font-size: var(--text-md); }
 .app-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); justify-content: flex-end; }
 .app-pad .app-actions { justify-content: flex-start; }
+/* Updates: what the last check said, then the newest version with its steps and each version's notes. */
+.upd-status:not(:empty) { padding-block: var(--sp-3); }
+.upd-new { display: grid; gap: var(--sp-3); overflow-wrap: anywhere; }
+.upd-new > * { min-width: 0; margin: 0; }
+.upd-whatsnew { display: grid; gap: var(--sp-2); }
+.upd-version { border: 1px solid var(--border); border-radius: var(--r-md); }
+.upd-version > summary { min-height: 44px; padding: var(--sp-2) var(--sp-3); cursor: pointer; font-weight: 600; }
+.upd-notes { max-height: 26rem; overflow: auto; padding: 0 var(--sp-3) var(--sp-3); }
 .app-task-bar { width: 8rem; }
 .app-ticks { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0 var(--sp-3); }
 .app-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }

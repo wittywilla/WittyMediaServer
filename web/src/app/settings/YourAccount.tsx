@@ -7,7 +7,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, changeMyPassword, deleteSession, findPairing, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture,
+  answerPairing, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture,
   type Session,
 } from '../api/client.generated'
 import { QrCode } from '../../components/QrCode'
@@ -93,8 +93,14 @@ function Devices({ sessions, failed, reload }: { sessions: Session[] | undefined
       if (s.current) await signOut(); else { await deleteSession(http, s.id); reload(); toast(t('{device} is signed out', { device: s.device })) }
     } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
   }
+  const others = async () => {
+    if (!await ask({ title: t('Sign out everywhere except on this device?'), confirm: t('Sign out the others'), danger: true })) return
+    setBusy('others')
+    try { await deleteOtherSessions(http); reload(); toast(t('Signed out on your other devices')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
+  }
   return (
-    <Section title={t('Your devices')} desc={t('Where you are signed in. Sign out any you don’t use or don’t know.')}>
+    <Section title={t('Your devices')} desc={t('Where you are signed in. Sign out any you don’t use or don’t know.')}
+      actions={sessions && sessions.some((s) => !s.current) && <Button size="sm" busy={busy === 'others'} disabled={!!busy} onClick={() => void others()}>{t('Sign out the others')}</Button>}>
       {failed && !sessions ? <LoadFailed what={t('Your devices')} why={why(failed)} retry={reload} />
         : !sessions ? <Spinner />
         : sessions.map((s) => (

@@ -12,6 +12,7 @@
 
 pub mod apply;
 pub mod before_update;
+pub mod changes;
 mod error;
 pub mod extract;
 pub mod fetch;

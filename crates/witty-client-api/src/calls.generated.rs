@@ -24,6 +24,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["sessions"])?, Some(body)).await
     }
 
+    /// Sign this account out on every device but this one.
+    pub async fn delete_other_sessions(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["sessions"])?, None::<&()>).await
+    }
+
     /// Sign this device in to another account, and out of this one.
     pub async fn switch_profile(&self, body: &ProfileSwitch) -> Result<SignedIn, Error> {
         self.send(Method::POST, path(&["sessions", "switch"])?, Some(body)).await

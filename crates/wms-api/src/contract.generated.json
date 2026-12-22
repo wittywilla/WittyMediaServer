@@ -108,6 +108,23 @@
             "$ref": "#/components/responses/Problem"
           }
         }
+      },
+      "delete": {
+        "operationId": "deleteOtherSessions",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Sign this account out on every device but this one.",
+        "description": "A child's account that's kept on its device can't (parents_pin), as for deleteSession.",
+        "x-witty-auth": "user",
+        "responses": {
+          "204": {
+            "description": "Signed out on the others."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     },
     "/sessions/switch": {
@@ -10968,6 +10985,7 @@
           "version",
           "title",
           "notes",
+          "changes",
           "url",
           "prerelease",
           "signed",
@@ -10983,6 +11001,13 @@
           "notes": {
             "type": "string",
             "description": "The release notes, in Markdown."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateChange"
+            },
+            "description": "What changed in each version after the running one, the newest first. At most 20."
           },
           "url": {
             "type": "string",
@@ -11003,6 +11028,22 @@
             "type": "integer",
             "format": "int64",
             "description": "The package's size in bytes."
+          }
+        }
+      },
+      "UpdateChange": {
+        "type": "object",
+        "required": [
+          "version",
+          "notes"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "description": "What it changed, in Markdown."
           }
         }
       },

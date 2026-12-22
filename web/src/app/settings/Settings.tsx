@@ -17,6 +17,7 @@ import { People } from './People'
 import { Repair } from './Repair'
 import { Reset } from './Reset'
 import { Tasks } from './Tasks'
+import { Updates } from './Updates'
 import { YourAccount } from './YourAccount'
 
 type Page = { slug: string; group: 'server' | 'people' | 'about'; title: () => string; icon: ReactNode; shown: (me: Account) => boolean; page: ComponentType }
@@ -34,6 +35,7 @@ const PAGES: Page[] = [
   { slug: 'reset', group: 'server', title: () => t('Reset'), icon: <IconRefresh />, shown: admin, page: Reset },
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },
+  { slug: 'updates', group: 'about', title: () => t('Updates'), icon: <IconDownload />, shown: admin, page: Updates },
   { slug: 'about', group: 'about', title: () => t('About'), icon: <IconInfo />, shown: () => true, page: About },
 ]
 

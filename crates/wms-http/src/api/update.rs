@@ -93,6 +93,7 @@ fn status(s: up::Status) -> UpdateStatus {
         version: i.version,
         title: i.title,
         notes: i.notes,
+        changes: i.changes.into_iter().map(|c| UpdateChange { version: c.version, notes: c.notes }).collect(),
         url: i.url,
         published_at: i.published.map(at),
         prerelease: i.prerelease,

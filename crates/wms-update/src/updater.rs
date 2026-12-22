@@ -21,6 +21,7 @@ use crate::{
     Error,
     apply::{cleanup, record_old, swap},
     before_update::{BeforeUpdate, ModuleHost, before_update},
+    changes::{self, Change},
     extract::extract,
     fetch::Fetcher,
     installer::{Installer, installer_for},
@@ -80,6 +81,8 @@ pub struct Info {
     pub title: String,
     /// Its notes, in Markdown.
     pub notes: String,
+    /// What changed in each version after the running one, the newest first.
+    pub changes: Vec<Change>,
     /// Its page.
     pub url: String,
     /// When it came out (milliseconds since 1970), when known.
@@ -154,6 +157,8 @@ pub struct Progress {
 
 pub(crate) struct State {
     pub(crate) rel: Option<Release>,
+    /// The version whose changelog was read, and what it said.
+    changelog: Option<(String, Vec<Change>)>,
     pub(crate) status: Status,
     pub(crate) checked: Option<Instant>,
     pub(crate) held_until: Option<SystemTime>,
@@ -243,6 +248,7 @@ impl Updater {
                 reason: None,
                 withdrawn: None,
                 withdrawn_file: None,
+                changelog: None,
                 dl: Installer::default(),
                 dl_busy: false,
             }),
@@ -419,12 +425,13 @@ impl Updater {
                 s.status.check_error = Some(e.to_string());
                 tracing::warn!(cat = "update", error = %e, "the update check failed");
             }
-            Ok(rel) => {
+            Ok((rel, changes)) => {
                 s.status.check_error = None;
                 s.status.latest = rel.as_ref().map(|r| Info {
                     version: r.version.clone(),
                     title: r.title.clone(),
                     notes: r.notes.clone(),
+                    changes,
                     url: r.page.clone(),
                     published: (r.published_ms != 0).then_some(r.published_ms),
                     prerelease: r.prerelease,
@@ -441,13 +448,42 @@ impl Updater {
         self.status()
     }
 
-    async fn look(&self) -> Result<Option<Release>, Error> {
+    async fn look(&self) -> Result<(Option<Release>, Vec<Change>), Error> {
         let releases = self.0.fetcher.releases(&self.0.repo).await?;
         if let Err(e) = self.read_withdrawals(&releases).await {
             tracing::warn!(cat = "update", error = %e, "the list of withdrawn versions could not be read");
         }
-        let s = self.lock();
-        Ok(latest(&releases, &self.0.current, self.0.platform, s.withdrawn.as_ref(), self.0.fetcher.is_development()))
+        let found = {
+            let s = self.lock();
+            latest(&releases, &self.0.current, self.0.platform, s.withdrawn.as_ref(), self.0.fetcher.is_development())
+        };
+        let changes = match &found {
+            Some(r) => self.changes(&releases, &r.version).await,
+            None => Vec::new(),
+        };
+        Ok((found, changes))
+    }
+
+    /// What changed up to `version`. A release's changelog never changes, so it is read once.
+    async fn changes(&self, releases: &[GhRelease], version: &str) -> Vec<Change> {
+        if let Some((of, kept)) = &self.lock().changelog
+            && of == version
+        {
+            return kept.clone();
+        }
+        match self.0.fetcher.changelog(&self.0.repo, version).await {
+            Ok(text) => {
+                let read = changes::from_changelog(&text, &self.0.current, version);
+                if !read.is_empty() {
+                    self.lock().changelog = Some((version.to_owned(), read.clone()));
+                    return read;
+                }
+            }
+            Err(error) => {
+                tracing::warn!(cat = "update", %error, "the changelog could not be read; showing the releases' own notes");
+            }
+        }
+        changes::from_releases(releases, &self.0.current, version)
     }
 
     /// Looks for a newer signed list among the releases. One that is missing or stale changes nothing, and a bad one

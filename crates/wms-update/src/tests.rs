@@ -198,16 +198,18 @@ const NEW: &[(&str, &[u8], u32)] =
 async fn a_newer_release_is_found_and_the_answer_is_reused() {
     let (fake, feed) = github().await;
     set_feed(&feed, vec![publish(&fake, "0.9.0", NEW, &key()), publish(&fake, "0.10.0-alpha", NEW, &key())]);
+    let log = "/repos/wittywilla/WittyMediaServer/contents/CHANGELOG.md?ref=v0.10.0-alpha";
+    fake.put(log, b"## 0.10.0-alpha\n\n- new\n".to_vec());
     let dir = tempfile::tempdir().expect("folder");
     let up = updater(&fake, "0.9.5-alpha", &install_dir(dir.path(), "archive"), &[]);
     let latest = up.check(Duration::from_secs(3600)).await.latest.expect("an update");
     assert_eq!((latest.version.as_str(), latest.signed, latest.prerelease), ("0.10.0-alpha", true, true));
     assert_eq!(latest.published, Some(1_796_119_200_000));
-    assert_eq!(fake.hits(), 1);
+    assert_eq!(fake.hits(), 2, "the list of releases, and the changelog of the one found");
     up.check(Duration::from_secs(3600)).await;
-    assert_eq!(fake.hits(), 1, "a check within 6 hours is reused");
+    assert_eq!(fake.hits(), 2, "a check within 6 hours is reused");
     up.check_now().await;
-    assert_eq!(fake.hits(), 2, "check now asks at once");
+    assert_eq!(fake.hits(), 3, "check now asks at once, and not for the same changelog again");
 }
 
 #[tokio::test]
@@ -529,4 +531,28 @@ async fn the_check_sleeps_until_due_and_follows_the_setting() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(fake.hits(), seen, "off means no checks");
     task.abort();
+}
+
+#[tokio::test]
+async fn what_changed_comes_from_the_changelog_or_else_from_the_releases() {
+    let (fake, feed) = github().await;
+    let dir = tempfile::tempdir().expect("folder");
+    let mut releases: Vec<serde_json::Value> =
+        ["0.9.2", "0.9.1"].iter().map(|v| publish(&fake, v, &[(P_SERVER, b"new", 0o755)], &key())).collect();
+    releases[1]["body"] = "Intro\n## What’s new\n\n- from the release\n\n## Files\n\ntable".into();
+    set_feed(&feed, releases);
+    let versions = |s: &crate::Status| -> Vec<(String, String)> {
+        let latest = s.latest.as_ref().expect("a release");
+        latest.changes.iter().map(|c| (c.version.clone(), c.notes.clone())).collect()
+    };
+    let up = updater(&fake, "0.9.0", dir.path(), &[]);
+    // No changelog there: the releases' own words, and nothing from the one without any.
+    assert_eq!(versions(&up.check_now().await), [("0.9.1".to_owned(), "- from the release".to_owned())]);
+    let log = "/repos/wittywilla/WittyMediaServer/contents/CHANGELOG.md?ref=v0.9.2";
+    fake.put(log, b"## Unreleased\n\nsoon\n\n## 0.9.2\n\n- two\n\n## 0.9.1\n\n- one\n\n## 0.9.0\n\n- zero\n".to_vec());
+    let both = [("0.9.2".to_owned(), "- two".to_owned()), ("0.9.1".to_owned(), "- one".to_owned())];
+    assert_eq!(versions(&up.check_now().await), both);
+    // It is read once for a version.
+    fake.put(log, b"gone".to_vec());
+    assert_eq!(versions(&up.check_now().await), both);
 }

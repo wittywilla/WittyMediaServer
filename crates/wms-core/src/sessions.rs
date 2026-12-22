@@ -317,6 +317,24 @@ impl Core {
         Ok(())
     }
 
+    /// Signs this account out on every device but this one. A child's account that's kept on its device can't, as for
+    /// [`Core::sign_out`].
+    pub async fn sign_out_others(&self, viewer: &Viewer) -> Result<(), Error> {
+        if self.kept(viewer).await? {
+            return Err(Error::PinNeeded);
+        }
+        let (account, session) = (viewer.account.id, viewer.session);
+        let write = self.inner.db.write(move |tx| {
+            let mut gone = tx.prepare("DELETE FROM sessions WHERE account_id = ?1 AND id <> ?2 RETURNING id")?;
+            let ids = gone.query_map([account, session], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?;
+            Ok::<_, Error>(ids)
+        });
+        for ended in write.await? {
+            self.session_ended(ended);
+        }
+        Ok(())
+    }
+
     /// Changes the account's own password, and signs out its other devices.
     pub async fn change_password(
         &self,

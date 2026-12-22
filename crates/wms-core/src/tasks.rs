@@ -109,7 +109,14 @@ impl TaskSpec {
     /// An administrators' task of a kind, with nothing else said.
     pub fn new(kind: impl Into<Arc<str>>, title: impl Into<String>) -> TaskSpec {
         TaskSpec {
-            kind: kind.into(), key: None, title: title.into(), admin_only: true, by: None, library: None, quiet: false }
+            kind: kind.into(),
+            key: None,
+            title: title.into(),
+            admin_only: true,
+            by: None,
+            library: None,
+            quiet: false,
+        }
     }
 }
 
@@ -317,7 +324,10 @@ impl Core {
                 "INSERT INTO tasks (kind, title, state, started_at, admin_only, by_account, library_id, library_name)
                        VALUES (?1, ?2, 'running', ?3, ?4, ?5, ?6, ?7)";
             let (library, name) = spec.library.map_or((None, None), |(id, name)| (Some(id), Some(name)));
-            tx.execute(sql, params![&*written, spec.title, started_at, i64::from(spec.admin_only), spec.by, library, name])?;
+            tx.execute(
+                sql,
+                params![&*written, spec.title, started_at, i64::from(spec.admin_only), spec.by, library, name],
+            )?;
             let id = tx.last_insert_rowid();
             Ok::<_, Error>(tx.query_row(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ?1"), [id], read)?)
         };
@@ -626,7 +636,8 @@ mod tests {
     async fn work_that_is_only_shown_is_there_while_it_lasts() {
         let (_folder, core) = core().await;
         let (admin, kid) = people(&core).await;
-        let kept = core.start_task(TaskSpec::new("test", "Test"), |_| async { Ok("Done.".into()) }).await.expect("started");
+        let kept =
+            core.start_task(TaskSpec::new("test", "Test"), |_| async { Ok("Done.".into()) }).await.expect("started");
         ended(&core, kept.id).await;
         let show = |title: &str, percent| Showing { title: title.into(), percent, detail: None };
         core.show_task("module.tv.one", Some(show("Recording", None)));

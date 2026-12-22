@@ -9,9 +9,9 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use serde_json::{Value, json};
 use witty_client_api::types::{
-    CommandRequest, FormFactor, GetMenuPersonalQuery, GetPictureQuery, GetPagePersonalQuery, PersonalChange, PersonalFor,
-    ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery, SavePagePersonalQuery, ScreenParams,
-    ScreenRequest,
+    CommandRequest, FormFactor, GetMenuPersonalQuery, GetPagePersonalQuery, GetPictureQuery, PersonalChange,
+    PersonalFor, ResetMenuPersonalQuery, ResetPagePersonalQuery, SaveMenuPersonalQuery, SavePagePersonalQuery,
+    ScreenParams, ScreenRequest,
 };
 use wms_api::server::ScreensApi;
 use wms_api::{Outcome, Problem};

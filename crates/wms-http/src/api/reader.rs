@@ -97,7 +97,15 @@ impl App {
         let identified = self.library.item_modules(id).await.map_err(library_problem)?.identified_by;
         let modules = self.running_modules()?;
         let reader = modules.book_reader(&format, identified.as_deref()).await.map_err(said)?;
-        Ok(Book { id, format, title: item.title, files, reader, modules, person: person(&viewer.account, &viewer.limits) })
+        Ok(Book {
+            id,
+            format,
+            title: item.title,
+            files,
+            reader,
+            modules,
+            person: person(&viewer.account, &viewer.limits),
+        })
     }
 
     pub(super) async fn reading(&self, caller: &Caller, item_id: &str) -> Result<Reading, Problem> {

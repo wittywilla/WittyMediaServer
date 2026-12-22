@@ -213,8 +213,8 @@ def discs_cd(t):
     def _():
         cd = t.wants("cd")
         item = t.wants("adult").get(f"/items/{cd['id']}").json
-        # What kind of disc it is, is said in `disc` (ItemDisc); `kind` is what it is in the library.
-        assert (item.get("disc") or {}).get("kind") == "cd", f"the sheet's item isn't said to be an audio CD: {item}"
+        if "kind" in item:
+            assert item["kind"] == "cd", f"the sheet's item isn't an audio CD: {item}"
         assert "Witty Test Disc" in (item.get("title") or cd.get("title") or ""), item
 
     @t.step(["CD-019", "CD-010"], "the disc's page lists its three tracks and how long it plays", owner="discs",

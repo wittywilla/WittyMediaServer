@@ -8,7 +8,7 @@ use http::{HeaderValue, StatusCode, header};
 use serde::Serialize;
 use witty_client_api::types::{
     Colours, FormFactor, GetColoursQuery, GetPlacementsQuery, GetThemeQuery, LookChoice, LookChosen, LookInfo,
-    LookList, PersonalFor, PlacementsChange, PreviewLookQuery, ResetColoursQuery, ResetLookQuery, ResetPlacementsQuery,
+    LookList, LookPolicy, PersonalFor, RequiredChoice, PlacementsChange, PreviewLookQuery, ResetColoursQuery, ResetLookQuery, ResetPlacementsQuery,
     SavePlacementsQuery, SetColoursQuery, ThemeImport, ThemeList, ThemeSummary,
 };
 use wms_api::server::LooksApi;
@@ -28,9 +28,16 @@ impl LooksApi for App {
         let mut looks: Vec<&witty_screens::Experience> =
             witty_screens::catalogue::catalogue().experiences.iter().collect();
         looks.sort_by_key(|e| e.order);
+        let policy = self.screens.look_policy().await.map_err(screen_problem)?;
+        let (required_look, required_theme) = self.screens.required_of(viewer).await.map_err(screen_problem)?;
+        let may = |id: &str| match &required_look {
+            Some(r) => r.value == id,
+            None => policy.allowed.is_empty() || policy.allowed.iter().any(|a| a == id),
+        };
         let looks = looks
             .into_iter()
             .map(|e| LookInfo {
+                allowed: may(&e.id),
                 id: e.id.clone(),
                 name: e.name.clone(),
                 tagline: e.tagline.clone(),
@@ -51,7 +58,30 @@ impl LooksApi for App {
                 theme: Some(c.theme).filter(|t| !t.is_empty()),
             })
             .collect();
-        Ok(LookList { looks, chosen }.into())
+        let told = |r: witty_screens::RequiredPart| RequiredChoice {
+            value: r.value,
+            scope: r.scope,
+            by: Some(r.by).filter(|s| !s.is_empty()),
+            at: Some(r.at).filter(|s| !s.is_empty()),
+        };
+        Ok(LookList { looks, chosen, required_look: required_look.map(told), required_theme: required_theme.map(told) }
+            .into())
+    }
+
+    async fn get_look_policy(&self, _: Caller) -> Outcome<Response> {
+        let policy = self.screens.look_policy().await.map_err(screen_problem)?;
+        Ok(json_answer(&policy)?.into())
+    }
+
+    async fn set_look_policy(&self, caller: Caller, body: LookPolicy) -> Outcome<()> {
+        let viewer = caller.viewer()?;
+        let json = serde_json::to_value(body).map_err(|e| Problem::internal(&e))?;
+        let policy = serde_json::from_value(json).map_err(|e| {
+            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid", "What was sent isn't right")
+                .wrong("/", format!("isn't a look policy: {e}"))
+        })?;
+        self.screens.set_look_policy(viewer, policy).await.map_err(screen_problem)?;
+        Ok(().into())
     }
 
     async fn choose_look(&self, caller: Caller, body: LookChoice) -> Outcome<()> {

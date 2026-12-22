@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use witty_screens as ws;
 use wms_core::{ArrangedFor, Choice, Chosen, Viewer};
 
+use crate::policy::required_by;
 use crate::themes::{Theme, check_colours, check_theme};
 use crate::{Error, Screens};
 
@@ -91,15 +92,22 @@ fn read_map(c: Option<&Chosen>) -> BTreeMap<String, String> {
     c.and_then(|c| serde_json::from_str(&c.value).ok()).unwrap_or_default()
 }
 
-/// The look in force, and the choice it came from.
-pub(crate) fn choose_look(rows: &[Chosen], form_factor: &str) -> (&'static ws::Experience, LookChoice) {
+/// The look in force, and the choice it came from. A `required` look (or "") is the only one; one that isn't among the
+/// `allowed` (empty: all) is passed over.
+pub(crate) fn choose_look(
+    rows: &[Chosen],
+    form_factor: &str,
+    allowed: &[String],
+    required: &str,
+) -> (&'static ws::Experience, LookChoice) {
     let own = read_look(for_device(rows, true, form_factor));
     let server = read_look(for_device(rows, false, form_factor));
     let policy = ws::ExperiencePolicy {
         default: [(form_factor.to_owned(), server.look.clone())].into(),
+        allowed: allowed.to_vec(),
         ..ws::ExperiencePolicy::default()
     };
-    let id = policy.choose("", &own.look, form_factor).to_owned();
+    let id = policy.choose(required, &own.look, form_factor).to_owned();
     let chosen = if id == own.look {
         own
     } else if id == server.look {
@@ -124,8 +132,12 @@ impl Screens {
     pub async fn in_force(&self, viewer: &Viewer, form_factor: &str) -> Result<InForce, Error> {
         let core = &self.0.core;
         let looks = core.choices_in_use(viewer, Choice::Look).await?;
-        let (look, chosen) = choose_look(&looks, form_factor);
+        let policy = self.kept_policy().await?;
+        let (needs_look, needs_theme) = required_by(&policy, viewer);
+        let needs_look = needs_look.map(|r| r.value).unwrap_or_default();
+        let (look, chosen) = choose_look(&looks, form_factor, &policy.allowed, &needs_look);
         let theme = if chosen.theme.is_empty() { look.theme.clone() } else { chosen.theme };
+        let theme = needs_theme.map_or(theme, |r| r.value);
         let places = core.choices_in_use(viewer, Choice::Placements).await?;
         let server: ws::RegionPlacements = read_map_of(places.iter().find(|c| c.account.is_none() && c.key == look.id));
         let own: ws::RegionPlacements = if wms_core::may_arrange(viewer) {
@@ -161,6 +173,19 @@ impl Screens {
             }
             if !c.theme.is_empty() && self.theme(&c.theme).await?.is_none() {
                 return Err(Error::Invalid(vec![("/theme".into(), "isn't a theme this server has".into())]));
+            }
+            let policy = self.kept_policy().await?;
+            if !policy.allowed.is_empty() && !policy.allowed.contains(&c.look) {
+                return Err(Error::Invalid(vec![("/look".into(), "isn't one of the looks allowed here".into())]));
+            }
+            if whose == ArrangedFor::Me {
+                let (look, theme) = required_by(&policy, viewer);
+                let other = |need: Option<ws::RequiredPart>, chose: &str| {
+                    !chose.is_empty() && need.is_some_and(|n| n.value != chose)
+                };
+                if other(look, &c.look) || other(theme, &c.theme) {
+                    return Err(Error::Core(wms_core::Error::Conflict("An administrator requires another look.")));
+                }
             }
         }
         let value = choice.map(|c| serde_json::to_string(&c)).transpose().map_err(failed)?;
@@ -392,12 +417,12 @@ mod tests {
         let looks: Vec<&str> = ws::catalogue::catalogue().experiences.iter().map(|e| e.id.as_str()).collect();
         let [a, b, c, d] = [looks[1], looks[2], looks[3], looks[4]];
         let rows = vec![row(None, "", a), row(None, "tv", b), row(Some(1), "", c), row(Some(1), "tv", d)];
-        assert_eq!(choose_look(&rows, "tv").0.id, d);
-        assert_eq!(choose_look(&rows, "web").0.id, c);
-        assert_eq!(choose_look(&rows[..2], "tv").0.id, b);
-        assert_eq!(choose_look(&rows[..2], "web").0.id, a);
-        assert_eq!(choose_look(&[], "web").0.id, ws::DEFAULT_EXPERIENCE);
+        assert_eq!(choose_look(&rows, "tv", &[], "").0.id, d);
+        assert_eq!(choose_look(&rows, "web", &[], "").0.id, c);
+        assert_eq!(choose_look(&rows[..2], "tv", &[], "").0.id, b);
+        assert_eq!(choose_look(&rows[..2], "web", &[], "").0.id, a);
+        assert_eq!(choose_look(&[], "web", &[], "").0.id, ws::DEFAULT_EXPERIENCE);
         let gone = [row(Some(1), "", "no-such-look")];
-        assert_eq!(choose_look(&gone, "web").0.id, ws::DEFAULT_EXPERIENCE, "a look that's gone is passed over");
+        assert_eq!(choose_look(&gone, "web", &[], "").0.id, ws::DEFAULT_EXPERIENCE, "a look that's gone is passed over");
     }
 }

@@ -58,6 +58,9 @@ const MOST_THEMES: i64 = 200;
 /// The largest logo, in bytes.
 pub const MOST_LOGO: usize = 2 << 20;
 
+/// Where the administrator's look policy is kept in the settings table.
+const LOOK_POLICY: &str = "look-policy";
+
 /// The server's logo.
 #[derive(Debug, Clone)]
 pub struct Logo {
@@ -167,6 +170,54 @@ impl Core {
             })
             .await?;
         self.told(viewer, whose);
+        Ok(())
+    }
+
+    /// What an administrator allows and requires of looks, as JSON the caller checked. Read for every page.
+    pub async fn look_policy(&self) -> Result<Option<String>, Error> {
+        self.inner
+            .db
+            .read(|c| {
+                c.query_row("SELECT value FROM settings WHERE key = ?1", [LOOK_POLICY], |r| r.get(0))
+                    .optional()
+                    .map_err(Error::from)
+            })
+            .await
+    }
+
+    /// Keeps the look policy and, in place of the server's look for each kind of device, `defaults` (form factor and
+    /// JSON). The server's look for any device stays. Takes an administrator.
+    pub async fn set_look_policy(
+        &self,
+        viewer: &Viewer,
+        document: String,
+        defaults: Vec<(String, String)>,
+    ) -> Result<(), Error> {
+        admin(viewer)?;
+        if document.len() > MOST_CHOICE {
+            return Err(Error::invalid("", "is too long"));
+        }
+        self.inner
+            .db
+            .write(move |tx| {
+                tx.execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2",
+                    params![LOOK_POLICY, document],
+                )?;
+                tx.execute(
+                    "DELETE FROM screen_choices WHERE account_id IS NULL AND kind = ?1 AND key <> ''",
+                    [Choice::Look.word()],
+                )?;
+                for (key, value) in defaults {
+                    tx.execute(
+                        "INSERT INTO screen_choices (account_id, kind, key, value) VALUES (NULL, ?1, ?2, ?3)",
+                        params![Choice::Look.word(), key, value],
+                    )?;
+                }
+                Ok::<_, Error>(())
+            })
+            .await?;
+        self.tell(Change::Server);
         Ok(())
     }
 

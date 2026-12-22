@@ -374,11 +374,7 @@ impl Shared {
         let keys = self.core.metadata_keys().await?;
         let kept = self.core.stored(["tvmaze", "wikidata", "animeTitles"].map(str::to_owned).into()).await?;
         let mut config = self.base.clone();
-        let on = |key: &str, usual| kept.get(key).map_or(usual, |value| value == "1");
-        (config.tvmaze_on, config.wikidata_on) = (on("tvmaze", config.tvmaze_on), on("wikidata", config.wikidata_on));
-        if let Some(titles) = kept.get("animeTitles") {
-            config.anime_titles = wms_metadata::config::TitleLang::parse(titles);
-        }
+        switch(&mut config, &kept);
         config.rating_country = settings.rating_country.to_owned();
         config.tmdb_key = keys.tmdb.map(Secret::new);
         config.tvdb = keys.tvdb.map(|key| (Secret::new(key), Secret::new(keys.tvdb_pin.unwrap_or_default())));
@@ -393,6 +389,15 @@ impl Shared {
             no_poster: wms_pictures::NoPoster::parse(settings.no_poster),
         };
         Ok(Sources::new(meta, Arc::clone(&self.fetch), self.images.clone()).with_settings(switches))
+    }
+}
+
+/// Puts the switches of the free services, and the language anime is named in, as the settings have them.
+fn switch(config: &mut wms_metadata::Config, kept: &std::collections::BTreeMap<String, String>) {
+    let on = |key: &str, usual| kept.get(key).map_or(usual, |value| value == "1");
+    (config.tvmaze_on, config.wikidata_on) = (on("tvmaze", config.tvmaze_on), on("wikidata", config.wikidata_on));
+    if let Some(titles) = kept.get("animeTitles") {
+        config.anime_titles = wms_metadata::config::TitleLang::parse(titles);
     }
 }
 
@@ -799,5 +804,25 @@ impl wms_library_screens::WatchLookup for WatchOffers {
                 .collect();
             Some((all.link, offers))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use wms_metadata::config::TitleLang;
+
+    #[test]
+    fn the_free_services_and_the_anime_titles_are_as_the_settings_say() {
+        let mut config = wms_metadata::Config::default();
+        let usual = (config.tvmaze_on, config.wikidata_on, config.anime_titles);
+        super::switch(&mut config, &std::collections::BTreeMap::new());
+        assert_eq!((config.tvmaze_on, config.wikidata_on, config.anime_titles), usual, "nobody has chosen");
+        for (word, titles) in
+            [("romaji", TitleLang::Romaji), ("native", TitleLang::Native), ("english", TitleLang::English)]
+        {
+            let kept = [("tvmaze", "0"), ("wikidata", "1"), ("animeTitles", word)];
+            super::switch(&mut config, &kept.map(|(k, v)| (k.to_owned(), v.to_owned())).into());
+            assert_eq!((config.tvmaze_on, config.wikidata_on, config.anime_titles), (false, true, titles));
+        }
     }
 }

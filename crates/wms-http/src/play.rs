@@ -118,17 +118,23 @@ pub(crate) struct PlayRules {
     pub output_args: Vec<String>,
 }
 
+/// The preset, the constant quality and the rate of the sound that these settings come to.
+fn quality_of(p: &wms_core::PlaybackSettings) -> (&'static str, u32, u32) {
+    let easy = p.quality_mode == QualityMode::Easy;
+    match p.quality_profile {
+        _ if easy && p.low_power => ("ultrafast", 23, 160),
+        _ if !easy => (p.preset.as_str(), p.crf, p.audio_kbps),
+        QualityProfile::Speed => ("superfast", 23, 160),
+        QualityProfile::Balanced => ("veryfast", 21, 192),
+        QualityProfile::Quality => ("medium", 19, 256),
+    }
+}
+
 impl PlayRules {
     pub(crate) fn of(settings: &wms_core::Settings) -> PlayRules {
         let p = &settings.playback;
         let easy = p.quality_mode == QualityMode::Easy;
-        let (preset, crf, audio_kbps) = match p.quality_profile {
-            _ if easy && p.low_power => ("ultrafast", 23, 160),
-            _ if !easy => (p.preset.as_str(), p.crf, p.audio_kbps),
-            QualityProfile::Speed => ("superfast", 23, 160),
-            QualityProfile::Balanced => ("veryfast", 21, 192),
-            QualityProfile::Quality => ("medium", 19, 256),
-        };
+        let (preset, crf, audio_kbps) = quality_of(p);
         let expert = |setting: &str, text: &str| {
             if p.quality_mode != QualityMode::Expert {
                 return Vec::new();
@@ -812,6 +818,18 @@ mod tests {
             rules.for_disc(true, lines(0)).1.video_args,
             ["-crf", "18", "-maxrate", "872k", "-bufsize", "1744k"]
         );
+    }
+
+    /// A weak computer gets the least work there is, unless the owner has set the encoder up in person.
+    #[test]
+    fn low_power_takes_the_quickest_preset_and_leaves_the_owners_own_alone() {
+        let mut p = wms_core::PlaybackSettings { quality_mode: QualityMode::Easy, ..Default::default() };
+        p.quality_profile = QualityProfile::Quality;
+        assert_eq!(quality_of(&p), ("medium", 19, 256));
+        p.low_power = true;
+        assert_eq!(quality_of(&p), ("ultrafast", 23, 160));
+        p.quality_mode = QualityMode::Advanced;
+        assert_eq!(quality_of(&p), (p.preset.as_str(), p.crf, p.audio_kbps));
     }
 
     /// A program that says it has two encoders, and starts nothing else: what the start-up tests of the graphics chip run.

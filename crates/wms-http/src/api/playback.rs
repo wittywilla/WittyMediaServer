@@ -1495,8 +1495,10 @@ impl App {
                     0
                 }
             };
-            // A robust stream is a ladder: one conversion for each step, which the master playlist lists.
-            let ladder = chosen.stream.ladder.as_ref().filter(|l| l.rungs.len() > 1 && !spec.growing);
+            // A robust stream is a ladder: one conversion for each step, which the master playlist lists. A weak computer
+            // makes one alone.
+            let ladder =
+                chosen.stream.ladder.as_ref().filter(|l| l.rungs.len() > 1 && !spec.growing && !rules.low_power);
             let mut specs: Vec<Spec> = Vec::new();
             let mut start = 0;
             if let Some(l) = ladder {

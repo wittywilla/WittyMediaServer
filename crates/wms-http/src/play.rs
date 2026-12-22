@@ -130,6 +130,14 @@ pub(crate) struct PlayRules {
     pub low_power: bool,
 }
 
+/// The tallest picture a conversion makes on a computer set to low power.
+const LOW_POWER_LINES: u32 = 720;
+
+/// The lines a conversion makes on a computer set to low power, when `asked` is the most it would have made.
+fn low_power_lines(asked: Option<u32>) -> u32 {
+    asked.filter(|lines| *lines > 0).map_or(LOW_POWER_LINES, |lines| lines.min(LOW_POWER_LINES))
+}
+
 /// The preset, the constant quality and the rate of the sound that these settings come to.
 fn quality_of(p: &wms_core::PlaybackSettings) -> (&'static str, u32, u32) {
     let easy = p.quality_mode == QualityMode::Easy;
@@ -195,6 +203,10 @@ impl PlayRules {
         spec.quality.crf = self.crf;
         spec.quality.video_args.clone_from(&self.video_args);
         spec.quality.output_args.clone_from(&self.output_args);
+        // Only what is converted anyway: a file sent as it is costs a weak computer nothing.
+        if self.low_power && !spec.copy_video {
+            spec.max_height = Some(low_power_lines(spec.max_height));
+        }
         if self.video_max_kbps > 0 {
             spec.quality.max_rate = Some(format!("{}k", self.video_max_kbps));
             if let Some(rate) = &spec.video_bitrate {
@@ -877,6 +889,11 @@ mod tests {
             rules.for_disc(true, lines(0)).1.video_args,
             ["-crf", "18", "-maxrate", "872k", "-bufsize", "1744k"]
         );
+    }
+
+    #[test]
+    fn low_power_makes_at_most_720_lines() {
+        assert_eq!([None, Some(0), Some(1080), Some(480)].map(low_power_lines), [720, 720, 720, 480]);
     }
 
     /// A weak computer gets the least work there is, unless the owner has set the encoder up in person.

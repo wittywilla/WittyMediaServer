@@ -27,6 +27,66 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ServerInfo' }
         default: { $ref: '#/components/responses/Problem' }
+  /server/logo:
+    get:
+      operationId: getServerLogo
+      tags: [server]
+      summary: The owner's own picture beside the server's name. Anyone may ask, as the sign-in screen shows it.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: v, in: query, schema: { type: string, maxLength: 40 }, description: Which picture. ServerInfo's mark carries it. }
+      responses:
+        '200':
+          description: The picture.
+          content:
+            image/png: {}
+            image/jpeg: {}
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: uploadServerLogo
+      tags: [server]
+      summary: Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB.
+      description: Each side is 16 to 4096 pixels. Only the picture is kept, not where or how it was made.
+      x-witty-auth: admin
+      x-witty-max-body: 2097152
+      requestBody:
+        required: true
+        content:
+          image/png: {}
+          image/jpeg: {}
+      responses:
+        '204': { description: It is shown now. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeServerLogo
+      tags: [server]
+      summary: Take the owner's own picture away. The app's own is shown again.
+      x-witty-auth: admin
+      responses:
+        '204': { description: It is gone. }
+        default: { $ref: '#/components/responses/Problem' }
+  /identity:
+    post:
+      operationId: proveIdentity
+      tags: [server]
+      summary: The server proves it holds its key, so an app can check it's the server it pinned before sending a kept sign-in.
+      description: >-
+        The answer signs "WittyMediaServer identity v1", the server's ID and the nonce, each on its own line, with the
+        server's Ed25519 key. The key and the signature are base64. An address may ask 30 times a minute (429 past that).
+      x-witty-auth: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IdentityChallenge' }
+      responses:
+        '200':
+          description: The proof.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityProof' }
+        default: { $ref: '#/components/responses/Problem' }
   /openapi.json:
     get:
       operationId: getContract
@@ -40,6 +100,19 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        default: { $ref: '#/components/responses/Problem' }
+  /about:
+    get:
+      operationId: getAbout
+      tags: [server]
+      summary: The server's version and the modules in use, for an app's About screen.
+      x-witty-auth: user
+      responses:
+        '200':
+          description: What this server is made of.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/About' }
         default: { $ref: '#/components/responses/Problem' }
   /events:
     get:
@@ -109,27 +182,63 @@ components:
       properties:
         ok: { type: boolean }
         instance: { type: string, description: 'Made fresh at every start. It says nothing about the server.' }
+        update: { type: string, description: 'A newer version the server knows of, for programs on its own computer only, such as the tray app.' }
+    AboutModule:
+      type: object
+      required: [id, name, version, summary]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string }
+        summary: { type: string, description: 'What it does, in a sentence.' }
+    About:
+      type: object
+      required: [version, modules]
+      properties:
+        version: { type: string, description: The server's version. }
+        modules: { type: array, items: { $ref: '#/components/schemas/AboutModule' }, description: 'The modules turned on.' }
+    IdentityChallenge:
+      type: object
+      required: [nonce]
+      properties:
+        nonce: { type: string, minLength: 22, maxLength: 88, description: 'Base64 of 16 to 64 random bytes the app chose.' }
+    IdentityProof:
+      type: object
+      required: [serverId, publicKey, fingerprint, signature]
+      properties:
+        serverId: { type: string, description: The server's ID. }
+        publicKey: { type: string, description: 'The Ed25519 key to pin, in base64.' }
+        fingerprint: { type: string, description: 'The short form of the key, ABCD-EF01-2345, for people to compare by eye.' }
+        signature: { type: string, description: 'The Ed25519 signature of the challenge, in base64.' }
     ServerInfo:
       type: object
-      required: [product, name, nameParts, mark, id, api, setupRequired]
+      required: [product, name, nameParts, mark, id, api, setupRequired, uiLanguage]
       properties:
         product: { type: string, description: Always WittyMediaServer. }
         name: { type: string, description: The name its owner gave it. }
         nameParts: { type: array, items: { $ref: '#/components/schemas/NamePart' }, description: 'The name as it''s drawn: joined, the parts give the name.' }
         mark: { $ref: '#/components/schemas/NameBadge' }
         id: { type: string, description: Stays the same for as long as the server keeps its data. }
+        fingerprint: { type: string, description: 'The short form of the server''s key, such as ABCD-EF01-2345, for people to compare by eye in the app''s server details. Left out when the server has no key yet.' }
         api: { type: string, description: The version of this contract. }
         version: { type: string, description: The server's version. Only for someone signed in. }
         setupRequired: { type: boolean, description: True until the first account exists. }
+        setupCodeRequired: { type: boolean, description: 'True when making the first account from here takes the code the server shows at its own computer. Left out otherwise.' }
+        unencrypted: { type: boolean, description: 'True when this very connection crosses the internet without encryption, so a sign-in page warns before a password is typed. Left out otherwise.' }
+        openUnencrypted: { type: boolean, description: 'True while the server lets the internet in without encryption, for its administrators to see on every page. Left out otherwise, and for everyone else.' }
+        uiLanguage: { type: string, description: 'The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device''s own.' }
+        afterUpdate: { type: boolean, description: 'True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise.' }
     EventKind:
       type: string
       description: >-
         resync means some events were missed, so ask for everything again. me is this account or its limits. The
         others name a list that changed, and id the one in it, when it was one. items has the library as its id, and
-        progress is where this account got to in something it plays. module is a module installed, removed, turned on
-        or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view
-        hears its person's own as on('settings')).
-      enum: [resync, me, server, accounts, libraries, tasks, items, progress, module, moduleSettings]
+        progress is where this account got to in something it plays. queue is one of this account's play queues
+        changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy
+        for keeping on a device that became ready, with the title's id. module is a module installed, removed, turned
+        on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a
+        view hears its person's own as on('settings')).
+      enum: [resync, me, server, accounts, libraries, tasks, items, progress, queue, offline, module, moduleSettings]
     ServerEvent:
       type: object
       required: [kind]
@@ -151,6 +260,7 @@ components:
       properties:
         kind: { $ref: '#/components/schemas/NameMarkKind' }
         shown: { type: string, description: 'What the badge shows, unless it''s the picture.' }
+        picture: { type: string, description: 'For image: where the owner''s own picture is on this server. Left out when there is none, and the app shows its own.' }
     PortSetBy:
       type: string
       description: 'default: nothing sets it, so it''s 9797. file: config.toml. command: a flag or a variable, which the settings can''t change.'

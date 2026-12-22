@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /items/{itemId}/comments:
+    get:
+      operationId: listComments
+      tags: [comments]
+      summary: Comments on a title. Refused for a profile whose parents turned comments off.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 0, maximum: 200 }, description: 50 when left out or 0. }
+        - { name: offset, in: query, schema: { type: integer, format: int32, minimum: 0 } }
+      responses:
+        '200':
+          description: A page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommentPage' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: addComment
+      tags: [comments]
+      summary: Write a comment. Adults only, and not where comments are turned off. An account may write 5000.
+      x-witty-auth: adult
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommentInput' }
+      responses:
+        '201':
+          description: Written.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comment' }
+        default: { $ref: '#/components/responses/Problem' }
+  /comments/{commentId}:
+    put:
+      operationId: editComment
+      tags: [comments]
+      summary: Change a comment. Only its writer (or an administrator) may.
+      x-witty-auth: user
+      parameters:
+        - { name: commentId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommentText' }
+      responses:
+        '200':
+          description: Changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Comment' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteComment
+      tags: [comments]
+      summary: Delete a comment and the replies to it. Only its writer (or an administrator) may.
+      x-witty-auth: user
+      parameters:
+        - { name: commentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Comment:
+      type: object
+      required: [id, itemId, author, body, imported, createdAt]
+      properties:
+        id: { type: string }
+        itemId: { type: string }
+        parentId: { type: string, description: The comment this answers. }
+        accountId: { type: string, description: 'Who wrote it, while their account is there.' }
+        author: { type: string }
+        body: { type: string }
+        imported: { type: boolean, description: Came with an archive; it can't be changed. }
+        likes: { type: integer, format: int64 }
+        mine: { type: boolean, description: Whether this account wrote it. }
+        createdAt: { type: string, format: date-time }
+        editedAt: { type: string, format: date-time }
+    CommentPage:
+      type: object
+      required: [comments, total]
+      properties:
+        comments: { type: array, items: { $ref: '#/components/schemas/Comment' } }
+        total: { type: integer, format: int64 }
+    CommentInput:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 2000 }
+        parentId: { type: string, description: A comment on this title that this answers. }
+    CommentText:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 2000 }

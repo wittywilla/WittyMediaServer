@@ -5,8 +5,8 @@ paths:
     get:
       operationId: listTasks
       tags: [tasks]
-      summary: The work the server is doing and has done lately, the newest first.
-      x-witty-auth: admin
+      summary: The work the server is doing and has done lately, the newest first. Tasks for administrators only are left out for anyone else.
+      x-witty-auth: user
       responses:
         '200':
           description: The tasks.
@@ -31,12 +31,80 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
         default: { $ref: '#/components/responses/Problem' }
+  /tasks/module-jobs:
+    get:
+      operationId: listModuleJobs
+      tags: [tasks]
+      summary: The regular jobs of the modules that are on, with when each last ran and when it runs next.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: The jobs, by module.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleJobList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /tasks/module-jobs/{moduleId}/{jobId}:
+    post:
+      operationId: startModuleJob
+      tags: [tasks]
+      summary: Do one of a module's jobs now. 409 when it's running already, or its module doesn't let anyone start it.
+      x-witty-auth: admin
+      parameters:
+        - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+        - { name: jobId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        '202':
+          description: Started.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Problem' }
+  /tasks/history:
+    get:
+      operationId: listTaskHistory
+      tags: [tasks]
+      summary: Finished tasks, the newest first.
+      description: Who may see it is the setting activityViewers, and activityEnabled turns it off; 403 for anyone else.
+      x-witty-auth: user
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
+        - { name: before, in: query, schema: { type: string }, description: The id of the last task of the page before. }
+        - { name: kind, in: query, schema: { type: string, maxLength: 60 }, description: 'Only this sort of work.' }
+        - { name: state, in: query, schema: { $ref: '#/components/schemas/TaskState' }, description: 'Only those that ended this way.' }
+        - { name: library, in: query, schema: { type: string }, description: Only those about this library. }
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskHistory' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: clearTaskHistory
+      tags: [tasks]
+      summary: Forget every finished task. What is still going on stays.
+      x-witty-auth: admin
+      responses:
+        '204': { description: Forgotten. }
+        default: { $ref: '#/components/responses/Problem' }
+  /tasks/history/{taskId}:
+    delete:
+      operationId: forgetTask
+      tags: [tasks]
+      summary: Forget one finished task. 409 when it is still going on.
+      x-witty-auth: admin
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Forgotten. }
+        default: { $ref: '#/components/responses/Problem' }
   /tasks/{taskId}:
     get:
       operationId: getTask
       tags: [tasks]
-      summary: One task.
-      x-witty-auth: admin
+      summary: One task. 404 for a task for administrators only, to anyone else.
+      x-witty-auth: user
       parameters:
         - { name: taskId, in: path, required: true, schema: { type: string } }
       responses:
@@ -57,6 +125,51 @@ paths:
       responses:
         '204': { description: Asked. }
         default: { $ref: '#/components/responses/Problem' }
+  /tasks/{taskId}/pause:
+    post:
+      operationId: pauseTask
+      tags: [tasks]
+      summary: Pause a task, where it next waits for something. 409 when it can't be paused.
+      x-witty-auth: admin
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Paused.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Problem' }
+  /tasks/{taskId}/resume:
+    post:
+      operationId: resumeTask
+      tags: [tasks]
+      summary: Let a paused task go on. 409 when it isn't paused.
+      x-witty-auth: admin
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Going on.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Problem' }
+  /tasks/{taskId}/retry:
+    post:
+      operationId: retryTask
+      tags: [tasks]
+      summary: Do a task again that failed or was stopped. 409 when that can't be done.
+      x-witty-auth: admin
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The new task.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     Job:
@@ -71,11 +184,11 @@ components:
         job: { $ref: '#/components/schemas/Job' }
     TaskState:
       type: string
-      description: interrupted means the server stopped before the task was finished.
-      enum: [running, done, failed, cancelled, interrupted]
+      description: 'paused is one that somebody holds. interrupted means the server stopped before the task was finished.'
+      enum: [running, paused, done, failed, cancelled, interrupted]
     Task:
       type: object
-      required: [id, kind, title, state, startedAt]
+      required: [id, kind, title, state, startedAt, adminOnly, canPause, canRetry]
       properties:
         id: { type: string }
         kind: { type: string, description: 'What sort of work, for programs, such as housekeeping.' }
@@ -85,8 +198,45 @@ components:
         detail: { type: string, description: 'What it''s doing now, what it did, or why it failed.' }
         startedAt: { type: string, format: date-time }
         endedAt: { type: string, format: date-time }
+        done: { type: integer, format: int64, description: 'How much it has done, in unit.' }
+        total: { type: integer, format: int64, description: 'How much there is to do, in unit.' }
+        unit: { type: string, description: 'What done and total count: episodes, titles, files.' }
+        by: { type: string, description: 'The account that started it, when a person did.' }
+        library: { $ref: '#/components/schemas/TaskLibrary' }
+        adminOnly: { type: boolean, description: 'Only administrators see it.' }
+        canPause: { type: boolean, description: 'Whether this account can pause it, or let it go on.' }
+        canRetry: { type: boolean, description: 'Whether it ended unfinished and this account can have it done again.' }
+    TaskLibrary:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    TaskHistory:
+      type: object
+      required: [tasks, more]
+      properties:
+        tasks: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        more: { type: boolean, description: 'Whether there are older ones: ask again with before.' }
     TaskList:
       type: object
       required: [tasks]
       properties:
         tasks: { type: array, items: { $ref: '#/components/schemas/Task' } }
+    ModuleJob:
+      type: object
+      required: [moduleId, module, id, title, byHand, running]
+      properties:
+        moduleId: { type: string }
+        module: { type: string, description: 'The module''s name.' }
+        id: { type: string }
+        title: { type: string, description: 'What it does, in the module''s words.' }
+        byHand: { type: boolean, description: 'Whether an administrator may start it.' }
+        running: { type: boolean }
+        lastAt: { type: string, format: date-time, description: 'When it last began.' }
+        nextAt: { type: string, format: date-time, description: 'When it runs next by itself. Left out for one that only runs when someone starts it.' }
+    ModuleJobList:
+      type: object
+      required: [jobs]
+      properties:
+        jobs: { type: array, items: { $ref: '#/components/schemas/ModuleJob' } }

@@ -15,6 +15,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CHECK } from './bidi-check.mjs'
 import { launch } from './cdp.mjs'
+import { openStore, pack } from './made-store.mjs'
 
 const args = process.argv.slice(2)
 const option = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1] }
@@ -816,6 +817,161 @@ test('pages opened one after another all load: none that was left keeps a connec
   }
 })
 
+// The module manager, on a store of made-up modules on this computer. None of them holds a program.
+let shop
+const atlas = (version, more = {}) => ({ version, asks: [['data']], more: { declares: { libraryKinds: [{ id: 'atlas.maps', label: 'Maps' }] } }, ...more })
+const offers = (atlases) => [
+  { id: 'atlas', name: 'Atlas', summary: 'Draws maps that nobody asked for.', categories: ['maps'], versions: atlases },
+  { id: 'kettle', name: 'Kettle', summary: 'Says when the water is hot.', versions: [{ version: '1.0.0' }] },
+  { id: 'sketch', name: 'Sketch', summary: 'Half a drawing board.', versions: [{ version: '0.1.0', status: 'incomplete' }] },
+]
+
+test('a store is added by its address and key, and can be left out, checked and removed', async () => {
+  shop = await openStore()
+  shop.offer(offers([atlas('1.0.0')]))
+  await a.go('/settings/modules')
+  await a.see('No modules yet')
+  await a.press('Other stores')
+  await a.press('Add a store')
+  await a.press('Look at it')
+  same(await a.wrong(), ['Type the store’s address.'], 'what is wrong')
+  await a.type('Address', shop.url)
+  await a.press('It’s on my home network Only then may the server look for it there.')
+  await a.press('Look at it')
+  // The home network is only looked at for someone who has just given their password.
+  await new Promise((d) => setTimeout(d, 700))
+  if (await a.has('Confirm it’s you')) await a.confirm(ownWord)
+  await a.see('It offers 3 modules: Atlas, Kettle, Sketch')
+  await a.type('Name', 'Corner shop')
+  ok(await a.page.eval(`window.see.button('Add this store').disabled`), 'a store can be added without trusting it')
+  await a.press('I trust whoever runs this store Nobody at this project has looked at what it offers.')
+  await a.press('Add this store')
+  await a.see('Corner shop')
+  await a.press('Use Corner shop')
+  await a.page.until(`window.see.button('Check Corner shop')?.disabled`, 9000, 'the store to be left out')
+  await a.press('Use Corner shop')
+  await a.press('Check Corner shop')
+  await a.press('Remove Corner shop')
+  await a.see('Modules you installed from it stay')
+  await a.press('Cancel')
+})
+
+test('modules are found by words and filters, and one is opened', async () => {
+  await a.go('/settings/modules?tab=browse')
+  await a.see('Draws maps that nobody asked for.')
+  await a.type('Find a module', 'maps')
+  await a.see('1 module')
+  ok(!await a.has('Kettle'), 'the search left Kettle in')
+  await a.type('Find a module', 'no such thing')
+  await a.see('No modules match')
+  await a.press('Clear search and filters')
+  await a.choose('Category', 'maps')
+  await a.see('1 module')
+  await a.press('Clear search and filters')
+  await a.press('Installed')
+  await a.see('0 modules')
+  await a.press('Clear search and filters')
+  await a.press('Atlas')
+  await a.see('What it asks for')
+  await a.see('Version 1.0.0 of Atlas')
+})
+
+test('a module is installed from a store, turned on, renamed in its kind of library, and its licences are read', async () => {
+  await a.press('Install')
+  await a.told('Atlas 1.0.0 is installed.')
+  await a.see('In use')
+  await a.press('Atlas is on')
+  await a.see('Turn on Atlas?')
+  await a.see('The test asks for data.')
+  await a.press('Turn on')
+  await a.told('Atlas is on')
+  await a.press('Rename Maps')
+  await a.type('Name', 'Charts')
+  await a.press('Save')
+  await a.see('Kind of library: Charts')
+  await a.press('Rename Charts')
+  await a.press('Use the usual name')
+  await a.see('Kind of library: Maps')
+  await a.press('Read licences')
+  await a.see('The made-up licence of Atlas.')
+  await a.press('Close')
+})
+
+test('a version that isn’t finished says so, and is installed only once that is accepted', async () => {
+  await a.go('/settings/modules/sketch')
+  await a.press('Install')
+  await a.see('It has no sound yet.')
+  ok(await a.page.eval(`window.see.button('Install anyway').disabled`), 'it can be installed without accepting')
+  await a.page.eval(`document.querySelector('[role=alertdialog] [role=checkbox]').click()`)
+  await a.press('Install anyway')
+  await a.told('Sketch 0.1.0 is installed.')
+  await a.see('It runs because someone accepted a risk')
+})
+
+test('updates are looked for, made for one module or all of them, and taken back', async () => {
+  shop.offer(offers([atlas('1.1.0'), atlas('1.0.0')]))
+  await a.go('/settings/modules?tab=updates')
+  await a.see('Everything is up to date')
+  await a.press('Check for updates')
+  await a.see('1 update is ready')
+  await a.press('Update Atlas')
+  await a.told('Atlas 1.1.0 is installed.')
+  await a.see('Everything is up to date')
+  await a.go('/settings/modules/atlas')
+  await a.press('Go back')
+  await a.see('Go back to version 1.0.0?')
+  await a.press('Go back')
+  await a.told('Atlas went back to version 1.0.0')
+  // Going back keeps it at that version until someone lets it update again.
+  await a.see('Version 1.1.0 is out, and this one is kept')
+  await a.press('Keep this version')
+  await a.see('Version 1.1.0 is ready')
+})
+
+test('an update that asks for more waits until someone agrees', async () => {
+  shop.offer(offers([atlas('1.2.0', { asks: [['data'], ['library.read']] }), atlas('1.0.0')]))
+  await a.go('/settings/modules?tab=updates')
+  await a.press('Check for updates')
+  await a.press('Update Atlas')
+  await a.press('Look at what Atlas asks for')
+  await a.see('Version 1.2.0 asks for more')
+  await a.press('Look at it')
+  await a.see('The test asks for library.read.')
+  await a.press('Agree and update')
+  await a.told('Atlas is now version 1.2.0')
+})
+
+test('a package is installed from a file, once it has said what it is', async () => {
+  const file = join(data, 'lantern.wmod')
+  writeFileSync(file, pack(shop.maker, { id: 'lantern', name: 'Lantern', version: '2.0.0', summary: 'Lights the way.', asks: [['data']] }))
+  await a.go('/settings/modules')
+  await a.press('Install from a file')
+  await a.see('Choose a module’s package')
+  await a.page.send('DOM.enable')
+  const { result } = await a.page.send('Runtime.evaluate', { expression: `document.querySelector('[role=dialog] input[type=file]')` })
+  await a.page.send('DOM.setFileInputFiles', { files: [file], objectId: result.objectId })
+  await a.see('Install Lantern 2.0.0?')
+  await a.see('The test asks for data.')
+  await a.press('Install')
+  await a.told('Lantern 2.0.0 is installed')
+  await a.see('Lantern')
+})
+
+test('a module is removed with its data or without, and what happened is written down', async () => {
+  await a.go('/settings/modules')
+  await a.press('Remove Lantern')
+  await a.press('Keep its data Its settings and what it saved are there again if you install it later.')
+  await a.see('Its data is deleted for good.')
+  await a.press('Remove')
+  await a.told('Lantern removed')
+  await a.press('What happened')
+  await a.see('Removed · lantern')
+  await a.see('Its data went too.')
+  await a.see('Went back to an earlier version · atlas')
+  await a.press('Refresh')
+  await a.see('Installed · atlas')
+})
+
 test('an address with nothing at it says so', async () => {
   await a.go('/settings/no-such-page')
   await a.see('There’s no page here')
@@ -833,7 +989,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
     await a.page.eval(`localStorage.setItem('wms.uiLanguage', '${lang}')`)
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
-      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/modules', '/settings/modules/atlas', '/settings/modules/stores', '/settings/modules/history', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
         await a.go(path)
         await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
         same(await a.page.eval('document.documentElement.dir'), lang === 'en' ? 'ltr' : 'rtl', `the direction of ${path} in ${lang}`)
@@ -855,7 +1011,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
   await a.page.eval(`localStorage.setItem('wms.uiLanguage', 'en')`)
   await a.go('/')
   ok(!wrong.length, wrong.length + ' wrong: ' + [...new Set(wrong)].slice(0, 12).join(' | '))
-  same(texts, shots ? 78 : 52, 'the pages looked at')
+  same(texts, shots ? 102 : 68, 'the pages looked at')
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

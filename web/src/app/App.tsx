@@ -18,6 +18,7 @@ import { why } from './words'
 
 // Only someone setting a server up for the first time needs these.
 const Setup = lazy(() => import('./setup/Setup'))
+const AfterUpdate = lazy(() => import('./AfterUpdate'))
 // The guides, for anyone: signed in or not, set up or not.
 const PublicLegal = lazy(() => import('./Legal').then((m) => ({ default: m.PublicLegal })))
 const PublicAway = lazy(() => import('./Away').then((m) => ({ default: m.PublicAway })))
@@ -59,6 +60,10 @@ function Root() {
   const arrived = useRef(false)
   if (setup || !me) arrived.current = true
   setSiteName(server.name)
+  // After an update nobody else gets in until an administrator has seen to the modules, so that comes first for them.
+  const held = !!server.afterUpdate
+  const first = held && me?.role === 'admin'
+  useEffect(() => { if (first) navigate('/page/admin%2Fafter-update', { replace: true }) }, [first, navigate])
   if ((setup || !me) && /^\/help(\/|$)/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicHelp /></Suspense>
   if ((setup || !me) && /^\/legal\/?$/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicLegal /></Suspense>
   if (!setup && !me && /^\/away\/?$/.test(pathname)) return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><PublicAway /></Suspense>
@@ -68,6 +73,9 @@ function Root() {
         <Setup onFinish={(to = '/') => { setSetup(false); navigate(to, { replace: true }) }} />
       </Suspense>
     )
+  }
+  if (me && held && me.role !== 'admin') {
+    return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><AfterUpdate /></Suspense>
   }
   return me ? <Frame arrived={arrived.current} /> : <SignIn />
 }

@@ -7,7 +7,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, changeMyPassword, deleteSession, findPairing, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type PairingRequest, type Picture,
+  answerPairing, cancelDeviceInvite, changeMyPassword, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture,
   type Session,
 } from '../api/client.generated'
 import { QrCode } from '../../components/QrCode'
@@ -126,6 +126,8 @@ export function Approve({ code: first = '' }: { code?: string }) {
   const [problem, setProblem] = useState('')
   const [found, setFound] = useState<PairingRequest | null>(null)
   const [as, setAs] = useState('')
+  const [pin, setPin] = useState('')
+  const [pinProblem, setPinProblem] = useState('')
   const [busy, setBusy] = useState<'' | 'find' | 'approve' | 'refuse'>('')
   const input = useRef<HTMLInputElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -142,7 +144,7 @@ export function Approve({ code: first = '' }: { code?: string }) {
     setBusy('find')
     try {
       setFound(await findPairing(http, { code: typed }))
-      setAs('')
+      setAs(''); setPin(''); setPinProblem('')
     } catch (e) {
       setProblem(e instanceof Failed && e.status === 404 ? t('No device is showing that code. Check it, and that it hasn’t run out.') : why(e))
       focusInvalid(form.current)
@@ -152,14 +154,17 @@ export function Approve({ code: first = '' }: { code?: string }) {
   }
   const answer = async (approve: boolean) => {
     if (!found || busy) return
+    if (approve && found.pinNeeded && !pin.trim()) { setPinProblem(t('Type the PIN the device is showing.')); focusInvalid(form.current); return }
+    setPinProblem('')
     setBusy(approve ? 'approve' : 'refuse')
     try {
-      await answerPairing(http, found.id, { code: code.trim(), approve, ...(approve && as ? { accountId: as } : {}) })
+      await answerPairing(http, found.id, { code: code.trim(), approve, ...(approve && found.pinNeeded ? { pin: pin.trim() } : {}), ...(approve && as ? { accountId: as } : {}) })
       toast(approve ? t('{device} is signed in.', { device: found.device }) : t('{device} was refused.', { device: found.device }))
       setFound(null); setCode('')
       requestAnimationFrame(() => input.current?.focus())
     } catch (e) {
-      toast(why(e), { tone: 'danger' })
+      if (e instanceof Failed && e.code === 'invalid' && found.pinNeeded) { setPinProblem(t('That isn’t the PIN the device is showing now.')); focusInvalid(form.current) }
+      else toast(why(e), { tone: 'danger' })
     } finally {
       setBusy('')
     }
@@ -184,6 +189,11 @@ export function Approve({ code: first = '' }: { code?: string }) {
               <div><dt>{t('Address')}</dt><dd className="mono">{found.address}</dd></div>
             </dl>
             <p className="muted">{t('Only approve a device you can see, and an address you know.')}</p>
+            {found.pinNeeded && (
+              <Field label={t('PIN')} hint={t('The six digits beside the code. They change every 30 seconds.')} required error={pinProblem}>
+                <Input className="mono" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={LIMITS.PairingAnswer.pin.maxLength} autoComplete="off" />
+              </Field>
+            )}
             {others.length > 0 && (
               <Field label={t('Sign it in as')}>
                 <Select value={as} onChange={(e) => setAs(e.target.value)} options={[{ value: '', label: t('Me, {name}', { name: me.displayName || me.name }) }, ...others.map((a) => ({ value: a.id, label: `${a.displayName || a.name} (${roleName(a.role)})` }))]} />
@@ -196,6 +206,79 @@ export function Approve({ code: first = '' }: { code?: string }) {
             </div>
           </div>
         )}
+      </div>
+    </Section>
+  )
+}
+
+// The other way round: a code made here and typed on the device that wants to sign in. It signs in whoever types it, once.
+function Invite() {
+  const { http } = useSession()
+  const me = useMe()
+  const accounts = useReload(() => listAccounts(http))
+  useChanges(['accounts'], accounts.reload)
+  const [as, setAs] = useState('')
+  const [made, setMade] = useState<DeviceInvite | null>(null)
+  const [ended, setEnded] = useState('')
+  const [busy, setBusy] = useState(false)
+  const others = (accounts.value?.accounts ?? []).filter((a) => a.role === 'kids' || a.role === 'guest')
+  // Asks whether it was used while it is shown. One that ran out, was replaced or ended with a restart isn't there.
+  useEffect(() => {
+    if (!made) return
+    let timer = 0
+    let left = false
+    const look = async () => {
+      let end = ''
+      try {
+        const { usedBy } = await getDeviceInvite(http, made.id)
+        if (usedBy) end = t('{device} is signed in.', { device: usedBy })
+      } catch (e) {
+        // Out of reach for a moment is no news of the code.
+        if (e instanceof Failed && e.status === 404) end = t('That code doesn’t work any longer.')
+      }
+      if (left) return
+      if (end) { setMade(null); setEnded(end) } else timer = window.setTimeout(() => void look(), 3000)
+    }
+    timer = window.setTimeout(() => void look(), 3000)
+    return () => { left = true; window.clearTimeout(timer) }
+  }, [made, http])
+  const cancel = async () => {
+    if (!made) return
+    try { await cancelDeviceInvite(http, made.id) } catch (e) { if (!(e instanceof Failed && e.status === 404)) { toast(why(e), { tone: 'danger' }); return } }
+    setMade(null)
+    setEnded(t('The code was cancelled.'))
+  }
+  const make = async () => {
+    if (busy) return
+    setBusy(true)
+    setEnded('')
+    // Asks for an administrator's password again first, by itself.
+    try { setMade(await inviteDevice(http, as ? { accountId: as } : {})) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+  }
+  const chars = made ? Array.from(made.code) : []
+  return (
+    <Section title={t('Sign in another device')} desc={t('Make a code and type it on the device, under Type a code on its sign-in page. Whoever types it is signed in, so only give it to someone you trust.')}>
+      <div className="app-pad ui-dialog-form">
+        {others.length > 0 && (
+          <Field label={t('Sign it in as')}>
+            <Select value={as} onChange={(e) => { setAs(e.target.value); setMade(null); setEnded('') }} options={[{ value: '', label: t('Me, {name}', { name: me.displayName || me.name }) }, ...others.map((a) => ({ value: a.id, label: `${a.displayName || a.name} (${roleName(a.role)})` }))]} />
+          </Field>
+        )}
+        <div role="status">
+          {made && (
+            <>
+              <div className="app-code">
+                <span className="spec-code-chars" role="img" aria-label={t('Your code: {code}', { code: chars.filter((c) => c !== '-').join(' ') })}>{chars.map((c, i) => c === '-' ? <i key={i} aria-hidden="true" /> : <b key={i} aria-hidden="true">{c}</b>)}</span>
+              </div>
+              <p className="muted">{t('It works once, until {time}.', { time: date(made.expiresAt, { timeStyle: 'short' }) })}</p>
+            </>
+          )}
+          {!made && ended && <p>{ended}</p>}
+        </div>
+        <div className="app-actions">
+          <Button busy={busy} onClick={() => void make()}>{made ? t('Make a new code') : t('Make a code')}</Button>
+          {made && <Button onClick={() => void cancel()}>{t('Cancel the code')}</Button>}
+        </div>
       </div>
     </Section>
   )
@@ -324,6 +407,7 @@ export function YourAccount() {
       {!adult && <OwnLimits />}
       <Devices sessions={sessions.value?.sessions} failed={sessions.failed} reload={sessions.reload} />
       {adult && <Approve />}
+      {adult && <Invite />}
     </>
   )
 }

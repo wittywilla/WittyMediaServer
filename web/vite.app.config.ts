@@ -29,6 +29,10 @@ function finish(): Plugin {
       const page = readFileSync(path.join(out, 'index.html'), 'utf8')
       const missing = [...page.matchAll(/\b(?:href|src)="(\/[^"/][^"]*)"/g)].map((m) => m[1].split(/[?#]/)[0]).filter((p) => !existsSync(path.join(out, p)))
       if (missing.length) throw new Error(`app/index.html names files the build doesn't have: ${missing.join(', ')}`)
+      // What every module's view may load from /api/kit/ (docs/plans/VIEW-HOST.md).
+      const kit = path.join(out, 'kit')
+      mkdirSync(kit, { recursive: true })
+      writeFileSync(path.join(kit, 'hls.js.gz'), gzipSync(readFileSync(path.join(here, 'node_modules/hls.js/dist/hls.min.js')), { level: 9 }))
       // Only the compressed copy is kept: the server sends it as it is (the frame's wasm too, once it's built in).
       const assets = path.join(out, 'assets')
       mkdirSync(assets, { recursive: true })

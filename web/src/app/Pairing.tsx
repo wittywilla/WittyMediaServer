@@ -29,6 +29,8 @@ export default function Pairing({ back }: { back: () => void }) {
   const [stage, setStage] = useState<Stage>({ is: 'starting' })
   // Something that went wrong while waiting, and may pass: the connection, or being asked to slow down.
   const [trouble, setTrouble] = useState('')
+  // Shown beside the code, when the server asks for one: each answer brings the one for now.
+  const [pin, setPin] = useState('')
   const alive = useRef(true)
   useTitle(t('Sign in with your phone'))
   useHeadingFocus(stage.is === 'ended' ? 'ended' : 'live', true)
@@ -38,7 +40,7 @@ export default function Pairing({ back }: { back: () => void }) {
     setTrouble('')
     try {
       const pairing = await startPairing(http, { device: deviceName(navigator.userAgent, LIMITS.NewPairing.device.maxLength), platform: 'web' })
-      if (alive.current) setStage({ is: 'waiting', pairing })
+      if (alive.current) { setPin(pairing.pin ?? ''); setStage({ is: 'waiting', pairing }) }
     } catch (e) {
       if (alive.current) setStage({ is: 'ended', because: 'failed', detail: why(e) })
     }
@@ -64,6 +66,7 @@ export default function Pairing({ back }: { back: () => void }) {
         const state = await claimPairing(http, pairing!.id, { secret: pairing!.secret })
         if (stopped) return
         setTrouble('')
+        setPin(state.pin ?? '')
         if (state.signedIn) {
           stopped = true
           await keep(state.signedIn)
@@ -113,6 +116,14 @@ export default function Pairing({ back }: { back: () => void }) {
           <div className="app-code">
             <span className="spec-code-chars" role="img" aria-label={t('Your code: {code}', { code: chars.filter((c) => c !== '-').join(' ') })}>{chars.map((c, i) => c === '-' ? <i key={i} aria-hidden="true" /> : <b key={i} aria-hidden="true">{c}</b>)}</span>
           </div>
+          {pin && (
+            <>
+              <p className="sa-lead">{t('It then asks for this PIN, which changes every 30 seconds.')}</p>
+              <div className="app-code">
+                <span className="spec-code-chars" role="img" aria-label={t('Your PIN: {pin}', { pin: Array.from(pin).join(' ') })}>{Array.from(pin).map((c, i) => <b key={i} aria-hidden="true">{c}</b>)}</span>
+              </div>
+            </>
+          )}
           {reachable && <div className="app-qr"><QrCode text={`${window.location.origin}/pair#${pairing.code}`} label={t('QR code that opens this server with the code filled in')} /></div>}
           <p className="sa-lead" role="status">{trouble || t('Waiting for it to be approved…')}</p>
           <p className="sa-foot">{t('The code works until {time}.', { time: date(pairing.expiresAt, { timeStyle: 'short' }) })}</p>

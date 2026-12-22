@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { deleteSession, getMe, getServer, keepInBrowser, type Account, type ServerInfo, type SignedIn } from './api/client.generated'
 import { connect, type Http } from './api/http'
+import { language, setLanguage } from '../i18n'
+import { browserUiLanguage } from '../languages'
 import { askForPassword } from './Confirm'
 import { stopEvents } from './events'
 
@@ -41,6 +43,7 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
   // Whether someone was signed in: being told otherwise is news only then.
   const signedIn = useRef(false)
   const http = useMemo(() => connect({
+    language,
     signedOut: () => {
       if (!signedIn.current) return
       signedIn.current = false
@@ -55,6 +58,8 @@ export function SessionProvider({ children, waiting }: { children: ReactNode; wa
     // Only someone signed in is told the version, so there's no need to ask who this is and be refused.
     const me = server.version === undefined ? null : await getMe(http)
     signedIn.current = !!me
+    // The language the server is set to is everyone's, before signing in too; with none chosen, each browser has its own.
+    await setLanguage(server.uiLanguage || browserUiLanguage())
     setState({ server, me })
   }, [http])
   // What failed stays said until the next answer.

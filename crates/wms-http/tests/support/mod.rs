@@ -5,7 +5,7 @@
 
 #![allow(dead_code, clippy::unwrap_used)]
 
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
 use bytes::Bytes;
 use http::{Request, Response, StatusCode, header};
@@ -33,6 +33,13 @@ pub struct Server {
     /// The server's database.
     pub db: Db,
     _folder: TempDir,
+}
+
+/// What a server under test reaches for outside itself.
+#[derive(Default)]
+struct Outside {
+    media: Option<wms_media::Locate>,
+    metadata: Option<(Arc<dyn wms_metadata::Fetch>, wms_metadata::Urls)>,
 }
 
 #[derive(Debug, Clone)]
@@ -117,21 +124,36 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false).await
+        Server::start_app(setup_from_home, None, false, Outside::default()).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false).await
+        Server::start_app(false, Some(updater), false, Outside::default()).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true).await
+        Server::start_app(false, None, true, Outside::default()).await
     }
 
-    async fn start_app(setup_from_home: bool, updater: Option<wms_update::Updater>, with_diag: bool) -> Server {
+    /// Looking for FFmpeg there.
+    pub async fn start_media(locate: wms_media::Locate) -> Server {
+        Server::start_app(false, None, false, Outside { media: Some(locate), ..Outside::default() }).await
+    }
+
+    /// Asking metadata providers through `fetch`, at these addresses.
+    pub async fn start_metadata(fetch: Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> Server {
+        Server::start_app(false, None, false, Outside { metadata: Some((fetch, urls)), ..Outside::default() }).await
+    }
+
+    async fn start_app(
+        setup_from_home: bool,
+        updater: Option<wms_update::Updater>,
+        with_diag: bool,
+        outside: Outside,
+    ) -> Server {
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -147,6 +169,14 @@ impl Server {
             .setup_from_home(setup_from_home)
             .backup(backups)
             .modules(modules);
+        // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
+        let (fetch, urls) = outside
+            .metadata
+            .unwrap_or_else(|| (Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default()));
+        app = app.metadata(fetch, urls);
+        if let Some(locate) = outside.media {
+            app = app.ffmpeg(locate);
+        }
         if let Some(updater) = updater {
             app = app.updater(updater);
         }

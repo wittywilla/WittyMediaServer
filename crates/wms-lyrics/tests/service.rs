@@ -324,3 +324,18 @@ async fn reads_the_lyrics_tag_of_other_formats() {
         assert_eq!(doc.lines[0].at_ms, 500, "{name}");
     }
 }
+
+/// A server's handlers run on any thread, so everything they await has to be able to move between them.
+#[tokio::test]
+async fn everything_a_handler_awaits_can_move_between_threads() {
+    fn send<T: Send>(_: T) {}
+    let s = server(FixtureFetch::new(), None).await;
+    let song = song(&s);
+    let settings = online_on();
+    send(s.lyrics.get(&song, ADA, &settings, true, false));
+    send(s.lyrics.choose(10, 1, &settings, Provider::Lrclib, "1"));
+    send(s.lyrics.search(&song, &settings, ""));
+    send(s.lyrics.save_text(10, 1, "x"));
+    send(s.lyrics.forget(10));
+    send(s.lyrics.set_offset(10, ADA, 0));
+}

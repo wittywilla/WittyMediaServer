@@ -583,7 +583,9 @@ impl Inner {
         if spec.copy_video {
             // A copy's segments begin at its own keyframes, so what a player has can't go on with converted ones.
             let fits = b.max_kbps.is_none()
-                && b.max_height.and_then(|h| u32::try_from(h).ok()).is_none_or(|h| spec.height.is_some_and(|now| h >= now));
+                && b.max_height
+                    .and_then(|h| u32::try_from(h).ok())
+                    .is_none_or(|h| spec.height.is_some_and(|now| h >= now));
             return if fits { Ok(()) } else { Err(fixed("its picture is passed through as it is")) };
         }
         if let Some(h) = b.max_height {

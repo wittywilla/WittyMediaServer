@@ -831,7 +831,11 @@ impl Inner {
             // Its limits may change while it plays.
             spec.inline_headers = true;
             if b.copy_video == Some(true) {
-                tracing::debug!(module = c.module, session = id, "the picture can't be passed through, so it's converted");
+                tracing::debug!(
+                    module = c.module,
+                    session = id,
+                    "the picture can't be passed through, so it's converted"
+                );
             }
         }
         spec.stretch = Some(s.start);

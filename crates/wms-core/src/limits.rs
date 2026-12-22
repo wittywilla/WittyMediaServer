@@ -879,9 +879,10 @@ mod tests {
     #[tokio::test]
     async fn limits_that_cannot_be_read_are_not_written_over() {
         let (_folder, core, ada, _, kim) = family().await;
-        let spoil = core.inner.db.write(move |tx| {
-            tx.execute("UPDATE accounts SET limits = '{' WHERE id = ?1", [kim]).map_err(Error::from)
-        });
+        let spoil = core
+            .inner
+            .db
+            .write(move |tx| tx.execute("UPDATE accounts SET limits = '{' WHERE id = ?1", [kim]).map_err(Error::from));
         spoil.await.expect("spoiled");
         assert!(core.module_switches(&ada, kim).await.is_err());
         assert!(core.set_limits(&ada, kim, Limits::default()).await.is_err());

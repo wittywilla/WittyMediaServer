@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 
 use bytes::Bytes;
 use serde_json::{Value, json};
-use support::Server;
+use support::{IntoSecret, PASSWORD, Server};
+use witty_client_api::types::{NewAccount, Role};
 use witty_screens::themes::{Made, Scheme, ThemePackage, make};
 
 /// A signed-in person, by their Authorization header.
@@ -60,19 +61,14 @@ impl Person<'_> {
     }
 }
 
-/// The owner, and a member called Robin.
+/// The owner, and an adult called Robin.
 async fn people(server: &Server) -> (Person<'_>, Person<'_>) {
-    server.owner().await;
-    let owner = Person { server, auth: format!("Bearer {}", server.token("owner").await.expose()) };
-    let robin = json!({"name": "Robin", "role": "member", "password": "long enough for Robin"});
-    let (status, said) = owner.json("POST", "/accounts", robin).await;
-    assert_eq!(status, 201, "{said}");
-    let device = json!({"id": "test-robin", "name": "Test", "platform": "test"});
-    let sign_in = json!({"name": "Robin", "password": "long enough for Robin", "device": device});
-    let (status, said) = owner.json("POST", "/sessions", sign_in).await;
-    assert!(status < 300, "{said}");
-    let robin = Person { server, auth: format!("Bearer {}", said["token"].as_str().unwrap()) };
-    (owner, robin)
+    let robin =
+        NewAccount { name: "Robin".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    server.owner().await.create_account(&robin).await.unwrap();
+    let owner = format!("Bearer {}", server.token("owner").await.expose());
+    let robin = format!("Bearer {}", server.token("Robin").await.expose());
+    (Person { server, auth: owner }, Person { server, auth: robin })
 }
 
 fn made() -> Value {

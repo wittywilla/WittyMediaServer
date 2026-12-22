@@ -13,7 +13,7 @@ import { Segmented } from '../../ui/Choice'
 import { Select, Switch } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { getMenuPersonal, getPlacements, listLooks, renderMenu, resetMenuPersonal, resetPlacements, saveMenuPersonal, savePlacements } from '../api/client.generated'
+import { getEveryonePlacements, getMenuPersonal, getPlacements, listLooks, renderMenu, resetMenuPersonal, resetPlacements, saveMenuPersonal, savePlacements } from '../api/client.generated'
 import { useReload } from '../forms'
 import { screenRequest } from '../screens/wire'
 import { useMe, useSession } from '../session'
@@ -60,7 +60,7 @@ function Choosing() {
         <Row label={t('Kind of device')}>
           <Select value={formFactor} onChange={(e) => setFormFactor(e.target.value)} options={DEVICES.map(([value, name]) => ({ value, label: tx(name) }))} />
         </Row>
-        <Row label={t('For')} desc={scope === 'everyone' ? t('Everyone gets the arrangement exactly as you see and save it here.') : undefined}>
+        <Row label={t('For')} desc={scope === 'everyone' ? t('What you change here is saved for everyone.') : undefined}>
           <Segmented<Scope> label={t('For')} value={scope} onChange={setScope} options={[
             { value: 'device', label: t('Me, on this kind') }, { value: 'all', label: t('Me, everywhere') },
             ...(me.role === 'admin' ? [{ value: 'everyone' as Scope, label: t('Everyone') }] : []),
@@ -85,7 +85,9 @@ function Loaded({ formFactor, scope }: { formFactor: string; scope: Scope }) {
       getMenuPersonal(http, query).then((r) => r.json() as Promise<Menu>),
     ])
     const lookName = looks.looks.find((l) => l.id === (got.experience ?? got.look))?.name ?? ''
-    return { got, entries: menu.personal?.sections ?? null, kept, lookName, round }
+    // What is changed "for everyone" starts from what is saved for everyone, not from this person's own.
+    const everyone = scope === 'everyone' ? (await getEveryonePlacements(http, { look: got.experience ?? got.look ?? '' })).placements as Placements : undefined
+    return { got, entries: menu.personal?.sections ?? null, kept, lookName, everyone, round }
   })
   useEffect(() => { if (round) reload() }, [round, reload])
   if (failed && !value) return <LoadFailed what={t('The layout')} why={why(failed)} retry={reload} />
@@ -93,12 +95,12 @@ function Loaded({ formFactor, scope }: { formFactor: string; scope: Scope }) {
   return <Editor key={round} {...value} formFactor={formFactor} scope={scope} again={() => setRound((n) => n + 1)} />
 }
 
-function Editor({ got, entries, kept, lookName, formFactor, scope, again }: { got: Got; entries: Entry[] | null; kept: Menu; lookName: string; formFactor: string; scope: Scope; again: () => void }) {
+function Editor({ got, entries, kept, lookName, everyone, formFactor, scope, again }: { got: Got; entries: Entry[] | null; kept: Menu; lookName: string; everyone?: Placements; formFactor: string; scope: Scope; again: () => void }) {
   const { http, server } = useSession()
   const me = useMe()
   const [selected, setSelected] = useState('')
   const query = scopeQuery(scope, formFactor)
-  const [first] = useState<Draft>(() => ({ placements: got.placements ?? {}, changed: [], menu: kept, menuChanged: false }))
+  const [first] = useState<Draft>(() => ({ placements: { ...got.placements, ...everyone }, changed: [], menu: kept, menuChanged: false }))
   const [history, setHistory] = useState(() => startHistory(first))
   const d = history.now
   const [busy, setBusy] = useState(false)
@@ -115,7 +117,7 @@ function Editor({ got, entries, kept, lookName, formFactor, scope, again }: { go
   const save = async () => {
     setBusy(true)
     try {
-      if (d.changed.length) await savePlacements(http, { placements: placementsToSave(scope, d.placements, got.own ?? {}, d.changed) }, { ...query, ...(scope === 'everyone' ? { look } : {}) })
+      if (d.changed.length) await savePlacements(http, { placements: placementsToSave(scope === 'everyone' ? 'all' : scope, d.placements, everyone ?? got.own ?? {}, d.changed) }, { ...query, ...(scope === 'everyone' ? { look } : {}) })
       if (d.menuChanged) await saveMenuPersonal(http, { personal: d.menu as Record<string, unknown> }, query)
       toast(t('Saved'), { tone: 'ok' }); again()
     } catch (e) { toast(why(e), { tone: 'danger' }); setBusy(false) }

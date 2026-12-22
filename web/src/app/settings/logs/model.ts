@@ -13,7 +13,7 @@ export const plainName = (text: string) => PLAIN.test(text)
 
 /** The tab an address means. One that names a session or a module means the viewer, showing it. */
 export function tabOf(params: URLSearchParams): Tab {
-  if (params.get('session') || params.get('module')) return 'viewer'
+  if (params.get('session') || params.get('module') || params.get('request')) return 'viewer'
   return TABS.find((x) => x === params.get('tab')) ?? 'viewer'
 }
 
@@ -26,13 +26,15 @@ export type Filters = {
   level: string
   cats: string[]
   session: string
+  /** The X-Request-Id of one request's answer. */
+  request: string
   module: string
   kind: string
   text: string
   /** A moment as the browser's own field gives it (2026-01-31T18:30, this computer's time), or nothing. */
   until: string
 }
-export const NO_FILTERS: Filters = { level: '', cats: [], session: '', module: '', kind: '', text: '', until: '' }
+export const NO_FILTERS: Filters = { level: '', cats: [], session: '', request: '', module: '', kind: '', text: '', until: '' }
 
 const instant = (local: string): string | undefined => {
   const at = new Date(local)
@@ -45,9 +47,10 @@ export function toQuery(f: Filters, more: SearchLogEntriesQuery = {}): SearchLog
   if (f.level) query.level = f.level
   if (f.cats.length) query.cat = f.cats.join(',')
   if (f.session) query.session = f.session
+  if (f.request) query.request = f.request
   if (f.module) query.module = f.module
   // A session is one of its kind already.
-  if (f.kind && !f.session) query.kind = f.kind
+  if (f.kind && !f.session && !f.request) query.kind = f.kind
   if (f.text.trim()) query.q = f.text.trim()
   const before = instant(f.until)
   // What is that old may only be in the files.
@@ -59,8 +62,9 @@ export function toQuery(f: Filters, more: SearchLogEntriesQuery = {}): SearchLog
  * What to ask for the lines that came since. The session goes unasked: with one, the server reads its files, whose lines
  * have no numbers to come after; ofSession() picks them out here instead.
  */
-export const newerQuery = (f: Filters, after: number, limit: number) => toQuery({ ...f, session: '', until: '' }, { after, limit })
+export const newerQuery = (f: Filters, after: number, limit: number) => toQuery({ ...f, session: '', request: '', until: '' }, { after, limit })
 export const ofSession = (entries: LogEntry[], session: string) => (session ? entries.filter((e) => e.session === session) : entries)
+export const ofRequest = (entries: LogEntry[], request: string) => (request ? entries.filter((e) => e.request === request) : entries)
 
 /**
  * The number to ask after next time: the last line that was given. Not the newest the server has, which may be a line
@@ -130,3 +134,7 @@ export function spanOf(seconds: number): { days: number; hours: number; minutes:
   const minutes = Math.floor(seconds / 60)
   return { days: Math.floor(minutes / 1440), hours: Math.floor(minutes / 60) % 24, minutes: minutes % 60 }
 }
+
+/** Whether new log limits would keep less than now: that deletes files at once. */
+export const keepsLess = (now: { maxSize?: number; keepDays?: number }, next: { maxSize: number; keepDays: number }) =>
+  next.maxSize < (now.maxSize ?? Infinity) || next.keepDays < (now.keepDays ?? Infinity)

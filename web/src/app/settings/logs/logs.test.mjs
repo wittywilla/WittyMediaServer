@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { crashLink, details, inTrouble, lastSeen, lineText, moduleRows, MOST, newerQuery, NO_FILTERS, ofSession, plainName, sessionsIn, spanOf, tabLink, tabOf, toQuery, unseen, withNewer, withOlder } from './model.ts'
+import { crashLink, details, inTrouble, lastSeen, lineText, moduleRows, MOST, newerQuery, NO_FILTERS, keepsLess, ofRequest, ofSession, plainName, sessionsIn, spanOf, tabLink, tabOf, toQuery, unseen, withNewer, withOlder } from './model.ts'
 
 const line = (seq, more = {}) => ({ seq, time: `2026-01-02T03:04:${String(seq % 60).padStart(2, '0')}Z`, level: 'info', cat: 'server', msg: `line ${seq}`, attrs: [], audit: false, ...more })
 
@@ -79,4 +79,19 @@ test('modules are the installed ones and those only the log knows, which are gon
 test('a span is whole days, hours and minutes', () => {
   assert.deepEqual(spanOf(90061), { days: 1, hours: 1, minutes: 1 })
   assert.deepEqual(spanOf(59), { days: 0, hours: 0, minutes: 0 })
+})
+
+test('one request is asked for by its id, and followed by picking its lines out', () => {
+  assert.deepEqual(toQuery({ ...NO_FILTERS, request: 'r1', kind: 'game' }), { request: 'r1' })
+  assert.deepEqual(newerQuery({ ...NO_FILTERS, request: 'r1' }, 3, 5), { after: 3, limit: 5 })
+  assert.deepEqual(ofRequest([{ request: 'r1' }, {}], 'r1'), [{ request: 'r1' }])
+})
+
+test('keeping less is known before it deletes', () => {
+  const now = { maxSize: 100, keepDays: 14 }
+  assert.equal(keepsLess(now, { maxSize: 100, keepDays: 14 }), false)
+  assert.equal(keepsLess(now, { maxSize: 200, keepDays: 30 }), false)
+  assert.equal(keepsLess(now, { maxSize: 99, keepDays: 30 }), true)
+  assert.equal(keepsLess(now, { maxSize: 200, keepDays: 13 }), true)
+  assert.equal(keepsLess({}, { maxSize: 1, keepDays: 1 }), true)
 })

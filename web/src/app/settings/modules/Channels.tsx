@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { date, t, tn } from '../../../i18n'
 import { Button } from '../../../ui/Button'
+import { Segmented } from '../../../ui/Choice'
 import { Dialog } from '../../../ui/Overlay'
 import { toast } from '../../../ui/Toast'
 import type { Task } from '../../api/client.generated'
@@ -36,26 +37,23 @@ const day = (s: string) => date(s, { dateStyle: 'medium' })
 
 type Choices = { channel: Channel; line: string }[]
 
-/** The five channels as one choice. Nothing changes until the button beside it is pressed and the change agreed to. */
+/** The five channels as one choice, with what is said of the one picked. Nothing changes until the button is pressed and the change agreed to. */
 function Picker({ label, now, choices, off, ask }: { label: string; now: Channel | undefined; choices: Choices; off: boolean; ask: (c: Channel) => void }) {
-  const name = useId()
   const [chosen, setChosen] = useState(now)
   useEffect(() => setChosen(now), [now])
+  const about = choices.find((c) => c.channel === chosen)
   return (
     <fieldset className="mod-channels" disabled={off}>
       <legend className="sr-only">{label}</legend>
-      {choices.map(({ channel, line }) => (
-        <label key={channel} className="mod-channel">
-          <input type="radio" name={name} value={channel} checked={chosen === channel} onChange={() => setChosen(channel)} aria-describedby={name + channel} />
-          <span>
-            <b>{channelName(channel)}</b>{now === channel && <span className="set-pill live">{t('In use')}</span>}
-            <span id={name + channel} className="mod-channel-about">
-              <span className="muted">{line}</span>
-              {risky(channel) && <span className="mod-why">{warning(channel)}</span>}
-            </span>
-          </span>
-        </label>
-      ))}
+      <Segmented<Channel | ''> label={label} value={chosen ?? ''} onChange={(c) => setChosen(c || undefined)}
+        options={choices.map(({ channel }) => ({ value: channel, label: channelName(channel), disabled: off }))} />
+      {about && (
+        <div className="mod-channel-about" role="status">
+          <span><b>{channelName(about.channel)}</b>{now === about.channel && <span className="set-pill live">{t('In use')}</span>}</span>
+          <span className="muted">{about.line}</span>
+          {risky(about.channel) && <span className="mod-why">{warning(about.channel)}</span>}
+        </div>
+      )}
       <Button disabled={!chosen || chosen === now} onClick={() => chosen && ask(chosen)}>
         {chosen && chosen !== now ? t('Switch to {channel}', { channel: channelName(chosen) }) : t('Switch channel')}
       </Button>

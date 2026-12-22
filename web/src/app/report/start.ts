@@ -3,7 +3,7 @@
 // Sends what goes wrong in this app to the log of this server, only while its owner lets apps do so. Reporting never
 // makes anything worse: a report that fails is dropped, and nothing here throws into the page.
 import { getAppChoices, reportClientErrors } from '../api/client.generated'
-import type { Http } from '../api/http'
+import { Failed, onFault, type Http } from '../api/http'
 import { eventOf, makeQueue, type Raw } from './rules'
 
 const SOON_MS = 1500
@@ -28,6 +28,7 @@ const wordsOf = (reason: unknown): Raw => {
     kind: 'js',
     message: e && typeof e.message === 'string' && e.message ? e.message : 'a promise was rejected',
     stack: e && typeof e.stack === 'string' ? e.stack : undefined,
+    request: reason instanceof Failed ? reason.request : undefined,
   }
 }
 
@@ -73,6 +74,8 @@ export function startReporting(http: Http, version = ''): () => void {
   }
   window.addEventListener('error', failed)
   window.addEventListener('unhandledrejection', rejected)
+  // The server's own failures, tied to its log by the request's id. Neither the address asked nor its words go along.
+  onFault((f) => report({ kind: 'request', message: `the server failed: ${f.code} (${f.status})`, request: f.request }))
   sink = schedule
   schedule()
   return () => {
@@ -80,6 +83,7 @@ export function startReporting(http: Http, version = ''): () => void {
     window.clearTimeout(timer)
     window.removeEventListener('error', failed)
     window.removeEventListener('unhandledrejection', rejected)
+    onFault(undefined)
     if (sink === schedule) sink = null
   }
 }

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { connect, Failed } from './http.ts'
+import { connect, Failed, noteRefusal, onFault, onHeld } from './http.ts'
 
 const answering = (status, body, headers) => {
   const asked = []
@@ -57,4 +57,29 @@ test('a file is sent as it is, with its own type', async () => {
   await connect({ fetch }).upload('POST', '/themes', file, 'application/zip')
   assert.equal(asked[0].body, file)
   assert.equal(asked[0].headers['Content-Type'], 'application/zip')
+})
+
+test('being held for two-step sign-in is told once, and the call is never made again', async () => {
+  const told = []
+  onHeld((held) => told.push(held))
+  for (const [code, held] of [['two_factor_setup', 'setup'], ['two_factor_away', 'away']]) {
+    const { asked, fetch } = answering(403, { code, title: 'No', status: 403 })
+    await assert.rejects(connect({ fetch, confirm: async () => true }).none('GET', '/items'), (e) => e.code === code)
+    assert.equal(asked.length, 1)
+    assert.equal(told.at(-1), held)
+  }
+  await assert.rejects(connect(answering(403, { code: 'forbidden', title: 'No', status: 403 })).none('GET', '/items'))
+  noteRefusal(401, 'two_factor_setup')
+  assert.equal(told.length, 2)
+  onHeld(undefined)
+})
+
+test('a server fault is told with its request id, and tries and waits are kept', async () => {
+  const faults = []
+  onFault((f) => faults.push(f.request))
+  await assert.rejects(connect(answering(500, { code: 'internal', title: 'No', status: 500 }, { 'X-Request-Id': 'abc' })).none('GET', '/items'))
+  await assert.rejects(connect(answering(500, undefined)).none('POST', '/logs/client', {}))
+  assert.deepEqual(faults, ['abc'])
+  onFault(undefined)
+  await assert.rejects(connect(answering(403, { code: 'pairing_pin', title: 'No', status: 403, triesLeft: 2 })).none('POST', '/x', {}), (e) => e.triesLeft === 2)
 })

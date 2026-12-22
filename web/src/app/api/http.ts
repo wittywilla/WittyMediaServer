@@ -30,8 +30,14 @@ export class Failed extends Error {
   readonly fix?: string
   /** How many seconds to wait before trying again. */
   readonly wait?: number
+  /** When to try again, where the server says (retryAt). */
+  readonly retryAt?: string
+  /** With pairing_pin: how many wrong PINs are left. */
+  readonly triesLeft?: number
+  /** The answer's X-Request-Id, which the server's log has too. */
+  readonly request?: string
 
-  constructor(code: string, status: number, message: string, more: { field?: string; fix?: string; wait?: number } = {}) {
+  constructor(code: string, status: number, message: string, more: { field?: string; fix?: string; wait?: number; retryAt?: string; triesLeft?: number; request?: string } = {}) {
     super(message)
     this.name = 'Failed'
     this.code = code
@@ -39,7 +45,27 @@ export class Failed extends Error {
     this.field = more.field
     this.fix = more.fix
     this.wait = more.wait
+    this.retryAt = more.retryAt
+    this.triesLeft = more.triesLeft
+    this.request = more.request
   }
+}
+
+/** What the server holds someone back for: two-step sign-in has to be set up first, or it is asked away from home. */
+export type Held = 'setup' | 'away'
+export const heldBy = (status: number, code: string | undefined): Held | undefined =>
+  status !== 403 ? undefined : code === 'two_factor_setup' ? 'setup' : code === 'two_factor_away' ? 'away' : undefined
+
+let holding: ((held: Held) => void) | undefined
+let faulted: ((fault: Failed) => void) | undefined
+/** The session is told of every such refusal, here and nowhere else. */
+export const onHeld = (told: typeof holding) => { holding = told }
+/** The error reporter is told when the server itself failed. */
+export const onFault = (told: typeof faulted) => { faulted = told }
+/** For what sends without `connect` (an upload, a module's view): every refused answer comes past here. */
+export function noteRefusal(status: number, code: string | undefined) {
+  const held = heldBy(status, code)
+  if (held) holding?.(held)
 }
 
 type Settings = {
@@ -72,13 +98,21 @@ export function connect(settings: Settings = {}): Http {
     }
     // 304: what was asked for with If-None-Match hasn't changed, which is an answer, not a failure.
     if (answer.ok || answer.status === 304) return answer
-    const said = await answer.json().catch(() => null) as { code?: string; title?: string; detail?: string; fix?: string; field?: string } | null
+    const said = await answer.json().catch(() => null) as { code?: string; title?: string; detail?: string; fix?: string; field?: string; retryAt?: string; triesLeft?: number } | null
     if (answer.status === 401) settings.signedOut?.()
+    // Never asked again: the refusal stands, and the whole app is told.
+    noteRefusal(answer.status, said?.code)
     if (answer.status === 403 && said?.code === 'confirm_needed' && !again && settings.confirm && await settings.confirm()) {
       return raw(method, path, body, options, true, contentType)
     }
     const wait = Number(answer.headers.get('Retry-After')) || undefined
-    throw new Failed(said?.code ?? 'unknown', answer.status, said?.detail ?? said?.title ?? '', { field: said?.field, fix: said?.fix, wait })
+    const failed = new Failed(said?.code ?? 'unknown', answer.status, said?.detail ?? said?.title ?? '', {
+      field: said?.field, fix: said?.fix, wait, retryAt: said?.retryAt, triesLeft: said?.triesLeft,
+      request: answer.headers.get('X-Request-Id') ?? undefined,
+    })
+    // A report that couldn't be taken isn't reported.
+    if (answer.status >= 500 && path !== '/logs/client') faulted?.(failed)
+    throw failed
   }
   return {
     raw: (method, path, body, options) => raw(method, path, body, options),

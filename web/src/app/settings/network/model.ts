@@ -77,3 +77,7 @@ export function countIn(text: string, min: number, max: number): number | undefi
   const n = Number(s)
   return n >= min && n <= max ? n : undefined
 }
+
+/** Which one to let try again: its name, else its address; nothing for one with neither, which can't be let go alone. */
+export const lockoutChoice = (l: { name?: string; address?: string }): { name: string } | { address: string } | null =>
+  l.name ? { name: l.name } : l.address ? { address: l.address } : null

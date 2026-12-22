@@ -23,6 +23,7 @@ import { useSession } from '../session'
 import { LoadFailed, NotFound, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { arranged, entriesOf, entryKind, entryName, withSection, type Doc, type Entry } from './pageDoc'
+import { pageName } from './pageNames'
 import { AddSection, Changes, Presets, Preview, SectionDialog } from './PageTools'
 import { useLeaveGuard } from './form'
 
@@ -69,8 +70,9 @@ function All() {
         </>} />
       {!value ? (failed ? <LoadFailed what={t('Pages and menu')} why={why(failed)} retry={reload} /> : <Spinner />) : (
         <Section>
-          {[...value.screens].sort((a, b) => Number(b.page === 'menu') - Number(a.page === 'menu') || a.title.localeCompare(b.title)).map((s) => (
-            <Row key={s.page} label={<Link to={BASE_PATH + '/' + encodeURIComponent(s.page)}><bdi>{s.page === 'menu' ? t('Menu') : s.title || s.page}</bdi></Link>} desc={from(s)}>
+          {value.screens.map((s) => ({ ...s, name: pageName(s.page, s.title) }))
+            .sort((a, b) => Number(b.page === 'menu') - Number(a.page === 'menu') || a.name.localeCompare(b.name)).map((s) => (
+            <Row key={s.page} label={<Link to={BASE_PATH + '/' + encodeURIComponent(s.page)}><bdi>{s.name}</bdi></Link>} desc={from(s)}>
               {s.draft !== undefined && <span className="set-pill warn">{t('Draft')}</span>}
             </Row>
           ))}
@@ -90,7 +92,7 @@ function One({ id }: { id: string }) {
   })
   if (!value) return <>{back()}{failed ? <LoadFailed what={t('This page')} why={why(failed)} retry={reload} /> : <Spinner />}</>
   const { screen, head } = value
-  const title = id === 'menu' ? t('Menu') : head?.title || id
+  const title = pageName(id, head?.title)
   // Read again from the start after every change, so the list shows what is saved.
   return <>{back()}<Editor key={screen.revision + '/' + (screen.draft ?? '')} id={id} title={title} screen={screen} head={head} reload={reload} /></>
 }

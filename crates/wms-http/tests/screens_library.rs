@@ -2109,3 +2109,179 @@ async fn an_administrators_own_page_is_filled_from_what_it_was_opened_with() {
     assert!(row("laughs ").ends_with("Moon Pie"), "{shown:#?}");
     assert!(row("songs ").ends_with("Slow Kites, Soft Lamps"), "{shown:#?}");
 }
+
+/// A games library, numbered 9, with these games as (title, year, platform, when added).
+async fn games(w: &World, list: &[(&'static str, i64, &'static str, i64)]) {
+    let list = list.to_vec();
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (9, 'Play room', 'games', 0)", [])?;
+            for (title, year, platform, added) in list {
+                let extra = json!({"moduleKind": "game", "facets": {"console": platform}}).to_string();
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, year, extra, min_age, added_at, updated_at)
+                     VALUES (9, 'video', ?1, ?1, lower(?1), ?2, ?3, 0, ?4, 0)",
+                    wms_db::rusqlite::params![title, year, extra, added],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_games_library_is_put_in_order_and_kept_from_who_may_not_play() {
+    let w = world().await;
+    games(&w, &[("Comet Run", 1994, "beta", 3), ("Acorn Quest", 2001, "gamma", 1), ("Bolt", 1988, "alpha", 2)]).await;
+    let sorted = async |sort: &str| {
+        let got = ask_source(&w, &w.ask, json!({"type": "browse", "library": "9", "sort": sort})).await;
+        got.items.iter().map(|i| i.title.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(sorted("title").await, ["Acorn Quest", "Bolt", "Comet Run"]);
+    assert_eq!(sorted("year").await, ["Acorn Quest", "Comet Run", "Bolt"]);
+    assert_eq!(sorted("added").await, ["Comet Run", "Bolt", "Acorn Quest"]);
+    assert_eq!(sorted("platform").await, ["Bolt", "Comet Run", "Acorn Quest"]);
+    assert_eq!(sorted("played").await.len(), 3);
+    let page = page_on(&w, "web", "library", json!({"library": "9"})).await;
+    assert_eq!(orders(&page, "filters").0, ["title", "year", "added", "played", "platform"]);
+
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { off: Some(vec![witty_client_api::types::LimitFeature::Games]), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    let kid = ask_for(viewer_of(&w.server, "Little").await, &[]);
+    for kind in ["browse", "recentlyAdded"] {
+        assert!(ask_source(&w, &kid, json!({"type": kind, "library": "9"})).await.items.is_empty(), "{kind}");
+    }
+}
+
+#[tokio::test]
+async fn a_library_is_shelves_for_who_chose_that_within_their_limits() {
+    let w = world().await;
+    let token = w.server.token("owner").await;
+    let path = "/api/v2/screens/library/personal?for=me";
+    let chosen = json!({"personal": {"view": {"library-1": "shelves"}}}).to_string();
+    let (status, _, said) = w.server.raw("PUT", path, Some(token.expose()), Some(("application/json", &chosen))).await;
+    assert!(status.is_success(), "{status}: {said}");
+    let shelves = outline(&page_on(&w, "web", "library", json!({"library": "1"})).await);
+    assert!(shelves.iter().any(|l| l.contains("Comedy") && l.ends_with("Moon Pie")), "{shelves:#?}");
+    assert!(!shelves.iter().any(|l| l.starts_with("all Grid")), "{shelves:#?}");
+    // Another library keeps its grid, and so does this one once it is narrowed.
+    for params in [json!({"library": "2"}), json!({"library": "1", "genre": "Drama"})] {
+        let grid = outline(&page_on(&w, "web", "library", params).await);
+        assert!(grid.iter().any(|l| l.starts_with("all Grid")), "{grid:#?}");
+    }
+
+    // A child's rows have only what they may see.
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: false }), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    let kid = ask_for(viewer_of(&w.server, "Little").await, &[]);
+    for source in [
+        json!({"type": "genre", "genre": "Drama", "library": "1"}),
+        json!({"type": "server.libraryCards", "library": "1", "part": "collections"}),
+    ] {
+        let got = ask_source(&w, &kid, source.clone()).await;
+        assert!(!names(&got).contains(&"Night Heron"), "{source}: {:?}", names(&got));
+    }
+}
+
+#[tokio::test]
+async fn the_music_library_has_tabs_of_playlists_and_music_videos() {
+    let w = world().await;
+    let me = w.ask.viewer.clone();
+    let mix = NewCollection {
+        name: "Evening songs".into(),
+        description: String::new(),
+        kind: CollectionKind::Manual,
+        shared: true,
+        rule: None,
+    };
+    let mix = w.library.create_collection(&me, mix).await.unwrap();
+    let song = w.ids.tracks[0];
+    w.library.add_to_collection(&me, mix.id, &[song]).await.unwrap();
+    let lists = async |ask: &Ask| {
+        let got = ask_source(&w, ask, json!({"type": "server.musicPlaylists", "library": "3"})).await;
+        got.items.iter().map(|i| i.title.clone()).collect::<Vec<_>>()
+    };
+    // The list of films made for every world has no music, so it isn't one here.
+    assert_eq!(lists(&w.ask).await, ["Evening songs"]);
+    let page = page_on(&w, "web", "library", json!({"library": "3", "tab": "playlists"})).await.to_string();
+    assert!(page.contains("Evening songs") && !page.contains("music-videos"), "no videos library: {page}");
+
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (9, 'Clips', 'musicvideos', 0)", [])?;
+            for (title, age) in [("Paper Waltz", 0), ("Night Dance", 18)] {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, artist, min_age, added_at, updated_at)
+                     VALUES (9, 'movie', ?1, ?1, lower(?1), 'Paper Birds', ?2, 0, 0)",
+                    wms_db::rusqlite::params![title, age],
+                )?;
+            }
+            tx.execute("UPDATE items SET min_age = 18 WHERE id = ?1", [song])?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let page = page_on(&w, "web", "library", json!({"library": "3", "tab": "music-videos"})).await.to_string();
+    assert!(page.contains("Paper Waltz") && page.contains("Night Dance"), "{page}");
+
+    let owner = w.server.sign_in("owner").await;
+    let made = owner
+        .create_account(&NewAccount {
+            name: "Little".into(),
+            password: Some(PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let limits = Limits { ages: Some(AgeLimit { age: 7, unrated: true }), ..Limits::default() };
+    owner.set_limits(&made.id, &limits).await.unwrap();
+    let kid = ask_for(viewer_of(&w.server, "Little").await, &[]);
+    assert!(lists(&kid).await.is_empty(), "a list of only what they may not hear isn't named");
+    let videos = ask_source(&w, &kid, json!({"type": "server.musicVideos"})).await;
+    assert_eq!(names(&videos), ["Paper Waltz"]);
+}
+
+#[tokio::test]
+async fn every_music_tab_is_searched_and_words_hold_together_with_filters() {
+    let w = world().await;
+    let found = async |source: Value| {
+        let got = ask_source(&w, &w.ask, source).await;
+        got.items.iter().map(|i| i.title.clone()).collect::<Vec<_>>()
+    };
+    let albums = json!({"type": "albums", "library": "3", "search": "rooms", "year": "2019"});
+    assert_eq!(found(albums).await, ["Quiet Rooms"]);
+    let films = json!({"type": "browse", "library": "1", "search": "paper", "genre": "Drama"});
+    assert_eq!(found(films).await, ["Paper Lantern"]);
+    let none = json!({"type": "browse", "library": "1", "search": "paper", "genre": "Comedy"});
+    assert!(found(none).await.is_empty());
+    let dramas = json!({"type": "search", "query": "night", "library": "1", "genre": "Comedy"});
+    assert!(found(dramas).await.is_empty());
+    for (tab, grid) in [("albums", "albums-grid"), ("artists", "artists-grid"), ("playlists", "playlists-grid")] {
+        let page = page_on(&w, "web", "library", json!({"library": "3", "tab": tab})).await.to_string();
+        assert!(page.contains(&format!("{grid}-find")), "{tab}: {page}");
+    }
+}

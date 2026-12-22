@@ -56,6 +56,9 @@ pub(crate) const TYPES: &[&str] = &[
     "recentSearches",
     "savedView",
     "statistics",
+    "server.libraryCards",
+    "server.musicPlaylists",
+    "server.musicVideos",
 ];
 
 /// The groups a search's results come in, as (key, label, kinds, the kinds of library they are in, when it is not any).
@@ -141,6 +144,7 @@ fn sort_of(word: &str) -> BrowseSort {
         "quality" => BrowseSort::Quality,
         "author" | "creator" | "artist" => BrowseSort::Artist,
         "series" => BrowseSort::Series,
+        "platform" => BrowseSort::Platform,
         _ => BrowseSort::Title,
     }
 }
@@ -167,6 +171,54 @@ fn has_sort(source: &str, sort: &str) -> bool {
         || ws::catalogue::source(source)
             .and_then(|s| s.params.iter().find(|p| p.name == "sort"))
             .is_some_and(|p| p.options.iter().any(|o| o.value == sort))
+}
+
+/// The library filters that narrow a query, by the names the pages' parameters have.
+pub(crate) const NARROWS: [&str; 15] = [
+    "genre",
+    "studio",
+    "network",
+    "tag",
+    "series",
+    "service",
+    "audio",
+    "subtitle",
+    "audioFormat",
+    "edition",
+    "content",
+    "resolution",
+    "year",
+    "decade",
+    "minRating",
+];
+
+/// A query with what the library filters say (and `watched`), so that they hold together with whatever else it asks,
+/// the words searched for among them.
+pub(crate) fn narrowed(all: &Props, query: Browse) -> Browse {
+    let text = |key: &str| Some(all.text(key).to_owned()).filter(|t| !t.is_empty());
+    Browse {
+        genre: text("genre"),
+        studio: text("studio"),
+        network: text("network"),
+        tag: text("tag"),
+        film_series: text("series"),
+        service: text("service"),
+        audio: text("audio"),
+        subtitles: text("subtitle"),
+        audio_format: text("audioFormat"),
+        edition: text("edition"),
+        content: text("content"),
+        resolution: text("resolution"),
+        year: number(all, "year"),
+        decade: number(all, "decade"),
+        min_rating: Some(all.loose_int("minRating") as f64).filter(|r| *r > 0.0),
+        watched: match all.text("watched") {
+            "yes" => Some(true),
+            "no" => Some(false),
+            _ => None,
+        },
+        ..query
+    }
 }
 
 /// Words the filters of a page say, over the source's own: the page's filter bar wins.
@@ -235,6 +287,9 @@ impl LibrarySources {
             "year" => Box::pin(self.year(ask, req)),
             "savedView" => Box::pin(self.saved_view(ask, req)),
             "statistics" => Box::pin(self.statistics(ask, req)),
+            "server.libraryCards" => Box::pin(self.library_cards(ask, req)),
+            "server.musicPlaylists" => Box::pin(self.music_playlists(ask, req)),
+            "server.musicVideos" => Box::pin(self.music_videos(ask, req)),
             "creators" => Box::pin(self.creators(ask, req)),
             "comments" => Box::pin(self.comments(ask, req)),
             "markers" => Box::pin(self.markers(ask, req)),
@@ -343,10 +398,13 @@ impl LibrarySources {
     async fn recently_added(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let mut query = Browse { sort: BrowseSort::Added, offset: req.offset, limit: want(&req), ..Browse::default() };
         let kinds = self.shown(ask).library_kinds().await;
+        // A games library holds whatever its module says a game is: everything at its top is one.
+        let mut games = false;
         if let Some(id) = number(&req.source, "library") {
             let Some(kind) = kinds.get(&id) else { return Ok(ws::SourceResult::default()) };
             query.library = Some(id);
             query.kinds = kinds_for(*kind);
+            games = *kind == wms_core::LibraryKind::Games;
         } else if let Some(word) = Some(req.source.text("kind")).filter(|w| !w.is_empty()) {
             let of_kind: Vec<i64> = kinds.iter().filter(|(_, k)| k.word() == word).map(|(id, _)| *id).collect();
             let Some(first) = of_kind.first().and_then(|id| kinds.get(id)) else {
@@ -364,7 +422,7 @@ impl LibrarySources {
                 ItemKind::Video,
             ];
         }
-        if query.kinds.is_empty() {
+        if query.kinds.is_empty() && !games {
             return Ok(ws::SourceResult::default());
         }
         self.browsed(ask, query, &req).await
@@ -461,43 +519,29 @@ impl LibrarySources {
     async fn browse(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let all = merged(&req.source, &req.filter);
         let text = |key: &str| Some(all.text(key).to_owned()).filter(|t| !t.is_empty());
-        let mut query = Browse {
-            genre: text("genre"),
-            studio: text("studio"),
-            network: text("network"),
-            tag: text("tag"),
-            film_series: text("series"),
-            service: text("service"),
-            audio: text("audio"),
-            subtitles: text("subtitle"),
-            audio_format: text("audioFormat"),
-            edition: text("edition"),
-            reading: text("reading"),
-            format: text("format"),
-            content: text("content"),
-            resolution: text("resolution"),
-            year: number(&all, "year"),
-            decade: number(&all, "decade"),
-            min_rating: Some(all.loose_int("minRating") as f64).filter(|r| *r > 0.0),
-            watched: match all.text("watched") {
-                "yes" => Some(true),
-                "no" => Some(false),
-                _ => None,
+        let mut query = narrowed(
+            &all,
+            Browse {
+                search: text("search"),
+                reading: text("reading"),
+                format: text("format"),
+                sort: sort_of(all.text("sort")),
+                descending: all.flag("desc", false),
+                seed: seed("daily", ask),
+                offset: req.offset,
+                limit: want(&req),
+                ..Browse::default()
             },
-            sort: sort_of(all.text("sort")),
-            descending: all.flag("desc", false),
-            seed: seed("daily", ask),
-            offset: req.offset,
-            limit: want(&req),
-            ..Browse::default()
-        };
+        );
         query.kinds = vec![ItemKind::Movie, ItemKind::Show];
+        let mut games = false;
         if let Some(id) = number(&all, "library") {
             let Some(kind) = self.shown(ask).library_kinds().await.get(&id).copied() else {
                 return Ok(ws::SourceResult::default());
             };
             query.library = Some(id);
             query.kinds = kinds_for(kind);
+            games = kind == wms_core::LibraryKind::Games;
         }
         // What the page's own source holds, then what the filter bar chose of it.
         match all.text("kind") {
@@ -520,7 +564,7 @@ impl LibrarySources {
             }
             _ => {}
         }
-        if query.kinds.is_empty() {
+        if query.kinds.is_empty() && !games {
             return Ok(ws::SourceResult::default());
         }
         self.browsed(ask, query, &req).await
@@ -598,6 +642,89 @@ impl LibrarySources {
         Ok(cut(all, &req))
     }
 
+    /// A library's collections, studios, networks or streaming services, each with what of it the person may see.
+    async fn library_cards(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+            return Ok(ws::SourceResult::default());
+        };
+        let shelves = self.library.shelves(&ask.viewer, Some(library), false).await.map_err(failed)?;
+        let card = |id: String, title: String, count: i64, route: String| ws::Item {
+            id,
+            kind: "genre".into(),
+            title,
+            count,
+            route,
+            ..ws::Item::default()
+        };
+        let narrowed = |by: &str, list: Vec<wms_library::Facet>| -> Vec<ws::Item> {
+            list.into_iter()
+                .enumerate()
+                .map(|(n, f)| {
+                    let route = format!("/library/{library}?{by}={}", encode(&f.value));
+                    card(format!("{by}-{n}"), f.label, f.count, route)
+                })
+                .collect()
+        };
+        let all = match req.source.text("part") {
+            "studios" => narrowed("studio", shelves.studios),
+            "networks" => narrowed("network", shelves.networks),
+            "services" => narrowed("service", shelves.services),
+            "collections" => shelves
+                .collections
+                .into_iter()
+                .enumerate()
+                .map(|(n, c)| {
+                    let route = match c.collection {
+                        Some(id) => format!("/collections/{id}"),
+                        None => format!("/library/{library}?series={}", encode(&c.name)),
+                    };
+                    let picture = c.picture.map(|p| ("backdrop".to_owned(), format!("/api/v2/pictures/{p}")));
+                    ws::Item {
+                        images: picture.into_iter().collect(),
+                        ..card(format!("set-{n}"), c.name, c.count, route)
+                    }
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        Ok(cut(all, &req))
+    }
+
+    /// The lists with music of a library in them, by name, narrowed to those whose name has the words searched for.
+    async fn music_playlists(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let all = merged(&req.source, &req.filter);
+        let Some((library, _)) = self.library_of(ask, &all).await else { return Ok(ws::SourceResult::default()) };
+        let words = all.text("search").trim().to_lowercase();
+        let lists = self.library.music_playlists(&ask.viewer, library).await.map_err(failed)?;
+        let found =
+            lists.iter().filter(|c| c.name.to_lowercase().contains(&words)).map(collection_card).collect::<Vec<_>>();
+        Ok(cut(found, &req))
+    }
+
+    /// The videos of every music-video library the viewer has, by artist or newest first.
+    async fn music_videos(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let all = merged(&req.source, &req.filter);
+        let of_videos = wms_core::LibraryKind::MusicVideos;
+        let kinds = self.shown(ask).library_kinds().await;
+        let mut libraries: Vec<i64> = kinds.into_iter().filter(|(_, k)| *k == of_videos).map(|(id, _)| id).collect();
+        // With none named, a browse would look everywhere.
+        if libraries.is_empty() {
+            return Ok(ws::SourceResult::default());
+        }
+        libraries.sort_unstable();
+        let mut query = Browse {
+            libraries,
+            kinds: kinds_for(of_videos),
+            sort: sort_of(all.text_or("sort", "artist")),
+            descending: all.flag("desc", false),
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        query.search = Some(all.text("search").to_owned()).filter(|t| !t.is_empty());
+        self.browsed(ask, query, &req).await
+    }
+
     async fn books(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let all = merged(&req.source, &req.filter);
         let text = |key: &str| Some(all.text(key).to_owned()).filter(|t| !t.is_empty() && t != "all");
@@ -611,6 +738,8 @@ impl LibrarySources {
             reading: text("reading"),
             // Not through `text`: somebody may well search for "all".
             search: Some(all.text("search").to_owned()).filter(|t| !t.is_empty()),
+            year: number(&all, "year"),
+            decade: number(&all, "decade"),
             sort: sort_of(all.text("sort")),
             descending: all.flag("desc", false),
             offset: req.offset,
@@ -677,6 +806,8 @@ impl LibrarySources {
             kinds: vec![if artists { ItemKind::Artist } else { ItemKind::Album }],
             artist: text("artist"),
             genre: text("genre"),
+            year: number(&all, "year"),
+            decade: number(&all, "decade"),
             search: text("search"),
             sort,
             descending: all.flag("desc", false),
@@ -706,6 +837,8 @@ impl LibrarySources {
             library: Some(library),
             kinds: vec![ItemKind::Track],
             genre: text("genre"),
+            year: number(&all, "year"),
+            decade: number(&all, "decade"),
             search: text("search"),
             liked: view == "liked",
             played: matches!(view, "played" | "recent"),
@@ -1148,15 +1281,16 @@ impl LibrarySources {
             return Ok(ws::SourceResult { more, items, ..ws::SourceResult::default() });
         }
         let kinds = self.shown(ask).library_kinds().await;
-        let mut query = Browse {
-            search: Some(term.clone()),
-            year: number(&all, "year"),
-            min_rating: Some(all.loose_int("minRating") as f64).filter(|r| *r > 0.0),
-            sort: BrowseSort::Title,
-            offset: req.offset,
-            limit: want(&req),
-            ..Browse::default()
-        };
+        let mut query = narrowed(
+            &all,
+            Browse {
+                search: Some(term.clone()),
+                sort: BrowseSort::Title,
+                offset: req.offset,
+                limit: want(&req),
+                ..Browse::default()
+            },
+        );
         if let Some(id) = number(&req.source, "library") {
             let Some(kind) = kinds.get(&id) else { return Ok(ws::SourceResult::default()) };
             query.library = Some(id);

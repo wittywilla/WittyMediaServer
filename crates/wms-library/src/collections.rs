@@ -502,6 +502,52 @@ impl Library {
             .await
     }
 
+    /// The lists that hold music of a library the viewer may see, each counting only that music. Watch later is none of
+    /// them, and a list with nothing of it for this viewer isn't there.
+    pub async fn music_playlists(&self, viewer: &Viewer, library: i64) -> Result<Vec<Collection>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                if !viewer.limits.allows_library(library) {
+                    return Err(Error::NotFound);
+                }
+                let sql = format!(
+                    "SELECT {COLLECTION} FROM {COLLECTION_FROM} WHERE c.owner_id = ?1 OR c.shared = 1
+                     ORDER BY c.name COLLATE NOCASE, c.id LIMIT 1000"
+                );
+                let all: Vec<Collection> =
+                    c.prepare(&sql)?.query_map([viewer.account.id], collection)?.collect::<Result<_, _>>()?;
+                let mut out = Vec::new();
+                for mut one in all {
+                    let hidden =
+                        one.owner_id != viewer.account.id && viewer.limits.blocked.collections.contains(&one.id);
+                    if hidden || one.system.is_some() {
+                        continue;
+                    }
+                    let (filter, mut args, most) = match (&one.kind, &one.rule) {
+                        (CollectionKind::Smart, Some(rule)) => {
+                            let (filter, args) = smart_filter(rule, viewer.account.id);
+                            (filter, args, rule.limit.clamp(1, MAX_SMART_ITEMS))
+                        }
+                        (CollectionKind::Smart, None) => continue,
+                        (CollectionKind::Manual, _) => {
+                            (MANUAL_FILTER.to_owned(), vec![Value::Integer(one.id)], i64::MAX)
+                        }
+                    };
+                    args.push(Value::Integer(library));
+                    let music = format!("({filter}) AND i.library_id = ? AND i.kind IN ('artist', 'album', 'track')");
+                    let (count, cover) = count_items(c, &viewer, &music, args)?;
+                    if count > 0 {
+                        one.count = count.min(most);
+                        one.cover_id = cover;
+                        out.push(one);
+                    }
+                }
+                Ok::<_, Error>(out)
+            })
+            .await
+    }
+
     /// One collection the viewer may see.
     pub async fn collection(&self, viewer: &Viewer, id: i64) -> Result<Collection, Error> {
         let viewer = viewer.clone();

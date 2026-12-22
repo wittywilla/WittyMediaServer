@@ -104,6 +104,11 @@ pub trait Titles: Send + Sync {
         kinds: Vec<String>,
         limit: usize,
     ) -> BoxFuture<'a, Result<Vec<ws::Each>, SourceError>>;
+    /// The names of a library's categories this person may see something in, as they are arranged: the rows of the
+    /// library shown as shelves.
+    fn categories<'a>(&'a self, _ask: &'a Ask, _library: i64) -> BoxFuture<'a, Result<Vec<String>, SourceError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     /// Which of the conditions' flags that only the library knows hold for this person on this page: `scanning`, and on
     /// the search page `hasRecentSearches`.
     fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
@@ -237,6 +242,7 @@ impl Builder {
     /// The screens.
     pub fn build(mut self) -> Screens {
         self.declared.push(module_settings::declaration());
+        self.declared.push(builtin::declaration());
         // The catalogue is read on first use, not here: a server nobody asks for a page keeps its memory.
         let commands = server_commands(&self.declared);
         Screens(Arc::new(Inner {
@@ -537,7 +543,7 @@ impl Screens {
     ) -> Result<(), Error> {
         let personal: ws::Personal = serde_json::from_value(serde_json::Value::Object(personal))
             .map_err(|e| Error::Invalid(vec![("/personal".into(), format!("isn't an arrangement: {e}"))]))?;
-        let wrong: Vec<(String, String)> = ws::validate_personal(&personal)
+        let wrong: Vec<(String, String)> = ws::validate_personal(&builtin::checkable(page, &personal))
             .into_iter()
             .filter(|i| matches!(i.severity, ws::Severity::Error))
             .map(|i| (format!("/personal{}", i.path), i.message))
@@ -907,13 +913,19 @@ impl Screens {
         }
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
         // An administrator's own page is left as they made it.
-        let mut page =
-            if source == "builtin" { ui.with_inserts(builtin::finished(page.clone())) } else { page.clone() };
-        if id == "library" && source == "builtin" {
-            let library = number(ask.params.get("library"))?;
-            let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
-            modules::with_library_buttons(&mut page, &ui.library_actions, library, kind, ask.viewer.is_admin());
-        }
+        let page = if source == "builtin" {
+            let mut page = ui.with_inserts(builtin::finished(page.clone()));
+            builtin::on_tv_now(&mut page, &ui.set);
+            if id == "library" {
+                self.shelve(ask, &mut page).await?;
+                let library = number(ask.params.get("library"))?;
+                let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
+                modules::with_library_buttons(&mut page, &ui.library_actions, library, kind, ask.viewer.is_admin());
+            }
+            page
+        } else {
+            page.clone()
+        };
         Ok((page, vars, source))
     }
 }
@@ -932,6 +944,20 @@ fn with_lengths(shelf: &mut Value, rows: &[(String, Vec<Item>)]) {
         if let Some(length) = item.get("id").and_then(Value::as_str).and_then(|id| lengths.get(id).copied()) {
             item.insert("runtimeSec".into(), length.into());
         }
+    }
+}
+
+impl Screens {
+    /// Shows a library's page as shelves when this person chose that for the library.
+    async fn shelve(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), Error> {
+        let library = number(ask.params.get("library"))?;
+        let chosen = self.arranged(ask, "library").await?;
+        let Some(titles) = self.0.titles.as_ref() else { return Ok(()) };
+        if builtin::wants_shelves(chosen.as_ref(), &ask.params, library) {
+            let categories = titles.categories(ask, library).await.map_err(|e| Error::Failed(e.to_string()))?;
+            builtin::as_shelves(page, library, &categories);
+        }
+        Ok(())
     }
 }
 

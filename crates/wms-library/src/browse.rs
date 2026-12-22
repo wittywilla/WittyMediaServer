@@ -53,6 +53,8 @@ pub enum BrowseSort {
     Plays,
     /// The artist with the most albums first.
     Albums,
+    /// By the console or system a module says a title is for, then the name; those without one last.
+    Platform,
 }
 
 /// Whether a title is a disc. A show is when one of its episodes is.
@@ -546,6 +548,11 @@ fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
             );
         }
         BrowseSort::Length => ("coalesce(i.runtime_ms, 0)", false),
+        BrowseSort::Platform => (
+            "lower(coalesce(nullif(json_extract(i.extra, '$.facets.platform'), ''), \
+             nullif(json_extract(i.extra, '$.facets.console'), ''), char(1114111)))",
+            false,
+        ),
         BrowseSort::Played | BrowseSort::Plays => {
             a.push(Value::Integer(account));
             let what = listened(&format!("?{}", a.len()));

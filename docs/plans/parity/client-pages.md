@@ -83,7 +83,7 @@ elsewhere are listed so nothing is lost, and were passed to their owner.
 | CSP-075 | 907 | Away from home | Invite a device | server | admin/connect, you/devices | done | crates/wms-http/tests/you_screens.rs: devices_away_from_home_are_invited_listed_and_removed |
 | CSP-076 | 914 | Away from home | Remote access devices list | server | admin/connect, you/devices | done | crates/wms-http/tests/you_screens.rs: devices_away_from_home_are_invited_listed_and_removed |
 | CSP-077 | 915 | Away from home | Remove a device from away access | server | admin/connect, you/devices | done | crates/wms-http/tests/you_screens.rs: devices_away_from_home_are_invited_listed_and_removed |
-| CSP-078 | 75 | Sign-in | Get a TV sign-in invite from a phone | server | admin/connect, you/devices | partial | crates/wms-http/tests/you_screens.rs: your_devices_and_your_notifications (the TV shows a code and a phone signs it in; a code made on the phone to type on the TV isn't in the Rust server: an invitation link or QR code does it instead) |
+| CSP-078 | 75 | Sign-in | Get a TV sign-in invite from a phone | server | admin/connect, you/devices | done | crates/wms-http/tests/you_screens.rs: your_devices_and_your_notifications (someone signed in on a phone signs the TV in: the TV shows a code, and the phone's page says which device it is and lets it in; an invitation link or QR code connects one away from home) |
 | CSP-079 | 936 | Diagnostics | Section failed with Retry | sdk |  | todo | |
 | CSP-080 | 22 | Connect | Create an invite link for another device | server | admin/connect, you/devices | done | crates/wms-http/tests/you_screens.rs: devices_away_from_home_are_invited_listed_and_removed |
 | CSP-081 | 829 | Accessibility | Touch-sized targets | sdk |  | todo | |

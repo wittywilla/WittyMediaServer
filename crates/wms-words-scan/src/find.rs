@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 
 use proc_macro2::{TokenStream, TokenTree};
 use syn::{
-    Attribute, Expr, ExprCall, ExprMacro, ExprMethodCall, FieldValue, ImplItemFn, Item, ItemMod, Lit, LitStr, Macro,
-    Member, Meta, Token,
+    Attribute, Expr, ExprAssign, ExprCall, ExprMacro, ExprMethodCall, FieldValue, ImplItemFn, Item, ItemMod, Lit,
+    LitStr, Macro, Member, Meta, Token,
     parse::Parser,
     punctuated::Punctuated,
     spanned::Spanned,
@@ -24,7 +24,10 @@ use syn::{
 use crate::key::{Shapes, from_format, is_sentence, parts};
 
 /// Functions and methods that show the arguments with these numbers (a method's own value isn't one).
-const SHOWN_BY: [(&str, &[usize]); 16] = [
+const SHOWN_BY: [(&str, &[usize]); 19] = [
+    ("Note::new", &[1]),
+    (".tell", &[0, 1]),
+    (".start_task", &[1]),
     ("Issue::new", &[3]),
     ("FixError::said", &[0]),
     ("not_checked", &[1, 2]),
@@ -452,6 +455,13 @@ impl<'ast> Visit<'ast> for Walk<'_, '_> {
         }
     }
 
+    // `note.body = …`, for what is filled in after it is made.
+    fn visit_expr_assign(&mut self, a: &'ast ExprAssign) {
+        let shown = matches!(&*a.left, Expr::Field(f) if matches!(&f.member, Member::Named(name)
+            if name == "body" || SHOWN_IN.contains(&name.to_string().as_str())));
+        if shown { self.shown(&a.right) } else { visit::visit_expr_assign(self, a) }
+    }
+
     fn visit_macro(&mut self, mac: &'ast Macro) {
         let name = mac.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
         if QUIET.contains(&name.as_str()) {
@@ -539,5 +549,20 @@ mod tests {
             "#,
         );
         assert_eq!(texts, ["Devices", "Everything", "Open", "Size", "none"]);
+    }
+
+    #[test]
+    fn what_a_notification_says_is_found() {
+        let source = r#"fn f() {
+            let mut note = wms_notify::Note::new(Kind::Server, format!("{version} is out"));
+            note.body = "Look at it".into();
+            self.tell(format!("{} was turned off", isolate(&m.name)), body, &about);
+            hub.tell(&c.module, "settings.changed", json!({}));
+            core.start_task("backup", "Backing up", work);
+        }"#;
+        let (texts, _) = found("crates/wms-server/src/commands/areas.rs", source);
+        for text in ["{version} is out", "Look at it", "{name} was turned off", "Backing up"] {
+            assert!(texts.iter().any(|t| t == text), "{text}: {texts:?}");
+        }
     }
 }

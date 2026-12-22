@@ -123,7 +123,8 @@ pub fn is_sentence(text: &str) -> bool {
         "VACUUM",
         "WITH ",
     ];
-    text.starts_with(char::is_uppercase)
+    // One that begins with a name has to end like a sentence too: "{name} is installed."
+    (text.starts_with(char::is_uppercase) || (text.starts_with('{') && text.ends_with('.')))
         // What is sent to a program, such as a request, has these at the end of its lines.
         && !text.contains('\r')
         && text.split_whitespace().count() >= 3

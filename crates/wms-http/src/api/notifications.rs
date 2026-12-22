@@ -7,6 +7,7 @@ use http::StatusCode;
 use witty_client_api::{Secret, types::*};
 use wms_api::{Outcome, Problem, server::NotificationsApi};
 use wms_notify as notify;
+use wms_words::{Words, isolate};
 
 use super::*;
 use crate::{App, Caller};
@@ -103,6 +104,28 @@ fn choice(c: notify::Choice) -> NotificationChoice {
 }
 
 impl App {
+    /// Someone's notifications in these words. Without any they are as they are kept, for a page that says them itself.
+    pub(super) async fn notifications(
+        &self,
+        ctx: &Caller,
+        query: ListNotificationsQuery,
+        words: Option<Words>,
+    ) -> Result<NotificationList, Problem> {
+        let uid = ctx.viewer()?.account.id;
+        let before = match query.before.as_deref() {
+            None | Some("") => 0,
+            Some(text) => id_of(text, "/before")?,
+        };
+        let notes = service(self)?.notes().list(uid, before, query.limit.map_or(0, i64::from)).await.map_err(fail)?;
+        let counted = self.counted(uid).await?;
+        let said = |n: notify::Note| if let Some(words) = &words { n.said(words) } else { n };
+        Ok(NotificationList {
+            notifications: notes.into_iter().map(|n| note(said(n))).collect(),
+            unread: counted.unread,
+            latest: counted.latest,
+        })
+    }
+
     async fn counted(&self, uid: i64) -> Result<NotificationCount, Problem> {
         let (unread, latest) = service(self)?.notes().count(uid).await.map_err(fail)?;
         Ok(count(unread, latest))
@@ -134,19 +157,7 @@ impl App {
 
 impl NotificationsApi for App {
     async fn list_notifications(&self, ctx: Caller, query: ListNotificationsQuery) -> Outcome<NotificationList> {
-        let uid = ctx.viewer()?.account.id;
-        let before = match query.before.as_deref() {
-            None | Some("") => 0,
-            Some(text) => id_of(text, "/before")?,
-        };
-        let notes = service(self)?.notes().list(uid, before, query.limit.map_or(0, i64::from)).await.map_err(fail)?;
-        let counted = self.counted(uid).await?;
-        Ok(NotificationList {
-            notifications: notes.into_iter().map(note).collect(),
-            unread: counted.unread,
-            latest: counted.latest,
-        }
-        .into())
+        Ok(self.notifications(&ctx, query, Some(ctx.words(&self.core))).await?.into())
     }
 
     async fn clear_notifications(&self, ctx: Caller) -> Outcome<NotificationCount> {
@@ -250,7 +261,7 @@ impl NotificationsApi for App {
                 .detail("Save an email address or a webhook first."));
         }
         let name = self.core.settings().await.map_err(problem)?.server_name;
-        let mut test = notify::Note::new(notify::Kind::Server, format!("A test from {name}"));
+        let mut test = notify::Note::new(notify::Kind::Server, format!("A test from {}", isolate(&name)));
         test.body = "Notifications reach you here.".into();
         test.at = jiff::Timestamp::now().as_second();
         sender.deliver(&channel, &test, true).await.map_err(fail)?;

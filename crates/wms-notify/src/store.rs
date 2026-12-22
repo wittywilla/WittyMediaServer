@@ -14,6 +14,7 @@ use wms_db::{
     Db,
     rusqlite::{Connection, params},
 };
+use wms_words::{FSI, PDI, Words, plain};
 
 use crate::Error;
 
@@ -74,7 +75,8 @@ impl Kind {
     }
 }
 
-/// One notification as its profile sees it.
+/// One notification. It is made in English when nobody is asking, with the names in it marked (`wms_words::isolate`),
+/// and kept like that. Whoever shows it or sends it on calls [`Note::said`] first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {
     /// Its number, once it's kept. Zero before.
@@ -102,6 +104,14 @@ impl Note {
     /// A new notification with only what is needed.
     pub fn new(kind: Kind, title: impl Into<String>) -> Note {
         Note { id: 0, kind, title: title.into(), body: String::new(), link: String::new(), at: 0, read: false }
+    }
+
+    /// The notification in a language, without the marks around its names.
+    pub fn said(mut self, words: &Words) -> Note {
+        for text in [&mut self.title, &mut self.body] {
+            *text = plain(&words.say(text)).into_owned();
+        }
+        self
     }
 }
 
@@ -135,13 +145,15 @@ fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
-/// Cuts a text to `max` characters, with an ellipsis if it was longer. Spaces at the ends go.
+/// Cuts a text to `max` characters, with an ellipsis if it was longer. Spaces at the ends go. The marks around names
+/// aren't counted, and a name that is cut keeps the one at its end.
 fn clip(text: &str, max: usize) -> String {
     let text = text.trim();
-    match text.char_indices().nth(max) {
-        Some((cut, _)) => format!("{}…", &text[..cut]),
-        None => text.to_string(),
-    }
+    let seen = text.char_indices().filter(|(_, c)| ![FSI, PDI].contains(c));
+    let Some((cut, _)) = seen.skip(max).next() else { return text.to_owned() };
+    let start = &text[..cut];
+    let open = start.matches(FSI).count() > start.matches(PDI).count();
+    if open { format!("{start}…{PDI}") } else { format!("{start}…") }
 }
 
 /// Keeps links inside the app: a path, with no scheme or host.
@@ -397,4 +409,30 @@ fn prune(c: &Connection, uid: i64, at: i64) -> Result<(), Error> {
         params![uid, at - KEEP_DAYS * 86_400, KEEP_PER_PROFILE],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use wms_words::isolate;
+
+    use super::*;
+
+    #[test]
+    fn a_name_that_is_cut_is_still_marked() {
+        assert_eq!(clip(&format!(" {} stopped ", isolate("Abc")), 11), format!("{} stopped", isolate("Abc")));
+        assert_eq!(clip(&format!("{} stopped", isolate("Abcdef")), 3), isolate("Abc…"));
+        assert_eq!(clip(&format!("{} stopped", isolate("Abc")), 5), format!("{} s…", isolate("Abc")));
+    }
+
+    #[test]
+    fn a_notification_is_said_without_marks_in_every_language() {
+        for (language, title) in [("en", "Update to Settings"), ("de", "Auf Settings aktualisieren"), ("ar", "")] {
+            let mut note = Note::new(Kind::Server, format!("Update to {}", isolate("Settings")));
+            note.body = isolate("Settings");
+            let said = note.said(&Words::of(language));
+            assert_eq!(said.body, "Settings", "a name is nobody's to translate");
+            assert!(!said.title.contains([FSI, PDI]), "{language}: {}", said.title);
+            assert!(title.is_empty() || said.title == title, "{}", said.title);
+        }
+    }
 }

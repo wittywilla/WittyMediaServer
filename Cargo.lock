@@ -7353,6 +7353,7 @@ dependencies = [
  "wms-net",
  "wms-notify",
  "wms-play",
+ "wms-words",
  "zip",
 ]
 
@@ -7396,6 +7397,7 @@ dependencies = [
  "witty-client-api",
  "wms-db",
  "wms-net",
+ "wms-words",
 ]
 
 [[package]]

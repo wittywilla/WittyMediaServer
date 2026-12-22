@@ -19,6 +19,7 @@ use wms_db::{
     rusqlite::{Connection, OptionalExtension, params},
 };
 use wms_net::{Client, Options, tls::TlsConnector};
+use wms_words::{Words, chosen};
 
 use crate::{Error, Kind, Note, address, mail, webhook};
 
@@ -27,6 +28,7 @@ pub const QUEUE_SIZE: usize = 64;
 
 /// The server's name, as it is kept in the settings.
 const SERVER_NAME: &str = "server-name";
+const UI_LANGUAGE: &str = "uiLanguage";
 const DEFAULT_NAME: &str = "WittyMediaServer";
 const HOST: &str = "notify-smtp-host";
 const PORT: &str = "notify-smtp-port";
@@ -431,9 +433,16 @@ impl Sender {
             .unwrap_or_else(|| DEFAULT_NAME.into())
     }
 
+    /// The words for what is sent. Nobody asks for it, so they are in the language the server is set to, or English.
+    async fn words(&self) -> Words {
+        let read = self.inner.db.read(|c| -> Result<Option<String>, Error> { setting(c, UI_LANGUAGE) }).await;
+        Words::of(chosen(&read.ok().flatten().unwrap_or_default(), ""))
+    }
+
     /// Sends `note` through the channels that are on, or, with `test`, through both that are filled in. Says what went
     /// wrong, in words that hold no address with a token in it.
     pub async fn deliver(&self, c: &Channel, note: &Note, test: bool) -> Result<(), Error> {
+        let note = &note.clone().said(&self.words().await);
         let mut errors = Vec::new();
         if (c.email_on || test)
             && !c.email_to.is_empty()

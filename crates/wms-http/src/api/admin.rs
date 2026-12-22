@@ -234,7 +234,11 @@ impl App {
             Read::P2pAttempts => value(self.list_p2p_attempts(c, ListP2pAttemptsQuery::default()).await),
             Read::NotificationChannels => value(self.get_notification_channels(c).await),
             Read::NotificationChoices => value(self.get_notification_choices(c).await),
-            Read::Notifications => value(self.list_notifications(c, ListNotificationsQuery::default()).await),
+            Read::Notifications => {
+                // Unsaid: the page is said as a whole, in the language it was asked for in.
+                let list = self.notifications(&c, ListNotificationsQuery::default(), None).await?;
+                serde_json::to_value(list).map_err(|e| Problem::internal(&e))
+            }
             Read::Accounts => value(self.list_accounts(c).await),
             Read::Me => value(self.get_me(c).await),
             Read::Preferences => value(self.get_my_preferences(c).await),

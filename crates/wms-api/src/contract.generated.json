@@ -8840,7 +8840,7 @@
           }
         }
       },
-      "StreamingMode": {
+      "StreamingChoiceMode": {
         "type": "string",
         "description": "auto: the server decides. original: no change of your own. limits: the limits given.",
         "enum": [
@@ -8857,7 +8857,7 @@
         ],
         "properties": {
           "mode": {
-            "$ref": "#/components/schemas/StreamingMode"
+            "$ref": "#/components/schemas/StreamingChoiceMode"
           },
           "maxHeight": {
             "type": "integer",

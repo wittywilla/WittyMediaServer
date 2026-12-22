@@ -366,7 +366,25 @@ impl AccountsApi for App {
             .map(|w| WeakAccount { id: w.id.to_string(), name: w.name, admin: w.admin, unknown: w.unknown })
             .collect();
         let (admins, plain) = (count(s.admins_without_two_factor), count(s.plain_sessions));
-        Ok(SecurityReport { weak_accounts, admins_without_two_factor: admins, plain_sessions: plain }.into())
+        let now = jiff::Timestamp::now();
+        let lockouts = s
+            .lockouts
+            .into_iter()
+            .map(|l| Lockout {
+                address: l.address.map(|a| a.to_string()),
+                name: l.name,
+                tries: count(l.tries),
+                until: now.checked_add(l.wait).unwrap_or(now).to_string(),
+            })
+            .collect();
+        Ok(SecurityReport {
+            weak_accounts,
+            admins_without_two_factor: admins,
+            plain_sessions: plain,
+            lockouts,
+            refused_lately: count(s.refused),
+        }
+        .into())
     }
 
     async fn get_me(&self, caller: Caller) -> Outcome<Account> {

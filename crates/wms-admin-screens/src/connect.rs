@@ -4,7 +4,9 @@
 //! Reaching the server away from home: remote access, and private connections between the server and its devices.
 
 use serde_json::json;
-use witty_client_api::types::{AccountList, P2pAttemptList, P2pDeviceList, P2pSettingsView, P2pStatus, RemoteView};
+use witty_client_api::types::{
+    AccountList, P2pAttemptList, P2pDeviceList, P2pSettingsView, P2pStatus, RemoteView, SecurityReport, Settings,
+};
 use witty_screens::{Item, Page, Props, Section};
 use wms_screens::Ask;
 use wms_words::{counted, isolate};
@@ -109,6 +111,7 @@ fn remote_tab(r: &RemoteView) -> Vec<Section> {
             ),
         ],
     ));
+    s.push(list("remote-signins", "Signing in", "server.remoteSignIns", json!({}), ""));
     // Answers of the checks above appear here.
     s.push(heading("remote-settings-heading", "Settings"));
     s.push(form(
@@ -196,6 +199,51 @@ fn private_tab(p: &P2pSettingsView) -> Vec<Section> {
 /// A row for a number of the settings that is kept as one.
 fn setting(id: &str, title: &str, about: &str, control: witty_screens::Control) -> Item {
     with_control(item(id, title, about), control)
+}
+
+/// How safe signing in is, now that anyone on the internet may try.
+fn sign_ins(r: &SecurityReport, settings: &Settings) -> Vec<Item> {
+    let some = |n: i32| u64::try_from(n).ok().filter(|n| *n > 0);
+    let mut rows = Vec::new();
+    for (n, w) in r.weak_accounts.iter().filter(|w| !w.unknown).enumerate() {
+        let about = if w.admin {
+            "An administrator with a weak password. Anyone on the internet can try to guess it: choose a longer one."
+        } else {
+            "This account's password is weak."
+        };
+        rows.push(item(&format!("weak-{n}"), &isolate(&w.name), about));
+    }
+    if r.weak_accounts.iter().any(|w| w.unknown) {
+        let names: Vec<String> = r.weak_accounts.iter().filter(|w| w.unknown).map(|w| isolate(&w.name)).collect();
+        rows.push(item("unjudged", "Passwords nobody has checked yet", &names.join(", ")));
+    }
+    if let Some(n) = some(r.admins_without_two_factor) {
+        let title = counted(
+            "{count} administrator signs in with a password only",
+            "{count} administrators sign in with a password only",
+            n,
+        );
+        rows.push(item(
+            "no-codes",
+            &title,
+            "A code from an authenticator app keeps others out even when they know the password.",
+        ));
+    }
+    if settings.profiles_away && word(&settings.sign_in_screen) == "profiles" {
+        let about = "Anyone who finds this server sees everyone's names on its sign-in screen.";
+        rows.push(item("profiles-away", "Profiles are shown away from home", about));
+    }
+    rows.push(fact("refused", "Sign-ins refused in the last day", &r.refused_lately.to_string()));
+    for (n, l) in r.lockouts.iter().enumerate() {
+        let who = l.name.as_deref().or(l.address.as_deref()).unwrap_or_default();
+        let tries = counted("{count} wrong try", "{count} wrong tries", u64::try_from(l.tries).unwrap_or(0));
+        rows.push(item(
+            &format!("lockout-{n}"),
+            &isolate(who),
+            &format!("Locked out until {} · {tries}", when(&l.until)),
+        ));
+    }
+    rows
 }
 
 /// The rows of one of the connect page's lists.
@@ -383,6 +431,11 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, _source:
                 ),
             ]
             .into()
+        }
+        "server.remoteSignIns" => {
+            let r: SecurityReport = get(backend, v, Read::Security).await?;
+            let settings: Settings = get(backend, v, Read::Settings).await?;
+            sign_ins(&r, &settings).into()
         }
         "server.remoteTest" => {
             let r: RemoteView = get(backend, v, Read::Remote).await?;

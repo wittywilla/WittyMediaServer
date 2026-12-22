@@ -471,10 +471,24 @@ export interface WeakAccount {
   unknown: boolean
 }
 
+/** Someone who has to wait before signing in again: an address, or a name from every address. */
+export interface Lockout {
+  /** An IPv6 one stands for the whole home it is in. */
+  address?: string
+  name?: string
+  /** How many wrong tries. */
+  tries: number
+  until: string
+}
+
 export interface SecurityReport {
   weakAccounts: WeakAccount[]
   adminsWithoutTwoFactor: number
   plainSessions: number
+  /** The longest wait first, up to 100. */
+  lockouts: Lockout[]
+  /** How many sign-ins were refused in the last day, since the server started, up to 500. */
+  refusedLately: number
 }
 
 export interface NewPairing {
@@ -7174,6 +7188,7 @@ export const LIMITS = {
   SecurityReport: {
     adminsWithoutTwoFactor: { minimum: 0 },
     plainSessions: { minimum: 0 },
+    refusedLately: { minimum: 0 },
   },
   NewPairing: {
     device: { minLength: 1, maxLength: 100 },

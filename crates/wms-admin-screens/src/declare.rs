@@ -264,6 +264,7 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.updateStatus", "Where updates stand", &[]),
     ("server.updateSettings", "How updates are looked for", &[]),
     ("server.remoteStatus", "How remote access stands", &[]),
+    ("server.remoteSignIns", "How safe signing in is", &[]),
     ("server.remoteSettings", "The settings of remote access", &[]),
     ("server.remoteTest", "Testing from outside", &[]),
     ("server.p2pStatus", "How private connections stand", &[]),

@@ -1633,6 +1633,27 @@ impl Validate for WeakAccount {
     }
 }
 
+/// Someone who has to wait before signing in again: an address, or a name from every address.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lockout {
+    /// An IPv6 one stands for the whole home it is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// `name`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// How many wrong tries.
+    pub tries: i32,
+    /// `until`
+    pub until: String,
+}
+
+impl Validate for Lockout {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `SecurityReport`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SecurityReport {
@@ -1645,6 +1666,11 @@ pub struct SecurityReport {
     /// `plainSessions`
     #[serde(rename = "plainSessions")]
     pub plain_sessions: i32,
+    /// The longest wait first, up to 100.
+    pub lockouts: Vec<Lockout>,
+    /// How many sign-ins were refused in the last day, since the server started, up to 500.
+    #[serde(rename = "refusedLately")]
+    pub refused_lately: i32,
 }
 
 impl Validate for SecurityReport {
@@ -1662,6 +1688,17 @@ impl Validate for SecurityReport {
 
         let v = &self.plain_sessions;
         check::range(i64::from(*v), Some(0), None, &format!("{at}/plainSessions"))?;
+
+        let v = &self.lockouts;
+        {
+            let at = &format!("{at}/lockouts");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.refused_lately;
+        check::range(i64::from(*v), Some(0), None, &format!("{at}/refusedLately"))?;
 
         Ok(())
     }

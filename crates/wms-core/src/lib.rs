@@ -69,6 +69,7 @@ pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_b
 pub use wms_db::Db;
 
 use guessing::Guessing;
+pub use guessing::Lockout;
 use password::Passwords;
 
 /// Why something can't be done. Each has words fit to show.

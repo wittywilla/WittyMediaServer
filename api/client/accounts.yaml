@@ -1095,13 +1095,24 @@ components:
         name: { type: string }
         admin: { type: boolean }
         unknown: { type: boolean, description: 'Nobody has set its password since passwords were judged, so it is not known whether it is weak.' }
+    Lockout:
+      type: object
+      description: 'Someone who has to wait before signing in again: an address, or a name from every address.'
+      required: [tries, until]
+      properties:
+        address: { type: string, description: 'An IPv6 one stands for the whole home it is in.' }
+        name: { type: string }
+        tries: { type: integer, format: int32, description: How many wrong tries. }
+        until: { type: string, format: date-time }
     SecurityReport:
       type: object
-      required: [weakAccounts, adminsWithoutTwoFactor, plainSessions]
+      required: [weakAccounts, adminsWithoutTwoFactor, plainSessions, lockouts, refusedLately]
       properties:
         weakAccounts: { type: array, items: { $ref: '#/components/schemas/WeakAccount' } }
         adminsWithoutTwoFactor: { type: integer, format: int32, minimum: 0 }
         plainSessions: { type: integer, format: int32, minimum: 0 }
+        lockouts: { type: array, items: { $ref: '#/components/schemas/Lockout' }, description: 'The longest wait first, up to 100.' }
+        refusedLately: { type: integer, format: int32, minimum: 0, description: 'How many sign-ins were refused in the last day, since the server started, up to 500.' }
     NewPairing:
       type: object
       additionalProperties: false

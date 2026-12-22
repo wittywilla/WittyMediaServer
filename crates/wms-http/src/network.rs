@@ -67,18 +67,27 @@ impl Network {
         (self.inner.address.port(), self.inner.set_by, next)
     }
 
-    /// What is wrong with answering on `port`, and what is worth knowing about it. Nothing is saved.
-    pub(crate) fn examine(&self, port: i64) -> (Vec<String>, Vec<String>) {
+    /// What is wrong with answering on `port`, and what is worth knowing about it. `encrypted` is remote access's port
+    /// and whether it's in use. Nothing is saved.
+    pub(crate) fn examine(&self, port: i64, encrypted: Option<(u32, bool)>) -> (Vec<String>, Vec<String>) {
         let (mut problems, mut warnings) = (Vec::new(), Vec::new());
         let Some(port) = u16::try_from(port).ok().filter(|p| *p != 0) else {
             problems.push("A port is a number from 1 to 65535.".into());
             return (problems, warnings);
         };
+        let taken = encrypted.filter(|(theirs, _)| *theirs == u32::from(port));
+        if let Some((_, true)) = taken {
+            problems.push("Remote access answers there, encrypted. Choose another, or change that one first.".into());
         // The port it's on now is its own.
-        if port != self.inner.address.port()
+        } else if port != self.inner.address.port()
             && let Err(wrong) = wms_config::check_port(self.inner.address, port)
         {
             problems.push(format!("{}. {wrong}", wrong.title()));
+        }
+        if let Some((_, false)) = taken {
+            warnings.push(
+                "Remote access would answer there, encrypted. If you turn that on, choose another for it.".into(),
+            );
         }
         if port < 1024 {
             warnings.push("Ports below 1024 usually need special rights to use.".into());

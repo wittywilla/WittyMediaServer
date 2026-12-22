@@ -234,6 +234,7 @@ impl App {
             }
             Read::ModuleJobs => value(self.list_module_jobs(c).await),
             Read::Remote => value(self.get_remote(c).await),
+            Read::Security => value(self.get_security(c).await),
             Read::P2pSettings => value(self.get_p2p_settings(c).await),
             Read::P2pDevices => value(self.list_p2p_devices(c, ListP2pDevicesQuery::default()).await),
             Read::P2pStatus => value(self.get_p2p_status(c).await),

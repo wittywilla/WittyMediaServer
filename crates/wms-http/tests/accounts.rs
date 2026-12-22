@@ -288,6 +288,34 @@ async fn weak_passwords_and_missing_two_factor_are_reported_to_administrators() 
 }
 
 #[tokio::test]
+async fn administrators_see_who_is_locked_out_and_let_them_go() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let report = owner.get_security().await.unwrap();
+    assert_eq!((report.lockouts.len(), report.refused_lately), (0, 0));
+
+    let guess = Credentials {
+        name: "owner".into(),
+        password: Some("not the password".into_secret()),
+        code: None,
+        device: "test".into(),
+    };
+    let stranger = server.away();
+    for _ in 0..5 {
+        assert_ne!(code(stranger.create_session(&guess).await), "too_many_tries");
+    }
+    let report = owner.get_security().await.unwrap();
+    assert_eq!(report.refused_lately, 5);
+    let [locked] = &report.lockouts[..] else { panic!("{report:?}") };
+    assert_eq!((locked.address.as_deref(), locked.name.as_deref(), locked.tries), (Some("192.0.2.1"), None, 5));
+    assert!(parse(&locked.until) >= jiff::Timestamp::now().as_second() - 1, "{locked:?}");
+
+    owner.clear_remote_lockouts().await.unwrap();
+    let report = owner.get_security().await.unwrap();
+    assert_eq!((report.lockouts.len(), report.refused_lately), (0, 5), "what happened stays known");
+}
+
+#[tokio::test]
 async fn a_player_gets_a_token_that_only_reads_what_it_names() {
     let server = Server::start().await;
     let owner = server.owner().await;

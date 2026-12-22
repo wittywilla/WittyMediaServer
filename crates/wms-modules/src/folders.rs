@@ -389,7 +389,9 @@ impl crate::Modules {
         let mut picked = Picked::default();
         for (key, value) in &kept {
             let Some(access) = access(&schema.0, key) else { continue };
-            let Some(folder) = value.as_str().map(typed).map(PathBuf::from).filter(|f| f.is_absolute()) else { continue };
+            let Some(folder) = value.as_str().map(typed).map(PathBuf::from).filter(|f| f.is_absolute()) else {
+                continue;
+            };
             match access {
                 Access::Read => picked.read.push(folder),
                 Access::Write => {

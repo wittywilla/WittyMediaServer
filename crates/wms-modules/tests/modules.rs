@@ -28,7 +28,7 @@ use witty_api::{
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Actor, Error, Found, JobRunWhy, Library, Modules, Place, Served, Setup, Transcoding, Watcher};
+use wms_modules::{Actor, Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]

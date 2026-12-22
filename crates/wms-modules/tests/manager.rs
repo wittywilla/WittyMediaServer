@@ -831,7 +831,8 @@ async fn whoever_runs_the_computer_can_keep_others_modules_out() {
     s.install_on("one").await;
     s.m.stop().await;
 
-    let setup = Setup { only_official: true, launcher: launcher(), command: Some(vec!["none".into()]) };
+    let setup =
+        Setup { only_official: true, launcher: launcher(), command: Some(vec!["none".into()]), ..Setup::default() };
     let m = Modules::open_with(s.db.clone(), s.data.path(), SERVER, setup).await.unwrap();
     let refused = |e: Error| assert!(e.to_string().contains("only this project's own modules"), "{e}");
     // It is still there, for when that changes, and doesn't run.

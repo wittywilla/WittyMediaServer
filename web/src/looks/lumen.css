@@ -10,12 +10,16 @@
    Values this look sets (the apps copy them; the report of the design pass lists old and new):
    - the spotlight's title is the display size (--display, 30 to 48), not the page's 28;
    - a section's heading is --text-xl (20) from a tablet up, --text-lg (17) on a phone, on every page;
-   - a phone's spotlight is 5:4 and a tablet's 2:1, so the artwork leads instead of hiding behind its own words. */
+   - a phone's spotlight is 5:4 (at least 19.5rem tall) and a tablet's 2:1, so the artwork leads instead of hiding behind its own words;
+   - a phone's greeting over the spotlight is --text-xl (20), not the page title's 28. */
 .app[data-experience="lumen"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--display); line-height: var(--leading-tight); text-wrap: balance; }
 .app[data-experience="lumen"] .sdui:not(.ff-tv) .sdui-hero .meta { font-size: var(--text-base); }
 .app[data-experience="lumen"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="lumen"] .br-page .hub-head h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
 .app[data-experience="lumen"] .sdui.ff-tablet .hero.sdui-hero { aspect-ratio: 2 / 1; }
-.app[data-experience="lumen"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 5 / 4; }
+/* A phone: 5:4, but never shorter than its own words (text enlarged to 200% put the title under the dots and out of the top): the picture is cropped instead. */
+.app[data-experience="lumen"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 5 / 4; min-height: 19.5rem; }
+/* A phone's greeting is a quiet line (--text-xl, 20) over the billboard: at the page title's 28 it stood two lines tall beside the spotlight's 30 and the two fought for the lead. */
+.app[data-experience="lumen"] .sdui.ff-phone.kind-home > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { font-size: var(--text-xl); }
 @media (max-width: 700px) {
   .app[data-experience="lumen"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="lumen"] .br-page .hub-head h2 { font-size: var(--text-lg); }
 }

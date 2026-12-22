@@ -1,0 +1,13 @@
+{
+  "Picture {n} of {total}": "Изображение {n} из {total}",
+  "Note (optional)": "Заметка (необязательно)",
+  "Add bookmark here": "Добавить закладку здесь",
+  "Bookmark added": "Закладка добавлена",
+  "No bookmarks yet.": "Закладок пока нет.",
+  "Bookmark deleted": "Закладка удалена",
+  "Pictures beside your files": "Изображения рядом с файлами",
+  "Choose posters and backgrounds from the files beside each title again.": "Заново выбрать постеры и фоны из файлов рядом с каждым названием.",
+  "Check pictures": "Проверить изображения",
+  "Check the pictures of {name}": "Проверить изображения в {name}",
+  "Checking the pictures. Tasks shows how it’s going.": "Изображения проверяются. Ход виден в разделе «Задачи»."
+}

@@ -146,12 +146,25 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
   .sdui-detail .detail > :first-child:not(:last-child) { width: clamp(120px, 34vw, 170px); }
   /* A phone: Play across the width, then every other action in one even grid under it (the page's own and the app's:
      Play on…, Watch party), names on two lines where they need them. They were two rows of different widths. */
-  .sdui-detail .sdui-detail-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.5rem, 1fr)); gap: var(--sp-2) var(--sp-1); align-items: start; }
+  /* Four to a line: with as many as fit (six), a title's seven actions left Watch party alone on the second line. */
+  .sdui-detail .sdui-detail-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-1); align-items: start; }
   .sdui-detail-actions .btn.primary { grid-column: 1 / -1; }
   .sdui-detail-more { display: contents; }
   .sdui-detail-actions .sdui-action { min-inline-size: 0; padding: 0; }
   .sdui-detail-actions .sdui-action-label { white-space: normal; text-align: center; font-size: var(--text-2xs); line-height: 1.2; hyphens: auto; }
   .sdui-detail-actions > .btn:not(.primary) { justify-self: center; } /* "⋯" and Canvas keep their size instead of full-width pills */
+}
+/* A tablet: the page's own actions were one group and the app's (Play on…, Watch party) came after it, so the last one
+   or two fell onto a line of their own. Play keeps its size on the first line; every other action shares ONE line
+   under it in equal parts (names on two lines where they need them), so none can stand alone. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .sdui:not(.ff-tv) .sdui-detail .sdui-detail-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-1); align-items: flex-start; }
+  .sdui:not(.ff-tv) .sdui-detail-actions::before { content: ""; flex: 0 0 100%; order: 1; margin-block-start: calc(-1 * var(--sp-2)); }
+  .sdui:not(.ff-tv) .sdui-detail-actions > .btn.primary { order: 0; }
+  .sdui:not(.ff-tv) .sdui-detail-more { display: contents; }
+  .sdui:not(.ff-tv) .sdui-detail-actions :is(.sdui-action, .btn:not(.primary)) { order: 2; }
+  .sdui:not(.ff-tv) .sdui-detail-actions .sdui-action { flex: 1 1 0; min-inline-size: 0; padding: 0; }
+  .sdui:not(.ff-tv) .sdui-detail-actions .sdui-action-label { white-space: normal; text-align: center; line-height: 1.2; hyphens: auto; }
 }
 
 /* Seasons, episodes, tracks. */
@@ -685,6 +698,15 @@ html.tv-mode .sdui-credits-more { font-size: var(--tvm-caption); }
 .tl-t b, .tl-t .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .tl-t b { font-size: var(--text-md); }
 .tl-t .muted { font-size: var(--text-xs); }
+/* A phone: the song's name has the flexible column and up to two lines (the server's one-line clamp is an inline
+   style, hence !important); its number, length and buttons keep their size. Where they would leave the name less than
+   14rem (text at 200%), the line's buttons go under it, at the end edge, instead of the name having no width at all. */
+@media (max-width: 760px) {
+  .sdui .track-list .tl-t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2 !important; white-space: normal; overflow-wrap: anywhere; }
+  .sdui .track-list li { flex-wrap: wrap; justify-content: flex-end; }
+  .sdui .track-list li > button:not(.btn), .sdui .sdui-tracks .track-list li.has-tools > button:not(.btn) { flex: 1 1 14rem; min-inline-size: min(100%, 14rem); }
+  .sdui .track-list li > button:not(.btn) > :is(.tl-n, .tl-d, .tl-note) { flex: none; white-space: nowrap; }
+}
 .tl-prog { position: absolute; inset-inline: 0; inset-block-end: -4px; block-size: 2px; background: var(--bg-4); border-radius: var(--r-full); overflow: hidden; }
 .tl-prog i { display: block; block-size: 100%; background: var(--accent); border-radius: inherit; }
 .tl-d { display: inline-flex; align-items: center; gap: var(--sp-1); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }

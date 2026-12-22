@@ -100,6 +100,12 @@ pub(super) fn picture(found: library::PictureData) -> Response {
     response
 }
 
+/// A text file's words, as JSON.
+fn words(text: &MusicExtraText) -> Result<Response, Problem> {
+    let body = serde_json::to_vec(text).map_err(|e| Problem::internal(&e))?;
+    Ok(([(header::CONTENT_TYPE, "application/json")], body).into_response())
+}
+
 /// A booklet, a piece at a time, shown inside our own pages.
 fn booklet(file: File, size: u64) -> Result<Response, Problem> {
     if size > MAX_BOOKLET {
@@ -290,7 +296,7 @@ impl MusicApi for App {
             .await
             .map_err(super::library_problem)?;
         Ok(match opened {
-            library::ExtraOpened::Text(text) => axum::Json(MusicExtraText { text }).into_response(),
+            library::ExtraOpened::Text(text) => words(&MusicExtraText { text })?,
             library::ExtraOpened::Pdf(file, size) => booklet(file, size)?,
         }
         .into())

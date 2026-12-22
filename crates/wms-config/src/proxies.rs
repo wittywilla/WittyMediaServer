@@ -57,6 +57,12 @@ impl TrustedProxy {
     }
 }
 
+impl std::fmt::Display for TrustedProxy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}", self.address, self.prefix)
+    }
+}
+
 /// Whether the first `prefix` bits of two `width`-bit numbers are the same.
 fn same_bits(a: u128, b: u128, prefix: u8, width: u32) -> bool {
     let keep = u32::from(prefix);

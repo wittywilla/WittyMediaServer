@@ -3,9 +3,9 @@
 
 //! Starting the areas that keep tables of their own and that the HTTP layer serves.
 
-use std::{net::SocketAddr, path::Path};
+use std::net::SocketAddr;
 
-use clap::Parser;
+use wms_config::Config;
 use wms_db::Db;
 
 use super::Error;
@@ -16,19 +16,20 @@ pub async fn notifications(db: &Db) -> Result<wms_notify::Service, Error> {
     Ok(wms_notify::Service::new(db.clone()))
 }
 
-/// The start-up keys of remote access that are read from the environment (`WITTY_REMOTE_ACCESS`,
-/// `WITTY_TRUSTED_PROXIES`). The flags and the config file come with `wms-config`.
-#[derive(Debug, Parser)]
-struct Keys {
-    #[command(flatten)]
-    remote: wms_remote::settings::RemoteConfig,
+/// What the flags, the variables and the config file say about remote access. They outrank what Settings saved.
+fn remote_keys(config: &Config) -> wms_remote::settings::RemoteConfig {
+    let proxies: Vec<String> = config.trusted_proxies.iter().map(ToString::to_string).collect();
+    wms_remote::settings::RemoteConfig {
+        remote_access: config.remote_access.then_some(true),
+        trusted_proxies: (!proxies.is_empty()).then(|| proxies.join(",")),
+        public_url: config.public_url.clone(),
+    }
 }
 
 /// Remote access: reads what the owner saved and puts it to use. With remote access off nothing is opened and
 /// nothing wakes up. `listen` is the address the server answers on at home.
-pub async fn remote(db: &Db, data_dir: &Path, listen: SocketAddr) -> Result<wms_remote::service::Service, Error> {
-    let keys = Keys::try_parse_from(["wittymediaserver"]).map(|k| k.remote).unwrap_or_default();
-    let service = wms_remote::service::Service::new(db.clone(), data_dir, listen, keys);
+pub async fn remote(db: &Db, config: &Config, listen: SocketAddr) -> Result<wms_remote::service::Service, Error> {
+    let service = wms_remote::service::Service::new(db.clone(), &config.data_dir, listen, remote_keys(config));
     service.start().await.map_err(|e| Error::System(std::io::Error::other(e)))?;
     Ok(service)
 }
@@ -164,6 +165,26 @@ mod tests {
         let db = Db::open(folder.path()).unwrap();
         let core = wms_core::Core::new(db.clone()).await.unwrap();
         (folder, db, core)
+    }
+
+    /// Remote access named when the server starts is on whatever Settings says, however it was named.
+    #[test]
+    fn remote_access_is_what_the_server_was_started_with() {
+        let dir = tempfile::tempdir().unwrap();
+        let env = wms_config::Environment::empty(dir.path());
+        let load = |options| {
+            let options = wms_config::Options { data_dir: Some(dir.path().join("data")), ..options };
+            remote_keys(&Config::load_in(options, &env).unwrap())
+        };
+        assert_eq!(load(wms_config::Options::default()), Default::default());
+        let file = "remote-access = true\ntrusted-proxies = \"10.0.0.5, 172.16.0.0/12\"\npublic-url = \"https://tv.example.org\"\n";
+        std::fs::write(dir.path().join("config.toml"), file).unwrap();
+        let keys = load(wms_config::Options::default());
+        assert_eq!(keys.remote_access, Some(true));
+        assert_eq!(keys.trusted_proxies.as_deref(), Some("10.0.0.5/32,172.16.0.0/12"));
+        assert_eq!(keys.public_url.as_deref(), Some("https://tv.example.org"));
+        let flag = wms_config::Options { trusted_proxies: Some("10.0.0.9".into()), ..Default::default() };
+        assert_eq!(load(flag).trusted_proxies.as_deref(), Some("10.0.0.9/32"));
     }
 
     /// The watch party switch is read from the settings table at each question: on by default, off when it says 0.

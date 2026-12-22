@@ -12,6 +12,7 @@ pub mod diag;
 pub mod features;
 mod gone;
 mod update;
+pub mod watch;
 
 use wms_config::{Config, Options};
 use wms_core::Db;
@@ -296,6 +297,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
                 terminal: std::io::IsTerminal::is_terminal(&std::io::stdin()),
                 desktop: config.should_open_browser(),
             });
+            if let Err(error) = wms_instance::datahome::write_readme(&config.data_dir) {
+                tracing::debug!(%error, "the data folder's README couldn't be written");
+            }
             let kept = keep(&config, log, serving);
             let recorder = started.record(env!("CARGO_PKG_VERSION"), by)?;
             recorder.set_log_dir(&config.log_dir);

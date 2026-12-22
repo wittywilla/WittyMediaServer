@@ -284,16 +284,13 @@ impl RemoteSettings {
 }
 
 /// The start-up keys that outrank the setting: a flag, a variable or the config file.
-#[derive(Debug, Clone, Default, PartialEq, Eq, clap::Args)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RemoteConfig {
     /// Allow connections from outside the home network; normally set in Settings.
-    #[arg(long = "remote-access", env = "WITTY_REMOTE_ACCESS", value_name = "BOOL", num_args = 0..=1, default_missing_value = "true")]
     pub remote_access: Option<bool>,
     /// Reverse proxies whose X-Forwarded-For is believed, as addresses or networks, comma separated.
-    #[arg(long = "trusted-proxies", env = "WITTY_TRUSTED_PROXIES", value_name = "LIST")]
     pub trusted_proxies: Option<String>,
     /// The address people use from away, `https://` only. Setting it also turns remote access on.
-    #[arg(skip)]
     pub public_url: Option<String>,
 }
 

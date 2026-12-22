@@ -182,11 +182,9 @@ Stop the server before you copy, move or delete anything in it. To move the whol
 folder, use Settings, Data folder: it copies, checks and switches.
 
 Settings and library (back these up; Settings, Backup does it for you)
-  database.sqlite, -wal, -shm      your libraries, accounts, watch history and settings
+  server.db, -wal, -shm            your libraries, accounts, watch history and settings
   config.toml                      the port and folders, as you or Settings set them
-  identity.json                    the server's own ID and key (keep it private)
   certs                            HTTPS certificates
-  ui_config.json, ui_config.*      the layout of pages and menus, and earlier ones
 
 Things you made or added (keep)
   branding, themes, bumpers, channel-logos, lyrics-corrections, metadata
@@ -194,7 +192,7 @@ Things you made or added (keep)
   backups                          backups the server made
 
 Modules
-  modules                          modules you added, and what each one keeps
+  modules, module-data             modules you added, and what each one keeps
 
 Logs and reports (safe to delete; useful when something goes wrong)
   logs, crash, diagnostics, run
@@ -205,8 +203,9 @@ Safe to delete while the server is stopped (made again when needed)
   separator                        songs split for karaoke, which takes a while to redo
 
 The server's own bookkeeping (leave alone)
-  instance.lock, instance.pid, instance.json, setup-code.txt, *-request.json,
-  *-result.json, moved-from.json, update-withdrawn.json, restore-staged, before-reset-*
+  server.lock, instance.lock, instance.pid, instance.json, setup-code.txt,
+  data-location.toml, statistics.json, *-request.json, *-result.json, moved-from.json,
+  update-withdrawn.json, restore-staged, before-reset-*
 ";
 
 /// Puts the README in the data folder, or brings the server's own up to date. One someone wrote themselves stays.
@@ -306,17 +305,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_readme(dir.path()).unwrap();
         let text = std::fs::read_to_string(dir.path().join("README.txt")).unwrap();
-        for part in [
-            "database.sqlite",
-            "certs",
-            "backups",
-            "modules",
-            "crash",
-            "cache",
-            "transcode",
-            "separator",
-            "instance.lock",
-        ] {
+        for part in
+            ["server.db", "certs", "backups", "modules", "crash", "cache", "transcode", "separator", "instance.lock"]
+        {
             assert!(text.contains(part), "{part}");
         }
         std::fs::write(dir.path().join("README.txt"), format!("{README_FIRST}\nold version")).unwrap();

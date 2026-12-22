@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::{
     Env, Group, Plan, Step, action_item,
-    data::{data_dir_from_command, plan_data_folder},
+    data::{data_dir_from_command, plan_data_folder, plan_settings_files, plan_settings_folder},
     exists, file_item, is_dir, same_path,
     shared::plan_program_folder,
     with_gone,
@@ -182,7 +182,11 @@ pub(crate) fn plan(e: &Env, pl: &mut Plan) {
     }
     plan_data_folder(e, pl, &local_app.join(NAME), true, false);
     plan_data_folder(e, pl, &program_data, true, true);
-    let _ = roaming;
+    if !roaming.as_os_str().is_empty() {
+        let settings = roaming.join(NAME);
+        plan_settings_folder(e, pl, &settings);
+        plan_settings_files(pl, &settings);
+    }
 
     // Other accounts on this computer used the app too: an administrator can clear those.
     let profile = PathBuf::from(e.var("USERPROFILE"));

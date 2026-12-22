@@ -7358,7 +7358,6 @@ name = "wms-remote"
 version = "0.10.0-alpha"
 dependencies = [
  "bytes",
- "clap",
  "getrandom 0.4.4",
  "http",
  "http-body",

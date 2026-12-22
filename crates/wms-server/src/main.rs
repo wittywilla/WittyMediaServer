@@ -280,7 +280,7 @@ async fn start(
     let discovery =
         commands::areas::Discovery::start(&core, &db, config.listen, address.port(), core.server_id()).await;
     let notify = commands::areas::notifications(&db).await?;
-    let remote = commands::areas::remote(&db, &config.data_dir, address).await?;
+    let remote = commands::areas::remote(&db, &config, address).await?;
     // Sends on what is queued for administrators' channels; asleep while nothing is.
     let sending = tokio::spawn({
         let notify = notify.clone();
@@ -310,6 +310,7 @@ async fn start(
         }
         None => (None, None, wms_instance::restart::Restarter::new()),
     };
+    let watchdog = commands::watch::start(address, db.clone(), config.data_dir.join("crash"));
     let tray = tray_stop(config.watch_stdin, recorder.clone());
     let after_update = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stop = {
@@ -329,6 +330,9 @@ async fn start(
                     restart.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             }
+            // A stop while it isn't answering is very likely someone giving up on it, so that is written down.
+            watchdog.stopping();
+            watchdog.stop();
             // Live streams never finish by themselves, and the server waits for open requests.
             core.stop();
         }

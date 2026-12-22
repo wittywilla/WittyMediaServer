@@ -393,6 +393,7 @@ impl App {
                 put(&mut m, "signInScreen", form.typed("signInScreen"));
                 put(&mut m, "profilesAway", form.flag("profilesAway"));
                 put(&mut m, "adultsManageKids", form.flag("adultsManageKids"));
+                put(&mut m, "pairingPin", form.flag("pairingPin"));
                 put(&mut m, "parentsPin", form.typed("parentsPin"));
             }
             "playback" => {

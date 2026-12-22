@@ -100,7 +100,7 @@ This part is made by `scripts/rust/go-removal.py`, and checked on every pull req
 the parity pages.
 
 <!-- go-removal -->
-**1324 .go files left** in 95 folders, and go.mod and go.sum.
+**1320 .go files left** in 92 folders, and go.mod and go.sum.
 
 ### The inventory, matched against Rust
 
@@ -108,15 +108,15 @@ the parity pages.
 |---|---:|---:|---:|---:|---:|---:|
 | core | 395 | 17 | 72 | 0 | 44 | 262 |
 | library | 291 | 3 | 6 | 5 | 0 | 277 |
-| system | 530 | 137 | 232 | 0 | 17 | 144 |
+| system | 530 | 137 | 231 | 0 | 17 | 145 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **348** | **310** | **5** | **96** | **740** |
+| **All** | **1499** | **348** | **309** | **5** | **96** | **741** |
 
-By kind: route 449 unmatched of 749, setting 154 unmatched of 245, flag 45 unmatched of 233, env 41 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 20 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 449 unmatched of 749, setting 154 unmatched of 245, flag 45 unmatched of 233, env 42 unmatched of 68, hostcall 18 unmatched of 134, job 13 unmatched of 16, event 20 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -131,7 +131,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/server` | 56 | system | 50 | 26 | 103 | 0 | 64 |  |
 | `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
 | `internal/server` | 43 | sdui | 112 | 7 | 3 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 10 | 18 | 84 | 3 | 56 |  |
+| `cmd/wittymediaserver` | 40 | system | 10 | 18 | 84 | 3 | 57 |  |
 | `internal/p2p` | 32 | system | 0 | 1 | 14 | 0 | 0 |  |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 0 | 0 | 24 | 0 | 1 |  |
@@ -209,7 +209,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `scripts/knowncheck` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/perf` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/sdui-catalog` | 2 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `scripts/sign` | 2 | system | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `scripts/vulncheck` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `themes` | 2 | sdui | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `go.mod` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
@@ -220,8 +219,6 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `scripts/genicon` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/i18n-server` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/p2p-netsim` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `scripts/pack` | 1 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `scripts/settingsini` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/test` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `scripts/testshard` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `web` | 1 | core | 0 | 0 | 0 | 0 | 0 | **yes** |

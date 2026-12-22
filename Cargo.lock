@@ -6764,7 +6764,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "base64 0.22.1",
  "clap",
- "ed25519-dalek",
+ "ed25519-dalek 2.2.0",
  "flate2",
  "getrandom 0.4.4",
  "jiff",

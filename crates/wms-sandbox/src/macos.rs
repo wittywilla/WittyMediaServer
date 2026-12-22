@@ -65,7 +65,9 @@ pub(crate) fn profile(policy: &Policy, program: &Path, real: impl Fn(&Path) -> P
     // Its own program too, which it is about to become.
     rule(format_args!("(deny process-exec*)(allow process-exec (literal {}))", path(program)));
     for p in &policy.run {
-        rule(format_args!("(allow process-exec (literal {}))", path(p)));
+        // A folder of programs, or one program.
+        let what = if p.is_dir() { "subpath" } else { "literal" };
+        rule(format_args!("(allow process-exec ({what} {}))", path(p)));
     }
     if policy.tools {
         for p in PROGRAMS {

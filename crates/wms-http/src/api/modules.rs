@@ -14,7 +14,7 @@ use std::io::Write;
 use tempfile::NamedTempFile;
 use witty_client_api::types::*;
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
-use wms_core::{KindAges, Viewer};
+use wms_core::{Account, KindAges, Limits, Role, Viewer};
 use wms_modules as modules;
 
 use crate::{App, Caller};
@@ -27,6 +27,69 @@ impl ModulesApi for App {
         let list = self.running_modules()?.list().await.map_err(trouble)?;
         let unprotected = self.running_modules()?.unprotected().await.into_iter().map(Into::into).collect();
         Ok(ModuleList { modules: list.into_iter().map(module).collect(), unprotected }.into())
+    }
+
+    async fn list_views(&self, caller: Caller) -> Outcome<ViewList> {
+        self.views(&caller).await
+    }
+
+    async fn sign_view_address(
+        &self,
+        caller: Caller,
+        module_id: String,
+        view_name: String,
+        body: ViewSignRequest,
+    ) -> Outcome<SignedAddress> {
+        self.sign_view(&caller, &module_id, &view_name, body)
+    }
+
+    async fn list_module_storage(&self, caller: Caller, module_id: String) -> Outcome<StorageKeys> {
+        let account = caller.viewer()?.account.id;
+        let (keys, bytes) = self.running_modules()?.kept_keys(&module_id, account).await.map_err(said)?;
+        Ok(StorageKeys { keys, bytes }.into())
+    }
+
+    async fn get_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<StorageValue> {
+        let account = caller.viewer()?.account.id;
+        let json = self.running_modules()?.kept_value(&module_id, account, &key).await.map_err(said)?;
+        Ok(StorageValue { json }.into())
+    }
+
+    async fn put_module_storage(
+        &self,
+        caller: Caller,
+        module_id: String,
+        key: String,
+        body: StorageValue,
+    ) -> Outcome<()> {
+        let account = caller.viewer()?.account.id;
+        self.running_modules()?.keep_value(&module_id, account, &key, &body.json).await.map_err(said)?;
+        Ok(().into())
+    }
+
+    async fn remove_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<()> {
+        let account = caller.viewer()?.account.id;
+        self.running_modules()?.drop_value(&module_id, account, &key).await.map_err(said)?;
+        Ok(().into())
+    }
+
+    async fn get_module_settings(
+        &self,
+        caller: Caller,
+        module_id: String,
+        query: GetModuleSettingsQuery,
+    ) -> Outcome<ModuleSettings> {
+        self.module_sheet(&caller, &module_id, query.scope).await
+    }
+
+    async fn save_module_settings(
+        &self,
+        caller: Caller,
+        module_id: String,
+        query: SaveModuleSettingsQuery,
+        body: ModuleSettingsChange,
+    ) -> Outcome<ModuleSettings> {
+        self.change_module_sheet(&caller, &module_id, query.scope, body).await
     }
 
     async fn set_module(&self, caller: Caller, module_id: String, body: ModuleChange) -> Outcome<Module> {
@@ -80,12 +143,27 @@ impl App {
         answer.await.into_response()
     }
 
-    /// `/modules/{moduleId}/{path}`: the module's own route, acting for whoever is signed in.
-    pub(crate) async fn module_route(self, Path((id, path)): Path<(String, String)>, request: Request) -> Response {
-        let (parts, body) = request.into_parts();
+    /// `/modules/{moduleId}/{path}`: the module's own route, acting for whoever is signed in, or for whom the address
+    /// was signed; or a file of one of its views.
+    pub(crate) async fn module_route(self, Path((id, _)): Path<(String, String)>, request: Request) -> Response {
         let answer = async {
+            // As it was written: a name in a route may hold what only its written form keeps apart.
+            let path = request.uri().path().strip_prefix("/modules/").and_then(|p| p.split_once('/'));
+            let path = path.map(|(_, rest)| rest.to_owned()).ok_or_else(Problem::not_found)?;
+            if let Some(rest) = path.strip_prefix("views/") {
+                return self.view_file(&id, rest, request).await;
+            }
+            let (parts, body) = request.into_parts();
+            // The signature is always last.
+            let signed = parts.uri.query().and_then(|q| match q.strip_prefix("signed=") {
+                Some(ticket) => Some((String::new(), ticket.to_owned())),
+                None => q.rsplit_once("&signed=").map(|(q, ticket)| (format!("?{q}"), ticket.to_owned())),
+            });
+            if let Some((query, ticket)) = signed {
+                return self.signed_route(&id, &format!("/{path}{query}"), &ticket, parts, body).await;
+            }
             let caller = self.caller(&parts, Auth::Public).await?;
-            let person = caller.viewer.as_ref().map(person);
+            let person = caller.viewer.as_ref().map(acting);
             let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;
             let mut request = Request::from_parts(parts, body);
@@ -144,18 +222,23 @@ pub(super) async fn receive(modules: &modules::Modules, mut body: Body) -> Resul
     Ok(file)
 }
 
+/// Whoever asks, as a module is told of them.
+pub(super) fn acting(v: &Viewer) -> modules::Person {
+    person(&v.account, &v.limits)
+}
+
 /// Who a module is told it acts for.
-fn person(v: &Viewer) -> modules::Person {
-    let limited = !v.account.role.is_adult();
+pub fn person(account: &Account, limits: &Limits) -> modules::Person {
+    let limited = !account.role.is_adult();
     modules::Person {
-        id: v.account.id,
-        name: v.account.display_name.clone().unwrap_or_else(|| v.account.name.clone()),
-        admin: v.is_admin(),
-        profile: limited.then(|| v.account.role.word().to_owned()),
+        id: account.id,
+        name: account.shown_name().to_owned(),
+        admin: account.role == Role::Admin,
+        profile: limited.then(|| account.role.word().to_owned()),
         // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
         // features aren't the module's to see.
         limits: Vec::new(),
-        limited: v.limits.ages.is_some() || v.limits.kinds != KindAges::default() || !v.limits.off.is_empty(),
+        limited: limits.ages.is_some() || limits.kinds != KindAges::default() || !limits.off.is_empty(),
     }
 }
 
@@ -215,7 +298,7 @@ pub(super) fn trouble(e: modules::Error) -> Problem {
 }
 
 /// A module host's problem, as this server says one.
-fn said(p: modules::ModuleProblem) -> Problem {
+pub(super) fn said(p: modules::ModuleProblem) -> Problem {
     let status = StatusCode::from_u16(p.status).unwrap_or(StatusCode::BAD_GATEWAY);
     let problem = Problem::new(status, &p.code, &p.title);
     if p.detail.is_empty() { problem } else { problem.detail(p.detail) }

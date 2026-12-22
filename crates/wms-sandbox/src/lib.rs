@@ -60,7 +60,7 @@ pub struct Policy {
     pub read: Vec<PathBuf>,
     /// The folders it may read, write and remove in.
     pub write: Vec<PathBuf>,
-    /// The programs it may start, by their full paths. Its own is always one.
+    /// The programs it may start, or folders of them, by their full paths. Its own is always one.
     pub run: Vec<PathBuf>,
     /// It may start the programs installed on the system.
     pub tools: bool,

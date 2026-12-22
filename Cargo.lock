@@ -1564,6 +1564,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "http-range-header"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9171a2ea8a68358193d15dd5d70c1c10a2afc3e7e4c5bc92bc9f025cebd7359c"
+
+[[package]]
 name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2264,6 +2270,16 @@ name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
+
+[[package]]
+name = "mime_guess"
+version = "2.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e"
+dependencies = [
+ "mime",
+ "unicase",
+]
 
 [[package]]
 name = "minimal-lexical"
@@ -4239,8 +4255,14 @@ dependencies = [
  "bitflags 2.13.2",
  "bytes",
  "futures-core",
+ "futures-util",
  "http",
  "http-body",
+ "http-body-util",
+ "http-range-header",
+ "httpdate",
+ "mime",
+ "mime_guess",
  "percent-encoding",
  "pin-project-lite",
  "tokio",
@@ -4403,6 +4425,12 @@ dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "unicase"
+version = "2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
 
 [[package]]
 name = "unicode-general-category"
@@ -5458,17 +5486,24 @@ dependencies = [
  "hyper-util",
  "jiff",
  "jsonschema",
+ "percent-encoding",
  "serde",
  "serde_json",
  "socket2",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tower",
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "witty",
+ "witty-api",
  "witty-client-api",
+ "witty-doc",
  "witty-engine",
+ "witty-hostkit",
+ "witty-manifest",
  "witty-screens",
  "wms-api",
  "wms-backup",
@@ -5576,16 +5611,19 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "futures-util",
  "jiff",
  "rusqlite",
  "semver",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
  "witty",
  "witty-api",
  "witty-diag",
@@ -5764,14 +5802,21 @@ dependencies = [
 name = "wms-server"
 version = "0.10.0-alpha"
 dependencies = [
+ "axum",
  "clap",
+ "jiff",
  "mimalloc",
+ "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "windows-service",
+ "witty",
+ "witty-api",
+ "witty-engine",
  "wms-backup",
  "wms-config",
  "wms-core",
@@ -5784,7 +5829,9 @@ dependencies = [
  "wms-media",
  "wms-modules",
  "wms-notify",
+ "wms-play",
  "wms-update",
+ "zip",
 ]
 
 [[package]]

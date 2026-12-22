@@ -42,6 +42,14 @@ impl Locate {
         l.search_dirs = program_dirs();
         l
     }
+
+    /// Where FFmpeg and ffprobe are, those that are there, without starting either.
+    pub fn paths(&self) -> impl Iterator<Item = (&'static str, PathBuf)> {
+        let one = |name, set: &Option<PathBuf>| {
+            Some((name, find(name, set.as_deref(), &self.search_dirs, &self.path_var).ok()??))
+        };
+        [one("ffmpeg", &self.ffmpeg), one("ffprobe", &self.ffprobe)].into_iter().flatten()
+    }
 }
 
 /// The folders FFmpeg may sit in beside the program.

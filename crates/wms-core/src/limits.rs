@@ -367,6 +367,22 @@ impl Limits {
         self.kinds.of(kind).or(self.ages)
     }
 
+    /// Whether something with this rating is allowed, by age alone. `system` is `us-tv`, `mpaa`, `age`, or a games
+    /// board such as `pegi`. A rating we don't know is allowed only to someone with no age limit.
+    pub fn allows_rating(&self, system: &str, value: &str) -> bool {
+        let of_us = || crate::ratings::age_for(&format!("US:{value}"), None);
+        let (kind, age) = match system.trim().to_ascii_lowercase().as_str() {
+            "us-tv" => (MediaKind::Tv, of_us()),
+            "mpaa" => (MediaKind::Film, of_us()),
+            "age" => (MediaKind::Other, value.trim().trim_end_matches('+').parse().ok().filter(|a| *a <= 21)),
+            board if crate::ratings::is_rating_board(board) => {
+                (MediaKind::Game, crate::ratings::board_age(board, value))
+            }
+            _ => (MediaKind::Other, None),
+        };
+        self.ages_for(kind).is_none_or(|limit| age.is_some_and(|age| limit.allows(Some(age))))
+    }
+
     /// Whether a title may be seen. Lists do the same with [`Limits::clause`], and a test holds them to it.
     pub fn allows(&self, title: &Facts<'_>) -> bool {
         if self.blocked.names(title) || (title.kind == MediaKind::Game && !self.can(Feature::Games)) {
@@ -521,6 +537,31 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rating_alone_is_allowed_by_age() {
+        let limited = |age| Limits { ages: Some(AgeLimit { age, unrated: true }), ..Limits::default() };
+        let twelve = limited(12);
+        for (system, value, want) in [
+            ("us-tv", "TV-PG", true),
+            ("us-tv", "TV-14", false),
+            ("mpaa", "PG", true),
+            ("MPAA", "PG-13", false),
+            ("age", "12", true),
+            ("age", "12+", true),
+            ("age", "16", false),
+            ("pegi", "7", true),
+            ("pegi", "18", false),
+            ("mpaa", "Whatever", false),
+            ("moon", "PG", false),
+        ] {
+            assert_eq!(twelve.allows_rating(system, value), want, "{system} {value}");
+            assert!(Limits::default().allows_rating(system, value), "no limit: {system} {value}");
+        }
+        let kinds = KindAges { tv: Some(AgeLimit { age: 17, unrated: false }), ..KindAges::default() };
+        let more_tv = Limits { kinds, ..twelve };
+        assert!(more_tv.allows_rating("us-tv", "TV-14") && !more_tv.allows_rating("mpaa", "R"), "each kind its own");
+    }
 
     const FILM: Facts<'_> = Facts {
         item: Some(10),

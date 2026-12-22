@@ -30,7 +30,20 @@ async fn child() {
         return;
     }
     assert!(!Path::new("crash").exists(), "this version doesn't work");
-    let m = witty::Module::new().routes(witty::web::Router::new()).migrate(|_, to| async move {
+    let later = Path::new("crash-later").exists();
+    assert!(!later || !witty::data().unwrap().join("upgraded").exists(), "this version worked only once");
+    let upgraded = move |_, _| async move {
+        if later {
+            std::fs::write(witty::data().unwrap().join("upgraded"), "").unwrap();
+            // Once the server has heard that it's ready.
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_millis(300));
+                std::process::exit(1);
+            });
+        }
+        Ok(())
+    };
+    let m = witty::Module::new().routes(witty::web::Router::new()).upgrade(upgraded).migrate(|_, to| async move {
         let notes = witty::data().unwrap().join("notes/a.txt");
         let was = std::fs::read_to_string(&notes).unwrap();
         std::fs::write(&notes, "half").unwrap();
@@ -445,10 +458,25 @@ async fn versions_that_were_taken_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_version_that_keeps_failing_makes_way() {
+async fn a_version_that_cant_start_makes_way_at_once() {
     let s = Server::with(&[made("one", "1.0.0")]).await;
     s.install_on("one").await;
     s.shop.offer(&[made("one", "1.1.0").file("crash", "yes"), made("one", "1.0.0")]);
+    s.m.check().await.unwrap();
+    let why = s.install(want("one")).await.unwrap_err().to_string();
+    assert!(why.contains("ONE 1.1.0 couldn't start, so 1.0.0 runs again"), "{why}");
+    let now = s.m.get("one").await.unwrap();
+    assert_eq!((now.version.as_str(), now.enabled), ("1.0.0", true));
+    assert_eq!(s.managed("one").await.failed[0].0, "1.1.0");
+    assert_eq!(s.happened("one").await, ["installed", "turned-on", "updated", "failed", "went-back"]);
+    s.m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_version_that_keeps_failing_makes_way() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    s.shop.offer(&[made("one", "1.1.0").file("crash-later", "yes"), made("one", "1.0.0")]);
     s.m.check().await.unwrap();
     s.install(want("one")).await.unwrap();
     // Five crashes, with a pause after each that doubles from a second.

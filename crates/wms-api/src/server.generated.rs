@@ -592,13 +592,13 @@ pub static OPERATIONS: &[Operation] = &[
         planned: false,
         max_body: None,
     },
-    Operation { id: "listViews", method: "GET", path: "/views", auth: Auth::User, planned: true, max_body: None },
+    Operation { id: "listViews", method: "GET", path: "/views", auth: Auth::User, planned: false, max_body: None },
     Operation {
         id: "signViewAddress",
         method: "POST",
         path: "/modules/{moduleId}/views/{viewName}/sign",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -606,7 +606,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/modules/{moduleId}/storage",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -614,7 +614,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/modules/{moduleId}/storage/{key}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -622,7 +622,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PUT",
         path: "/modules/{moduleId}/storage/{key}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: Some(70000),
     },
     Operation {
@@ -630,7 +630,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "DELETE",
         path: "/modules/{moduleId}/storage/{key}",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -638,7 +638,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "GET",
         path: "/modules/{moduleId}/settings",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: None,
     },
     Operation {
@@ -646,7 +646,7 @@ pub static OPERATIONS: &[Operation] = &[
         method: "PUT",
         path: "/modules/{moduleId}/settings",
         auth: Auth::User,
-        planned: true,
+        planned: false,
         max_body: Some(131072),
     },
     Operation {
@@ -1362,10 +1362,7 @@ pub trait ModulesApi: Host {
         body: ModuleChange,
     ) -> impl Future<Output = Outcome<Module>> + Send;
     /// The views of every module that is on, which of them open items and books, and the routes a view may call.
-    fn list_views(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ViewList>> + Send {
-        let _ = (ctx,);
-        async { Err(rt::Problem::planned("listViews")) }
-    }
+    fn list_views(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<ViewList>> + Send;
     /// A short-lived signed address a view's frame can use without a session: its socket, media and image.
     fn sign_view_address(
         &self,
@@ -1373,29 +1370,20 @@ pub trait ModulesApi: Host {
         module_id: String,
         view_name: String,
         body: ViewSignRequest,
-    ) -> impl Future<Output = Outcome<SignedAddress>> + Send {
-        let _ = (ctx, module_id, view_name, body);
-        async { Err(rt::Problem::planned("signViewAddress")) }
-    }
+    ) -> impl Future<Output = Outcome<SignedAddress>> + Send;
     /// The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
     fn list_module_storage(
         &self,
         ctx: Self::Ctx,
         module_id: String,
-    ) -> impl Future<Output = Outcome<StorageKeys>> + Send {
-        let _ = (ctx, module_id);
-        async { Err(rt::Problem::planned("listModuleStorage")) }
-    }
+    ) -> impl Future<Output = Outcome<StorageKeys>> + Send;
     /// One value this person keeps for a module. 404 when there is none.
     fn get_module_storage(
         &self,
         ctx: Self::Ctx,
         module_id: String,
         key: String,
-    ) -> impl Future<Output = Outcome<StorageValue>> + Send {
-        let _ = (ctx, module_id, key);
-        async { Err(rt::Problem::planned("getModuleStorage")) }
-    }
+    ) -> impl Future<Output = Outcome<StorageValue>> + Send;
     /// Keep a value for a module, in place of what was there.
     fn put_module_storage(
         &self,
@@ -1403,30 +1391,21 @@ pub trait ModulesApi: Host {
         module_id: String,
         key: String,
         body: StorageValue,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, module_id, key, body);
-        async { Err(rt::Problem::planned("putModuleStorage")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// Remove a value. Removing one that isn't there is fine.
     fn remove_module_storage(
         &self,
         ctx: Self::Ctx,
         module_id: String,
         key: String,
-    ) -> impl Future<Output = Outcome<()>> + Send {
-        let _ = (ctx, module_id, key);
-        async { Err(rt::Problem::planned("removeModuleStorage")) }
-    }
+    ) -> impl Future<Output = Outcome<()>> + Send;
     /// A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
     fn get_module_settings(
         &self,
         ctx: Self::Ctx,
         module_id: String,
         query: GetModuleSettingsQuery,
-    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send {
-        let _ = (ctx, module_id, query);
-        async { Err(rt::Problem::planned("getModuleSettings")) }
-    }
+    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send;
     /// Change the settings given, all or none of them. null puts a default back.
     fn save_module_settings(
         &self,
@@ -1434,10 +1413,7 @@ pub trait ModulesApi: Host {
         module_id: String,
         query: SaveModuleSettingsQuery,
         body: ModuleSettingsChange,
-    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send {
-        let _ = (ctx, module_id, query, body);
-        async { Err(rt::Problem::planned("saveModuleSettings")) }
-    }
+    ) -> impl Future<Output = Outcome<ModuleSettings>> + Send;
 }
 
 /// The `playback` operations.

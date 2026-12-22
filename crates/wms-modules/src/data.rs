@@ -120,7 +120,7 @@ fn read_map(c: &Connection, sql: &str, p: impl rusqlite::Params) -> Result<BTree
     Ok(out)
 }
 
-fn server_kept(c: &Connection, module: &str) -> Result<BTreeMap<String, Value>, Failed> {
+pub(crate) fn server_kept(c: &Connection, module: &str) -> Result<BTreeMap<String, Value>, Failed> {
     read_map(c, "SELECT key, value FROM module_settings WHERE module = ?1", [module])
 }
 
@@ -340,5 +340,78 @@ pub(crate) fn put(
 /// Removes an entry. One that isn't there is no error.
 pub(crate) fn delete(tx: &Transaction<'_>, module: &str, key: &str) -> Result<(), Failed> {
     tx.execute("DELETE FROM module_store WHERE module = ?1 AND key = ?2", params![module, key])?;
+    Ok(())
+}
+
+/// Half of a module's settings, the server's or one person's: every value, defaults included and secrets left out, and
+/// which are set, secrets included.
+pub(crate) fn half(
+    c: &Connection,
+    module: &str,
+    s: &Schema,
+    account: Option<i64>,
+) -> Result<(BTreeMap<String, Value>, Vec<String>), Failed> {
+    let mut kept = match account {
+        Some(a) => person_kept(c, module, a)?,
+        None => server_kept(c, module)?,
+    };
+    // A setting an older version had isn't one any more.
+    kept.retain(|k, _| s.property(k).is_some() && s.is_person(k) == account.is_some());
+    let set = kept.keys().cloned().collect();
+    let mut values = s.defaults(account.is_some());
+    values.extend(kept.into_iter().filter(|(k, _)| !s.is_secret(k)));
+    Ok((values, set))
+}
+
+const PERSON_BYTES: &str = "SELECT coalesce(sum(length(CAST(key AS BLOB)) + length(CAST(value AS BLOB))), 0)
+     FROM module_person_store WHERE module = ?1 AND account_id = ?2";
+
+/// The keys a person keeps for a module, and the bytes they and their values take.
+pub(crate) fn person_keys(c: &Connection, module: &str, account: i64) -> Result<(Vec<String>, i64), Failed> {
+    let sql = "SELECT key FROM module_person_store WHERE module = ?1 AND account_id = ?2 ORDER BY key";
+    let mut q = c.prepare_cached(sql)?;
+    let keys = q.query_map(params![module, account], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok((keys, c.query_row(PERSON_BYTES, params![module, account], |r| r.get(0))?))
+}
+
+/// A value a person keeps for a module, as JSON.
+pub(crate) fn person_value(c: &Connection, module: &str, account: i64, key: &str) -> Result<String, Failed> {
+    let sql = "SELECT value FROM module_person_store WHERE module = ?1 AND account_id = ?2 AND key = ?3";
+    let found = c.query_row(sql, params![module, account, key], |r| r.get(0)).optional()?;
+    found.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("nothing is kept as {key:?}")).into())
+}
+
+/// Keeps a value for a person. A module keeps at most [`MOST_BYTES`] for each.
+pub(crate) fn put_person_value(
+    tx: &Transaction<'_>,
+    module: &str,
+    account: i64,
+    key: &str,
+    value: &Value,
+) -> Result<(), Failed> {
+    let text = value.to_string();
+    if text.len() > MOST_VALUE {
+        let what = format!("a value is at most {MOST_VALUE} bytes as JSON, and this one is {}", text.len());
+        return Err(Problem::new(413, "WM3003", "The value is too large", what).into());
+    }
+    tx.execute(
+        "INSERT INTO module_person_store (module, account_id, key, value) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (module, account_id, key) DO UPDATE SET value = ?4",
+        params![module, account, key, text],
+    )?;
+    let bytes: i64 = tx.query_row(PERSON_BYTES, params![module, account], |r| r.get(0))?;
+    if bytes > MOST_BYTES {
+        // The whole change is taken back with the error.
+        let what = format!("a module keeps at most {MOST_BYTES} bytes for each person");
+        let full = Problem::new(409, "WM4021", "The view's storage is full", what);
+        return Err(full.fix("Remove what the view no longer needs.").into());
+    }
+    Ok(())
+}
+
+/// Removes a value a person keeps. One that isn't there is no error.
+pub(crate) fn remove_person_value(tx: &Transaction<'_>, module: &str, account: i64, key: &str) -> Result<(), Failed> {
+    let sql = "DELETE FROM module_person_store WHERE module = ?1 AND account_id = ?2 AND key = ?3";
+    tx.execute(sql, params![module, account, key])?;
     Ok(())
 }

@@ -3,7 +3,11 @@
 
 //! What the box around a module's program lets it do, from what its manifest asks for and an administrator granted.
 
-use std::path::{Path, PathBuf};
+use crate::{folders::Picked, native::on_path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 use witty_manifest::Manifest;
 use wms_sandbox::{Network, Policy};
 
@@ -21,6 +25,12 @@ pub(crate) struct Given<'a> {
     pub(crate) host: &'a str,
     /// The port of its way out, when it has one.
     pub(crate) way_out: Option<u16>,
+    /// The folders an administrator picked in its settings.
+    pub(crate) folders: &'a Picked,
+    /// The folder of the native files that were checked for it.
+    pub(crate) native: Option<&'a Path>,
+    /// The server's own tools, by name.
+    pub(crate) tools: &'a BTreeMap<String, PathBuf>,
 }
 
 /// The limits of a program that was granted `capabilities`.
@@ -35,14 +45,25 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
     p.write.extend(given.data.map(Path::to_owned));
     if let Some(asked) = granted("programs") {
         for name in &asked.programs {
-            if name.starts_with("tool:") {
+            if let Some(tool) = name.strip_prefix("tool:") {
                 p.tools = true;
+                // Where `listTools` says it is, which may be none of the system's folders.
+                p.run.extend(given.tools.get(tool).cloned().or_else(|| on_path(tool)));
             } else {
                 // By its path in the package, or its name among the package's programs for this system.
                 let places = [given.package.join(name), given.package.join("bin").join(platform).join(name)];
                 p.run.extend(places.into_iter().filter(|f| f.is_file()));
             }
         }
+    }
+    if granted("native.run").is_some() {
+        p.run.extend(given.native.map(Path::to_owned));
+    }
+    if granted("files.read").is_some() {
+        p.read.extend_from_slice(&given.folders.read);
+    }
+    if granted("files.write").is_some() {
+        p.write.extend_from_slice(&given.folders.write);
     }
     if let Some(asked) = granted("devices") {
         p.devices.clone_from(&asked.devices);
@@ -100,6 +121,9 @@ mod tests {
             sockets: Path::new("/s"),
             host: "/run/host.sock",
             way_out,
+            folders: &Picked { read: vec!["/films".into()], write: vec!["/recordings".into()] },
+            native: Some(Path::new("/n")),
+            tools: &BTreeMap::from([("ffmpeg".to_owned(), PathBuf::from("/server/ffmpeg"))]),
         };
         policy(&m, &granted, "linux-x64", &given)
     }
@@ -117,6 +141,24 @@ mod tests {
         let p = limits(asks, &["network", "programs", "devices"], Some(4000));
         assert_eq!(p.network, Network::Open { tcp: vec![], udp: vec![] });
         assert!(p.tools && p.devices == ["tuner"]);
+    }
+
+    #[test]
+    fn picked_folders_native_files_and_the_servers_tools_are_each_asked_for() {
+        let asks = json!([
+            {"capability":"programs","why":"It converts.","programs":["tool:ffmpeg"]},
+            {"capability":"native.run","why":"It plays."},
+            {"capability":"files.read","why":"It reads."},
+            {"capability":"files.write","why":"It records."}
+        ]);
+        let has = |all: &[PathBuf], one: &str| all.iter().any(|p| p == Path::new(one));
+        let none = limits(asks.clone(), &[], None);
+        assert!(none.run.is_empty() && !has(&none.read, "/films") && !has(&none.write, "/recordings"));
+        let p = limits(asks.clone(), &["files.read"], None);
+        assert!(has(&p.read, "/films") && !has(&p.write, "/films") && !has(&p.write, "/recordings"));
+        let p = limits(asks, &["programs", "native.run", "files.write"], None);
+        assert!(has(&p.run, "/server/ffmpeg") && has(&p.run, "/n") && has(&p.write, "/recordings"));
+        assert!(!has(&p.read, "/films"));
     }
 
     #[test]

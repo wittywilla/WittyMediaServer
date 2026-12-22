@@ -340,7 +340,8 @@ async fn a_titles_own_file_is_sent_whole_or_in_pieces() {
             (&headers["content-type"], &headers["x-content-type-options"]),
             (&mime.parse().unwrap(), &"nosniff".parse().unwrap())
         );
-        assert_eq!(headers.contains_key("content-security-policy"), mime != "application/pdf", "{name}");
+        let shut = headers["content-security-policy"].to_str().unwrap().contains("sandbox");
+        assert_eq!(shut, mime != "application/pdf", "{name}");
         let part = [("range", "bytes=6-8")];
         let (status, headers, body) =
             server.bytes("GET", &path, Some(token.expose()), &part, bytes::Bytes::new()).await;
@@ -496,11 +497,11 @@ async fn pictures_are_credited_and_looked_at_before_they_are_chosen() {
         (status.as_u16(), kind, body.to_vec())
     };
     let at = |p: std::path::PathBuf| p.to_string_lossy().into_owned();
-    for (src, shown) in [
-        ("https://pictures.example/shown.png".to_owned(), png(1)),
-        (kept.clone(), png(4)),
-        (at(films.join("poster.png")), png(5)),
-    ] {
+    // One from the web is written again before it is kept, so only its kind is known.
+    let (status, kind, body) = look("https://pictures.example/shown.png", token.expose()).await;
+    assert_eq!((status, kind.as_str()), (200, "image/jpeg"));
+    assert!(wms_pictures::sniff(&body).is_some());
+    for (src, shown) in [(kept.clone(), png(4)), (at(films.join("poster.png")), png(5))] {
         assert_eq!(look(&src, token.expose()).await, (200, "image/png".to_owned(), shown), "{src}");
     }
     for src in [

@@ -207,8 +207,15 @@ impl Server {
         Client::new(Wire { extra: vec![("host", "media-box.lan")], ..self.wire() })
     }
 
-    /// Makes the first account, `owner`, and a client signed in as it.
+    /// Makes the first account, `owner`, finishes first-run setup, and gives a client signed in as it.
     pub async fn owner(&self) -> Client<Wire> {
+        let owner = self.founder().await;
+        owner.finish_first_run().await.unwrap();
+        owner
+    }
+
+    /// The same, with first-run setup still going on.
+    pub async fn founder(&self) -> Client<Wire> {
         let first = FirstAccount {
             name: "owner".into(),
             password: PASSWORD.into_secret(),

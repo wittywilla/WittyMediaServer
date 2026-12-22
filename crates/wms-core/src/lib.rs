@@ -95,6 +95,9 @@ pub enum Error {
     /// It clashes with how things are.
     #[error("{0}")]
     Conflict(&'static str),
+    /// First-run setup isn't finished, so only its administrator gets in.
+    #[error("This server isn't set up yet. Its owner finishes setup in a web browser first.")]
+    SetupUnfinished,
     /// A value can't be used.
     #[error("{message}")]
     Invalid {

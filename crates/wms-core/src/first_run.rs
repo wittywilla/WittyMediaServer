@@ -6,6 +6,9 @@
 //! First run is finished once an administrator says so. A server with accounts and no record of first run at all was
 //! set up without one (an account made another way, or data from before first run was recorded), and counts as
 //! finished: nobody who can sign in is sent through setup again.
+//!
+//! Until it is finished only administrators can sign in, to finish it, and no device can ask to be let in with a code:
+//! an app never opens on a server that is half set up.
 
 use std::collections::BTreeMap;
 
@@ -99,7 +102,7 @@ pub struct FirstRun {
 }
 
 /// Whether first run is finished.
-fn complete(c: &Connection) -> Result<bool, Error> {
+pub(crate) fn complete(c: &Connection) -> Result<bool, Error> {
     Ok(!accounts::none(c)? && get(c, DONE)?.as_deref() != Some("0"))
 }
 

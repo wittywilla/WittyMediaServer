@@ -24,6 +24,12 @@ def accounts(t):
         a = anon.raw("POST", "/setup/account", {"name": "intruder", "password": PASSWORD, "device": DEVICE})
         assert a.status in (403, 409), f"a second first account was allowed: {a!r}"
 
+    @t.step(["RT4-028"], "apps wait until setup is finished")
+    def _():
+        early = anon.raw("POST", "/pairings", {"device": DEVICE, "platform": "tv"})
+        assert early.status == 503 and early.code == "setup_unfinished", early
+        assert t.admin.post("/setup/finish").json["complete"], "setup isn't finished"
+
     @t.step(["RT2-080"], "the administrator's own account")
     def _():
         me = t.admin.get("/me").json

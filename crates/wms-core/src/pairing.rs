@@ -100,10 +100,13 @@ fn tidy(code: &str) -> String {
 }
 
 impl Core {
-    /// A code for a device that wants to sign in.
-    pub fn start_pairing(&self, device: &str, platform: &str, address: IpAddr) -> Result<Pairing, Error> {
+    /// A code for a device that wants to sign in. None is given before first-run setup is finished.
+    pub async fn start_pairing(&self, device: &str, platform: &str, address: IpAddr) -> Result<Pairing, Error> {
         // Someone will read these to decide, so nothing in them may hide.
         let (device, platform) = (clean_name(device, "/device")?, clean_name(platform, "/platform")?);
+        if !self.first_run().await?.complete {
+            return Err(Error::SetupUnfinished);
+        }
         let (id, secret) = (token(12)?, token(32)?);
         let expires_at = now() + LIFETIME.as_secs() as i64;
         let code = self.inner.pairings.with(|waiting| {

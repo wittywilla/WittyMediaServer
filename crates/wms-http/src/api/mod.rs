@@ -73,6 +73,9 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         core::Error::Conflict(_) => {
             Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
         }
+        core::Error::SetupUnfinished => {
+            Problem::new(StatusCode::SERVICE_UNAVAILABLE, "setup_unfinished", "This server isn't set up yet").detail(words)
+        }
         core::Error::Invalid { field, .. } => {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)
         }

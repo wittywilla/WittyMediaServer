@@ -360,7 +360,8 @@ impl AccountsApi for App {
     }
 
     async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {
-        let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).map_err(problem)?;
+        let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).await;
+        let made = made.map_err(problem)?;
         let core::Pairing { id, code, secret, expires_at } = made;
         Ok(Pairing { id, code, secret: secret.into(), expires_at: when(expires_at) }.into())
     }

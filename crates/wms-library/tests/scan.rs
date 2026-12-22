@@ -402,6 +402,24 @@ async fn creator_videos_know_their_creator() {
     assert_eq!(rows, vec![vec!["A Day Out", "Maker", "Series"], vec!["Solo", "Maker", "-"]]);
 }
 
+// LIB-098: shorts and music videos are grouped with their creator too; a music video's name may say who.
+#[tokio::test]
+async fn shorts_and_music_videos_know_their_creator() {
+    let w = world().await;
+    let (shorts, videos) = (w.folder("shorts"), w.folder("musicvideos"));
+    big(&shorts.join("Maker/A Short One.mp4"), 2000);
+    big(&videos.join("Ada Lowe - Dawn.mp4"), MB6);
+    let a = w.add(LibraryKind::Shorts, &[&shorts]).await;
+    let b = w.add(LibraryKind::Musicvideos, &[&videos]).await;
+    let s = w.scanner(ScanConfig::default());
+    scan(&s, a, ScanMode::Changes).await;
+    scan(&s, b, ScanMode::Changes).await;
+    assert_eq!(
+        w.rows("SELECT title, artist FROM items ORDER BY title").await,
+        vec![vec!["A Short One", "Maker"], vec!["Dawn", "Ada Lowe"]]
+    );
+}
+
 #[tokio::test]
 async fn commercials_keep_small_files_and_stay_hidden() {
     let w = world().await;
@@ -411,6 +429,9 @@ async fn commercials_keep_small_files_and_stay_hidden() {
     let s = w.scanner(ScanConfig::default());
     scan(&s, id, ScanMode::Changes).await;
     assert_eq!(w.rows("SELECT title, year, hidden FROM items").await, vec![vec!["2000 Hearthside Sale", "2000", "1"]]);
+    let browsed = w.library.items(&w.admin, Query::default()).await.unwrap();
+    let searched = w.library.items(&w.admin, Query { search: Some("Hearthside".into()), ..Query::default() }).await;
+    assert_eq!((browsed.total, searched.unwrap().total), (0, 0));
 }
 
 #[tokio::test]

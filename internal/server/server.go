@@ -23,7 +23,6 @@ import (
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
 	"github.com/wittywilla/wittymediaserver/internal/bufpool"
-	"github.com/wittywilla/wittymediaserver/internal/channels"
 	"github.com/wittywilla/wittymediaserver/internal/config"
 	"github.com/wittywilla/wittymediaserver/internal/db"
 	"github.com/wittywilla/wittymediaserver/internal/diagnose"
@@ -32,7 +31,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/identity"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/libtranscode"
-	"github.com/wittywilla/wittymediaserver/internal/livetv"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/metrics"
 	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
@@ -102,17 +100,12 @@ type Server struct {
 	ModuleStores *modmgr.Stores  // the store's pages; nil with Modules
 	// Discovery announces the server on the home network; nil when it can't
 	// be reached from other devices.
-	Discovery interface{ Refresh() }
-	HTTPS     *remote.HTTPS     // the HTTPS port; nil until StartRemote
-	Conns     *remote.ConnLimit // open connections on both ports; nil for none
-	Mapper    *portmap.Keeper   // automatic port mapping; nil until StartRemote
-	// Channels and Live TV (see api_channels.go, api_tuners.go).
-	Channels   *channels.Store
-	TV         *livetv.Manager
-	silent     sync.Map  // tuner channels whose sound can't be decoded here
-	logoMisses sync.Map  // channel logos and sites that gave nothing lately, and when to try again
-	lyricsDown sync.Map  // online lyrics sources that couldn't be reached lately, and when: see askOnline
-	sdui       sduiState // ui_config.json and recent renders: see api_sdui.go
+	Discovery  interface{ Refresh() }
+	HTTPS      *remote.HTTPS     // the HTTPS port; nil until StartRemote
+	Conns      *remote.ConnLimit // open connections on both ports; nil for none
+	Mapper     *portmap.Keeper   // automatic port mapping; nil until StartRemote
+	lyricsDown sync.Map          // online lyrics sources that couldn't be reached lately, and when: see askOnline
+	sdui       sduiState         // ui_config.json and recent renders: see api_sdui.go
 
 	mux        *http.ServeMux
 	logins     loginLimiter
@@ -164,8 +157,6 @@ type Server struct {
 	diag             *diagnose.Manager // WittyDiagnoser, started when first wanted
 	logoOnce         sync.Once
 	logoSvc          *library.Logos // the logo service, made when first wanted
-	// When the guide last told it about tuner channels: see noteTunerLogos.
-	tunerLogosNoted atomic.Int64
 
 	// WittyRemote and watch parties: see api_remote_control.go and api_syncplay.go.
 	remoteCtl remoteCtl
@@ -226,11 +217,6 @@ func (s *Server) StartMetadata() {
 	s.startNotifications(context.Background())
 	s.startKaraokeLibrary()
 	s.Scanner.OnScanned = func() {
-		logging.Go("channel suggestions", func() { // ready before the channels page asks
-			if err := s.Channels.WarmSuggestions(context.Background()); err != nil {
-				s.Log.Warn("could not make channel suggestions", "cat", "channels", "err", err)
-			}
-		}, "cat", "channels")
 		s.logos().Kick()
 		s.Scanner.KickListings()
 		s.hostEvents().publish("scan.finished", nil) // modules of API 5 hear of it (host_api.go)
@@ -633,7 +619,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/share/{token}/hls/{id}/playlist.m3u8", s.handleShareHLSPlaylist)
 	m.HandleFunc("GET /api/share/{token}/hls/{id}/seg/{n}", s.handleShareHLSSegment)
 
-	s.channelRoutes(m)
+	m.Handle("GET /api/time", a(s.handleServerTime))
 	s.useScanModules()
 	s.diagnoseRoutes(m)
 	s.metaFolderRoutes(m)

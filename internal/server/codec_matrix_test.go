@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
-	"github.com/wittywilla/wittymediaserver/internal/channels"
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 )
@@ -126,98 +125,6 @@ func TestCodecMatrix(t *testing.T) {
 		ts.HLS.StopAll()
 	}
 
-	// Live TV: one channel plays the host, then each sample from its start as a commercial would come,
-	// then the host again, then the sample joined part way (a tune-in in the middle of a programme).
-	type step struct {
-		id       string
-		in       *hls.LiveInput
-		duration float64
-	}
-	host := itemOf(made["host"])
-	var steps []step
-	add := func(id string, item int64, off, dur float64) {
-		in, err := ts.itemLiveInput(ctx, &channels.Programme{ItemID: item}, off, dur, ffmpeg.Quality{}, 0, true)
-		if err != nil {
-			// A programme that can't be played gets the channel's card (shiftedFeed); a sample that
-			// can't be played at all is a failure of its own.
-			if id != "host" && !strings.Contains(id, "cut-short") {
-				note(id, fmt.Sprintf("live at %.1f s: %v", off, err))
-			}
-			in = &hls.LiveInput{InputArgs: hls.SlateInput(), Slate: true, Duration: dur, AudioIndex: -1}
-		}
-		in.Duration = dur
-		steps = append(steps, step{id: id, in: in, duration: dur})
-	}
-	for _, s := range samples {
-		p := made[s.id]
-		if p == "" {
-			continue
-		}
-		// Into it from another programme, out of it into itself joined part way, and out of that
-		// into the next host: every kind of join a channel makes.
-		add("host", host, 2, 1.2)
-		add(s.id, itemOf(p), 0, 1.2)
-		join := 2.2
-		if strings.Contains(s.id, "cut-short") {
-			join = 7 // past where its picture ends
-		}
-		add(s.id, itemOf(p), join, 1.2)
-	}
-	var next int
-	runs := map[int]string{} // run number: what it played
-	done := make(chan struct{})
-	ls, err := ts.HLS.EnsureLive(hls.LiveSpec{ID: "lib-matrix", SegmentSec: 2, WindowSec: 3600, IdleSec: 3600, Feed: func(fctx context.Context, _ time.Time) (*hls.LiveInput, error) {
-		mu.Lock()
-		i := next
-		next++
-		mu.Unlock()
-		if i >= len(steps) {
-			close(done)
-			<-fctx.Done()
-			return nil, fctx.Err()
-		}
-		mu.Lock()
-		runs[i+1] = steps[i].id
-		mu.Unlock()
-		in := *steps[i].in
-		return &in, nil
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ts.HLS.StopAllLive()
-	wait := time.Duration(len(steps))*4*time.Second + time.Minute
-	select {
-	case <-done:
-	case <-time.After(wait):
-		t.Fatalf("the channel stopped at step %d of %d: %v", next, len(steps), ls.Err())
-	}
-	if err := ls.Err(); err != nil {
-		t.Fatalf("the channel failed: %v", err)
-	}
-	// Every segment of every run: H.264 and stereo AAC at 48 kHz, decoded from start to end without a complaint.
-	files, _ := filepath.Glob(filepath.Join(ls.Dir, "r*-*.ts"))
-	sort.Strings(files)
-	runOf := regexp.MustCompile(`r(\d{5})-\d+\.ts$`)
-	perRun := map[int]int{}
-	for _, f := range files {
-		m := runOf.FindStringSubmatch(f)
-		if m == nil {
-			continue
-		}
-		var run int
-		fmt.Sscan(strings.TrimLeft(m[1], "0"), &run)
-		perRun[run]++
-		id := runs[run]
-		if r := checkLiveSegment(tools, f); r != "" {
-			note(id, fmt.Sprintf("live run %d (%s): %s", run, filepath.Base(f), r))
-		}
-	}
-	for run, id := range runs {
-		if perRun[run] == 0 && id != "" {
-			note(id, fmt.Sprintf("live run %d made no segment", run))
-		}
-	}
 	var lines []string
 	for _, s := range samples {
 		switch {
@@ -230,7 +137,7 @@ func TestCodecMatrix(t *testing.T) {
 			t.Errorf("%s (%s): %s", s.id, s.what, strings.Join(results[s.id], "; "))
 		}
 	}
-	t.Logf("\n| sample | what | normal playback and live TV |\n|---|---|---|\n%s", strings.Join(lines, "\n"))
+	t.Logf("\n| sample | what | normal playback |\n|---|---|---|\n%s", strings.Join(lines, "\n"))
 }
 
 // h264AAC: a converted stream's segment is H.264 with AAC (or MP3) sound, or a picture alone.
@@ -243,32 +150,6 @@ func h264AAC(p *ffmpeg.Probe) string {
 		if a.CodecName != "aac" && a.CodecName != "mp3" {
 			return "the sound is " + a.CodecName
 		}
-	}
-	return ""
-}
-
-// checkLiveSegment: the house format of a live channel, decoded without a complaint.
-func checkLiveSegment(tools *ffmpeg.Tools, f string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	p, err := tools.ProbeFile(ctx, f)
-	if err != nil {
-		return "doesn't read: " + err.Error()
-	}
-	v := p.Video()
-	if v == nil || v.CodecName != "h264" {
-		return "no H.264 picture"
-	}
-	if v.PixFmt != "yuv420p" && v.PixFmt != "yuvj420p" {
-		return "picture in " + v.PixFmt
-	}
-	a := p.Audio()
-	if len(a) != 1 || a[0].CodecName != "aac" || a[0].Channels != 2 || a[0].SampleRate != "48000" {
-		return fmt.Sprintf("sound isn't stereo AAC at 48 kHz: %+v", a)
-	}
-	out, err := exec.CommandContext(ctx, tools.FFmpeg, "-hide_banner", "-v", "error", "-i", f, "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-").CombinedOutput()
-	if err != nil || len(strings.TrimSpace(string(out))) > 0 {
-		return fmt.Sprintf("doesn't decode cleanly: %v %s", err, trimBody(string(out)))
 	}
 	return ""
 }

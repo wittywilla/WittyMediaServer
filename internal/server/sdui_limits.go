@@ -50,7 +50,7 @@ var profileHides = map[string]struct{ features, modules []string }{
 
 // liveTVHides is the same for an account that doesn't see Live TV at all.
 var liveTVHides = struct{ features, modules []string }{
-	features: []string{"live-tv", "live-tv-stream-tokens", "tv-favourites", "tv-reminders", "recordings"},
+	features: []string{"live-tv", "recordings"},
 	modules:  []string{"wittytv", "wittytuner"},
 }
 

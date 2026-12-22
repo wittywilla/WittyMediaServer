@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/wittywilla/wittymediaserver/internal/library"
-	"github.com/wittywilla/wittymediaserver/internal/livetv"
 	"github.com/wittywilla/wittymediaserver/internal/notify"
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
 )
@@ -143,23 +142,6 @@ func TestNotificationsNewEpisodesFollowLimits(t *testing.T) {
 	ts.newEpisodesSince(ctx, tv)
 	if l := notesOf(t, ts, admin); len(l.Notes) != 2 || l.Notes[0].Title != "2 new episodes of The Show" {
 		t.Errorf("two at once: %+v", l)
-	}
-}
-
-func TestNotificationsRecordingGoesToWhoeverSetItUp(t *testing.T) {
-	ts := newTestServer(t)
-	_, admin := ts.user(t, "boss", "adult", true, "")
-	bob, adult := ts.user(t, "bob", "adult", false, "")
-	ts.noteRecording(livetv.Recording{ID: 7, UserID: bob.ID, Title: "The News", Channel: "One"}, "done", "")
-	if l := notesOf(t, ts, adult); len(l.Notes) != 1 || l.Notes[0].Title != "Recorded: The News" || l.Notes[0].Body != "One" {
-		t.Fatalf("bob: %+v", l)
-	}
-	if len(notesOf(t, ts, admin).Notes) != 0 {
-		t.Error("an administrator heard of bob's recording")
-	}
-	ts.noteRecording(livetv.Recording{ID: 8, Title: "Nobody's"}, "failed", "the disk it records to is nearly full")
-	if l := notesOf(t, ts, admin); len(l.Notes) != 1 || l.Notes[0].Kind != notify.Recordings {
-		t.Errorf("admin: %+v", l)
 	}
 }
 

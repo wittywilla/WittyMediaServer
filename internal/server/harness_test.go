@@ -7,17 +7,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
-
-	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
-	"github.com/wittywilla/wittymediaserver/internal/modules/modtest"
-	"github.com/wittywilla/wittymediaserver/internal/modules/photoengine"
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
 	"github.com/wittywilla/wittymediaserver/internal/config"
@@ -25,7 +24,9 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
-	"github.com/wittywilla/wittymediaserver/internal/livetv"
+	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
+	"github.com/wittywilla/wittymediaserver/internal/modules/modtest"
+	"github.com/wittywilla/wittymediaserver/internal/modules/photoengine"
 	"github.com/wittywilla/wittymediaserver/internal/themes"
 )
 
@@ -145,7 +146,61 @@ func (ts *testServer) item(t *testing.T, it *library.Item) *library.Item {
 
 func init() {
 	modtest.Wire = func(m *modmgr.Manager) {
-		livetv.SetDirectory(livetv.RemoteDirectory{R: modmgr.Tuners{M: m}, CheckInput: modmgr.CheckInput})
 		library.SetPhotoEngine(photoengine.PhotoEngine{M: m})
 	}
+}
+
+// bareServer is a whole server with no libraries, an admin and a Kids profile.
+func bareServer(t *testing.T) (h http.Handler, admin, kid string, s *Server) {
+	t.Helper()
+	dir := t.TempDir()
+	d, err := dbtest.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr := hls.NewManager(&ffmpeg.Tools{Encoders: map[string]bool{}}, t.TempDir(), 2, slog.Default())
+	s = &Server{Cfg: &config.Config{DataDir: dir}, DB: d, Log: slog.Default(), Tools: &ffmpeg.Tools{}, Store: &library.Store{DB: d}, Auth: &auth.Service{DB: d}, HLS: mgr}
+	h = s.Handler()
+	t.Cleanup(func() {
+		s.Close()
+		d.Close()
+	})
+	ctx := context.Background()
+	if _, err := s.Auth.CreateUser(ctx, "boss", "correct horse", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Auth.CreateProfile(ctx, "kid", "", auth.KindKids, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	admin, _, err = s.Auth.Login(ctx, "boss", "correct horse", "t", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kid, _, err = s.Auth.Login(ctx, "kid", "", "t", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h, admin, kid, s
+}
+
+// bareCall sends a request from a device on the home network.
+func bareCall(h http.Handler, method, path, token, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.RemoteAddr = "192.168.1.50:4000"
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+// logoPicture is a small PNG.
+func logoPicture(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }

@@ -15,7 +15,6 @@ import (
 
 	"github.com/wittywilla/wittymediaserver/internal/auth"
 	"github.com/wittywilla/wittymediaserver/internal/i18n"
-	"github.com/wittywilla/wittymediaserver/internal/livetv"
 	"github.com/wittywilla/wittymediaserver/internal/logging"
 	"github.com/wittywilla/wittymediaserver/internal/notify"
 	"github.com/wittywilla/wittymediaserver/internal/tasks"
@@ -56,9 +55,6 @@ func (s *Server) wireNotify() {
 	s.notes = notify.New(s.DB, s.Log)
 	s.noteOut = &notify.Sender{DB: s.DB, Log: s.Log, MailServer: s.mailServer, ServerName: func() string { return s.ServerName(context.Background()) }}
 	s.notes.Out = s.noteOut.Enqueue
-	if s.TV != nil {
-		s.TV.OnRecorded = s.noteRecording
-	}
 }
 
 // startNotifications sends on what's queued for channels, and looks for updates to tell
@@ -142,27 +138,6 @@ func (t taskEnds) End(task tasks.Task) {
 	}
 	body := strings.TrimSpace(task.Error + " " + task.Fix)
 	t.s.notes.Send(ctx, t.s.noteAdmins(ctx), notify.Note{Kind: notify.Scans, Title: title, Body: body, Link: "/settings/libraries"}, "scan:"+task.ID)
-}
-
-// noteRecording tells whoever set a recording up (or, for one nobody owns now, the
-// administrators) that it has finished or failed.
-func (s *Server) noteRecording(r livetv.Recording, status, msg string) {
-	ctx := context.Background()
-	to := []int64{r.UserID}
-	if r.UserID == 0 {
-		to = s.noteAdmins(ctx)
-	} else if u, err := s.Auth.User(ctx, r.UserID); err != nil || u == nil {
-		to = s.noteAdmins(ctx)
-	}
-	n := notify.Note{Kind: notify.Recordings, Link: "/tv/recordings"}
-	if status == "done" {
-		n.Title = "Recorded: " + r.Title
-		n.Body = strings.Trim(r.Channel+" · "+r.Sub, " ·")
-	} else {
-		n.Title = "Recording failed: " + r.Title
-		n.Body = msg
-	}
-	s.notes.Send(ctx, to, n, "rec:"+strconv.FormatInt(r.ID, 10)+":"+status)
 }
 
 // noteNewEpisodes tells each profile that may open a show of the episodes a scan found for it.

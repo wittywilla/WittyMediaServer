@@ -4,7 +4,7 @@
 """A long soak run: hours of ordinary use, watching for slow leaks and slow answers.
 
 Starts a test server with its own data folder and the demo media, keeps it busy the way a
-household would (music with lyrics, a library channel, a 1080p transcode, a
+household would (music with lyrics, a 1080p transcode, a
 scan every 30 minutes, the web app's pages in a loop from several clients), and records
 every minute: the Go heap and the process's memory, goroutines, open files, FFmpeg
 processes, and how long /api/health and a library page take to answer. It fails when any
@@ -217,7 +217,7 @@ def listing(out):
     if isinstance(out, list):
         return out
     if isinstance(out, dict):
-        for k in ("items", "songs", "channels"):
+        for k in ("items", "songs"):
             if isinstance(out.get(k), list):
                 return out[k]
     return []
@@ -344,43 +344,8 @@ def transcode(srv, run, lib):
         run.sleep(random.uniform(20, 60))
     loop(run, "transcode", one)
 
-def channel(srv, run, libs):
-    st, g = srv.call("GET", "/api/guide")
-    chans = listing(g)
-    if not chans:
-        st, sug = srv.call("GET", "/api/channels/suggestions")
-        tries = [(s["name"], s["definition"]) for s in (sug if isinstance(sug, list) else [])[:5]]
-        # With no metadata there are no suggestions: everything in the video libraries will do.
-        video = [libs[n] for n in ("TV", "Movies") if n in libs]
-        if video:
-            tries.append(("Soak", {"mode": "simple", "rules": {"libraries": video, "allowUnrated": True}}))
-        for name, definition in tries:
-            st, out = srv.call("POST", "/api/channels", {"name": name, "enabled": True, "definition": definition})
-            if st == 200:
-                st, g = srv.call("GET", "/api/guide")
-                chans = listing(g)
-                break
-            run.note("a channel couldn't be made: %s" % str(out)[:160])
-    if not chans:
-        run.note("no channel could be made: the channel is left out")
-        return
-    key = chans[0]["key"]
-    viewer = "soak-" + secrets.token_hex(4)
-
-    def one():
-        st, t = srv.call("GET", "/api/tv/%s/tune?viewer=%s" % (key, viewer), timeout=60)
-        run.did("channel: tune", st in (200, 503))
-        if st == 503:  # still starting
-            run.sleep(5)
-            return
-        if st == 200 and isinstance(t, dict) and t.get("url"):
-            hls(srv, run, t["url"], 180)
-        srv.call("POST", "/api/tv/%s/leave?viewer=%s" % (key, viewer))
-        run.sleep(random.uniform(30, 90))
-    loop(run, "channel", one)
-
 def pages(srv, run, libs, n):
-    paths = ["/", "/api/status", "/api/home", "/api/libraries", "/api/guide", "/api/system/tasks"]
+    paths = ["/", "/api/status", "/api/home", "/api/libraries", "/api/system/tasks"]
     for lid in libs.values():
         paths += ["/api/items?library=%d&limit=60" % lid, "/api/items?library=%d&limit=60&sort=added" % lid]
     if "Music" in libs:
@@ -591,7 +556,6 @@ def main():
         music(srv, run, libs["Music"])
     if "Movies" in libs:
         transcode(srv, run, libs["Movies"])
-    channel(srv, run, libs)
     pages(srv, run, libs, args.clients)
     scans(srv, run, libs, args.scan_every)
 

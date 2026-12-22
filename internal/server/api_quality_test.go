@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"net/http/httptest"
-	"regexp"
 	"slices"
 	"testing"
 
@@ -74,9 +73,5 @@ func TestStreamQualityPrefsAndLimits(t *testing.T) {
 	q, h := ts.quality(r)
 	if cap := ffmpeg.ParseRate(q.CapRate); h != 480 || cap <= 0 || cap > 1500000 {
 		t.Errorf("a 1080p choice under a 480p, 1.5 Mbps limit: height %d, cap %q", h, q.CapRate)
-	}
-	// Stream IDs name the choice only in characters they allow.
-	if tag := ts.streamTag(r); !regexp.MustCompile(`^-q[0-9a-z-]+$`).MatchString(tag) {
-		t.Errorf("stream tag %q", tag)
 	}
 }

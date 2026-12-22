@@ -30,7 +30,7 @@ use crate::{
     Error, Inner, Installed, Modules, Row,
     fetch::Reach,
     platform, rows, said,
-    stores::{Store, fingerprint, gone, label},
+    stores::{Store, cleared, fingerprint, gone, label},
 };
 
 /// How many lines of what happened are kept.
@@ -523,7 +523,9 @@ fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// Runs work on files where it doesn't hold anything else up.
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, Error> + Send + 'static) -> Result<T, Error> {
+pub(crate) async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
+) -> Result<T, Error> {
     tokio::task::spawn_blocking(work).await.map_err(|e| Error::Invalid(format!("it broke off: {e}")))?
 }
 
@@ -1015,7 +1017,7 @@ impl Modules {
             self.halt(&id).await;
         }
         std::fs::create_dir_all(self.0.root.join(&id))?;
-        gone(&target)?;
+        cleared(target.clone()).await?;
         std::fs::rename(&staged.dir, &target)?;
         drop(scratch);
         let store = origin.store.clone();
@@ -1228,7 +1230,10 @@ impl Modules {
             for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
                 let name = entry.file_name();
                 if !keep.iter().flatten().any(|v| name.to_str() == Some(v)) {
-                    gone(&entry.path())?;
+                    // The change itself is made by now, and the next one tidies again.
+                    if let Err(error) = cleared(entry.path()).await {
+                        tracing::warn!(module = id, %error, "files of an older version couldn't be removed");
+                    }
                 }
             }
         }
@@ -1544,13 +1549,13 @@ impl Modules {
             note(tx, &row, "removed", Some(&was.version), &by, (!keep_data).then_some("Its data went too."))
         });
         write.await?;
-        gone(&self.0.root.join(id))?;
-        gone(&self.0.before.join(id))?;
-        gone(&self.0.events.join(id))?;
+        cleared(self.0.root.join(id)).await?;
+        cleared(self.0.before.join(id)).await?;
+        cleared(self.0.events.join(id)).await?;
         if keep_data {
             return Ok(());
         }
-        gone(&self.0.data.join(id))?;
+        cleared(self.0.data.join(id)).await?;
         let row = id.to_owned();
         let forget = |tx: &Transaction<'_>| {
             tx.execute("DELETE FROM module_data_format WHERE module = ?1", [row])?;

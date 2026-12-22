@@ -2735,60 +2735,28 @@ export const listModules = (http: Http, options?: Options): Promise<ModuleList> 
 /** Turn a module on, agreeing to the capabilities in grants, or off. 400 when it asks for one that isn't optional and wasn't agreed to. */
 export const setModule = (http: Http, moduleId: string, body: ModuleChange, options?: Options): Promise<Module> => http.json('PUT', `/modules/${segment(moduleId)}`, body, options)
 
-/**
- * The views of every module that is on, which of them open items and books, and the routes a view may call.
- *
- * Not built yet.
- */
+/** The views of every module that is on, which of them open items and books, and the routes a view may call. */
 export const listViews = (http: Http, options?: Options): Promise<ViewList> => http.json('GET', '/views', undefined, options)
 
-/**
- * A short-lived signed address a view's frame can use without a session: its socket, media and image.
- *
- * Not built yet.
- */
+/** A short-lived signed address a view's frame can use without a session: its socket, media and image. */
 export const signViewAddress = (http: Http, moduleId: string, viewName: string, body: ViewSignRequest, options?: Options): Promise<SignedAddress> => http.json('POST', `/modules/${segment(moduleId)}/views/${segment(viewName)}/sign`, body, options)
 
-/**
- * The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.
- *
- * Not built yet.
- */
+/** The keys this person keeps for a module (a view's witty.storage.keys), and how much they take. */
 export const listModuleStorage = (http: Http, moduleId: string, options?: Options): Promise<StorageKeys> => http.json('GET', `/modules/${segment(moduleId)}/storage`, undefined, options)
 
-/**
- * One value this person keeps for a module. 404 when there is none.
- *
- * Not built yet.
- */
+/** One value this person keeps for a module. 404 when there is none. */
 export const getModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<StorageValue> => http.json('GET', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
 
-/**
- * Keep a value for a module, in place of what was there.
- *
- * Not built yet.
- */
+/** Keep a value for a module, in place of what was there. */
 export const putModuleStorage = (http: Http, moduleId: string, key: string, body: StorageValue, options?: Options): Promise<void> => http.none('PUT', `/modules/${segment(moduleId)}/storage/${segment(key)}`, body, options)
 
-/**
- * Remove a value. Removing one that isn't there is fine.
- *
- * Not built yet.
- */
+/** Remove a value. Removing one that isn't there is fine. */
 export const removeModuleStorage = (http: Http, moduleId: string, key: string, options?: Options): Promise<void> => http.none('DELETE', `/modules/${segment(moduleId)}/storage/${segment(key)}`, undefined, options)
 
-/**
- * A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.
- *
- * Not built yet.
- */
+/** A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on. */
 export const getModuleSettings = (http: Http, moduleId: string, query: GetModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('GET', `/modules/${segment(moduleId)}/settings${search(query)}`, undefined, options)
 
-/**
- * Change the settings given, all or none of them. null puts a default back.
- *
- * Not built yet.
- */
+/** Change the settings given, all or none of them. null puts a default back. */
 export const saveModuleSettings = (http: Http, moduleId: string, body: ModuleSettingsChange, query: SaveModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('PUT', `/modules/${segment(moduleId)}/settings${search(query)}`, body, options)
 
 /**

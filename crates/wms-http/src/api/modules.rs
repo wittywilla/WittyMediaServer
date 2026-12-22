@@ -44,13 +44,13 @@ impl ModulesApi for App {
 
     async fn list_module_storage(&self, caller: Caller, module_id: String) -> Outcome<StorageKeys> {
         let account = caller.viewer()?.account.id;
-        let (keys, bytes) = self.running_modules()?.stored_keys(&module_id, account).await.map_err(said)?;
+        let (keys, bytes) = self.running_modules()?.kept_keys(&module_id, account).await.map_err(said)?;
         Ok(StorageKeys { keys, bytes }.into())
     }
 
     async fn get_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<StorageValue> {
         let account = caller.viewer()?.account.id;
-        let json = self.running_modules()?.stored(&module_id, account, &key).await.map_err(said)?;
+        let json = self.running_modules()?.kept_value(&module_id, account, &key).await.map_err(said)?;
         Ok(StorageValue { json }.into())
     }
 
@@ -62,13 +62,13 @@ impl ModulesApi for App {
         body: StorageValue,
     ) -> Outcome<()> {
         let account = caller.viewer()?.account.id;
-        self.running_modules()?.store(&module_id, account, &key, &body.json).await.map_err(said)?;
+        self.running_modules()?.keep_value(&module_id, account, &key, &body.json).await.map_err(said)?;
         Ok(().into())
     }
 
     async fn remove_module_storage(&self, caller: Caller, module_id: String, key: String) -> Outcome<()> {
         let account = caller.viewer()?.account.id;
-        self.running_modules()?.unstore(&module_id, account, &key).await.map_err(said)?;
+        self.running_modules()?.drop_value(&module_id, account, &key).await.map_err(said)?;
         Ok(().into())
     }
 

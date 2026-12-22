@@ -260,13 +260,7 @@ impl Modules {
     }
 
     /// Opens the module's side of a socket a view was given `ticket` for, which works once.
-    pub async fn open_socket(
-        &self,
-        id: &str,
-        person: Person,
-        pass: &Pass,
-        ticket: &str,
-    ) -> Result<Opened, Problem> {
+    pub async fn open_socket(&self, id: &str, person: Person, pass: &Pass, ticket: &str) -> Result<Opened, Problem> {
         let Use::Socket(target) = &pass.what else { return Err(refused("it isn't for a socket")) };
         let m = self.module_on(id)?;
         let none = || Problem::new(404, "WM3007", "There is no such operation", target.clone());
@@ -289,21 +283,21 @@ impl Modules {
     }
 
     /// The keys a person keeps for a module, in order, and the bytes they take.
-    pub async fn stored_keys(&self, id: &str, account: i64) -> Result<(Vec<String>, i64), Problem> {
+    pub async fn kept_keys(&self, id: &str, account: i64) -> Result<(Vec<String>, i64), Problem> {
         self.module_on(id)?;
         let module = id.to_owned();
         Ok(self.0.db.read(move |c| data::person_keys(c, &module, account)).await?)
     }
 
     /// A value a person keeps for a module, as JSON.
-    pub async fn stored(&self, id: &str, account: i64, key: &str) -> Result<String, Problem> {
+    pub async fn kept_value(&self, id: &str, account: i64, key: &str) -> Result<String, Problem> {
         self.module_on(id)?;
         let (module, key) = (id.to_owned(), key.to_owned());
         Ok(self.0.db.read(move |c| data::person_value(c, &module, account, &key)).await?)
     }
 
     /// Keeps a value, given as JSON, for a person of a module.
-    pub async fn store(&self, id: &str, account: i64, key: &str, json: &str) -> Result<(), Problem> {
+    pub async fn keep_value(&self, id: &str, account: i64, key: &str, json: &str) -> Result<(), Problem> {
         self.module_on(id)?;
         data::key_fits(key)?;
         let value: Value =
@@ -313,7 +307,7 @@ impl Modules {
     }
 
     /// Removes a value a person keeps for a module. One that isn't there is no error.
-    pub async fn unstore(&self, id: &str, account: i64, key: &str) -> Result<(), Problem> {
+    pub async fn drop_value(&self, id: &str, account: i64, key: &str) -> Result<(), Problem> {
         self.module_on(id)?;
         let (module, key) = (id.to_owned(), key.to_owned());
         Ok(self.0.db.write(move |tx| data::remove_person_value(tx, &module, account, &key)).await?)
@@ -323,7 +317,8 @@ impl Modules {
     async fn installed_schema(&self, id: &str) -> Result<(Option<Arc<data::Schema>>, Vec<SettingsPage>), Problem> {
         let asked = id.to_owned();
         let row = self.0.db.read(move |c| rows(c, Some(&asked))).await.map_err(db)?.pop();
-        let row = row.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no module {id}")))?;
+        let row =
+            row.ok_or_else(|| Problem::new(404, "WM4001", "It isn't there", format!("there is no module {id}")))?;
         let m = self.manifest(id, &row.version).map_err(db)?;
         let s = schema(&self.0.root.join(id).join(&row.version), &m).map_err(db)?;
         Ok((s.map(Arc::new), m.settings_pages))

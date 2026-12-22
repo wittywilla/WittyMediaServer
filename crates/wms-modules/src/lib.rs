@@ -31,8 +31,8 @@ pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
 };
-pub use views::{Address, Changed, Pass, Sheet, Use, Views};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
+pub use views::{Address, Changed, Pass, Sheet, Use, Views};
 
 use axum::{
     body::Body,

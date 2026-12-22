@@ -116,7 +116,7 @@ impl App {
         };
         let made = self.running_modules()?.sign_view(module, view, v.session, &person(v), &what).map_err(said)?;
         let url = Secret::new(format!("{BASE_PATH}/modules/{module}{}", made.path));
-        Ok(SignedAddress { url, expires_at: made.expires }.into())
+        Ok(SignedAddress { url, expires_at: made.expires.to_string() }.into())
     }
 
     pub(super) async fn module_sheet(&self, c: &Caller, id: &str, of: ModuleSettingsScope) -> Outcome<ModuleSettings> {
@@ -241,7 +241,8 @@ fn plain(file: &str) -> Option<std::path::PathBuf> {
 fn authority(uri: &Uri, headers: &HeaderMap) -> Result<String, Problem> {
     let name = headers.get(header::HOST).and_then(|h| h.to_str().ok()).or_else(|| uri.authority().map(|a| a.as_str()));
     let fits = |n: &&str| {
-        !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':' | b'[' | b']'))
+        !n.is_empty()
+            && n.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':' | b'[' | b']'))
     };
     name.filter(fits).map(str::to_owned).ok_or_else(|| bad("The server's name can't be read from the request."))
 }

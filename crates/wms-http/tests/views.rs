@@ -82,8 +82,7 @@ fn module(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
 }
 
 fn pack(to: &Path, files: &[(String, Vec<u8>)]) {
-    let list: String =
-        files.iter().map(|(n, b)| format!("{}  {n}\n", wms_update::verify::sha256_hex(b))).collect();
+    let list: String = files.iter().map(|(n, b)| format!("{}  {n}\n", wms_update::verify::sha256_hex(b))).collect();
     let mut z = zip::ZipWriter::new(std::fs::File::create(to).unwrap());
     let options = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
     for (name, bytes) in files.iter().chain([&("META-INF/DIGESTS".to_owned(), list.into_bytes())]) {
@@ -106,7 +105,8 @@ async fn start() -> (Server, Client<Wire>, Client<Wire>) {
     let by = wms_modules::Actor::default();
     server.modules.install(&file, &by).await.unwrap();
     owner.set_module("echo", &ModuleChange { enabled: true, grants: vec![] }).await.unwrap();
-    let ada = NewAccount { name: "ada".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    let ada =
+        NewAccount { name: "ada".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
     owner.create_account(&ada).await.unwrap();
     let ada = server.sign_in("ada").await;
     (server, owner, ada)
@@ -160,7 +160,8 @@ async fn a_view_is_listed_and_its_files_load_without_a_session() {
     assert!(rules.contains(&format!("script-src http://{}{url} ", server.address)), "{rules}");
     assert!(rules.contains("https://tiles.example.org"), "{rules}");
     let (status, headers, _) = get(&server, &format!("{url}app.js")).await;
-    assert_eq!((status, &headers[header::CONTENT_TYPE]), (StatusCode::OK, "text/javascript"));
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "text/javascript");
     assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*", "its scripts load in a frame of another origin");
 
     // Nothing else of the package, and nothing with another signature or for another use.

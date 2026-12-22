@@ -12,7 +12,7 @@ use axum::{
 use bytes::Bytes;
 use futures_util::stream;
 use http::{HeaderName, HeaderValue, header};
-use witty_client_api::types::{EventKind, ServerEvent};
+use witty_client_api::types::{EventKind, ModuleSettingsScope, ServerEvent};
 use wms_core::{Change, Events};
 
 use crate::api::{self, problem};

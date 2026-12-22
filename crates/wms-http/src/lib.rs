@@ -154,12 +154,17 @@ impl App {
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
-        Router::new().nest(BASE_PATH, api).route("/api/kit/{file}", routing::get(pages::kit)).fallback(pages::answer).layer(middleware::from_fn(every_answer)).layer(
-            CompressionLayer::new().compress_when(
-                tower_http::compression::DefaultPredicate::new()
-                    .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
-            ),
-        )
+        Router::new()
+            .nest(BASE_PATH, api)
+            .route("/api/kit/{file}", routing::get(pages::kit))
+            .fallback(pages::answer)
+            .layer(middleware::from_fn(every_answer))
+            .layer(
+                CompressionLayer::new().compress_when(
+                    tower_http::compression::DefaultPredicate::new()
+                        .and(tower_http::compression::predicate::NotForContentType::const_new("application/zip")),
+                ),
+            )
     }
 }
 

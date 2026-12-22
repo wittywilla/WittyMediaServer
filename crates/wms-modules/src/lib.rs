@@ -39,6 +39,7 @@ mod jobs;
 mod library_calls;
 mod lifecycle;
 mod live;
+mod local_store;
 mod manage;
 mod native;
 mod plays;
@@ -64,6 +65,7 @@ pub use after_update::{AfterUpdate, Choice, Situation, Standing};
 pub use channels::{Channels, Due, Followed, Installs, Moved, Newest, Wait, WaitReason};
 pub use copies::Prepared;
 pub use jobs::ModuleJob;
+pub use local_store::{LOCAL, LocalStore};
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
@@ -376,6 +378,8 @@ pub struct Setup {
     pub no_forks: bool,
     /// Modules only change on disk, as the server isn't running: none is started.
     pub still: bool,
+    /// A module store that is a folder on this computer. Only whoever starts the server names one.
+    pub local_store: Option<LocalStore>,
     /// The server's own tools a module may ask to start, by name, such as its FFmpeg.
     pub tools: BTreeMap<String, PathBuf>,
     /// WittyTuner may run a program of the owner's as a tuner. Only the server's own environment says so.
@@ -627,7 +631,17 @@ impl Modules {
 
     /// The same, set up as the server is.
     pub async fn open_with(db: Db, folder: &Path, version: &str, setup: Setup) -> Result<Modules, Error> {
-        let Setup { launcher, only_official, no_forks, still, command, tools, tuner_commands, tuner_files } = setup;
+        let Setup {
+            launcher,
+            only_official,
+            no_forks,
+            still,
+            local_store,
+            command,
+            tools,
+            tuner_commands,
+            tuner_files,
+        } = setup;
         std::fs::create_dir_all(folder)?;
         let tuner_files = tuner_folders(&tuner_files, folder);
         db.area(wms_notify::area()).await?;
@@ -714,6 +728,7 @@ impl Modules {
             uploads: RwLock::default(),
         }));
         m.keep_official_store().await?;
+        m.keep_local_store(local_store, !still).await?;
         m.0.db.read(data::hide_kept).await?;
         m.end_cut_off_run().await?;
         if still {

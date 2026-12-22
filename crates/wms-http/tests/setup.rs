@@ -188,8 +188,8 @@ async fn install(server: &Server, id: &str, name: &str) {
     std::fs::write(&key, private).unwrap();
     witty_engine::pack::sign(&file, Path::new(&key)).unwrap();
     let modules = Modules::open(server.db.clone(), &server.data, VERSION).await.unwrap();
-    modules.install(&file).await.unwrap();
-    modules.set(id, true, vec![]).await.unwrap();
+    modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    modules.set(id, true, vec![], &wms_modules::Actor::default()).await.unwrap();
     modules.stop().await;
 }
 

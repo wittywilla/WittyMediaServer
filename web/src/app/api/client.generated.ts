@@ -128,6 +128,8 @@ export interface FirstAccount {
   /** What to call this device in the list of sessions. */
   device: string
   setupCode?: string
+  /** Whether the first-run notice was read and accepted. */
+  acknowledgedLegal?: boolean
 }
 
 export interface Credentials {
@@ -1922,6 +1924,50 @@ export interface NameMark {
   text?: string
 }
 
+/** A step of first-run setup. */
+export type SetupStep = 'welcome' | 'account' | 'modules' | 'media' | 'look' | 'ready' | (string & {})
+
+export interface FirstRun {
+  complete: boolean
+  /** Every step, in order. */
+  steps: SetupStep[]
+  step: SetupStep
+  /** The steps done, in order. */
+  done: SetupStep[]
+  /** The address of the setup page, on the name the request was sent to. */
+  url?: string
+}
+
+export interface FirstRunSave {
+  step: SetupStep
+  done: SetupStep[]
+}
+
+/** waiting: nothing was decided, or the step changed since. later: put off. done: gone through. */
+export type ModuleStepState = 'waiting' | 'later' | 'done' | (string & {})
+
+export type ModuleStepOutcome = 'later' | 'done' | (string & {})
+
+export interface ModuleStepChange {
+  state: ModuleStepOutcome
+}
+
+export interface ModuleStep {
+  module: string
+  moduleName: string
+  step: string
+  label: string
+  /** Where to find the step once it is put off, in the module's words. */
+  later?: string
+  /** A step with a new version is waiting again. */
+  version: number
+  state: ModuleStepState
+}
+
+export interface ModuleStepList {
+  steps: ModuleStep[]
+}
+
 export interface EpisodeLayoutChoice {
   layout: EpisodeLayout
 }
@@ -2578,6 +2624,9 @@ export const LIMITS = {
   },
   NameMark: {
     text: { maxLength: 8 },
+  },
+  FirstRunSave: {
+    done: { maxItems: 12 },
   },
   StoreInstall: {
     store: { maxLength: 64 },
@@ -3587,6 +3636,21 @@ export const getSettings = (http: Http, options?: Options): Promise<Settings> =>
 
 /** Change the settings that are given, all or none of them, and leave the others. */
 export const changeSettings = (http: Http, body: SettingsChange, options?: Options): Promise<Settings> => http.json('PATCH', '/settings', body, options)
+
+/** Where first-run setup is. */
+export const getFirstRun = (http: Http, options?: Options): Promise<FirstRun> => http.json('GET', '/setup', undefined, options)
+
+/** Save the step first-run setup is on, and the steps done. */
+export const saveFirstRun = (http: Http, body: FirstRunSave, options?: Options): Promise<FirstRun> => http.json('PUT', '/setup', body, options)
+
+/** Finish first-run setup. Once finished, asking again changes nothing. */
+export const finishFirstRun = (http: Http, options?: Options): Promise<FirstRun> => http.json('POST', '/setup/finish', undefined, options)
+
+/** The setup steps the installed modules declare, and what became of each. */
+export const listModuleSteps = (http: Http, options?: Options): Promise<ModuleStepList> => http.json('GET', '/setup/module-steps', undefined, options)
+
+/** Put a module's setup step off, or record it as done. 404 for a step no installed module declares. */
+export const setModuleStep = (http: Http, moduleId: string, stepId: string, body: ModuleStepChange, options?: Options): Promise<void> => http.none('PUT', `/setup/module-steps/${segment(moduleId)}/${segment(stepId)}`, body, options)
 
 /** How one show's episodes are listed, and the server's usual way. */
 export const getShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<ShowEpisodeLayout> => http.json('GET', `/shows/${segment(showId)}/episode-layout`, undefined, options)

@@ -64,6 +64,12 @@ impl Args {
     fn s(&mut self, a: impl AsRef<OsStr>) {
         self.0.push(a.as_ref().to_owned());
     }
+    /// A place FFmpeg writes to. It works out where the init segment goes from the playlist's path, and on Windows
+    /// it only knows a folder by a forward slash: with backslashes the init segment lands in the working folder.
+    fn out(&mut self, path: impl AsRef<std::path::Path>) {
+        let text = path.as_ref().to_string_lossy().replace('\\', "/");
+        self.0.push(text.into());
+    }
     fn all<I: IntoIterator<Item = S>, S: AsRef<OsStr>>(&mut self, items: I) {
         for i in items {
             self.s(i);
@@ -258,8 +264,8 @@ pub fn command_line(spec: &Spec, from_seg: u32, p: &CommandParams<'_>) -> Comman
     a.all(["-hls_list_size", "0", "-hls_flags", "temp_file+independent_segments", "-start_number"]);
     a.s(from_seg.to_string());
     a.s("-hls_segment_filename");
-    a.s(p.dir.join(format!("seg%05d{SEGMENT_EXT}")));
-    a.s(p.dir.join(format!("ffmpeg-{from_seg}.m3u8")));
+    a.out(p.dir.join(format!("seg%05d{SEGMENT_EXT}")));
+    a.out(p.dir.join(format!("ffmpeg-{from_seg}.m3u8")));
     let encoder = if spec.copy_video { "copy".to_string() } else { enc.codec.clone() };
     CommandLine { args: a.0, encoder }
 }

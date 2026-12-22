@@ -25,10 +25,7 @@ use axum::{
 use http::{HeaderValue, Method, StatusCode, header};
 use tempfile::{NamedTempFile, TempDir};
 use tokio::io::AsyncWriteExt;
-use wms_api::{
-    Host, OPERATIONS, Problem,
-    rt::{DRAIN_MOST, Upload},
-};
+use wms_api::{Host, OPERATIONS, Problem, rt::Upload};
 use wms_modules::{UploadMeta, UploadReader};
 
 use crate::App;
@@ -278,12 +275,7 @@ pub(crate) async fn before_router(State(app): State<App>, request: Request, next
         Ok(answer) => answer,
         Err(problem) => {
             // Whatever the reason, what is left of the body is read first, or the connection is closed after the answer.
-            let all = upload.drain(DRAIN_MOST).await;
-            let mut answer = problem.into_response();
-            if !all {
-                answer.headers_mut().insert(header::CONNECTION, HeaderValue::from_static("close"));
-            }
-            answer
+            upload.refuse(problem).await.into_response()
         }
     }
 }

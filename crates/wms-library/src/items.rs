@@ -470,6 +470,8 @@ pub struct ItemPicture {
     pub location: String,
     /// The role it was kept as (a backdrop that falls back to the poster says `poster`).
     pub role: String,
+    /// Whether it is inside the file at `location`, a song, and has to be taken out of it ([`crate::song_cover`]).
+    pub embedded: bool,
 }
 
 /// The file a title is played from, for taking a frame of it.
@@ -612,21 +614,22 @@ impl Library {
                     roots.push(r?);
                 }
                 for want in wanted {
-                    let found: Option<String> = c
+                    let found: Option<(String, String)> = c
                         .query_row(
-                            "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = ?2",
+                            "SELECT location, source FROM item_pictures WHERE item_id = ?1 AND role = ?2",
                             wms_db::rusqlite::params![id, want],
-                            |r| r.get(0),
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
                         .optional()?;
-                    let Some(location) = found else { continue };
+                    let Some((location, source)) = found else { continue };
                     // Inside the library's folders as the disk has them now: a link out of them leads nowhere.
                     let inside = location.starts_with("cache:")
                         || std::fs::canonicalize(&location).is_ok_and(|real| {
                             roots.iter().any(|root| std::fs::canonicalize(root).is_ok_and(|r| real.starts_with(r)))
                         });
                     if inside {
-                        return Ok(Some(ItemPicture { location, role: (*want).to_owned() }));
+                        let embedded = source == "embedded" && !location.starts_with("cache:");
+                        return Ok(Some(ItemPicture { location, role: (*want).to_owned(), embedded }));
                     }
                 }
                 Ok(None)

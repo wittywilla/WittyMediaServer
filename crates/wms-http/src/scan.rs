@@ -394,7 +394,8 @@ impl Scan {
         // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
         let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
         let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
-        let online = wms_library::Online::new(Arc::clone(&fetch), images.clone());
+        let mut online = wms_library::Online::new(Arc::clone(&fetch), images.clone());
+        online.ffmpeg = ffmpeg.clone();
         let shared = Arc::new(Shared {
             core,
             library: library.clone(),

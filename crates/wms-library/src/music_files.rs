@@ -9,17 +9,19 @@
 use std::{
     collections::HashSet,
     fs::File,
+    hash::{DefaultHasher, Hash, Hasher},
     io::Read,
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 
 use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
-use wms_pictures::{ImageCache, MAX_PICTURE_BYTES};
+use wms_pictures::{ImageCache, MAX_PICTURE_BYTES, Slots};
 use wms_scan::sidecars::loudness::{self, Gains};
 use wms_scan::subtitles::decode_text;
 
-use crate::{Error, Library, browse_music};
+use crate::{Error, Ffmpeg, Library, browse_music};
 
 /// The most of a text file that is read.
 const MAX_TEXT: u64 = 512 << 10;
@@ -71,8 +73,8 @@ pub struct PictureData {
     pub mime: &'static str,
     /// The bytes.
     pub data: Vec<u8>,
-    /// The picture's file or `cache:` reference. None for one taken out of a song's file.
-    pub location: Option<String>,
+    /// The picture's file or `cache:` reference, to make smaller copies of.
+    pub location: String,
 }
 
 /// The kind of an extra by its name.
@@ -246,13 +248,75 @@ fn mime_of(data: &[u8]) -> Option<&'static str> {
 
 fn picture_at(path: &Path) -> Option<PictureData> {
     let data = read_whole(path, MAX_PICTURE_BYTES as u64)?;
-    Some(PictureData { mime: mime_of(&data)?, data, location: Some(path.to_string_lossy().into_owned()) })
+    Some(PictureData { mime: mime_of(&data)?, data, location: path.to_string_lossy().into_owned() })
 }
 
 /// A picture kept in the image cache.
 pub(crate) fn cached_picture(images: &ImageCache, reference: &str) -> Option<PictureData> {
     let data = images.read(reference.strip_prefix("cache:")?).ok()?;
-    Some(PictureData { mime: mime_of(&data)?, data, location: Some(reference.to_owned()) })
+    Some(PictureData { mime: mime_of(&data)?, data, location: reference.to_owned() })
+}
+
+/// How many covers are taken out of songs at once: each may hold a large picture, or run FFmpeg.
+static COVER_TURNS: LazyLock<Slots> = LazyLock::new(|| Slots::new(2));
+
+/// The cover inside a song's file, kept in the image cache: its `cache:` reference, or nothing when the file holds no
+/// picture that can be had. MP3, FLAC and MP4 are read here; other formats need FFmpeg.
+///
+/// The kept copy is found again by the file's path, size and date, so the song is only opened again when it changes.
+/// The caller has checked that the file may be read. This blocks: call it off the async threads.
+pub fn song_cover(images: &ImageCache, song: &Path, ffmpeg: Option<&Ffmpeg>) -> Option<String> {
+    let meta = std::fs::metadata(song).ok().filter(std::fs::Metadata::is_file)?;
+    let mut key = DefaultHasher::new();
+    (song, meta.len(), meta.modified().ok()).hash(&mut key);
+    let notes = images.dir().join("song-covers");
+    let note = notes.join(format!("{:016x}", key.finish()));
+    // An empty note: FFmpeg looked, and there was nothing.
+    let kept = || {
+        let name = std::fs::read_to_string(&note).ok()?;
+        if name.is_empty() {
+            return Some(None);
+        }
+        images.path_of(&name).is_ok_and(|p| p.is_file()).then(|| Some(format!("cache:{name}")))
+    };
+    if let Some(found) = kept() {
+        return found;
+    }
+    let _turn = COVER_TURNS.take();
+    // Another request may have taken it out while this one waited.
+    if let Some(found) = kept() {
+        return found;
+    }
+    std::fs::create_dir_all(&notes).ok()?;
+    let native = wms_scan::music::embedded_picture_file(song).ok().flatten().and_then(|p| images.put(&p.data).ok());
+    let native = native.map(|kept| kept.name);
+    let taken = match (native, ffmpeg) {
+        (Some(name), _) => Some(name),
+        (None, Some(run)) => ffmpeg_cover(images, song, &note.with_extension("part"), run),
+        // Not noted: FFmpeg may be there next time.
+        (None, None) => return None,
+    };
+    let name = taken.as_deref().unwrap_or_default();
+    if let Err(error) = wms_pictures::write_atomic(&note, name.as_bytes()) {
+        tracing::warn!(%error, "couldn't note where a song's cover is kept");
+    }
+    taken.map(|name| format!("cache:{name}"))
+}
+
+/// The attached picture of a file as it is, by way of FFmpeg.
+fn ffmpeg_cover(images: &ImageCache, song: &Path, out: &Path, run: &Ffmpeg) -> Option<String> {
+    let args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"]
+        .into_iter()
+        .map(str::to_owned)
+        .chain([format!("file:{}", song.to_str()?)])
+        .chain(["-map", "0:v:0", "-frames:v", "1", "-c:v", "copy", "-f", "image2", "-update", "1"].map(str::to_owned))
+        .chain([out.to_str()?.to_owned()])
+        .collect();
+    let ran = run(&args);
+    let data = read_whole(out, MAX_PICTURE_BYTES as u64);
+    let _ = std::fs::remove_file(out);
+    ran.ok()?;
+    images.put(&data?).ok().map(|kept| kept.name)
 }
 
 /// Where the pictures of an artist may be, as the database has them.
@@ -312,7 +376,7 @@ impl ArtistPlaces {
     }
 
     /// A cover of one of their albums, to stand in.
-    pub(crate) fn cover(&self, images: &ImageCache) -> Option<PictureData> {
+    pub(crate) fn cover(&self, images: &ImageCache, ffmpeg: Option<&Ffmpeg>) -> Option<PictureData> {
         let roots = &self.song.as_ref()?.roots;
         self.covers.iter().find_map(|(source, location)| {
             if location.starts_with("cache:") {
@@ -320,8 +384,7 @@ impl ArtistPlaces {
             }
             let path = inside(Path::new(location), roots)?;
             if source == "embedded" {
-                let found = wms_scan::music::embedded_picture_file(&path).ok().flatten()?;
-                return Some(PictureData { mime: mime_of(&found.data)?, data: found.data, location: None });
+                return cached_picture(images, &song_cover(images, &path, ffmpeg)?);
             }
             picture_at(&path)
         })

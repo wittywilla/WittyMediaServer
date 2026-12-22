@@ -101,7 +101,18 @@ impl ScreensApi for App {
                 .ok_or_else(none)?
             }
             Some(found) => {
-                let location = found.location;
+                let mut location = found.location;
+                // A cover inside a song is taken out first; the file is inside the library, as `item_picture` saw.
+                if found.embedded {
+                    let (images, ffmpeg) = (scan.online().images.clone(), scan.ffmpeg());
+                    location = tokio::task::spawn_blocking(move || {
+                        lib::song_cover(&images, std::path::Path::new(&location), ffmpeg.as_ref())
+                    })
+                    .await
+                    .ok()
+                    .flatten()
+                    .ok_or_else(none)?;
+                }
                 let original = pictures.path_of(&location).ok_or_else(none)?;
                 let store = scan.pictures_handle();
                 let at = original.clone();

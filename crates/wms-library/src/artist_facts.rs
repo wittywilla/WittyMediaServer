@@ -12,7 +12,7 @@ use wms_metadata::{Fetch, Request, artists};
 use wms_pictures::{ImageCache, store_fetched};
 
 use crate::music_files::{PictureData, blocking, cached_picture};
-use crate::{Error, Library};
+use crate::{Error, Ffmpeg, Library};
 
 /// When a lookup that found nothing is made again.
 const ASK_AGAIN_SECS: i64 = 30 * 24 * 3600;
@@ -31,6 +31,8 @@ pub struct Online {
     pub images: ImageCache,
     /// Where Wikipedia's page summaries are asked.
     pub summary_url: String,
+    /// Takes covers out of the songs this server can't read itself, when there is an FFmpeg.
+    pub ffmpeg: Option<Ffmpeg>,
     /// One lookup at a time.
     one: Arc<tokio::sync::Mutex<()>>,
 }
@@ -44,7 +46,7 @@ impl std::fmt::Debug for Online {
 impl Online {
     /// Lookups through `fetch`, pictures kept in `images`.
     pub fn new(fetch: Arc<dyn Fetch>, images: ImageCache) -> Online {
-        Online { fetch, images, summary_url: artists::SUMMARY_URL.to_owned(), one: Arc::default() }
+        Online { fetch, images, summary_url: artists::SUMMARY_URL.to_owned(), ffmpeg: None, one: Arc::default() }
     }
 
     /// The picture at a web address, fetched and kept: its cache reference.
@@ -183,6 +185,7 @@ impl Library {
         let places = self.artist_places(viewer, artist).await?;
         let kept = self.kept_facts(places.name.trim().to_lowercase()).await?;
         let (images, picture) = (online.images.clone(), kept.as_ref().and_then(|k| k.picture.clone()));
+        let ffmpeg = online.ffmpeg.clone();
         if kept.as_ref().is_none_or(Kept::old) {
             // For next time: this picture doesn't wait on the internet.
             let (library, online, name) = (self.clone(), online.clone(), places.name.clone());
@@ -196,7 +199,7 @@ impl Library {
             places
                 .folder_picture()
                 .or_else(|| picture.and_then(|p| cached_picture(&images, &p)))
-                .or_else(|| places.cover(&images))
+                .or_else(|| places.cover(&images, ffmpeg.as_ref()))
                 .ok_or(Error::NotFound)
         })
         .await

@@ -143,3 +143,121 @@ async fn music_is_browsed_liked_and_read_over_http() {
     let away = server.raw("GET", &format!("{BASE_PATH}/music/songs"), None, None).await;
     assert_eq!(away.0, StatusCode::UNAUTHORIZED);
 }
+
+/// A PNG of one colour.
+fn png(side: u32, shade: u8) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(side, side, image::Rgb([shade, 0, 0]))
+        .write_to(&mut out, image::ImageFormat::Png)
+        .unwrap();
+    out.into_inner()
+}
+
+/// An MP3 with `cover` as its front cover.
+fn mp3_with(cover: &[u8]) -> Vec<u8> {
+    let synchsafe = |n: usize| [21, 14, 7, 0].map(|shift| (n >> shift & 0x7F) as u8);
+    let body: Vec<u8> = [b"\0image/png\0\x03\0".as_slice(), cover].concat();
+    let frame: Vec<u8> = [b"APIC".as_slice(), &synchsafe(body.len()), &[0, 0], &body].concat();
+    [b"ID3\x04\0\0".as_slice(), &synchsafe(frame.len()), &frame, &[0xFF, 0xFB, 0x90, 0x00]].concat()
+}
+
+/// Gives the album a cover that is inside this song, as the scan records it.
+async fn embedded_cover(server: &Server, song: &std::path::Path) {
+    let at = song.to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT OR REPLACE INTO item_pictures (item_id, role, source, location)
+                 VALUES (2, 'cover', 'embedded', ?1)",
+                [at],
+            )
+            .map(|_| ())
+            .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+}
+
+/// The album's poster at a size: its status, and the picture's width and red shade.
+async fn poster(server: &Server, token: &str, query: &str) -> (StatusCode, u32, u8) {
+    let path = format!("{BASE_PATH}/pictures/2-poster{query}");
+    let (status, _, body) = server.bytes("GET", &path, Some(token), &[], Default::default()).await;
+    if status != StatusCode::OK {
+        return (status, 0, 0);
+    }
+    let picture = image::load_from_memory(&body).unwrap().to_rgb8();
+    (status, picture.width(), picture.get_pixel(0, 0)[0])
+}
+
+/// The shade of a picture that has been through JPEG is near, not exact.
+fn near(got: u8, want: u8) -> bool {
+    got.abs_diff(want) < 8
+}
+
+#[tokio::test]
+async fn a_cover_inside_a_song_is_a_picture_like_any_other() {
+    let server = Server::start().await;
+    server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let music = shelf(&server).await;
+    let song = music.join("Tin Lantern/Harbour/01.mp3");
+    std::fs::write(&song, mp3_with(&png(800, 200))).unwrap();
+    embedded_cover(&server, &song).await;
+
+    assert_eq!(poster(&server, token, "").await, (StatusCode::OK, 800, 200));
+    let (status, width, shade) = poster(&server, token, "?w=300").await;
+    assert!(status == StatusCode::OK && width == 320 && near(shade, 200), "{status} {width} {shade}");
+    let path = format!("{BASE_PATH}/pictures/2-poster");
+    let (_, headers, _) = server.bytes("GET", &path, Some(token), &[], Default::default()).await;
+    let tag = headers[header::ETAG].to_str().unwrap().to_owned();
+    let held = [("if-none-match", tag.as_str())];
+    let again = server.bytes("GET", &path, Some(token), &held, Default::default()).await;
+    assert_eq!(again.0, StatusCode::NOT_MODIFIED);
+
+    // The artist's stand-in cover comes the same way.
+    std::fs::remove_file(music.join("Tin Lantern/artist.png")).unwrap();
+    let path = format!("{BASE_PATH}/music/artists/1/photo?w=300");
+    let (status, _, body) = server.bytes("GET", &path, Some(token), &[], Default::default()).await;
+    assert_eq!((status, image::load_from_memory(&body).unwrap().width()), (StatusCode::OK, 320));
+
+    // A song replaced by one with another cover shows the new one.
+    std::fs::write(&song, mp3_with(&png(600, 90))).unwrap();
+    assert_eq!(poster(&server, token, "").await, (StatusCode::OK, 600, 90));
+    let (_, width, shade) = poster(&server, token, "?w=300").await;
+    assert!(width == 320 && near(shade, 90), "{width} {shade}");
+
+    // A song outside the library's folders gives nothing.
+    let outside = server.data.join("outside.mp3");
+    std::fs::write(&outside, mp3_with(&png(64, 10))).unwrap();
+    embedded_cover(&server, &outside).await;
+    assert_eq!(poster(&server, token, "").await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn ffmpeg_takes_out_the_covers_the_server_cannot_read_itself() {
+    let Some(server) = Server::start_media().await else { return };
+    let ffmpeg = wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap().ffmpeg;
+    server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let music = shelf(&server).await;
+    let cover = server.data.join("cover.png");
+    std::fs::write(&cover, png(400, 150)).unwrap();
+    let song = music.join("Tin Lantern/Harbour/02.mka");
+    let made = std::process::Command::new(ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-f", "lavfi", "-i", "anullsrc", "-t", "0.2"])
+        .args(["-c:a", "pcm_s16le", "-attach"])
+        .arg(&cover)
+        .args(["-metadata:s:t", "mimetype=image/png"])
+        .arg(&song)
+        .status()
+        .unwrap();
+    assert!(made.success(), "FFmpeg couldn't make the song");
+    embedded_cover(&server, &song).await;
+
+    assert_eq!(poster(&server, token, "").await, (StatusCode::OK, 400, 150));
+    let (status, width, shade) = poster(&server, token, "?w=150").await;
+    assert!(status == StatusCode::OK && width == 160 && near(shade, 150), "{status} {width} {shade}");
+}

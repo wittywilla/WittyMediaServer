@@ -153,19 +153,13 @@ impl App {
         let Some(width) = width else { return Ok(picture(found)) };
         let width = u32::try_from(width).unwrap_or(0).clamp(16, 3840);
         let scan = self.scan()?;
-        let (store, images) = (scan.pictures_handle(), scan.online().images.clone());
+        let store = scan.pictures_handle();
         let smaller = tokio::task::spawn_blocking(move || {
-            // One taken out of a song's file is kept first, so there is something to make a copy of.
-            let location = match &found.location {
-                Some(location) => Some(location.clone()),
-                None => images.put(&found.data).ok().map(|kept| kept.reference()),
-            };
-            let made = location.and_then(|location| {
-                let original = store.path_of(&location)?;
-                let at = sized_copy(&store, &location, original, Some(width), None)?;
+            let made = store.path_of(&found.location).and_then(|original| {
+                let at = sized_copy(&store, &found.location, original, Some(width), None)?;
                 let data = std::fs::read(at).ok()?;
                 let mime = wms_scan::music::native::sniff_image(&data)?;
-                Some(library::PictureData { mime, data, location: None })
+                Some(library::PictureData { mime, data, location: found.location.clone() })
             });
             // What can't be made smaller is sent as it is.
             made.unwrap_or(found)

@@ -66,7 +66,7 @@ pub use matching::{
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
 };
 pub use modules::{ItemModules, Marker};
-pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData};
+pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, Person, PersonPage, PersonTitle};

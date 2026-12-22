@@ -1377,7 +1377,6 @@ impl App {
                         width: width_for(height),
                         height,
                         subtitles: shown.clone(),
-                        ..Variant::default()
                     });
                     specs.push(step);
                 }
@@ -1391,11 +1390,12 @@ impl App {
                     width: width_for(height),
                     height,
                     subtitles: shown,
-                    ..Variant::default()
                 });
                 specs.push(spec);
             }
             let ids: Vec<String> = specs.iter().map(|s| s.id.clone()).collect();
+            // A stream that grows as the file is read is left alone when another is started.
+            let replaceable = !specs.iter().any(|s| s.growing);
             for step in specs {
                 if let Err(e) = engine.sessions.ensure(step).await {
                     for made in &ids {
@@ -1419,6 +1419,7 @@ impl App {
                 .item(item.id)
                 .subtitles(subtitles, renditions.iter().map(|(n, _)| *n).collect())
                 .rungs(ids, start)
+                .replaceable(replaceable)
                 .list(list)
                 .stopping(stopper);
             self.playbacks.insert(id.clone(), entry);

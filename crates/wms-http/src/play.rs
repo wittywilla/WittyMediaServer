@@ -273,6 +273,8 @@ impl Announce {
 pub(crate) struct Entry {
     /// The title it plays, for the ones that play a title.
     item: Option<i64>,
+    /// Whether a new conversion of the same title by the same sign-in ends it.
+    replaceable: bool,
     announce: Option<Arc<Announce>>,
     time_watch: Option<tokio::task::JoinHandle<()>>,
     /// Whose it is.
@@ -318,6 +320,7 @@ impl Entry {
     fn build(account: i64, login: i64, how: How, media: PathBuf, playing: Option<Playing>) -> Entry {
         Entry {
             item: None,
+            replaceable: false,
             announce: None,
             time_watch: None,
             account,
@@ -358,6 +361,13 @@ impl Entry {
     #[must_use]
     pub(crate) fn item(mut self, item: i64) -> Entry {
         self.item = Some(item);
+        self
+    }
+
+    /// Another conversion of the same title by the same sign-in ends this one.
+    #[must_use]
+    pub(crate) fn replaceable(mut self, yes: bool) -> Entry {
+        self.replaceable = yes;
         self
     }
 
@@ -478,7 +488,7 @@ impl Playbacks {
             let mut map = self.map();
             let ids: Vec<String> = map
                 .iter()
-                .filter(|(_, e)| e.login == login && e.item == Some(item) && matches!(e.how, How::Hls))
+                .filter(|(_, e)| e.login == login && e.item == Some(item) && e.replaceable)
                 .map(|(id, _)| id.clone())
                 .collect();
             ids.iter().filter_map(|id| map.remove(id)).collect()

@@ -29,7 +29,6 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
         rating_country: s.rating_country.into(),
         save_metadata: s.save_metadata,
         save_wittyinfo: s.save_wittyinfo,
-        lyrics_online: s.lyrics_online,
         offline_cache_gb: i32::try_from(s.offline_cache_gb).unwrap_or(i32::MAX),
         no_poster: match s.no_poster {
             "title" => NoPosterChoice::Title,
@@ -52,6 +51,10 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+        lyrics_online: s.lyrics_online,
+        lyrics_lrclib: s.lyrics_lrclib,
+        lyrics_mirror: s.lyrics_mirror,
+        lyrics_musixmatch_key_set: s.lyrics_musixmatch_key_set,
     })
 }
 
@@ -94,6 +97,13 @@ impl SettingsApi for App {
             SyncplayCreate::Admins => core::SyncplayCreate::Admins,
             SyncplayCreate::Everyone | SyncplayCreate::Unknown => core::SyncplayCreate::Everyone,
         });
+        if let Some(address) = &body.lyrics_mirror {
+            wms_lyrics::settings::check_mirror(address).map_err(|words| {
+                Problem::new(http::StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                    .detail(words)
+                    .field("/lyricsMirror")
+            })?;
+        }
         let change = core::SettingsChange {
             server_name: body.server_name,
             name_colouring: body.name_colouring,
@@ -106,7 +116,6 @@ impl SettingsApi for App {
             rating_country: body.rating_country,
             save_metadata: body.save_metadata,
             save_wittyinfo: body.save_wittyinfo,
-            lyrics_online: body.lyrics_online,
             offline_cache_gb: body.offline_cache_gb.and_then(|gb| u32::try_from(gb).ok()),
             no_poster: body.no_poster.map(|n| {
                 match n {
@@ -126,6 +135,10 @@ impl SettingsApi for App {
             remote_streaming,
             syncplay_create,
             playback: body.playback.as_ref().map(playback_change).transpose()?,
+            lyrics_online: body.lyrics_online,
+            lyrics_lrclib: body.lyrics_lrclib,
+            lyrics_mirror: body.lyrics_mirror,
+            lyrics_musixmatch_key: body.lyrics_musixmatch_key.map(text),
         };
         Ok(settings(self.core.change_settings(change).await.map_err(problem)?)?.into())
     }

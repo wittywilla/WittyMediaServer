@@ -625,11 +625,6 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["items", item_id])?, None::<&()>).await
     }
 
-    /// A song's words, timed when they can be.
-    pub async fn get_item_lyrics(&self, item_id: &str) -> Result<Lyrics, Error> {
-        self.send(Method::GET, path(&["items", item_id, "lyrics"])?, None::<&()>).await
-    }
-
     /// Where this account got to in a title. Nothing kept yet reads as the start.
     pub async fn get_progress(&self, item_id: &str) -> Result<Progress, Error> {
         self.send(Method::GET, path(&["items", item_id, "progress"])?, None::<&()>).await
@@ -1247,6 +1242,36 @@ impl<T: Transport> Client<T> {
     /// Back to the drawn version.
     pub async fn remove_own_logo_variant(&self, logo_id: &str, variant: &str) -> Result<Logo, Error> {
         self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
+    }
+
+    /// A song's lyrics, with the caller's timing.
+    pub async fn get_lyrics(&self, item_id: &str, query: &GetLyricsQuery) -> Result<Lyrics, Error> {
+        self.send(Method::GET, with_query(path(&["music", "lyrics", item_id])?, query)?, None::<&()>).await
+    }
+
+    /// Correct a song's lyrics for everyone.
+    pub async fn save_lyrics(&self, item_id: &str, body: &LyricsChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["music", "lyrics", item_id])?, Some(body)).await
+    }
+
+    /// Forget a song's correction, the answer found online and the timing learned for it.
+    pub async fn forget_lyrics(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["music", "lyrics", item_id])?, None::<&()>).await
+    }
+
+    /// Move a song's lyrics earlier or later, for yourself or, as an administrator, for everyone.
+    pub async fn set_lyrics_offset(&self, item_id: &str, body: &LyricsOffset) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["music", "lyrics", item_id, "offset"])?, Some(body)).await
+    }
+
+    /// Search the online lyrics sources, for choosing by hand.
+    pub async fn search_lyrics(&self, item_id: &str, body: &LyricsSearch) -> Result<LyricsResults, Error> {
+        self.send(Method::POST, path(&["music", "lyrics", item_id, "search"])?, Some(body)).await
+    }
+
+    /// Forget every answer found online. Corrections stay.
+    pub async fn clear_lyrics_cache(&self) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["music", "lyrics-cache"])?, None::<&()>).await
     }
 
     /// Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move.

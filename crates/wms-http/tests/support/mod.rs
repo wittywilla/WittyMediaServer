@@ -180,6 +180,11 @@ impl Server {
         Server::start_opts(Opts { scanning: true, tools, offline_look: Some(look), ..Opts::default() }).await
     }
 
+    /// Scanning, with the online lyrics sources answering from these fixtures.
+    pub async fn start_lyrics(sources: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
+        Server::start_opts(Opts { scanning: true, lyrics_sources: Some(sources), tools, ..Opts::default() }).await
+    }
+
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
@@ -217,6 +222,7 @@ impl Server {
             small,
             roomy,
             module_command,
+            lyrics_sources,
         } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
@@ -260,6 +266,14 @@ impl Server {
                 .setup_from_home(setup_from_home)
                 .backup(backups)
                 .modules(modules.clone());
+        // Online sources answer from fixtures, like everything else here.
+        let sources = std::sync::Arc::new(lyrics_sources.unwrap_or_default());
+        let online = wms_lyrics::online::Online::new(sources.clone(), sources);
+        let lyrics = wms_lyrics::Lyrics::start(db.clone(), online).await.unwrap();
+        if let Some(tools) = &tools {
+            lyrics.use_tools(tools.clone());
+        }
+        app = app.lyrics(lyrics);
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
@@ -567,6 +581,7 @@ async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
 /// What a test server is started with.
 #[derive(Default)]
 struct Opts {
+    lyrics_sources: Option<wms_metadata::FixtureFetch>,
     setup_from_home: bool,
     fake: Option<wms_http::Fake>,
     scanning: bool,

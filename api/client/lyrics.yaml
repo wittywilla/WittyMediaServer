@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /music/lyrics/{itemId}:
+    get:
+      operationId: getLyrics
+      tags: [lyrics]
+      summary: 'A song''s lyrics, with the caller''s timing.'
+      description: >-
+        From the most trusted place first: a correction made on this server, the file beside the song, the song's own
+        tags, then online when the owner has turned that on. A music video tied to a song shares its lyrics. Online is
+        only asked with fetch, which an app sends when someone opens the lyrics. While timing is working, ask again in
+        a few seconds.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: fetch, in: query, schema: { type: boolean }, description: 'Look them up online if nothing is here yet.' }
+        - { name: again, in: query, schema: { type: boolean }, description: 'With fetch: ask online again, even if it was asked before.' }
+      responses:
+        '200':
+          description: The lyrics. source is empty when there are none.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lyrics' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: saveLyrics
+      tags: [lyrics]
+      summary: 'Correct a song''s lyrics for everyone.'
+      description: 'Send one of: text (LRC or plain words), instrumental, or provider and id to take a search result. Nothing is written beside the music.'
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LyricsChoice' }
+      responses:
+        '204': { description: Saved. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: forgetLyrics
+      tags: [lyrics]
+      summary: 'Forget a song''s correction, the answer found online and the timing learned for it.'
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Forgotten. }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/lyrics/{itemId}/offset:
+    put:
+      operationId: setLyricsOffset
+      tags: [lyrics]
+      summary: 'Move a song''s lyrics earlier or later, for yourself or, as an administrator, for everyone.'
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LyricsOffset' }
+      responses:
+        '204': { description: Kept. }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/lyrics/{itemId}/search:
+    post:
+      operationId: searchLyrics
+      tags: [lyrics]
+      summary: 'Search the online lyrics sources, for choosing by hand.'
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LyricsSearch' }
+      responses:
+        '200':
+          description: What might match, from every source that is on.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LyricsResults' }
+        default: { $ref: '#/components/responses/Problem' }
+  /music/lyrics-cache:
+    delete:
+      operationId: clearLyricsCache
+      tags: [lyrics]
+      summary: 'Forget every answer found online. Corrections stay.'
+      x-witty-auth: admin
+      responses:
+        '204': { description: Forgotten. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    LyricsWord:
+      type: object
+      required: [atMs, text]
+      properties:
+        atMs: { type: integer, format: int64, description: Milliseconds from the start of the song. }
+        text: { type: string, description: 'The word, with the space after it if it has one, so words join up as sung.' }
+    LyricsLine:
+      type: object
+      required: [atMs, text, words]
+      properties:
+        atMs: { type: integer, format: int64, description: Milliseconds from the start of the song. }
+        endMs: { type: integer, format: int64, description: When the next line starts. Left out for the last. }
+        text: { type: string }
+        words: { type: array, items: { $ref: '#/components/schemas/LyricsWord' }, description: 'Word times, where the lyrics have them.' }
+    LyricsTiming:
+      type: string
+      description: >-
+        What listening to the song says about its timing. none: not for these lyrics. working: being listened to now.
+        kept: listened, and the lines stay where they are. set: moved by timingMs.
+      enum: [none, working, kept, set]
+    Lyrics:
+      type: object
+      required: [itemId, source, synced, lines, plain, instrumental, offsetMs, startMs, timing, online, canEdit, tried, retry]
+      properties:
+        itemId: { type: string }
+        songId: { type: string, description: 'For a music video: the song whose lyrics these are.' }
+        startMs: { type: integer, format: int64, description: 'The timing before anyone moves it: for a video, where its song starts.' }
+        source: { type: string, description: 'override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none.' }
+        creditName: { type: string, description: The online service to credit. }
+        creditUrl: { type: string }
+        synced: { type: boolean, description: Whether there are lines with times. }
+        lines: { type: array, items: { $ref: '#/components/schemas/LyricsLine' } }
+        plain: { type: string, description: The words alone. }
+        instrumental: { type: boolean, description: There are no words to sing. }
+        offsetMs: { type: integer, format: int64, description: 'How much later to show each line, for this person.' }
+        timing: { $ref: '#/components/schemas/LyricsTiming' }
+        timingMs: { type: integer, format: int64, description: 'When timing is set: where listening put the lines.' }
+        online: { type: boolean, description: This server may look this song up. }
+        canEdit: { type: boolean, description: This person may correct them for everyone. }
+        tried: { type: boolean, description: Online was asked and had nothing. }
+        failed: { type: string, description: 'Why online couldn''t answer just now, in words fit to show.' }
+        retry: { type: boolean, description: 'Another song was being looked up: ask again in a moment.' }
+    LyricsChoice:
+      type: object
+      additionalProperties: false
+      properties:
+        text: { type: string, maxLength: 262144, description: LRC or plain words. }
+        instrumental: { type: boolean }
+        provider: { type: string, maxLength: 20, description: 'From a search result, with id.' }
+        id: { type: string, maxLength: 4096 }
+    LyricsOffset:
+      type: object
+      additionalProperties: false
+      properties:
+        offsetMs: { type: integer, format: int64, description: 'Within two minutes of startMs. Left out, the saved offset is taken away.' }
+        shared: { type: boolean, description: 'For everyone who hasn''t set their own. Administrators only.' }
+    LyricsSearch:
+      type: object
+      additionalProperties: false
+      properties:
+        q: { type: string, maxLength: 300, description: 'Words to search for. Left out, the song''s title and artist.' }
+    LyricsResult:
+      type: object
+      required: [provider, id, title, artist, synced, instrumental]
+      properties:
+        provider: { type: string }
+        id: { type: string }
+        title: { type: string }
+        artist: { type: string }
+        album: { type: string }
+        durationMs: { type: integer, format: int64 }
+        synced: { type: boolean, description: Whether it has line times. }
+        instrumental: { type: boolean }
+    LyricsResults:
+      type: object
+      required: [results]
+      properties:
+        results: { type: array, items: { $ref: '#/components/schemas/LyricsResult' } }

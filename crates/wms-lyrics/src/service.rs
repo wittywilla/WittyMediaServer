@@ -142,6 +142,12 @@ pub struct Lyrics {
     one: Arc<Semaphore>,
 }
 
+impl std::fmt::Debug for Lyrics {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lyrics").finish_non_exhaustive()
+    }
+}
+
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -417,6 +423,11 @@ impl Lyrics {
         };
         let without = shared.or(heard).unwrap_or(asked.default_ms);
         store::set_offset(&self.db, asked.account, asked.item, (offset_ms != without).then_some(offset_ms)).await
+    }
+
+    /// Takes a person's own offset away.
+    pub async fn clear_offset(&self, asked: Asked) -> Result<(), Error> {
+        store::set_offset(&self.db, asked.account, asked.item, None).await
     }
 
     /// Sets the offset everyone without their own has, or takes it away. For admins.

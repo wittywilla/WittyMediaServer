@@ -198,7 +198,15 @@ async fn start(
             m.publish(kind, data);
         });
     }
-    let library = wms_library::Library::start(db, core.clone()).await?;
+    let library = wms_library::Library::start(db.clone(), core.clone()).await?;
+    // Without them the server still runs; the lyrics routes say they aren't available.
+    let lyrics = match wms_http::lyrics_for_server(db).await {
+        Ok(lyrics) => Some(lyrics),
+        Err(error) => {
+            tracing::error!(%error, "lyrics can't run");
+            None
+        }
+    };
     let listen = |source| Error::Listen { address: config.listen, source };
     // After a move of the data folder, the port that answered while it was copied.
     let listener = match started.take_port() {
@@ -286,6 +294,9 @@ async fn start(
         .backup(backups);
     if let Some(m) = modules.clone() {
         app = app.modules(m);
+    }
+    if let Some(lyrics) = lyrics {
+        app = app.lyrics(lyrics);
     }
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.

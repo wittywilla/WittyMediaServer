@@ -1,179 +1,221 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A song's words: a file beside it, then its own tags, then (only if the owner turned it on) a free lyrics service,
-//! whose answer is kept on this server and never shared.
+//! Song lyrics (LIB-099): who may see the song, and the contract's words for what `wms-lyrics` answers.
 
-use std::path::Path;
-
-use serde_json::{Value, json};
-use witty_client_api::types::{LyricLine, Lyrics};
-use wms_api::Problem;
-use wms_library::{self as lib, LyricsFound, Song, Words};
+use http::StatusCode;
+use witty_client_api::types as api;
+use wms_api::{Outcome, Problem, server::LyricsApi};
+use wms_library as lib;
+use wms_lyrics::{self as ly, online::Provider, service::Asked};
 
 use super::*;
-use crate::{App, Caller, Scan};
+use crate::{App, Caller};
 
-/// What the lyrics service is asked at.
-const SERVICE: &str = "https://lrclib.net";
-/// How long a look-up that found nothing is believed.
-const NOT_FOUND_FOR: u64 = 24 * 60 * 60;
-
-fn words_of(words: Words, source: &str) -> Lyrics {
-    if words.timed.is_empty() {
-        return Lyrics { synced: None, plain: Some(words.plain), source: source.into() };
-    }
-    let synced = words.timed.into_iter().map(|l| LyricLine { start_ms: l.start_ms, text: l.text }).collect();
-    Lyrics { synced: Some(synced), plain: None, source: source.into() }
-}
-
-/// A file beside the song with its name and `.lrc` (timed), `.elrc` or `.txt`, whatever the case of its letters.
-fn beside(song: &Path) -> Words {
-    let (Some(dir), Some(stem)) = (song.parent(), song.file_stem().and_then(|s| s.to_str())) else {
-        return Words::default();
-    };
-    let Ok(entries) = std::fs::read_dir(dir) else { return Words::default() };
-    let (mut timed_file, mut text_file) = (None, None);
-    for e in entries.flatten().take(5000) {
-        let path = e.path();
-        let (Some(name_stem), Some(ext)) = (path.file_stem().and_then(|s| s.to_str()), path.extension()) else {
-            continue;
-        };
-        if !name_stem.eq_ignore_ascii_case(stem) || !e.file_type().is_ok_and(|t| t.is_file()) {
-            continue;
+/// An error from lyrics, as the contract says it.
+fn lyrics_problem(error: ly::Error) -> Problem {
+    match error {
+        ly::Error::Invalid(words) => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words)
         }
-        match ext.to_string_lossy().to_ascii_lowercase().as_str() {
-            "lrc" | "elrc" => timed_file = Some(path),
-            "txt" => text_file = Some(path),
-            _ => {}
+        ly::Error::Off(words) => Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words),
+        ly::Error::Online(why) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "source_failed", "The lyrics source didn't answer")
+                .detail(why.to_string())
         }
+        e @ (ly::Error::Database(_) | ly::Error::Db(_)) => Problem::internal(&e),
     }
-    for path in [timed_file, text_file].into_iter().flatten() {
-        let Ok(file) = std::fs::File::open(&path) else { continue };
-        let mut bytes = Vec::new();
-        if std::io::Read::read_to_end(&mut std::io::Read::take(file, lib::MAX_LYRICS_BYTES as u64), &mut bytes).is_err()
-        {
-            continue;
-        }
-        let words = lib::parse_lyrics(&lib::decode_lyrics(&bytes));
-        if !words.is_empty() {
-            return words;
-        }
-    }
-    Words::default()
 }
 
-/// Percent-encodes a query value.
-fn encode(s: &str) -> String {
-    let mut out = String::new();
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(char::from(b));
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
-}
-
-/// What the service has for a song: the exact look-up first, then a search keeping only what is about as long.
-async fn ask_service(scan: &Scan, song: &Song) -> Option<LyricsFound> {
-    let max = 2 * lib::MAX_LYRICS_BYTES + (1 << 16);
-    let mut q = format!("artist_name={}&track_name={}", encode(&song.artist), encode(&song.title));
-    if !song.album.is_empty() {
-        q.push_str(&format!("&album_name={}", encode(&song.album)));
-    }
-    if song.duration_sec > 0.0 {
-        q.push_str(&format!("&duration={}", song.duration_sec.round() as i64));
-    }
-    let (status, body) = scan.fetch_json(&format!("{SERVICE}/api/get?{q}"), max).await?;
-    if status == 200 {
-        let found = LyricsFound::from_record(&serde_json::from_slice::<Value>(&body).ok()?);
-        return (!found.words().is_empty() || found.instrumental).then_some(found);
-    }
-    if status != 404 {
-        return None;
-    }
-    let mut q = format!("track_name={}", encode(&song.title));
-    if !song.artist.is_empty() {
-        q.push_str(&format!("&artist_name={}", encode(&song.artist)));
-    }
-    let (status, body) = scan.fetch_json(&format!("{SERVICE}/api/search?{q}"), max).await?;
-    if status != 200 {
-        return None;
-    }
-    let rows: Vec<Value> = serde_json::from_slice(&body).ok()?;
-    let list = rows.iter().take(30).map(LyricsFound::from_record).collect();
-    lib::best_match(list, song.duration_sec)
-}
-
-/// What was kept of a look-up: the words, or the time it found nothing at.
-fn kept(path: &Path) -> Option<Option<Words>> {
-    let value: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    let text = |k: &str| value[k].as_str().unwrap_or_default().to_owned();
-    let words = LyricsFound { synced: text("synced"), plain: text("plain"), ..LyricsFound::default() }.words();
-    if !words.is_empty() {
-        return Some(Some(words));
-    }
-    // Nothing was found: believed for a day, then asked again.
-    (value["at"].as_u64().is_some_and(|at| now().saturating_sub(at) < NOT_FOUND_FOR)).then_some(None)
-}
-
-fn keep(path: &Path, found: Option<&LyricsFound>) {
-    let value = match found {
-        Some(f) => json!({"synced": f.synced, "plain": f.plain, "at": now()}),
-        None => json!({"at": now()}),
-    };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let tmp = path.with_extension("tmp");
-    if std::fs::write(&tmp, value.to_string()).is_ok() {
-        let _ = std::fs::rename(&tmp, path);
-    }
+/// What is asked about: the song whose lyrics they are, and the offsets of the item being played.
+struct Target {
+    song: ly::Song,
+    asked: Asked,
 }
 
 impl App {
-    /// A song's words, or 404.
-    pub(super) async fn lyrics_of(&self, caller: &Caller, id: &str) -> Result<Lyrics, Problem> {
+    fn lyrics_service(&self) -> Result<&ly::Lyrics, Problem> {
+        self.lyrics.as_ref().ok_or_else(|| unavailable("Lyrics aren't available on this server."))
+    }
+
+    /// The owner's choices about online lyrics.
+    async fn lyrics_settings(&self) -> Result<ly::Settings, Problem> {
+        let s = self.core.lyrics_keys().await.map_err(problem)?;
+        Ok(ly::Settings {
+            online: s.online,
+            lrclib: s.lrclib,
+            mirror: s.mirror,
+            musixmatch_key: wms_metadata::Secret::new(s.musixmatch_key),
+        })
+    }
+
+    /// The song behind an item the caller may see. A music video tied to a song they may hear shares that song's
+    /// lyrics, so what is fetched or corrected from either is there for both.
+    async fn lyrics_target(&self, caller: &Caller, item: &str) -> Result<Target, Problem> {
         let viewer = caller.viewer()?;
-        let none = || Problem::not_found().detail("There are no words for this song.");
-        let id = number(id).map_err(|_| none())?;
-        let song = self.library.lyrics_song(viewer, id).await.map_err(library_problem)?.ok_or_else(none)?;
-        let scan = self.scan()?;
-        let at = std::path::PathBuf::from(&song.path);
-        let words = tokio::task::spawn_blocking(move || beside(&at)).await.unwrap_or_default();
-        if !words.is_empty() {
-            return Ok(words_of(words, "sidecar"));
-        }
-        if let Some(Ok(info)) = scan.probe(Path::new(&song.path)).await {
-            for (key, value) in &info.tags {
-                if matches!(key.as_str(), "lyrics" | "unsyncedlyrics" | "unsynced lyrics" | "uslt")
-                    || key.starts_with("lyrics-")
-                {
-                    let words = lib::parse_lyrics(&lib::decode_lyrics(value.as_bytes()));
-                    if !words.is_empty() {
-                        return Ok(words_of(words, "embedded"));
+        let id = number(item)?;
+        let asked = self.library.item(viewer, id).await.map_err(library_problem)?;
+        let mut song_id = id;
+        let mut default_ms = 0;
+        match asked.kind {
+            lib::ItemKind::Track => {}
+            lib::ItemKind::Video
+                if self.library.music_role(id).await.map_err(library_problem)? == Some(lib::MusicRole::Video) =>
+            {
+                for link in self.library.music_links_of(id, true).await.map_err(library_problem)? {
+                    if self.library.item(viewer, link.song_id).await.is_ok() {
+                        song_id = link.song_id;
+                        default_ms = link.sync_ms.unwrap_or(0);
+                        break;
                     }
                 }
             }
+            _ => return Err(Problem::not_found()),
         }
-        if !self.core.settings().await.map_err(problem)?.lyrics_online {
-            return Err(none());
+        let song =
+            if song_id == id { asked } else { self.library.item(viewer, song_id).await.map_err(library_problem)? };
+        let side =
+            self.library.music_side(viewer, song_id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
+        let file = self.library.media_files(viewer, song_id).await.map_err(library_problem)?.into_iter().next();
+        let online_allowed = song.kind == lib::ItemKind::Track
+            && self.library.is_music_library(song.library_id).await.map_err(library_problem)?;
+        Ok(Target {
+            song: ly::Song {
+                id: song_id,
+                path: file.map(|f| f.path),
+                query: ly::online::Query {
+                    artist: side.artist,
+                    title: song.title,
+                    album: side.album,
+                    duration_ms: song.runtime_ms,
+                },
+                online_allowed,
+                voice: None,
+            },
+            asked: Asked { account: viewer.account.id, item: id, default_ms },
+        })
+    }
+}
+
+fn line(l: ly::Line) -> api::LyricsLine {
+    api::LyricsLine {
+        at_ms: l.at_ms,
+        end_ms: l.end_ms,
+        text: l.text,
+        words: l.words.into_iter().map(|w| api::LyricsWord { at_ms: w.at_ms, text: w.text }).collect(),
+    }
+}
+
+fn result(f: ly::online::Found) -> api::LyricsResult {
+    api::LyricsResult {
+        provider: f.provider.id().into(),
+        synced: !f.synced.trim().is_empty(),
+        instrumental: f.instrumental,
+        id: f.id,
+        title: f.title,
+        artist: f.artist,
+        album: (!f.album.is_empty()).then_some(f.album),
+        duration_ms: f.duration_ms,
+    }
+}
+
+impl LyricsApi for App {
+    async fn get_lyrics(&self, caller: Caller, item_id: String, query: api::GetLyricsQuery) -> Outcome<api::Lyrics> {
+        let lyrics = self.lyrics_service()?;
+        let t = self.lyrics_target(&caller, &item_id).await?;
+        let settings = self.lyrics_settings().await?;
+        let (fetch, again) = (query.fetch == Some(true), query.again == Some(true));
+        let a = lyrics.get(&t.song, t.asked, &settings, fetch, again).await.map_err(lyrics_problem)?;
+        let credit = a.source.and_then(ly::Source::credit);
+        let (timing, timing_ms) = match a.timing {
+            ly::Timing::None => (api::LyricsTiming::None, None),
+            ly::Timing::Working => (api::LyricsTiming::Working, None),
+            ly::Timing::Kept => (api::LyricsTiming::Kept, None),
+            ly::Timing::Set(ms) => (api::LyricsTiming::Set, Some(ms)),
+        };
+        Ok(api::Lyrics {
+            item_id: t.asked.item.to_string(),
+            song_id: (t.song.id != t.asked.item).then(|| t.song.id.to_string()),
+            start_ms: t.asked.default_ms,
+            source: a.source.map_or("", ly::Source::id).into(),
+            credit_name: credit.map(|c| c.0.into()),
+            credit_url: credit.map(|c| c.1.into()),
+            synced: a.doc.synced(),
+            lines: a.doc.lines.into_iter().map(line).collect(),
+            plain: a.doc.plain,
+            instrumental: a.instrumental,
+            offset_ms: a.offset_ms,
+            timing,
+            timing_ms,
+            online: a.online,
+            can_edit: caller.viewer()?.is_admin(),
+            tried: a.tried,
+            retry: a.failed == Some(ly::online::OnlineError::Busy),
+            failed: a.failed.map(|why| why.to_string()),
         }
-        let file = scan.lyrics_dir().join(format!("{id}.json"));
-        let cache = file.clone();
-        if let Some(held) = tokio::task::spawn_blocking(move || kept(&cache)).await.ok().flatten() {
-            return held.map(|w| words_of(w, "online")).ok_or_else(none);
+        .into())
+    }
+
+    async fn save_lyrics(&self, caller: Caller, item_id: String, body: api::LyricsChoice) -> Outcome<()> {
+        let lyrics = self.lyrics_service()?;
+        let t = self.lyrics_target(&caller, &item_id).await?;
+        let (song, by) = (t.song.id, t.asked.account);
+        if let Some(provider) = body.provider.filter(|p| !p.is_empty()) {
+            let provider = Provider::from_id(&provider)
+                .ok_or_else(|| lyrics_problem(ly::Error::Off("that source isn't turned on")))?;
+            let settings = self.lyrics_settings().await?;
+            lyrics.choose(song, by, &settings, provider, &body.id.unwrap_or_default()).await
+        } else if body.instrumental == Some(true) {
+            lyrics.save_instrumental(song, by).await
+        } else if let Some(text) = body.text {
+            lyrics.save_text(song, by, &text).await
+        } else {
+            Err(ly::Error::Invalid("nothing to save"))
         }
-        let found = ask_service(scan, &song).await;
-        let words = found.as_ref().map(LyricsFound::words).filter(|w| !w.is_empty());
-        let to_keep = found.clone();
-        tokio::task::spawn_blocking(move || keep(&file, to_keep.as_ref())).await.ok();
-        words.map(|w| words_of(w, "online")).ok_or_else(none)
+        .map_err(lyrics_problem)?;
+        Ok(().into())
+    }
+
+    async fn forget_lyrics(&self, caller: Caller, item_id: String) -> Outcome<()> {
+        let lyrics = self.lyrics_service()?;
+        let t = self.lyrics_target(&caller, &item_id).await?;
+        lyrics.forget(t.song.id).await.map_err(lyrics_problem)?;
+        Ok(().into())
+    }
+
+    async fn clear_lyrics_cache(&self, _: Caller) -> Outcome<()> {
+        self.lyrics_service()?.clear_cache().await.map_err(lyrics_problem)?;
+        Ok(().into())
+    }
+
+    async fn set_lyrics_offset(&self, caller: Caller, item_id: String, body: api::LyricsOffset) -> Outcome<()> {
+        let lyrics = self.lyrics_service()?;
+        let t = self.lyrics_target(&caller, &item_id).await?;
+        if body.shared == Some(true) {
+            if !caller.viewer()?.is_admin() {
+                return Err(problem(core::Error::NotAllowed("Only an administrator can set everyone's timing.")));
+            }
+            lyrics.set_shared_offset(t.asked, body.offset_ms).await
+        } else {
+            match body.offset_ms {
+                Some(ms) => lyrics.set_offset(t.song.id, t.asked, ms).await,
+                None => lyrics.clear_offset(t.asked).await,
+            }
+        }
+        .map_err(lyrics_problem)?;
+        Ok(().into())
+    }
+
+    async fn search_lyrics(
+        &self,
+        caller: Caller,
+        item_id: String,
+        body: api::LyricsSearch,
+    ) -> Outcome<api::LyricsResults> {
+        let lyrics = self.lyrics_service()?;
+        let t = self.lyrics_target(&caller, &item_id).await?;
+        let settings = self.lyrics_settings().await?;
+        let found = lyrics.search(&t.song, &settings, body.q.as_deref().unwrap_or("")).await.map_err(lyrics_problem)?;
+        Ok(api::LyricsResults { results: found.into_iter().map(result).collect() }.into())
     }
 }

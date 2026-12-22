@@ -81,6 +81,8 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// Song lyrics. Without them, the lyrics routes answer 503.
+    lyrics: Option<wms_lyrics::Lyrics>,
     /// How the server reaches a transcode manager.
     manager_net: ManagerNet,
     /// The pages and the menu.
@@ -131,6 +133,16 @@ impl Caller {
     }
 }
 
+/// Lyrics as the server runs them: online sources are reached on the internet only, the owner's mirror also on the
+/// home network.
+pub async fn lyrics_for_server(db: wms_db::Db) -> Result<wms_lyrics::Lyrics, String> {
+    let words = |e: wms_metadata::FetchError| e.to_string();
+    let public = wms_metadata::HttpFetch::new(wms_lyrics::online::USER_AGENT).map_err(words)?;
+    let home = wms_metadata::HttpFetch::home_network(wms_lyrics::online::USER_AGENT).map_err(words)?;
+    let online = wms_lyrics::online::Online::new(Arc::new(public), Arc::new(home));
+    wms_lyrics::Lyrics::start(db, online).await.map_err(|e| e.to_string())
+}
+
 /// The address a connection came from. [`serve`] adds it to every request.
 #[derive(Debug, Clone, Copy)]
 pub struct Peer(pub SocketAddr);
@@ -164,6 +176,7 @@ impl App {
             module_reader: Arc::default(),
             modules: None,
             screens,
+            lyrics: None,
             updater: None,
             backup: None,
             diag: None,
@@ -239,6 +252,12 @@ impl App {
         App { modules: Some(modules), ..self }
     }
 
+    /// Serves song lyrics.
+    #[must_use]
+    pub fn lyrics(self, lyrics: wms_lyrics::Lyrics) -> App {
+        App { lyrics: Some(lyrics), ..self }
+    }
+
     /// Lets the first account be made from the home network without the setup code, as the config file can say.
     pub fn setup_from_home(self, on: bool) -> App {
         App { setup_from_home: on, ..self }
@@ -257,6 +276,9 @@ impl App {
         let mut first = false;
         let _ = self.engine.get_or_init(|| {
             first = true;
+            if let Some(lyrics) = &self.lyrics {
+                lyrics.use_tools(playback.tools.clone());
+            }
             Arc::new(play::Engine::start(playback))
         });
         if first {

@@ -1607,20 +1607,6 @@ export interface LinkInput {
   label?: string
 }
 
-export interface Lyrics {
-  /** Each line with the time it starts at. Left out when the words have no times. */
-  synced?: LyricLine[]
-  /** The words without times. Left out when there are timed lines. */
-  plain?: string
-  /** Where the words came from: sidecar (a file beside the song), embedded (the song's tags), or online (a lyrics service). */
-  source: string
-}
-
-export interface LyricLine {
-  startMs: number
-  text: string
-}
-
 /** Ids for getPicture. One that is left out doesn't exist. */
 export interface Pictures {
   poster?: string
@@ -2709,6 +2695,98 @@ export interface LogoChange {
 export interface LogoDrawing {
   draw: LogoDraw
   cut?: number
+}
+
+export interface LyricsWord {
+  /** Milliseconds from the start of the song. */
+  atMs: number
+  /** The word, with the space after it if it has one, so words join up as sung. */
+  text: string
+}
+
+export interface LyricsLine {
+  /** Milliseconds from the start of the song. */
+  atMs: number
+  /** When the next line starts. Left out for the last. */
+  endMs?: number
+  text: string
+  /** Word times, where the lyrics have them. */
+  words: LyricsWord[]
+}
+
+/** What listening to the song says about its timing. none: not for these lyrics. working: being listened to now. kept: listened, and the lines stay where they are. set: moved by timingMs. */
+export type LyricsTiming = 'none' | 'working' | 'kept' | 'set' | (string & {})
+
+export interface Lyrics {
+  itemId: string
+  /** For a music video: the song whose lyrics these are. */
+  songId?: string
+  /** The timing before anyone moves it: for a video, where its song starts. */
+  startMs: number
+  /** override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none. */
+  source: string
+  /** The online service to credit. */
+  creditName?: string
+  creditUrl?: string
+  /** Whether there are lines with times. */
+  synced: boolean
+  lines: LyricsLine[]
+  /** The words alone. */
+  plain: string
+  /** There are no words to sing. */
+  instrumental: boolean
+  /** How much later to show each line, for this person. */
+  offsetMs: number
+  timing: LyricsTiming
+  /** When timing is set: where listening put the lines. */
+  timingMs?: number
+  /** This server may look this song up. */
+  online: boolean
+  /** This person may correct them for everyone. */
+  canEdit: boolean
+  /** Online was asked and had nothing. */
+  tried: boolean
+  /** Why online couldn't answer just now, in words fit to show. */
+  failed?: string
+  /** Another song was being looked up: ask again in a moment. */
+  retry: boolean
+}
+
+export interface LyricsChoice {
+  /** LRC or plain words. */
+  text?: string
+  instrumental?: boolean
+  /** From a search result, with id. */
+  provider?: string
+  id?: string
+}
+
+export interface LyricsOffset {
+  /** Within two minutes of startMs. Left out, the saved offset is taken away. */
+  offsetMs?: number
+  /** For everyone who hasn't set their own. Administrators only. */
+  shared?: boolean
+}
+
+export interface LyricsSearch {
+  /** Words to search for. Left out, the song's title and artist. */
+  q?: string
+}
+
+export interface LyricsResult {
+  provider: string
+  id: string
+  title: string
+  artist: string
+  album?: string
+  durationMs?: number
+  /** Whether it has line times. */
+  synced: boolean
+  instrumental: boolean
+}
+
+export interface LyricsResults {
+  results: LyricsResult[]
 }
 
 export type TitleKind = 'movie' | 'show' | 'episode' | (string & {})
@@ -3899,8 +3977,6 @@ export interface Settings {
   saveMetadata: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo: boolean
-  /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
-  lyricsOnline: boolean
   noPoster: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb: number
@@ -3920,6 +3996,14 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  /** Whether song lyrics may be looked up online. Off until turned on. Only the title, artist, album and length are sent. */
+  lyricsOnline: boolean
+  /** Whether the public LRCLIB service is asked, once lyricsOnline is on. */
+  lyricsLrclib: boolean
+  /** The address of your own copy of LRCLIB; empty for none. */
+  lyricsMirror: string
+  /** Whether there is a Musixmatch key. The key itself is never shown. */
+  lyricsMusixmatchKeySet: boolean
   playback: PlaybackSettings
 }
 
@@ -3949,8 +4033,6 @@ export interface SettingsChange {
   saveMetadata?: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo?: boolean
-  /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
-  lyricsOnline?: boolean
   noPoster?: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb?: number
@@ -3968,6 +4050,12 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  lyricsOnline?: boolean
+  lyricsLrclib?: boolean
+  /** An http or https address with no user name, or empty for none. */
+  lyricsMirror?: string
+  /** A Musixmatch key, whose plan includes lyrics. Empty takes it away. */
+  lyricsMusixmatchKey?: string
   playback?: PlaybackSettingsChange
 }
 
@@ -4488,9 +4576,6 @@ export const LIMITS = {
   LinkInput: {
     label: { maxLength: 80 },
   },
-  LyricLine: {
-    startMs: { minimum: 0 },
-  },
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
@@ -4579,6 +4664,14 @@ export const LIMITS = {
   },
   LogoDrawing: {
     cut: { minimum: 0, maximum: 255 },
+  },
+  LyricsChoice: {
+    text: { maxLength: 262144 },
+    provider: { maxLength: 20 },
+    id: { maxLength: 4096 },
+  },
+  LyricsSearch: {
+    q: { maxLength: 300 },
   },
   FieldValue: {
     name: { maxLength: 60 },
@@ -4792,6 +4885,8 @@ export const LIMITS = {
     tvdbPin: { maxLength: 512 },
     guideKey: { maxLength: 512 },
     hwEncoders: { maxLength: 700 },
+    lyricsMirror: { maxLength: 2048 },
+    lyricsMusixmatchKey: { maxLength: 512 },
   },
   PlaybackSettings: {
     maxHeight: { minimum: 0, maximum: 4320 },
@@ -5370,6 +5465,14 @@ export interface ListLogoCandidatesQuery {
   q?: string
 }
 
+/** What `getLyrics` can be asked. */
+export interface GetLyricsQuery {
+  /** Look them up online if nothing is here yet. */
+  fetch?: boolean
+  /** With fetch: ask online again, even if it was asked before. */
+  again?: boolean
+}
+
 /** What `listTitleArtwork` can be asked. */
 export interface ListTitleArtworkQuery {
   kind: ArtKind
@@ -5945,9 +6048,6 @@ export const getItemMotion = (http: Http, itemId: string, query: GetItemMotionQu
 /** One title. */
 export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${segment(itemId)}`, undefined, options)
 
-/** A song's words, timed when they can be. */
-export const getItemLyrics = (http: Http, itemId: string, options?: Options): Promise<Lyrics> => http.json('GET', `/items/${segment(itemId)}/lyrics`, undefined, options)
-
 /** Where this account got to in a title. Nothing kept yet reads as the start. */
 export const getProgress = (http: Http, itemId: string, options?: Options): Promise<Progress> => http.json('GET', `/items/${segment(itemId)}/progress`, undefined, options)
 
@@ -6283,6 +6383,24 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
+
+/** A song's lyrics, with the caller's timing. */
+export const getLyrics = (http: Http, itemId: string, query?: GetLyricsQuery, options?: Options): Promise<Lyrics> => http.json('GET', `/music/lyrics/${segment(itemId)}${search(query)}`, undefined, options)
+
+/** Correct a song's lyrics for everyone. */
+export const saveLyrics = (http: Http, itemId: string, body: LyricsChoice, options?: Options): Promise<void> => http.none('PUT', `/music/lyrics/${segment(itemId)}`, body, options)
+
+/** Forget a song's correction, the answer found online and the timing learned for it. */
+export const forgetLyrics = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/music/lyrics/${segment(itemId)}`, undefined, options)
+
+/** Move a song's lyrics earlier or later, for yourself or, as an administrator, for everyone. */
+export const setLyricsOffset = (http: Http, itemId: string, body: LyricsOffset, options?: Options): Promise<void> => http.none('PUT', `/music/lyrics/${segment(itemId)}/offset`, body, options)
+
+/** Search the online lyrics sources, for choosing by hand. */
+export const searchLyrics = (http: Http, itemId: string, body: LyricsSearch, options?: Options): Promise<LyricsResults> => http.json('POST', `/music/lyrics/${segment(itemId)}/search`, body, options)
+
+/** Forget every answer found online. Corrections stay. */
+export const clearLyricsCache = (http: Http, options?: Options): Promise<void> => http.none('DELETE', '/music/lyrics-cache', undefined, options)
 
 /** Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move. */
 export const getTitleEditor = (http: Http, target: string, id: string, options?: Options): Promise<TitleEditor> => http.json('GET', `/meta/${segment(target)}/${segment(id)}`, undefined, options)

@@ -428,10 +428,7 @@ fn check_special_files(
                 EntryLimits { max_entries: 10_000, max_file: 64 << 20, max_total: 256 << 20, ..EntryLimits::BACKUP },
             )
             .map_err(|e| refused(name, &format!("this theme isn't valid: {e}")))?;
-        } else if name.starts_with("lyrics-corrections/")
-            || name == "modules/state.json"
-            || name == "modules/library-names.json"
-        {
+        } else if name == "modules/state.json" || name == "modules/library-names.json" {
             let b = read_small(archive, *i, 8 << 20).map_err(|why| refused(name, why))?;
             if serde_json::from_slice::<serde_json::Value>(&b).is_err() {
                 return Err(refused(name, "it isn't valid JSON"));

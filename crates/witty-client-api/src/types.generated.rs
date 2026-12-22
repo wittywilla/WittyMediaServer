@@ -6063,52 +6063,6 @@ impl Validate for LinkInput {
     }
 }
 
-/// `Lyrics`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Lyrics {
-    /// Each line with the time it starts at. Left out when the words have no times.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub synced: Option<Vec<LyricLine>>,
-    /// The words without times. Left out when there are timed lines.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plain: Option<String>,
-    /// Where the words came from: sidecar (a file beside the song), embedded (the song's tags), or online (a lyrics service).
-    pub source: String,
-}
-
-impl Validate for Lyrics {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        if let Some(v) = &self.synced {
-            {
-                let at = &format!("{at}/synced");
-                for (i, v) in v.iter().enumerate() {
-                    v.validate(&format!("{at}/{i}"))?;
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// `LyricLine`
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LyricLine {
-    /// `startMs`
-    #[serde(rename = "startMs")]
-    pub start_ms: i64,
-    /// `text`
-    pub text: String,
-}
-
-impl Validate for LyricLine {
-    fn validate(&self, at: &str) -> Result<(), Invalid> {
-        let v = &self.start_ms;
-        check::range(*v, Some(0), None, &format!("{at}/startMs"))?;
-
-        Ok(())
-    }
-}
-
 /// Ids for getPicture. One that is left out doesn't exist.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Pictures {
@@ -10837,6 +10791,286 @@ impl Validate for LogoDrawing {
         if let Some(v) = &self.cut {
             check::range(i64::from(*v), Some(0), Some(255), &format!("{at}/cut"))?;
         }
+        Ok(())
+    }
+}
+
+/// `LyricsWord`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyricsWord {
+    /// Milliseconds from the start of the song.
+    #[serde(rename = "atMs")]
+    pub at_ms: i64,
+    /// The word, with the space after it if it has one, so words join up as sung.
+    pub text: String,
+}
+
+impl Validate for LyricsWord {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LyricsLine`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyricsLine {
+    /// Milliseconds from the start of the song.
+    #[serde(rename = "atMs")]
+    pub at_ms: i64,
+    /// When the next line starts. Left out for the last.
+    #[serde(rename = "endMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<i64>,
+    /// `text`
+    pub text: String,
+    /// Word times, where the lyrics have them.
+    pub words: Vec<LyricsWord>,
+}
+
+impl Validate for LyricsLine {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.words;
+        {
+            let at = &format!("{at}/words");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What listening to the song says about its timing. none: not for these lyrics. working: being listened to now. kept: listened, and the lines stay where they are. set: moved by timingMs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LyricsTiming {
+    /// `none`
+    #[serde(rename = "none")]
+    None,
+    /// `working`
+    #[serde(rename = "working")]
+    Working,
+    /// `kept`
+    #[serde(rename = "kept")]
+    Kept,
+    /// `set`
+    #[serde(rename = "set")]
+    Set,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LyricsTiming {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Working => "working",
+            Self::Kept => "kept",
+            Self::Set => "set",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LyricsTiming {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of none, working, kept, set")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Lyrics`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Lyrics {
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// For a music video: the song whose lyrics these are.
+    #[serde(rename = "songId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub song_id: Option<String>,
+    /// The timing before anyone moves it: for a video, where its song starts.
+    #[serde(rename = "startMs")]
+    pub start_ms: i64,
+    /// override, sidecar, embedded, lrclib, mirror or musixmatch; empty when there are none.
+    pub source: String,
+    /// The online service to credit.
+    #[serde(rename = "creditName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit_name: Option<String>,
+    /// `creditUrl`
+    #[serde(rename = "creditUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit_url: Option<String>,
+    /// Whether there are lines with times.
+    pub synced: bool,
+    /// `lines`
+    pub lines: Vec<LyricsLine>,
+    /// The words alone.
+    pub plain: String,
+    /// There are no words to sing.
+    pub instrumental: bool,
+    /// How much later to show each line, for this person.
+    #[serde(rename = "offsetMs")]
+    pub offset_ms: i64,
+    /// `timing`
+    pub timing: LyricsTiming,
+    /// When timing is set: where listening put the lines.
+    #[serde(rename = "timingMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing_ms: Option<i64>,
+    /// This server may look this song up.
+    pub online: bool,
+    /// This person may correct them for everyone.
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+    /// Online was asked and had nothing.
+    pub tried: bool,
+    /// Why online couldn't answer just now, in words fit to show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+    /// Another song was being looked up: ask again in a moment.
+    pub retry: bool,
+}
+
+impl Validate for Lyrics {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.lines;
+        {
+            let at = &format!("{at}/lines");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.timing;
+        v.validate(&format!("{at}/timing"))?;
+
+        Ok(())
+    }
+}
+
+/// `LyricsChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LyricsChoice {
+    /// LRC or plain words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// `instrumental`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrumental: Option<bool>,
+    /// From a search result, with id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    /// `id`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+
+impl Validate for LyricsChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.text {
+            check::length(v, None, Some(262144), &format!("{at}/text"))?;
+        }
+        if let Some(v) = &self.provider {
+            check::length(v, None, Some(20), &format!("{at}/provider"))?;
+        }
+        if let Some(v) = &self.id {
+            check::length(v, None, Some(4096), &format!("{at}/id"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `LyricsOffset`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LyricsOffset {
+    /// Within two minutes of startMs. Left out, the saved offset is taken away.
+    #[serde(rename = "offsetMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_ms: Option<i64>,
+    /// For everyone who hasn't set their own. Administrators only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<bool>,
+}
+
+impl Validate for LyricsOffset {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LyricsSearch`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct LyricsSearch {
+    /// Words to search for. Left out, the song's title and artist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
+}
+
+impl Validate for LyricsSearch {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.q {
+            check::length(v, None, Some(300), &format!("{at}/q"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `LyricsResult`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyricsResult {
+    /// `provider`
+    pub provider: String,
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `artist`
+    pub artist: String,
+    /// `album`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// `durationMs`
+    #[serde(rename = "durationMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
+    /// Whether it has line times.
+    pub synced: bool,
+    /// `instrumental`
+    pub instrumental: bool,
+}
+
+impl Validate for LyricsResult {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `LyricsResults`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LyricsResults {
+    /// `results`
+    pub results: Vec<LyricsResult>,
+}
+
+impl Validate for LyricsResults {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.results;
+        {
+            let at = &format!("{at}/results");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }
@@ -15639,9 +15873,6 @@ pub struct Settings {
     /// Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on.
     #[serde(rename = "saveWittyinfo")]
     pub save_wittyinfo: bool,
-    /// Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared.
-    #[serde(rename = "lyricsOnline")]
-    pub lyrics_online: bool,
     /// `noPoster`
     #[serde(rename = "noPoster")]
     pub no_poster: NoPosterChoice,
@@ -15675,6 +15906,18 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
+    /// Whether song lyrics may be looked up online. Off until turned on. Only the title, artist, album and length are sent.
+    #[serde(rename = "lyricsOnline")]
+    pub lyrics_online: bool,
+    /// Whether the public LRCLIB service is asked, once lyricsOnline is on.
+    #[serde(rename = "lyricsLrclib")]
+    pub lyrics_lrclib: bool,
+    /// The address of your own copy of LRCLIB; empty for none.
+    #[serde(rename = "lyricsMirror")]
+    pub lyrics_mirror: String,
+    /// Whether there is a Musixmatch key. The key itself is never shown.
+    #[serde(rename = "lyricsMusixmatchKeySet")]
+    pub lyrics_musixmatch_key_set: bool,
     /// `playback`
     pub playback: PlaybackSettings,
 }
@@ -15871,10 +16114,6 @@ pub struct SettingsChange {
     #[serde(rename = "saveWittyinfo")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_wittyinfo: Option<bool>,
-    /// Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared.
-    #[serde(rename = "lyricsOnline")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lyrics_online: Option<bool>,
     /// `noPoster`
     #[serde(rename = "noPoster")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15919,6 +16158,22 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
+    /// `lyricsOnline`
+    #[serde(rename = "lyricsOnline")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics_online: Option<bool>,
+    /// `lyricsLrclib`
+    #[serde(rename = "lyricsLrclib")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics_lrclib: Option<bool>,
+    /// An http or https address with no user name, or empty for none.
+    #[serde(rename = "lyricsMirror")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics_mirror: Option<String>,
+    /// A Musixmatch key, whose plan includes lyrics. Empty takes it away.
+    #[serde(rename = "lyricsMusixmatchKey")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lyrics_musixmatch_key: Option<Secret>,
     /// `playback`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playback: Option<PlaybackSettingsChange>,
@@ -15979,6 +16234,12 @@ impl Validate for SettingsChange {
         }
         if let Some(v) = &self.syncplay_create {
             v.validate(&format!("{at}/syncplayCreate"))?;
+        }
+        if let Some(v) = &self.lyrics_mirror {
+            check::length(v, None, Some(2048), &format!("{at}/lyricsMirror"))?;
+        }
+        if let Some(v) = &self.lyrics_musixmatch_key {
+            check::length(v.expose(), None, Some(512), &format!("{at}/lyricsMusixmatchKey"))?;
         }
         if let Some(v) = &self.playback {
             v.validate(&format!("{at}/playback"))?;
@@ -18816,6 +19077,24 @@ impl Validate for ListLogoCandidatesQuery {
         if let Some(v) = &self.q {
             check::length(v, None, Some(200), &format!("{at}/q"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `getLyrics` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetLyricsQuery {
+    /// Look them up online if nothing is here yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetch: Option<bool>,
+    /// With fetch: ask online again, even if it was asked before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<bool>,
+}
+
+impl Validate for GetLyricsQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

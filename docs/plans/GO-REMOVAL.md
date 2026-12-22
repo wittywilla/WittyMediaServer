@@ -10,7 +10,7 @@ folder, what must be done first, and what is still unmatched.
    `scripts/rust/go-removal.json`, and a file's first matching rule wins.
    - **rust-library:** the library, ffmpeg, HLS and transcoding, and their server routes.
    - **Core:** modules, logging and the base server.
-   - **WittyTV:** channels and live TV. `live.rs` stays in the host.
+   - **WittyTV:** channels and live TV. `wms-live` stays in the host.
    - **rust-system:** `cmd`, p2p, diagnose, update, sysinfo and the system routes.
    - **SDUI:** `pkg/sdui`, looks and themes.
 2. **Delete as rows land.** A folder goes in the same pull request that finishes its last parity row, or right after

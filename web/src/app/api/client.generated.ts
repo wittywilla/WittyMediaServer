@@ -4828,6 +4828,25 @@ export interface ViewList {
   modules: ModuleViews[]
 }
 
+export interface ModuleRoute {
+  /** The path, with {name} for a part that varies, such as /tv/watch/{key}. */
+  pattern: string
+  /** The id of the page it opens. */
+  page: string
+  /** Texts. What the page is given, by name: {name} takes that part of the path, ?name that part of the query (left out when the query has none), anything else is given as it is. */
+  params: Record<string, unknown>
+}
+
+export interface ModuleRoutes {
+  /** The module's id. */
+  id: string
+  routes: ModuleRoute[]
+}
+
+export interface ModuleRouteList {
+  modules: ModuleRoutes[]
+}
+
 /** files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range. */
 export type ViewSignKind = 'files' | 'socket' | 'media' | 'image' | 'page' | 'chapter' | 'file' | (string & {})
 
@@ -9820,6 +9839,12 @@ export interface GetMatchQueueQuery {
   offset?: number
 }
 
+/** What `listModuleRoutes` can be asked. */
+export interface ListModuleRoutesQuery {
+  platform?: string
+  formFactor?: FormFactor
+}
+
 /** What `getModuleSettings` can be asked. */
 export interface GetModuleSettingsQuery {
   scope: ModuleSettingsScope
@@ -11507,6 +11532,16 @@ export const setModule = (http: Http, moduleId: string, body: ModuleChange, opti
 
 /** The views of every module that is on, which of them open items and books, and the routes a view may call. */
 export const listViews = (http: Http, options?: Options): Promise<ViewList> => http.json('GET', '/views', undefined, options)
+
+/**
+ * The places in the app that modules add, and the page each opens, for this person.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const listModuleRoutesPath = (query?: ListModuleRoutesQuery): string => `/module-routes${search(query)}`
+
+/** The places in the app that modules add, and the page each opens, for this person. */
+export const listModuleRoutes = (http: Http, query?: ListModuleRoutesQuery, options?: Options): Promise<Response> => http.raw('GET', listModuleRoutesPath(query), undefined, options)
 
 /** A short-lived signed address a view's frame can use without a session: its socket, media and image. */
 export const signViewAddress = (http: Http, moduleId: string, viewName: string, body: ViewSignRequest, options?: Options): Promise<SignedAddress> => http.json('POST', `/modules/${segment(moduleId)}/views/${segment(viewName)}/sign`, body, options)

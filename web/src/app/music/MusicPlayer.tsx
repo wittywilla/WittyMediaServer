@@ -3,15 +3,22 @@
 // The player for sound: songs, albums, playlists and spoken episodes. The host draws it as the Now playing page on its
 // own route and as a bar along the bottom everywhere else, as the same element, so the sound never breaks.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { t } from '../../i18n'
-import { IconClose, IconDevices, IconDown, IconExpand, IconFull, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconVolume } from '../../icons'
+import { IconClose, IconDevices, IconDown, IconExpand, IconFull, IconMenu, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconVolume } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { isBackKey } from '../../ui/spatial'
-import { getItem, getLyrics, getPicturePath, prepareKaraoke, type Lyrics } from '../api/client.generated'
+import { useTvMode } from '../../tvmode/mode'
+import { Menu, type MenuEntry } from '../../ui/Menu'
+import { toast } from '../../ui/Toast'
+import { PartyButton } from '../together/PartyButton'
+import { getItem, getLyrics, getPicturePath, getSongRadio, prepareKaraoke, startQueue, type Lyrics } from '../api/client.generated'
 import { BASE, type Http } from '../api/http'
 import { clock } from '../player/media'
 import type { PlayerView } from '../player/PlayerHost'
+import { CanvasManager } from '../canvas/CanvasStudio'
+import { CanvasVideo } from '../canvas/CanvasVideo'
+import { useCanvas } from '../canvas/useCanvas'
 import { useMe } from '../session'
 import { useRemote, useSteered } from '../remote/RemoteProvider'
 import { stateOf, steer } from '../remote/steer'
@@ -19,7 +26,13 @@ import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { Karaoke, useKaraoke } from './Karaoke'
 import { isSong, nextEntry, nextRepeat } from './model'
+import { ArtView, useArtColour } from './ArtView'
 import { FixLyrics } from './FixLyrics'
+import { useIdle } from './idle'
+import { useMusicPrefs } from './look'
+import { LookPanel } from './LookPanel'
+import { ReadPanel } from './ReadPanel'
+import { useLike } from './useLike'
 import { AddToPlaylist } from './Playlist'
 import { collapsedKept, keepCollapsed } from './prefs'
 import { SoundPanel } from './SoundPanel'
@@ -33,7 +46,11 @@ const LyricsPanel = lazy(() => import('../player/LyricsPanel').then((m) => ({ de
 
 const SKIP_S = 15
 const SKIP_AHEAD_S = 30
-type Panel = 'none' | 'queue' | 'lyrics' | 'karaoke' | 'sound'
+// The lock screen's own step back.
+const STEP_BACK_S = 10
+// Anything else that plays: a game, couch play, a rig, a disc or a module's stream.
+const OTHER_PLAYERS = /^\/(play\/disc|stream|game)\/|^\/couch\/[^/]+\/play\/|^\/rigs\/play\//
+type Panel = 'none' | 'queue' | 'lyrics' | 'karaoke' | 'sound' | 'look' | 'read'
 
 const typing = (el: Element | null) => !!el?.closest('input:not([type=range]), textarea, select, [contenteditable=""], [contenteditable="true"]')
 const pressable = (el: Element | null) => !!el?.closest('button, a, input, summary, [role="button"], [role="menuitem"], [role="slider"], [role="tab"], [role="checkbox"], [role="switch"]')
@@ -63,13 +80,13 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const lyrics = itemId && words?.item === itemId ? words.lyrics : null
   const hasWords = !!lyrics
   const me = useMe()
-  const [dialog, setDialog] = useState<'none' | 'fix' | 'playlist'>('none')
+  const [dialog, setDialog] = useState<'none' | 'fix' | 'playlist' | 'canvas'>('none')
   const [queued, setQueued] = useState(false)
 
   // Where the song is from, for the way to its album and its artist.
   const [from, setFrom] = useState<{ item: string; album?: string; artist?: string } | null>(null)
   useEffect(() => {
-    if (!itemId || !song || view.docked) return
+    if (!itemId || view.docked) return
     let on = true
     void (async () => {
       const album = (await getItem(http, itemId)).parentId
@@ -77,12 +94,30 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       if (on) setFrom({ item: itemId, album, artist })
     })().catch(() => {})
     return () => { on = false }
-  }, [http, itemId, song, view.docked])
+  }, [http, itemId, view.docked])
   const about = from?.item === itemId ? from : null
 
-  const [visual, setVisual] = useState(false)
+  const tv = useTvMode()
+  const like = useLike(http, song ? itemId : null)
+  const [prefs, change] = useMusicPrefs(http)
+  const look = { ...prefs.look, ...(itemId ? prefs.songLooks[itemId] : undefined) }
   const canVisual = useVisualizer(http, song)
+  // The visualizer is one of the things that can be behind the player.
+  const visual = look.backdrop === 'visualizer'
   const visualizing = visual && canVisual && !view.docked
+  const setVisual = (on: boolean) => {
+    const backdrop = on ? 'visualizer' as const : 'glow' as const
+    if (itemId && prefs.songLooks[itemId]?.backdrop) change({ songLooks: { ...prefs.songLooks, [itemId]: { ...prefs.songLooks[itemId], backdrop } } })
+    else change({ look: { ...prefs.look, backdrop } })
+  }
+  const picture = entry?.picture ? BASE + getPicturePath(entry.picture, { w: 720 }) : ''
+  const colour = useArtColour(view.docked ? '' : picture)
+  const wantsCanvas = !view.docked && (panel === 'karaoke' ? prefs.karBehind === 'canvas' : look.backdrop === 'canvas' || (visualizing && prefs.vizArt === 'canvas'))
+  const canvas = useCanvas(http, wantsCanvas ? itemId : null)
+  const moving = wantsCanvas && itemId && canvas.info?.available && !canvas.info.refused && !canvas.blocked ? canvas.info : null
+  const canvasHere = (className: string) => (moving ? <CanvasVideo itemId={itemId!} info={moving} stamp={canvas.stamp} paused={time.paused} className={className} /> : null)
+  // One decoder: with "both" the cover's place is what moves.
+  const inArt = look.backdrop === 'canvas' && look.canvasPlace !== 'behind'
 
   // In karaoke, the next song's parts are asked for a little after this one starts.
   useEffect(() => {
@@ -93,7 +128,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
 
   // A disc or a module's screen has its own sound.
   const path = useLocation().pathname
-  useEffect(() => { if (/^\/(play\/disc|stream)\//.test(path)) engine.pause() }, [path]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (OTHER_PLAYERS.test(path)) engine.pause() }, [path]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [collapsed, setCollapsed] = useState(collapsedKept)
   const collapse = (c: boolean) => { keepCollapsed(c); setCollapsed(c) }
@@ -102,7 +137,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     else void root.current?.requestFullscreen?.().catch(() => {})
   }
   // A dialog is drawn outside the player, which a filled screen would hide.
-  const over = (d: 'fix' | 'playlist') => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setDialog(d) }
+  const over = (d: 'fix' | 'playlist' | 'canvas') => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setDialog(d) }
 
   const show = (p: Panel) => { setPanel((was) => (was === p && !view.docked ? 'none' : p)); if (view.docked) view.expand() }
   const startKaraoke = () => {
@@ -141,7 +176,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       ['play', () => actions.current.play()], ['pause', () => actions.current.pause()], ['stop', () => actions.current.pause()],
       ['nexttrack', () => actions.current.next()], ['previoustrack', () => actions.current.previous()],
       ['seekto', (d) => { if (d.seekTime !== undefined) actions.current.seek(d.seekTime) }],
-      ['seekbackward', (d) => actions.current.seekBy(-(d.seekOffset ?? SKIP_S))], ['seekforward', (d) => actions.current.seekBy(d.seekOffset ?? SKIP_AHEAD_S)],
+      ['seekbackward', (d) => actions.current.seekBy(-(d.seekOffset ?? STEP_BACK_S))], ['seekforward', (d) => actions.current.seekBy(d.seekOffset ?? SKIP_AHEAD_S)],
     ]
     const set = (a: MediaSessionAction, h: MediaSessionActionHandler | null) => { try { session.setActionHandler(a, h) } catch { /* not one this browser has */ } }
     handlers.forEach(([a, h]) => set(a, h))
@@ -183,7 +218,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     else if (key === 's' && q) { done(); void engine.changeSettings({ shuffle: !q.shuffle }) }
     else if (key === 'r' && q) { done(); void engine.changeSettings({ repeat: nextRepeat(q.repeat) }) }
     // While it is up the visualizer takes V itself.
-    else if (key === 'v' && canVisual && !visualizing) { done(); setVisual(true); if (view.docked) view.expand() }
+    else if (key === 'v' && canVisual && !visualizing && panel !== 'karaoke') { done(); setVisual(true); if (view.docked) view.expand() }
     else if (key === 'f' && !view.docked) { done(); fill() }
     else if (e.key === ',' || e.key === '.') { done(); engine.seekBy(e.key === '.' ? 10 : -10) }
     else if ((e.key === '<' || e.key === '>') && entry && !song) {
@@ -204,7 +239,23 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     return () => window.removeEventListener('keydown', on)
   }, [])
 
+  const station = async () => {
+    if (!itemId) return
+    try {
+      const got = await getSongRadio(http, itemId)
+      const items = [itemId, ...got.items.map((x) => x.id).filter((x) => x !== itemId)]
+      await store.change(async (version) => store.take(await startQueue(http, { items, start: 0 }, { version })))
+      engine.settle(true)
+      toast(t('A station from this song is queued.'), { tone: 'ok' })
+    } catch (e) { toast(why(e), { tone: 'danger' }) }
+  }
+
+  // A look that pulses needs the graph, asked for once something is playing.
+  const { ensureGraph } = engine
+  useEffect(() => { if (look.pulse && !view.docked && !time.paused) void ensureGraph() }, [look.pulse, view.docked, time.paused, ensureGraph])
+
   const root = useRef<HTMLDivElement | null>(null)
+  const idle = useIdle(root, !view.docked && panel === 'none' && !time.paused && (visualizing || (prefs.fade && !!moving)), tv)
   useEffect(() => { if (!view.docked) root.current?.focus({ preventScroll: true }) }, [view.docked])
   const back = (e: KeyboardEvent) => {
     if (view.docked || e.defaultPrevented || (e.key !== 'Escape' && !isBackKey(e))) return
@@ -216,6 +267,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const art = (w: number) => entry?.picture
     ? <img className="mu-art" src={BASE + getPicturePath(entry.picture, { w })} alt="" />
     : <span className="mu-art mu-noart" aria-hidden="true">♪</span>
+  const cover = (inPlace?: boolean) => <ArtView src={picture} look={look} playing={!time.paused} title={title} graph={engine.graph.current}
+    canvas={inPlace && moving ? canvasHere('mu-art') : undefined} />
   const listening = (el: 'first' | 'second') => {
     const on = (what: string) => (e: { currentTarget: HTMLAudioElement }) => engine.heard(e.currentTarget, what)
     return (
@@ -235,6 +288,43 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     </div>
   )
   const sound = <Volume engine={engine} />
+  const liked = like.liked !== null && (
+    <IconButton label={like.liked ? t('Remove the like') : t('Like')} hideTip aria-pressed={like.liked} onClick={like.toggle}><Heart on={like.liked} /></IconButton>
+  )
+  const speeds = SPEEDS.filter((x) => x <= 1 || x <= engine.maxSpeed)
+  const sleeps: [string, string][] = [
+    ['off', t('Off')], ...[15, 30, 45, 60, 90].map((n): [string, string] => [String(n), t('{n} minutes', { n })]),
+    ['track', song ? t('End of this song') : t('End of this episode')],
+    ...(!song && engine.chapters.length > 1 ? [['chapter', t('End of this chapter')] as [string, string]] : []),
+  ]
+  const asleep = engine.sleep.kind === 'time' ? String(engine.sleep.minutes) : engine.sleep.kind
+  const barMore: MenuEntry[] = [
+    ...(hasWords ? [{ key: 'lyrics', label: t('Lyrics'), hint: 'L', onSelect: () => show('lyrics') }] : []),
+    ...(song && karaoke.state ? [{ key: 'karaoke', label: t('Karaoke'), hint: 'K', onSelect: () => { view.expand(); startKaraoke() } }] : []),
+    ...(canVisual ? [{ key: 'visualizer', label: t('Visualizer'), hint: 'V', onSelect: () => { setVisual(true); view.expand() } }] : []),
+    ...(entry && song ? [{ key: 'playlist', label: t('Add to a playlist'), onSelect: () => setDialog('playlist') }] : []),
+  ]
+  const fullMore: MenuEntry[] = [
+    { kind: 'heading', key: 'sleep', label: t('Sleep timer') },
+    ...sleeps.map(([v, label]) => ({ key: 'sleep-' + v, label, checked: asleep === v, onSelect: () => engine.setSleep(v) })),
+    ...(!song ? [{ kind: 'heading' as const, key: 'speed', label: t('Speed') },
+      ...speeds.map((x) => ({ key: 'speed-' + x, label: x === 1 ? t('Normal') : x + '×', checked: engine.speed === x, onSelect: () => engine.setSpeed(x) }))] : []),
+    { kind: 'separator', key: 'a' },
+    { key: 'sound', label: t('Sound settings'), onSelect: () => show('sound') },
+    { key: 'look', label: t('Look'), onSelect: () => show('look') },
+    ...(song ? [
+      { key: 'station', label: t('Start a station from this song'), onSelect: () => void station() },
+      { key: 'read', label: t('Booklet and extras'), onSelect: () => show('read') },
+    ] : []),
+    ...(about?.album ? [{ key: 'album', label: song ? t('Go to the album') : t('Go to the book'), to: '/item/' + encodeURIComponent(about.album) }] : []),
+    ...(about?.artist ? [{ key: 'artist', label: t('Go to the artist'), to: '/item/' + encodeURIComponent(about.artist) }] : []),
+    ...(q?.items.length ? [{ key: 'save', label: t('Save queue as playlist'), onSelect: () => { setQueued(true); over('playlist') } }] : []),
+    ...(panel === 'lyrics' && lyrics?.canEdit ? [{ key: 'fix', label: t('Fix lyrics'), onSelect: () => over('fix') }] : []),
+    ...(panel === 'lyrics' && me.role === 'admin' && lyrics && !lyrics.online && !lyrics.lines.length && !lyrics.plain ? [{ key: 'online', label: t('Turn on online lyrics'), to: '/settings/lyrics' }] : []),
+    ...(song && me.role === 'admin' ? [{ key: 'canvas', label: t('Canvas studio'), onSelect: () => over('canvas') }] : []),
+    { kind: 'separator', key: 'b' },
+    { key: 'stop', label: t('Stop and close the player'), onSelect: view.close },
+  ]
   const modes = q && (
     <>
       <Button size="sm" variant={q.shuffle ? 'primary' : 'ghost'} aria-pressed={q.shuffle} onClick={() => void engine.changeSettings({ shuffle: !q.shuffle })}>{t('Shuffle')}</Button>
@@ -244,7 +334,8 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   )
 
   return (
-    <div ref={root} className={view.docked ? 'mu mu-bar' : 'mu mu-full'} tabIndex={view.docked ? undefined : -1}
+    <div ref={root} className={view.docked ? 'mu mu-bar' : 'mu mu-full mu-back-' + look.backdrop + (visualizing ? ' mu-viz-on mu-text-' + prefs.vizText : '') + (idle ? ' mu-idle' : '')}
+      style={!view.docked && colour ? { '--cover': colour } as CSSProperties : undefined} tabIndex={view.docked ? undefined : -1}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : t('Now playing')} onKeyDown={back}>
       {listening('first')}
       {listening('second')}
@@ -270,10 +361,11 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
           </div>
           <div className="mu-bar-end">
             {!!engine.failed && <span className="error" role="alert">{why(engine.failed)}</span>}
+            {liked}
             {sound}
-            {hasWords && <Button size="sm" variant="ghost" onClick={() => show('lyrics')}>{t('Lyrics')}</Button>}
             <Button size="sm" variant="ghost" onClick={() => show('queue')}>{t('Queue')}</Button>
-            {entry && song && <Button size="sm" variant="ghost" onClick={() => setDialog('playlist')}>{t('Add to a playlist')}</Button>}
+            {!!barMore.length && <Menu label={t('More')} items={barMore} trigger={(p) => <IconButton {...p} label={t('More')} hideTip><IconMenu /></IconButton>} />}
+            {document.fullscreenEnabled && <IconButton label={t('Fill the screen')} hideTip onClick={() => { view.expand(); fill() }}><IconFull /></IconButton>}
             <IconButton label={t('Make the player small')} hideTip onClick={() => collapse(true)}><IconDown /></IconButton>
             <IconButton label={t('Open Now playing')} hideTip onClick={view.expand}><IconExpand /></IconButton>
             <IconButton label={t('Stop and close the player')} hideTip onClick={view.close}><IconClose /></IconButton>
@@ -281,66 +373,63 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
         </div>
       ) : (
         <>
-          <header className="mu-top">
+          {(look.backdrop === 'blur' || look.backdrop === 'cover') && picture && <img className="mu-behind" src={look.backdrop === 'blur' ? BASE + getPicturePath(entry!.picture!, { w: 24 }) : picture} alt="" />}
+          {look.backdrop === 'canvas' && !inArt && panel !== 'karaoke' && canvasHere('mu-behind')}
+          {visualizing && <div className="mu-behind-viz"><VisualizerSlot http={http} engine={engine} person={me.id} off={() => setVisual(false)} /></div>}
+          <header className="mu-top mu-fades">
             <IconButton label={t('Back')} hideTip onClick={view.dock}><IconDown /></IconButton>
             <p>{t('Now playing')}</p>
+            {sound}
+            {entry && song && <Button size="sm" variant="ghost" onClick={() => over('playlist')}>{t('Add to a playlist')}</Button>}
+            <label className="mu-pick mu-wide"><span>{t('Sleep timer')}</span>
+              <select className="input" value={asleep} onChange={(e) => engine.setSleep(e.target.value)}>
+                {asleep === 'chapter' && !sleeps.some(([v]) => v === 'chapter') && <option value="chapter">{t('End of this chapter')}</option>}
+                {sleeps.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              </select></label>
+            <Button size="sm" variant="ghost" aria-expanded={panel === 'queue'} onClick={() => show('queue')}>{t('Queue')}</Button>
+            {liked}
+            {entry && <PartyButton item={entry.itemId} at={() => engine.media.current?.currentTime ?? 0} />}
             {entry && remote.allowed && <IconButton label={t('Play on another device')} hideTip
               onClick={() => remote.open({ item: entry.itemId, title: entry.title, kind: 'audio', stop: view.close, now: () => ({ positionSec: engine.media.current?.currentTime ?? 0 }) })}><IconDevices /></IconButton>}
             {document.fullscreenEnabled && <IconButton label={t('Fill the screen')} hideTip onClick={fill}><IconFull /></IconButton>}
-            <IconButton label={t('Stop and close the player')} hideTip onClick={view.close}><IconClose /></IconButton>
+            <Menu label={t('More')} items={fullMore} trigger={(p) => <IconButton {...p} label={t('More')} hideTip><IconMenu /></IconButton>} />
           </header>
           <div className="mu-main">
-            {visualizing ? <VisualizerSlot http={http} engine={engine} person={me.id} off={() => setVisual(false)} /> : art(720)}
+            {!visualizing ? cover(inArt) : prefs.vizArt !== 'off' && <div className={'mu-over mu-over-' + prefs.vizArt}>{cover(prefs.vizArt === 'canvas')}</div>}
             <h1><bdi>{title}</bdi></h1>
             {entry?.subtitle && <p className="mu-sub"><bdi>{entry.subtitle}</bdi></p>}
             {engine.failed ? <LoadFailed what={title} why={why(engine.failed)} retry={engine.retry} /> : time.waiting && <Spinner />}
-            {seekBar}
-            {transport}
-            <div className="mu-row">
-              {modes}
-              {entry && !song && <Button size="sm" variant="ghost" onClick={() => engine.seekBy(-SKIP_S)}>{t('Back {n} seconds', { n: SKIP_S })}</Button>}
-              {entry && !song && <Button size="sm" variant="ghost" onClick={() => engine.seekBy(SKIP_AHEAD_S)}>{t('Forward {n} seconds', { n: SKIP_AHEAD_S })}</Button>}
-            </div>
-            <div className="mu-row">
-              {sound}
-              {entry && !song && <label className="mu-pick"><span>{t('Speed')}</span>
-                <select className="input" value={engine.speed} onChange={(e) => engine.setSpeed(Number(e.target.value))}>
-                  {SPEEDS.filter((x) => x <= 1 || x <= engine.maxSpeed).map((x) => <option key={x} value={x}>{x === 1 ? t('Normal') : x + '×'}</option>)}
-                </select></label>}
-              <label className="mu-pick"><span>{t('Sleep timer')}</span>
-                <select className="input" value={engine.sleep.kind === 'time' ? String(engine.sleep.minutes) : engine.sleep.kind} onChange={(e) => engine.setSleep(e.target.value)}>
-                  <option value="off">{t('Off')}</option>
-                  {[15, 30, 45, 60, 90].map((n) => <option key={n} value={n}>{t('{n} minutes', { n })}</option>)}
-                  <option value="track">{song ? t('End of this song') : t('End of this episode')}</option>
-                </select></label>
+            <div className="mu-controls mu-fades">
+              {seekBar}
+              {transport}
+              <div className="mu-row">
+                {modes}
+                {entry && !song && <Button size="sm" variant="ghost" onClick={() => engine.seekBy(-SKIP_S)}>{t('Back {n} seconds', { n: SKIP_S })}</Button>}
+                {entry && !song && <Button size="sm" variant="ghost" onClick={() => engine.seekBy(SKIP_AHEAD_S)}>{t('Forward {n} seconds', { n: SKIP_AHEAD_S })}</Button>}
+              </div>
+              <div className="mu-row">
+                {hasWords && <Button aria-expanded={panel === 'lyrics'} onClick={() => show('lyrics')}>{t('Lyrics')}</Button>}
+                {song && karaoke.state && <Button aria-pressed={inKaraoke} onClick={startKaraoke}>{t('Karaoke')}</Button>}
+                <Button aria-expanded={panel === 'look'} onClick={() => show('look')}>{t('Look')}</Button>
+                {canVisual && <Button aria-pressed={visual} onClick={() => setVisual(!visual)}>{t('Visualizer')}</Button>}
+              </div>
             </div>
             {engine.sleep.kind === 'time' && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: new Date(engine.sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
             {entry && !song && engine.speed !== 1 && <p className="mu-chip">{engine.speed + '×'}</p>}
-            <div className="mu-row">
-              <Button aria-expanded={panel === 'queue'} onClick={() => show('queue')}>{t('Queue')}</Button>
-              {hasWords && <Button aria-expanded={panel === 'lyrics'} onClick={() => show('lyrics')}>{t('Lyrics')}</Button>}
-              {song && karaoke.state && <Button aria-pressed={inKaraoke} onClick={startKaraoke}>{t('Karaoke')}</Button>}
-              <Button aria-expanded={panel === 'sound'} onClick={() => show('sound')}>{t('Sound settings')}</Button>
-              {canVisual && <Button aria-pressed={visual} onClick={() => setVisual(!visual)}>{t('Visualizer')}</Button>}
-            </div>
-            <div className="mu-row">
-              {entry && song && <Button size="sm" variant="ghost" onClick={() => over('playlist')}>{t('Add to a playlist')}</Button>}
-              {!!q?.items.length && <Button size="sm" variant="ghost" onClick={() => { setQueued(true); over('playlist') }}>{t('Save queue as playlist')}</Button>}
-              {about?.album && <Link className="btn sm ghost" to={'/item/' + encodeURIComponent(about.album)}>{t('Go to the album')}</Link>}
-              {about?.artist && <Link className="btn sm ghost" to={'/item/' + encodeURIComponent(about.artist)}>{t('Go to the artist')}</Link>}
-              {panel === 'lyrics' && lyrics?.canEdit && <Button size="sm" variant="ghost" onClick={() => over('fix')}>{t('Fix lyrics')}</Button>}
-              {panel === 'lyrics' && me.role === 'admin' && lyrics && !lyrics.online && !lyrics.lines.length && !lyrics.plain && <Link className="btn sm ghost" to="/settings/lyrics">{t('Turn on online lyrics')}</Link>}
-            </div>
           </div>
           {panel === 'sound' && <SoundPanel engine={engine} close={() => setPanel('none')} />}
           {panel === 'queue' && <QueuePanel http={http} engine={engine} close={() => setPanel('none')} />}
+          {panel === 'look' && <LookPanel prefs={prefs} change={change} songId={song ? itemId : null} visualizer={canVisual} close={() => setPanel('none')} />}
+          {panel === 'read' && itemId && <ReadPanel key={itemId} http={http} songId={itemId} close={() => setPanel('none')} />}
           {panel === 'lyrics' && itemId && <div className="mu-panel mu-lyrics">
             <Suspense fallback={<Spinner />}><LyricsPanel key={itemId + ':' + fixed} http={http} itemId={itemId} video={engine.media} isVideo={false} takeFocus={false} close={() => setPanel('none')} /></Suspense>
           </div>}
         </>
       )}
-      {inKaraoke && <Karaoke key={itemId} http={http} itemId={itemId!} karaoke={karaoke} media={engine.media} volume={engine.volume} muted={engine.muted}
+      {inKaraoke && <Karaoke key={itemId} http={http} itemId={itemId!} karaoke={karaoke} engine={engine} prefs={prefs} change={change}
+        art={art(720)} colour={colour} canvas={canvasHere('mu-behind')}
         hidden={view.docked || panel !== 'karaoke'} onSounding={sounding} close={() => { setSinging(''); setPanel('none') }} />}
+      {dialog === 'canvas' && itemId && <CanvasManager itemId={itemId} close={() => setDialog('none')} />}
       {dialog === 'playlist' && <AddToPlaylist http={http} items={queued ? (q?.items.map((x) => x.itemId) ?? []) : itemId ? [itemId] : []} close={() => { setDialog('none'); setQueued(false) }} />}
       {dialog === 'fix' && lyrics && <FixLyrics http={http} lyrics={lyrics} media={engine.media} saved={() => setFixed((n) => n + 1)} close={() => setDialog('none')} />}
     </div>
@@ -369,6 +458,12 @@ function SeekBar({ engine }: { engine: Engine }) {
       <span className="mu-num">{clock(time.duration)}</span>
     </div>
   )
+}
+
+function Heart({ on }: { on: boolean }) {
+  return <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
+    <path d="M12 20.5C4.5 15.5 3 12 3 8.8A4.8 4.8 0 0112 6.5a4.8 4.8 0 019 2.3c0 3.2-1.5 6.7-9 11.7z" />
+  </svg>
 }
 
 function Volume({ engine }: { engine: Engine }) {

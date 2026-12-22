@@ -45,6 +45,7 @@ const PhotoRoute = lazy(() => import('./read/PhotoRoute').then((m) => ({ default
 const DesignPage = lazy(() => import('./appearance/DesignPage').then((m) => ({ default: m.DesignPage })))
 const ModulePageRoute = lazy(() => import('./modules/ModulePageRoute').then((m) => ({ default: m.ModulePageRoute })))
 const LiveTvAddress = lazy(() => import('./livetv/LiveTvAddress').then((m) => ({ default: m.LiveTvAddress })))
+const CanvasStudioPage = lazy(() => import('./canvas/CanvasStudio').then((m) => ({ default: m.CanvasStudioPage })))
 const PartyPage = lazy(() => import('./together/PartyPage').then((m) => ({ default: m.PartyPage })))
 const BrandPage = lazy(() => import('./edit/BrandPage').then((m) => ({ default: m.BrandPage })))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
@@ -132,6 +133,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="tv/guide" element={<LiveTvAddress />} />
               <Route path="tv/recordings" element={<LiveTvAddress />} />
               <Route path="review" element={<Navigate to="/settings/year" replace />} />
+              <Route path="canvas/:item" element={<CanvasStudioPage />} />
               <Route path="party" element={<PartyPage />} />
               <Route path="party/:code" element={<PartyPage />} />
               <Route path="design" element={<DesignPage />} />

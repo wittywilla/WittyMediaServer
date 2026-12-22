@@ -1849,7 +1849,7 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
-  /** Whether profiles may arrange their pages and menu. Off, everyone sees them as authored. */
+  /** Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator arranged them for everyone. */
   pagePersonalisation: boolean
   episodeLayout: EpisodeLayout
 }

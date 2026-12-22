@@ -6922,7 +6922,7 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
-    /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored.
+    /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator arranged them for everyone.
     #[serde(rename = "pagePersonalisation")]
     pub page_personalisation: bool,
     /// `episodeLayout`

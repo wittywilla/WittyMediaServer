@@ -519,7 +519,7 @@ async fn lay_211_an_administrator_reads_the_whole_configuration() {
     house.save("menu", &nav, true).await;
     let look = house.get(&house.owner, "/api/v2/looks").await["looks"][1]["id"].clone();
     house.put(&house.owner, "/api/v2/admin/look-policy", json!({"allowed": [look]})).await;
-    let colours = json!({"colours": {"accent": "#00aa00"}});
+    let colours = json!({"colours": {"accent": "#00AA00"}});
     house.put(&house.owner, "/api/v2/theme/colours?for=everyone", colours.clone()).await;
 
     let all = house.get(&house.owner, "/api/v2/admin/screen-bundle").await;

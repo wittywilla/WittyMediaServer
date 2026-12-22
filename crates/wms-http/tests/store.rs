@@ -87,7 +87,8 @@ impl Shop {
             let file = self.dir.path().join(&name);
             pack(&file, &self.key(), version, status);
             let bytes = std::fs::read(&file).unwrap();
-            json!({"version": version, "api": "7", "server": ">=0.10.0-alpha", "status": status,
+            let release: witty_manifest::release::Release = version.parse().unwrap();
+            json!({"version": version, "channel": release.channel(), "api": "7", "server": ">=0.10.0-alpha", "status": status,
                 "capabilities": ["library.read"], "published": "2026-12-01T10:00:00Z",
                 "packages": [{"platform": "any-any", "url": format!("{}/{name}", self.base), "size": bytes.len(),
                     "sha256": wms_update::verify::sha256_hex(&bytes)}]})

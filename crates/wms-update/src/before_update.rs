@@ -8,7 +8,7 @@
 
 use serde::Serialize;
 
-use crate::version::{Version, shown, valid};
+use crate::version::{read, shown, valid};
 
 /// One module the next server turns off until it is updated.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -54,9 +54,9 @@ pub struct BeforeUpdate {
 
 /// The series of a version, such as `0.10.x`.
 fn series(version: &str) -> String {
-    match Version::parse(version) {
-        Some(v) if !v.channel().is_dated() => format!("{}.{}.x", v.minor().0, v.minor().1),
-        _ => shown(version),
+    match read(version).and_then(|v| v.line(None).ok()) {
+        Some(line) => format!("{line}.x"),
+        None => shown(version),
     }
 }
 

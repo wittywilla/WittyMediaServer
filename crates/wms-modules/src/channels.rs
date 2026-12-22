@@ -16,7 +16,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use witty_hostkit::catalog;
 use witty_manifest::{Manifest, release::fits};
-use wms_update::version::{self, Channel, channel_of, shown};
+use wms_update::version::{self, Channel, channel_named, channel_of, shown, takes};
 
 use crate::{
     Error, Modules, Row,
@@ -155,7 +155,7 @@ pub(crate) fn free<'a>(
     accept: &BTreeSet<Risk>,
 ) -> Option<&'a Offered> {
     newest(builds.iter().filter(|o| {
-        channel.offers(o.channel)
+        takes(channel, o.channel)
             && o.refused.is_none()
             && o.warnings.iter().all(|w| accept.contains(&w.risk))
             && opens(o, format)
@@ -165,13 +165,13 @@ pub(crate) fn free<'a>(
 /// What going to the channel `to` does: an older number is fine, and data the build can't open isn't.
 pub(crate) fn change<'a>(builds: &'a [Offered], there: There<'_>, to: Channel) -> Move<'a> {
     // Without a build to go to, one that belongs on the channel anyway can stay for good.
-    let at_home = !there.version.is_empty() && to.offers(channel_of(there.version));
+    let at_home = !there.version.is_empty() && takes(to, channel_of(there.version));
     let nothing = |why, words| if at_home { Move::Stay } else { Move::Wait(Wait { version: None, why, words }) };
-    let word = to.word();
-    if !builds.iter().any(|o| to.offers(o.channel)) {
+    let word = to.as_str();
+    if !builds.iter().any(|o| takes(to, o.channel)) {
         return nothing(WaitReason::NothingPublished, format!("Nothing is published on the {word} channel yet."));
     }
-    let fit = || builds.iter().filter(|o| to.offers(o.channel) && for_here(o));
+    let fit = || builds.iter().filter(|o| takes(to, o.channel) && for_here(o));
     let failed = |o: &Offered| o.warnings.iter().any(|w| w.risk == Risk::Failed);
     let Some(o) = newest(fit().filter(|o| !failed(o))).or_else(|| newest(fit())) else {
         let words = format!("The {word} channel has no build for this server.");
@@ -252,11 +252,19 @@ pub(crate) fn newest_of(builds: &[Offered], there: There<'_>, follows: Option<Ch
     Channel::ALL.into_iter().map(look).collect()
 }
 
+/// The default channel an administrator chose.
+fn chosen_default(c: &Connection) -> Result<Option<Channel>, Error> {
+    let chosen = c.query_row("SELECT channel FROM module_default_channel", [], |r| r.get::<_, String>(0)).optional()?;
+    Ok(chosen.and_then(|w| channel_named(&w)))
+}
+
 /// The channel modules without one of their own follow. `own` is the server's, until an administrator chooses.
 pub(crate) fn default_channel(c: &Connection, own: Channel) -> Result<Channel, Error> {
-    let chosen = c.query_row("SELECT channel FROM module_default_channel", [], |r| r.get::<_, String>(0)).optional()?;
-    Ok(chosen.and_then(|w| Channel::named(&w)).unwrap_or(own))
+    Ok(chosen_default(c)?.unwrap_or(own))
 }
+
+/// The setting that keeps the server's own channel as of its last run.
+const SERVER_CHANNEL: &str = "modulesServerChannel";
 
 /// An installed module, and the channel it follows.
 #[derive(Debug, Clone)]
@@ -271,6 +279,8 @@ pub struct Followed {
     pub channel: Option<Channel>,
     /// The channel it follows, its own or the default.
     pub follows: Channel,
+    /// It's kept at its version, and only moves when a channel of its own is chosen.
+    pub pinned: bool,
     /// What every channel has.
     pub newest: Vec<Newest>,
     /// The channel it hasn't moved to yet, and why.
@@ -282,6 +292,8 @@ pub struct Followed {
 pub struct Channels {
     /// The one for modules without their own.
     pub default: Channel,
+    /// Whether an administrator chose it. Until then it's the server's own, and changes with that.
+    pub chosen: bool,
     /// Every installed module.
     pub modules: Vec<Followed>,
 }
@@ -352,6 +364,7 @@ impl Modules {
     pub async fn channels(&self) -> Result<Channels, Error> {
         let catalogs = self.catalogs().await?;
         let (default, all) = self.followers().await?;
+        let chosen = self.0.db.read(chosen_default).await?.is_some();
         let names = self.list().await?;
         let mut modules = Vec::new();
         for (r, k) in all {
@@ -368,12 +381,13 @@ impl Modules {
                 name,
                 channel: k.channel,
                 follows: k.follows,
+                pinned: k.pinned,
                 waiting,
                 id: r.id,
                 version: r.version,
             });
         }
-        Ok(Channels { default, modules })
+        Ok(Channels { default, chosen, modules })
     }
 
     /// Chooses the channel for modules without one of their own, and says which modules move now. One that is kept at
@@ -384,20 +398,20 @@ impl Modules {
             let was = default_channel(tx, own)?;
             tx.execute(
                 "INSERT INTO module_default_channel VALUES (1, ?1) ON CONFLICT (one) DO UPDATE SET channel = ?1",
-                [to.word()],
+                [to.as_str()],
             )?;
             if was == to {
                 return Ok(());
             }
             tx.execute(
-                "UPDATE modules SET moving_to = ?1, held_back = NULL WHERE channel IS NULL AND removed = 0",
-                [to.word()],
+                "UPDATE modules SET moving_to = ?1, moving_asked = 1, held_back = NULL WHERE channel IS NULL AND removed = 0",
+                [to.as_str()],
             )?;
-            note(tx, "", "default-channel", None, &by, Some(to.word()))
+            note(tx, "", "default-channel", None, &by, Some(to.as_str()))
         });
         write.await?;
-        tracing::info!(channel = to.word(), "modules without a channel of their own follow another one");
-        self.due().await
+        tracing::info!(channel = to.as_str(), "modules without a channel of their own follow another one");
+        self.due(false).await
     }
 
     /// Gives a module a channel of its own, or none to follow the default, and says which modules move now. A module
@@ -412,12 +426,13 @@ impl Modules {
                 None => default_channel(tx, own)?,
             };
             if k.channel != to {
-                tx.execute("UPDATE modules SET channel = ?2 WHERE id = ?1", params![row, to.map(Channel::word)])?;
-                note(tx, &row, "channel", None, &by, Some(to.map_or("default", Channel::word)))?;
+                tx.execute("UPDATE modules SET channel = ?2 WHERE id = ?1", params![row, to.map(Channel::as_str)])?;
+                note(tx, &row, "channel", None, &by, Some(to.map_or("default", Channel::as_str)))?;
             }
             if k.follows != follows {
-                let sql = "UPDATE modules SET moving_to = ?2, held_back = NULL, pinned = 0 WHERE id = ?1";
-                tx.execute(sql, params![row, follows.word()])?;
+                let sql =
+                    "UPDATE modules SET moving_to = ?2, moving_asked = 1, held_back = NULL, pinned = 0 WHERE id = ?1";
+                tx.execute(sql, params![row, follows.as_str()])?;
                 if k.pinned {
                     note(tx, &row, "unpinned", Some(&version), &by, None)?;
                 }
@@ -425,13 +440,59 @@ impl Modules {
             Ok::<_, Error>(())
         });
         write.await?;
-        tracing::info!(module = id, channel = to.map_or("default", Channel::word), "a module's channel was chosen");
-        self.due().await
+        tracing::info!(module = id, channel = to.map_or("default", Channel::as_str), "a module's channel was chosen");
+        self.due(false).await
     }
 
-    /// The modules that can move to the channel chosen for them now. One that turns out to be there already is done.
-    pub(crate) async fn due(&self) -> Result<Vec<Due>, Error> {
-        let (_, all) = self.followers().await?;
+    /// Takes the modules that follow the server's own channel along when the server comes on another one than it had,
+    /// as long as no administrator chose a default. They move at the next look for updates. `last` is the version that
+    /// ran last, for a server that hasn't kept its channel yet.
+    pub(crate) async fn follow_server(&self, last: Option<&str>) -> Result<(), Error> {
+        let now = self.own_channel();
+        let last = last.filter(|v| version::valid(v)).map(channel_of);
+        let write = self.0.db.write(move |tx| {
+            let sql = "SELECT value FROM settings WHERE key = ?1";
+            let kept: Option<String> = tx.query_row(sql, [SERVER_CHANNEL], |r| r.get(0)).optional()?;
+            let kept = kept.and_then(|w| channel_named(&w));
+            if kept == Some(now) {
+                return Ok(false);
+            }
+            tx.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2",
+                [SERVER_CHANNEL, now.as_str()],
+            )?;
+            if kept.or(last).is_none_or(|was| was == now) || chosen_default(tx)?.is_some() {
+                return Ok(false);
+            }
+            // One an administrator sent somewhere and that hasn't got there is still asked for.
+            let moved = tx.execute(
+                "UPDATE modules SET moving_to = ?1, moving_asked = moving_asked AND moving_to IS NOT NULL,
+                 held_back = NULL WHERE channel IS NULL AND removed = 0",
+                [now.as_str()],
+            )?;
+            if moved > 0 {
+                note(tx, "", "default-channel", None, &Actor::default(), Some(now.as_str()))?;
+            }
+            Ok::<_, Error>(moved > 0)
+        });
+        if write.await? {
+            tracing::info!(channel = now.as_str(), "modules go along to the server's own channel");
+        }
+        Ok(())
+    }
+
+    /// Whether a module waits to go to a channel an administrator chose.
+    pub(crate) async fn asked_to_move(&self) -> Result<bool, Error> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM modules WHERE moving_to IS NOT NULL AND moving_asked AND NOT pinned
+                   AND NOT removed)";
+        self.0.db.read(move |c| Ok::<_, Error>(c.query_row(sql, [], |r| r.get(0))?)).await
+    }
+
+    /// The modules that can move to the channel chosen for them now, or only those an administrator `asked` it for. One
+    /// that turns out to be there already is done.
+    pub(crate) async fn due(&self, asked: bool) -> Result<Vec<Due>, Error> {
+        let (_, mut all) = self.followers().await?;
+        all.retain(|(_, k)| k.moving_asked || !asked);
         if all.iter().all(|(_, k)| k.moving_to.is_none()) {
             return Ok(Vec::new());
         }
@@ -459,7 +520,7 @@ impl Modules {
                     // Unless something changed since it was read.
                     let sql = "UPDATE modules SET moving_to = NULL, held_back = NULL
                                WHERE id = ?1 AND version = ?2 AND moving_to = ?3";
-                    tx.execute(sql, params![id, version, to.word()])?;
+                    tx.execute(sql, params![id, version, to.as_str()])?;
                 }
                 Ok::<_, Error>(())
             });
@@ -470,8 +531,14 @@ impl Modules {
 
     /// Moves every module that can to the channel chosen for it, one after another. What is chosen meanwhile counts too.
     pub async fn move_due(&self, by: &Actor, report: &Report<'_>) -> Result<Moved, Error> {
+        self.move_those(false, by, report).await
+    }
+
+    /// The same, for every one or only for those an administrator `asked` it for.
+    pub(crate) async fn move_those(&self, asked: bool, by: &Actor, report: &Report<'_>) -> Result<Moved, Error> {
         let (mut tried, mut moved) = (BTreeSet::new(), Moved::default());
-        while let Some(d) = self.due().await?.into_iter().find(|d| !tried.contains(&(d.id.clone(), d.to.clone()))) {
+        while let Some(d) = self.due(asked).await?.into_iter().find(|d| !tried.contains(&(d.id.clone(), d.to.clone())))
+        {
             tried.insert((d.id.clone(), d.to.clone()));
             let wanted = Wanted {
                 module: d.id.clone(),

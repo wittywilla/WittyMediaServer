@@ -522,26 +522,50 @@ impl<T: Transport> Client<T> {
         path(&["looks", look_id])
     }
 
-    /// The themes there are, built in and imported.
+    /// The themes this person can choose - built in, for everyone, and their own.
     pub async fn list_themes(&self) -> Result<ThemeList, Error> {
         self.send(Method::GET, path(&["themes"])?, None::<&()>).await
     }
 
-    /// Import a theme, in place of an imported one with the same ID. A built-in theme's ID is taken.
-    pub async fn import_theme(&self, body: &ThemeImport) -> Result<ThemeSummary, Error> {
-        self.send(Method::POST, path(&["themes"])?, Some(body)).await
+    /// Add a theme package, for me or (an administrator) for everyone, in place of the one with its ID.
+    pub async fn add_theme(
+        &self,
+        query: &AddThemeQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<ThemeSummary, Error> {
+        self.upload(Method::POST, with_query(path(&["themes"])?, query)?, content_type, body).await
     }
 
-    /// One theme, as it is imported.
+    /// Keep a theme made in the theme maker, for me or (an administrator) for everyone.
+    pub async fn make_theme(&self, body: &ThemeMade) -> Result<ThemeSummary, Error> {
+        self.send(Method::POST, path(&["themes", "made"])?, Some(body)).await
+    }
+
+    /// One theme's colours, shape and type, for an app that isn't a browser.
     ///
     /// This only makes the address, for the app to open with its own reader.
-    pub fn export_theme_path(&self, theme_id: &str) -> Result<String, Error> {
+    pub fn get_theme_tokens_path(&self, theme_id: &str) -> Result<String, Error> {
         path(&["themes", theme_id])
     }
 
-    /// Delete an imported theme. A built-in one can't be (409).
+    /// Delete a theme of my own or (an administrator) one for everyone. A built-in one can't be (409).
     pub async fn delete_theme(&self, theme_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["themes", theme_id])?, None::<&()>).await
+    }
+
+    /// One theme's package, as addTheme takes it. A built-in one is a starting point for another.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn download_theme_path(&self, theme_id: &str) -> Result<String, Error> {
+        path(&["themes", theme_id, "package"])
+    }
+
+    /// One file of a theme's package, such as a typeface or its background picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_theme_file_path(&self, theme_id: &str, query: &GetThemeFileQuery) -> Result<String, Error> {
+        with_query(path(&["themes", theme_id, "file"])?, query)
     }
 
     /// The theme this person's pages are drawn in, every colour worked out. ETag and 304.
@@ -557,8 +581,8 @@ impl<T: Transport> Client<T> {
     }
 
     /// Set colours over the theme, in place of those set. For everyone takes an administrator.
-    pub async fn set_colours(&self, query: &SetColoursQuery, body: &Colours) -> Result<(), Error> {
-        self.send_empty(Method::PUT, with_query(path(&["theme", "colours"])?, query)?, Some(body)).await
+    pub async fn set_colours(&self, query: &SetColoursQuery, body: &Colours) -> Result<ColoursSet, Error> {
+        self.send(Method::PUT, with_query(path(&["theme", "colours"])?, query)?, Some(body)).await
     }
 
     /// Take the colours set over the theme away.

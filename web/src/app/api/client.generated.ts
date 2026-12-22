@@ -1248,17 +1248,31 @@ export interface ThemeSummary {
   id: string
   name: string
   description?: string
-  /** dark, light or auto. */
+  author?: string
+  version?: string
+  /** dark or light. */
   scheme: string
-  /** Every server has it; an imported one can be deleted. */
+  /** Every server has it; the others can be deleted. */
   builtin: boolean
-  /** The few colours a picker draws it in: bg, surface, text, accent. */
-  preview?: Record<string, unknown>
+  /** The person's own; nobody else has it. */
+  own: boolean
+  /** Its package's size in bytes; 0 for a built-in one. */
+  size: number
+  /** When it was added, in seconds since 1970; left out for a built-in one. */
+  changedAt?: number
+  /** What it looks like: colors, radius, shape, type, tv, finish, scene, fonts, and preview (bg, surface, text and accent), as WittyScreens' ThemeMeta. */
+  design: Record<string, unknown>
 }
 
-export interface ThemeImport {
-  /** The theme, as exportTheme gives it. */
+export interface ThemeMade {
+  for: PersonalFor
+  /** WittyScreens' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24). */
   theme: Record<string, unknown>
+}
+
+export interface ColoursSet {
+  /** WittyScreens' ThemeWarning: which text on which surface, its contrast and what it needs. */
+  warnings: Record<string, unknown>[]
 }
 
 export interface Colours {
@@ -2133,6 +2147,19 @@ export interface ResetLookQuery {
   formFactor?: FormFactor
 }
 
+/** What `addTheme` can be asked. */
+export interface AddThemeQuery {
+  for: PersonalFor
+  /** The file's name, used as the ID when theme.json has none. */
+  name?: string
+}
+
+/** What `getThemeFile` can be asked. */
+export interface GetThemeFileQuery {
+  /** Its name in the package, such as fonts/body.woff2. */
+  name: string
+}
+
 /** What `getTheme` can be asked. */
 export interface GetThemeQuery {
   formFactor?: FormFactor
@@ -2642,24 +2669,47 @@ export const getLookPath = (lookId: string): string => `/looks/${segment(lookId)
 /** One look as WittyScreens' Experience. */
 export const getLook = (http: Http, lookId: string, options?: Options): Promise<Response> => http.raw('GET', getLookPath(lookId), undefined, options)
 
-/** The themes there are, built in and imported. */
+/** The themes this person can choose - built in, for everyone, and their own. */
 export const listThemes = (http: Http, options?: Options): Promise<ThemeList> => http.json('GET', '/themes', undefined, options)
 
-/** Import a theme, in place of an imported one with the same ID. A built-in theme's ID is taken. */
-export const importTheme = (http: Http, body: ThemeImport, options?: Options): Promise<ThemeSummary> => http.json('POST', '/themes', body, options)
+/** Add a theme package, for me or (an administrator) for everyone, in place of the one with its ID. */
+export const addTheme = (http: Http, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/zip', query: AddThemeQuery, options?: Options): Promise<ThemeSummary> => http.upload('POST', `/themes${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as ThemeSummary)
+
+/** Keep a theme made in the theme maker, for me or (an administrator) for everyone. */
+export const makeTheme = (http: Http, body: ThemeMade, options?: Options): Promise<ThemeSummary> => http.json('POST', '/themes/made', body, options)
 
 /**
- * One theme, as it is imported.
+ * One theme's colours, shape and type, for an app that isn't a browser.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
-export const exportThemePath = (themeId: string): string => `/themes/${segment(themeId)}`
+export const getThemeTokensPath = (themeId: string): string => `/themes/${segment(themeId)}`
 
-/** One theme, as it is imported. */
-export const exportTheme = (http: Http, themeId: string, options?: Options): Promise<Response> => http.raw('GET', exportThemePath(themeId), undefined, options)
+/** One theme's colours, shape and type, for an app that isn't a browser. */
+export const getThemeTokens = (http: Http, themeId: string, options?: Options): Promise<Response> => http.raw('GET', getThemeTokensPath(themeId), undefined, options)
 
-/** Delete an imported theme. A built-in one can't be (409). */
+/** Delete a theme of my own or (an administrator) one for everyone. A built-in one can't be (409). */
 export const deleteTheme = (http: Http, themeId: string, options?: Options): Promise<void> => http.none('DELETE', `/themes/${segment(themeId)}`, undefined, options)
+
+/**
+ * One theme's package, as addTheme takes it. A built-in one is a starting point for another.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const downloadThemePath = (themeId: string): string => `/themes/${segment(themeId)}/package`
+
+/** One theme's package, as addTheme takes it. A built-in one is a starting point for another. */
+export const downloadTheme = (http: Http, themeId: string, options?: Options): Promise<Response> => http.raw('GET', downloadThemePath(themeId), undefined, options)
+
+/**
+ * One file of a theme's package, such as a typeface or its background picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getThemeFilePath = (themeId: string, query: GetThemeFileQuery): string => `/themes/${segment(themeId)}/file${search(query)}`
+
+/** One file of a theme's package, such as a typeface or its background picture. */
+export const getThemeFile = (http: Http, themeId: string, query: GetThemeFileQuery, options?: Options): Promise<Response> => http.raw('GET', getThemeFilePath(themeId, query), undefined, options)
 
 /**
  * The theme this person's pages are drawn in, every colour worked out. ETag and 304.
@@ -2675,7 +2725,7 @@ export const getTheme = (http: Http, query?: GetThemeQuery, options?: Options): 
 export const getColours = (http: Http, query: GetColoursQuery, options?: Options): Promise<Colours> => http.json('GET', `/theme/colours${search(query)}`, undefined, options)
 
 /** Set colours over the theme, in place of those set. For everyone takes an administrator. */
-export const setColours = (http: Http, body: Colours, query: SetColoursQuery, options?: Options): Promise<void> => http.none('PUT', `/theme/colours${search(query)}`, body, options)
+export const setColours = (http: Http, body: Colours, query: SetColoursQuery, options?: Options): Promise<ColoursSet> => http.json('PUT', `/theme/colours${search(query)}`, body, options)
 
 /** Take the colours set over the theme away. */
 export const resetColours = (http: Http, query: ResetColoursQuery, options?: Options): Promise<void> => http.none('DELETE', `/theme/colours${search(query)}`, undefined, options)

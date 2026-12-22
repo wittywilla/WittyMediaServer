@@ -4474,13 +4474,26 @@ pub struct ThemeSummary {
     /// `description`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// dark, light or auto.
-    pub scheme: String,
-    /// Every server has it; an imported one can be deleted.
-    pub builtin: bool,
-    /// The few colours a picker draws it in: bg, surface, text, accent.
+    /// `author`
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preview: Option<serde_json::Map<String, serde_json::Value>>,
+    pub author: Option<String>,
+    /// `version`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// dark or light.
+    pub scheme: String,
+    /// Every server has it; the others can be deleted.
+    pub builtin: bool,
+    /// The person's own; nobody else has it.
+    pub own: bool,
+    /// Its package's size in bytes; 0 for a built-in one.
+    pub size: i64,
+    /// When it was added, in seconds since 1970; left out for a built-in one.
+    #[serde(rename = "changedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_at: Option<i64>,
+    /// What it looks like: colors, radius, shape, type, tv, finish, scene, fonts, and preview (bg, surface, text and accent), as WittyScreens' ThemeMeta.
+    pub design: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Validate for ThemeSummary {
@@ -4489,15 +4502,34 @@ impl Validate for ThemeSummary {
     }
 }
 
-/// `ThemeImport`
+/// `ThemeMade`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ThemeImport {
-    /// The theme, as exportTheme gives it.
+pub struct ThemeMade {
+    /// `for`
+    pub r#for: PersonalFor,
+    /// WittyScreens' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24).
     pub theme: serde_json::Map<String, serde_json::Value>,
 }
 
-impl Validate for ThemeImport {
+impl Validate for ThemeMade {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        Ok(())
+    }
+}
+
+/// `ColoursSet`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ColoursSet {
+    /// WittyScreens' ThemeWarning: which text on which surface, its contrast and what it needs.
+    pub warnings: Vec<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Validate for ColoursSet {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -7065,6 +7097,46 @@ impl Validate for ResetLookQuery {
         if let Some(v) = &self.form_factor {
             v.validate(&format!("{at}/formFactor"))?;
         }
+        Ok(())
+    }
+}
+
+/// What `addTheme` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddThemeQuery {
+    /// `for`
+    pub r#for: PersonalFor,
+    /// The file's name, used as the ID when theme.json has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl Validate for AddThemeQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.r#for;
+        v.validate(&format!("{at}/for"))?;
+
+        if let Some(v) = &self.name {
+            check::length(v, None, Some(200), &format!("{at}/name"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What `getThemeFile` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GetThemeFileQuery {
+    /// Its name in the package, such as fonts/body.woff2.
+    pub name: String,
+}
+
+impl Validate for GetThemeFileQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.name;
+        check::length(v, Some(1), Some(255), &format!("{at}/name"))?;
+
         Ok(())
     }
 }

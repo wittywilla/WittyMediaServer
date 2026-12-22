@@ -614,7 +614,7 @@ RS3 and RS5 can run side by side after RS1. RS5 waits on the SDK's crates more t
 
 **Stage 1 is done when** the server passes the host half of the SDK's conformance suite, WittyPlay runs on it, the web app uses nothing but the new API, and no Go is left.
 
-**0.10.0 is done when** every row of [the parity inventory](PARITY.md) is `done` or dropped with the owner's OK: 5,041 rows across the server, the web app, the modules and the SDK, with the apps' own list linked from it. `scripts/rust/go-left.py --release` must find no `.go` file in any repository.
+**0.10.0 is done when** every row of [the parity inventory](PARITY.md) is `done` or dropped with the owner's OK: 5,041 rows across the server, the web app, the modules and the SDK, with the apps' own list linked from it. `scripts/rust/go-left.py --release` must find no `.go` file in any repository, and no open row in [Required before 0.10.0](GO-REMOVAL.md#required-before-0100).
 
 ## Risks
 

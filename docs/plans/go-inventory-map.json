@@ -23,248 +23,121 @@
     "covered-by": "WittyDVD: title ranking on GET and POST /discs/{item}/analysis (crates/wittydvd/src/routes.rs, crates/witty-dvd/src/heuristics.rs) and ReadStats (crates/witty-dvd/src/open.rs) + WittyDVD: analysis_and_choice, crates/wittydvd/src/tests.rs + WittyDVD: bad_sectors_are_padded, crates/witty-dvd/src/open.rs",
     "differs": "the module ranks the disc itself and its page shows the ranking; no helper process is asked"
   },
+  "env GOGC": "compat",
+  "env GOMEMLIMIT": {
+    "covered-by": "wms-config variable WITTY_MEMORY_LIMIT (the memory-limit key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "a limit on the server's own work, not Go's collector"
+  },
+  "env OneDrive": {
+    "covered-by": "wms-config documents_dir looks in OneDrive's Documents on Windows + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop",
+    "differs": "the OneDrive branch is Windows-only and not run by that test on Linux"
+  },
+  "env OneDriveCommercial": {
+    "covered-by": "wms-config documents_dir looks in OneDrive's Documents on Windows + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop",
+    "differs": "the OneDrive branch is Windows-only and not run by that test on Linux"
+  },
+  "env OneDriveConsumer": {
+    "covered-by": "wms-config documents_dir looks in OneDrive's Documents on Windows + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop",
+    "differs": "the OneDrive branch is Windows-only and not run by that test on Linux"
+  },
   "env WITTYPLAY_WRITES_LIMITED": {
     "covered-by": "wittyplay-hostsandbox linux::confine restart marker + linux/tests.rs: limits_hold_on_other_threads",
     "differs": "none"
   },
-  "env WMS_DATA_DIR": {
-    "covered-by": "WITTY_DATA_DIR (crates/wms-config) + the_data_folder_is_chosen_in_order, crates/wms-config/src/tests.rs",
-    "differs": "the variable is now WITTY_DATA_DIR"
+  "env WMS_ALLOW_NETWORK_PATHS": {
+    "covered-by": "wms-config variable WITTY_ALLOW_NETWORK_PATHS (the allow-network-paths key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_CACHE_DIR": {
+    "covered-by": "wms-config variable WITTY_CACHE_DIR (the cache-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_DEV": {
+    "covered-by": "wms-config variable WITTY_DEV (--dev) + crates/wms-config/src/tests.rs defaults_need_no_file",
+    "differs": "serves the web app from web/dist on disk"
+  },
+  "env WMS_DOCUMENTS_DIR": {
+    "covered-by": "wms-config variable WITTY_DOCUMENTS_DIR + crates/wms-config/src/location.rs documents_come_from_the_variable_or_the_desktop"
+  },
+  "env WMS_GAMING_CUSTOM_CORES": {
+    "covered-by": "wms-config variable WITTY_GAMING_CUSTOM_CORES (the gaming-custom-cores key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_GAMING_NO_CUSTOM_CORES": {
+    "covered-by": "WITTY_GAMING_CUSTOM_CORES=0 (--gaming-custom-cores=false) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "one switch, on or off, instead of a pair"
   },
   "env WMS_JAVA": "dropped SET-036",
-  "env WMS_MODULE_CATALOG": "dropped SET-072",
-  "env WMS_MODULE_FEED": "dropped SET-072",
-  "env WMS_NO_DIALOG": {
-    "covered-by": "WITTY_NO_DIALOG (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
-    "differs": "the variable is now WITTY_NO_DIALOG"
-  },
-  "env WMS_PPROF": "dropped SET-056",
-  "env WMS_RESTARTED": {
-    "covered-by": "WITTY_RESTARTED (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
-    "differs": "the variable is now WITTY_RESTARTED"
-  },
-  "env WMS_SUPERVISED": {
-    "covered-by": "WITTY_SUPERVISED (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
-    "differs": "the variable is now WITTY_SUPERVISED"
-  },
-  "env WMS_TRAY_RESTART": {
-    "covered-by": "WITTY_TRAY_RESTART (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
-    "differs": "the variable is now WITTY_TRAY_RESTART"
-  },
-  "env WMS_UPDATE_CHANGELOG": "dropped SET-072",
-  "env WMS_UPDATE_FEED": "dropped SET-072",
-  "env WMS_UPDATE_KEY": "dropped SET-072",
-  "event bye": {
-    "covered-by": "openRemoteChannel + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command": {
-    "covered-by": "openRemoteChannel + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:audio": {
-    "covered-by": "sendRemoteCommand audio (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:mute": {
-    "covered-by": "sendRemoteCommand mute (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:navigate": {
-    "covered-by": "sendRemoteCommand navigate (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:next": {
-    "covered-by": "sendRemoteCommand next (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:pause": {
-    "covered-by": "sendRemoteCommand pause (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:previous": {
-    "covered-by": "sendRemoteCommand previous (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:rate": {
-    "covered-by": "sendRemoteCommand rate (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:resume": {
-    "covered-by": "sendRemoteCommand resume (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:seek": {
-    "covered-by": "sendRemoteCommand seek (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:stop": {
-    "covered-by": "sendRemoteCommand stop (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:subtitle": {
-    "covered-by": "sendRemoteCommand subtitle (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:volume": {
-    "covered-by": "sendRemoteCommand volume (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event device": {
-    "covered-by": "streamRemoteEvents + a_controller_is_told_as_devices_come_change_and_go, crates/wms-http/tests/together.rs",
-    "differs": "titles aren't shown until the Rust server has a library"
-  },
-  "event gone": {
-    "covered-by": "streamRemoteEvents + a_controller_is_told_as_devices_come_change_and_go, crates/wms-http/tests/together.rs"
-  },
-  "event hello": {
-    "covered-by": "openRemoteChannel (crates/wms-together) + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event sample": {
-    "covered-by": "streamMetrics + the_stream_sends_readings_and_ends_with_the_connection, crates/wms-http/tests/diag.rs"
-  },
-  "event snapshot": {
-    "covered-by": "streamRemoteEvents + a_controller_is_told_as_devices_come_change_and_go, crates/wms-http/tests/together.rs",
-    "differs": "titles aren't shown until the Rust server has a library"
-  },
-  "event wittyconnect cmd:enrol": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
-  },
-  "event wittyconnect cmd:quit": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
-  },
-  "event wittyconnect event:addrs": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
-  },
-  "event wittyconnect event:code": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join mode + a_code_is_found_through_the_address_book_and_taken, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
-  },
-  "event wittyconnect event:enrol": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
-  },
-  "event wittyconnect event:error": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join mode + join_wants_a_request_it_can_read, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
-  },
-  "event wittyconnect event:joined": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join mode + a_code_is_found_through_the_address_book_and_taken, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
-  },
-  "event wittyconnect event:ready": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
-  },
-  "event wittyconnect event:state": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
-  },
-  "flag wittyconnect join": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join + a_code_is_found_through_the_address_book_and_taken, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "the program is now wittymediaserver-connect"
-  },
-  "flag wittyconnect keygen": {
-    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) keygen + keygen_gives_a_key_and_its_id, crates/wittymediaserver-connect/tests/program.rs",
-    "differs": "the program is now wittymediaserver-connect"
-  },
-  "flag wittymediaserver --help": {
-    "covered-by": "wittymediaserver (crates/wms-server/src/commands) help + help_lists_the_commands, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver --uninstall": {
-    "covered-by": "uninstall::intercept (crates/wms-update/src/uninstall/cli.rs) + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver -h": {
-    "covered-by": "wittymediaserver (crates/wms-server/src/commands) help + help_lists_the_commands, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver -v": {
-    "covered-by": "wittymediaserver (crates/wms-server/src/commands) version + the_version_is_printed, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver /uninstall": {
-    "covered-by": "uninstall::intercept (crates/wms-update/src/uninstall/cli.rs) + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver config port --from-command": "compat",
-  "flag wittymediaserver config port --listen": "compat",
-  "flag wittymediaserver doctor --data": {
-    "covered-by": "wittymediaserver (crates/wms-server/src/commands) doctor --data + doctor_treats_a_missing_data_folder_as_a_new_install_and_makes_nothing, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver doctor reset-password": {
-    "covered-by": "reset-password (crates/wms-server/src/commands/account.rs) + a_password_comes_from_input_a_prompt_or_the_generator_never_the_command_line, crates/wms-server/src/commands/account.rs + the_list_shows_every_account_with_its_kind, crates/wms-server/src/commands/account.rs",
-    "differs": "'doctor reset-password' is now just 'reset-password'"
-  },
-  "flag wittymediaserver help": {
-    "covered-by": "wittymediaserver (crates/wms-server/src/commands) help + help_lists_the_commands, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver logs --days": {
-    "covered-by": "logs zip --days (crates/wms-diag/src/logs_cmd.rs) + days_are_one_to_fourteen, crates/wms-diag/src/logs_cmd.rs"
-  },
-  "flag wittymediaserver logs --out": "compat",
-  "flag wittymediaserver logs --output": {
-    "covered-by": "logs zip -o/--output + logs_zip_of_an_empty_folder_writes_a_bundle, crates/wms-server/tests/cli.rs",
-    "differs": "written after the subcommand: logs zip or logs sanitize"
-  },
-  "flag wittymediaserver logs --raw": {
-    "covered-by": "logs zip --raw + zip_raw_keeps_names_and_a_broken_database_does_not_stop_it, crates/wms-diag/src/logs_cmd.rs"
-  },
-  "flag wittymediaserver logs -o": {
-    "covered-by": "logs zip -o/--output + logs_zip_of_an_empty_folder_writes_a_bundle, crates/wms-server/tests/cli.rs",
-    "differs": "written after the subcommand: logs zip or logs sanitize"
-  },
-  "flag wittymediaserver uninstall --dryrun": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver uninstall --keepdata": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver uninstall --quiet": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver uninstall --removebackups": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver uninstall --removedata": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver uninstall --removerecordings": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver uninstall --silent": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver uninstall --uninstall": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver uninstall -q": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver uninstall -s": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver uninstall -y": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver-uninstall --dryrun": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver-uninstall --keepdata": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver-uninstall --quiet": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver-uninstall --removebackups": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver-uninstall --removedata": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver-uninstall --removerecordings": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver-uninstall --silent": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver-uninstall --uninstall": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver-uninstall -q": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver-uninstall -s": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
-  "flag wittymediaserver-uninstall -y": {
-    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
-  },
+  "env WMS_LISTEN": {
+    "covered-by": "wms-config variable WITTY_LISTEN (the listen key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_LOG": {
+    "covered-by": "wms-config variable WITTY_LOG (the log-level key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_LOG_DIR": {
+    "covered-by": "wms-config variable WITTY_LOG_DIR (the log-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_MAX_CONNECTIONS": {
+    "covered-by": "wms-config variable WITTY_MAX_CONNECTIONS (the max-connections key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_MAX_TRANSCODES": {
+    "covered-by": "wms-config variable WITTY_MAX_TRANSCODES (the max-transcodes key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_METADATA_DIR": {
+    "covered-by": "wms-config variable WITTY_METADATA_DIR (the metadata-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_NO_BROWSER": {
+    "covered-by": "wms-config variable WITTY_NO_BROWSER + crates/wms-config/src/tests.rs the_browser_opens_only_where_a_person_is"
+  },
+  "env WMS_P2P_PORT": {
+    "covered-by": "wms-config variable WITTY_P2P_PORT (the p2p-port key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_POINTER_FILE": {
+    "covered-by": "wms-config variable WITTY_POINTER_FILE + crates/wms-config/src/location.rs the_pointer_wins_and_a_missing_folder_stops_the_start"
+  },
+  "env WMS_PUBLIC_URL": {
+    "covered-by": "wms-config variable WITTY_PUBLIC_URL (the public-url key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_REMOTE_ACCESS": {
+    "covered-by": "wms-config variable WITTY_REMOTE_ACCESS (the remote-access key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_SETUP_FROM_HOME": {
+    "covered-by": "wms-config variable WITTY_SETUP_FROM_HOME (the setup-from-home key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_STEM_SEPARATOR": {
+    "covered-by": "wms-config variable WITTY_STEM_SEPARATOR (the stem-separator key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_TEST_CATALOG": "compat",
+  "env WMS_TRANSCODE_DIR": {
+    "covered-by": "wms-config variable WITTY_TRANSCODE_DIR (the transcode-dir key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_TRUSTED_PROXIES": {
+    "covered-by": "wms-config variable WITTY_TRUSTED_PROXIES (the trusted-proxies key; a flag outranks it, then it outranks the file) + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "WITTY_ prefix"
+  },
+  "env WMS_WATCH_STDIN": {
+    "covered-by": "wms-config variable WITTY_WATCH_STDIN, which the tray sets + crates/wittymediaserver-tray/src/launcher.rs the_server_is_told_why_and_its_end_is_reported"
+  },
+  "event update": {
+    "covered-by": "GET /events kind tasks (what a person may see of the tasks, as they change) + crates/wms-http/tests/flows.rs live_events_reach_only_those_they_are_for",
+    "differs": "every kind of change comes on the one stream"
+  },
+  "flag wittymediaserver bluray": "compat",
+  "flag wittymediaserver cd": "compat",
+  "flag wittymediaserver disc": "compat",
+  "flag wittymediaserver dvd": "compat",
   "hostcall cell": {
     "covered-by": "WittyDVD: cell extents placed in the image or folder (crates/witty-dvd/src/player/media.rs) + WittyDVD: image_extents_name_the_image, crates/witty-dvd/src/player/tests.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
@@ -405,6 +278,7 @@
     "covered-by": "WittyCD: GET /cds/{id}/audio (crates/wittycd/src/routes.rs, stream.rs), WAV and PCM made from the disc image in-process + WittyCD: wav_answers_byte_ranges, crates/wittycd/src/tests/stream.rs",
     "differs": "The module streams its own audio from the image; the server no longer asks a module process to open a stream."
   },
+  "hostcall stream.Manager.StopAll": "compat",
   "hostcall subs": {
     "covered-by": "WittyDVD: a cell's sub-pictures (crates/witty-dvd/src/player/pictures.rs) + WittyDVD: real_disc_subtitles, crates/witty-dvd/src/player/tests.rs",
     "differs": "the player takes the disc from the same process and keeps no wire call for it"
@@ -425,19 +299,16 @@
     "covered-by": "WittyTV tv.guide.ingest feature (ids, put, forget), fed by the guide-source modules + crates/wittytv-guide/src/tests/ingest_test.rs::xmltv_guide",
     "differs": "refreshing a guide is the guide-source module's own task; WittyTV keeps what it puts, and gives up on a stalled one (ingest_test.rs::stalled_guide_is_given_up_on)"
   },
+  "job task-type:module": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "a call, not a task with progress"
+  },
   "job task-type:recording": {
     "covered-by": "WittyTV the DVR's recorder (wittytv-dvr scheduler and the module's record.rs task) + crates/wittytv-dvr/src/tests/run_test.rs::the_scheduler_starts_a_recording_when_its_time_comes"
   },
   "job task:Recording {}": {
     "covered-by": "WittyTV the DVR's recorder, one run per recording + crates/wittytv/tests/recorder.rs::a_recording_runs_drops_carries_on_and_ends"
   },
-  "route ANY /debug/pprof": "dropped RT4-176",
-  "route ANY /debug/pprof/cmdline": "dropped RT4-176",
-  "route ANY /debug/pprof/profile": "dropped RT4-176",
-  "route ANY /debug/pprof/symbol": "dropped RT4-176",
-  "route ANY /debug/pprof/trace": "dropped RT4-176",
-  "route ANY /debug/wms": "dropped RT4-176",
-  "route ANY /debug/wms/sql": "dropped RT4-176",
   "route DELETE /api/channels/bumpers/item/{}": {
     "covered-by": "WittyTV module route DELETE /m/wittytv/channels/bumpers/item/{id} + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
   },
@@ -447,12 +318,13 @@
   "route DELETE /api/channels/{}/logo": {
     "covered-by": "WittyTV module route DELETE /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header"
   },
-  "route DELETE /api/diagnose/jobs/{}": {
-    "covered-by": "cancelDiagnoserJob + a_cancel_reaches_the_module_and_unknown_jobs_are_not_found, crates/wms-http/tests/diagnoser.rs"
-  },
   "route DELETE /api/dvd/{}": {
     "covered-by": "WittyDisc: DELETE /sessions/{sid} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: another_person_holding_the_session_id_gets_404_and_closes_nothing, crates/witty-disc-routes/tests/http.rs",
     "differs": "one close route serves DVD and Blu-ray sessions alike, with no 'bd' id prefix"
+  },
+  "route DELETE /api/module-uploads/{}": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "nothing is kept between upload and install, so there is nothing to discard"
   },
   "route DELETE /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.unsubscribe + tests::a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes",
@@ -491,9 +363,18 @@
   "route DELETE /api/tv/reminders/{}": {
     "covered-by": "WittyTV module route DELETE /m/wittytv/tv/reminders/{id} + crates/wittytv/src/tests.rs::favourites_and_reminders"
   },
-  "route DELETE /api/users/{}/2fa": {
-    "covered-by": "resetTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs",
-    "differs": "an administrator can't reset another administrator's"
+  "route DELETE /api/users/{}": {
+    "covered-by": "DELETE /accounts/{accountId}; its sign-ins end with it + crates/wms-http/tests/flows.rs accounts_come_and_go",
+    "differs": "the last administrator and one's own account can't be deleted"
+  },
+  "route GET /api/auth/pair/{}": {
+    "covered-by": "POST /pairings/{pairingId}/claim (the device asks whether it was answered) + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route GET /api/auth/pair/{}/info": {
+    "covered-by": "POST /pairings/find (an adult types the code and sees which device asks) + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route GET /api/auth/pair/{}/pin": {
+    "covered-by": "the code POST /pairings returns, shown on the device and typed on the approving one + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
   },
   "route GET /api/bdj/status": {
     "covered-by": "WittyBluray: GET /bdj/status (crates/wittybluray/src/routes.rs) + WittyBluray: bdj_status_is_for_administrators, crates/wittybluray/src/tests.rs",
@@ -501,6 +382,10 @@
   },
   "route GET /api/brands": {
     "covered-by": "listBrands GET /api/v2/browse/brands + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
+  },
+  "route GET /api/capabilities": {
+    "covered-by": "GET /server (product, name with its colours, id, API version, server version for signed-in people, setupRequired) + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge",
+    "differs": "playback profiles and the item kinds come with playback; the key to pin comes with the identity proof"
   },
   "route GET /api/cd-covers/{}": {
     "covered-by": "WittyCD: GET /cds/{id}/cover (crates/wittycd/src/routes.rs) + WittyCD: cover_is_a_picture_for_a_release, crates/wittycd/src/tests/api.rs",
@@ -554,18 +439,6 @@
   },
   "route GET /api/diagnose/browse": {
     "covered-by": "listFolder GET /api/v2/fs?discs=true (crates/wms-http/src/api/fs.rs) + browsing_marks_discs_and_images_anywhere_and_refuses_what_list_folder_refuses, crates/wms-http/tests/diagnoser.rs"
-  },
-  "route GET /api/diagnose/jobs": {
-    "covered-by": "listDiagnoserJobs + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
-  },
-  "route GET /api/diagnose/jobs/{}": {
-    "covered-by": "getDiagnoserJob + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs + a_cancel_reaches_the_module_and_unknown_jobs_are_not_found, crates/wms-http/tests/diagnoser.rs"
-  },
-  "route GET /api/diagnose/jobs/{}/report": {
-    "covered-by": "getDiagnoserReport and its text form + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
-  },
-  "route GET /api/diagnose/targets": {
-    "covered-by": "listDiagnoserTargets (crates/wms-http/src/api/diagnoser.rs) + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
   },
   "route GET /api/dvd/{}": {
     "covered-by": "WittyDisc: GET /sessions/{sid} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: get_session_answers_the_presentation_then_delete_ends_it, crates/witty-disc-routes/tests/http.rs",
@@ -641,8 +514,15 @@
     "covered-by": "getLogoImage (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
     "differs": "same path under /api/v2; lands with PR #1149"
   },
-  "route GET /api/me/2fa": {
-    "covered-by": "getTwoFactor (crates/wms-http/src/api, GET /api/v2/me/two-factor) + two_factor_sign_in, crates/wms-http/tests/flows.rs"
+  "route GET /api/me/limits": {
+    "covered-by": "GET /accounts/{accountId}/limits for one's own account + crates/wms-http/tests/flows.rs who_looks_after_whom",
+    "differs": "the app reads the limits and draws what is off; the server sends no feature list"
+  },
+  "route GET /api/me/screen-time": {
+    "covered-by": "GET /accounts/{accountId}/screen-time + crates/wms-http/tests/flows.rs screen_time_is_counted_and_runs_out"
+  },
+  "route GET /api/parental/pin": {
+    "covered-by": "GET /settings parentsPinSet (the PIN itself is never shown) + crates/wms-http/tests/flows.rs switching_profile"
   },
   "route GET /api/podcasts": {
     "covered-by": "WittyRadio source of shows (GET /podcasts, person-filtered) + tests::a_show_whose_episodes_a_person_cannot_see_stays_out_of_sight",
@@ -651,6 +531,9 @@
   "route GET /api/podcasts/search": {
     "covered-by": "WittyRadio command wittyradio:podcast.search (the podcast directory, plus the open index with an admin's keys) + podcast_search::the_open_index_is_signed_and_merged_without_duplicates",
     "differs": "adds an optional second directory, merged"
+  },
+  "route GET /api/profiles/household": {
+    "covered-by": "GET /profiles (who the sign-in screen shows) and GET /accounts (who an adult looks after) + crates/wms-http/tests/flows.rs whos_watching"
   },
   "route GET /api/radio": {
     "covered-by": "WittyRadio source of stations (GET /stations) with each person's last played + tests::what_a_person_last_played_is_theirs_alone",
@@ -675,9 +558,6 @@
   "route GET /api/radio/{}/stream": {
     "covered-by": "WittyRadio route GET /stations/{id}/stream (relayed as sound, ICY titles taken out) + tests::a_station_is_relayed_as_sound_and_never_as_a_page",
     "differs": "records the play in the person's history"
-  },
-  "route GET /api/reach/{}": {
-    "covered-by": "GET /api/v2/reach/{nonce} (crates/wms-http/src/reach.rs) + the_outside_test_is_a_secret_address_that_something_outside_must_visit, crates/wms-http/tests/remote.rs"
   },
   "route GET /api/recording-rules": {
     "covered-by": "WittyTV module route GET /m/wittytv/recording-rules + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
@@ -723,17 +603,9 @@
   "route GET /api/sdui/pages/{}/personal": {
     "covered-by": "getPagePersonal GET /api/v2/screens/{screenId}/personal?for=me (wms-core arrangements.rs) + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
   },
-  "route GET /api/system/tasks": {
-    "covered-by": "listTasks (crates/wms-http/src/api/tasks.rs, Core::tasks) + what_a_stopped_server_left_is_interrupted, crates/wms-core/src/tasks.rs",
-    "differs": "administrators only; running and finished tasks come in one list"
-  },
-  "route GET /api/system/tasks/history": {
-    "covered-by": "listTasks (finished tasks are in the same list, the last 200) + what_a_stopped_server_left_is_interrupted, crates/wms-core/src/tasks.rs",
-    "differs": "no paging or filters by type, state or library; administrators only"
-  },
-  "route GET /api/system/tasks/stream": {
-    "covered-by": "streamEvents sends task events + live_events_reach_only_those_they_are_for, crates/wms-http/tests/flows.rs",
-    "differs": "one event stream for everything; tasks go to administrators only"
+  "route GET /api/setup/post-update": {
+    "covered-by": "wittymediaserver setup --post-update lists what waits + crates/wms-server/tests/cli.rs setup_after_an_update_says_nothing_waits_on_a_fresh_folder",
+    "differs": "a terminal, not a web page; no module host lists modules yet, so none ever waits"
   },
   "route GET /api/tv-sets": {
     "covered-by": "WittyTV module route GET /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
@@ -797,6 +669,9 @@
   "route GET /api/tv/{}/tune": {
     "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/tune + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule"
   },
+  "route GET /api/users": {
+    "covered-by": "GET /accounts (the people a viewer may see: everyone to an administrator, themselves and the kids they look after to an adult) + crates/wms-http/tests/flows.rs who_looks_after_whom"
+  },
   "route GET /{}/{}": {
     "covered-by": "WittyTV host stream /api/streams/... (D25): the host serves HLS files for the streams the module opens + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
     "differs": "the gate is the host's"
@@ -804,6 +679,16 @@
   "route HEAD /{}/{}": {
     "covered-by": "WittyTV host stream /api/streams/... (D25): the host serves HLS files for the streams the module opens + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
     "differs": "the gate is the host's"
+  },
+  "route POST /api/auth/pair": {
+    "covered-by": "POST /pairings + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once"
+  },
+  "route POST /api/auth/pair/{}/approve": {
+    "covered-by": "POST /pairings/{pairingId}/answer with approve true + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once",
+    "differs": "approving an administrator's sign-in takes the password again"
+  },
+  "route POST /api/auth/pair/{}/deny": {
+    "covered-by": "POST /pairings/{pairingId}/answer with approve false + crates/wms-http/tests/flows.rs a_code_can_be_refused_or_taken_back"
   },
   "route POST /api/channels": {
     "covered-by": "WittyTV module route POST /m/wittytv/channels + crates/wittytv/src/tests.rs::channel_lifecycle"
@@ -851,9 +736,6 @@
     "covered-by": "WittyDVD: POST /discs/{item}/check, damage scan and menu crawl (crates/wittydvd/src/check.rs, routes.rs) + WittyDVD: a_disc_is_checked_by_an_administrator, crates/wittydvd/src/tests.rs + WittyDVD: a_check_can_read_everything_to_look_for_damage, crates/wittydvd/src/tests.rs + WittyBluray: a_disc_is_checked_by_an_administrator, crates/wittybluray/src/tests.rs + WittyDisc: damage_scan_of_an_image, crates/witty-disc-check/src/damage/tests.rs",
     "differs": "each module checks its own library discs by item id, one check at a time in a short line; a disc outside the libraries can't be named by path"
   },
-  "route POST /api/diagnose/storage": {
-    "covered-by": "checkStorage + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
-  },
   "route POST /api/dvd/{}/action": {
     "covered-by": "WittyDisc: POST /sessions/{sid}/action (crates/witty-disc-routes/src/lib.rs) + WittyDisc: an_action_answers_the_new_presentation, crates/witty-disc-routes/tests/http.rs",
     "differs": "one action route for both disc kinds, answered by the module's own session"
@@ -862,36 +744,31 @@
     "covered-by": "WittyDisc: POST /discs/{item}/sessions opens a disc session (crates/witty-disc-routes/src/lib.rs) + WittyDisc: open_answers_the_session_the_presentation_and_the_disc, crates/witty-disc-routes/tests/http.rs + WittyDisc: open_refuses_an_item_that_is_not_a_disc_or_does_not_exist, crates/witty-disc-routes/tests/http.rs",
     "differs": "the session is opened on the module that owns the disc, and the answer carries the session, the presentation, the disc's info and its stream"
   },
+  "route POST /api/login": {
+    "covered-by": "POST /sessions (password, tap profile, two-factor code) + crates/wms-http/tests/flows.rs signing_in_and_out",
+    "differs": "adds two-factor sign-in and slows guessing down"
+  },
   "route POST /api/logos/lookup": {
     "covered-by": "lookupLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
     "differs": "same path under /api/v2; lands with PR #1149"
   },
-  "route POST /api/me/2fa/confirm": {
-    "covered-by": "turnOnTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs",
-    "differs": "turning it on needs the password confirmed first"
+  "route POST /api/logout": {
+    "covered-by": "DELETE /sessions/{sessionId} (current) + crates/wms-http/tests/flows.rs signing_in_and_out"
   },
-  "route POST /api/me/2fa/disable": {
-    "covered-by": "turnOffTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs"
+  "route POST /api/module-uploads": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "one step: the package is checked and installed, nothing waits to be confirmed"
   },
-  "route POST /api/me/2fa/setup": {
-    "covered-by": "startTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs"
+  "route POST /api/module-uploads/{}/install": {
+    "covered-by": "POST /modules/install (a signed package as the body, an administrator only, installed off) + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "one step with the upload"
   },
-  "route POST /api/pair/approve": {
-    "covered-by": "answerPairing (approve) + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs + a_code_can_be_refused_or_taken_back, crates/wms-http/tests/flows.rs",
-    "differs": "the owner's 'pairing asks for a PIN' setting isn't enforced"
+  "route POST /api/modules/{}/disable": {
+    "covered-by": "PUT /modules/{moduleId} with enabled false + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called"
   },
-  "route POST /api/pair/deny": {
-    "covered-by": "answerPairing (refuse) + a_code_can_be_refused_or_taken_back, crates/wms-http/tests/flows.rs"
-  },
-  "route POST /api/pair/info": {
-    "covered-by": "findPairing + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs"
-  },
-  "route POST /api/pair/poll": {
-    "covered-by": "claimPairing + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs"
-  },
-  "route POST /api/pair/start": {
-    "covered-by": "startPairing POST /api/v2/pairings + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs",
-    "differs": "the owner's 'pairing asks for a PIN' setting isn't enforced"
+  "route POST /api/modules/{}/enable": {
+    "covered-by": "PUT /modules/{moduleId} with enabled true and the capabilities agreed to + crates/wms-modules/tests/modules.rs a_module_is_installed_turned_on_and_called",
+    "differs": "agreeing to what it asks for is part of turning it on"
   },
   "route POST /api/podcasts": {
     "covered-by": "WittyRadio command wittyradio:feed.subscribe + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
@@ -899,6 +776,9 @@
   },
   "route POST /api/podcasts/{}/refresh": {
     "covered-by": "WittyRadio command wittyradio:feed.refresh and job podcasts-refresh + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates"
+  },
+  "route POST /api/profiles/switch": {
+    "covered-by": "POST /sessions/switch + crates/wms-http/tests/flows.rs switching_profile"
   },
   "route POST /api/radio": {
     "covered-by": "WittyRadio command wittyradio:station.add + tests::stations_are_added_by_address_and_from_playlists_and_removed"
@@ -925,19 +805,21 @@
   "route POST /api/recordings": {
     "covered-by": "WittyTV module route POST /m/wittytv/recordings + crates/wittytv/src/tests/recordings.rs::recordings_are_scheduled_listed_and_cancelled"
   },
-  "route POST /api/remote/obtain": {
-    "covered-by": "obtainCertificate + getting_a_certificate_now, crates/wms-remote/tests/https.rs"
-  },
-  "route POST /api/remote/selfcheck": {
-    "covered-by": "checkRemote + the_checklist_stops_without_an_address_and_goes_on_with_one, crates/wms-http/tests/remote.rs"
-  },
   "route POST /api/sdui/validate": {
     "covered-by": "witty_screens::validate_page/validate_navigation/validate_placements via `witty screens check` (WittyModule witty-cli) and savePagePersonal's 422 + WittyModule crates/witty-cli/tests/cli.rs screens_are_checked_with_the_module",
     "differs": "pages are checked where they are written (the SDK); the server checks only arrangements"
   },
-  "route POST /api/system/tasks/{}/cancel": {
-    "covered-by": "cancelTask (Core::cancel_task) + one_of_a_kind_runs_at_a_time_and_stops_when_asked, crates/wms-core/src/tasks.rs",
-    "differs": "administrators only"
+  "route POST /api/setup": {
+    "covered-by": "POST /setup/account + crates/wms-http/tests/flows.rs the_first_account_needs_the_code_from_elsewhere",
+    "differs": "from outside the home network the code the server shows is needed"
+  },
+  "route POST /api/setup/complete": {
+    "covered-by": "the first account ends setup: GET /server says setupRequired is false + crates/wms-http/tests/flows.rs the_first_account_needs_the_code_from_elsewhere",
+    "differs": "no separate finishing step; the wizard's later pages use the ordinary routes"
+  },
+  "route POST /api/setup/post-update/finish": {
+    "covered-by": "wittymediaserver setup --post-update --finish + crates/wms-update/src/post_update.rs options_run_in_the_order_given_then_finish",
+    "differs": "a terminal, not a web page"
   },
   "route POST /api/tv-sets": {
     "covered-by": "WittyTV module route POST /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
@@ -951,7 +833,13 @@
   "route POST /api/tv/{}/leave": {
     "covered-by": "WittyTV module route POST /m/wittytv/tv/{key}/leave + crates/wittytv/src/tests/live.rs::leaving_ends_the_stream_when_the_last_viewer_goes"
   },
-  "route POST /debug/wms/free": "dropped RT4-176",
+  "route POST /api/users": {
+    "covered-by": "POST /accounts + crates/wms-http/tests/flows.rs accounts_come_and_go",
+    "differs": "an administrator account asks for the password again; kids and guests may have none"
+  },
+  "route POST /api/users/{}/screen-time/extra": {
+    "covered-by": "POST /accounts/{accountId}/screen-time/extra + crates/wms-http/tests/flows.rs screen_time_is_counted_and_runs_out"
+  },
   "route PUT /api/channels/{}": {
     "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"
   },
@@ -970,6 +858,10 @@
     "covered-by": "uploadLogo (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
     "differs": "same path under /api/v2; lands with PR #1149"
   },
+  "route PUT /api/parental/pin": {
+    "covered-by": "PATCH /settings parentsPin (4 to 12 digits, empty takes it away) + crates/wms-http/tests/flows.rs switching_profile",
+    "differs": "used when a kept-on-device child leaves the device"
+  },
   "route PUT /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.update + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
     "differs": "an SDUI command"
@@ -977,16 +869,15 @@
   "route PUT /api/recording-rules/{}": {
     "covered-by": "WittyTV module route PUT /m/wittytv/recording-rules/{id} + crates/wittytv/src/tests/recordings.rs::series_rules_are_made_listed_changed_and_removed"
   },
-  "route PUT /api/remote": {
-    "covered-by": "changeRemote PATCH /api/v2/remote (crates/wms-http/src/api/remote.rs) + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs",
-    "differs": "a PATCH; several settings are kept but not yet enforced (listed as their own settings)"
-  },
   "route PUT /api/sdui/navigation/personal": {
     "covered-by": "saveMenuPersonal PUT /api/v2/menu/personal?for=me + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back",
     "differs": "no test saves the menu's own arrangement yet; it is the page's code under the :menu page id"
   },
   "route PUT /api/sdui/pages/{}/personal": {
     "covered-by": "savePagePersonal PUT /api/v2/screens/{screenId}/personal?for=me, checked with witty-screens + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
+  },
+  "route PUT /api/settings": {
+    "covered-by": "PATCH /settings (all of a change, or none) + crates/wms-http/tests/flows.rs settings_change_together_or_not_at_all"
   },
   "route PUT /api/tv-sets/order": {
     "covered-by": "WittyTV module route PUT /m/wittytv/tv-sets/order + crates/wittytv/src/tests/pages.rs::a_sets_channels_are_put_in_order"
@@ -999,6 +890,17 @@
   },
   "route PUT /api/tv/settings": {
     "covered-by": "WittyTV module route PUT /m/wittytv/tv/settings + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "route PUT /api/users/{}/access": {
+    "covered-by": "PUT /accounts/{accountId}/limits + crates/wms-http/tests/flows.rs who_looks_after_whom",
+    "differs": "one Limits document: ages by kind, libraries, genres, tags, titles, time rules, features turned off"
+  },
+  "route PUT /api/users/{}/password": {
+    "covered-by": "PUT /accounts/{accountId}/password (and DELETE for a child's) + crates/wms-http/tests/flows.rs who_looks_after_whom",
+    "differs": "changing an administrator's password takes a confirmed session"
+  },
+  "route PUT /api/users/{}/profile": {
+    "covered-by": "PUT /accounts/{accountId} (name, display name, picture) + crates/wms-http/tests/flows.rs who_looks_after_whom"
   },
   "setting bdjEnabled": {
     "covered-by": "WittyBluray: the bdjEnabled preference turns on a disc's Java menus, GET /bdj/status (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: the_java_status_is_asked_of_the_bdj_process, crates/wittybluray/tests/bdj_process.rs + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",
@@ -1016,7 +918,103 @@
     "covered-by": "WittyBluray: the region preference, set into PSR 20 when a session opens (crates/wittybluray/src/prefs.rs, crates/witty-bluray/src/session) + WittyBluray: region_and_age_reach_the_player_registers and a_discs_program_branches_on_the_region_and_age, crates/witty-bluray/src/tests/session.rs",
     "differs": "A module preference named region, read per session, instead of a server setting; in WittyBluray rust-0.10 298e64e."
   },
+  "setting brandColouring": {
+    "covered-by": "PATCH /settings nameColouring + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge"
+  },
+  "setting brandMark": {
+    "covered-by": "PATCH /settings nameMark + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge"
+  },
+  "setting brandName": {
+    "covered-by": "PATCH /settings serverName + crates/wms-http/tests/flows.rs settings_change_together_or_not_at_all"
+  },
+  "setting brandSpans": {
+    "covered-by": "PATCH /settings nameSpans + crates/wms-http/tests/flows.rs the_name_is_coloured_and_has_a_badge"
+  },
+  "setting config.allowNetworkPaths": {
+    "covered-by": "wms-config key allow-network-paths of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.cacheDir": {
+    "covered-by": "wms-config key cache-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.dataDir": {
+    "covered-by": "wms-config key data-dir (flag, WITTY_DATA_DIR, pointer file, the system's folder) of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs the_data_folder_is_chosen_in_order",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.ffmpeg": {
+    "covered-by": "wms-config key ffmpeg of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.ffprobe": {
+    "covered-by": "wms-config key ffprobe of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.gamingCustomCores": {
+    "covered-by": "wms-config key gaming-custom-cores of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
   "setting config.javaPath": "dropped SET-013",
+  "setting config.listen": {
+    "covered-by": "wms-config key listen of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.logDir": {
+    "covered-by": "wms-config key log-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.logLevel": {
+    "covered-by": "wms-config key log-level of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.maxConnections": {
+    "covered-by": "wms-config key max-connections of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.maxTranscodes": {
+    "covered-by": "wms-config key max-transcodes of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.metadataDir": {
+    "covered-by": "wms-config key metadata-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.openBrowser": {
+    "covered-by": "wms-config key open-browser of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs the_browser_opens_only_where_a_person_is",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.p2pPort": {
+    "covered-by": "wms-config key p2p-port of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.portable": {
+    "covered-by": "wms-config key a config.toml beside the program makes the server portable of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs the_search_order_picks_the_first_file",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.publicUrl": {
+    "covered-by": "wms-config key public-url of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.remoteAccess": {
+    "covered-by": "wms-config key remote-access of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.setupFromHome": {
+    "covered-by": "wms-config key setup-from-home of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.stemSeparator": {
+    "covered-by": "wms-config key stem-separator of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.transcodeDir": {
+    "covered-by": "wms-config key transcode-dir of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
+  "setting config.trustedProxies": {
+    "covered-by": "wms-config key trusted-proxies of config.toml, as a --flag and a WITTY_ variable too + crates/wms-config/src/tests.rs flag_beats_file_beats_default",
+    "differs": "config.toml replaces settings.ini; a typo in it is refused naming the file"
+  },
   "setting discCountry": {
     "covered-by": "WittyDVD: the discCountry preference, seeded into the player's country register for parental tables (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: parental_block, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs + WittyDVD: tests::parental_level_and_country_reach_the_disc, crates/wittydvd/src/tests.rs",
     "differs": "each module keeps its own country preference (WittyBluray's is named country), not one server-wide setting; DVD's tests land with WittyDVD#46."
@@ -1055,67 +1053,37 @@
     "covered-by": "WittyCD: the insertSound preference decides whether the disc view plays the insert sound (crates/wittycd/src/routes.rs) + WittyCD: insert_sound_follows_the_setting, crates/wittycd/src/tests/api.rs",
     "differs": "A module preference read for each disc view instead of a server setting; in WittyCD #45 (f3f869f)."
   },
-  "setting logCategories": {
-    "covered-by": "the older list is still read when logLevels is unset (crates/wms-log/src/settings.rs) + levels_come_from_the_newest_setting, crates/wms-log/src/settings.rs"
+  "setting kidsManagedBy": {
+    "covered-by": "PATCH /settings adultsManageKids + crates/wms-http/tests/flows.rs who_looks_after_whom"
   },
-  "setting logLevels": {
-    "covered-by": "log settings levels (crates/wms-log/src/settings.rs) + levels_come_from_the_newest_setting, crates/wms-log/src/settings.rs"
+  "setting lastRunVersion": {
+    "covered-by": "post_update::LAST_RUN_VERSION kept in the settings + crates/wms-update/src/post_update.rs a_new_minor_waits_and_a_patch_does_not"
+  },
+  "setting logFlight": {
+    "covered-by": "PUT /logs flight + crates/wms-http/tests/diag.rs log_settings_apply_at_once_and_are_kept"
+  },
+  "setting logTrace": {
+    "covered-by": "PUT /logs trace + crates/wms-http/tests/diag.rs log_settings_apply_at_once_and_are_kept"
+  },
+  "setting loginStyle": {
+    "covered-by": "PATCH /settings signInScreen (profiles or names) + crates/wms-http/tests/flows.rs whos_watching"
   },
   "setting menuLanguage": {
     "covered-by": "WittyDVD: the menuLanguage preference, seeded into the player's menu language register (crates/wittydvd/src/prefs.rs, crates/witty-dvd/src/player/session.rs) + WittyDVD: menu_language_fallback, crates/witty-dvd/src/nav_tests.rs + WittyDVD: settings_are_read_in_range, crates/wittydvd/src/tests.rs",
     "differs": "each disc module keeps its own menu language, so the server no longer shares one across discs; the server's own language is uiLanguage"
   },
-  "setting notifySmtpFrom": {
-    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  "setting pairRequirePin": {
+    "covered-by": "every pairing needs its code typed on an approving device + crates/wms-http/tests/flows.rs a_code_signs_a_device_in_once",
+    "differs": "always on; no switch to turn it off"
   },
-  "setting notifySmtpHost": {
-    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  "setting parentalPin": {
+    "covered-by": "PATCH /settings parentsPin, kept hashed as a password is + crates/wms-http/tests/flows.rs switching_profile"
   },
-  "setting notifySmtpPassword": {
-    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  "setting postUpdateFrom": {
+    "covered-by": "post_update::POST_UPDATE_FROM kept in the settings + crates/wms-update/src/post_update.rs a_new_minor_waits_and_a_patch_does_not"
   },
-  "setting notifySmtpPort": {
-    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
-  },
-  "setting notifySmtpSecurity": {
-    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
-  },
-  "setting notifySmtpUser": {
-    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
-  },
-  "setting p2p": {
-    "covered-by": "getP2pSettings/updateP2pSettings (crates/wms-p2p/src/settings.rs) + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs",
-    "differs": "the speed limit through relays is stored but not applied (setting p2p.relayKbps)"
-  },
-  "setting p2p.devicesOnly": {
-    "covered-by": "updateP2pSettings devicesOnly + only_listed_devices_get_in, crates/wms-p2p/src/service/tests.rs"
-  },
-  "setting p2p.enabled": {
-    "covered-by": "updateP2pSettings enabled + the_owner_turns_it_on_after_reading_who_is_contacted, crates/wms-http/tests/p2p.rs"
-  },
-  "setting p2p.layers": {
-    "covered-by": "updateP2pSettings layers + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs"
-  },
-  "setting p2p.ownRelays": {
-    "covered-by": "updateP2pSettings ownRelays, used first by the helper + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + the_owners_relay_is_registered_with_first, crates/wittymediaserver-connect/tests/loopback.rs"
-  },
-  "setting p2p.port": {
-    "covered-by": "updateP2pSettings port + the_key_and_the_port_outlive_a_restart, crates/wms-p2p/src/service/tests.rs + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs"
-  },
-  "setting p2p.relayForOthers": {
-    "covered-by": "updateP2pSettings relayForOthers, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
-  },
-  "setting p2p.shareKbps": {
-    "covered-by": "updateP2pSettings shareKbps, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
-  },
-  "setting p2p.shareMaxHeight": {
-    "covered-by": "updateP2pSettings shareMaxHeight, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
-  },
-  "setting p2p.staticRelays": {
-    "covered-by": "updateP2pSettings staticRelays + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs"
-  },
-  "setting p2pKey": {
-    "covered-by": "the server's key, kept in its own table (crates/wms-p2p) + the_key_and_the_port_outlive_a_restart, crates/wms-p2p/src/service/tests.rs + a_new_key_ends_every_invite_and_every_address, crates/wms-p2p/src/service/tests.rs"
+  "setting profilesRemote": {
+    "covered-by": "PATCH /settings profilesAway + crates/wms-http/tests/flows.rs whos_watching"
   },
   "setting radioChecks": {
     "covered-by": "WittyRadio module setting radioChecks (default off) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
@@ -1125,48 +1093,23 @@
     "covered-by": "WittyRadio module setting radioDirectory (default on) + settings::the_directory_is_on_and_checks_are_off_until_said_otherwise",
     "differs": "a WittyRadio setting, not the server's"
   },
-  "setting remoteAccess.acceptTerms": {
-    "covered-by": "changeRemote acceptTerms + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  "setting schema.games": "compat",
+  "setting schema.libtranscode": "compat",
+  "setting schema.metadata": "compat",
+  "setting schema.music": "compat",
+  "setting schema.wittytv": "compat",
+  "setting serverId": {
+    "covered-by": "wms-instance identity: the server's ID and key, made once and kept + crates/wms-core/src/lib.rs the_server_has_one_identity_kept_across_starts"
   },
-  "setting remoteAccess.certFile": {
-    "covered-by": "changeRemote certFile + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
+  "setting serverKey": {
+    "covered-by": "wms-instance identity: the server's ID and key, made once and kept + crates/wms-instance/src/identity.rs load_keeps_the_identity"
   },
-  "setting remoteAccess.domain": {
-    "covered-by": "changeRemote domain + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  "setting settings.ini.port": {
+    "covered-by": "PUT /network and the port key of config.toml + crates/wms-http/tests/flows.rs the_port_is_chosen_for_the_next_start",
+    "differs": "config.toml replaces settings.ini"
   },
-  "setting remoteAccess.email": {
-    "covered-by": "changeRemote email, given to the certificate authority + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + getting_a_certificate_now, crates/wms-remote/tests/https.rs"
-  },
-  "setting remoteAccess.externalPort": {
-    "covered-by": "changeRemote externalPort, part of the address given out + start_up_keys_outrank_the_setting, crates/wms-remote/tests/words_settings.rs + validate_every_choice, crates/wms-remote/tests/words_settings.rs",
-    "differs": "the router is only asked to forward the encrypted port under its own number"
-  },
-  "setting remoteAccess.httpsMode": {
-    "covered-by": "changeRemote httpsMode, the encrypted port opens and closes + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
-  },
-  "setting remoteAccess.httpsPort": {
-    "covered-by": "changeRemote httpsPort + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
-  },
-  "setting remoteAccess.keyFile": {
-    "covered-by": "changeRemote keyFile + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
-  },
-  "setting remoteAccess.method": {
-    "covered-by": "changeRemote method + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
-  },
-  "setting remoteAccess.portMapping": {
-    "covered-by": "changeRemote portMapping, the router is asked to forward the port + the_router_is_looked_for_and_remembered_and_nothing_else_is_asked, crates/wms-http/tests/remote.rs + port_mapping_only_when_everything_is_on, crates/wms-remote/tests/words_settings.rs"
-  },
-  "setting remoteAccess.publicUrl": {
-    "covered-by": "changeRemote publicUrl + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
-  },
-  "setting remoteControl.others": {
-    "covered-by": "setRemoteControlAccount + only_an_administrators_word_lets_an_account_steer_another_accounts_devices, crates/wms-http/tests/together.rs"
-  },
-  "setting remoteLastProof": {
-    "covered-by": "the last outside test is kept and shown (crates/wms-remote/src/service.rs) + the_outside_test_is_a_secret_address_that_something_outside_must_visit, crates/wms-http/tests/remote.rs"
-  },
-  "setting statsViewers": {
-    "covered-by": "changeSettings statsViewers, read by the statistics routes + statistics_follow_the_owners_choice_of_who_may_see_them, crates/wms-http/tests/diag.rs"
+  "setting setupDone": {
+    "covered-by": "an account exists: GET /server setupRequired + crates/wms-http/tests/flows.rs the_first_account_needs_the_code_from_elsewhere"
   },
   "setting tvBackgroundPlay": {
     "covered-by": "WittyTV setting tvBackgroundPlay (same key), sent to apps in the guide display answer + crates/wittytv/src/tests.rs::settings_read_and_change"
@@ -1224,457 +1167,12 @@
     "covered-by": "WittyTV setting tvLookAsked (renamed): the guide look is asked of an administrator once + crates/wittytv/src/tests/pages_notice.rs::the_guide_look_is_asked_once",
     "differs": "renamed to tvLookAsked"
   },
-  "flag wittyinfo --help": {
-    "covered-by": "wittyinfo --help (crates/wittyinfo/src/main.rs) + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
-  },
-  "flag wittyinfo -h": {
-    "covered-by": "wittyinfo -h (crates/wittyinfo/src/main.rs) + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
-  },
-  "flag wittyinfo -v": {
-    "covered-by": "wittyinfo -v + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
-  },
-  "env WITTYINFO_AUTHOR": {
-    "covered-by": "wittyinfo's WITTYINFO_AUTHOR (crates/wittyinfo/src/files.rs) + new_takes_the_author_from_the_variable, crates/wittyinfo/tests/cli.rs"
-  },
-  "env WITTYINFO_FFPROBE": {
-    "covered-by": "wittyinfo's WITTYINFO_FFPROBE (crates/wittyinfo/src/probe.rs) + match_with_a_stand_in_ffprobe, crates/wittyinfo/tests/cli.rs"
-  },
-  "route GET /api/wittyinfo/file/0": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route PUT /api/wittyinfo/file/0": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): PUT api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route DELETE /api/wittyinfo/file/0": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): DELETE api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route GET /api/wittyinfo/file/0/export": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/export + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route POST /api/wittyinfo/file/0/import": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): POST api/import + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route PUT /api/wittyinfo/file/0/images/{}": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): PUT api/images/{role} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route DELETE /api/wittyinfo/file/0/images/{}": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): DELETE api/images/{role} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route GET /api/wittyinfo/file/0/files/images/{}": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/files/images/{name} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route GET /api/wittyinfo/file/0/video": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/media + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route HEAD /api/wittyinfo/file/0/video": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): HEAD api/media + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "every address of the editor starts with its key"
-  },
-  "route ANY /api/wittyinfo/file/0/use-anyway": {
-    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs) + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
-    "differs": "the old address did nothing for the one file being edited, which is used as it is"
-  },
-  "route GET /api/wittyinfo/{}/{}": {
-    "covered-by": "RT4-166 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route PUT /api/wittyinfo/{}/{}": {
-    "covered-by": "RT4-167 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route DELETE /api/wittyinfo/{}/{}": {
-    "covered-by": "RT4-165 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route GET /api/wittyinfo/{}/{}/export": {
-    "covered-by": "RT4-168 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route GET /api/wittyinfo/{}/{}/files/{}": {
-    "covered-by": "RT4-169 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route DELETE /api/wittyinfo/{}/{}/images/{}": {
-    "covered-by": "RT4-170 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route PUT /api/wittyinfo/{}/{}/images/{}": {
-    "covered-by": "RT4-171 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route POST /api/wittyinfo/{}/{}/import": {
-    "covered-by": "RT4-172 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route DELETE /api/wittyinfo/{}/{}/subtitles/{}": {
-    "covered-by": "RT4-173 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route PUT /api/wittyinfo/{}/{}/subtitles/{}": {
-    "covered-by": "RT4-174 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route POST /api/wittyinfo/{}/{}/use-anyway": {
-    "covered-by": "RT4-175 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
-  },
-  "route POST /api/wittyinfo/convert": {
-    "covered-by": "RT4-162 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
-  },
-  "route GET /api/wittyinfo/convert/counts": {
-    "covered-by": "RT4-163 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
-  },
-  "route GET /api/wittyinfo/convert/report": {
-    "covered-by": "RT4-164 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
-  },
-  "route GET /api/health/library": {
-    "covered-by": "RT1-133 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
-  },
-  "route DELETE /api/health/library/check": {
-    "covered-by": "RT1-134 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
-  },
-  "route POST /api/health/library/check": {
-    "covered-by": "RT1-135 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
-  },
-  "route POST /api/health/library/fix": {
-    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
-  },
-  "route GET /api/legal": {
-    "covered-by": "RT1-186 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
-  },
-  "route POST /api/legal/acknowledge": {
-    "covered-by": "RT2-001 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
-  },
-  "route GET /api/legal/notices": {
-    "covered-by": "RT2-002 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
-  },
-  "route GET /api/licenses": {
-    "planned": "system: list the licences",
-    "by": "RT2-036"
-  },
-  "route GET /api/licenses/{}": {
-    "planned": "system: one licence's text",
-    "by": "RT2-037"
-  },
-  "route GET /api/status": {
-    "covered-by": "RT4-056 + the_first_account_needs_the_code_from_elsewhere, crates/wms-http/tests/flows.rs"
-  },
-  "route GET /api/time": {
-    "planned": "system: the server's clock",
-    "by": "RT4-103"
-  },
-  "route DELETE /api/system/tasks/history": {
-    "planned": "system: forget the task history",
-    "by": "RT4-079"
-  },
-  "route DELETE /api/system/tasks/history/{}": {
-    "planned": "system: forget one finished task",
-    "by": "RT4-081"
-  },
-  "route POST /api/system/tasks/{}/pause": {
-    "planned": "system: pause a task",
-    "by": "RT4-084"
-  },
-  "route POST /api/system/tasks/{}/resume": {
-    "planned": "system: resume a task",
-    "by": "RT4-085"
-  },
-  "route POST /api/system/tasks/{}/retry": {
-    "planned": "system: retry a task",
-    "by": "RT4-086"
-  },
-  "route POST /api/fs/pick": {
-    "covered-by": "POST /fs/pick (pickFolder) and Choose folder in the web app's library form + the_desktops_folder_window_opens_only_for_someone_at_the_server, crates/wms-http/tests/data_location.rs"
-  },
-  "setting libraryHealthSetAside": {
-    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
-  },
-  "setting legalAck": {
-    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
-  },
-  "setting legalAckAt": {
-    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
-  },
-  "job task-type:update": {
-    "planned": "system: updates shown among the background jobs",
-    "by": "RT4-078"
-  },
-  "job task-type:diagnose": {
-    "planned": "system: diagnoses shown among the background jobs",
-    "by": "RT4-078"
-  },
-  "route POST /api/pair/invite": {
-    "covered-by": "POST /pairings/invites + a_code_made_for_a_device_signs_it_in_once, crates/wms-http/tests/flows.rs"
-  },
-  "route POST /api/pair/redeem": {
-    "covered-by": "POST /pairings/redeem + a_code_made_for_a_device_signs_it_in_once, crates/wms-http/tests/flows.rs"
-  },
-  "route POST /api/connect/offer": {
-    "covered-by": "POST /pairings/invites + a_code_for_an_administrator_takes_the_password_and_ends_with_its_session, crates/wms-http/tests/flows.rs"
-  },
-  "route GET /api/connect/offer": {
-    "covered-by": "GET /pairings/invites/{inviteId} + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs",
-    "differs": "a code that ended with a restart answers 404"
-  },
-  "route DELETE /api/connect/offer": {
-    "covered-by": "DELETE /pairings/invites/{inviteId} + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs"
-  },
-  "route GET /api/connect": {
-    "covered-by": "GET /pairings/invites/{inviteId}, GET /sessions and GET /p2p/status + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs",
-    "differs": "the open code, the devices signed in and whether devices away can connect are read one by one"
-  },
-  "route POST /api/connect/hello": {
-    "covered-by": "POST /pairings/challenge + an_app_proves_it_knows_a_code_and_never_sends_it, crates/wms-http/tests/flows.rs"
-  },
-  "route POST /api/connect/answer": {
-    "covered-by": "POST /pairings/prove + an_app_proves_it_knows_a_code_and_never_sends_it, crates/wms-http/tests/flows.rs"
-  },
-  "setting p2pPending": {
-    "covered-by": "open peer-to-peer invites and codes are kept in the database (crates/wms-p2p/src/store.rs) + an_open_invite_outlives_a_restart, crates/wms-p2p/src/service/tests.rs",
-    "differs": "there is no setting: the invites have their own tables. A sign-in code still ends with a restart"
-  },
-  "setting p2p.relayKbps": {
-    "covered-by": "relayKbps in PUT /p2p/settings, kept to by the helper + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs + everything_through_relays_shares_one_pace, crates/wittymediaserver-connect/src/forward.rs"
-  },
-  "route POST /api/data-location/old/delete": {
-    "covered-by": "DELETE /data-location/old + the_kept_copy_is_deleted_by_a_confirmed_administrator, crates/wms-http/tests/data_location.rs"
-  },
-  "route POST /api/reset/copies/delete": {
-    "covered-by": "DELETE /reset/copies/{name} + a_copy_from_a_reset_is_listed_and_deleted, crates/wms-http/tests/care.rs"
-  },
-  "setting remoteAccess.enabled": {
-    "covered-by": "RemoteSettings.enabled + nobody_away_gets_in_until_the_owner_opens_the_server, crates/wms-http/tests/remote.rs",
-    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
-  },
-  "setting remoteAccess.trustedProxies": {
-    "covered-by": "RemoteSettings.trusted_proxies + only_a_proxy_the_owner_named_says_who_is_asking, crates/wms-http/src/gate.rs",
-    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
-  },
-  "setting remoteAccess.homeNets": {
-    "covered-by": "RemoteSettings.home_nets + the_owners_networks_win_over_the_built_in_ones, crates/wms-http/src/gate.rs",
-    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
-  },
-  "setting remoteAccess.awayNets": {
-    "covered-by": "RemoteSettings.away_nets + the_owners_networks_win_over_the_built_in_ones, crates/wms-http/src/gate.rs",
-    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
-  },
-  "setting remoteAccess.allowPlainAway": {
-    "covered-by": "RemoteSettings.allow_plain_away + unencrypted_connections_take_a_warning_accepted_and_the_password, crates/wms-http/tests/remote.rs",
-    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
-  },
-  "setting remoteAccess.maxHeight": {
-    "covered-by": "RT1-168 + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
-  },
-  "setting remoteAccess.maxBitrate": {
-    "covered-by": "RT1-168 + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
-  },
-  "setting moduleUpdateCheck": {
-    "covered-by": "moduleUpdateCheck (crates/wms-settings) + modules_follow_the_settings_for_looking_and_installing, crates/wms-modules/tests/manager.rs"
-  },
-  "setting moduleAutoInstall": {
-    "covered-by": "moduleAutoInstall (crates/wms-settings) + modules_follow_the_settings_for_looking_and_installing, crates/wms-modules/tests/manager.rs"
-  },
-  "setting logModules": {
-    "covered-by": "modules in PUT /logs, kept as logModules (crates/wms-diag/src/service/logs.rs) + log_settings_apply_at_once_and_are_kept, crates/wms-http/tests/diag.rs"
-  },
-  "setting gpuPathsOff": {
-    "covered-by": "SET-110 + the_owners_quality_settings_reach_ffmpeg, crates/wms-http/tests/playback.rs + playback_settings_are_checked_and_for_administrators, crates/wms-http/tests/flows.rs"
-  },
-  "setting tmdbKey": {
-    "planned": "system: the metadata area reads tmdbKey (kept and checked in crates/wms-settings)",
-    "by": "SET-079"
-  },
-  "setting tvdbKey": {
-    "planned": "system: the metadata area reads tvdbKey (kept and checked in crates/wms-settings)",
-    "by": "SET-080"
-  },
-  "setting tvdbPin": {
-    "planned": "system: the metadata area reads tvdbPin (kept and checked in crates/wms-settings)",
-    "by": "SET-081"
-  },
-  "setting tvmaze": {
-    "covered-by": "SET-125 + crates/wms-http/tests/scan.rs: a_service_is_asked_only_while_its_setting_is_on"
-  },
-  "setting wikidata": {
-    "covered-by": "SET-126 + crates/wms-http/tests/scan.rs: a_service_is_asked_only_while_its_setting_is_on"
-  },
-  "setting musicbrainz": {
-    "planned": "system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings)",
-    "by": "SET-127"
-  },
-  "setting animeTitles": {
-    "covered-by": "SET-129 + crates/wms-http/src/scan.rs: the_free_services_and_the_anime_titles_are_as_the_settings_say"
-  },
-  "setting saveMetadata": {
-    "planned": "system: the metadata area reads saveMetadata (kept and checked in crates/wms-settings)",
-    "by": "SET-103"
-  },
-  "setting noPoster": {
-    "planned": "system: the metadata area reads noPoster (kept and checked in crates/wms-settings)",
-    "by": "SET-143"
-  },
-  "setting agents": {
-    "covered-by": "SET-186 + custom_agents_are_checked_tried_and_kept_with_their_keys_unseen, crates/wms-http/tests/providers.rs"
-  },
-  "flag wittymediaserver doctor --help": {
-    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver doctor -h": {
-    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver logs --help": {
-    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver logs -h": {
-    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver logs help": {
-    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver reset-password --help": {
-    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver reset-password -h": {
-    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver setup -h": {
-    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver backup --config": {
-    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver backup --data": {
-    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver backup --listen": {
-    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver backup --log": {
-    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver backup --log-dir": {
-    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver config port --config": {
-    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver config port --data": {
-    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver doctor --config": {
-    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
-  },
-  "env WMS_CONFIG": {
-    "covered-by": "WITTY_CONFIG (crates/wms-config) + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs",
-    "differs": "the variable is now WITTY_CONFIG"
-  },
-  "flag wittymediaserver backup --parts": {
-    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver backup --password": {
-    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs",
-    "differs": "refused, as before"
-  },
-  "flag wittymediaserver backup --password-file": {
-    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver backup --password-stdin": {
-    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver backup --yes": {
-    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver backup -o": {
-    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
-  },
-  "env WMS_BACKUP_PASSWORD": {
-    "covered-by": "WITTY_BACKUP_PASSWORD + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs",
-    "differs": "the variable is now WITTY_BACKUP_PASSWORD"
-  },
-  "flag wittymediaserver config --portable": {
-    "covered-by": "wittymediaserver config init --portable + a_starter_file_is_valid_and_not_replaced, crates/wms-config/src/tests.rs + every_command_explains_itself, crates/wms-server/tests/cli.rs",
-    "differs": "the flag belongs to config init"
-  },
-  "flag wittymediaserver config port --port": {
-    "covered-by": "wittymediaserver config port <port> + config_port_shows_the_port_saves_one_and_says_what_outranks_it, crates/wms-server/tests/cli.rs",
-    "differs": "the port is given without a flag"
-  },
-  "flag wittymediaserver metadata": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --apply": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --config": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --data": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --dry-run": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --ffmpeg": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --ffprobe": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --library": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --listen": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --log": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --log-dir": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --max-transcodes": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --public-url": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata --trusted-proxies": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata export": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "flag wittymediaserver metadata undo": {
-    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
-  },
-  "env WMS_DOCKER": {
-    "covered-by": "WITTY_DOCKER (crates/wms-config/src/env.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
-    "differs": "the variable is now WITTY_DOCKER"
-  },
-  "env container": {
-    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
-  },
-  "env TERM_PROGRAM": {
-    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
-  },
-  "event command:play": {
-    "covered-by": "sendRemoteCommand, type play + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
-  },
-  "event command:cast": {
-    "covered-by": "sendRemoteCommand, type cast + taking_over_hands_what_is_playing_to_another_device, crates/wms-http/tests/together.rs"
-  },
-  "event wittyconnect cmd:network-changed": {
-    "covered-by": "wittymediaserver-connect client mode: networkChanged + a_device_comes_back_when_the_server_does_and_when_its_network_changes, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "the line is {\"type\":\"networkChanged\"}"
-  },
-  "event wittyconnect cmd:addrs": {
-    "covered-by": "wittymediaserver-connect client mode: addrs + a_device_comes_back_when_the_server_does_and_when_its_network_changes, crates/wittymediaserver-connect/tests/loopback.rs",
-    "differs": "the line is {\"type\":\"addrs\"}"
-  },
-  "flag wittymediaserver backup --ask-password": {
-    "covered-by": "wittymediaserver backup --ask-password + a_backups_password_can_be_typed, crates/wms-server/tests/cli.rs"
-  },
-  "setting p2pKeyNew": {
-    "covered-by": "Service::to_invite_again, the device list's words and a note to administrators + devices_that_knew_a_lost_key_wait_for_a_new_invite, crates/wms-p2p/src/service/tests.rs + administrators_hear_once_that_devices_must_be_invited_again, crates/wms-server/src/commands/areas.rs",
-    "differs": "worked out from when the key was made, so no setting is kept; it also covers a key changed on purpose"
+  "event user.deleted": {
+    "covered-by": "wms-server's module_event sends user.deleted to the modules that ask + crates/wms-modules/tests/modules.rs: a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs"
+  },
+  "hostcall settings.changed": {
+    "covered-by": "wms-modules tells a module which settings changed + crates/wms-modules/tests/modules.rs: a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_jobs",
+    "differs": "a Module API 7 event, not a call"
   },
   "env WMS_GAMING_TESTCORE": {
     "planned": "module WittyPlay: showing the test game console",
@@ -1765,6 +1263,10 @@
   "route DELETE /api/views/{}": {
     "planned": "library: deleting a saved view",
     "by": "LAY-168"
+  },
+  "route GET /api/agents": {
+    "covered-by": "listMetadataAgents GET /api/v2/agents + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen",
+    "differs": "an agent's header shows its name only"
   },
   "route GET /api/artwork/credits": {
     "covered-by": "getArtworkCredits GET /api/v2/artwork/credits + crates/wms-http/tests/shows.rs: pictures_are_credited_and_looked_at_before_they_are_chosen"
@@ -2088,6 +1590,9 @@
     "planned": "library: the titles a saved view finds",
     "by": "LAY-169"
   },
+  "route POST /api/agents/test": {
+    "covered-by": "testMetadataAgent POST /api/v2/agents/test + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen"
+  },
   "route POST /api/items/{}/annotations": {
     "planned": "readers: adding a note or highlight",
     "by": "RT1-150"
@@ -2165,6 +1670,10 @@
   "route POST /api/views": {
     "planned": "library: saving a filter as a view",
     "by": "LAY-166"
+  },
+  "route PUT /api/agents": {
+    "covered-by": "setMetadataAgents PUT /api/v2/agents + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen",
+    "differs": "a kept header never follows an agent to another server"
   },
   "route PUT /api/annotations/{}": {
     "planned": "readers: changing your highlight",
@@ -2245,7 +1754,13 @@
     "planned": "library: changing a saved view",
     "by": "RT4-160"
   },
+  "setting agents": {
+    "covered-by": "SET-186 + custom_agents_are_checked_tried_and_kept_with_their_keys_unseen, crates/wms-http/tests/providers.rs"
+  },
   "setting agesFilled": "compat",
+  "setting animeTitles": {
+    "covered-by": "SET-129 + crates/wms-http/src/scan.rs: the_free_services_and_the_anime_titles_are_as_the_settings_say"
+  },
   "setting karaokeAuto": {
     "planned": "karaoke: when karaoke is made by itself",
     "by": "BIM-294"
@@ -2265,6 +1780,10 @@
   "setting libraryEndsEarly": {
     "covered-by": "the scan keeps a file's early end with its title, shown in the library health check + crates/wms-library/tests/scan.rs: a_file_that_ends_before_its_header_says_is_given_where_it_really_ends + crates/wms-scan/src/sidecars/health.rs: finds_each_kind",
     "differs": "kept on the title, not as one setting"
+  },
+  "setting libraryGrouping": {
+    "covered-by": "libraryGrouping in the settings' values, and addLibraryFolders POST /api/v2/libraries/folders + crates/wms-http/tests/flows.rs: folders_of_a_kind_join_its_library_or_become_one_of_their_own",
+    "differs": "the server puts the folders where they belong; in Go the web page did"
   },
   "setting libtranscode.settings": {
     "covered-by": "ConversionSettings (getConversionSettings and setConversionSettings /api/v2/libtranscode/settings), every field + crates/wms-http/tests/convert_library.rs: conversion_settings_have_their_defaults_and_limits_and_are_an_administrators",
@@ -2394,8 +1913,881 @@
   "setting streamPrefs.{}": {
     "covered-by": "SET-225 + streaming_choices_for_home_and_away, crates/wms-http/tests/me.rs + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
   },
+  "setting tvmaze": {
+    "covered-by": "SET-125 + crates/wms-http/tests/scan.rs: a_service_is_asked_only_while_its_setting_is_on"
+  },
   "setting uiLanguage": {
     "covered-by": "SET-087 + the_language_the_server_is_set_to_wins, crates/wms-http/tests/words.rs"
+  },
+  "setting wikidata": {
+    "covered-by": "SET-126 + crates/wms-http/tests/scan.rs: a_service_is_asked_only_while_its_setting_is_on"
+  },
+  "env WMS_DATA_DIR": {
+    "covered-by": "WITTY_DATA_DIR (crates/wms-config) + the_data_folder_is_chosen_in_order, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_DATA_DIR"
+  },
+  "env WMS_MODULE_CATALOG": "dropped SET-072",
+  "env WMS_MODULE_FEED": "dropped SET-072",
+  "env WMS_NO_DIALOG": {
+    "covered-by": "WITTY_NO_DIALOG (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_NO_DIALOG"
+  },
+  "env WMS_PPROF": "dropped SET-056",
+  "env WMS_RESTARTED": {
+    "covered-by": "WITTY_RESTARTED (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_RESTARTED"
+  },
+  "env WMS_SUPERVISED": {
+    "covered-by": "WITTY_SUPERVISED (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_SUPERVISED"
+  },
+  "env WMS_TRAY_RESTART": {
+    "covered-by": "WITTY_TRAY_RESTART (crates/wms-config/src/started.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_TRAY_RESTART"
+  },
+  "env WMS_UPDATE_CHANGELOG": "dropped SET-072",
+  "env WMS_UPDATE_FEED": "dropped SET-072",
+  "env WMS_UPDATE_KEY": "dropped SET-072",
+  "event bye": {
+    "covered-by": "openRemoteChannel + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command": {
+    "covered-by": "openRemoteChannel + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:audio": {
+    "covered-by": "sendRemoteCommand audio (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:mute": {
+    "covered-by": "sendRemoteCommand mute (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:navigate": {
+    "covered-by": "sendRemoteCommand navigate (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:next": {
+    "covered-by": "sendRemoteCommand next (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:pause": {
+    "covered-by": "sendRemoteCommand pause (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:previous": {
+    "covered-by": "sendRemoteCommand previous (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:rate": {
+    "covered-by": "sendRemoteCommand rate (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:resume": {
+    "covered-by": "sendRemoteCommand resume (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:seek": {
+    "covered-by": "sendRemoteCommand seek (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:stop": {
+    "covered-by": "sendRemoteCommand stop (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:subtitle": {
+    "covered-by": "sendRemoteCommand subtitle (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:volume": {
+    "covered-by": "sendRemoteCommand volume (crates/wms-together/src/protocol.rs), delivered to the device + command_check, crates/wms-together/tests/remote.rs + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event device": {
+    "covered-by": "streamRemoteEvents + a_controller_is_told_as_devices_come_change_and_go, crates/wms-http/tests/together.rs",
+    "differs": "titles aren't shown until the Rust server has a library"
+  },
+  "event gone": {
+    "covered-by": "streamRemoteEvents + a_controller_is_told_as_devices_come_change_and_go, crates/wms-http/tests/together.rs"
+  },
+  "event hello": {
+    "covered-by": "openRemoteChannel (crates/wms-together) + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event sample": {
+    "covered-by": "streamMetrics + the_stream_sends_readings_and_ends_with_the_connection, crates/wms-http/tests/diag.rs"
+  },
+  "event snapshot": {
+    "covered-by": "streamRemoteEvents + a_controller_is_told_as_devices_come_change_and_go, crates/wms-http/tests/together.rs",
+    "differs": "titles aren't shown until the Rust server has a library"
+  },
+  "event wittyconnect cmd:enrol": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect cmd:quit": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:addrs": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:code": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join mode + a_code_is_found_through_the_address_book_and_taken, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:enrol": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:error": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join mode + join_wants_a_request_it_can_read, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:joined": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join mode + a_code_is_found_through_the_address_book_and_taken, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:ready": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "event wittyconnect event:state": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) client mode + client_mode_carries_the_apps_requests_and_turns_others_away, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "messages are tagged with 'type' instead of 'cmd' or 'event'"
+  },
+  "flag wittyconnect join": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) join + a_code_is_found_through_the_address_book_and_taken, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "the program is now wittymediaserver-connect"
+  },
+  "flag wittyconnect keygen": {
+    "covered-by": "wittymediaserver-connect (crates/wittymediaserver-connect) keygen + keygen_gives_a_key_and_its_id, crates/wittymediaserver-connect/tests/program.rs",
+    "differs": "the program is now wittymediaserver-connect"
+  },
+  "flag wittymediaserver --help": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) help + help_lists_the_commands, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver --uninstall": {
+    "covered-by": "uninstall::intercept (crates/wms-update/src/uninstall/cli.rs) + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver -h": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) help + help_lists_the_commands, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver -v": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) version + the_version_is_printed, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver /uninstall": {
+    "covered-by": "uninstall::intercept (crates/wms-update/src/uninstall/cli.rs) + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver config port --from-command": "compat",
+  "flag wittymediaserver config port --listen": "compat",
+  "flag wittymediaserver doctor --data": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) doctor --data + doctor_treats_a_missing_data_folder_as_a_new_install_and_makes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver doctor reset-password": {
+    "covered-by": "reset-password (crates/wms-server/src/commands/account.rs) + a_password_comes_from_input_a_prompt_or_the_generator_never_the_command_line, crates/wms-server/src/commands/account.rs + the_list_shows_every_account_with_its_kind, crates/wms-server/src/commands/account.rs",
+    "differs": "'doctor reset-password' is now just 'reset-password'"
+  },
+  "flag wittymediaserver help": {
+    "covered-by": "wittymediaserver (crates/wms-server/src/commands) help + help_lists_the_commands, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs --days": {
+    "covered-by": "logs zip --days (crates/wms-diag/src/logs_cmd.rs) + days_are_one_to_fourteen, crates/wms-diag/src/logs_cmd.rs"
+  },
+  "flag wittymediaserver logs --out": "compat",
+  "flag wittymediaserver logs --output": {
+    "covered-by": "logs zip -o/--output + logs_zip_of_an_empty_folder_writes_a_bundle, crates/wms-server/tests/cli.rs",
+    "differs": "written after the subcommand: logs zip or logs sanitize"
+  },
+  "flag wittymediaserver logs --raw": {
+    "covered-by": "logs zip --raw + zip_raw_keeps_names_and_a_broken_database_does_not_stop_it, crates/wms-diag/src/logs_cmd.rs"
+  },
+  "flag wittymediaserver logs -o": {
+    "covered-by": "logs zip -o/--output + logs_zip_of_an_empty_folder_writes_a_bundle, crates/wms-server/tests/cli.rs",
+    "differs": "written after the subcommand: logs zip or logs sanitize"
+  },
+  "flag wittymediaserver uninstall --dryrun": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver uninstall --keepdata": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver uninstall --quiet": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --removebackups": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --removedata": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --removerecordings": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --silent": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall --uninstall": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver uninstall -q": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall -s": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver uninstall -y": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --dryrun": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver-uninstall --keepdata": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver-uninstall --quiet": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --removebackups": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --removedata": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --removerecordings": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --silent": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall --uninstall": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs + a_dry_run_uninstall_changes_nothing, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver-uninstall -q": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall -s": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "flag wittymediaserver-uninstall -y": {
+    "covered-by": "uninstall::parse_args (crates/wms-update/src/uninstall/cli.rs) + arguments_are_read_in_every_spelling_and_odd_ones_refused, crates/wms-update/src/uninstall/tests.rs"
+  },
+  "route ANY /debug/pprof": "dropped RT4-176",
+  "route ANY /debug/pprof/cmdline": "dropped RT4-176",
+  "route ANY /debug/pprof/profile": "dropped RT4-176",
+  "route ANY /debug/pprof/symbol": "dropped RT4-176",
+  "route ANY /debug/pprof/trace": "dropped RT4-176",
+  "route ANY /debug/wms": "dropped RT4-176",
+  "route ANY /debug/wms/sql": "dropped RT4-176",
+  "route DELETE /api/diagnose/jobs/{}": {
+    "covered-by": "cancelDiagnoserJob + a_cancel_reaches_the_module_and_unknown_jobs_are_not_found, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route DELETE /api/users/{}/2fa": {
+    "covered-by": "resetTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs",
+    "differs": "an administrator can't reset another administrator's"
+  },
+  "route GET /api/diagnose/jobs": {
+    "covered-by": "listDiagnoserJobs + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route GET /api/diagnose/jobs/{}": {
+    "covered-by": "getDiagnoserJob + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs + a_cancel_reaches_the_module_and_unknown_jobs_are_not_found, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route GET /api/diagnose/jobs/{}/report": {
+    "covered-by": "getDiagnoserReport and its text form + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route GET /api/diagnose/targets": {
+    "covered-by": "listDiagnoserTargets (crates/wms-http/src/api/diagnoser.rs) + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route GET /api/me/2fa": {
+    "covered-by": "getTwoFactor (crates/wms-http/src/api, GET /api/v2/me/two-factor) + two_factor_sign_in, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/reach/{}": {
+    "covered-by": "GET /api/v2/reach/{nonce} (crates/wms-http/src/reach.rs) + the_outside_test_is_a_secret_address_that_something_outside_must_visit, crates/wms-http/tests/remote.rs"
+  },
+  "route GET /api/system/tasks": {
+    "covered-by": "listTasks (crates/wms-http/src/api/tasks.rs, Core::tasks) + what_a_stopped_server_left_is_interrupted, crates/wms-core/src/tasks.rs",
+    "differs": "administrators only; running and finished tasks come in one list"
+  },
+  "route GET /api/system/tasks/history": {
+    "covered-by": "listTasks (finished tasks are in the same list, the last 200) + what_a_stopped_server_left_is_interrupted, crates/wms-core/src/tasks.rs",
+    "differs": "no paging or filters by type, state or library; administrators only"
+  },
+  "route GET /api/system/tasks/stream": {
+    "covered-by": "streamEvents sends task events + live_events_reach_only_those_they_are_for, crates/wms-http/tests/flows.rs",
+    "differs": "one event stream for everything; tasks go to administrators only"
+  },
+  "route POST /api/diagnose/storage": {
+    "covered-by": "checkStorage + storage_checks_are_chosen_by_id_only_and_reported, crates/wms-http/tests/diagnoser.rs"
+  },
+  "route POST /api/me/2fa/confirm": {
+    "covered-by": "turnOnTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs",
+    "differs": "turning it on needs the password confirmed first"
+  },
+  "route POST /api/me/2fa/disable": {
+    "covered-by": "turnOffTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/me/2fa/setup": {
+    "covered-by": "startTwoFactor + two_factor_sign_in, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/approve": {
+    "covered-by": "answerPairing (approve) + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs + a_code_can_be_refused_or_taken_back, crates/wms-http/tests/flows.rs",
+    "differs": "the owner's 'pairing asks for a PIN' setting isn't enforced"
+  },
+  "route POST /api/pair/deny": {
+    "covered-by": "answerPairing (refuse) + a_code_can_be_refused_or_taken_back, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/info": {
+    "covered-by": "findPairing + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/poll": {
+    "covered-by": "claimPairing + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/start": {
+    "covered-by": "startPairing POST /api/v2/pairings + a_code_signs_a_device_in_once, crates/wms-http/tests/flows.rs",
+    "differs": "the owner's 'pairing asks for a PIN' setting isn't enforced"
+  },
+  "route POST /api/remote/obtain": {
+    "covered-by": "obtainCertificate + getting_a_certificate_now, crates/wms-remote/tests/https.rs"
+  },
+  "route POST /api/remote/selfcheck": {
+    "covered-by": "checkRemote + the_checklist_stops_without_an_address_and_goes_on_with_one, crates/wms-http/tests/remote.rs"
+  },
+  "route POST /api/system/tasks/{}/cancel": {
+    "covered-by": "cancelTask (Core::cancel_task) + one_of_a_kind_runs_at_a_time_and_stops_when_asked, crates/wms-core/src/tasks.rs",
+    "differs": "administrators only"
+  },
+  "route POST /debug/wms/free": "dropped RT4-176",
+  "route PUT /api/remote": {
+    "covered-by": "changeRemote PATCH /api/v2/remote (crates/wms-http/src/api/remote.rs) + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs",
+    "differs": "a PATCH; several settings are kept but not yet enforced (listed as their own settings)"
+  },
+  "setting logCategories": {
+    "covered-by": "the older list is still read when logLevels is unset (crates/wms-log/src/settings.rs) + levels_come_from_the_newest_setting, crates/wms-log/src/settings.rs"
+  },
+  "setting logLevels": {
+    "covered-by": "log settings levels (crates/wms-log/src/settings.rs) + levels_come_from_the_newest_setting, crates/wms-log/src/settings.rs"
+  },
+  "setting notifySmtpFrom": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpHost": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpPassword": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpPort": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpSecurity": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting notifySmtpUser": {
+    "covered-by": "saveNotificationChannels smtp (crates/wms-notify) + the_mail_server_is_kept_and_the_password_stays_in, crates/wms-notify/tests/notify.rs + channels_are_checked_and_secrets_never_come_back, crates/wms-http/tests/notifications.rs"
+  },
+  "setting p2p": {
+    "covered-by": "getP2pSettings/updateP2pSettings (crates/wms-p2p/src/settings.rs) + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs",
+    "differs": "the speed limit through relays is stored but not applied (setting p2p.relayKbps)"
+  },
+  "setting p2p.devicesOnly": {
+    "covered-by": "updateP2pSettings devicesOnly + only_listed_devices_get_in, crates/wms-p2p/src/service/tests.rs"
+  },
+  "setting p2p.enabled": {
+    "covered-by": "updateP2pSettings enabled + the_owner_turns_it_on_after_reading_who_is_contacted, crates/wms-http/tests/p2p.rs"
+  },
+  "setting p2p.layers": {
+    "covered-by": "updateP2pSettings layers + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs"
+  },
+  "setting p2p.ownRelays": {
+    "covered-by": "updateP2pSettings ownRelays, used first by the helper + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + the_owners_relay_is_registered_with_first, crates/wittymediaserver-connect/tests/loopback.rs"
+  },
+  "setting p2p.port": {
+    "covered-by": "updateP2pSettings port + the_key_and_the_port_outlive_a_restart, crates/wms-p2p/src/service/tests.rs + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs"
+  },
+  "setting p2p.relayForOthers": {
+    "covered-by": "updateP2pSettings relayForOthers, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
+  },
+  "setting p2p.shareKbps": {
+    "covered-by": "updateP2pSettings shareKbps, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
+  },
+  "setting p2p.shareMaxHeight": {
+    "covered-by": "updateP2pSettings shareMaxHeight, told to the helper that lends the server as a relay + a_server_that_lends_holds_places_and_says_what_it_allows, crates/wittymediaserver-connect/tests/loopback.rs"
+  },
+  "setting p2p.staticRelays": {
+    "covered-by": "updateP2pSettings staticRelays + the_settings_are_kept_changed_and_checked, crates/wms-p2p/src/service/tests.rs + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs"
+  },
+  "setting p2pKey": {
+    "covered-by": "the server's key, kept in its own table (crates/wms-p2p) + the_key_and_the_port_outlive_a_restart, crates/wms-p2p/src/service/tests.rs + a_new_key_ends_every_invite_and_every_address, crates/wms-p2p/src/service/tests.rs"
+  },
+  "setting remoteAccess.acceptTerms": {
+    "covered-by": "changeRemote acceptTerms + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.certFile": {
+    "covered-by": "changeRemote certFile + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.domain": {
+    "covered-by": "changeRemote domain + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.email": {
+    "covered-by": "changeRemote email, given to the certificate authority + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + getting_a_certificate_now, crates/wms-remote/tests/https.rs"
+  },
+  "setting remoteAccess.externalPort": {
+    "covered-by": "changeRemote externalPort, part of the address given out + start_up_keys_outrank_the_setting, crates/wms-remote/tests/words_settings.rs + validate_every_choice, crates/wms-remote/tests/words_settings.rs",
+    "differs": "the router is only asked to forward the encrypted port under its own number"
+  },
+  "setting remoteAccess.httpsMode": {
+    "covered-by": "changeRemote httpsMode, the encrypted port opens and closes + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.httpsPort": {
+    "covered-by": "changeRemote httpsPort + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.keyFile": {
+    "covered-by": "changeRemote keyFile + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs + the_encrypted_port_opens_serves_and_closes, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.method": {
+    "covered-by": "changeRemote method + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteAccess.portMapping": {
+    "covered-by": "changeRemote portMapping, the router is asked to forward the port + the_router_is_looked_for_and_remembered_and_nothing_else_is_asked, crates/wms-http/tests/remote.rs + port_mapping_only_when_everything_is_on, crates/wms-remote/tests/words_settings.rs"
+  },
+  "setting remoteAccess.publicUrl": {
+    "covered-by": "changeRemote publicUrl + a_change_keeps_what_it_does_not_name, crates/wms-http/tests/remote.rs + settings_that_cannot_be_used_are_refused_and_not_kept, crates/wms-http/tests/remote.rs"
+  },
+  "setting remoteControl.others": {
+    "covered-by": "setRemoteControlAccount + only_an_administrators_word_lets_an_account_steer_another_accounts_devices, crates/wms-http/tests/together.rs"
+  },
+  "setting remoteLastProof": {
+    "covered-by": "the last outside test is kept and shown (crates/wms-remote/src/service.rs) + the_outside_test_is_a_secret_address_that_something_outside_must_visit, crates/wms-http/tests/remote.rs"
+  },
+  "setting statsViewers": {
+    "covered-by": "changeSettings statsViewers, read by the statistics routes + statistics_follow_the_owners_choice_of_who_may_see_them, crates/wms-http/tests/diag.rs"
+  },
+  "flag wittyinfo --help": {
+    "covered-by": "wittyinfo --help (crates/wittyinfo/src/main.rs) + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
+  },
+  "flag wittyinfo -h": {
+    "covered-by": "wittyinfo -h (crates/wittyinfo/src/main.rs) + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
+  },
+  "flag wittyinfo -v": {
+    "covered-by": "wittyinfo -v + version_help_and_mistakes, crates/wittyinfo/tests/cli.rs"
+  },
+  "env WITTYINFO_AUTHOR": {
+    "covered-by": "wittyinfo's WITTYINFO_AUTHOR (crates/wittyinfo/src/files.rs) + new_takes_the_author_from_the_variable, crates/wittyinfo/tests/cli.rs"
+  },
+  "env WITTYINFO_FFPROBE": {
+    "covered-by": "wittyinfo's WITTYINFO_FFPROBE (crates/wittyinfo/src/probe.rs) + match_with_a_stand_in_ffprobe, crates/wittyinfo/tests/cli.rs"
+  },
+  "route GET /api/wittyinfo/file/0": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route PUT /api/wittyinfo/file/0": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): PUT api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route DELETE /api/wittyinfo/file/0": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): DELETE api/info + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route GET /api/wittyinfo/file/0/export": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/export + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route POST /api/wittyinfo/file/0/import": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): POST api/import + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route PUT /api/wittyinfo/file/0/images/{}": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): PUT api/images/{role} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route DELETE /api/wittyinfo/file/0/images/{}": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): DELETE api/images/{role} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route GET /api/wittyinfo/file/0/files/images/{}": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/files/images/{name} + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route GET /api/wittyinfo/file/0/video": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): GET api/media + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route HEAD /api/wittyinfo/file/0/video": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs): HEAD api/media + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "every address of the editor starts with its key"
+  },
+  "route ANY /api/wittyinfo/file/0/use-anyway": {
+    "covered-by": "wittyinfo edit's page and its own addresses, behind a key (crates/wittyinfo/src/edit/mod.rs) + crates/wittyinfo/tests/edit.rs: it_edits_the_file",
+    "differs": "the old address did nothing for the one file being edited, which is used as it is"
+  },
+  "route GET /api/wittyinfo/{}/{}": {
+    "covered-by": "RT4-166 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route PUT /api/wittyinfo/{}/{}": {
+    "covered-by": "RT4-167 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route DELETE /api/wittyinfo/{}/{}": {
+    "covered-by": "RT4-165 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/wittyinfo/{}/{}/export": {
+    "covered-by": "RT4-168 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/wittyinfo/{}/{}/files/{}": {
+    "covered-by": "RT4-169 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route DELETE /api/wittyinfo/{}/{}/images/{}": {
+    "covered-by": "RT4-170 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route PUT /api/wittyinfo/{}/{}/images/{}": {
+    "covered-by": "RT4-171 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/wittyinfo/{}/{}/import": {
+    "covered-by": "RT4-172 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route DELETE /api/wittyinfo/{}/{}/subtitles/{}": {
+    "covered-by": "RT4-173 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route PUT /api/wittyinfo/{}/{}/subtitles/{}": {
+    "covered-by": "RT4-174 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/wittyinfo/{}/{}/use-anyway": {
+    "covered-by": "RT4-175 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/wittyinfo/convert": {
+    "covered-by": "RT4-162 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/wittyinfo/convert/counts": {
+    "covered-by": "RT4-163 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/wittyinfo/convert/report": {
+    "covered-by": "RT4-164 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/health/library": {
+    "covered-by": "RT1-133 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "route DELETE /api/health/library/check": {
+    "covered-by": "RT1-134 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/health/library/check": {
+    "covered-by": "RT1-135 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "route POST /api/health/library/fix": {
+    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "route GET /api/legal": {
+    "covered-by": "RT1-186 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
+  },
+  "route POST /api/legal/acknowledge": {
+    "covered-by": "RT2-001 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
+  },
+  "route GET /api/legal/notices": {
+    "covered-by": "RT2-002 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
+  },
+  "route GET /api/licenses": {
+    "planned": "system: list the licences",
+    "by": "RT2-036"
+  },
+  "route GET /api/licenses/{}": {
+    "planned": "system: one licence's text",
+    "by": "RT2-037"
+  },
+  "route GET /api/status": {
+    "covered-by": "RT4-056 + the_first_account_needs_the_code_from_elsewhere, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/time": {
+    "planned": "system: the server's clock",
+    "by": "RT4-103"
+  },
+  "route DELETE /api/system/tasks/history": {
+    "planned": "system: forget the task history",
+    "by": "RT4-079"
+  },
+  "route DELETE /api/system/tasks/history/{}": {
+    "planned": "system: forget one finished task",
+    "by": "RT4-081"
+  },
+  "route POST /api/system/tasks/{}/pause": {
+    "planned": "system: pause a task",
+    "by": "RT4-084"
+  },
+  "route POST /api/system/tasks/{}/resume": {
+    "planned": "system: resume a task",
+    "by": "RT4-085"
+  },
+  "route POST /api/system/tasks/{}/retry": {
+    "planned": "system: retry a task",
+    "by": "RT4-086"
+  },
+  "route POST /api/fs/pick": {
+    "covered-by": "POST /fs/pick (pickFolder) and Choose folder in the web app's library form + the_desktops_folder_window_opens_only_for_someone_at_the_server, crates/wms-http/tests/data_location.rs"
+  },
+  "setting libraryHealthSetAside": {
+    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
+  },
+  "setting legalAck": {
+    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
+  },
+  "setting legalAckAt": {
+    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
+  },
+  "job task-type:update": {
+    "planned": "system: updates shown among the background jobs",
+    "by": "RT4-078"
+  },
+  "job task-type:diagnose": {
+    "planned": "system: diagnoses shown among the background jobs",
+    "by": "RT4-078"
+  },
+  "route POST /api/pair/invite": {
+    "covered-by": "POST /pairings/invites + a_code_made_for_a_device_signs_it_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/pair/redeem": {
+    "covered-by": "POST /pairings/redeem + a_code_made_for_a_device_signs_it_in_once, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/connect/offer": {
+    "covered-by": "POST /pairings/invites + a_code_for_an_administrator_takes_the_password_and_ends_with_its_session, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/connect/offer": {
+    "covered-by": "GET /pairings/invites/{inviteId} + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs",
+    "differs": "a code that ended with a restart answers 404"
+  },
+  "route DELETE /api/connect/offer": {
+    "covered-by": "DELETE /pairings/invites/{inviteId} + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs"
+  },
+  "route GET /api/connect": {
+    "covered-by": "GET /pairings/invites/{inviteId}, GET /sessions and GET /p2p/status + whoever_made_a_code_sees_it_used_and_can_take_it_back, crates/wms-http/tests/flows.rs",
+    "differs": "the open code, the devices signed in and whether devices away can connect are read one by one"
+  },
+  "route POST /api/connect/hello": {
+    "covered-by": "POST /pairings/challenge + an_app_proves_it_knows_a_code_and_never_sends_it, crates/wms-http/tests/flows.rs"
+  },
+  "route POST /api/connect/answer": {
+    "covered-by": "POST /pairings/prove + an_app_proves_it_knows_a_code_and_never_sends_it, crates/wms-http/tests/flows.rs"
+  },
+  "setting p2pPending": {
+    "covered-by": "open peer-to-peer invites and codes are kept in the database (crates/wms-p2p/src/store.rs) + an_open_invite_outlives_a_restart, crates/wms-p2p/src/service/tests.rs",
+    "differs": "there is no setting: the invites have their own tables. A sign-in code still ends with a restart"
+  },
+  "setting p2p.relayKbps": {
+    "covered-by": "relayKbps in PUT /p2p/settings, kept to by the helper + settings_keep_their_limits_and_relay_keys_stay_in_the_server, crates/wms-http/tests/p2p.rs + everything_through_relays_shares_one_pace, crates/wittymediaserver-connect/src/forward.rs"
+  },
+  "route POST /api/data-location/old/delete": {
+    "covered-by": "DELETE /data-location/old + the_kept_copy_is_deleted_by_a_confirmed_administrator, crates/wms-http/tests/data_location.rs"
+  },
+  "route POST /api/reset/copies/delete": {
+    "covered-by": "DELETE /reset/copies/{name} + a_copy_from_a_reset_is_listed_and_deleted, crates/wms-http/tests/care.rs"
+  },
+  "setting remoteAccess.enabled": {
+    "covered-by": "RemoteSettings.enabled + nobody_away_gets_in_until_the_owner_opens_the_server, crates/wms-http/tests/remote.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.trustedProxies": {
+    "covered-by": "RemoteSettings.trusted_proxies + only_a_proxy_the_owner_named_says_who_is_asking, crates/wms-http/src/gate.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.homeNets": {
+    "covered-by": "RemoteSettings.home_nets + the_owners_networks_win_over_the_built_in_ones, crates/wms-http/src/gate.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.awayNets": {
+    "covered-by": "RemoteSettings.away_nets + the_owners_networks_win_over_the_built_in_ones, crates/wms-http/src/gate.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.allowPlainAway": {
+    "covered-by": "RemoteSettings.allow_plain_away + unencrypted_connections_take_a_warning_accepted_and_the_password, crates/wms-http/tests/remote.rs",
+    "differs": "one field of the remoteAccess setting, changed by PATCH /remote"
+  },
+  "setting remoteAccess.maxHeight": {
+    "covered-by": "RT1-168 + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
+  },
+  "setting remoteAccess.maxBitrate": {
+    "covered-by": "RT1-168 + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
+  },
+  "setting moduleUpdateCheck": {
+    "covered-by": "moduleUpdateCheck (crates/wms-settings) + modules_follow_the_settings_for_looking_and_installing, crates/wms-modules/tests/manager.rs"
+  },
+  "setting moduleAutoInstall": {
+    "covered-by": "moduleAutoInstall (crates/wms-settings) + modules_follow_the_settings_for_looking_and_installing, crates/wms-modules/tests/manager.rs"
+  },
+  "setting logModules": {
+    "covered-by": "modules in PUT /logs, kept as logModules (crates/wms-diag/src/service/logs.rs) + log_settings_apply_at_once_and_are_kept, crates/wms-http/tests/diag.rs"
+  },
+  "setting gpuPathsOff": {
+    "covered-by": "SET-110 + the_owners_quality_settings_reach_ffmpeg, crates/wms-http/tests/playback.rs + playback_settings_are_checked_and_for_administrators, crates/wms-http/tests/flows.rs"
+  },
+  "setting tmdbKey": {
+    "planned": "system: the metadata area reads tmdbKey (kept and checked in crates/wms-settings)",
+    "by": "SET-079"
+  },
+  "setting tvdbKey": {
+    "planned": "system: the metadata area reads tvdbKey (kept and checked in crates/wms-settings)",
+    "by": "SET-080"
+  },
+  "setting tvdbPin": {
+    "planned": "system: the metadata area reads tvdbPin (kept and checked in crates/wms-settings)",
+    "by": "SET-081"
+  },
+  "setting musicbrainz": {
+    "planned": "system: the metadata area reads musicbrainz (kept and checked in crates/wms-settings)",
+    "by": "SET-127"
+  },
+  "setting saveMetadata": {
+    "planned": "system: the metadata area reads saveMetadata (kept and checked in crates/wms-settings)",
+    "by": "SET-103"
+  },
+  "setting noPoster": {
+    "planned": "system: the metadata area reads noPoster (kept and checked in crates/wms-settings)",
+    "by": "SET-143"
+  },
+  "flag wittymediaserver doctor --help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver doctor -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs --help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver logs help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver reset-password --help": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver reset-password -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver setup -h": {
+    "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --config": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --data": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --listen": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --log": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --log-dir": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver config port --config": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver config port --data": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver doctor --config": {
+    "covered-by": "the global options of crates/wms-config Options + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs"
+  },
+  "env WMS_CONFIG": {
+    "covered-by": "WITTY_CONFIG (crates/wms-config) + the_options_of_every_start_work_after_a_command, crates/wms-server/tests/cli.rs",
+    "differs": "the variable is now WITTY_CONFIG"
+  },
+  "flag wittymediaserver backup --parts": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --password": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs",
+    "differs": "refused, as before"
+  },
+  "flag wittymediaserver backup --password-file": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --password-stdin": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup --yes": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver backup -o": {
+    "covered-by": "wittymediaserver backup (crates/wms-backup/src/commands.rs) + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs"
+  },
+  "env WMS_BACKUP_PASSWORD": {
+    "covered-by": "WITTY_BACKUP_PASSWORD + a_backup_is_made_looked_into_and_restored_from_the_command_line, crates/wms-server/tests/cli.rs",
+    "differs": "the variable is now WITTY_BACKUP_PASSWORD"
+  },
+  "flag wittymediaserver config --portable": {
+    "covered-by": "wittymediaserver config init --portable + a_starter_file_is_valid_and_not_replaced, crates/wms-config/src/tests.rs + every_command_explains_itself, crates/wms-server/tests/cli.rs",
+    "differs": "the flag belongs to config init"
+  },
+  "flag wittymediaserver config port --port": {
+    "covered-by": "wittymediaserver config port <port> + config_port_shows_the_port_saves_one_and_says_what_outranks_it, crates/wms-server/tests/cli.rs",
+    "differs": "the port is given without a flag"
+  },
+  "flag wittymediaserver metadata": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --apply": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --config": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --data": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --dry-run": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --ffmpeg": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --ffprobe": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --library": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --listen": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --log": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --log-dir": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --max-transcodes": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --public-url": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata --trusted-proxies": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata export": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "flag wittymediaserver metadata undo": {
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
+  },
+  "env WMS_DOCKER": {
+    "covered-by": "WITTY_DOCKER (crates/wms-config/src/env.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
+    "differs": "the variable is now WITTY_DOCKER"
+  },
+  "env container": {
+    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
+  },
+  "env TERM_PROGRAM": {
+    "covered-by": "desktop::Surroundings (crates/wittymediaserver-tray/src/desktop.rs) + headless_follows_what_the_process_can_see, crates/wittymediaserver-tray/src/desktop.rs"
+  },
+  "event command:play": {
+    "covered-by": "sendRemoteCommand, type play + a_device_is_steered_from_another_sign_in_and_forgotten, crates/wms-http/tests/together.rs"
+  },
+  "event command:cast": {
+    "covered-by": "sendRemoteCommand, type cast + taking_over_hands_what_is_playing_to_another_device, crates/wms-http/tests/together.rs"
+  },
+  "event wittyconnect cmd:network-changed": {
+    "covered-by": "wittymediaserver-connect client mode: networkChanged + a_device_comes_back_when_the_server_does_and_when_its_network_changes, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "the line is {\"type\":\"networkChanged\"}"
+  },
+  "event wittyconnect cmd:addrs": {
+    "covered-by": "wittymediaserver-connect client mode: addrs + a_device_comes_back_when_the_server_does_and_when_its_network_changes, crates/wittymediaserver-connect/tests/loopback.rs",
+    "differs": "the line is {\"type\":\"addrs\"}"
+  },
+  "flag wittymediaserver backup --ask-password": {
+    "covered-by": "wittymediaserver backup --ask-password + a_backups_password_can_be_typed, crates/wms-server/tests/cli.rs"
+  },
+  "setting p2pKeyNew": {
+    "covered-by": "Service::to_invite_again, the device list's words and a note to administrators + devices_that_knew_a_lost_key_wait_for_a_new_invite, crates/wms-p2p/src/service/tests.rs + administrators_hear_once_that_devices_must_be_invited_again, crates/wms-server/src/commands/areas.rs",
+    "differs": "worked out from when the key was made, so no setting is kept; it also covers a key changed on purpose"
   },
   "setting notifySeen.{}": {
     "covered-by": "Library::new_episodes (crates/wms-library/src/items.rs), told by the scan (crates/wms-http/src/scan.rs) + new_episodes_are_told_to_who_may_open_the_show_and_failed_scans_to_administrators, crates/wms-http/tests/scan.rs"
@@ -2403,20 +2795,5 @@
   "job task-type:backup": {
     "covered-by": "getBackup says what is running and how far, cancelBackup stops it (api/client/backup.yaml) + a_backup_is_made_in_the_background_and_listed, crates/wms-http/tests/backup.rs",
     "differs": "a backup is shown on the Backup page, not among the background tasks"
-  },
-  "route GET /api/agents": {
-    "covered-by": "listMetadataAgents GET /api/v2/agents + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen",
-    "differs": "an agent's header shows its name only"
-  },
-  "route POST /api/agents/test": {
-    "covered-by": "testMetadataAgent POST /api/v2/agents/test + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen"
-  },
-  "route PUT /api/agents": {
-    "covered-by": "setMetadataAgents PUT /api/v2/agents + crates/wms-http/tests/providers.rs: custom_agents_are_checked_tried_and_kept_with_their_keys_unseen",
-    "differs": "a kept header never follows an agent to another server"
-  },
-  "setting libraryGrouping": {
-    "covered-by": "libraryGrouping in the settings' values, and addLibraryFolders POST /api/v2/libraries/folders + crates/wms-http/tests/flows.rs: folders_of_a_kind_join_its_library_or_become_one_of_their_own",
-    "differs": "the server puts the folders where they belong; in Go the web page did"
   }
 }

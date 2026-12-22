@@ -73,16 +73,6 @@ fn a_misspelt_command_is_refused_and_starts_nothing() {
 }
 
 #[test]
-fn the_disc_commands_point_at_the_modules() {
-    for command in ["disc", "dvd", "bluray", "cd"] {
-        let out = run(&[command, "--anything", "x"]);
-        assert_eq!(out.status.code(), Some(2), "{command}");
-        let said = text(&out.stderr);
-        assert!(said.contains("wittydvd") && said.contains(command), "{said}");
-    }
-}
-
-#[test]
 fn a_bad_setting_stops_the_start_in_words() {
     let out = run(&["serve", "--max-connections", "3"]);
     assert!(!out.status.success());

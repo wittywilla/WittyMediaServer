@@ -311,9 +311,6 @@ pub(crate) fn sanitize_settings(c: &Connection, protected: bool, said: &mut Said
     };
     let (mut places, mut offs, mut addrs) = (vec![], vec![], vec![]);
     for (k, v) in all {
-        if k.starts_with("schema.") {
-            continue;
-        }
         let n = create::normal(&k);
         let drop = if ALWAYS_DROPPED.contains(&n.as_str()) {
             offs.push(k.clone());

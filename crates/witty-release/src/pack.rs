@@ -111,7 +111,8 @@ fn write_zip(to: File, entries: &[Entry]) -> Result<(), Error> {
     .unwrap_or_default();
     let mut zip = zip::ZipWriter::new(to);
     for entry in entries {
-        // Said to be made on Unix wherever it is: one made on Windows would lose which files are programs.
+        // Said to come from Unix whatever it is packed on: on Windows the zip would otherwise be marked as DOS's, and
+        // whoever unpacks it isn't told which files are programs.
         let options = zip::write::SimpleFileOptions::default()
             .system(zip::System::Unix)
             .last_modified_time(time)

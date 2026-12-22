@@ -213,8 +213,10 @@ def discs_cd(t):
     def _():
         cd = t.wants("cd")
         item = t.wants("adult").get(f"/items/{cd['id']}").json
-        if "kind" in item:
-            assert item["kind"] == "cd", f"the sheet's item isn't an audio CD: {item}"
+        # `kind` is the server's own list; what the module calls it is in `moduleKind`.
+        said = {k: item.get(k) for k in ("kind", "module", "moduleKind", "source")}
+        assert said == {"kind": "movie", "module": "wittycd", "moduleKind": "cd", "source": "disc-image"}, item
+        assert (item.get("disc") or {}).get("kind") == "cd", f"the item doesn't say it is a CD: {item}"
         assert "Witty Test Disc" in (item.get("title") or cd.get("title") or ""), item
 
     @t.step(["CD-019", "CD-010"], "the disc's page lists its three tracks and how long it plays", owner="discs",

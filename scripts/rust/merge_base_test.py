@@ -4,6 +4,7 @@
 import importlib.util
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -117,14 +118,26 @@ class Git(unittest.TestCase):
             git("init", "-qb", "base")
             git("config", "user.name", "t")
             git("config", "user.email", "t@example.org")
+            made = pathlib.Path(d, "crates/wms-diag/data/license-texts.json.gz")
+            made.parent.mkdir(parents=True)
+            made.write_bytes(b"\x1f\x8b\xff old")
             commit(page("AAA-001 | é | x.go | todo | ", "AAA-002 | b | x.go | todo | "))
             git("switch", "-qc", "mine")
+            made.write_bytes(b"\x1f\x8b\xff mine")
             commit(page("AAA-001 | é | x.go | done | t1", "AAA-002 | b | x.go | todo | "))
             git("switch", "-q", "base")
+            made.write_bytes(b"\x1f\x8b\xff base")
             commit(page("AAA-001 | é | x.go | todo | ", "AAA-002 | b | x.go | done | t2"))
             git("switch", "-q", "mine")
-            r = subprocess.run([sys.executable, spec.origin, "base"], cwd=d, capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            # No cargo on the path: the generators are left for later, and it says so.
+            only_git = pathlib.Path(d, ".git", "bin")
+            only_git.mkdir()
+            (only_git / "git").symlink_to(shutil.which("git"))
+            r = subprocess.run([sys.executable, spec.origin, "base"], cwd=d, capture_output=True, text=True,
+                               env={"PATH": f"{only_git}:/usr/bin:/bin"} if not shutil.which("cargo", path="/usr/bin:/bin")
+                               else None)
+            self.assertIn("--generate", r.stderr, r.stdout)
+            self.assertEqual(made.read_bytes(), b"\x1f\x8b\xff base")
             self.assertEqual(rows.read_bytes().decode(),
                              page("AAA-001 | é | x.go | done | t1", "AAA-002 | b | x.go | done | t2"))
 

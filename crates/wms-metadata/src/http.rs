@@ -24,6 +24,12 @@ use wms_net::{AddressFilter, Client, Options, Redirects};
 use crate::fetch::{BoxFuture, Fetch, FetchError, Method, Request, Response};
 use crate::limits::MAX_REDIRECTS;
 
+/// Whether the owner's own service (a lyrics mirror) may be at this address: the internet or the home network, but
+/// never link-local (where cloud metadata lives), multicast or unspecified, nor an IPv6 address that carries one.
+pub fn is_home_or_public_ip(ip: IpAddr) -> bool {
+    wms_net::is_owner_reachable(ip)
+}
+
 /// Whether an address is one on the public internet.
 pub fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
@@ -92,6 +98,18 @@ impl HttpFetch {
     /// Builds the clients. `user_agent` is sent unless a request sets its own.
     pub fn new(user_agent: &str) -> Result<Self, FetchError> {
         Ok(HttpFetch { strict: client(true, user_agent)?, trusted: client(false, user_agent)? })
+    }
+
+    /// For an address the owner typed for a service of their own, often on the home network: it may reach private
+    /// and loopback addresses, and nothing [`is_home_or_public_ip`] refuses.
+    pub fn home_network(user_agent: &str) -> Result<Self, FetchError> {
+        let build = || {
+            let mut options = Options::new(user_agent);
+            options.connect_timeout = Duration::from_secs(10);
+            options.address_filter = Some(AddressFilter::new(is_home_or_public_ip));
+            Client::new(options).map_err(|e| FetchError::Network(e.to_string()))
+        };
+        Ok(HttpFetch { strict: build()?, trusted: build()? })
     }
 
     /// Both clients may reach this machine, so tests can use a server on the loopback.
@@ -214,6 +232,16 @@ mod tests {
         let ok = f.fetch(r).await.unwrap();
         assert_eq!(ok.status, 200);
         assert_eq!(ok.body, b"{}");
+    }
+
+    #[tokio::test]
+    async fn the_home_network_fetch_reaches_home_but_not_link_local() {
+        let port = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".to_vec()).await;
+        let f = HttpFetch::home_network("test").unwrap();
+        assert_eq!(f.fetch(Request::get(format!("http://localhost:{port}/"))).await.unwrap().body, b"{}");
+        for u in ["http://169.254.169.254/x", "http://[::ffff:169.254.169.254]/x", "http://[64:ff9b::a9fe:a9fe]/x"] {
+            assert!(matches!(f.fetch(Request::get(u)).await, Err(FetchError::Refused)), "{u}");
+        }
     }
 
     #[tokio::test]

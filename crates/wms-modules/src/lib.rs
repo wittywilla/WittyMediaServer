@@ -1399,14 +1399,22 @@ impl Modules {
         };
         let p = m.processes.get(name).ok_or_else(off)?;
         let within = calls::timeout(op).unwrap_or(ROUTE_TIME);
+        // An answer that goes on, such as a stream, ends once the route's switch goes off.
+        let guarded = m.guards.guarded(Want::Operation(&op.id)) || guard::about_games(&m.manifest);
+        let watched = person.clone().filter(|_| guarded);
+        let part = m.guards.keep(Want::Operation(&op.id));
         let asked = asked(&self.0, id, &m, person, came, name, within);
         self.0.made_for(&asked, &m.guards, Want::Operation(&op.id));
         // "Every call" in the log settings: without it, this line costs a level check.
         let (method, path, began) = (r.method().clone(), r.uri().path().to_owned(), std::time::Instant::now());
-        let answer = match calls::forward(p.acquire().await?, &asked, r).await {
+        let mut answer = match calls::forward(p.acquire().await?, &asked, r).await {
             Ok(answer) => Ok(answer),
             Err(e) => Err(failure::explain(p, began, within, e).await),
         };
+        if let Some(who) = watched {
+            let over = Box::pin(routes::turned_off(Arc::downgrade(&self.0), Some(who), part));
+            answer = answer.map(|a| a.map(|body| calls::cut(body, over)));
+        }
         tracing::debug!(
             module = id,
             topic = "calls",

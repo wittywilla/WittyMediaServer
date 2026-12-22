@@ -11,13 +11,13 @@
 use std::{collections::BTreeSet, path::Path};
 
 use serde_json::Value;
-use switched::Part;
 use witty_api::{
     Problem,
     module::{Person, PersonKindsOff},
 };
 use witty_doc::Doc;
-use witty_manifest::Manifest;
+pub(crate) use witty_manifest::parental::screens;
+use witty_manifest::{Manifest, parental, parental::Part};
 
 use crate::{Error, Modules};
 
@@ -51,7 +51,7 @@ pub(crate) struct Guards {
     module: String,
     /// The parts it has: what isn't here is off for everyone.
     known: BTreeSet<(Part, String)>,
-    switched: switched::Guards,
+    switched: parental::Guards,
 }
 
 impl Guards {
@@ -69,7 +69,7 @@ impl Guards {
             let all = screens.iter().filter_map(|(_, s)| s[list].as_array()).flatten();
             known.extend(all.filter_map(|x| x[id].as_str()).map(|id| (part, id.to_owned())));
         }
-        Guards { module: m.id.clone(), known, switched: switched::Guards::new(m, routes, screens) }
+        Guards { module: m.id.clone(), known, switched: parental::Guards::new(m, routes, screens) }
     }
 
     /// A part, to look at again later: the module's id with it.
@@ -96,7 +96,22 @@ impl Guards {
 
     /// The same, of one that was kept.
     pub(crate) fn allow_kept(&self, off: &[String], part: &Kept) -> bool {
-        self.known.contains(&(part.0, part.1.clone())) && !self.switched.hidden(part.0, &part.1, Some(off))
+        // The SDK hides nothing it doesn't know. Here a part the module doesn't have is off.
+        !self.hidden(part, Some(off)) && self.known.contains(&(part.0, part.1.clone()))
+    }
+
+    fn hidden(&self, part: &Kept, off: Option<&[String]>) -> bool {
+        match part.0 {
+            // A book's operations go with the readers of books too.
+            Part::Route => self.switched.operation_hidden(&part.1, off),
+            other => self.switched.hidden(other, &part.1, off),
+        }
+    }
+
+    /// Whether a switch guards a part, so that an answer of it that goes on has to end when the switch goes off.
+    pub(crate) fn guarded(&self, want: Want<'_>) -> bool {
+        // For limits that aren't known, everything guarded is hidden.
+        self.hidden(&self.kept(want), None)
     }
 
     /// The manifest as someone with these switches off gets it: what is off is in none of its lists.
@@ -110,43 +125,6 @@ impl Guards {
     }
 }
 
-/// What the switches guard. The SDK this server is built with has no word for it yet, so none guards anything.
-mod switched {
-    use super::{Doc, Manifest, Value};
-
-    /// The kinds of part.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-    pub(super) enum Part {
-        View,
-        Page,
-        Source,
-        Command,
-        Route,
-        Navigation,
-    }
-
-    #[derive(Debug, Default)]
-    pub(super) struct Guards;
-
-    impl Guards {
-        pub(super) fn new(_: &Manifest, _: Option<&Doc>, _: &[(String, Value)]) -> Self {
-            Guards
-        }
-
-        pub(super) fn hidden(&self, _: Part, _: &str, _: Option<&[String]>) -> bool {
-            false
-        }
-
-        pub(super) fn manifest_for(&self, m: &Manifest, _: Option<&[String]>) -> Manifest {
-            m.clone()
-        }
-
-        pub(super) fn screens_for(&self, screens: &Value, _: Option<&[String]>) -> Value {
-            screens.clone()
-        }
-    }
-}
-
 /// The routes document of a module in `dir`, when it has one.
 pub(crate) fn routes(dir: &Path, m: &Manifest) -> Result<Option<Doc>, Error> {
     if m.routes.is_empty() {
@@ -154,25 +132,6 @@ pub(crate) fn routes(dir: &Path, m: &Manifest) -> Result<Option<Doc>, Error> {
     }
     let text = std::fs::read_to_string(dir.join(&m.routes))?;
     Doc::load(&text).map(Some).map_err(|e| Error::Invalid(format!("{}'s routes: {e}", m.id)))
-}
-
-/// The screens files of a module in `dir`. One that can't be read is left out: what it would bring isn't there.
-pub(crate) fn screens(dir: &Path, m: &Manifest) -> Vec<(String, Value)> {
-    let mut files = m.ui.documents.clone();
-    if files.is_empty() && dir.join(witty_screens::MODULE_FILE).is_file() {
-        files.push(witty_screens::MODULE_FILE.into());
-    }
-    let read = |file: String| {
-        let text = std::fs::read_to_string(dir.join(&file)).map_err(|e| e.to_string());
-        match text.and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
-            Ok(screens) => Some((file, screens)),
-            Err(error) => {
-                tracing::warn!(module = m.id, file, error, "a module's screens can't be used");
-                None
-            }
-        }
-    };
-    files.into_iter().filter_map(read).collect()
 }
 
 /// What someone is told of a part that is off for them. A route says so; anything else answers as one that isn't there.

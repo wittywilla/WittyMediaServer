@@ -34,29 +34,21 @@ use witty_api::{
         PlayStart, PlayingNow, Progress, PutLibraryFileParams, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
         ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut,
         StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TaskMade,
-        TaskNew, TaskPatch, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, UserLimits, Users,
+        TaskNew, TaskPatch, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users,
         VersionReport, WakePut,
     },
-    module::Person,
+    module::{Person, PersonLimits},
 };
 use witty_hostkit::token::{self, Claims};
 
 use crate::Changed;
 
-/// What a module is told of someone's limits when it asks: the same words as in the [`Person`] of a call for them, taken
-/// from that, so the two can't differ. Anything that doesn't fit is an error, never fewer limits.
-fn limits_of(module: &str, person: Person) -> Result<UserLimits, Problem> {
-    let p = crate::told_to(module, person);
-    let mut told = json!({
-        "limits": p.limits, "limited": p.limited, "kindsOff": p.kinds_off, "channelsOff": p.channels_off,
-    });
-    if let Some(age) = p.max_age {
-        told["maxAge"] = json!(age);
-    }
-    serde_json::from_value(told).map_err(|error| {
-        tracing::error!(module, %error, "a person's limits don't fit what modules are told");
-        Problem::new(500, "WM3004", "Something went wrong inside", "the person's limits couldn't be written")
-    })
+/// What a module is told of someone's limits when it asks: the same as in the [`Person`] of a call for them, taken from
+/// that, so the two can't differ. Every field is named, so that one the SDK adds later doesn't build until it is here.
+fn limits_of(module: &str, person: Person) -> PersonLimits {
+    let Person { id: _, name: _, admin: _, profile: _, limits, limited, max_age, kinds_off, channels_off } =
+        crate::told_to(module, person);
+    PersonLimits { limits, limited, max_age, kinds_off, channels_off }
 }
 
 /// The Host API. It holds the modules only weakly, so they can go.
@@ -257,9 +249,12 @@ impl HostApi for Api {
         Ok(Users { users: self.inner()?.server().await?.users().await? })
     }
 
-    async fn get_user_limits(&self, Call { claims: c, .. }: Call, id: String) -> Result<UserLimits, Problem> {
-        let person = self.inner()?.server().await?.person(account(&id)?).await?;
-        limits_of(&c.module, person)
+    async fn get_user_limits(&self, c: Call, id: String) -> Result<PersonLimits, Problem> {
+        let inner = self.inner()?;
+        // A call for someone may ask about nobody else. The limits are as they are now, not as when the call was made.
+        inner.acting_for(&c, &id).await?;
+        let person = inner.server().await?.person(account(&id)?).await?;
+        Ok(limits_of(&c.claims.module, person))
     }
 
     async fn get_server(&self, _: Call) -> Result<ServerInfo, Problem> {
@@ -743,7 +738,7 @@ mod tests {
     fn someones_limits_are_told_as_in_their_person() {
         let off = ["wittytv.live-tv".to_owned(), "other.shop".to_owned()];
         let kim = Person { limits: off.into(), limited: true, max_age: Some(7), ..Default::default() };
-        let told = serde_json::to_value(limits_of("wittytv", kim).expect("told")).expect("json");
+        let told = serde_json::to_value(limits_of("wittytv", kim)).expect("json");
         assert_eq!((&told["limits"], &told["maxAge"]), (&json!(["wittytv.live-tv"]), &json!(7)));
         assert_eq!(told["limited"], json!(true));
     }

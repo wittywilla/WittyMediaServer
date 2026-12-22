@@ -36,7 +36,7 @@ fn climbs(path: &str) -> bool {
 
 /// Waits until a part of a module is off for the person a socket is for, or it can't be told any more. Never, for a
 /// socket that is for nobody.
-async fn turned_off(inner: Weak<Inner>, person: Option<Person>, part: crate::Part) {
+pub(crate) async fn turned_off(inner: Weak<Inner>, person: Option<Person>, part: crate::Part) {
     let Some(person) = person else { return std::future::pending().await };
     let Ok(id) = account(&person.id) else { return };
     let Some(mut changed) = inner.upgrade().map(|i| i.people.subscribe()) else { return };
@@ -156,12 +156,8 @@ impl Inner {
         asked.context.deadline = None;
         let opened = open(lease, slot, &asked, op, &w, m.sockets.limits()).await?;
         let (inner, part) = (Arc::downgrade(self), m.guards.keep(want));
-        Ok(hold(upgrade, m.sockets.limits()).on_upgrade(async move |other| {
-            tokio::select! {
-                () = opened.relay(other) => {}
-                () = turned_off(inner, person, part) => {}
-            }
-        }))
+        let opened = opened.until(Box::pin(turned_off(inner, person, part)));
+        Ok(hold(upgrade, m.sockets.limits()).on_upgrade(|other| opened.relay(other)))
     }
 }
 

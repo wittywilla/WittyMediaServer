@@ -24,6 +24,15 @@ use crate::{App, Caller};
 /// The longest a canvas beside the media may be: a whole film someone named `canvas.mp4` is not one.
 const LONGEST_BESIDE_MS: i64 = 60_000;
 
+/// The encoders a canvas may be made with: the ones that need no graphics chip, and the chip's that the owner allows.
+fn allowed_encoders(setting: &str, mut have: Vec<&'static str>) -> Vec<&'static str> {
+    let setting = setting.trim();
+    if setting != "auto" {
+        have.retain(|e| e.starts_with("lib") || setting.split(',').any(|name| name.trim() == *e));
+    }
+    have
+}
+
 /// The kinds that have a canvas.
 fn has_canvas(kind: ItemKind) -> bool {
     matches!(kind, ItemKind::Track | ItemKind::Movie | ItemKind::Episode | ItemKind::Video | ItemKind::Extra)
@@ -195,7 +204,8 @@ impl App {
             return Err(Problem::new(StatusCode::CONFLICT, "no_video", "That isn't a video")
                 .detail("A canvas is cut from a video. For a song, name its music video in fromId."));
         }
-        let encoders = canvas::encoders(&engine.tools);
+        let allowed = self.core.settings().await.map_err(problem)?.hw_encoders;
+        let encoders = allowed_encoders(&allowed, canvas::encoders(&engine.tools));
         if encoders.is_empty() {
             return Err(Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_encoder", "This server can't make one")
                 .detail("Its FFmpeg has no H.264 encoder."));
@@ -273,5 +283,18 @@ impl App {
             .await
             .map_err(problem)?;
         Ok(task(started).into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::allowed_encoders;
+
+    #[test]
+    fn the_owners_setting_narrows_the_encoders_a_canvas_is_made_with() {
+        let have = || vec!["h264_nvenc", "h264_qsv", "libx264"];
+        assert_eq!(allowed_encoders("auto", have()), have());
+        assert_eq!(allowed_encoders("h264_qsv", have()), ["h264_qsv", "libx264"]);
+        assert_eq!(allowed_encoders("", have()), ["libx264"]);
     }
 }

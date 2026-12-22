@@ -181,7 +181,7 @@
 .pbs-row-label { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .pbs-row-value { max-inline-size: 45%; color: var(--fg-2); font-size: var(--text-sm); overflow-wrap: anywhere; text-align: end; }
 .pbs-pick { flex-wrap: wrap; }
-.pbs-pick select { min-block-size: 2.75rem; max-inline-size: 100%; font: inherit; }
+.pbs-pick select { flex: 1 1 100%; inline-size: 100%; min-block-size: 2.75rem; max-inline-size: 100%; font: inherit; }
 @media (prefers-reduced-motion: reduce) { .pbs-step, .pbs-play { transition: none; } .pbs-step:active:not([disabled]), .pbs-play:active:not([disabled]) { transform: none; } }
 /* "How this is playing" and the bar's other panels of words (PlayInfo.tsx): the menu's box, nothing dimmed. */
 .pbi { inline-size: min(24rem, calc(100% - 2 * var(--sp-4))); gap: var(--sp-2); }

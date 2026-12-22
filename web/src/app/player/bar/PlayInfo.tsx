@@ -24,17 +24,28 @@ export function InfoPanel({ label, className = '', onClose, children }: { label:
   )
 }
 
+// The usual written names of what the server calls a wrapper or a codec: proper names, so not translated. Anything not
+// here is shown as it came.
+const NAMES: Record<string, string> = {
+  matroska: 'Matroska', webm: 'WebM', mp4: 'MP4', mov: 'MOV', m4a: 'M4A', m4v: 'M4V', mpegts: 'MPEG-TS', avi: 'AVI', ogg: 'Ogg', wav: 'WAV',
+  h264: 'H.264', avc: 'H.264', avc1: 'H.264', hevc: 'HEVC (H.265)', h265: 'HEVC (H.265)', hvc1: 'HEVC (H.265)', hev1: 'HEVC (H.265)', av1: 'AV1', av01: 'AV1', vp9: 'VP9', vp09: 'VP9', vp8: 'VP8',
+  mpeg2video: 'MPEG-2', mpeg4: 'MPEG-4', vc1: 'VC-1',
+  aac: 'AAC', ac3: 'AC-3', eac3: 'E-AC-3', dts: 'DTS', truehd: 'TrueHD', flac: 'FLAC', opus: 'Opus', mp3: 'MP3', vorbis: 'Vorbis', alac: 'ALAC',
+}
+/** A name, or a comma list of them ("matroska,webm"), as people write it. */
+const named = (raw: string) => raw.split(',').map((one) => { const w = one.trim(); return NAMES[w.toLowerCase()] ?? w }).filter(Boolean).join(', ')
+
 const Tech = ({ children }: { children: string }) => <bdi dir="ltr">{children}</bdi>
 
 export function PlayInfo({ info, onClose }: { info: PlayInfoData; onClose: (refocus: boolean) => void }) {
   const src = info.source
   const how = methodWords(info.method)
-  const file = [src?.container, src?.bitrateKbps ? rate(src.bitrateKbps, num) : ''].filter(Boolean).join(' · ')
+  const file = [src?.container ? named(src.container) : '', src?.bitrateKbps ? rate(src.bitrateKbps, num) : ''].filter(Boolean).join(' · ')
   const size = src?.width && src?.height ? `${src.width}×${src.height}` : ''
   const sound = info.audioTracks.find((a) => a.index === (info.audioTrack ?? plainAudio(info.audioTracks)))?.codec ?? src?.audioCodecs.join(', ') ?? ''
   const subs = info.subtitleTrack === undefined ? '' : info.subtitleTracks.find((s) => s.index === info.subtitleTrack)?.codec ?? ''
   const facts: [string, string][] = [
-    [t('The file'), file], [t('Picture'), src?.videoCodec ?? ''], [t('Resolution'), size], [t('Sound'), sound], [t('Subtitles'), subs],
+    [t('The file'), file], [t('Picture'), named(src?.videoCodec ?? '')], [t('Resolution'), size], [t('Sound'), named(sound)], [t('Subtitles'), subs],
   ]
   return (
     <InfoPanel label={t('How this is playing')} onClose={onClose}>

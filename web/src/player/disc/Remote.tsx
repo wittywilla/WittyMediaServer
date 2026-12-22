@@ -28,17 +28,21 @@ type Props = {
 const COLOUR_NAMES: Record<string, string> = { red: tk('Red'), green: tk('Green'), yellow: tk('Yellow'), blue: tk('Blue') }
 const ejectTip = (form: RemoteForm) => (form.startsWith('dvd') ? t('Eject the DVD') : form.startsWith('bluray') ? t('Eject the Blu-ray') : t('Stop and close'))
 
-const KeyCtx = createContext<{ enabled: (k: RemoteKey) => boolean; press: (k: RemoteKey) => void; pressed: RemoteKey | null; why?: (k: RemoteKey) => string }>({ enabled: () => true, press: () => {}, pressed: null })
+const KeyCtx = createContext<{ enabled: (k: RemoteKey) => boolean; press: (k: RemoteKey) => void; pressed: RemoteKey | null; why?: (k: RemoteKey) => string; say: (reason: string) => void }>({ enabled: () => true, press: () => {}, pressed: null, say: () => {} })
 
 // Keys are module-level components, so a re-render keeps the same DOM buttons: focus, hover and keyboard navigation
 // survive the player's frequent updates.
 function Key({ k, children, cls = '', title }: { k: RemoteKey; children: React.ReactNode; cls?: string; title: string }) {
-  const { enabled, press, pressed, why } = useContext(KeyCtx)
-  // A greyed key says why it does nothing, where there is a line for it: as its tooltip, and to a screen reader.
-  const reason = !enabled(k) && why ? tx(why(k)) : ''
+  const { enabled, press, pressed, why, say } = useContext(KeyCtx)
+  const off = !enabled(k)
+  // A greyed key says why it does nothing, where there is a line for it: to a screen reader, and in the remote's note
+  // line while it has the focus or after a press. Such a key stays in reach of the keyboard and of a finger
+  // (aria-disabled, and a press does nothing); one with no line is disabled as before.
+  const reason = off && why ? tx(why(k)) : ''
   return (
-    <button type="button" className={'rk ' + cls + (pressed === k ? ' down' : '')} disabled={!enabled(k)} title={reason || title} aria-label={title} aria-description={reason || undefined}
-      onClick={(e) => { e.stopPropagation(); press(k) }}>
+    <button type="button" className={'rk ' + cls + (pressed === k ? ' down' : '')} disabled={off && !reason} aria-disabled={reason ? true : undefined} title={reason || title} aria-label={title} aria-description={reason || undefined}
+      onFocus={reason ? () => say(reason) : undefined} onBlur={reason ? () => say('') : undefined}
+      onClick={(e) => { e.stopPropagation(); if (reason) say(reason); else { say(''); press(k) } }}>
       {children}
     </button>
   )
@@ -56,6 +60,8 @@ function Colours() {
 export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, why, docked = false }: Omit<Props, 'label'> & { form?: RemoteForm; docked?: boolean }) {
   const [page, setPage] = useState<'keys' | 'numbers'>('keys')
   const [pressed, setPressed] = useState<RemoteKey | null>(null)
+  // The reason of the greyed key that has the focus or was pressed last: it takes the note line's place.
+  const [said, setSaid] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const press = (k: RemoteKey) => { setPressed(k); clearTimeout(timer.current); timer.current = setTimeout(() => setPressed(null), 140); onKey(k) }
@@ -71,7 +77,7 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, why, 
   // Opened by its button, it takes the focus on OK, so a television's remote is in it at once. One that was up already
   // leaves focus where it is.
   useEffect(() => {
-    if (document.activeElement?.matches('[aria-pressed]')) own.current?.querySelector<HTMLButtonElement>('.d.enter:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true })
+    if (document.activeElement?.matches('[aria-pressed]')) own.current?.querySelector<HTMLButtonElement>('.d.enter:not([disabled], [aria-disabled="true"]), button:not([disabled], [aria-disabled="true"])')?.focus({ preventScroll: true })
   }, [])
   useLayoutEffect(() => {
     const el = own.current
@@ -86,7 +92,7 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, why, 
   }, [docked])
   const name = form === 'video' ? remoteLabel(form) : form.startsWith('dvd') ? 'DVD' : 'Blu-ray'
   const sheet = (
-    <KeyCtx.Provider value={{ enabled, press, pressed, why }}>
+    <KeyCtx.Provider value={{ enabled, press, pressed, why, say: setSaid }}>
       <div ref={own} className={'dp-remote remote-sheet' + (docked ? ' docked' : '')} role="dialog" aria-label={t('{name} remote', { name })}
         onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
@@ -98,7 +104,7 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, why, 
           </div>
           <button type="button" className="rk round ghost" aria-label={t('Close the remote')} title={t('Close the remote')} onClick={onClose}><IconClose size={14} /></button>
         </div>
-        {note && <div className="remote-note" role="note">{tx(note)}</div>}
+        {(note || why) && <div className="remote-note" role="note" aria-live="polite">{said || (note ? tx(note) : '')}</div>}
         {page === 'keys' ? (
           <div className="sheet-keys">
             <div className="sheet-menus">
@@ -148,13 +154,15 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, why, 
  * own keys go on working, and Escape closes it. */
 export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note, why }: Omit<Props, 'label'> & { form?: RemoteForm }) {
   const [pressed, setPressed] = useState<RemoteKey | null>(null)
+  // The reason of the greyed key that has the focus or was pressed last: it takes the note line's place.
+  const [said, setSaid] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const press = (k: RemoteKey) => { setPressed(k); clearTimeout(timer.current); timer.current = setTimeout(() => setPressed(null), 140); onKey(k) }
   const float = useFloatPlace('wms.remote.geom')
   const name = remoteLabel(form)
   return (
-    <KeyCtx.Provider value={{ enabled, press, pressed, why }}>
+    <KeyCtx.Provider value={{ enabled, press, pressed, why, say: setSaid }}>
       <div ref={float.el} className="dp-remote remote-float" style={float.style} role="dialog" aria-label={t('{name} remote', { name })}
         onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => { if (isBack(e.nativeEvent) || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}>
@@ -165,7 +173,7 @@ export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note, why }
           <button type="button" className="rk round ghost" title={t('See-through')} aria-label={t('Change how see-through the remote is')} onClick={(e) => { e.stopPropagation(); float.cycleAlpha() }}><IconContrast size={14} /></button>
           <button type="button" className="rk round ghost" title={t('Close the remote')} aria-label={t('Close the remote')} onClick={(e) => { e.stopPropagation(); onClose() }}><IconClose size={14} /></button>
         </div>
-        {note && <div className="remote-note" role="note">{tx(note)}</div>}
+        {(note || why) && <div className="remote-note" role="note" aria-live="polite">{said || (note ? tx(note) : '')}</div>}
         <div className="remote-row r2">
           <Key k="topmenu" cls="pill" title={t('Top menu (disc title menu)')}>{tx(keyLabel('topmenu', tk('TOP MENU')))}</Key>
           <Key k="menu" cls="pill" title={t("Menu (the root menu, or a Blu-ray's pop-up menu)")}>{tx(keyLabel('menu', tk('MENU')))}</Key>
@@ -212,7 +220,7 @@ export function RemoteFloat({ onKey, enabled, onClose, form = 'dvd', note, why }
 export function RemoteBar({ onKey, enabled, note, why, below = false, form }: { onKey: (k: RemoteKey) => void; enabled: (k: RemoteKey) => boolean; note?: string; why?: (k: RemoteKey) => string; below?: boolean; form?: RemoteForm }) {
   const head = form ? kindLabel(form) : ''
   return (
-    <KeyCtx.Provider value={{ enabled, press: onKey, pressed: null, why }}>
+    <KeyCtx.Provider value={{ enabled, press: onKey, pressed: null, why, say: () => {} }}>
       <div className={'dp-remote-bar' + (below ? ' below' : '')} role="toolbar" aria-label={t('Disc remote')} onClick={(e) => e.stopPropagation()}>
         {head && <span className="rb-title">{t('{name} remote', { name: tx(head) })}</span>}
         {note && <span className="rb-note" role="note">{tx(note)}</span>}

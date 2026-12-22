@@ -55,7 +55,7 @@ export function OptionsSheet({ rows, marks, current, onScene, switches = [], pic
           <label key={p.key} className="pbs-row pbs-pick">
             <span className="pbs-row-icon" aria-hidden="true" />
             <span className="pbs-row-label">{p.label}</span>
-            <select value={p.value} onChange={(e) => p.set(e.target.value)}>{p.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>
+            <select className="select" value={p.value} onChange={(e) => p.set(e.target.value)}>{p.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>
           </label>
         ))}
       </div>

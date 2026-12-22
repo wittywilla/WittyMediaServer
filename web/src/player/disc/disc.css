@@ -154,11 +154,12 @@
 .sheet-page { font: inherit; font-size: var(--text-sm); padding: var(--sp-1) 12px; border: 0; background: transparent; color: var(--fg); cursor: pointer; }
 .sheet-page.on { background: var(--acc); color: var(--acc-fg); }
 .remote-note { font-size: var(--text-xs); line-height: 1.35; color: #c9ccd6; text-align: center; padding: 0 4px; }
+.remote-note:empty { display: none; }
 .dp-remote .rk { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 var(--sp-3); border-radius: var(--r-md); border: 0; color: var(--fg); background: linear-gradient(180deg, #3d4250, #2b2f3a); box-shadow: 0 2px 0 #0c0d10; font: inherit; font-size: var(--text-xs); font-weight: 700; letter-spacing: .5px; cursor: pointer; }
 .dp-remote .rk svg { fill: currentColor; }
-.dp-remote .rk:hover:not(:disabled) { background: linear-gradient(180deg, #4a4f5c, #343844); }
-.dp-remote .rk.down, .dp-remote .rk:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
-.dp-remote .rk:disabled { opacity: .45; cursor: not-allowed; outline: 1px dashed currentColor; outline-offset: -3px; }
+.dp-remote .rk:hover:not(:disabled, [aria-disabled="true"]) { background: linear-gradient(180deg, #4a4f5c, #343844); }
+.dp-remote .rk.down, .dp-remote .rk:active:not(:disabled, [aria-disabled="true"]) { transform: translateY(2px); box-shadow: none; }
+.dp-remote .rk:is(:disabled, [aria-disabled="true"]) { opacity: .45; cursor: not-allowed; outline: 1px dashed currentColor; outline-offset: -3px; }
 .dp-remote .rk.round { width: 36px; height: 36px; min-width: 0; border-radius: 50%; padding: 0; flex: none; }
 .dp-remote .rk.red { background: linear-gradient(180deg, #c0392b, #8e2a20); }
 .dp-remote .rk.ghost { background: transparent; box-shadow: none; }

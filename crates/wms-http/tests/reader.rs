@@ -157,6 +157,7 @@ async fn seed() -> Seeded {
         ("map.pdf", "book", 0),
         ("clip.mp4", "video", 0),
         ("old.djvu", "comic", 0),
+        ("Name.cb7.001", "comic", 0),
     ];
     for (file, _, _) in books {
         std::fs::write(dir.join(file), file).unwrap();
@@ -195,7 +196,7 @@ async fn seed() -> Seeded {
     let child = server.token("Kit").await.expose().to_owned();
     let modules = server.modules();
     for (id, formats, routes) in
-        [("texts", &["epub"][..], true), ("pictures", &["cbz"], true), ("plain", &["pdf"], false)]
+        [("texts", &["epub"][..], true), ("pictures", &["cbz", "cb7"], true), ("plain", &["pdf"], false)]
     {
         modules.install(&package(folder.path(), id, formats, routes)).await.unwrap();
         modules.set(id, true, Vec::new()).await.unwrap();
@@ -218,7 +219,7 @@ impl Seeded {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_book_and_a_comic_are_opened_by_the_module_that_reads_them() {
     let s = seed().await;
-    let [epub, cbz, _, pdf, _, _] = s.ids[..] else { panic!() };
+    let [epub, cbz, _, pdf, _, _, split] = s.ids[..] else { panic!() };
 
     let (status, book) = s.json(&s.child, epub, "").await;
     assert_eq!(status, 200, "{book}");
@@ -233,6 +234,8 @@ async fn a_book_and_a_comic_are_opened_by_the_module_that_reads_them() {
     assert_eq!(book["language"], format!("item {epub}"));
     assert!(book.get("extra").is_none());
     assert_eq!(s.json(&s.child, cbz, "").await.1["module"], "pictures", "only the module of the format");
+    let (status, parted) = s.json(&s.child, split, "").await;
+    assert_eq!((status, &parted["format"], &parted["module"]), (200, &json!("cb7"), &json!("pictures")), "{parted}");
     let (status, drawn) = s.json(&s.child, pdf, "").await;
     assert_eq!((status, &drawn["module"], drawn.get("pages")), (200, &json!("plain"), None), "{drawn}");
 
@@ -269,7 +272,7 @@ async fn a_book_and_a_comic_are_opened_by_the_module_that_reads_them() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_book_someone_may_not_see_asks_no_module() {
     let s = seed().await;
-    let [_, _, adult, _, video, djvu] = s.ids[..] else { panic!() };
+    let [_, _, adult, _, video, djvu, _] = s.ids[..] else { panic!() };
     for rest in ["", "/pages/0", "/chapter?path=ch%201.xhtml", "/search?q=lamp"] {
         assert_eq!(s.json(&s.child, adult, rest).await.0, 404, "{rest}");
         assert_eq!(s.server.send_bytes("GET", &format!("/api/v2/items/{adult}/reader{rest}"), &[]).await.0, 401);

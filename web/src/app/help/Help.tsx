@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, NavLink, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { allGuides, GROUPS, guideBySlug, loadGuide, slugOf, type Guide } from '../../help/guides'
 import { GuideBody } from '../../help/GuideBody'
 import { parse, plain, type Block } from '../../help/markdown'
@@ -57,7 +57,13 @@ export function PublicHelp() {
   return (
     <div className="help-public">
       <header className="help-public-head"><Link to="/" className="back-link">{t('Back to the sign-in page')}</Link></header>
-      <main id="main" tabIndex={-1}><HelpPage /></main>
+      <main id="main" tabIndex={-1}>
+        {/* Its own routes: this page stands outside the app's, and the guide's name comes from the address. */}
+        <Routes>
+          <Route path="/help/:guide" element={<HelpPage />} />
+          <Route path="*" element={<HelpPage />} />
+        </Routes>
+      </main>
     </div>
   )
 }

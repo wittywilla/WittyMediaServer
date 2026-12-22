@@ -170,7 +170,7 @@ async function person() {
       }
     },
     // The app asks for the password again before anything only its owner should do.
-    async confirm(password) { await me.see('Confirm it’s you'); await me.type('Your password', password); await me.press('Confirm'); await me.gone('Confirm it’s you') },
+    async confirm(password) { await me.see('Confirm it’s you'); await me.type('Your password', password); await me.tryAt('Confirm'); await me.gone('Confirm it’s you') },
   }
   return me
 }
@@ -451,7 +451,7 @@ test('a device shows a code, and is let in from one that is signed in', async ()
   await a.type('Code', code)
   await a.tryAt('Find the device')
   await a.see('Is this the device?')
-  await a.press('Approve')
+  await a.tryAt('Approve')
   await a.told('is signed in.')
   await b.gone('The code works until', 20000)
   await b.go('/settings/account')
@@ -521,8 +521,10 @@ test('the guides are found, read and searched, signed in or not', async () => {
   same(await a.page.eval(`document.querySelector('.help-side-link.active')?.textContent`), 'Troubleshooting', 'the guide marked in the list')
   const parts = await a.page.eval(`(() => { const d = document.querySelector('.help-toc'); return { open: d.open, n: d.querySelectorAll('a').length } })()`)
   ok(parts.n >= 3 && parts.open === (parts.n <= 12), `the contents: ${JSON.stringify(parts)}`)
+  if (!parts.open) await a.page.eval(`document.querySelector('.help-toc summary').click()`)
   await a.page.eval(`document.querySelector('.help-toc a').focus()`)
-  await a.page.key('ArrowDown')
+  // Down goes to the next link, or first scrolls towards one that is out of sight.
+  for (let i = 0; i < 4 && await a.page.eval(`document.activeElement === document.querySelector('.help-toc a')`); i++) await a.page.key('ArrowDown')
   ok(await a.page.eval(`document.activeElement === document.querySelectorAll('.help-toc a')[1]`), 'the down arrow didn’t move to the next link')
   ok(await a.page.eval(`!!document.querySelector('.help-next a')`), 'no next guide')
   await a.press('All guides')
@@ -559,8 +561,11 @@ test('the legal page is there for anyone, and in Settings', async () => {
 test('a newer version is said at the top of Home and Settings, until later', async () => {
   // What GitHub would have told the server: this test reaches nothing outside.
   const answer = { current: '0.0.1', phase: 'idle', done: 0, total: 0, canApply: true, method: 'docker', page: 'https://example.org', latest: { version: '99.0.0', title: 'Test release', notes: '', url: 'https://example.org/99', prerelease: false, signed: true, size: 1 } }
-  await a.page.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v2/update' }] })
-  a.page.on('Fetch.requestPaused', ({ requestId }) => void a.page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(answer)).toString('base64') }))
+  const { identifier } = await a.page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const real = window.fetch
+    window.fetch = (at, ...rest) => new URL(at.url || at, location.href).pathname === '/api/v2/update'
+      ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(answer))}, { headers: { 'Content-Type': 'application/json' } })) : real(at, ...rest)
+  }` })
   await a.go('/settings/about')
   await a.see('WittyMediaServer 99.0.0 is available')
   ok(await a.offers('How to update') && await a.offers('What’s new (opens in a new tab)'), 'the banner’s buttons')
@@ -569,7 +574,16 @@ test('a newer version is said at the top of Home and Settings, until later', asy
   await a.go('/settings/about')
   await a.see('API version')
   ok(!await a.has('99.0.0 is available'), 'it came back after Remind me later')
-  await a.page.send('Fetch.disable')
+  await a.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+})
+
+test('pages opened one after another all load: none that was left keeps a connection', async () => {
+  for (let i = 0; i < 9; i++) {
+    await a.go(i % 2 ? '/settings/about' : '/settings/people')
+    await a.see(i % 2 ? 'API version' : 'Everyone with an account on this server.', 8000)
+    // Long enough for its live stream to open.
+    await new Promise((d) => setTimeout(d, 400))
+  }
 })
 
 test('an address with nothing at it says so', async () => {
@@ -600,7 +614,7 @@ for (const { name, run } of tests) {
     if (inRow === 3) { console.error('stopped: three in a row failed'); break }
   }
 }
-const broke = a.page.logs.filter((l) => l.startsWith('exception'))
+const broke = a.page.logs.filter((l) => l.startsWith('exception') || (l.startsWith('error') && !l.includes('frame did not load')))
 if (broke.length) { failed++; console.error([...new Set(broke)].slice(0, 5).join('\n')) }
 for (const x of browsers) await x.close()
 stop()

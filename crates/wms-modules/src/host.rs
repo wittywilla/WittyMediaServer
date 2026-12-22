@@ -8,6 +8,7 @@ use crate::{
     data::{self, Failed, Schema},
     events,
 };
+use axum::{http::HeaderMap, response::Response};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,

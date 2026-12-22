@@ -533,7 +533,7 @@ async fn modules_read_items_what_was_watched_and_pictures() {
     let r = get("film-1", None).await.unwrap();
     assert_eq!((r.status().as_u16(), r.headers()["content-type"].to_str().unwrap()), (200, "image/jpeg"));
     let tag = r.headers()["etag"].to_str().unwrap().to_owned();
-    assert_eq!(get("film-1", Some(&tag)).await.unwrap().status().as_u16(), 304);
+    assert_eq!(get("film-1", Some(&tag)).await.unwrap_err().status, 304, "the module has it already");
     assert_eq!(get("gone", None).await.unwrap_err().status, 404);
     m.stop().await;
 }

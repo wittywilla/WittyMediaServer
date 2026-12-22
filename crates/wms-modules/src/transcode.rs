@@ -17,9 +17,7 @@ use crate::{Answer, Inner, ItemsAsk, Running, host::Call};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    future::Future,
     path::{Path, PathBuf},
-    pin::Pin,
     sync::{Arc, PoisonError},
     time::Duration,
 };

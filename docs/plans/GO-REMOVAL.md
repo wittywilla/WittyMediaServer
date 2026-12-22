@@ -124,23 +124,23 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 530 | 48 | 63 | 0 | 194 |  |
+| `internal/server` | 164 | core | 526 | 50 | 65 | 0 | 194 |  |
 | `internal/library` | 152 | library | 119 | 6 | 7 | 0 | 13 |  |
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
-| `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 242 |  |
-| `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
-| `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
-| `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
+| `internal/server` | 56 | library | 228 | 6 | 4 | 0 | 242 |  |
+| `internal/server` | 56 | system | 120 | 26 | 33 | 0 | 175 |  |
+| `pkg/sdui` | 52 | sdui | 85 | 15 | 1 | 0 | 0 |  |
+| `internal/server` | 43 | sdui | 113 | 5 | 4 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |
-| `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
+| `internal/channels` | 31 | wittytv | 0 | 1 | 122 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 2 | 2 | 20 | 0 | 1 |  |
 | `internal/ffmpeg` | 29 | library | 32 | 2 | 1 | 0 | 0 |  |
-| `internal/hls` | 28 | library | 38 | 0 | 0 | 0 | 0 |  |
+| `internal/hls` | 28 | library | 37 | 1 | 0 | 0 | 0 |  |
 | `internal/diagnose` | 26 | system | 0 | 4 | 11 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
-| `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
-| `internal/server` | 19 | wittytv | 106 | 0 | 0 | 0 | 0 |  |
+| `internal/livetv` | 22 | wittytv | 6 | 5 | 40 | 0 | 0 |  |
+| `internal/server` | 19 | wittytv | 7 | 9 | 90 | 0 | 0 |  |
 | `internal/update` | 19 | system | 3 | 2 | 16 | 0 | 5 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
 | `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |
@@ -154,7 +154,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `pkg/wittyinfo` | 14 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/remote` | 12 | system | 0 | 2 | 13 | 0 | 0 |  |
 | `internal/auth` | 11 | core | 27 | 0 | 7 | 0 | 0 |  |
-| `internal/tuner` | 11 | wittytv | 13 | 0 | 0 | 0 | 0 |  |
+| `internal/tuner` | 11 | wittytv | 9 | 1 | 3 | 0 | 0 |  |
 | `internal/desktop` | 10 | system | 2 | 3 | 4 | 0 | 2 |  |
 | `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
 | `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |

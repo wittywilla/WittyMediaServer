@@ -416,7 +416,7 @@ fn found(id: &str, holder: Option<&str>, file: &Path, path: &str) -> Found {
             library: "1".into(),
             kind: "movie".into(),
             title: "A test pattern".into(),
-            files: vec![ItemFile { index: 0, name, path: path.into(), size, mime: None }],
+            files: vec![ItemFile { index: 0, name, path: path.into(), size, mime: None, modified: None }],
             detail: Some(ItemDetail { runtime: Some(12.0), ..ItemDetail::default() }),
             ..Item::default()
         },
@@ -505,7 +505,7 @@ async fn an_items_disc_detail_comes_from_its_module_and_is_kept() {
     let item = tv.get_item(DISC, &detail).await.unwrap();
     let d = item.detail.unwrap().disc.unwrap();
     assert_eq!((d.main_title, d.chapters, d.encrypted), (Some(3), Some(4), false));
-    assert_eq!(d.titles.iter().map(|t| (t.index, t.duration)).collect::<Vec<_>>(), [(1, 4.0), (3, 12.0)], "by id");
+    assert_eq!(d.titles.iter().map(|t| (t.id, t.duration)).collect::<Vec<_>>(), [(1, 4.0), (3, 12.0)], "by id");
     assert_eq!(item.files[0].path, VOB);
     tv.get_item(DISC, &detail).await.unwrap();
     assert_eq!(times(&disc, "titles").await, 1, "kept");

@@ -344,7 +344,7 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
     let list = json!([entry("core", here, b"good"), entry("other", here, b"good"), entry("alien", "plan9", b"good")]);
     // The one tool every computer that runs these tests has on its path.
     let tool = if cfg!(windows) { "cmd" } else { "sh" };
-    let programs = [format!("tool:{tool}"), "tool:no-such-tool-anywhere".into(), "bin/own".into()];
+    let programs = [format!("tool:{tool}"), "tool:no-such-tool-anywhere".into(), "main".into(), "not-packed".into()];
     let more = json!({"native": "native.json", "permissions": [ask("native.run", json!({})), ask("data", json!({})),
         ask("programs", json!({"programs": programs}))]});
     let games = manifest("games", &[], more);
@@ -384,8 +384,12 @@ async fn only_listed_native_files_are_made_runnable_and_only_named_tools_are_tol
     assert_eq!(Path::new(seen["native"].as_str().unwrap()), dir.path().join("data/module-native/games"));
 
     let tools = h.list_tools().await.unwrap().tools;
-    assert_eq!(tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), [tool]);
-    assert!(Path::new(&tools[0].path).is_file());
+    let mut names: Vec<_> = tools.iter().map(|t| t.name.as_str()).collect();
+    names.sort_unstable();
+    let mut both = [tool, "main"];
+    both.sort_unstable();
+    assert_eq!(names, both, "what this computer has, and what the package brought");
+    assert!(tools.iter().all(|t| Path::new(&t.path).is_file()));
 
     assert_eq!(code(h.remove_native("..").await), "WM3002");
     h.remove_native("core").await.unwrap();

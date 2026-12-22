@@ -217,8 +217,8 @@ fn on_path(name: &str) -> Option<PathBuf> {
 /// Where a program of the module's own is in its package: one of its processes, or another it starts.
 fn packed(m: &Running, name: &str) -> Option<PathBuf> {
     let file = m.manifest.processes.get(name).map_or(name, |p| p.program(name));
-    // A name, never a path out of the package's folders.
-    if !witty_manifest::plain_name(file) {
+    // A helper's may be in a folder of its own (`jre/bin/java`), but never outside the package's.
+    if !file.split('/').all(witty_manifest::plain_name) {
         return None;
     }
     let file = if cfg!(windows) { format!("{file}.exe") } else { file.to_owned() };

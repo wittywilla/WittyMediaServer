@@ -9,21 +9,25 @@ use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
+mod about;
 mod accounts;
 pub(crate) mod backup;
 mod diag;
 mod fs;
 mod items;
 mod libraries;
+mod me;
 mod modules;
 mod name;
 mod playback;
+mod providers;
 mod screens;
 mod server;
 mod settings;
 mod store;
 mod tasks;
 mod update;
+mod views;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

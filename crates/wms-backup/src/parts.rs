@@ -221,6 +221,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("module_store", MODULES),
     ("module_settings", SETTINGS),
     ("module_person_settings", USERS),
+    ("module_person_store", USERS),
     ("log_settings", SETTINGS),
     // What each account turned off being told.
     ("notify_muted", USERS),

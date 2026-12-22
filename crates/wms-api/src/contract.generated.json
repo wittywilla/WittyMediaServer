@@ -15,6 +15,201 @@
     }
   ],
   "paths": {
+    "/legal/notices": {
+      "get": {
+        "operationId": "getLegalNotices",
+        "tags": [
+          "about"
+        ],
+        "summary": "The short legal notices, and the owner's own notice. Anyone may ask, signed in or not.",
+        "x-witty-auth": "public",
+        "responses": {
+          "200": {
+            "description": "The notices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalNotices"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/legal/owner": {
+      "put": {
+        "operationId": "setOwnerNotice",
+        "tags": [
+          "about"
+        ],
+        "summary": "Write the notice and contact details shown to the people using this server. Anyone can read them.",
+        "description": "Both are trimmed. Empty takes one away. The contact is one line.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerNotice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "As saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerNotice"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/legal/acknowledge": {
+      "get": {
+        "operationId": "getLegalAcknowledgement",
+        "tags": [
+          "about"
+        ],
+        "summary": "Whether an administrator still has to read the current legal notice.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "What was last acknowledged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalAcknowledgement"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "acknowledgeLegalNotice",
+        "tags": [
+          "about"
+        ],
+        "summary": "Record that an administrator read the current legal notice. It stays on this server.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "What was recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalAcknowledgement"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/licenses": {
+      "get": {
+        "operationId": "listLicenses",
+        "tags": [
+          "about"
+        ],
+        "summary": "Everything in this server that someone else made, with its licence.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The groups, and the components in the order of the groups.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/licenses/{licenseId}": {
+      "get": {
+        "operationId": "getLicenseText",
+        "tags": [
+          "about"
+        ],
+        "summary": "One component's full licence text. 404 when there's no such component, or no text of it here.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "licenseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The text.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseText"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/media-types": {
+      "get": {
+        "operationId": "getMediaTypes",
+        "tags": [
+          "about"
+        ],
+        "summary": "The file formats and codecs this server knows, and which of them work on this computer.",
+        "description": "Only administrators are told which FFmpeg this is.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaTypes"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/setup/account": {
       "post": {
         "operationId": "createFirstAccount",
@@ -2664,6 +2859,218 @@
         }
       }
     },
+    "/me/limits": {
+      "get": {
+        "operationId": "getMyLimits",
+        "tags": [
+          "me"
+        ],
+        "summary": "Your own limits, so that an app can hide what is off. No title is named.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The limits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyLimits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "changeMyLimits",
+        "tags": [
+          "me"
+        ],
+        "summary": "Change a kids' or guest profile's own time rules and age limits, on its own device, with a parent's consent.",
+        "description": "Takes the parents' PIN, or the name and password of someone who manages this profile. 403 for administrators and adults. Wrong tries are counted as wrong sign-ins are (429, with Retry-After). What is left out stays.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyLimitsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The limits as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyLimits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/screen-time/extra": {
+      "post": {
+        "operationId": "askForExtraTime",
+        "tags": [
+          "me"
+        ],
+        "summary": "Get more screen time today, on your own device, with a parent's consent.",
+        "description": "Takes the parents' PIN, or the name and password of someone who manages this profile. 403 for administrators. Wrong tries are counted as wrong sign-ins are (429, with Retry-After). Who gave the time is recorded.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtraTimeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Your screen time now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenTime"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/streaming": {
+      "get": {
+        "operationId": "getMyStreaming",
+        "tags": [
+          "me"
+        ],
+        "summary": "Your streaming quality choices, and what applies where you are now.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The choices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyStreaming"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMyStreaming",
+        "tags": [
+          "me"
+        ],
+        "summary": "Save your streaming quality choices for home and away.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StreamingPrefs"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "As saved, in standard form.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StreamingPrefs"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/me/whatsnew": {
+      "get": {
+        "operationId": "getMyWhatsNew",
+        "tags": [
+          "me"
+        ],
+        "summary": "Whether the \"what's new\" notice is hidden for you.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "The choice.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsNewChoice"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMyWhatsNew",
+        "tags": [
+          "me"
+        ],
+        "summary": "Hide or show the \"what's new\" notice for you.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 1024,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatsNewChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "As saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsNewChoice"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/modules": {
       "get": {
         "operationId": "listModules",
@@ -2745,7 +3152,6 @@
         "summary": "The views of every module that is on, which of them open items and books, and the routes a view may call.",
         "description": "For every signed-in person, as listModules is for administrators. An app reads it once, and again when the modules change (the module.changed event). A module with no views isn't in it. Modules are in the order they were installed: when two players or readers claim the same kind or format, the first in the list is the one to open.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "responses": {
           "200": {
             "description": "The views.",
@@ -2772,7 +3178,6 @@
         "summary": "A short-lived signed address a view's frame can use without a session: its socket, media and image.",
         "description": "The address is bound to this account, this module and view, and what it was made for, and works without a session or cookie until expiresAt: a socket address for 60 seconds and one connection, a media or image address for at most an hour. socket and media are one of the module's GET routes, given as path; this account must be allowed to call it (x-witty-auth user or ticket), and socket only for a route that says x-witty-socket, media only for one that doesn't. The address is the module's route under /modules/{moduleId}, signed; a media address passes Range on. image is an item's picture, or its motion clip, for an item this account may see: 404 otherwise, and 404 WM4008 for motion when it has none. 404 WM5004 when the module is off, 404 for a view it doesn't have.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "moduleId",
@@ -2830,7 +3235,6 @@
         ],
         "summary": "The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "moduleId",
@@ -2869,7 +3273,6 @@
         "summary": "One value this person keeps for a module. 404 when there is none.",
         "description": "Kept per person and module, on the server, so every device of the person sees the same, and every view of the module.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "moduleId",
@@ -2916,7 +3319,6 @@
         "summary": "Keep a value for a module, in place of what was there.",
         "description": "At most 64 KiB a value, and 1 MiB for each module and account, counting every key and value. One that would go over is 409 WM4021 and changes nothing. Removed with the account, and with the module when it is removed.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-max-body": 70000,
         "parameters": [
           {
@@ -2966,7 +3368,6 @@
         ],
         "summary": "Remove a value. Removing one that isn't there is fine.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "moduleId",
@@ -3008,7 +3409,6 @@
         "summary": "A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.",
         "description": "server takes an administrator. Values that aren't set are the defaults; set says which are. A secret's value is never sent, only whether it is set. A view's witty.settings.get is scope person.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "parameters": [
           {
             "name": "moduleId",
@@ -3053,7 +3453,6 @@
         "summary": "Change the settings given, all or none of them. null puts a default back.",
         "description": "server takes an administrator. A key that isn't in this scope or isn't in the module's settings.json, or a value that doesn't fit it, is 400 WM3002 and nothing is kept. The module hears settings.changed. A view's witty.settings.save is scope person.",
         "x-witty-auth": "user",
-        "x-witty-status": "planned",
         "x-witty-max-body": 131072,
         "parameters": [
           {
@@ -3172,6 +3571,42 @@
         "responses": {
           "204": {
             "description": "Stopped."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/metadata/test": {
+      "post": {
+        "operationId": "testMetadataKey",
+        "tags": [
+          "providers"
+        ],
+        "summary": "Check a metadata provider's key before it is saved. The key is not kept.",
+        "description": "Answers 200 whether or not the key works; ok says which.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderKey"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What came of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderCheck"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -5162,6 +5597,335 @@
           "detail": {
             "type": "string",
             "description": "What is wrong with it, in plain words that can be shown as they are."
+          }
+        }
+      },
+      "LegalNotices": {
+        "type": "object",
+        "required": [
+          "version",
+          "ackVersion",
+          "linkText",
+          "ack",
+          "notices",
+          "page",
+          "owner"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version of the wording."
+          },
+          "ackVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version of the first-run acknowledgement."
+          },
+          "linkText": {
+            "type": "string",
+            "description": "The words of the link to the legal page."
+          },
+          "ack": {
+            "type": "string",
+            "description": "The first-run acknowledgement."
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegalNotice"
+            }
+          },
+          "page": {
+            "type": "string",
+            "description": "The address of the legal page on this server."
+          },
+          "owner": {
+            "$ref": "#/components/schemas/OwnerNotice"
+          }
+        }
+      },
+      "LegalNotice": {
+        "type": "object",
+        "required": [
+          "kind",
+          "text",
+          "section"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Where it belongs, such as general or metadata."
+          },
+          "text": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string",
+            "description": "The part of the legal page it links to."
+          }
+        }
+      },
+      "OwnerNotice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "notice",
+          "contact"
+        ],
+        "properties": {
+          "notice": {
+            "type": "string",
+            "maxLength": 8000,
+            "description": "At most 4000 characters."
+          },
+          "contact": {
+            "type": "string",
+            "maxLength": 600,
+            "description": "One line, at most 300 characters."
+          }
+        }
+      },
+      "LegalAcknowledgement": {
+        "type": "object",
+        "required": [
+          "needed",
+          "version"
+        ],
+        "properties": {
+          "needed": {
+            "type": "boolean",
+            "description": "Whether an administrator should be asked to read it."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version that was acknowledged. 0 is never."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          }
+        }
+      },
+      "LicenseList": {
+        "type": "object",
+        "required": [
+          "groups",
+          "components"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicenseGroup"
+            }
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicensedComponent"
+            }
+          }
+        }
+      },
+      "LicenseGroup": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "about"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "about": {
+            "type": "string"
+          }
+        }
+      },
+      "LicensedComponent": {
+        "type": "object",
+        "required": [
+          "id",
+          "group",
+          "name",
+          "license",
+          "url",
+          "hasText"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "hasText": {
+            "type": "boolean",
+            "description": "Whether the server has its full licence text."
+          }
+        }
+      },
+      "LicenseText": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "MediaTypes": {
+        "type": "object",
+        "required": [
+          "version",
+          "formats",
+          "codecs"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Goes up when a field changes meaning."
+          },
+          "ffmpeg": {
+            "type": "string",
+            "description": "FFmpeg's own line about itself. Only for administrators."
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaFormat"
+            }
+          },
+          "codecs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaCodec"
+            }
+          }
+        }
+      },
+      "MediaFormat": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "category",
+          "extensions",
+          "mime",
+          "libraries",
+          "plays",
+          "playsText",
+          "needs",
+          "available"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "description": "video, audio, subtitle, photo, book, comic, disc, playlist or sidecar."
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mime": {
+            "type": "string"
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of library that take it."
+          },
+          "plays": {
+            "type": "string",
+            "description": "How it reaches the viewer."
+          },
+          "playsText": {
+            "type": "string",
+            "description": "The same in words."
+          },
+          "needs": {
+            "type": "string",
+            "description": "What has to be there for it to work, in words."
+          },
+          "notes": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "boolean",
+            "description": "A folder laid out in a known way rather than a file."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "False when this computer lacks what it needs."
+          }
+        }
+      },
+      "MediaCodec": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "text",
+          "browser"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "FFmpeg's name for it."
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "video, audio or subtitle."
+          },
+          "notes": {
+            "type": "string"
+          },
+          "text": {
+            "type": "boolean",
+            "description": "A subtitle made of text rather than pictures."
+          },
+          "browser": {
+            "type": "boolean",
+            "description": "Whether common browsers decode it by themselves."
           }
         }
       },
@@ -8823,6 +9587,348 @@
           }
         }
       },
+      "MyLimits": {
+        "type": "object",
+        "required": [
+          "limited",
+          "role",
+          "features",
+          "screenTime",
+          "parentsPinSet",
+          "pinToLeave"
+        ],
+        "properties": {
+          "limited": {
+            "type": "boolean",
+            "description": "Whether there is any limit at all."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "ages": {
+            "$ref": "#/components/schemas/AgeLimit"
+          },
+          "kinds": {
+            "$ref": "#/components/schemas/KindAges"
+          },
+          "time": {
+            "$ref": "#/components/schemas/TimeRules"
+          },
+          "features": {
+            "$ref": "#/components/schemas/MyFeatures"
+          },
+          "screenTime": {
+            "$ref": "#/components/schemas/ScreenTime"
+          },
+          "parentsPinSet": {
+            "type": "boolean"
+          },
+          "pinToLeave": {
+            "type": "boolean",
+            "description": "Whether leaving this profile on a device takes the parents' PIN."
+          }
+        }
+      },
+      "MyFeatures": {
+        "type": "object",
+        "description": "What this profile may do.",
+        "required": [
+          "games",
+          "recordings",
+          "downloads",
+          "sharing",
+          "comments",
+          "writeComments",
+          "watchParties",
+          "remoteControl",
+          "away",
+          "editProfile",
+          "editLayout",
+          "liveTv"
+        ],
+        "properties": {
+          "games": {
+            "type": "boolean"
+          },
+          "recordings": {
+            "type": "boolean"
+          },
+          "downloads": {
+            "type": "boolean"
+          },
+          "sharing": {
+            "type": "boolean",
+            "description": "Make share links. Never for kids and guests."
+          },
+          "comments": {
+            "type": "boolean",
+            "description": "See comments."
+          },
+          "writeComments": {
+            "type": "boolean",
+            "description": "Write them. Never for kids and guests."
+          },
+          "watchParties": {
+            "type": "boolean"
+          },
+          "remoteControl": {
+            "type": "boolean"
+          },
+          "away": {
+            "type": "boolean"
+          },
+          "editProfile": {
+            "type": "boolean"
+          },
+          "editLayout": {
+            "type": "boolean"
+          },
+          "liveTv": {
+            "type": "boolean",
+            "description": "Watch channels from tuners and internet TV."
+          }
+        }
+      },
+      "MyLimitsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "time": {
+            "$ref": "#/components/schemas/TimeRules"
+          },
+          "maxAge": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 21,
+            "description": "The highest age rating allowed, or -1 for no limit."
+          },
+          "kinds": {
+            "$ref": "#/components/schemas/KindMaxAges"
+          },
+          "parentsPin": {
+            "type": "string",
+            "format": "password",
+            "minLength": 4,
+            "maxLength": 12,
+            "description": "The parents' PIN. Or name and password."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Someone who manages this profile."
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Their two-factor code, when they have two-factor sign-in."
+          }
+        }
+      },
+      "KindMaxAges": {
+        "type": "object",
+        "description": "The highest age rating for single kinds of title. -1 is no age limit for that kind. A kind left out stays.",
+        "additionalProperties": false,
+        "properties": {
+          "film": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 21
+          },
+          "tv": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 21
+          },
+          "game": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 21
+          },
+          "music": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 21
+          },
+          "book": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 21
+          }
+        }
+      },
+      "ExtraTimeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "minutes"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 240
+          },
+          "parentsPin": {
+            "type": "string",
+            "format": "password",
+            "minLength": 4,
+            "maxLength": 12,
+            "description": "The parents' PIN. Or name and password."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Someone who manages this profile."
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Their two-factor code, when they have two-factor sign-in."
+          }
+        }
+      },
+      "StreamingMode": {
+        "type": "string",
+        "description": "auto: the server decides. original: no change of your own. limits: the limits given.",
+        "enum": [
+          "auto",
+          "original",
+          "limits"
+        ]
+      },
+      "StreamingChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/StreamingMode"
+          },
+          "maxHeight": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 144,
+            "maximum": 4320,
+            "description": "The most lines of picture."
+          },
+          "maxKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 200,
+            "maximum": 400000,
+            "description": "Picture and sound together, kbit/s."
+          },
+          "videoCodec": {
+            "$ref": "#/components/schemas/StreamingCodec"
+          },
+          "audioKbps": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 96,
+            "maximum": 384,
+            "description": "Converted sound: 96, 128, 160, 192, 256, 320 or 384."
+          },
+          "audioChannels": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 2,
+            "maximum": 6,
+            "description": "2 for stereo, 6 for surround."
+          }
+        }
+      },
+      "StreamingCodec": {
+        "type": "string",
+        "description": "The video codec to convert anything else to.",
+        "enum": [
+          "h264"
+        ]
+      },
+      "StreamingPrefs": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "home": {
+            "$ref": "#/components/schemas/StreamingChoice"
+          },
+          "away": {
+            "$ref": "#/components/schemas/StreamingChoice"
+          }
+        }
+      },
+      "StreamingLimits": {
+        "type": "object",
+        "description": "The owner's limits on streams to viewers away from home. One left out isn't there.",
+        "properties": {
+          "maxHeight": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxKbps": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MyStreaming": {
+        "type": "object",
+        "required": [
+          "prefs",
+          "choice",
+          "away",
+          "awayLimits"
+        ],
+        "properties": {
+          "prefs": {
+            "$ref": "#/components/schemas/StreamingPrefs"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/StreamingChoice"
+          },
+          "away": {
+            "type": "boolean",
+            "description": "Whether this request came from away from home."
+          },
+          "awayLimits": {
+            "$ref": "#/components/schemas/StreamingLimits"
+          }
+        }
+      },
+      "WhatsNewChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hidden"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      },
       "ModuleAsk": {
         "type": "object",
         "required": [
@@ -9762,6 +10868,53 @@
             "type": "string",
             "format": "password",
             "description": "For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url."
+          }
+        }
+      },
+      "MetadataProvider": {
+        "type": "string",
+        "enum": [
+          "tmdb",
+          "tvdb"
+        ]
+      },
+      "ProviderKey": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "key"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/MetadataProvider"
+          },
+          "key": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "pin": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "description": "Only for tvdb, and only for some of its keys."
+          }
+        }
+      },
+      "ProviderCheck": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "description": "Why not, fit to show."
           }
         }
       },

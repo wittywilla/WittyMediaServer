@@ -1253,6 +1253,7 @@ impl Modules {
         let before = self.0.running.write().unwrap_or_else(PoisonError::into_inner).remove(id);
         if let Some(r) = before {
             self.0.halt(id, &r).await;
+            self.0.say(crate::Changed::Module(id.to_owned()));
         }
         self.0.signer.revoke(id);
     }

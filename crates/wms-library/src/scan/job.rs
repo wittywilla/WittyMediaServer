@@ -30,6 +30,7 @@ type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 trait DynHooks: Send + Sync {
     fn describe(&self, library: i64, items: Vec<i64>, full: bool) -> Boxed<()>;
     fn pictures(&self, library: i64, items: Vec<i64>) -> Boxed<()>;
+    fn grown(&self, library: i64, after: i64) -> Boxed<()>;
     fn finished(&self, library: i64) -> Boxed<()>;
 }
 
@@ -43,6 +44,10 @@ impl<H: ScanHooks> DynHooks for Adapter<H> {
     fn pictures(&self, library: i64, items: Vec<i64>) -> Boxed<()> {
         let h = Arc::clone(&self.0);
         Box::pin(async move { h.pictures(library, items).await })
+    }
+    fn grown(&self, library: i64, after: i64) -> Boxed<()> {
+        let h = Arc::clone(&self.0);
+        Box::pin(async move { h.grown(library, after).await })
     }
     fn finished(&self, library: i64) -> Boxed<()> {
         let h = Arc::clone(&self.0);

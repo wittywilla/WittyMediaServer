@@ -5,7 +5,6 @@
 //! done only administrators can use the server.
 
 use http::StatusCode;
-use witty_client_api::types::*;
 use wms_api::{Operation, Outcome, Problem, server::AfterUpdateApi};
 use wms_modules::{self as modules, Standing};
 

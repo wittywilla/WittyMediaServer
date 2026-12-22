@@ -79,7 +79,7 @@ impl Hooks for ConvertHooks {
     }
     fn hour_now(&self) -> u32 {
         // The hour on this server's clock; the clock is UTC when the zone can't be told.
-        u32::try_from(jiff::Zoned::now().hour()).unwrap_or(0)
+        u32::try_from(jiff::ZonedDateTime::now().hour()).unwrap_or(0)
     }
     fn now(&self) -> i64 {
         now()

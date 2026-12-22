@@ -6,7 +6,6 @@
 
 use std::path::Path;
 
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::RepairApi};
 use wms_diag::doctor::{self, Doing, FixError, Refused};
 use wms_words::Words;

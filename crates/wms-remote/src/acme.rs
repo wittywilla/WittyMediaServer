@@ -50,7 +50,8 @@ impl HttpClient for NetHttp {
         Box::pin(async move {
             let (parts, body) = req.into_parts();
             // The body is already in memory; collecting it cannot fail.
-            let body = body.collect().await.map_err(|e| instant_acme::Error::Other(Box::new(e)))?.to_bytes();
+            let Ok(body) = body.collect().await;
+            let body = body.to_bytes();
             let uri = parts.uri.clone();
             let mut request = wms_net::Request::new(parts.method, uri).body(body.to_vec());
             for (name, value) in &parts.headers {

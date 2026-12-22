@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Writes what WittyModule's web kit takes from this server's web app (module API 6):
+// Writes what WittyMediaSDK's web kit takes from this server's web app (module API 6):
 // kit/web/app-exports.json, what each of the app's parts a bundle may use (web/src/moduleApp.ts)
 // exports as values, for the builder's stand-ins of @wms/app/<path>; and
 // kit/web/tokens.json, the design tokens (the CSS custom properties on :root in
 // web/src/styles.css) a module's stylesheet uses instead of copying colours, so a module
 // looks exactly like the app and follows every theme. Run it after changing those tokens.
 //
-//   node scripts/export-module-kit.mjs [WittyModule folder]     (default: ../WittyModule)
+//   node scripts/export-module-kit.mjs [WittyMediaSDK folder]     (default: ../WittyMediaSDK)
 //   node scripts/export-module-kit.mjs --check [folder]          fail if the kit's copy differs
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -19,7 +19,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const args = process.argv.slice(2)
 const check = args[0] === '--check'
 if (check) args.shift()
-const kit = resolve(args[0] || [join(here, '../../WittyModule'), join(here, '../../../WittyModule')].find((d) => existsSync(join(d, 'kit'))) || '')
+const kit = resolve(args[0] || [join(here, '../../WittyMediaSDK'), join(here, '../../../WittyMediaSDK')].find((d) => existsSync(join(d, 'kit'))) || '')
 
 // From module API 6 a bundle reads --bar-space (the room the app's bar takes, which the bar
 // measures) and --sub-bar (a page's own bar under it), never --topbar-h: the kit lists those in its

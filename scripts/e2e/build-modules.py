@@ -110,7 +110,7 @@ def sdk_rev(folder):
     lock = folder / "Cargo.lock"
     if not lock.exists():
         return None
-    found = re.search(r'source = "git\+https://github\.com/wittywilla/WittyModule[^"#]*#([0-9a-f]{40})"',
+    found = re.search(r'source = "git\+https://github\.com/wittywilla/Witty(?:MediaSDK|Module)[^"#]*#([0-9a-f]{40})"',
                       lock.read_text())
     return found.group(1) if found else None
 

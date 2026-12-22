@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Copied from wittywilla/WittyModule: schemas/sdui/9/catalogue/settingsMenu.json
+// Copied from wittywilla/WittyMediaSDK: schemas/sdui/9/catalogue/settingsMenu.json
 // by web/scripts/sdui-sdk.mjs. Don't edit it: change the SDK, then run `node scripts/sdui-sdk.mjs --update` in web/.
 // web/sdui-sdk.json says which commit it is from, and CI checks that it is the same.
 

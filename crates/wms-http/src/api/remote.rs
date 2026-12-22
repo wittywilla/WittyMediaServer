@@ -4,7 +4,6 @@
 //! Remote access: the way in from away from home, and how it stands.
 
 use http::StatusCode;
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::RemoteApi};
 use wms_core as core;
 use wms_remote as remote;

@@ -4,7 +4,7 @@
 // app's own page in a real browser, the layout is read off the page, and `witty screens test --layouts` says whether
 // it is right. No server, no sound.
 //
-//   WITTY_MODULE=<a WittyModule checkout> node scripts/test-screens.mjs [--only <text in a case's id>] [--keep <folder>] [--shots] [--debug]
+//   WITTY_MODULE=<a WittyMediaSDK checkout> node scripts/test-screens.mjs [--only <text in a case's id>] [--keep <folder>] [--shots] [--debug]
 //
 // --keep writes the layouts (and with --shots, a picture of each case) to a folder; --debug leaves the code readable.
 //
@@ -31,7 +31,7 @@ if (head !== pin.commit) { console.error(`${sdk} is at ${head.slice(0, 9)}, and 
 const work = mkdtempSync(join(tmpdir(), 'test-screens-'))
 const out = option('--keep') || join(work, 'layouts')
 mkdirSync(out, { recursive: true })
-// The frame's test build, made from the pinned WittyModule (scripts/frame-wasm.mjs --golden).
+// The frame's test build, made from the pinned WittyMediaSDK (scripts/frame-wasm.mjs --golden).
 const goldenPkg = join(work, 'frame-golden')
 const made = spawnSync(process.execPath, [join(web, 'scripts/frame-wasm.mjs'), '--golden', goldenPkg], { stdio: 'inherit' })
 if (made.status !== 0) { console.error('The frame\'s test build failed.'); process.exit(1) }

@@ -302,7 +302,7 @@ pub(crate) fn bytes(n: i64) -> String {
 /// language: "2026-12-18 14:05".
 pub(crate) fn when(stamp: &str) -> String {
     match stamp.parse::<jiff::Timestamp>() {
-        Ok(t) => isolate(&t.to_zoned(wms_settings::clock::zone()).strftime("%Y-%m-%d %H:%M").to_string()),
+        Ok(t) => isolate(&t.to_zoned_datetime(wms_settings::clock::zone()).strftime("%Y-%m-%d %H:%M").to_string()),
         Err(_) => isolate(stamp),
     }
 }

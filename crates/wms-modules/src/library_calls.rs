@@ -575,6 +575,10 @@ impl Inner {
     /// `listItems`. The detail of a disc is only there once `getItem` or a page asked for it: a list doesn't start a
     /// disc module for each of its rows.
     pub(crate) async fn list_items(&self, c: &Call, q: ListItemsParams) -> Result<ItemPage, Problem> {
+        if q.module.is_some() || q.module_kind.is_some() {
+            // Items don't say yet whose they are: a list without the filter would hold everybody's.
+            return Err(Problem::not_answered("listItems with module or moduleKind"));
+        }
         let reaction = q.reaction.map(|v| reaction_filter(c, v)).transpose()?;
         let wanted = wanted(q.r#where.as_deref())?;
         let sort = q
@@ -691,6 +695,10 @@ impl Inner {
         if q.min_score.is_some_and(|s| !(0.0..=10.0).contains(&s)) {
             return Err(Problem::mismatch("minScore is 0 to 10"));
         }
+        if q.module.is_some() || q.module_kind.is_some() {
+            // As in listItems: without the filter everybody's would be counted.
+            return Err(Problem::not_answered("listFacets with module or moduleKind"));
+        }
         let asked = ItemsAsked {
             person: c.person.as_ref().map(|p| account(&p.id)).transpose()?,
             library: q.library,
@@ -728,8 +736,8 @@ impl Inner {
                 return Err(Problem::mismatch("title is 1 to 500 characters"));
             }
         }
-        if b.year.is_some_and(|y| !(1..=9999).contains(&y)) {
-            return Err(Problem::mismatch("year is 1 to 9999"));
+        if b.year.is_some_and(|y| !(0..=9999).contains(&y)) {
+            return Err(Problem::mismatch("year is 1 to 9999, or 0 for none"));
         }
         check_fields(&c.module, &b.fields).map_err(Problem::mismatch)?;
         let found = self.found(c, id).await?;

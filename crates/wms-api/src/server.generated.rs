@@ -7518,7 +7518,7 @@ pub trait ScreensApi: Host {
         ctx: Self::Ctx,
         query: ResetMenuPersonalQuery,
     ) -> impl Future<Output = Outcome<()>> + Send;
-    /// The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
+    /// One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here.
     fn get_section_items(
         &self,
         ctx: Self::Ctx,

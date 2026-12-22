@@ -271,7 +271,7 @@ impl LibrarySources {
             label: "Score".into(),
             options: [9, 8, 7, 6, 5].iter().map(|n| option(&n.to_string(), &format!("{n}+"))).collect(),
         };
-        let year_now = i64::from(jiff::Zoned::now().year());
+        let year_now = i64::from(jiff::ZonedDateTime::now().year());
         if library.is_empty() {
             // A page that isn't a library's: years back from this one, and a score.
             return Ok(fields

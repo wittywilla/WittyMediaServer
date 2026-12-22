@@ -23,7 +23,7 @@ pub fn day_number(day: Date) -> i64 {
 }
 
 fn today() -> i64 {
-    day_number(jiff::Zoned::now().date())
+    day_number(jiff::ZonedDateTime::now().date())
 }
 
 fn date_of(day: i64) -> Option<Date> {

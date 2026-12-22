@@ -46,7 +46,7 @@ async fn start() -> Option<Server> {
         .unwrap();
     assert!(made.success());
     // Midday, so nothing here crosses into the next day.
-    let now = jiff::Zoned::now();
+    let now = jiff::ZonedDateTime::now();
     let to_noon = (12 * 3600 - i64::from(now.hour()) * 3600 - i64::from(now.minute()) * 60).rem_euclid(24 * 3600);
     server.core.turn_screen_clock(Duration::from_secs(to_noon.unsigned_abs()));
     Some(server)

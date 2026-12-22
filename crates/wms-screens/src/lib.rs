@@ -306,19 +306,39 @@ impl Screens {
     /// A page for this person on this device.
     pub async fn page(&self, ask: Ask, id: &str) -> Result<Rendered, Error> {
         let session = ask.viewer.session;
+        let can = can(&ask);
         let (mut page, vars, source) = self.choose(&ask, id).await?;
         self.add_setup_steps(&ask, &mut page).await?;
         self.add_newer_notice(&ask, &mut page).await;
         let (doc, language) = self.document(ask, id, page, vars, source).await?;
         let json = serde_json::to_value(&doc).map_err(looks::failed)?;
-        self.0.offered.record(session, id, &json);
+        self.0.offered.record(session, id, can, &json);
         Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag: doc.meta.etag, language })
     }
 
-    /// The next items of one section of a page, from where `offset` says: what a section's `more.url` answers.
-    pub async fn section(&self, ask: Ask, id: &str, node: &str, offset: usize, season: &str) -> Result<Vec<u8>, Error> {
+    /// One section of a page as it is now, or with an `offset` the items from there on: what a section's `live.url` and
+    /// `more.url` answer.
+    pub async fn section(
+        &self,
+        mut ask: Ask,
+        id: &str,
+        node: &str,
+        offset: usize,
+        season: &str,
+    ) -> Result<Vec<u8>, Error> {
         let session = ask.viewer.session;
         let (mut page, vars, source) = self.choose(&ask, id).await?;
+        // A section's address names the page itself, and the app may have opened it as the page of its kind.
+        let mut screens = vec![id.to_owned()];
+        if matches!(page.kind.as_str(), "library" | "detail") && page.kind != id {
+            screens.push(page.kind.clone());
+        }
+        if ask.capabilities.is_empty()
+            && ask.native_views.is_empty()
+            && let Some(can) = screens.iter().find_map(|s| self.0.offered.can(session, s))
+        {
+            (ask.capabilities, ask.native_views) = (can.capabilities, can.native_views);
+        }
         self.lay_out_episodes(&ask, &mut page).await?;
         let setup = self.setup(&ask, id, vars, source).await?;
         fit(&mut page, &ask, &setup);
@@ -330,25 +350,31 @@ impl Screens {
                 if !words.is_english() {
                     // What the renderer wrote into them itself, as on the page they belong to.
                     let mut held = ws::Document::default();
+                    held.root.component = component_of(&page, &node).unwrap_or_default().to_owned();
+                    held.root.props = std::mem::take(&mut items.props);
                     held.root.children = std::mem::take(&mut items.items);
                     words::rendered_texts(&mut held, &page, &mut |s| words.put(s));
+                    items.props = held.root.props;
                     items.items = held.root.children;
                 }
                 Ok(items)
             })
             .await?;
         let json = serde_json::to_value(&items).map_err(looks::failed)?;
-        // The items' buttons are the page's too.
-        self.0.offered.add(session, id, &json);
+        // The section's buttons, and its items', are the page's too.
+        for screen in &screens {
+            self.0.offered.add(session, screen, &json);
+        }
         serde_json::to_vec(&json).map_err(looks::failed)
     }
 
     /// The main menu for this person on this device.
     pub async fn menu(&self, ask: Ask) -> Result<Rendered, Error> {
         let session = ask.viewer.session;
+        let can = can(&ask);
         let nav = self.published_menu().await?;
         let (json, etag, language) = self.render_menu(ask, nav).await?;
-        self.0.offered.record(session, MENU, &json);
+        self.0.offered.record(session, MENU, can, &json);
         Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag, language })
     }
 
@@ -873,8 +899,12 @@ impl Screens {
                 .chain(theirs.iter().filter(move |s| !mine.iter().any(|o| o.id == s.id)))
                 .chain(stock.iter().filter(move |s| !mine.iter().any(|o| o.id == s.id)))
         };
-        let page = match id {
-            "library" => {
+        // A page asked for by its own ID, as its sections' addresses do, knows as much of what it was opened with as
+        // one asked for by its kind.
+        let named = all().find(|p| p.id == id);
+        let about = named.map_or(id, |p| p.kind.as_str());
+        let page = match about {
+            "library" if id == "library" || ask.params.contains_key("library") => {
                 let library = number(ask.params.get("library"))?;
                 let l = self
                     .0
@@ -887,40 +917,33 @@ impl Screens {
                 let kind = ask::library_kind(l.kind);
                 vars.insert("libraryKind".into(), kind.into());
                 vars.insert("libraryName".into(), l.name.clone());
-                ws::select_page(all(), "library", l.id, kind, "")
+                if id == "library" {
+                    let best = ws::select_page(all(), "library", l.id, kind, "");
+                    // A module's own kind of library opens that module's page, unless an administrator made one for it.
+                    let made = best.is_some_and(|b| mine.iter().any(|o| std::ptr::eq(o, b)));
+                    ui.library_page(kind).filter(|_| !made).or(best)
+                } else {
+                    named
+                }
             }
-            "detail" => {
+            "detail" if id == "detail" => {
                 let titles = self.0.titles.as_ref().ok_or(Error::NotFound)?;
-                let s = titles.subject(ask).await.map_err(|e| match e {
-                    SourceError::NotFound => Error::NotFound,
-                    SourceError::Failed(m) | SourceError::Said(m) => Error::Failed(m),
-                })?;
-                if s.library != 0 {
-                    vars.insert("library".into(), s.library.to_string());
-                }
-                vars.insert("libraryKind".into(), s.library_kind.clone());
-                // A title opened by its number is the same page as one opened by its show or its names.
-                let mut known = |name: &str, value: String| {
-                    if !value.is_empty() {
-                        vars.entry(name.to_owned()).or_insert(value);
-                    }
-                };
-                match s.media_kind.as_str() {
-                    "show" => known("show", s.item.id.clone()),
-                    "episode" => {
-                        known("show", s.item.show_id.clone());
-                        known("season", s.item.season.to_string());
-                    }
-                    "album" => {
-                        known("album", s.item.title.clone());
-                        known("artist", s.item.artist.clone());
-                    }
-                    "artist" => known("artist", s.item.title.clone()),
-                    _ => {}
-                }
+                let s = titles.subject(ask).await.map_err(subject_failed)?;
+                know_title(&mut vars, &s);
                 ws::select_page(all(), "detail", s.library, &s.library_kind, &s.media_kind)
             }
-            _ => all().find(|p| p.id == id),
+            "detail" => {
+                // It may be about something that isn't a title, such as a page a module made for things of its own.
+                if let Some(titles) = &self.0.titles {
+                    match titles.subject(ask).await {
+                        Ok(s) => know_title(&mut vars, &s),
+                        Err(SourceError::NotFound) => {}
+                        Err(e) => return Err(subject_failed(e)),
+                    }
+                }
+                named
+            }
+            _ => named,
         };
         let page = page.ok_or(Error::NotFound)?;
         if let Some(feature) = Self::kept_from(ask, &ui, &page.id) {
@@ -944,6 +967,57 @@ impl Screens {
         };
         Ok((page, vars, source))
     }
+}
+
+/// Why a title's page can't say what it is about.
+fn subject_failed(e: SourceError) -> Error {
+    match e {
+        SourceError::NotFound => Error::NotFound,
+        SourceError::Failed(m) | SourceError::Said(m) => Error::Failed(m),
+    }
+}
+
+/// Tells a title's page what is known of the title.
+fn know_title(vars: &mut BTreeMap<String, String>, s: &Subject) {
+    if s.library != 0 {
+        vars.insert("library".into(), s.library.to_string());
+    }
+    vars.insert("libraryKind".into(), s.library_kind.clone());
+    // A title opened by its number is the same page as one opened by its show or its names.
+    let mut known = |name: &str, value: String| {
+        if !value.is_empty() {
+            vars.entry(name.to_owned()).or_insert(value);
+        }
+    };
+    match s.media_kind.as_str() {
+        "show" => known("show", s.item.id.clone()),
+        "episode" => {
+            known("show", s.item.show_id.clone());
+            known("season", s.item.season.to_string());
+        }
+        "album" => {
+            known("album", s.item.title.clone());
+            known("artist", s.item.artist.clone());
+        }
+        "artist" => known("artist", s.item.title.clone()),
+        _ => {}
+    }
+}
+
+/// What the app that asks can do.
+fn can(ask: &Ask) -> offered::Can {
+    offered::Can { capabilities: ask.capabilities.clone(), native_views: ask.native_views.clone() }
+}
+
+/// The component of the section a node of a page was drawn from: the one with its ID, or the repeated one it is a copy of.
+fn component_of<'p>(page: &'p ws::Page, node: &str) -> Option<&'p str> {
+    fn find<'p>(sections: &'p [ws::Section], node: &str) -> Option<&'p str> {
+        sections.iter().find_map(|s| {
+            let copy = s.repeat.is_some() && node.strip_prefix(s.id.as_str()).is_some_and(|rest| rest.starts_with('-'));
+            if s.id == node || copy { Some(s.component.as_str()) } else { find(&s.children, node) }
+        })
+    }
+    page.variants.iter().map(|v| &v.sections).chain([&page.sections]).find_map(|s| find(s, node))
 }
 
 /// Says in each item of a Top Shelf how long its title is, in seconds, when that is known.

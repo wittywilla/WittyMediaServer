@@ -7247,6 +7247,8 @@ export interface ScreenParams {
   artist?: string
   /** The name of a studio, network or category. */
   name?: string
+  /** What a page that is for many things is about, in the page's own words: `$of` in its sources. */
+  of?: string
   /** What is searched for. */
   q?: string
   /** The tab that is open, by its id: what selectTab asks for. The page's first tab when left out. */
@@ -9595,6 +9597,7 @@ export const LIMITS = {
     album: { minLength: 1, maxLength: 300 },
     artist: { minLength: 1, maxLength: 300 },
     name: { minLength: 1, maxLength: 300 },
+    of: { minLength: 1, maxLength: 300 },
     q: { minLength: 1, maxLength: 300 },
     tab: { minLength: 1, maxLength: 100 },
   },
@@ -10813,6 +10816,7 @@ export interface GetSectionItemsQuery {
   album?: string
   artist?: string
   name?: string
+  of?: string
   q?: string
   /** The rest of the page's address, as an address writes it: sort=added&genre=Drama. */
   query?: string
@@ -12915,13 +12919,13 @@ export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMe
 export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
 
 /**
- * The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
+ * One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
  */
 export const getSectionItemsPath = (screenId: string, sectionId: string, query?: GetSectionItemsQuery): string => `/screens/${segment(screenId)}/sections/${segment(sectionId)}/items${search(query)}`
 
-/** The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here. */
+/** One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here. */
 export const getSectionItems = (http: Http, screenId: string, sectionId: string, query?: GetSectionItemsQuery, options?: Options): Promise<Response> => http.raw('GET', getSectionItemsPath(screenId, sectionId, query), undefined, options)
 
 /**

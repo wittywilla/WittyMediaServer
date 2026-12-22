@@ -16,7 +16,7 @@
 //   key presses, by the mapping in ui/gamepad.ts. The controller is only polled
 //   while one is connected, so this costs nothing otherwise.
 
-import { padKeys } from './ui/gamepad'
+import { offerPads, padKeys } from './ui/gamepad'
 import { installControllerRelease } from './ui/controllerRelease'
 import { noteInput, trackInput } from './ui/inputKind'
 import { installShortcuts, runAction } from './ui/shortcuts'
@@ -430,7 +430,7 @@ const ownPad = () => !!document.querySelector(`${FULL_PLAYER}, .wp-playing, .wp-
 let padContext: 'ui' | 'player' | null = null
 const keysDown = (pads: readonly (Gamepad | null)[]) => {
   if (!held.size || !padContext) padContext = ownPad() ? 'player' : 'ui'
-  return padKeys(pads, { android: /Android/.test(navigator.userAgent), hats: hatPads, context: padContext })
+  return padKeys(offerPads(pads), { android: /Android/.test(navigator.userAgent), hats: hatPads, context: padContext })
 }
 const firstPadId = (pads: readonly (Gamepad | null)[]) => pads.find(Boolean)?.id
 

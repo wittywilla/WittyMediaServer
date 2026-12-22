@@ -19,6 +19,7 @@ import { deviceKey, type Device } from './device'
 import { applyItems, moreOf, type View, type ViewOf } from './model'
 import { hasTools, nativeInstead } from './native'
 import { plan, withQuery } from './routes'
+import { requestOf } from './oldCommands'
 import { changedRows, refreshDelay, sectionRetryDelay } from './refresh'
 import { UpdateScreen } from './render/UpdateScreen'
 import { VersionError, type Older } from './version'
@@ -207,7 +208,8 @@ export default function SduiPage({ page, params, fallback }: { page: string; par
   }, [audio, libraries, nav, opener])
 
   const actNow = useCallback((a: Action | undefined, from?: View) => {
-    const step = plan(a, { externalLinks: drawn.current?.layout?.externalLinks })
+    const asked = plan(a, { externalLinks: drawn.current?.layout?.externalLinks })
+    const step = asked.do === 'command' && a ? requestOf(a) : asked
     switch (step.do) {
       case 'go': nav(step.to); break
       case 'layer': setLayer(step.to); break

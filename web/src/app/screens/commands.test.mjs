@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asksFirst, commandRequest, readReply, sectionOf, setControls, stepsOf } from './commands.ts'
+import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf } from './commands.ts'
 
 test('a command posts its screen, section, item and params, and nothing empty', () => {
   assert.deepEqual(commandRequest('home', { type: 'command', op: 'watched.set', item: '42' }), { screen: 'home', item: '42' })
@@ -63,4 +63,24 @@ test('a command asks first when it has a question, a password or a phrase', () =
   assert.equal(asksFirst({ type: 'command', op: 'x', confirm: 'Sure?' }), true)
   assert.equal(asksFirst({ type: 'command', op: 'x', reauth: 'password' }), true)
   assert.equal(asksFirst({ type: 'command', op: 'x', phrase: 'Den' }), true)
+})
+
+test('a refresh of named sections takes only them from the fresh page; the rest stays as drawn', () => {
+  const drawn = { id: 'p', children: [
+    { id: 'a', kind: 'rows', children: [{ id: 'a1' }, { id: 'a2' }, { id: 'a3-filled-here' }] },
+    { id: 'b', kind: 'form', children: [{ id: 'b1', value: 'typed' }] },
+    { id: 'c', kind: 'rows', children: [{ id: 'c1' }] },
+  ] }
+  const fresh = { id: 'p', children: [
+    { id: 'a', kind: 'rows', children: [{ id: 'a1' }] },
+    { id: 'b', kind: 'form', children: [{ id: 'b1', value: 'server' }] },
+    { id: 'new', kind: 'rows' },
+  ] }
+  const out = refreshSections(drawn, fresh, ['b', 'c', 'missing', 'new'])
+  assert.deepEqual(out.children.map((n) => n.id), ['a', 'b'], 'c is gone from the fresh page; new is not drawn yet; missing is ignored')
+  assert.equal(out.children[0], drawn.children[0], 'a is not named, so it keeps the rows filled in here')
+  assert.equal(out.children[1], fresh.children[1], 'b comes from the fresh page')
+  assert.equal(refreshSections(drawn, fresh, []), drawn, 'nothing named changes nothing')
+  const deep = { id: 'p', children: [{ id: 'tab', children: [{ id: 'x', v: 1 }] }] }
+  assert.equal(refreshSections(deep, { id: 'p', children: [{ id: 'tab', children: [{ id: 'x', v: 2 }] }] }, ['x']).children[0].children[0].v, 2, 'a section inside a tab is found too')
 })

@@ -97,3 +97,5 @@
   .help-side, .help-search, .help-back, .help-copy, .help-next { display: none; }
   .help { display: block; }
 }
+
+.help-group h2 { margin: var(--sp-6) 0 0; font-size: var(--text-lg); }

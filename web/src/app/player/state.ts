@@ -23,7 +23,8 @@ export type HostState = {
 
 export type HostAction =
   | { type: 'register'; held: Held; path: string }
-  | { type: 'route'; path: string }
+  /** `drop`: the key of a player that gave its title over to the page now open. It goes, unless the page's own took its place. */
+  | { type: 'route'; path: string; drop?: string }
   | { type: 'expand' }
   | { type: 'close' }
 
@@ -43,6 +44,7 @@ export function hostReducer(state: HostState, action: HostAction): HostState {
       return { held, path, docked: dockedAt(held, path) }
     }
     case 'route': {
+      if (action.drop && state.held && heldKey(state.held) === action.drop) return { held: null, path: action.path, docked: false }
       const docked = dockedAt(state.held, action.path)
       return state.path === action.path && state.docked === docked ? state : { ...state, path: action.path, docked }
     }

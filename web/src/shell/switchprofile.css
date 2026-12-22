@@ -10,8 +10,6 @@
 .sw-sub { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 1.2em; color: var(--fg-3); font-size: var(--text-xs); }
 .sw-chosen { display: flex; align-items: center; gap: var(--sp-3); }
 
-/* A few minutes left: a quiet line at the foot of the page, above the phone's tab bar. */
-.scr-left { position: fixed; z-index: var(--z-toast); left: 50%; transform: translateX(-50%); bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px) + var(--tabbar-space)); display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); background: var(--bg-2); border: 1px solid var(--border-strong); border-radius: var(--r-full); box-shadow: var(--shadow); color: var(--fg); font-size: var(--text-sm); pointer-events: none; }
 .scr-ask { display: grid; gap: var(--sp-3); }
 .scr-when { color: var(--fg-2); margin: 0; }
 /* A kids' profile's time's-up page (ScreenTime.tsx, KidsTimeUp): a standalone page over whatever was on screen. */

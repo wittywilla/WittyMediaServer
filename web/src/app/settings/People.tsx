@@ -8,7 +8,7 @@ import { Field, Input, Select, Switch, Textarea } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
+  createAccount, deleteAccount, getLimits, getScreenTime, giveExtraTime, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
   type Account, type LimitFeature, type Limits, type Picture, type Role,
 } from '../api/client.generated'
 import { useChanges } from '../events'
@@ -18,8 +18,9 @@ import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
+import { AgeRows, ageOf, rulesOf, TimeRows, timeOf, type Age } from './limits'
 
-type Doing = { is: 'add' } | { is: 'edit' | 'password' | 'limits'; account: Account }
+type Doing = { is: 'add' } | { is: 'edit' | 'password' | 'limits' | 'time'; account: Account }
 
 // Kids and guests are limited; administrators can't be, and adults have none of their own.
 const limited = (a: Account) => a.role === 'kids' || a.role === 'guest'
@@ -70,6 +71,7 @@ export function People() {
                   {manage && !mine && limited(a) && a.hasPassword && <Button size="sm" onClick={() => void tapOnly(a)} aria-label={t('Take {name}’s password away', { name })}>{t('No password')}</Button>}
                   {admin && !mine && a.twoFactor && a.role !== 'admin' && <Button size="sm" onClick={() => void resetCode(a)} aria-label={t('Turn off {name}’s two-factor sign-in', { name })}>{t('Reset two-factor')}</Button>}
                   {manage && !mine && limited(a) && <Button size="sm" onClick={() => setDoing({ is: 'limits', account: a })} aria-label={t('Limits for {name}', { name })}>{t('Limits')}</Button>}
+                  {manage && !mine && limited(a) && <Button size="sm" onClick={() => setDoing({ is: 'time', account: a })} aria-label={t('Screen time for {name}', { name })}>{t('Screen time')}</Button>}
                   {manage && !mine && <Button size="sm" onClick={() => void remove(a)} aria-label={t('Remove {name}', { name })}>{t('Remove')}</Button>}
                 </Row>
               )
@@ -79,6 +81,7 @@ export function People() {
       {doing?.is === 'add' && <AddDialog close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'edit' && <EditDialog account={doing.account} close={() => setDoing(null)} done={reload} />}
       {doing?.is === 'password' && <PasswordDialog account={doing.account} close={() => setDoing(null)} />}
+      {doing?.is === 'time' && <TimeDialog account={doing.account} close={() => setDoing(null)} />}
       {doing?.is === 'limits' && <LimitsDialog account={doing.account} close={() => setDoing(null)} />}
     </>
   )
@@ -92,7 +95,7 @@ const Actions = ({ close, busy, submit }: { close: () => void; busy: boolean; su
   </div>
 )
 
-function AddDialog({ close, done }: Close & { done: () => void }) {
+export function AddDialog({ close, done }: Close & { done: () => void }) {
   const { http } = useSession()
   const me = useMe()
   // An adult adds kids' accounts; an administrator any kind.
@@ -222,41 +225,41 @@ function PasswordDialog({ account, close }: Close & { account: Account }) {
   )
 }
 
-// ---------------------------------------------------------------- limits
+// ---------------------------------------------------------------- screen time
 
-type Age = { on: boolean; age: string; unrated: boolean }
-const AGES = Array.from({ length: LIMITS.AgeLimit.age.maximum - LIMITS.AgeLimit.age.minimum + 1 }, (_, i) => String(i + LIMITS.AgeLimit.age.minimum))
-const ageOf = (limit: Limits['ages'], unrated: boolean): Age => ({ on: !!limit, age: String(limit?.age ?? 12), unrated: limit?.unrated ?? unrated })
-const linesOf = (text: string) => [...new Set(text.split(/\r?\n|,/).map((line) => line.trim()).filter(Boolean))]
+const spent = (seconds: number) => { const m = Math.round(seconds / 60), h = Math.floor(m / 60); return h ? t('{h} h {m} min', { h, m: m % 60 }) : t('{m} min', { m }) }
 
-// An age limit: whether there is one, the highest age, and whether titles with no rating pass.
-function AgeRows({ title, desc, value, set }: { title: string; desc: string; value: Age; set: (a: Age) => void }) {
+// What a kids' or guest account has used of today, and more time for today.
+function TimeDialog({ account, close }: Close & { account: Account }) {
+  const { http } = useSession()
+  const { value, failed, reload } = useReload(() => getScreenTime(http, account.id))
+  const [busy, setBusy] = useState(0)
+  const name = account.displayName || account.name
+  const more = async (minutes: number) => {
+    setBusy(minutes)
+    try { await giveExtraTime(http, account.id, { minutes }); reload(); toast(t('{name} has {n} more minutes today', { name, n: minutes })) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(0) }
+  }
   return (
-    <>
-      <Row label={title} desc={desc}><Switch label={title} checked={value.on} onChange={(on) => set({ ...value, on })} /></Row>
-      {value.on && (
-        <>
-          <Row label={t('Highest age rating')} desc={t('A rating for a higher age is hidden.')}>
-            <Select value={value.age} onChange={(e) => set({ ...value, age: e.target.value })} options={AGES.map((a) => ({ value: a, label: a }))} />
-          </Row>
-          <Row label={t('Allow titles with no rating')} desc={t('Off hides what has no rating, since nobody has said it is fit.')}>
-            <Switch label={t('Allow titles with no rating')} checked={value.unrated} onChange={(unrated) => set({ ...value, unrated })} />
-          </Row>
-        </>
-      )}
-    </>
+    <Dialog title={t('Screen time for {name}', { name })} size="sm" onClose={close}>
+      {failed && !value ? <LoadFailed what={t('Screen time')} why={why(failed)} retry={reload} /> : !value ? <Spinner /> : <>
+        <dl className="app-facts">
+          <div><dt>{t('Used today')}</dt><dd>{spent(value.usedSeconds)}</dd></div>
+          <div><dt>{t('Allowed today')}</dt><dd>{value.allowanceSeconds === undefined ? t('No limit') : spent(value.allowanceSeconds)}</dd></div>
+          {value.extraSeconds > 0 && <div><dt>{t('Extra time given today')}</dt><dd>{spent(value.extraSeconds)}</dd></div>}
+        </dl>
+        {!value.allowed && value.message && <p role="status">{value.message}</p>}
+        <div className="app-times" role="group" aria-label={t('More time today')}>
+          {[15, 30, 60].map((n) => <Button key={n} busy={busy === n} disabled={!!busy} onClick={() => void more(n)}>{t('{n} more minutes', { n })}</Button>)}
+        </div>
+      </>}
+    </Dialog>
   )
 }
 
-type Time = { on: boolean; school: string; weekend: string; from: string; schoolNight: string; weekendUntil: string }
-const timeOf = (rules: Limits['time']): Time => ({
-  on: !!rules, school: String(rules?.schoolDayMinutes ?? 0), weekend: String(rules?.weekendMinutes ?? 0),
-  from: rules?.from ?? '', schoolNight: rules?.schoolNightUntil ?? '', weekendUntil: rules?.weekendUntil ?? '',
-})
-const minutesOf = (text: string): number | undefined => {
-  const n = Number(text.trim() || '0')
-  return Number.isInteger(n) && n >= 0 && n <= 1440 ? n : undefined
-}
+// ---------------------------------------------------------------- limits
+
+const linesOf = (text: string) => [...new Set(text.split(/\r?\n|,/).map((line) => line.trim()).filter(Boolean))]
+
 const FEATURES: { feature: LimitFeature; title: () => string; text: () => string }[] = [
   { feature: 'games', title: () => t('Games'), text: () => t('Play games. Off hides them too.') },
   { feature: 'recordings', title: () => t('Recording'), text: () => t('Record live TV.') },
@@ -311,8 +314,8 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
     if (f.busy) return
     const wanted = linesOf(onlyText), never = linesOf(blockedText)
     const found: { onlyGenres?: string; blockedGenres?: string; time?: string } = {}
-    const school = minutesOf(time.school), weekend = minutesOf(time.weekend)
-    if (time.on && (school === undefined || weekend === undefined)) found.time = t('Minutes a day are a whole number from 0 to 1440.')
+    const rules = rulesOf(time)
+    if (!rules) found.time = t('Minutes a day are a whole number from 0 to 1440.')
     if (onlyGenres && !wanted.length) found.onlyGenres = t('Type at least one genre, or turn this off.')
     else if (wanted.length > LIMITS.Limits.onlyGenres.maxItems) found.onlyGenres = tn('At most {count} genre.', 'At most {count} genres.', LIMITS.Limits.onlyGenres.maxItems)
     if (blockedOn && never.length > LIMITS.Limits.blockedGenres.maxItems) found.blockedGenres = tn('At most {count} genre.', 'At most {count} genres.', LIMITS.Limits.blockedGenres.maxItems)
@@ -329,12 +332,7 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
     if (onlyGenres) next.onlyGenres = wanted; else delete next.onlyGenres
     if (blockedOn && never.length) next.blockedGenres = never; else delete next.blockedGenres
     if (kept) next.keptOnDevice = true; else delete next.keptOnDevice
-    const rules = {
-      ...(school ? { schoolDayMinutes: school } : {}), ...(weekend ? { weekendMinutes: weekend } : {}),
-      ...(time.from ? { from: time.from } : {}), ...(time.schoolNight ? { schoolNightUntil: time.schoolNight } : {}),
-      ...(time.weekendUntil ? { weekendUntil: time.weekendUntil } : {}),
-    }
-    if (time.on && Object.keys(rules).length) next.time = rules; else delete next.time
+    if (rules && Object.keys(rules).length) next.time = rules; else delete next.time
     if (off.size) next.off = FEATURES.map((x) => x.feature).filter((x) => off.has(x)); else delete next.off
     if (channelsLimited) next.channels = channels; else delete next.channels
     void f.send(['onlyGenres', 'blockedGenres', 'libraryIds', 'time'], async () => {
@@ -365,29 +363,7 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
         <Row label={t('Never these genres')} desc={t('Titles with any of them are hidden.')}><Switch label={t('Never these genres')} checked={blockedOn} onChange={setBlockedOn} /></Row>
         {blockedOn && <Field label={t('Genres to hide')} hint={t('One on each line.')} error={f.problems.blockedGenres}><Textarea rows={3} value={blockedText} onChange={(e) => setBlockedText(e.target.value)} spellCheck={false} /></Field>}
       </>)}
-      {group(t('Screen time'), <>
-        <Row label={t('Limit screen time')} desc={t('How long it may play each day, and between which hours. Counted by the server, on every device.')}>
-          <Switch label={t('Limit screen time')} checked={time.on} onChange={(on) => setTime({ ...time, on })} />
-        </Row>
-        {time.on && <>
-          {f.problems.time && <div className="error" role="alert">{f.problems.time}</div>}
-          <Field label={t('Minutes on a school day')} hint={t('Monday to Friday. 0 is no daily limit: only the hours apply.')}>
-            <Input inputMode="numeric" value={time.school} onChange={(e) => setTime({ ...time, school: e.target.value })} />
-          </Field>
-          <Field label={t('Minutes at the weekend')} hint={t('Saturday and Sunday.')}>
-            <Input inputMode="numeric" value={time.weekend} onChange={(e) => setTime({ ...time, weekend: e.target.value })} />
-          </Field>
-          <Field label={t('Not before')} hint={t('Left empty, the day starts at 6:00 when there is a bedtime.')}>
-            <Input type="time" value={time.from} onChange={(e) => setTime({ ...time, from: e.target.value })} />
-          </Field>
-          <Field label={t('Bedtime before a school day')} hint={t('Sunday to Thursday evenings.')}>
-            <Input type="time" value={time.schoolNight} onChange={(e) => setTime({ ...time, schoolNight: e.target.value })} />
-          </Field>
-          <Field label={t('Bedtime at the weekend')} hint={t('Friday and Saturday evenings.')}>
-            <Input type="time" value={time.weekendUntil} onChange={(e) => setTime({ ...time, weekendUntil: e.target.value })} />
-          </Field>
-        </>}
-      </>)}
+      {group(t('Screen time'), <TimeRows value={time} set={setTime} problem={f.problems.time} />)}
       {group(t('What it can do'), <div className="app-ticks" role="group" aria-label={t('What this account can do')}>
         {FEATURES.map((x) => <Tick key={x.feature} checked={!off.has(x.feature)} title={x.title()} text={x.text()}
           onChange={(on) => setOff((was) => { const now = new Set(was); if (on) now.delete(x.feature); else now.add(x.feature); return now })} />)}

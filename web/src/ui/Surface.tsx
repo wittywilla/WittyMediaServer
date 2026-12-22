@@ -205,16 +205,6 @@ function LoadErrorOutdated({ id, what, onRetry }: { id: string; what: string; on
   )
 }
 
-// A message that stays on the page until it no longer applies.
-export function Notice({ tone = 'info', title, children, action }: { tone?: 'info' | 'ok' | 'warn' | 'danger'; title?: ReactNode; children?: ReactNode; action?: ReactNode }) {
-  return (
-    <div className={'ui-notice ' + tone} role={tone === 'danger' ? 'alert' : 'status'}>
-      <div className="ui-notice-text">{title && <strong>{title}</strong>}{children}</div>
-      {action}
-    </div>
-  )
-}
-
 // ---------------------------------------------------------------- progress
 
 // A bar. Without a value it says "working on it" without saying how far along.

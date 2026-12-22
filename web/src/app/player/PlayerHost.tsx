@@ -18,6 +18,8 @@ export type PlayerView = {
   expand: () => void
   /** Stop, and take it away. */
   close: () => void
+  /** Another page of the app plays this title: go there, in place of the player's own page, and let go of this player. */
+  handOver: (to: string) => void
 }
 
 export type PlayerSpec = Held & {
@@ -31,13 +33,14 @@ export type PlayerHostActions = {
   dock: () => void
   expand: () => void
   close: () => void
+  handOver: (to: string) => void
 }
 
 /** What the app can read of the host. */
 export type PlayerHostState = { kind: string; id: string; docked: boolean } | null
 
 const noop = () => {}
-const ActionsContext = createContext<PlayerHostActions>({ register: noop, dock: noop, expand: noop, close: noop })
+const ActionsContext = createContext<PlayerHostActions>({ register: noop, dock: noop, expand: noop, close: noop, handOver: noop })
 const StateContext = createContext<PlayerHostState>(null)
 
 /** The host's actions alone: a page that registers a player uses these, and is not drawn again as the host changes. */
@@ -60,7 +63,13 @@ export function PlayerHost({ children }: { children: ReactNode }) {
   const render = useRef<PlayerSpec['render'] | null>(null)
   const layer = useRef<HTMLDivElement | null>(null)
 
-  useEffect(() => { dispatch({ type: 'route', path: here }) }, [here])
+  // The player that gave its title over is let go once the page has changed: before that, its own page would only hand
+  // it over again.
+  const given = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    dispatch({ type: 'route', path: here, drop: given.current })
+    given.current = undefined
+  }, [here])
 
   const actions = useMemo<PlayerHostActions>(() => {
     // Back to where the viewer came from when that is inside the app, else home.
@@ -85,10 +94,17 @@ export function PlayerHost({ children }: { children: ReactNode }) {
         dispatch({ type: 'close' })
         if (!docked) leave()
       },
+      handOver: (to) => {
+        const { held, docked } = live.current.state
+        if (!held) return
+        given.current = heldKey(held)
+        // From the corner the page underneath is someone's own, so it stays in the history.
+        live.current.navigate(to, { replace: !docked })
+      },
     }
   }, [])
 
-  const view = useMemo<PlayerView>(() => ({ docked: state.docked, dock: actions.dock, expand: actions.expand, close: actions.close }), [state.docked, actions])
+  const view = useMemo<PlayerView>(() => ({ docked: state.docked, dock: actions.dock, expand: actions.expand, close: actions.close, handOver: actions.handOver }), [state.docked, actions])
   const playing = useMemo<PlayerHostState>(() => (state.held ? { kind: state.held.kind, id: state.held.id, docked: state.docked } : null), [state.held, state.docked])
 
   // The docked bar is a landmark: Escape from inside it hands the keys back to the page.

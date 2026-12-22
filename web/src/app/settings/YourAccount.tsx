@@ -20,6 +20,7 @@ import { roleName } from '../roles'
 import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
+import { OwnLimits } from './OwnLimits'
 
 type Problems = { current?: string; password?: string; again?: string }
 
@@ -93,6 +94,12 @@ function Devices({ sessions, failed, reload }: { sessions: Session[] | undefined
       if (s.current) await signOut(); else { await deleteSession(http, s.id); reload(); toast(t('{device} is signed out', { device: s.device })) }
     } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
   }
+  const others = sessions?.filter((s) => !s.current) ?? []
+  const outOthers = async () => {
+    if (!await ask({ title: t('Sign out everywhere else?'), body: t('Every device but this one is signed out, and has to sign in again.'), confirm: t('Sign them out') })) return
+    setBusy('others')
+    try { for (const s of others) await deleteSession(http, s.id); toast(t('Your other devices are signed out')) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(''); reload() }
+  }
   return (
     <Section title={t('Your devices')} desc={t('Where you are signed in. Sign out any you don’t use or don’t know.')}>
       {failed && !sessions ? <LoadFailed what={t('Your devices')} why={why(failed)} retry={reload} />
@@ -103,18 +110,19 @@ function Devices({ sessions, failed, reload }: { sessions: Session[] | undefined
             <Button size="sm" busy={busy === s.id} onClick={() => void out(s)} aria-label={t('Sign out {device}', { device: s.device })}>{t('Sign out')}</Button>
           </Row>
         ))}
+      {others.length > 0 && <div className="app-pad"><Button size="sm" busy={busy === 'others'} onClick={() => void outOthers()}>{t('Sign out the others')}</Button></div>}
     </Section>
   )
 }
 
 // A TV or another browser shows a code; an adult types it here to sign that device in, as themselves or as a kids' or guest
 // account they look after, or to refuse it.
-function Approve() {
+export function Approve({ code: first = '' }: { code?: string }) {
   const { http } = useSession()
   const me = useMe()
   const accounts = useReload(() => listAccounts(http))
   useChanges(['accounts'], accounts.reload)
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(first)
   const [problem, setProblem] = useState('')
   const [found, setFound] = useState<PairingRequest | null>(null)
   const [as, setAs] = useState('')
@@ -313,6 +321,7 @@ export function YourAccount() {
       {adult
         ? <><Password onChanged={sessions.reload} /><TwoStep /></>
         : <Section title={t('Your password')}><p className="set-prose">{t('Ask whoever looks after your account to change your password.')}</p></Section>}
+      {!adult && <OwnLimits />}
       <Devices sessions={sessions.value?.sessions} failed={sessions.failed} reload={sessions.reload} />
       {adult && <Approve />}
     </>

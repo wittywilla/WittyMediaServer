@@ -42,7 +42,7 @@ function controlWords(c: HTMLElement): string {
 // Where a component's role and name are, when it isn't the component's own element.
 const LISTS = new Set(['Shelf', 'Carousel', 'Grid', 'List', 'NumberedRow', 'TrackList'])
 const COLLECTIONS = new Set(['Shelf', 'Carousel', 'Grid'])
-const HELD = new Set([...LISTS, 'Hero', 'Tabs', 'CrossBar', 'WidgetGrid', 'Widget', 'Dock', 'SeasonList', 'Credits', 'Form'])
+const HELD = new Set([...LISTS, 'Hero', 'Tabs', 'CrossBar', 'WidgetGrid', 'Widget', 'Dock', 'SeasonList', 'Credits', 'Form', 'TimeGrid', 'TimeRow'])
 
 export async function readPage(doc: Document, acted: Acted): Promise<Read> {
   const page = document.querySelector<HTMLElement>('[data-type="Page"]')!
@@ -194,7 +194,8 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     const list = LISTS.has(type) ? own(el, '[role=list], ul, ol')[0] : undefined
     const control = type === 'ListItem' ? own(el, 'input, select, textarea, [role=switch], .sdui-control-row button')[0] : undefined
     const code = type === 'QR' ? own(el, '[role=img], svg, img, canvas')[0] : undefined
-    const at = type === 'Page' ? main : strip || list || control || code || own(el, '[data-press]')[0] || el
+    const guide = type === 'TimeGrid' ? own(el, '[role=grid]')[0] : undefined
+    const at = type === 'Page' ? main : guide || strip || list || control || code || own(el, '[data-press]')[0] || el
     const sayRole = at.computedRole
     e.role = LISTS.has(type) && !list ? 'list' : ROLES[sayRole] ?? sayRole
     if (sayRole === 'heading') e.role = `heading ${at.tagName.slice(1)}`
@@ -299,7 +300,8 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
 
     // Buttons, the main one with a star; those under More as well.
     const said1 = (b: Accessible) => (b.dataset.button === 'main' ? '*' : '') + (type === 'FilterBar' ? said(b.computedName) : words(b.querySelector('[data-part=title]') || b))
-    for (const b of own(el, '[data-button]')) buttons.push(said1(b))
+    // A search box's clear button is beside the field, which is what the box is drawn as.
+    for (const b of type === 'SearchBox' ? Array.from(el.closest('form')?.querySelectorAll<Accessible>('[data-button]') || []) : own(el, '[data-button]').filter((x) => !x.classList.contains('sdui-clear'))) buttons.push(said1(b))
     // The rest are under More: open it, read them, close it.
     const pop = own(el, '[aria-haspopup=true]').find((b) => b.closest('.mp-pop'))
     if (pop) {
@@ -310,6 +312,9 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
 
     switch (type) {
       case 'Page': delete e.cards; break
+      // The golden layout leaves out a schedule's logos and preview picture, and that a slot's other lines are one line each.
+      case 'TimeGrid': case 'TimeRow': delete e.image; break
+      case 'TimeSlot': delete lines.subtitle; delete lines.details; break
       case 'Hero': {
         delete text.title; delete lines.title
         if (el.dataset.advance) text.autoAdvance = `${el.dataset.advance} s`
@@ -341,7 +346,7 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
     }
 
     // What a press does is found out when everything has been read: a press can change the page.
-    if (['Card', 'ListItem', 'Banner', 'Button', 'Tab', 'Image', 'Track', 'Notice', 'SearchBox', 'Form'].includes(type) && !(parent?.dataset.type === 'Hero')) {
+    if (['Card', 'ListItem', 'Banner', 'Button', 'Tab', 'Image', 'Track', 'TimeSlot', 'Notice', 'SearchBox', 'Form'].includes(type) && !(parent?.dataset.type === 'Hero')) {
       presses.push(async () => {
         const find = () => document.querySelector<Accessible>(`[data-node="${CSS.escape(id)}"]`)
         if (!find()) { document.querySelector<HTMLElement>('[data-sheet] [aria-haspopup=dialog]')?.click(); await settle() }
@@ -351,7 +356,9 @@ export async function readPage(doc: Document, acted: Acted): Promise<Read> {
           : type === 'Form' ? own(now, '[type=submit]')[0]
             : type === 'Notice' ? own(now, '[data-part=button]')[0]
               : now.matches('a, button, [tabindex]') ? now : own(now, '[data-press]')[0] || own(now, 'input, select, textarea, button, [role=switch]')[0]
-        const does = await press(target, type)
+        // A button that is off does nothing when pressed; what it is for is still said.
+        const pressed = await press(target, type)
+        const does = pressed || (target?.dataset.off ? `command ${target.dataset.off}` : '')
         if (does) e.action = does
       })
     }

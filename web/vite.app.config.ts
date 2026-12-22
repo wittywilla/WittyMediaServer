@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const out = path.join(here, 'dist-app')
 
 // Only what this app uses of web/public: the rest belongs to pages that haven't moved here yet.
-const PUBLIC = ['apple-touch-icon.png', 'favicon.ico', 'fonts', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon.svg', 'manifest.webmanifest']
+const PUBLIC = ['apple-touch-icon.png', 'favicon.ico', 'fonts', 'help-images', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'icon.svg', 'manifest.webmanifest']
 
 function finish(): Plugin {
   return {

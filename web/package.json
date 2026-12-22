@@ -40,6 +40,7 @@
     "test:touch": "node scripts/test-touch.mjs",
     "test:visualizer": "node scripts/test-visualizer.mjs",
     "sdui-sdk:check": "node scripts/sdui-sdk.mjs --check",
+    "test:app": "node scripts/test-app.mjs",
     "test:screens": "node scripts/test-screens.mjs"
   },
   "dependencies": {

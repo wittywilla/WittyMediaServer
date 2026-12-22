@@ -12,7 +12,7 @@
 // WITTY_MODULE=<a WittyModule checkout> reads that checkout instead of GitHub; its HEAD then stands for the branch.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -22,7 +22,9 @@ export const typesFile = join(web, 'src/sdui/screens.ts')
 export const stylesFile = join(web, 'src/sdui/cardStyles.ts')
 export const iconsFile = join(web, 'src/sdui/iconPaths.ts')
 // The font, byte for byte, with its licence: the frame measures text with the same letters the Rust apps draw.
-export const fontFiles = [[pin.font, join(web, 'public/fonts/Inter.woff2')], [pin.fontLicence, join(web, 'public/fonts/Inter-OFL.txt')]]
+export const fontFiles = [[pin.font, join(web, 'public/fonts/Inter.woff2')], [pin.fontLicence, join(web, 'public/fonts/Inter-OFL.txt')],
+  // A guide's own typefaces, fetched only by a page that uses them.
+  ...pin.guideFonts.map((from) => [from, join(web, 'public/fonts', from.endsWith('.txt') ? 'Witty-guide-OFL.txt' : 'Witty-' + basename(from))])]
 
 const local = process.env.WITTY_MODULE || ''
 const git = (...args) => execFileSync('git', ['-C', local, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 })
@@ -116,14 +118,14 @@ async function main(args) {
     writeFileSync(iconsFile, await iconsOf(commit))
     for (const [from, to] of fontFiles) writeFileSync(to, await bytes(commit, from))
     writeFileSync(pinFile, JSON.stringify({ ...pin, commit }, null, 2) + '\n')
-    console.log(`SDUI types, card styles, icons and Inter copied from ${pin.repository} ${commit.slice(0, 9)}`)
+    console.log(`SDUI types, card styles, icons and fonts copied from ${pin.repository} ${commit.slice(0, 9)}`)
     return 0
   }
   if (!args.includes('--check')) { console.error('usage: node scripts/sdui-sdk.mjs --check [--latest] | --update'); return 2 }
   const bad = await wrong()
   if (args.includes('--latest')) { const now = head(); if (now !== pin.commit) bad.push(...(await wrong(now)).map((x) => `${x}, the latest on ${pin.branch}`)) }
   if (bad.length) { console.error(`${bad.join('\n')}\nRun: node scripts/sdui-sdk.mjs --update`); return 1 }
-  console.log(`SDUI types, card styles, icons and Inter are ${pin.repository}'s at ${pin.commit.slice(0, 9)}`)
+  console.log(`SDUI types, card styles, icons and fonts are ${pin.repository}'s at ${pin.commit.slice(0, 9)}`)
   return 0
 }
 

@@ -13,6 +13,7 @@ import { Dialog } from '../ui/Overlay'
 import { useSwitchProfile } from './SwitchProfile'
 import { StandaloneCard } from '../components/StandaloneCard'
 import './switchprofile.css'
+import '../components/screentime.css'
 import { date, t, tn, tx } from '../i18n'
 
 // Screen time, for a profile that has time rules. The server does the deciding and the stopping:

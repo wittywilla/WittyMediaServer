@@ -7,6 +7,16 @@ import type { ItemKind, Playback, Track } from '../api/client.generated'
 /** HLS needs hls.js where the browser doesn't play it itself. */
 export const isHls = (p: Pick<Playback, 'mimeType'>) => /mpegurl/i.test(p.mimeType)
 
+/**
+ * A title a module plays (a disc, with its menus) is answered with that module's page in place of an address to play:
+ * the server has started nothing. `page` is the page when it is one of this app's; null is a route this app can't open.
+ * undefined: an ordinary answer. A route beside an address is only information.
+ */
+export function playedElsewhere(p: Pick<Playback, 'url'> & { route?: string }): string | null | undefined {
+  if (p.url || !p.route) return undefined
+  return /^\/play\/disc\/[\w.-]+\/[^/?#\\]+(\?[^#]*)?$/.test(p.route) ? p.route : null
+}
+
 /** Kinds with no picture to show: the player shows the title and its cover. The contract has `track` (music) today;
  * kinds the server adds later for sound (audiobooks, podcasts, radio) are matched by name until it says so itself. */
 export const soundOnly = (kind: ItemKind | undefined) => !!kind && (kind === 'track' || /audio|song|podcast|radio/i.test(kind))
@@ -36,5 +46,59 @@ export function clock(seconds: number): string {
   return (h ? `${h}:${String(m).padStart(2, '0')}` : String(m)) + ':' + String(r).padStart(2, '0')
 }
 
-/** Where a play action goes in the app: /play/:item, from where the person got to unless it starts over. */
-export const playPath = (item: string, resume: boolean) => `/play/${encodeURIComponent(item)}${resume ? '' : '?from=start'}`
+/** Where playing starts: where the person got to (resume), the start, or a time in seconds. */
+export type PlayFrom = { resume?: boolean; at?: number }
+
+/** The player's own page for an item, without what the address says about where to start. */
+export const playRoute = (item: string) => `/play/${encodeURIComponent(item)}`
+
+/**
+ * Where a play action goes in the app: /play/:item, from where the person got to; `?from=start` to start over (resume
+ * false, or at 0); `?at=` seconds to start at a time. `?mini=1` opens it in the corner, over the page it came from.
+ */
+export function playPath(item: string, from: PlayFrom = {}, mini = false): string {
+  const q = new URLSearchParams()
+  const at = from.at !== undefined && Number.isFinite(from.at) && from.at > 0 ? Math.round(from.at * 1000) / 1000 : undefined
+  if (at !== undefined) q.set('at', String(at))
+  else if (from.resume === false || from.at === 0) q.set('from', 'start')
+  if (mini) q.set('mini', '1')
+  const s = q.toString()
+  return playRoute(item) + (s ? `?${s}` : '')
+}
+
+/** What the player's address asks for: the place to start in milliseconds (undefined: where the person got to), and the corner. */
+export function playFromSearch(search: string): { atMs: number | undefined; mini: boolean } {
+  const q = new URLSearchParams(search)
+  const at = Number(q.get('at'))
+  const atMs = q.get('at') !== null && Number.isFinite(at) && at >= 0 ? Math.round(at * 1000) : q.get('from') === 'start' ? 0 : undefined
+  return { atMs, mini: q.get('mini') === '1' }
+}
+
+/** A stream's own page: its address (a path of this server, serverStream) in the route, so each stream is a page. */
+export const streamRoute = (url: string) => `/stream/${encodeURIComponent(url)}`
+
+/** Where a stream plays in the app: its page, with its title, muted when asked, and `?mini=1` for the corner. */
+export function streamPath(url: string, o: { title?: string; muted?: boolean } = {}, mini = false): string {
+  const q = new URLSearchParams()
+  if (o.title) q.set('title', o.title)
+  if (o.muted) q.set('muted', '1')
+  if (mini) q.set('mini', '1')
+  const s = q.toString()
+  return streamRoute(url) + (s ? `?${s}` : '')
+}
+
+/** What a stream page's address asks for. */
+export function streamFromSearch(search: string): { title?: string; muted: boolean; mini: boolean } {
+  const q = new URLSearchParams(search)
+  const title = q.get('title')?.trim().slice(0, 200)
+  return { ...(title ? { title } : {}), muted: q.get('muted') === '1', mini: q.get('mini') === '1' }
+}
+
+/**
+ * A stream played as it is, in the shape the player plays an answer from the server: no session to tell, no place to
+ * keep, no tracks to choose. HLS when its address says .m3u8 (hls.js where the browser doesn't play HLS itself).
+ */
+export function streamPlayback(url: string): Playback {
+  const hls = /\.m3u8$/i.test(url.split('?')[0])
+  return { id: '', method: 'direct', reasons: [], url, mimeType: hls ? 'application/vnd.apple.mpegurl' : '', positionMs: 0, audioTracks: [], subtitleTracks: [] }
+}

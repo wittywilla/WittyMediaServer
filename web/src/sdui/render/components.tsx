@@ -678,6 +678,9 @@ function HeaderCanvas({ header, doc }: { header: ViewOf<'DetailHeader'>['node'];
 
 // Titles whose cover is square: what stands in for a missing one is square too.
 const SQUARE_KINDS = ['album', 'podcast', 'audiobook']
+// The titles whose page has the music look (music-pages.css): a header tinted by the cover, and the kind over the title.
+const MUSIC_KINDS = ['album', 'playlist', 'artist']
+const musicKind = (kind: string | undefined) => (kind === 'album' ? t('Album') : kind === 'playlist' ? t('Playlist') : kind === 'artist' ? t('Artist') : '')
 
 function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   const page = usePage()
@@ -710,6 +713,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
   // With no backdrop the header is short, and a title with no poster stands a placeholder of its own in the poster's
   // place. Without either column the words have the whole width, never the narrow poster column.
   const stands = !poster && (layout === 'poster' || (!backdrop && layout !== 'compact'))
+  const music = MUSIC_KINDS.includes(p.kind || '')
+  const cover = music ? picture(poster) : ''
   const button = (b: (typeof buttons)[number]) => {
     const step = plan(b.action, { externalLinks: page.layout.externalLinks })
     if (step.do === 'nothing') return null
@@ -722,7 +727,9 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
     return <button key={b.id} type="button" className={cls} aria-pressed={on} data-button={b.primary ? 'main' : ''} data-tv-first={b === primary || undefined} onClick={() => !page.inert && page.act(b.action, view)}>{body}</button>
   }
   return (
-    <div {...drawn(view)} {...stop(view)} className={'sdui-detail layout-' + layout} role="region" aria-label={view.label} style={scopeStyle(view.node)}>
+    <div {...drawn(view)} {...stop(view)} className={'sdui-detail layout-' + layout} data-kind={p.kind || undefined} role="region" aria-label={view.label} style={scopeStyle(view.node)}>
+      {/* The cover once more, large and out of focus, as the header's colour: one still layer (music-pages.css). */}
+      {music && cover && !backdrop && <div className="sdui-music-tint" aria-hidden="true" style={{ '--cover': `url("${cover}")` } as CSSProperties} />}
       {layout !== 'compact' && (
         <div className={'detail-hero' + (backdrop ? '' : ' bare')}>
           <div className="bg" style={backdrop ? { backgroundImage: `url("${backdrop}")` } : undefined} />
@@ -734,6 +741,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
         {poster && <div><div className={'poster' + (poster.aspect === '1/1' ? ' square' : '')}><Picture image={poster} kind={p.kind} title={p.title} /></div></div>}
         {stands && <div><div className={'poster' + (SQUARE_KINDS.includes(p.kind || '') ? ' square' : '')}><Picture image={undefined} kind={p.kind} title={p.title} /></div></div>}
         <div>
+          {music && <p className="sdui-kind-label">{musicKind(p.kind)}</p>}
           {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
           <Facts facts={p.facts} detail={!!slot('detailExtras')} />

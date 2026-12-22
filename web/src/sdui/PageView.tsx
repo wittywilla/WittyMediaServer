@@ -20,6 +20,7 @@ import { t, tn, said, tx, bidi } from '../i18n'
 import { setWords } from './words'
 import { useInSettings } from '../app/shared/settings/open'
 import './sdui.css'
+import './music-pages.css'
 import './play.css'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.

@@ -122,7 +122,11 @@ fn result(f: ly::online::Found) -> api::LyricsResult {
 impl LyricsApi for App {
     async fn get_lyrics(&self, caller: Caller, item_id: String, query: api::GetLyricsQuery) -> Outcome<api::Lyrics> {
         let lyrics = self.lyrics_service()?;
-        let t = self.lyrics_target(&caller, &item_id).await?;
+        let mut t = self.lyrics_target(&caller, &item_id).await?;
+        // What listening works from, when the singer is already on their own.
+        if let Some(path) = t.song.path.clone() {
+            t.song.voice = self.separated_voice(t.song.id, path).await;
+        }
         let settings = self.lyrics_settings().await?;
         let (fetch, again) = (query.fetch == Some(true), query.again == Some(true));
         let a = lyrics.get(&t.song, t.asked, &settings, fetch, again).await.map_err(lyrics_problem)?;

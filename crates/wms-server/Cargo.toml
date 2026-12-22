@@ -28,6 +28,7 @@ wms-db.workspace = true
 wms-diag.workspace = true
 wms-http.workspace = true
 wms-instance.workspace = true
+wms-karaoke.workspace = true
 wms-log.workspace = true
 wms-update.workspace = true
 serde_json.workspace = true

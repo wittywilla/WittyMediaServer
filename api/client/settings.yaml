@@ -33,13 +33,25 @@ paths:
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    KaraokeAutoChoice:
+      type: string
+      description: 'Who may have karaoke made: anyone on first use, only an administrator, or nobody.'
+      enum: [auto, admin, never]
+    KaraokeLibraryChoice:
+      type: string
+      description: 'idle makes karaoke for the whole library while nothing else is going on.'
+      enum: ['off', idle]
+    KaraokeDeviceChoice:
+      type: string
+      description: 'What songs are separated on.'
+      enum: [auto, cuda, rocm, mps, dml, cpu]
     NoPosterChoice:
       type: string
       description: 'What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own).'
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, playback, lyricsLrclib, lyricsMirror, lyricsMusixmatchKeySet]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, playback, lyricsLrclib, lyricsMirror, lyricsMusixmatchKeySet, karaokeAuto, karaokeCacheMb, karaokeLibrary, karaokeDevice]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -63,6 +75,10 @@ components:
         tvdbKeySet: { type: boolean, description: 'Whether there is a TheTVDB key. The key itself is never shown.' }
         tvdbPinSet: { type: boolean, description: 'Whether there is a TheTVDB PIN. The PIN itself is never shown.' }
         guideKeySet: { type: boolean, description: 'Whether there is a programme guide key. The key itself is never shown.' }
+        karaokeAuto: { $ref: '#/components/schemas/KaraokeAutoChoice' }
+        karaokeCacheMb: { type: integer, format: int32, minimum: 100, maximum: 1000000, description: 'The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set.' }
+        karaokeLibrary: { $ref: '#/components/schemas/KaraokeLibraryChoice' }
+        karaokeDevice: { $ref: '#/components/schemas/KaraokeDeviceChoice' }
         updateCheck: { type: boolean, description: 'Whether the server looks for new releases by itself, twice a day. Checking by hand always works.' }
         hwEncoders: { type: string, description: 'Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none.' }
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
@@ -106,6 +122,10 @@ components:
         tvdbKey: { type: string, format: password, maxLength: 512, description: 'A TheTVDB key. Empty takes it away.' }
         tvdbPin: { type: string, format: password, maxLength: 512, description: 'A TheTVDB PIN, for a key a person was given. Empty takes it away.' }
         guideKey: { type: string, format: password, maxLength: 512, description: 'A programme guide key. Empty takes it away.' }
+        karaokeAuto: { $ref: '#/components/schemas/KaraokeAutoChoice' }
+        karaokeCacheMb: { type: integer, format: int32, minimum: 100, maximum: 1000000, description: 'The most the karaoke the server made may take of the disk, in megabytes. 2048 when never set.' }
+        karaokeLibrary: { $ref: '#/components/schemas/KaraokeLibraryChoice' }
+        karaokeDevice: { $ref: '#/components/schemas/KaraokeDeviceChoice' }
         updateCheck: { type: boolean }
         hwEncoders: { type: string, maxLength: 700, description: 'auto, empty, or up to 16 encoder names with commas between them.' }
         remoteControl: { type: boolean }

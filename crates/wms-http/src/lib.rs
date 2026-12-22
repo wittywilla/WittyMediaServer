@@ -9,6 +9,7 @@ mod folders;
 mod host_media;
 mod internet;
 mod live;
+mod midi;
 pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
 mod network;
 mod offline;
@@ -38,6 +39,7 @@ use wms_api::{Auth, Host, Operation, Problem};
 use wms_core::{Core, Origin, Viewer};
 use wms_library::Library;
 
+pub use api::KaraokeSetup;
 pub use api::StartedDisc;
 pub use host_media::{
     Backoff, FileOptions, FileSource, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
@@ -69,6 +71,7 @@ pub struct App {
     subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
+    midi: Arc<std::sync::OnceLock<midi::Midi>>,
     /// How routes of modules are read, for the streams that come from one.
     module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
@@ -81,6 +84,8 @@ pub struct App {
     diag: Option<wms_diag::service::Diag>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
+    /// Karaoke, when the server has it.
+    karaoke: Arc<std::sync::OnceLock<Arc<api::Karaoke>>>,
     /// Song lyrics. Without them, the lyrics routes answer 503.
     lyrics: Option<wms_lyrics::Lyrics>,
     /// How the server reaches a transcode manager.
@@ -177,6 +182,8 @@ impl App {
             modules: None,
             screens,
             lyrics: None,
+            midi: Arc::default(),
+            karaoke: Arc::default(),
             updater: None,
             backup: None,
             diag: None,
@@ -268,6 +275,11 @@ impl App {
     pub fn with_playback(self, playback: Playback) -> App {
         self.enable_playback(playback);
         self
+    }
+
+    /// Sets the folder MIDI songs are played into; without it they can't be heard.
+    pub fn enable_midi(&self, dir: PathBuf) {
+        let _ = self.midi.set(midi::Midi::new(dir));
     }
 
     /// Lets the server convert video from now on, once, for every clone of this app: FFmpeg can be looked for after the

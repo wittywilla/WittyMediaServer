@@ -22,6 +22,8 @@ pub mod download;
 mod error;
 pub mod find;
 pub mod install;
+pub mod keep;
+pub mod packages;
 pub mod pins;
 mod queue;
 mod run;

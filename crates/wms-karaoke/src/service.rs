@@ -28,6 +28,7 @@ use crate::download::Downloader;
 use crate::error::{Error, Result};
 use crate::find::{self, Found, Origin, Search};
 use crate::install;
+use crate::keep;
 use crate::pins;
 use crate::queue::{Pushed, Queue};
 use crate::separate::Separation;
@@ -204,7 +205,7 @@ pub struct State {
     pub separator: &'static str,
     /// Why it can't.
     pub separator_note: String,
-    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-ffmpeg, busy, rate-limited,
+    /// Why nothing can be played: not-a-file, off, admin-only, mono, no-voice, no-ffmpeg, busy, rate-limited,
     /// failed or not-made.
     pub reason: &'static str,
     /// The same for people.
@@ -236,6 +237,7 @@ impl Default for State {
 fn message(reason: &str) -> &'static str {
     match reason {
         "not-a-file" => "This isn't a file in a library, so there is nothing to make a karaoke version from.",
+        "no-voice" => "A MIDI song has nobody singing, so there is nothing to take out. Play it as it is.",
         "off" => "Making karaoke versions is turned off on this server.",
         "admin-only" => "On this server, an administrator makes karaoke versions. Ask them for this song.",
         "mono" => {
@@ -468,7 +470,8 @@ fn mix(stems: &[Stem], item_dir: &Path, media: &Path) -> (&'static str, &'static
         let copy = item_dir.join(stems::APPROX).join(approx::FULL);
         let approximate = i.source == Source::Approximate;
         let full = if approximate && stems::plain(&copy).is_some() { copy } else { media.to_path_buf() };
-        let mime = stem_mime(&full.to_string_lossy());
+        // A MIDI song is played as the WAV file the server makes of it.
+        let mime = if wms_midi::is_midi_name(&full) { "audio/wav" } else { stem_mime(&full.to_string_lossy()) };
         let out = vec![part("full", "full", mime, &full), stem(i, "music")];
         return (if approximate { "approximate" } else { "stems" }, "blend", out);
     }
@@ -515,6 +518,38 @@ impl Karaoke {
 
     fn item_dir(&self, song: &Song) -> PathBuf {
         self.0.config.extras_dir.join(stems::item_key(song.id, &song.path))
+    }
+
+    /// The numbers of the folders holding uploads made for a file like this song's: ask the library
+    /// for their songs' paths and give those to [`Karaoke::adopt`].
+    pub async fn like(&self, song: &Song) -> Result<HashSet<i64>> {
+        let (root, id, media) = (self.0.config.extras_dir.clone(), song.id, song.path.clone());
+        blocking(move || keep::like(&root, id, &media).into_iter().map(|(n, _)| n).collect()).await
+    }
+
+    /// Gives the song the uploads made for its file under another number or path; see [`keep::adopt`].
+    pub async fn adopt(&self, song: &Song, songs: Vec<(i64, PathBuf)>) -> Result<()> {
+        let (root, id, media) = (self.0.config.extras_dir.clone(), song.id, song.path.clone());
+        blocking(move || keep::adopt(&root, id, &media, &songs)).await
+    }
+
+    /// The numbers of the songs that have a folder here: ask the library for their paths and give
+    /// both to [`Karaoke::sweep`].
+    pub async fn folder_songs(&self) -> Result<HashSet<i64>> {
+        let root = self.0.config.extras_dir.clone();
+        blocking(move || keep::folders(&root).into_iter().map(|(id, _)| id).collect()).await
+    }
+
+    /// Clears what was made for songs that are gone; see [`keep::sweep`].
+    pub async fn sweep(&self, listed: HashSet<i64>, songs: Vec<(i64, PathBuf)>) -> Result<()> {
+        let root = self.0.config.extras_dir.clone();
+        blocking(move || keep::sweep(&root, &listed, &songs)).await
+    }
+
+    /// Removes everything kept for a forgotten title; see [`keep::forget`].
+    pub async fn forget(&self, songs: Vec<(i64, PathBuf)>) -> Result<()> {
+        let root = self.0.config.extras_dir.clone();
+        blocking(move || keep::forget(&root, &songs)).await
     }
 
     /// The separator that would be used now: the configured command, else the installed Demucs, else
@@ -717,6 +752,8 @@ impl Karaoke {
             Mode::Admin => ask.admin,
             Mode::Never => false,
         };
+        // A MIDI song has no singing to take out: nothing is made of it.
+        let midi = wms_midi::is_midi_name(&song.path);
         let is_file = tokio::fs::metadata(&song.path).await.is_ok_and(|m| m.is_file());
         let tools = self.0.config.tools.clone();
         let tiny = self.0.config.machine == MachineClass::Tiny;
@@ -726,11 +763,12 @@ impl Karaoke {
         let was_making = queue.holds(&quick_job) || queue.holds(&real_job);
         let (mut quality, mut how, mut parts) = self.current(song, queue.holds(&real_job)).await?;
         let mut want_real =
-            is_file && quality != "stems" && found.is_some() && !tiny && self.failure(&real_job).is_none();
+            is_file && !midi && quality != "stems" && found.is_some() && !tiny && self.failure(&real_job).is_none();
         let mut why = "";
         if let Some(quick) = prepare
             && may
             && is_file
+            && !midi
         {
             if quality.is_empty()
                 && quick
@@ -764,7 +802,7 @@ impl Karaoke {
             want_real &= quality != "stems";
         }
         out.can_improve = want_real && may && !real;
-        if quality != "stems" && found.is_none() {
+        if quality != "stems" && found.is_none() && !midi {
             match self.installable() {
                 Ok(()) => out.separator = "installable",
                 Err((_, why)) => (out.separator, out.separator_note) = ("unsupported", why),
@@ -793,6 +831,8 @@ impl Karaoke {
         let no_real = found.is_none() || tiny;
         let (reason, detail) = if !is_file {
             ("not-a-file", None)
+        } else if midi {
+            ("no-voice", None)
         } else if settings.auto == Mode::Never {
             ("off", None)
         } else if !may {
@@ -844,7 +884,8 @@ impl Karaoke {
 
     /// Starts an upload of one part.
     pub async fn upload(&self, song: &Song, name: &str) -> Result<Upload> {
-        Upload::begin(&self.item_dir(song), name).await
+        let upload = Upload::begin(&self.item_dir(song), name).await?.made_for(&song.path);
+        Ok(upload)
     }
 
     /// Removes an uploaded part. False when none was uploaded.
@@ -881,6 +922,9 @@ impl Karaoke {
             return Ok(LibraryStep::Waiting("the space for karaoke versions is nearly full"));
         }
         for song in songs {
+            if wms_midi::is_midi_name(&song.path) {
+                continue;
+            }
             let job = real_key(&stems::item_key(song.id, &song.path));
             if self.notes().skip.contains(&job) || self.failure(&job).is_some() {
                 continue;

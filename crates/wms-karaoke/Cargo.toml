@@ -23,6 +23,7 @@ tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "r
 tracing.workspace = true
 wms-config.workspace = true
 wms-media.workspace = true
+wms-midi.workspace = true
 wms-net.workspace = true
 wms-scan.workspace = true
 zip.workspace = true

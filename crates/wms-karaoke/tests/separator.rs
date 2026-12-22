@@ -12,6 +12,7 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 
 use common::{Rig, fake_separator, ffmpeg, rig, runs, script, seconds};
+use wms_karaoke::service::Song;
 use wms_karaoke::service::{LibraryStep, Mode};
 use wms_karaoke::{Ask, Error, Found, Origin, Search, Source};
 
@@ -265,4 +266,61 @@ async fn the_configured_command_wins() {
     .await;
     let got = rig.karaoke.separator(false).await.unwrap();
     assert_eq!((got.origin, got.name.as_str()), (Origin::Config, "sep"));
+}
+
+/// A song gets a new number when its library is added again, and another path when it moves: the
+/// uploads follow a file of the same name and size that no song owns, and no other.
+#[tokio::test]
+async fn uploads_follow_their_song_and_two_of_a_name_never_swap() {
+    let rig = rig(|_, _| {}).await;
+    let at = |folder: &str, seconds| {
+        let dir = rig.path().join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        common::song(&dir, "Harbour.flac", seconds)
+    };
+    let (short, long) = (at("one", 1), at("two", 2));
+    for (id, path, name) in [(1, &short, "bass"), (2, &long, "drums")] {
+        let song = Song { id, path: path.clone() };
+        let mut up = rig.karaoke.upload(&song, name).await.unwrap();
+        up.write(&std::fs::read(path).unwrap()).await.unwrap();
+        up.finish().await.unwrap();
+    }
+    let names = |stems: Vec<wms_karaoke::Stem>| stems.iter().map(|s| s.name).collect::<Vec<_>>();
+    let take = async |song: &Song, songs: &[(i64, std::path::PathBuf)]| {
+        rig.karaoke.adopt(song, songs.to_vec()).await.unwrap();
+        names(rig.karaoke.stems(song).await.unwrap())
+    };
+
+    // A copy of a song that is still in the library takes nothing from it.
+    let copy = Song { id: 3, path: at("copy", 1) };
+    std::fs::copy(&short, &copy.path).unwrap();
+    assert_eq!(rig.karaoke.like(&copy).await.unwrap(), [1].into());
+    assert!(take(&copy, &[(1, short.clone())]).await.is_empty());
+
+    // Added again, with each other's numbers.
+    let now = [(2, short.clone()), (1, long.clone())];
+    assert_eq!(take(&Song { id: 2, path: short.clone() }, &now).await, ["bass"]);
+    assert_eq!(take(&Song { id: 1, path: long.clone() }, &now).await, ["drums"]);
+}
+
+/// Sweeping never costs an upload; forgetting that one title does.
+#[tokio::test]
+async fn uploads_go_only_when_their_title_is_forgotten() {
+    let rig = rig(|_, _| {}).await;
+    let extras = rig.path().join("data/media-extras");
+    let song = |id: i64| (id, rig.path().join(format!("{id}.flac")));
+    let folder = |id: i64| extras.join(wms_karaoke::stems::item_key(id, &song(id).1));
+    for (id, name) in
+        [(1, "stems/bass.flac"), (1, "approx/full.m4a"), (2, "stems/bass.flac"), (3, "separated/vocals.m4a")]
+    {
+        let path = folder(id).join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"sound").unwrap();
+    }
+    assert_eq!(rig.karaoke.folder_songs().await.unwrap(), [1, 2, 3].into());
+    rig.karaoke.sweep([1, 2, 3].into(), vec![song(2)]).await.unwrap();
+    assert!(folder(1).join("stems/bass.flac").is_file() && !folder(1).join("approx").exists());
+    assert!(!folder(3).exists() && folder(2).join("stems/bass.flac").is_file());
+    rig.karaoke.forget(vec![song(1)]).await.unwrap();
+    assert!(!folder(1).exists() && folder(2).exists());
 }

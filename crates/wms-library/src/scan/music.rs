@@ -23,6 +23,7 @@ use wms_scan::walk::WalkItem;
 use super::disc::{DiscKind, image_kind};
 use super::index::{Cand, Job};
 use super::job::{R, Runner};
+use super::sound::{apply_midi, read_midi};
 use super::store::{self, Draft, Pic, Run};
 use crate::Error;
 
@@ -162,8 +163,11 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
             p.current = current;
             p.done = done;
         });
-        let probe_paths: Vec<PathBuf> =
-            chunk.iter().filter(|c| c.class == FileClass::Audio).map(|c| c.path.clone()).collect();
+        let probe_paths: Vec<PathBuf> = chunk
+            .iter()
+            .filter(|c| c.class == FileClass::Audio && !wms_midi::is_midi_name(&c.path))
+            .map(|c| c.path.clone())
+            .collect();
         let infos = Box::pin(r.probe_window(probe_paths.clone())).await;
         let mut by_path: HashMap<PathBuf, Option<MediaInfo>> = probe_paths.into_iter().zip(infos).collect();
         let mut jobs = Vec::new();
@@ -176,10 +180,25 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
                 }
                 continue;
             }
+            let midi = if wms_midi::is_midi_name(&c.path) {
+                let path = c.path.clone();
+                match Box::pin(r.blocking(move || read_midi(&path))).await? {
+                    Ok(midi) => Some(midi),
+                    Err(why) => {
+                        r.failed_file(&c.path, &why);
+                        continue;
+                    }
+                }
+            } else {
+                None
+            };
             let info = by_path.remove(&c.path).flatten();
             let path = c.path.clone();
             let native = Box::pin(r.blocking(move || read_tags_file(&path).ok().flatten())).await?;
-            let tags = tags_of(info.as_ref(), native.as_ref().map(|n| &n.tags), &c.path, &r.roots);
+            let mut tags = tags_of(info.as_ref(), native.as_ref().map(|n| &n.tags), &c.path, &r.roots);
+            if let Some(title) = midi.as_ref().map(|m| &m.title).filter(|t| !t.trim().is_empty()) {
+                tags.title = title.trim().to_owned();
+            }
             if cover.is_none() {
                 let d = cover_dir.clone();
                 let found = Box::pin(r.blocking(move || album_cover(&d))).await?;
@@ -198,7 +217,11 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
                     location: c.key(),
                 })
             });
-            jobs.push(track_job(r, &c, info.as_ref(), &tags, embedded, dir_cover));
+            let mut job = track_job(r, &c, info.as_ref(), &tags, embedded, dir_cover);
+            if let Some(midi) = &midi {
+                apply_midi(&mut job.draft, midi);
+            }
+            jobs.push(job);
         }
         Box::pin(r.commit(jobs, Vec::new())).await?;
     }

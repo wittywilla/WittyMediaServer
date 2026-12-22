@@ -3,7 +3,7 @@
 
 //! MIDI files read and played: no sound font, no other program, no download.
 //!
-//! [`Song::parse`] reads a Standard MIDI File (`.mid`, `.midi`) or one wrapped in RIFF (`.rmi`) and
+//! [`Song::parse`] reads a Standard MIDI File (`.mid`, `.midi`, `.kar`) or one wrapped in RIFF (`.rmi`) and
 //! places every event on its sample, following tempo changes. [`Song::render`] gives a
 //! [`Renderer`], which makes 16-bit stereo sound at [`SAMPLE_RATE`] as it is read: it holds a few
 //! dozen voices and no more, and nothing runs while nobody reads. [`Song::write_wav`] writes the
@@ -28,7 +28,7 @@ pub const SAMPLE_RATE: u32 = 44_100;
 #[must_use]
 pub fn is_midi_name(path: &std::path::Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str());
-    ext.is_some_and(|e| ["mid", "midi", "rmi"].iter().any(|m| e.eq_ignore_ascii_case(m)))
+    ext.is_some_and(|e| ["mid", "midi", "kar", "rmi"].iter().any(|m| e.eq_ignore_ascii_case(m)))
 }
 
 #[cfg(test)]

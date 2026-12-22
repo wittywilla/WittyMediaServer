@@ -30,6 +30,15 @@ const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
 /// The playback settings, as JSON.
 const PLAYBACK: &str = "playback";
+const KARAOKE_AUTO: &str = "karaokeAuto";
+const KARAOKE_CACHE_MB: &str = "karaokeCacheMB";
+const KARAOKE_LIBRARY: &str = "karaokeLibrary";
+const KARAOKE_DEVICE: &str = "karaokeDevice";
+/// The room made karaoke versions may take when nothing says, in megabytes.
+pub const KARAOKE_CACHE_DEFAULT_MB: u32 = 2048;
+const KARAOKE_AUTOS: [&str; 3] = ["auto", "admin", "never"];
+const KARAOKE_LIBRARIES: [&str; 2] = ["off", "idle"];
+const KARAOKE_DEVICES: [&str; 6] = ["auto", "cuda", "rocm", "mps", "dml", "cpu"];
 /// The most hardware encoders a list can name.
 const MAX_ENCODERS: usize = 16;
 /// The parents' PIN, hashed as a password is.
@@ -135,6 +144,14 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Who may have karaoke made: `auto` (anyone, on first use), `admin` or `never`.
+    pub karaoke_auto: &'static str,
+    /// The most the karaoke the server made may take of the disk, in megabytes.
+    pub karaoke_cache_mb: u32,
+    /// `idle` to make karaoke for the whole library while nothing else is going on, or `off`.
+    pub karaoke_library: &'static str,
+    /// What songs are separated on: `auto` or a device's name.
+    pub karaoke_device: &'static str,
     /// Direct play, the limits on streams, and how video is converted.
     pub playback: PlaybackSettings,
     /// Whether song lyrics may be looked up online.
@@ -252,6 +269,20 @@ pub struct SettingsChange {
     pub lyrics_mirror: Option<String>,
     /// A Musixmatch key, or empty to take it away.
     pub lyrics_musixmatch_key: Option<String>,
+    /// See [`Settings::karaoke_auto`].
+    pub karaoke_auto: Option<String>,
+    /// See [`Settings::karaoke_cache_mb`]: 100 to 1000000.
+    pub karaoke_cache_mb: Option<u32>,
+    /// See [`Settings::karaoke_library`].
+    pub karaoke_library: Option<String>,
+    /// See [`Settings::karaoke_device`].
+    pub karaoke_device: Option<String>,
+}
+
+/// The one of `allowed` that `value` is, else the first.
+fn one_of(value: Option<String>, allowed: &[&'static str]) -> &'static str {
+    let found = value.and_then(|v| allowed.iter().find(|a| **a == v).copied());
+    found.unwrap_or_else(|| allowed.first().copied().unwrap_or_default())
 }
 
 /// A key as it is kept: trimmed, and no longer than a key is.
@@ -322,6 +353,13 @@ impl Settings {
             lyrics_lrclib: get(c, LYRICS_LRCLIB)?.is_none_or(|v| v != "0"),
             lyrics_mirror: get(c, LYRICS_MIRROR)?.unwrap_or_default(),
             lyrics_musixmatch_key_set: has(c, LYRICS_MUSIXMATCH_KEY)?,
+            karaoke_auto: one_of(get(c, KARAOKE_AUTO)?, &KARAOKE_AUTOS),
+            karaoke_cache_mb: get(c, KARAOKE_CACHE_MB)?
+                .and_then(|v| v.parse().ok())
+                .filter(|mb| (100..=1_000_000).contains(mb))
+                .unwrap_or(KARAOKE_CACHE_DEFAULT_MB),
+            karaoke_library: one_of(get(c, KARAOKE_LIBRARY)?, &KARAOKE_LIBRARIES),
+            karaoke_device: one_of(get(c, KARAOKE_DEVICE)?, &KARAOKE_DEVICES),
         })
     }
 
@@ -491,6 +529,24 @@ impl Core {
             }
             if let Some(on) = change.save_wittyinfo {
                 set(tx, SAVE_WITTYINFO, yes(on))?;
+            }
+            for (key, field, value, allowed) in [
+                (KARAOKE_AUTO, "/karaokeAuto", change.karaoke_auto, &KARAOKE_AUTOS[..]),
+                (KARAOKE_LIBRARY, "/karaokeLibrary", change.karaoke_library, &KARAOKE_LIBRARIES[..]),
+                (KARAOKE_DEVICE, "/karaokeDevice", change.karaoke_device, &KARAOKE_DEVICES[..]),
+            ] {
+                if let Some(value) = value {
+                    if !allowed.contains(&value.as_str()) {
+                        return Err(Error::invalid(field, format!("It is one of: {}.", allowed.join(", "))));
+                    }
+                    set(tx, key, &value)?;
+                }
+            }
+            if let Some(mb) = change.karaoke_cache_mb {
+                if !(100..=1_000_000).contains(&mb) {
+                    return Err(Error::invalid("/karaokeCacheMb", "It is from 100 to 1000000 megabytes."));
+                }
+                set(tx, KARAOKE_CACHE_MB, &mb.to_string())?;
             }
             if let Some(what) = change.no_poster {
                 if !matches!(what.as_str(), "frame" | "title" | "none") {

@@ -189,7 +189,7 @@ Settings and library (back these up; Settings, Backup does it for you)
   ui_config.json, ui_config.*      the layout of pages and menus, and earlier ones
 
 Things you made or added (keep)
-  branding, themes, bumpers, channel-logos, lyrics-corrections, metadata
+  branding, themes, bumpers, channel-logos, metadata
   recordings                       recorded TV, when it's kept here
   backups                          backups the server made
 

@@ -34,6 +34,7 @@ mod queue;
 mod rules;
 mod scan;
 mod search;
+mod songs;
 mod videos;
 mod watch;
 mod wittyinfo;

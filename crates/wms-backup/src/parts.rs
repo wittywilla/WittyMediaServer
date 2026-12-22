@@ -47,8 +47,8 @@ const ALL: [Part; 10] = [
     Part {
         id: LIBRARY,
         label: "Libraries and metadata",
-        desc: "Your libraries, and everything known about what's in them: titles, matches, edits, locks and history. \
-               The media files themselves are never in a backup.",
+        desc: "Your libraries, and everything known about what's in them: titles, matches, edits, locks and history, \
+               and the karaoke stems you uploaded. The media files themselves are never in a backup.",
         default: true,
         needs: &[],
         has_tables: true,
@@ -317,10 +317,11 @@ impl Source {
 
 /// Every folder a backup takes from. Nothing else in the data folder is read: not logs, reports, caches, modules, keys
 /// or certificates.
-pub(crate) fn sources() -> [Source; 8] {
+pub(crate) fn sources() -> [Source; 9] {
     let data = |sub: &'static str| -> fn(&Folders) -> PathBuf {
         match sub {
             "branding" => |f| f.data.join("branding"),
+            "media-extras" => |f| f.data.join("media-extras"),
             "channel-logos" => |f| f.data.join("channel-logos"),
             "bumpers" => |f| f.data.join("bumpers"),
             "metadata" => |f| f.data.join("metadata"),
@@ -338,6 +339,14 @@ pub(crate) fn sources() -> [Source; 8] {
             root: data("channel-logos"),
             check: must_be_picture,
             skip: None,
+        },
+        // Uploaded stems are the owner's only copy. What the server made beside them can be made again.
+        Source {
+            part: LIBRARY,
+            prefix: "media-extras/",
+            root: data("media-extras"),
+            check: uploaded_stem,
+            skip: Some(|rel| !is_uploaded_stem(rel)),
         },
         Source { part: CHANNELS, prefix: "bumpers/", root: data("bumpers"), check: not_a_program, skip: None },
         Source { part: META_FILES, prefix: "metadata/", root: data("metadata"), check: metadata_file, skip: None },
@@ -357,6 +366,22 @@ pub(crate) fn sources() -> [Source; 8] {
             skip: Some(|rel| !MODULE_SETTINGS.contains(&rel)),
         },
     ]
+}
+
+/// Whether a file under `media-extras` is one an administrator uploaded for a song, or the note of which file it was
+/// for: `<song>/stems/<file>`.
+fn is_uploaded_stem(rel: &str) -> bool {
+    let mut parts = rel.split('/');
+    matches!((parts.next(), parts.next(), parts.next(), parts.next()),
+        (Some(_), Some("stems"), Some(file), None) if !file.starts_with('.'))
+}
+
+fn uploaded_stem(rel: &str, head: &[u8]) -> Result<(), &'static str> {
+    let sound = matches!(ext(rel).as_str(), "flac" | "wav" | "m4a" | "mp3" | "ogg" | "opus" | "aac" | "webm" | "mp4");
+    if !sound && !rel.ends_with("/for.txt") {
+        return Err("only sound files belong with a song's stems");
+    }
+    not_a_program(rel, head)
 }
 
 /// The only files taken from the modules folder.

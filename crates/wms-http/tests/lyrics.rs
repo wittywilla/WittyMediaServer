@@ -35,6 +35,20 @@ impl Music {
     }
 }
 
+struct NoDownloads;
+
+impl wms_karaoke::download::Downloader for NoDownloads {
+    fn download<'a>(
+        &'a self,
+        _url: &'a str,
+        _to: &'a std::path::Path,
+        _max: u64,
+        _progress: &'a wms_karaoke::download::OnBytes<'a>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = wms_karaoke::Result<()>> + Send + 'a>> {
+        Box::pin(async { Err(wms_karaoke::Error::Install("no downloads in this test".into())) })
+    }
+}
+
 async fn seed(server: &Server) -> Music {
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(folder.path().join("Paper Lantern.mp3"), b"not really sound").unwrap();
@@ -268,4 +282,56 @@ async fn a_song_is_timed_by_listening_to_it() {
     }
     assert_eq!(a.timing, LyricsTiming::Set);
     assert!((a.offset_ms - 1000).abs() <= 150 && a.timing_ms == Some(a.offset_ms), "{a:?}");
+}
+
+/// A song whose vocals are already on their own is timed from those, not from the mix. Nothing is separated for it.
+#[tokio::test]
+async fn a_separated_voice_is_what_is_listened_to() {
+    let Ok(tools) = wms_media::Tools::locate(wms_media::Locate::default()).await else {
+        eprintln!("no FFmpeg here: skipped");
+        return;
+    };
+    let ffmpeg = tools.ffmpeg.clone();
+    let server = Server::start_lyrics(FixtureFetch::new(), Some(tools.clone())).await;
+    let data = server.data.clone();
+    server.app.enable_karaoke(wms_http::KaraokeSetup {
+        data_dir: data.clone(),
+        extras_dir: data.join("media-extras"),
+        work_dir: data.join("karaoke-work"),
+        command: None,
+        tools: Some(tools),
+        machine: wms_config::MachineClass::Roomy,
+        memory_mb: 16_000,
+        busy: std::sync::Arc::new(|| false),
+        search: wms_karaoke::Search::in_dirs(Vec::new()),
+        downloader: std::sync::Arc::new(NoDownloads),
+    });
+    let owner = server.sign_in("owner").await;
+    let music = seed(&server).await;
+    let lines = [3.0, 7.3, 12.0, 18.5, 23.1, 29.9];
+    let make = |expr: String, to: &std::path::Path| {
+        let source = format!("aevalsrc=exprs='{expr}|{expr}':s=8000:d=36");
+        let made = std::process::Command::new(&ffmpeg)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", &source])
+            .arg(to)
+            .status()
+            .unwrap();
+        assert!(made.success());
+    };
+    // The mix is one unchanging tone, which says nothing about where the lines belong.
+    make("0.5*sin(2*PI*600*t)".into(), &music.song_file());
+    let on: Vec<String> = lines.iter().map(|s| format!("between(t,{},{})", s + 1.0, s + 1.9)).collect();
+    make(format!("0.5*sin(2*PI*600*t)*({})", on.join("+")), &music.folder.path().join("Paper Lantern.vocals.flac"));
+    let lrc: String = lines.iter().map(|s| format!("[00:{s:05.2}]a line\n")).collect();
+    std::fs::write(music.folder.path().join("Paper Lantern.lrc"), lrc).unwrap();
+    let mut a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    for _ in 0..600 {
+        if a.timing != LyricsTiming::Working {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        a = owner.get_lyrics(&music.song, &get(false)).await.unwrap();
+    }
+    assert_eq!(a.timing, LyricsTiming::Set, "{a:?}");
+    assert!((a.offset_ms - 1000).abs() <= 150, "{a:?}");
 }

@@ -226,7 +226,7 @@ pub(super) fn person(v: &Viewer) -> modules::Person {
     let limited = !v.account.role.is_adult();
     modules::Person {
         id: v.account.id,
-        name: v.account.display_name.clone().unwrap_or_else(|| v.account.name.clone()),
+        name: v.account.shown_name().to_owned(),
         admin: v.is_admin(),
         profile: limited.then(|| v.account.role.word().to_owned()),
         // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own

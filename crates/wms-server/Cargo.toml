@@ -27,6 +27,7 @@ wms-scan.workspace = true
 wms-modules.workspace = true
 wms-notify.workspace = true
 wms-share.workspace = true
+wms-play.workspace = true
 wms-db.workspace = true
 wms-p2p.workspace = true
 wms-diag.workspace = true
@@ -53,4 +54,10 @@ name = "wittymediaserver"
 path = "src/main.rs"
 
 [dev-dependencies]
+axum.workspace = true
+sha2.workspace = true
 tempfile.workspace = true
+witty.workspace = true
+witty-api.workspace = true
+witty-engine.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }

@@ -9,13 +9,17 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use crate::{Core, LibraryKind};
+use wms_db::rusqlite::{Connection, Params};
+
+use crate::{Core, Error, LibraryKind};
 
 /// Something that happened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Happened {
     /// An account was deleted.
     AccountDeleted(i64),
+    /// A sign-in ended: its person signed out, it was revoked or ran out, or its account is gone.
+    SessionEnded(i64),
     /// A library was taken off the server.
     LibraryRemoved {
         /// Its number.
@@ -53,6 +57,16 @@ impl Core {
         all.iter().for_each(|f| f(&h));
     }
 
+    /// Sign-ins ended: their open streams close, and everyone who listens hears it. Told once it's written.
+    pub(crate) fn sessions_ended(&self, sessions: &[i64]) {
+        for &session in sessions {
+            self.inner.pairings.forget_session(session);
+            self.inner.activity.forget(session);
+            self.inner.hub.check_session(session);
+            self.happened(Happened::SessionEnded(session));
+        }
+    }
+
     /// One more is playing.
     pub(crate) fn play_started(&self) {
         if self.inner.listeners.playing.fetch_add(1, Ordering::AcqRel) == 0 {
@@ -66,6 +80,13 @@ impl Core {
             self.happened(Happened::Playing(0));
         }
     }
+}
+
+/// Ends the sign-ins the `rest` of the statement picks, and answers which they were.
+pub(crate) fn end_sessions(c: &Connection, rest: &str, with: impl Params) -> Result<Vec<i64>, Error> {
+    let mut q = c.prepare_cached(&format!("DELETE FROM sessions WHERE {rest} RETURNING id"))?;
+    let ended = q.query_map(with, |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(ended)
 }
 
 #[cfg(test)]
@@ -93,5 +114,42 @@ mod tests {
         let heard = heard.lock().expect("heard").clone();
         let removed = Happened::LibraryRemoved { id: library.id, kind: LibraryKind::Movies };
         assert_eq!(heard, [removed, Happened::Playing(1), Happened::Playing(0)], "only the crossings");
+    }
+
+    #[tokio::test]
+    async fn every_way_a_sign_in_ends_is_told() {
+        use crate::{Origin, Role};
+        let folder = tempfile::tempdir().expect("folder");
+        let core = Core::new(wms_db::Db::open(folder.path()).expect("database")).await.expect("core");
+        let heard = Arc::new(Mutex::new(vec![]));
+        let ears = heard.clone();
+        core.listen(move |h| ears.lock().expect("heard").push(h.clone()));
+        let told = || std::mem::take(&mut *heard.lock().expect("heard"));
+        let address = std::net::IpAddr::from([127, 0, 0, 1]);
+        let origin = Origin { address, here: true, home: true, secure: false, proxied: false };
+        let (first, code) = ("a long password", Some(core.setup_code()));
+        let ada = core.create_first_account("Ada", first.into(), "PC".into(), code, origin).await.expect("set up");
+        let ada = core.viewer(&ada.token).await.expect("read").expect("signed in");
+        let again = async |name: &str, password: &str| {
+            let s = core.sign_in(name, Some(password.into()), None, "TV".into(), origin).await.expect("signed in");
+            core.viewer(&s.token).await.expect("read").expect("signed in").session
+        };
+
+        let tv = again("Ada", first).await;
+        core.sign_out(&ada, tv).await.expect("signed out");
+        assert_eq!(told(), [Happened::SessionEnded(tv)], "signed out");
+
+        let tv = again("Ada", first).await;
+        core.change_password(&ada, first.into(), "another password".into(), address).await.expect("changed");
+        assert_eq!(told(), [Happened::SessionEnded(tv)], "the other devices, not this one");
+
+        let sam = core.create_account(&ada, "Sam", Role::Adult, Some(first.into()), None).await.expect("added").id;
+        let tv = again("Sam", first).await;
+        core.reset_password(&ada, sam, "a third password".into()).await.expect("reset");
+        assert_eq!(told(), [Happened::SessionEnded(tv)], "a new password from an administrator");
+
+        let tv = again("Sam", "a third password").await;
+        core.delete_account(&ada, sam).await.expect("deleted");
+        assert_eq!(told(), [Happened::SessionEnded(tv), Happened::AccountDeleted(sam)], "the account went");
     }
 }

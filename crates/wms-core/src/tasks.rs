@@ -13,7 +13,7 @@ use std::{
 use tokio::sync::watch;
 use wms_db::rusqlite::{OptionalExtension, Row, params};
 
-use crate::{Core, Error, Role, Viewer, events::Change, now, settings};
+use crate::{Core, Error, Role, Viewer, events::Change, happened::end_sessions, now, settings};
 
 /// How many tasks the list of what goes on now and went on lately has.
 const RECENT: i64 = 200;
@@ -737,13 +737,15 @@ impl Core {
                     let of = core.clone();
                     let write = core.inner.db.write(move |tx| {
                         crate::activity::prune(tx, &of)?;
-                        let gone = tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now()])?;
+                        let gone = end_sessions(tx, "expires_at <= ?1", [now()])?;
                         trim(tx)?;
                         // Keeps the facts SQLite plans its queries with up to date. It only looks where it has to.
                         tx.execute_batch("PRAGMA optimize")?;
                         Ok::<_, Error>(gone)
                     });
-                    Ok(match write.await? {
+                    let gone = write.await?;
+                    core.sessions_ended(&gone);
+                    Ok(match gone.len() {
                         0 => "There was nothing to clear out.".into(),
                         1 => "Cleared out 1 sign-in that had run out.".into(),
                         n => format!("Cleared out {n} sign-ins that had run out."),

@@ -11,8 +11,8 @@ use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Account, Core, Error, Limits, Role, Settings, accounts, accounts::name_key, events::Change, now, settings, token,
-    two_factor,
+    Account, Core, Error, Limits, Role, Settings, accounts, accounts::name_key, events::Change, happened::end_sessions,
+    now, settings, token, two_factor,
 };
 
 /// How long a session lasts without being used.
@@ -238,7 +238,7 @@ impl Activity {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn forget(&self, session: i64) {
+    pub(crate) fn forget(&self, session: i64) {
         self.lock().remove(&session);
     }
 }
@@ -260,7 +260,6 @@ pub(crate) fn issue(
          VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![account.id, hash(&token), device, now, now + lasts, address, place, via, plain],
     )?;
-    c.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now])?;
     Ok(SignedIn { token, account })
 }
 
@@ -364,12 +363,8 @@ impl Core {
         }
         let signed_in = self.sign_in(name, password, code, device, origin).await?;
         let session = viewer.session;
-        let write = self.inner.db.write(move |tx| {
-            tx.execute("DELETE FROM sessions WHERE id = ?1", [session])?;
-            Ok::<(), Error>(())
-        });
-        write.await?;
-        self.session_ended(session);
+        let write = self.inner.db.write(move |tx| end_sessions(tx, "id = ?1", [session]));
+        self.sessions_ended(&write.await?);
         tracing::info!(from = viewer.account.id, to = signed_in.account.id, "a device switched account");
         Ok(signed_in)
     }
@@ -549,14 +544,11 @@ impl Core {
         }
         let (account, admin) = (viewer.account.id, viewer.is_admin());
         let write = self.inner.db.write(move |tx| {
-            let sql = "DELETE FROM sessions WHERE id = ?1 AND (account_id = ?2 OR ?3)";
-            match tx.execute(sql, params![session, account, admin])? {
-                0 => Err(Error::NotFound),
-                _ => Ok(()),
-            }
+            let whose = "id = ?1 AND (account_id = ?2 OR ?3)";
+            let ended = end_sessions(tx, whose, params![session, account, admin])?;
+            if ended.is_empty() { Err(Error::NotFound) } else { Ok(ended) }
         });
-        write.await?;
-        self.session_ended(session);
+        self.sessions_ended(&write.await?);
         Ok(())
     }
 
@@ -568,17 +560,10 @@ impl Core {
         }
         let (account, session) = (viewer.account.id, viewer.session);
         let write = self.inner.db.write(move |tx| {
-            let ids: Vec<i64> = tx
-                .prepare("SELECT id FROM sessions WHERE account_id = ?1 AND id <> ?2")?
-                .query_map([account, session], |r| r.get(0))?
-                .collect::<Result<_, _>>()?;
-            tx.execute("DELETE FROM sessions WHERE account_id = ?1 AND id <> ?2", [account, session])?;
-            Ok::<_, Error>(ids)
+            end_sessions(tx, "account_id = ?1 AND id <> ?2", [account, session])
         });
         let ids = write.await?;
-        for id in &ids {
-            self.session_ended(*id);
-        }
+        self.sessions_ended(&ids);
         Ok(ids.len())
     }
 
@@ -628,18 +613,9 @@ impl Core {
         if !viewer.is_admin() {
             return Err(Error::NotAllowed("Only an administrator can do this."));
         }
-        let write = self.inner.db.write(move |tx| {
-            let ids: Vec<i64> = tx
-                .prepare("SELECT id FROM sessions WHERE plain_away = 1")?
-                .query_map([], |r| r.get(0))?
-                .collect::<Result<_, _>>()?;
-            tx.execute("DELETE FROM sessions WHERE plain_away = 1", [])?;
-            Ok::<_, Error>(ids)
-        });
+        let write = self.inner.db.write(|tx| end_sessions(tx, "plain_away = 1", []));
         let ids = write.await?;
-        for id in &ids {
-            self.session_ended(*id);
-        }
+        self.sessions_ended(&ids);
         tracing::info!(
             count = ids.len(),
             by = viewer.account.id,
@@ -683,18 +659,10 @@ impl Core {
         }
         let device = device.to_owned();
         let write = self.inner.db.write(move |tx| {
-            const MATCH: &str = "instr(',' || p2p_devices || ',', ',' || ?1 || ',') > 0";
-            let ids: Vec<i64> = tx
-                .prepare(&format!("SELECT id FROM sessions WHERE {MATCH}"))?
-                .query_map([&device], |r| r.get(0))?
-                .collect::<Result<_, _>>()?;
-            tx.execute(&format!("DELETE FROM sessions WHERE {MATCH}"), [&device])?;
-            Ok::<_, Error>(ids)
+            end_sessions(tx, "instr(',' || p2p_devices || ',', ',' || ?1 || ',') > 0", [&device])
         });
         let ids = write.await?;
-        for id in &ids {
-            self.session_ended(*id);
-        }
+        self.sessions_ended(&ids);
         Ok(ids.len())
     }
 
@@ -726,10 +694,9 @@ impl Core {
             if tx.execute(sql, params![hash, account, stored, weak])? == 0 {
                 return Err(Error::WrongPassword);
             }
-            tx.execute("DELETE FROM sessions WHERE account_id = ?1 AND id <> ?2", [account, session])?;
-            Ok(())
+            end_sessions(tx, "account_id = ?1 AND id <> ?2", [account, session])
         });
-        write.await?;
+        self.sessions_ended(&write.await?);
         tracing::info!(account, "a password was changed");
         self.account_changed(account);
         Ok(())
@@ -756,10 +723,9 @@ impl Core {
             if tx.execute(sql, params![hash, id, weak])? == 0 {
                 return Err(Error::NotFound);
             }
-            tx.execute("DELETE FROM sessions WHERE account_id = ?1", [id])?;
-            Ok(())
+            end_sessions(tx, "account_id = ?1", [id])
         });
-        write.await?;
+        self.sessions_ended(&write.await?);
         tracing::info!(account = id, by = viewer.account.id, "a password was reset");
         self.account_changed(id);
         Ok(())
@@ -771,12 +737,6 @@ impl Core {
         self.inner.pairings.forget(account);
         self.tell(Change::Me(account));
         self.inner.hub.check_account(account);
-    }
-
-    fn session_ended(&self, session: i64) {
-        self.inner.pairings.forget_session(session);
-        self.inner.activity.forget(session);
-        self.inner.hub.check_session(session);
     }
 }
 

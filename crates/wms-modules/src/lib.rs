@@ -14,7 +14,8 @@
 //! `<data>/module-events/<id>`, and are delivered at least once and in order.
 //!
 //! Modules transcode through the library's HLS engine once the server gives it ([`Modules::set_transcoding`]), and
-//! read the library through what the server gives with [`Modules::set_library`].
+//! read the library through what the server gives with [`Modules::set_library`]. What they ask about the server itself
+//! comes from what is given with [`Modules::set_server`].
 //!
 //! Modules come from stores (`stores.rs`) or a file, and the manager (`manage.rs`) installs, updates and removes them.
 
@@ -28,6 +29,7 @@ mod manage;
 mod said;
 mod scan;
 mod scan_files;
+mod server_calls;
 mod stores;
 mod transcode;
 mod uploads;
@@ -73,9 +75,11 @@ use wms_db::Db;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
+pub use server_calls::{Answer, Server};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use uploads::{UploadMeta, UploadReader};
 pub use witty_api::Problem as ModuleProblem;
+pub use witty_api::host as host_api;
 pub use witty_api::module::{CheckResult, Identified, Identify, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
@@ -255,6 +259,8 @@ pub(crate) struct Inner {
     transcoding: OnceLock<Transcoding>,
     /// The library, once the server gives it.
     library: OnceLock<Arc<dyn Library>>,
+    /// The server, once it gives itself.
+    server: tokio::sync::SetOnce<Arc<dyn Server>>,
     /// The modules' transcode sessions, by id.
     transcodes: Mutex<HashMap<String, transcode::Owned>>,
     /// The app session each token made for a person's request was made in, and when, so what a module starts for
@@ -469,6 +475,7 @@ impl Modules {
             turned: tokio::sync::watch::Sender::new(()),
             transcoding: OnceLock::new(),
             library: OnceLock::new(),
+            server: tokio::sync::SetOnce::new(),
             transcodes: Mutex::default(),
             tokens: Mutex::default(),
             discs: Mutex::default(),
@@ -968,6 +975,11 @@ impl Modules {
     /// Lets modules read the library, for `getItem` and for transcoding its items. Given once.
     pub fn set_library(&self, l: Arc<dyn Library>) -> Result<(), Error> {
         self.0.library.set(l).map_err(|_| Error::Invalid("the library was given already".into()))
+    }
+
+    /// Answers what modules ask about the server: its libraries, its people, and what and where it is. Given once.
+    pub fn set_server(&self, s: Arc<dyn Server>) -> Result<(), Error> {
+        self.0.server.set(s).map_err(|_| Error::Invalid("the server was given already".into()))
     }
 
     /// A file of a module's transcode session, `name` being the last part of the address `transcode` answered with

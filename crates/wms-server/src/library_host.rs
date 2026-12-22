@@ -546,6 +546,18 @@ impl Catalogue for Shelves {
 /// The server's scans, for modules.
 pub struct Scans(pub wms_library::Scanner);
 
+/// The modules, as the backups tell them that one is about to be made.
+pub struct Backups(pub wms_modules::Modules);
+
+impl wms_backup::ModulesTold for Backups {
+    fn before_backup(&self) -> std::pin::Pin<Box<dyn Future<Output = Vec<wms_backup::ModuleFiles>> + Send + '_>> {
+        Box::pin(async move {
+            let told = self.0.before_backup().await;
+            told.into_iter().map(|p| wms_backup::ModuleFiles { module: p.module, also: p.also }).collect()
+        })
+    }
+}
+
 impl wms_modules::Scans for Scans {
     fn start(&self, library: i64, asker: ScanAsker) -> Answer<'_, i64> {
         use wms_library::{ScanMode, Started};

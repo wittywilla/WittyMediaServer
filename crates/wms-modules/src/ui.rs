@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, atomic::Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use witty_api::{
@@ -17,7 +17,10 @@ use witty_hostkit::routes::Routes;
 use witty_manifest::{Contribution, Manifest};
 use witty_screens as ws;
 
-use crate::{Modules, ROUTE_TIME, Running, asked};
+use crate::{
+    Modules, ROUTE_TIME, Running, asked,
+    failure::{Failure, explain},
+};
 
 /// The most items one call asks a module's data source for, as the Module API says.
 const MOST_ITEMS: usize = 200;
@@ -39,6 +42,12 @@ pub enum Unanswered {
     /// Its program didn't start, or stopped.
     #[error("{0} stopped working. It is started again by itself; if this stays, an administrator can look at its log.")]
     Stopped(String),
+    /// Its program stopped so often that it isn't started again.
+    #[error("{0} kept stopping, so it was turned off. An administrator can turn it on again.")]
+    GaveUp(String),
+    /// It has more to do than it can take on now.
+    #[error("{0} is busy. Try again in a moment.")]
+    Busy(String),
     /// What the module says about it: something for the person to do, such as signing in to a service.
     #[error("{0}")]
     Said(String),
@@ -52,13 +61,17 @@ impl Unanswered {
     /// that start with WM; any other refusal is the module's, in its own words.
     fn of(name: &str, p: &Problem) -> Self {
         let words = if p.detail.is_empty() { &p.title } else { &p.detail };
-        match p.code.as_str() {
-            "WM5004" => Self::Off,
-            "WM5001" | "WM5002" | "WM5003" | "WM5005" => Self::Stopped(name.into()),
-            code if !code.starts_with("WM") && (400..500).contains(&p.status) && !words.is_empty() => {
-                Self::Said(words.clone())
-            }
-            _ => Self::Failed(name.into()),
+        // Its own words say more than any of the host's.
+        if !p.code.starts_with("WM") && (400..500).contains(&p.status) && !words.is_empty() {
+            return Self::Said(words.clone());
+        }
+        match Failure::of(p) {
+            Failure::Off => Self::Off,
+            Failure::Crashed => Self::Stopped(name.into()),
+            Failure::GaveUp => Self::GaveUp(name.into()),
+            Failure::Late => Self::Slow(name.into()),
+            Failure::Busy => Self::Busy(name.into()),
+            Failure::NotAllowed | Failure::Refused | Failure::Failed => Self::Failed(name.into()),
         }
     }
 }
@@ -198,7 +211,7 @@ fn off(id: &str) -> Problem {
 }
 
 fn wrong(what: &str, e: &impl std::fmt::Display) -> Problem {
-    Problem::new(502, "WM3005", "The module's answer is wrong", format!("{what}: {e}"))
+    Problem::new(502, "WM3006", "The module's answer is wrong", format!("{what}: {e}"))
 }
 
 impl Modules {
@@ -284,7 +297,11 @@ impl Modules {
                 cursor: cursor.take(),
                 limit: Some(i64::try_from(most).unwrap_or(i64::MAX)),
             };
-            let answer = client.ui_source(source, &body).await?;
+            let began = Instant::now();
+            let answer = match client.ui_source(source, &body).await {
+                Ok(answer) => answer,
+                Err(e) => return Err(explain(p, began, SOURCE_TIME, e).await),
+            };
             found.total = answer.total.or(found.total);
             found.options.extend(answer.options);
             // The soonest any of them asks for.
@@ -324,7 +341,11 @@ impl Modules {
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }
-        let answer = ModuleClient(l.client(&asked)?.0.within(ROUTE_TIME)).ui_command(command, body).await?;
+        let (client, began) = (ModuleClient(l.client(&asked)?.0.within(ROUTE_TIME)), Instant::now());
+        let answer = match client.ui_command(command, body).await {
+            Ok(answer) => answer,
+            Err(e) => return Err(explain(p, began, ROUTE_TIME, e).await),
+        };
         serde_json::from_value(Value::Object(answer.into_iter().collect()))
             .map_err(|e| wrong(&format!("the command {command:?}"), &e))
     }
@@ -353,6 +374,9 @@ mod tests {
         let of = |status, code: &str| Unanswered::of("Echo", &Problem::new(status, code, "T", "secret detail"));
         assert_eq!(of(404, "WM5004"), Unanswered::Off);
         assert_eq!(of(503, "WM5001"), Unanswered::Stopped("Echo".into()));
+        assert_eq!(of(503, "WM5003"), Unanswered::GaveUp("Echo".into()));
+        assert_eq!(of(503, "WM3005"), Unanswered::Slow("Echo".into()));
+        assert_eq!(of(503, "ECHO3"), Unanswered::Busy("Echo".into()));
         assert_eq!(of(502, "WM3006"), Unanswered::Failed("Echo".into()));
         assert_eq!(of(500, "ECHO1"), Unanswered::Failed("Echo".into()), "a fault of the module's isn't for people");
         assert_eq!(of(409, "ECHO2").to_string(), "secret detail", "what the module says to the person");

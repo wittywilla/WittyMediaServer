@@ -403,6 +403,7 @@ async fn start(
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     scan.give_notes(notify.notes().clone());
     if let Some(m) = &modules {
+        backups.tell_modules(std::sync::Arc::new(library_host::Backups(m.clone())));
         let scans = std::sync::Arc::new(library_host::Scans(scan.scanner.clone()));
         m.set_scans(scans).map_err(|e| std::io::Error::other(e.to_string()))?;
     }

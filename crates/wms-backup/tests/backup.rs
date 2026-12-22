@@ -224,6 +224,94 @@ fn a_backup_turns_no_module_on_and_says_nothing_about_what_one_may_do() {
     assert_eq!(rows(&b, "SELECT name FROM accounts ORDER BY name"), ["boss", "kid"], "nothing else was replaced");
 }
 
+/// Puts a file in a module's data folder.
+fn keeps(f: &Folders, path: &str, what: &[u8]) {
+    let file = f.data.join("module-data").join(path);
+    fs::create_dir_all(file.parent().expect("a folder")).expect("folder");
+    fs::write(file, what).expect("file");
+}
+
+fn kept(f: &Folders, path: &str) -> Option<Vec<u8>> {
+    fs::read(f.data.join("module-data").join(path)).ok()
+}
+
+#[test]
+fn what_modules_keep_in_their_folders_goes_with_a_protected_backup_and_comes_back_whole() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (a, b) = (server(dir.path(), "a", "root"), server(dir.path(), "b", "boss"));
+    for id in ["notes", "secret"] {
+        module(&a, id, "1.0.0", "theirs");
+    }
+    for id in ["notes", "only-here"] {
+        module(&b, id, "1.0.0", "ours");
+    }
+    let sql = |f: &Folders, sql: &str| {
+        Connection::open(f.data.join(wms_db::FILE)).expect("open").execute(sql, []).expect("sql");
+    };
+    sql(&a, "INSERT INTO module_told (module, version, is_on) VALUES ('notes', '1.0.0', 1)");
+    sql(&a, "INSERT INTO module_data_format VALUES ('notes', 3, 0), ('secret', 9, 0)");
+    sql(&b, "INSERT INTO module_data_format VALUES ('notes', 1, 0), ('only-here', 2, 0)");
+    // A database in use: what was written last is still in the file beside it.
+    keeps(&a, "notes/files/one.txt", b"from the backup");
+    let live = a.data.join("module-data/notes/db/notes.db");
+    fs::create_dir_all(live.parent().expect("a folder")).expect("folder");
+    let open = Connection::open(&live).expect("a module's database");
+    open.execute_batch("PRAGMA journal_mode = WAL; CREATE TABLE n (t TEXT); INSERT INTO n VALUES ('kept');")
+        .expect("rows");
+    keeps(&a, "notes/cache/big.bin", b"not worth keeping");
+    keeps(&a, "notes/named/two.txt", b"named by the module");
+    keeps(&a, "notes/files/run.sh", b"#!/bin/sh");
+    keeps(&a, "secret/files/key", b"not for backups");
+    let manifest = a.data.join("modules/secret/1.0.0");
+    fs::create_dir_all(&manifest).expect("folder");
+    fs::write(manifest.join("witty.json"), br#"{"data": {"backup": "none"}}"#).expect("manifest");
+    keeps(&b, "notes/files/old.txt", b"from before");
+    keeps(&b, "only-here/files/mine", b"stays");
+
+    let options = |password: Option<&str>| Options {
+        folders: Some(a.clone()),
+        parts: vec!["modules".into()],
+        password: password.map(Into::into),
+        module_files: vec![wms_backup::ModuleFiles { module: "notes".into(), also: vec!["named/".into()] }],
+        ..Options::default()
+    };
+    // Without a password anyone who finds the file can read it, and a module may keep a key there.
+    let (_, plain) = wms_backup::create(options(None)).expect("created");
+    assert!(!plain.files.iter().any(|f| f.path.starts_with("module-data/")), "{:?}", plain.files);
+
+    let (archive, manifest) = wms_backup::create(options(Some("correct horse"))).expect("created");
+    let mut held: Vec<&str> = manifest.files.iter().filter_map(|f| f.path.strip_prefix("module-data/")).collect();
+    held.sort_unstable();
+    assert_eq!(held, ["notes/db/notes.db", "notes/files/one.txt", "notes/named/two.txt"]);
+    drop(open);
+
+    let areas = [wms_db::core_area(), wms_modules::area()];
+    let inn = wms_backup::inspect(&archive, Some("correct horse"), &b, &areas, &Hooks::default()).expect("inspected");
+    inn.stage(&b, &StageOptions { parts: vec!["modules".into()], hooks: Hooks::default() }).expect("staged");
+    drop(inn);
+    let result = wms_backup::apply(&b).expect("something was waiting");
+    assert!(result.ok, "{}", result.error);
+    assert_eq!(kept(&b, "notes/files/one.txt").as_deref(), Some(&b"from the backup"[..]));
+    assert_eq!(kept(&b, "notes/files/old.txt"), None, "a module's folder is replaced whole");
+    assert_eq!(kept(&b, "only-here/files/mine").as_deref(), Some(&b"stays"[..]), "the backup says nothing about it");
+    let c = Connection::open(b.data.join("module-data/notes/db/notes.db")).expect("open");
+    assert_eq!(c.query_row("SELECT t FROM n", [], |r| r.get::<_, String>(0)).expect("row"), "kept");
+    drop(c);
+    assert_eq!(
+        rows(&b, "SELECT module || ' ' || format FROM module_data_format ORDER BY module"),
+        ["notes 3", "only-here 2"],
+        "each has the shape of the files it has now"
+    );
+    assert_eq!(rows(&b, "SELECT module FROM module_told WHERE restored = 1"), ["notes"], "it is told when it runs");
+
+    // The safety copy has what was there.
+    let copy = wms_backup::safety_copies(&b)[0].name.clone();
+    wms_backup::ask_undo(&b, &copy).expect("asked");
+    assert!(wms_backup::apply(&b).expect("waiting").ok);
+    assert_eq!(kept(&b, "notes/files/old.txt").as_deref(), Some(&b"from before"[..]));
+    assert_eq!(kept(&b, "notes/files/one.txt"), None);
+}
+
 #[test]
 fn settings_of_a_module_that_isnt_here_dont_stop_a_restore() {
     let dir = tempfile::tempdir().expect("dir");
@@ -643,10 +731,12 @@ fn a_scheduled_run_makes_a_backup_and_prunes() {
         ..Default::default()
     };
     let key = wms_backup::Key::derive("long enough").expect("key");
-    let first = wms_backup::schedule::run_once(&a, &schedule, Some(key.clone()), "t", Hooks::default()).expect("made");
+    let first = wms_backup::schedule::run_once(&a, &schedule, Some(key.clone()), "t", Vec::new(), Hooks::default())
+        .expect("made");
     assert!(first.manifest.auto && first.manifest.protected && first.pruned.is_empty());
     std::thread::sleep(std::time::Duration::from_millis(1100));
-    let second = wms_backup::schedule::run_once(&a, &schedule, Some(key), "t", Hooks::default()).expect("made");
+    let second =
+        wms_backup::schedule::run_once(&a, &schedule, Some(key), "t", Vec::new(), Hooks::default()).expect("made");
     assert_eq!(second.pruned.len(), 1);
     assert_eq!(wms_backup::list(&a).len(), 1);
     // The key opens what it made, with the password it came from.

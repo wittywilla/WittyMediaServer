@@ -48,6 +48,7 @@ mod markers;
 mod me;
 mod meta;
 mod metafolder;
+mod module_export;
 pub(crate) mod module_pages;
 mod modules;
 mod music;

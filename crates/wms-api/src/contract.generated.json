@@ -14193,6 +14193,45 @@
         }
       }
     },
+    "/module-exports/{moduleId}": {
+      "get": {
+        "operationId": "exportModuleData",
+        "tags": [
+          "module-export"
+        ],
+        "summary": "Everything a module keeps, as the ZIP the module makes of it.",
+        "description": "For modules whose manifest says data.export. Answers the ZIP as an attachment, never kept by a cache. 404 when the module is off or doesn't give its data as a file; 503 when it doesn't answer.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ZIP.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/modules": {
       "get": {
         "operationId": "listModules",

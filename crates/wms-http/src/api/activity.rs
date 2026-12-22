@@ -19,7 +19,7 @@ fn entries(list: Vec<lib::ReviewEntry>) -> Vec<ReviewEntry> {
     list.into_iter().map(entry).collect()
 }
 
-fn count(n: Option<i32>, default: u32, most: u32) -> u32 {
+pub(super) fn count(n: Option<i32>, default: u32, most: u32) -> u32 {
     n.and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0).unwrap_or(default).min(most)
 }
 

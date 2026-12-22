@@ -347,20 +347,16 @@
     "differs": "the status is asked of the separate BD-J process, so a crashed Java cannot take the module down"
   },
   "route GET /api/brands": {
-    "covered-by": "the studio and network facets of a library (wms-library browse.rs facets, wms-library-screens titles.rs facets_of, PR #1176) + crates/wms-http/tests/screens_library.rs titles_say_what_their_page_is_about",
-    "differs": "drawn as a library page's filter choices; the test asserts the genre and decade facets, not studio or network"
+    "covered-by": "listBrands GET /api/v2/browse/brands + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
   },
   "route GET /api/browse": {
-    "planned": "library: browse with every filter, sort and paging; the browse page source lacks the audio, subtitle, format, edition, disc and platform filters",
-    "by": "RT1-035"
+    "covered-by": "browseTitles GET /api/v2/browse + crates/wms-http/tests/browse.rs: titles_are_found_by_every_filter_and_in_every_order"
   },
   "route GET /api/browse/facets": {
-    "planned": "library: the values of every filter with their counts",
-    "by": "RT1-037"
+    "covered-by": "getBrowseFilters GET /api/v2/browse/filters + crates/wms-http/tests/browse.rs: the_filters_say_how_many_titles_each_value_has"
   },
   "route GET /api/browse/shelves": {
-    "planned": "library: categories, studios, networks, collections and platforms of a library",
-    "by": "RT1-038"
+    "covered-by": "getBrowseShelves GET /api/v2/browse/shelves + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
   },
   "route GET /api/cd-covers/{}": {
     "covered-by": "WittyCD: GET /cds/{id}/cover (crates/wittycd/src/routes.rs) + WittyCD: cover_is_a_picture_for_a_release, crates/wittycd/src/tests/api.rs",
@@ -842,8 +838,7 @@
     "differs": "a page source instead of a list route"
   },
   "route GET /api/shows/networks": {
-    "planned": "library: the TV networks of the shows (the filter exists, no list is tested)",
-    "by": "RT4-048"
+    "covered-by": "listBrands GET /api/v2/browse/brands with kind network + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator"
   },
   "route GET /api/shows/{}": {
     "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source episodes, with the title page's subject and seasons (crates/wms-library-screens/src/titles.rs) + crates/wms-http/tests/screens_library.rs: titles_say_what_their_page_is_about + crates/wms-http/tests/screens_library.rs: the_pages_are_filled_from_the_library",
@@ -858,8 +853,8 @@
     "differs": "part of the title editor; the test asks for an item's choices"
   },
   "route GET /api/shows/{}/credits": {
-    "planned": "library: a show's cast with a season's guest stars; the credits source takes no season",
-    "by": "RT4-053"
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source credits with a season + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a route"
   },
   "route GET /api/tv-sets": {
     "covered-by": "WittyTV module route GET /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
@@ -1146,8 +1141,8 @@
     "by": "RT1-007"
   },
   "route PUT /api/browse/categories": {
-    "planned": "library: arranging a library's categories",
-    "by": "RT1-036"
+    "covered-by": "arrangeCategories PUT and resetCategories DELETE /api/v2/libraries/{libraryId}/categories + crates/wms-http/tests/browse.rs: a_librarys_shelves_and_categories_are_arranged_by_an_administrator",
+    "differs": "reset is a call of its own"
   },
   "route PUT /api/channels/{}": {
     "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"

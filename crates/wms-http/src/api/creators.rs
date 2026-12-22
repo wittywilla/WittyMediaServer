@@ -8,6 +8,7 @@ use http::header;
 use wms_api::{Outcome, Problem, server::CreatorsApi};
 use wms_library as lib;
 
+use super::activity::count;
 use super::*;
 use crate::{App, Caller};
 

@@ -12,7 +12,8 @@ import { media, origin, poster, slot, useHost, type SongTools } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
-import { IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRadio, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconButton } from '../../ui/Button'
 import { listen, voiceSearchAvailable } from '../../voice'
 import { Menu, type MenuEntry } from '../../ui/Menu'
 import { Pop } from '../../ui/Pop'
@@ -1144,8 +1145,10 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
       {(own || (album && tools)) && <div className="actions tl-tools">
         {own && first && <button type="button" className="btn sm primary" onClick={() => void page.act(first.node.action, first)}>{t('Play')}</button>}
         {own && tools && <button type="button" className="btn sm" onClick={() => tools.shuffle(ids)}>{t('Shuffle')}</button>}
-        {album && tools?.liked && <button type="button" className="btn sm" aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>{allLiked ? t('Unlike all') : t('Like all')}</button>}
-        {album && tools && music && <button type="button" className="btn sm" onClick={() => tools.station(ids[0])}>{t('Station')}</button>}
+        {album && tools?.liked && <IconButton size="sm" className="tl-tool" label={allLiked ? t('Unlike all') : t('Like all')} aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>
+          <svg viewBox="0 0 24 24" width="1.2em" height="1.2em" aria-hidden="true" fill={allLiked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2"><path d="M12 20.5C4.5 15.5 3 12 3 8.8A4.8 4.8 0 0112 6.5a4.8 4.8 0 019 2.3c0 3.2-1.5 6.7-9 11.7z" /></svg>
+        </IconButton>}
+        {album && tools && music && <IconButton size="sm" className="tl-tool" label={t('Station')} onClick={() => tools.station(ids[0])}><IconRadio /></IconButton>}
       </div>}
       {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
         <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}

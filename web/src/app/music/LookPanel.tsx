@@ -8,7 +8,7 @@ import { IconCheck, IconClose } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { Switch } from '../../ui/Field'
 import { Cover } from './cover'
-import { ART_STYLES, BACKDROPS, CANVAS_PLACES, setSongLook, VIZ_ART, VIZ_TEXT, type Look, type MusicPrefs } from './look'
+import { ART_STYLES, BACKDROPS, CANVAS_PLACES, DEFAULT_LOOK, setSongLook, VIZ_ART, VIZ_TEXT, type Look, type MusicPrefs } from './look'
 import './lookpanel.css'
 
 type Group = 'art' | 'back' | 'place' | 'vizart' | 'viztext'
@@ -95,6 +95,14 @@ export function LookPanel({ prefs, change, songId, visualizer, close, cover, sma
   const tiles = (label: string, group: Group, value: string, list: readonly unknown[], pick: (id: string) => void) => (
     <Tiles label={label} group={group} value={value} options={opts(list)} pick={pick} cover={cover || undefined} small={smallCover || cover || undefined} />
   )
+  // Back to how it comes: the look in hand (every song's, or this song's own) and, for every song, the choices beside it.
+  const reset = () => (one && songId ? set({ ...DEFAULT_LOOK }) : change({ look: { ...DEFAULT_LOOK }, vizArt: 'off', vizText: 'middle', fade: false }))
+  // Another cover shape and another backdrop out of the ones on offer, never the pair already showing.
+  const other = (ids: string[], now: string) => { const rest = ids.filter((id) => id !== now); return rest.length ? rest[Math.floor(Math.random() * rest.length)] : now }
+  const surprise = () => set({
+    art: other(opts(ART_STYLES).map((o) => o.id), look.art) as Look['art'],
+    backdrop: other(opts(BACKDROPS).map((o) => o.id).filter((id) => id !== 'visualizer' || visualizer), look.backdrop) as Look['backdrop'],
+  })
   return (
     <section className="mu-panel lk" aria-label={t('Look')}>
       <header className="mu-panel-head">
@@ -105,6 +113,10 @@ export function LookPanel({ prefs, change, songId, visualizer, close, cover, sma
         <Button size="sm" aria-pressed={!one} onClick={() => setOne(false)}>{t('Every song')}</Button>
         <Button size="sm" aria-pressed={one} onClick={() => setOne(true)}>{t('This song')}</Button>
       </div>}
+      <div className="mu-row lk-quick">
+        <Button size="sm" onClick={surprise}>{t('Random')}</Button>
+        <Button size="sm" onClick={reset}>{t('Reset to default')}</Button>
+      </div>
       {tiles(t('Cover shape'), 'art', look.art, ART_STYLES, (art) => set({ art: art as Look['art'] }))}
       {tiles(t('Behind'), 'back', look.backdrop, BACKDROPS.filter((x) => opts([x])[0]?.id !== 'visualizer' || visualizer), (backdrop) => set({ backdrop: backdrop as Look['backdrop'] }))}
       {look.backdrop === 'canvas' && tiles(t('Canvas place'), 'place', look.canvasPlace, CANVAS_PLACES, (canvasPlace) => set({ canvasPlace: canvasPlace as Look['canvasPlace'] }))}

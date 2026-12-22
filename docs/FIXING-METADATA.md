@@ -270,9 +270,6 @@ Nothing on this page needs a terminal. When the server won't start, or you'd rat
 
 | Command | What it does |
 |---|---|
-| `wittymediaserver metadata check` | Says what's wrong with the metadata folder's files. See [On the command line](METADATA-FOLDER.md#on-the-command-line) |
-| `wittymediaserver metadata apply --apply` | Applies your edits from that folder |
-| `wittymediaserver metadata undo <batch>` | Takes one apply back |
 | `wittymediaserver doctor --only metadata` | Looks for broken matches, missing artwork, duplicates and unreadable NFO files. See [Repair](REPAIR.md#what-it-checks-and-fixes) |
 | `wittymediaserver doctor remap --from <old> --to <new>` | Tells the server a library's folder moved. See [Moved a drive?](REPAIR.md#moved-a-drive) |
 

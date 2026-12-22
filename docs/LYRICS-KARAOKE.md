@@ -241,10 +241,10 @@ The server makes them by itself when someone opens karaoke ([Karaoke versions, m
 **Your own separator.** One that's installed is found without any of this. To choose the program or its options yourself, tell the server what to run, where it starts, never in Settings: it names a program, and a web session must not be able to choose one. Use `{input}` for the song and `{output}` for an empty folder the parts go in:
 
 ```
-WMS_STEM_SEPARATOR='demucs --two-stems vocals -o {output} {input}'
+WITTY_STEM_SEPARATOR='demucs --two-stems vocals -o {output} {input}'
 ```
 
-or `-stem-separator '…'`, or `"stemSeparator": "…"` in the [config file](CONFIG.md). The line is split into words (quotes keep spaces together) and run without a shell, so a song's name can never be read as a command. When it finishes, the server looks through the output folder, however deep the tool put its files, for audio named `vocals`, `no_vocals` or `accompaniment`, `drums`, `bass` and `other`, checks each really is audio, turns WAV and FLAC parts into AAC so they're quick to send, and keeps them in its own folder. One song may take 45 minutes at most. If the program fails, the task says what it printed.
+or `--stem-separator '…'`, or `stem-separator = '…'` in the [config file](CONFIG.md). The server [doesn't use this setting yet](CONFIG.md#security-switches). The line is split into words (quotes keep spaces together) and run without a shell, so a song's name can never be read as a command. When it finishes, the server looks through the output folder, however deep the tool put its files, for audio named `vocals`, `no_vocals` or `accompaniment`, `drums`, `bass` and `other`, checks each really is audio, turns WAV and FLAC parts into AAC so they're quick to send, and keeps them in its own folder. One song may take 45 minutes at most. If the program fails, the task says what it printed.
 
 Apps ask one thing, `POST /api/v1/media/{id}/karaoke/prepare` when karaoke opens and `GET /api/v1/media/{id}/karaoke` after, and play what it says: see [the client API](CLIENT-API.md#karaoke-that-sets-itself-up). `GET /api/v1/media/{id}/stems` lists the parts a song has.
 

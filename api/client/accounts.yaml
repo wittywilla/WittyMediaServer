@@ -655,6 +655,7 @@ components:
         password: { type: string, format: password, minLength: 8, maxLength: 256 }
         device: { type: string, minLength: 1, maxLength: 100, description: 'What to call this device in the list of sessions.' }
         setupCode: { type: string, maxLength: 64 }
+        acknowledgedLegal: { type: boolean, description: Whether the first-run notice was read and accepted. }
     Credentials:
       type: object
       additionalProperties: false

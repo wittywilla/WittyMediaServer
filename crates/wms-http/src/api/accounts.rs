@@ -219,7 +219,11 @@ impl AccountsApi for App {
         let code = (!trusted).then_some(code.as_str());
         let password = text(body.password);
         let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin.address);
-        Ok(signed_in(made.await.map_err(problem)?).into())
+        let made = made.await.map_err(problem)?;
+        if body.acknowledged_legal == Some(true) {
+            self.core.acknowledge_notice().await.map_err(problem)?;
+        }
+        Ok(signed_in(made).into())
     }
 
     async fn list_sessions(&self, caller: Caller) -> Outcome<SessionList> {
@@ -426,7 +430,8 @@ impl AccountsApi for App {
     }
 
     async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {
-        let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).map_err(problem)?;
+        let made = self.core.start_pairing(&body.device, &body.platform, caller.origin.address).await;
+        let made = made.map_err(problem)?;
         let core::Pairing { id, code, secret, expires_at } = made;
         Ok(Pairing { id, code, secret: secret.into(), expires_at: when(expires_at) }.into())
     }

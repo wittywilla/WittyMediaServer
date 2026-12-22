@@ -303,6 +303,9 @@ impl Service {
 
     /// Everything the backups page shows.
     pub async fn view(&self) -> Result<View, Error> {
+        // The job first: one that ends while the folder is read then still counts as going, and one that has ended has
+        // left everything it made to be read.
+        let job = lock(&self.inner.state).job.clone();
         let inner = self.inner.clone();
         let blocking = tokio::task::spawn_blocking(move || {
             let f = inner.folders();
@@ -312,7 +315,6 @@ impl Service {
         let (files, pending, last, safety, folder_problem, f) =
             blocking.await.map_err(|_| Error::Failed("It broke off.".into()))?;
         let cache = &self.inner.cache;
-        let job = lock(&self.inner.state).job.clone();
         let inspection = self.inspection();
         Ok(View {
             parts: crate::parts(),

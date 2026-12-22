@@ -71,3 +71,6 @@ witty.workspace = true
 witty-engine.workspace = true
 zip.workspace = true
 wms-modules.workspace = true
+sha2.workspace = true
+witty-engine.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }

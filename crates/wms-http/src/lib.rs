@@ -142,6 +142,8 @@ pub struct Caller {
     setup_code: Option<String>,
     /// What the program that asked calls itself.
     agent: Option<String>,
+    /// The server's address as the request named it, such as `http://media-box.lan:9797`.
+    site: Option<String>,
 }
 
 impl Caller {
@@ -443,7 +445,8 @@ impl Host for App {
         // A player that is told to start somewhere else than the start of a file doesn't ask for the rest of it.
         let range = header("range").filter(|_| !request.headers.contains_key(header::IF_RANGE));
         let agent = request.headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(str::to_owned);
-        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match })
+        let site = api::site(&request.headers);
+        Ok(Caller { viewer, origin, token, page, last_event, setup_code, range, agent, if_none_match, site })
     }
 }
 

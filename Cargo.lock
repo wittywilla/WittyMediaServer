@@ -5410,6 +5410,7 @@ dependencies = [
  "tracing",
  "unicode-general-category",
  "wms-db",
+ "wms-update",
 ]
 
 [[package]]

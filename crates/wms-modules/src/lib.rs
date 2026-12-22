@@ -21,6 +21,7 @@ mod events;
 mod host;
 mod scan;
 mod scan_files;
+mod setup_steps;
 mod transcode;
 
 use axum::{
@@ -53,6 +54,7 @@ use wms_db::Db;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
+pub use setup_steps::DeclaredStep;
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::module::{Identified, Identify, JobResult, JobRunWhy, Person};

@@ -353,6 +353,7 @@ impl AccountsApi for App {
         let viewer = caller.viewer()?;
         let session = if session_id == "current" { viewer.session } else { number(&session_id)? };
         self.core.sign_out(viewer, session).await.map_err(problem)?;
+        self.screens.forget(session);
         Ok(().into())
     }
 

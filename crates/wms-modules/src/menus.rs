@@ -90,15 +90,6 @@ impl Modules {
             Ok::<_, crate::Error>(ids)
         });
         let order = order.await?;
-        // The commands each module's screens files give its operations.
-        let mut commands: BTreeMap<(String, String), String> = BTreeMap::new();
-        for brought in self.brought() {
-            for ui in &brought.screens {
-                for c in ui.commands.iter().filter(|c| !c.call.is_empty()) {
-                    commands.entry((brought.module.clone(), c.call.clone())).or_insert_with(|| c.op.clone());
-                }
-            }
-        }
         let on: Vec<(String, Arc<Running>)> = {
             let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
             order.into_iter().filter_map(|id| running.get(&id).cloned().map(|m| (id, m))).collect()
@@ -111,6 +102,10 @@ impl Modules {
                 continue;
             }
             let words = words(&m.dir, &manifest.locales, language);
+            // The command each operation is called by, as the screens files have it before their addresses are filled
+            // in; a module names commands under its own id only.
+            let commands = crate::ui::screens(&module, &m).1;
+            let own = format!("{module}:");
             let said = |text: &str| words.get(text).cloned().unwrap_or_else(|| text.to_owned());
             let entry = |c: &Contribution| {
                 let run = if let Some(view) = c.run.view.as_ref().filter(|v| manifest.views.contains_key(*v)) {
@@ -118,7 +113,8 @@ impl Modules {
                 } else if let Some(page) = &c.run.page {
                     EntryRuns::Page(page.clone())
                 } else {
-                    EntryRuns::Command(commands.get(&(module.clone(), c.run.call.clone()?))?.clone())
+                    let op = commands.get(c.run.call.as_ref()?).filter(|op| op.starts_with(&own))?;
+                    EntryRuns::Command(op.clone())
                 };
                 Some(Entry {
                     module: module.clone(),

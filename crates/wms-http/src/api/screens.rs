@@ -227,7 +227,10 @@ impl ScreensApi for App {
             return Err(no_such_command());
         }
         // The page this person was sent has to have offered it; the command's own handler checks permission again.
-        if !self.screens.offered(viewer.session, &body.screen, &op) {
+        // A list of module entries answered to this session offers its commands too.
+        if !self.screens.offered(viewer.session, &body.screen, &op)
+            && !self.screens.listed(viewer.session, viewer.account.id, &op)
+        {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }

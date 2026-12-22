@@ -612,6 +612,18 @@ impl Screens {
         self.0.offered.has(session, screen, op) || self.0.offered.has(session, MENU, op)
     }
 
+    /// Keeps the commands that a list of module entries (`list`: its menus, or its actions and controls) answered to
+    /// this session and account, so they run as a page's buttons do.
+    pub fn offer_listed(&self, session: i64, account: i64, list: ModuleList, ops: impl IntoIterator<Item = String>) {
+        self.0.offered.list(session, list.slot(account), ops.into_iter().collect());
+    }
+
+    /// Whether a list of module entries last answered to this session and account had the command.
+    pub fn listed(&self, session: i64, account: i64, op: &str) -> bool {
+        let lists = [ModuleList::Menus, ModuleList::Actions];
+        lists.into_iter().any(|l| self.0.offered.has(session, &l.slot(account), op))
+    }
+
     /// A command the server knows: one of the catalogue's, or one an area declared under [`SERVER`].
     pub fn command(&self, op: &str) -> Option<&ws::catalogue::CommandSpec> {
         ws::catalogue::command(op).or_else(|| self.0.commands.get(op))
@@ -1062,6 +1074,25 @@ fn commands(json: &Value, into: &mut Vec<String>) {
             into.push(op.to_owned());
         }
     });
+}
+
+/// One of the two lists of module entries, for [`Screens::offer_listed`].
+#[derive(Debug, Clone, Copy)]
+pub enum ModuleList {
+    /// The menu entries.
+    Menus,
+    /// The buttons of titles and libraries, and the player's controls.
+    Actions,
+}
+
+impl ModuleList {
+    /// Where its commands are kept: no page's id starts with a colon.
+    fn slot(self, account: i64) -> String {
+        match self {
+            ModuleList::Menus => format!(":listed-menus:{account}"),
+            ModuleList::Actions => format!(":listed-actions:{account}"),
+        }
+    }
 }
 
 /// An upload a page offered: its name on the page, the command that takes the file, and what it takes.

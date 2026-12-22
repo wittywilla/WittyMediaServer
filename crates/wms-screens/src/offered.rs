@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Which commands, and which uploads, the last page of each screen offered each session.
+//! Which commands, and which uploads, the last page of each screen (and the last list of module entries) offered
+//! each session.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, PoisonError};
@@ -38,8 +39,17 @@ impl Offered {
             ops: found.into_iter().collect(),
             uploads: uploads.into_iter().map(|u| (u.name.clone(), u)).collect(),
         };
+        self.keep((session, screen.to_owned()), offered);
+    }
+
+    /// Keeps the commands of a list sent to a session, under `slot`, in place of what its last one held. It counts
+    /// against the same bound as a page.
+    pub fn list(&self, session: i64, slot: String, ops: HashSet<String>) {
+        self.keep((session, slot), Page { ops, ..Page::default() });
+    }
+
+    fn keep(&self, key: (i64, String), offered: Page) {
         let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let key = (session, screen.to_owned());
         if s.ops.insert(key.clone(), offered).is_none() {
             s.order.push_back(key);
         }

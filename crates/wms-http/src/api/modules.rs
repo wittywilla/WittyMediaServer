@@ -283,7 +283,19 @@ impl App {
         // Header values are bytes: one that isn't text is no password either.
         let text = |v: &http::HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
         let code = given(CONFIRM_CODE).map(text);
-        let checked = self.core.check_password(viewer, text(password), code, caller.origin.address);
+        self.right_password(caller, viewer, text(password), code).await?;
+        Ok(true)
+    }
+
+    /// Refuses a password, given to confirm something of a module's, that isn't the signed-in account's.
+    pub(super) async fn right_password(
+        &self,
+        caller: &Caller,
+        viewer: &Viewer,
+        password: String,
+        code: Option<String>,
+    ) -> Result<(), Problem> {
+        let checked = self.core.check_password(viewer, password, code, caller.origin.address);
         checked.await.map_err(|e| match e {
             wms_core::Error::WrongPassword => {
                 Problem::new(StatusCode::FORBIDDEN, "WM2011", "That password isn't right")
@@ -291,7 +303,7 @@ impl App {
             }
             other => super::problem(other),
         })?;
-        Ok(true)
+        Ok(())
     }
 
     /// Whether a request that no app session is asked of came from outside the home network.

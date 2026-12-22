@@ -6,7 +6,7 @@
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::ModuleMenusApi};
 use wms_modules::{Entries, Entry, EntryRuns};
-use wms_screens::{kept_from_channels, kept_from_module};
+use wms_screens::{ModuleList, kept_from_channels, kept_from_module};
 
 use super::modules::trouble;
 use crate::{App, Caller};
@@ -53,12 +53,25 @@ impl App {
         all.player_controls.retain(|e| may(e, e.admin));
         Ok(all)
     }
+
+    /// Records the commands of a list as offered to whoever it is answered to.
+    fn offer_listed<'a>(
+        &self,
+        caller: &Caller,
+        list: ModuleList,
+        runs: impl Iterator<Item = &'a ModuleEntryRun>,
+    ) -> Result<(), Problem> {
+        let viewer = caller.viewer()?;
+        let ops = runs.filter_map(|r| r.command.clone());
+        self.screens.offer_listed(viewer.session, viewer.account.id, list, ops);
+        Ok(())
+    }
 }
 
 impl ModuleMenusApi for App {
     async fn list_module_menus(&self, caller: Caller) -> Outcome<ModuleMenuList> {
         let all = self.module_entries(&caller).await?;
-        let menus = all
+        let menus: Vec<ModuleMenu> = all
             .menus
             .into_iter()
             .filter_map(|e| {
@@ -73,12 +86,13 @@ impl ModuleMenusApi for App {
                 })
             })
             .collect();
+        self.offer_listed(&caller, ModuleList::Menus, menus.iter().map(|m| &m.run))?;
         Ok(ModuleMenuList { menus }.into())
     }
 
     async fn list_module_actions(&self, caller: Caller) -> Outcome<ModuleActionList> {
         let all = self.module_entries(&caller).await?;
-        let actions = all
+        let actions: Vec<ModuleAction> = all
             .actions
             .into_iter()
             .filter_map(|e| {
@@ -96,7 +110,7 @@ impl ModuleMenusApi for App {
                 })
             })
             .collect();
-        let player_controls = all
+        let player_controls: Vec<ModulePlayerControl> = all
             .player_controls
             .into_iter()
             .filter_map(|e| {
@@ -112,6 +126,8 @@ impl ModuleMenusApi for App {
                 })
             })
             .collect();
+        let runs = actions.iter().map(|a| &a.run).chain(player_controls.iter().map(|c| &c.run));
+        self.offer_listed(&caller, ModuleList::Actions, runs)?;
         Ok(ModuleActionList { actions, player_controls }.into())
     }
 }

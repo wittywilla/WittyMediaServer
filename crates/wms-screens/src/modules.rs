@@ -279,6 +279,13 @@ impl Screens {
         Ok(self.ui().await?.command(op).is_some_and(|c| !c.module.is_empty() && c.ui_command()))
     }
 
+    /// The method and address of a module's command that one of its own routes answers.
+    pub async fn module_command_route(&self, op: &str) -> Result<Option<(String, String)>, crate::Error> {
+        let ui = self.ui().await?;
+        let routed = ui.command(op).filter(|c| !c.module.is_empty() && !c.path.is_empty());
+        Ok(routed.map(|c| (c.method.clone(), c.path.clone())))
+    }
+
     /// The module whose page this is, if it is one's.
     pub async fn page_module(&self, id: &str) -> Result<Option<String>, crate::Error> {
         if let Some(module) = crate::module_settings::module_of(id) {

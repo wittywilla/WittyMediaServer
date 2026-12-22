@@ -286,3 +286,37 @@ async fn colours_that_are_hard_to_read_are_kept_and_told() {
     let told = theme["nameWarnings"].as_array().unwrap();
     assert!(told.iter().any(|w| w["text"] == "House" && w["ratio"].as_f64().unwrap() < 4.5), "{told:?}");
 }
+
+#[tokio::test]
+async fn the_servers_theme_is_everyones_until_they_choose() {
+    let server = Server::start().await;
+    let (owner, robin) = people(&server).await;
+    assert_eq!(owner.wear("everyone", "paper").await, 204);
+    let (_, theme) = robin.get("/theme").await;
+    assert_eq!((&theme["id"], &theme["scheme"]), (&json!("paper"), &json!("light")));
+    assert!(theme["tokens"]["brandAccent"].is_string(), "the server's name has its accent: {theme}");
+    assert_eq!(robin.wear("me", "midnight").await, 204);
+    assert_eq!(robin.get("/theme").await.1["id"], "midnight");
+    assert_eq!(owner.get("/theme").await.1["id"], "paper");
+    assert_eq!(robin.wear("everyone", "midnight").await, 403);
+    assert_eq!(robin.wear("me", "no-such-theme").await, 422);
+}
+
+/// LAY-036: a theme someone added is unpacked once, and what is in force is worked out once for a request.
+#[tokio::test]
+async fn working_out_a_theme_costs_next_to_nothing() {
+    let server = Server::start().await;
+    let (owner, robin) = people(&server).await;
+    assert_eq!(owner.add("everyone", package("dusk")).await.0, 201);
+    assert_eq!(robin.wear("me", "dusk").await, 204);
+    robin.get("/theme").await;
+    let mut took = Vec::new();
+    for _ in 0..20 {
+        let began = std::time::Instant::now();
+        assert_eq!(robin.get("/theme").await.0, 200);
+        took.push(began.elapsed());
+    }
+    took.sort();
+    // A test build on a busy machine: far above what it takes, far below what unpacking for every request would.
+    assert!(took[10].as_millis() < 150, "half of them took {:?} or more", took[10]);
+}

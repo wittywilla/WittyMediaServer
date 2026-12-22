@@ -45,7 +45,10 @@ fn line(n: usize, c: TitleCreditInput) -> Result<lib::CastLine, Problem> {
             TitleCreditRole::Crew => lib::CastRole::Crew,
             // The contract's checks have refused it already.
             TitleCreditRole::Unknown => {
-                return Err(library_problem(lib::Error::invalid(format!("credits/{n}/role"), "Choose cast, guest or crew.")));
+                return Err(library_problem(lib::Error::invalid(
+                    format!("credits/{n}/role"),
+                    "Choose cast, guest or crew.",
+                )));
             }
         },
         department: c.department.unwrap_or_default(),
@@ -63,12 +66,7 @@ impl App {
 
     /// The answer to a change of the cast, once it is saved beside the media where that is allowed. A failure there is
     /// the file system's trouble, not a reason to refuse what was just kept.
-    async fn credits_saved(
-        &self,
-        viewer: &Viewer,
-        item: i64,
-        batch: String,
-    ) -> Result<TitleCreditsSaved, Problem> {
+    async fn credits_saved(&self, viewer: &Viewer, item: i64, batch: String) -> Result<TitleCreditsSaved, Problem> {
         match self.scan.sources().await {
             Ok(sources) => {
                 if let Err(error) = self.library.save_item_metadata(item, &sources).await {

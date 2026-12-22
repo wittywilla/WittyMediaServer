@@ -93,7 +93,9 @@ fn admin(viewer: &Viewer) -> Result<(), Error> {
 fn editable(c: &Connection, viewer: &Viewer, item: i64) -> Result<Title, Error> {
     items::get(c, viewer, item)?;
     store::load(c, item).map_err(|e| match e {
-        Error::Invalid { .. } => Error::invalid("credits", "Only films, videos, shows and episodes have a cast to edit."),
+        Error::Invalid { .. } => {
+            Error::invalid("credits", "Only films, videos, shows and episodes have a cast to edit.")
+        }
         e => e,
     })
 }
@@ -129,8 +131,8 @@ fn person_of(c: &Connection, n: usize, line: &CastLine) -> Result<(i64, StoredCr
     if let Some(id) = line.person {
         let known: Option<String> =
             c.query_row("SELECT name FROM people WHERE id = ?1", [id], |r| r.get(0)).optional()?;
-        let known = known
-            .ok_or_else(|| Error::invalid(format!("credits/{n}/personId"), "That person isn't here any more."))?;
+        let known =
+            known.ok_or_else(|| Error::invalid(format!("credits/{n}/personId"), "That person isn't here any more."))?;
         if clean::line(&known, 160) == credit.name {
             return Ok((id, credit));
         }

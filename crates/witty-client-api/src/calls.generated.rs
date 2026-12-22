@@ -1104,7 +1104,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["search"])?, query)?, None::<&()>).await
     }
 
-    /// The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.
+    /// The file of a film, an episode, a video, a photo, a book or a comic itself. Range requests are answered.
     ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_item_file_path(&self, item_id: &str) -> Result<String, Error> {
@@ -2650,6 +2650,29 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["me", "player-settings"])?, None::<&()>).await
     }
 
+    /// Play a collection (a playlist), or put it in the queue.
+    pub async fn queue_collection(&self, query: &QueueCollectionQuery, body: &QueueCollection) -> Result<Queue, Error> {
+        self.send(Method::POST, with_query(path(&["queue", "collection"])?, query)?, Some(body)).await
+    }
+
+    /// What the camera noted in a photo, when, with what and where, and its size.
+    pub async fn get_photo_details(&self, item_id: &str) -> Result<PhotoDetails, Error> {
+        self.send(Method::GET, path(&["items", item_id, "photo"])?, None::<&()>).await
+    }
+
+    /// Change a theme that was added, in place.
+    pub async fn change_theme(&self, theme_id: &str, body: &ThemeChange) -> Result<ThemeSummary, Error> {
+        self.send(Method::PATCH, path(&["themes", theme_id, "made"])?, Some(body)).await
+    }
+
+    /// What is saved for everyone about where a look's regions go.
+    pub async fn get_everyone_placements(
+        &self,
+        query: &GetEveryonePlacementsQuery,
+    ) -> Result<EveryonePlacements, Error> {
+        self.send(Method::GET, with_query(path(&["placements", "everyone"])?, query)?, None::<&()>).await
+    }
+
     /// Check a metadata provider's key before it is saved. The key is not kept.
     pub async fn test_metadata_key(&self, body: &ProviderKey) -> Result<ProviderCheck, Error> {
         self.send(Method::POST, path(&["metadata", "test"])?, Some(body)).await
@@ -2996,6 +3019,31 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn upload_for_command_path(&self, query: &UploadForCommandQuery) -> Result<String, Error> {
         with_query(path(&["uploads"])?, query)
+    }
+
+    /// What the server's rules about signing in ask of this account, where it is now.
+    pub async fn get_my_security(&self) -> Result<MySecurity, Error> {
+        self.send(Method::GET, path(&["security", "me"])?, None::<&()>).await
+    }
+
+    /// Who has to use two-factor sign-in on this server.
+    pub async fn get_two_factor_rules(&self) -> Result<TwoFactorRules, Error> {
+        self.send(Method::GET, path(&["security", "rules"])?, None::<&()>).await
+    }
+
+    /// Change who has to use two-factor sign-in. Takes a confirmed session (confirm_needed, then confirmMe).
+    pub async fn change_two_factor_rules(&self, body: &TwoFactorRulesChange) -> Result<TwoFactorRules, Error> {
+        self.send(Method::PATCH, path(&["security", "rules"])?, Some(body)).await
+    }
+
+    /// What an administrator should do something about, beside the weak passwords getSecurity lists.
+    pub async fn list_security_findings(&self) -> Result<SecurityFindingList, Error> {
+        self.send(Method::GET, path(&["security", "findings"])?, None::<&()>).await
+    }
+
+    /// Let one address or account try signing in again at once. clearRemoteLockouts does it for everyone.
+    pub async fn clear_lockout(&self, body: &LockoutChoice) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["security", "lockouts", "clear"])?, Some(body)).await
     }
 
     /// Whether the server is up.
@@ -3502,11 +3550,6 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["tasks", task_id, "retry"])?, None::<&()>).await
     }
 
-    /// The cast and crew of a title, cast first.
-    pub async fn get_item_credits(&self, item_id: &str) -> Result<ItemCredits, Error> {
-        self.send(Method::GET, path(&["items", item_id, "credits"])?, None::<&()>).await
-    }
-
     /// A photo, or a frame of a video, no wider than asked.
     ///
     /// This only makes the address, for the app to open with its own reader.
@@ -3519,6 +3562,31 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_item_original_path(&self, item_id: &str) -> Result<String, Error> {
         path(&["items", item_id, "original"])
+    }
+
+    /// The cast and crew of a title, in order.
+    pub async fn get_title_credits(&self, item_id: &str) -> Result<TitleCredits, Error> {
+        self.send(Method::GET, path(&["items", item_id, "credits"])?, None::<&()>).await
+    }
+
+    /// Write the whole cast and crew of a title by hand, in this order.
+    pub async fn set_title_credits(&self, item_id: &str, body: &TitleCreditsInput) -> Result<TitleCreditsSaved, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "credits"])?, Some(body)).await
+    }
+
+    /// Give a title's cast and crew back to its sources.
+    pub async fn reset_title_credits(&self, item_id: &str) -> Result<TitleCreditsSaved, Error> {
+        self.send(Method::DELETE, path(&["items", item_id, "credits"])?, None::<&()>).await
+    }
+
+    /// The share links that hold a title, newest first.
+    pub async fn list_title_shares(&self, item_id: &str) -> Result<ShareList, Error> {
+        self.send(Method::GET, path(&["items", item_id, "shares"])?, None::<&()>).await
+    }
+
+    /// Which of these titles this account liked or disliked.
+    pub async fn list_my_reactions(&self, query: &ListMyReactionsQuery) -> Result<TitleReactions, Error> {
+        self.send(Method::GET, with_query(path(&["my-reactions"])?, query)?, None::<&()>).await
     }
 
     /// The connection to a separately installed transcode manager.
@@ -3571,5 +3639,10 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_update_installer_path(&self) -> Result<String, Error> {
         path(&["update", "installer"])
+    }
+
+    /// Where the server's settings file is, and what is wrong in it.
+    pub async fn get_settings_file(&self) -> Result<SettingsFile, Error> {
+        self.send(Method::GET, path(&["settings-file"])?, None::<&()>).await
     }
 }

@@ -52,8 +52,7 @@ async fn world() -> World {
 
 impl World {
     async fn person(&self, name: &str, role: Role, limits: Option<Limits>) -> Client<Wire> {
-        let account =
-            NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None };
+        let account = NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None };
         let made = self.owner.create_account(&account).await.unwrap();
         if let Some(limits) = limits {
             self.owner.set_limits(&made.id, &limits).await.unwrap();

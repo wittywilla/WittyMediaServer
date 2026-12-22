@@ -50,9 +50,9 @@ mod rules;
 mod scan;
 mod search;
 mod songs;
-mod told;
 mod title_cast;
 mod title_reactions;
+mod told;
 mod upload;
 mod videos;
 mod watch;
@@ -130,9 +130,9 @@ pub use scan::{
     Started, State, Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
-pub use told::{DescribedBy, Told as ItemTold};
 pub use title_cast::{CastLine, CastRole, MAX_CAST};
 pub use title_reactions::MAX_REACTIONS;
+pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};

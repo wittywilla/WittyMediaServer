@@ -48,9 +48,12 @@ runs:
           echo "RUST_TEST_THREADS=8"
         } >> "$GITHUB_ENV"
         echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-    # Git's bash by its path: PowerShell scripts are turned off on windows-pc, and plain "bash" there is WSL's.
+    # PowerShell scripts are turned off on windows-pc, and plain "bash" there is WSL's: this puts Git's bash first.
     - if: runner.environment == 'self-hosted' && runner.os == 'Windows'
-      shell: '"C:\Program Files\Git\bin\bash.exe" --noprofile --norc -eo pipefail {0}'
+      shell: cmd
+      run: echo C:\Program Files\Git\bin>>"%GITHUB_PATH%"
+    - if: runner.environment == 'self-hosted' && runner.os == 'Windows'
+      shell: bash
       env:
         NAME: ${{ inputs.name }}
       run: |
@@ -65,4 +68,3 @@ runs:
           echo "SCCACHE_SERVER_PORT=$((20000 + $(printf %s "$RUNNER_NAME" | cksum | cut -d' ' -f1) % 10000))"
           echo "CARGO_BUILD_JOBS=8"
         } >> "$GITHUB_ENV"
-        echo 'C:\Program Files\Git\bin' >> "$GITHUB_PATH"

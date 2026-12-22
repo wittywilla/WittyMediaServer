@@ -1278,7 +1278,7 @@ mod tests {
 
     #[test]
     fn the_pages_way_is_the_way_the_list_runs() {
-        let source: Props = serde_json::from_value(serde_json::json!({"type": "browse", "sort": "released"})).unwrap();
+        let source = Props::from_iter([("sort".to_owned(), "released".into())]);
         let turned = |filter: &[(&str, &str)]| {
             let filter = filter.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
             merged(&source, &filter).flag("desc", false)

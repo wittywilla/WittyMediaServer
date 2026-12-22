@@ -893,6 +893,11 @@ async fn library_pages_are_made_for_their_kind() {
             ["filters FilterBar \"\"".to_owned(), format!("all Grid \"\" poster: {titles}")]
         );
     }
+    let films = page_on(&w, "web", "library", json!({"library": "1"})).await.to_string();
+    assert!(
+        films.contains("Best quality") && films.contains("Score at least"),
+        "every order, and the filters with a choice"
+    );
     // LAY-107: music has what was played, then its albums and its artists, a tab each.
     assert_eq!(
         page(3).await,

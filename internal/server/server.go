@@ -620,6 +620,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/share/{token}/hls/{id}/seg/{n}", s.handleShareHLSSegment)
 
 	m.Handle("GET /api/time", a(s.handleServerTime))
+	m.Handle("PUT /api/libraries/{id}/main", s.requireAdmin(s.handleLibraryShowMain))
 	s.useScanModules()
 	s.diagnoseRoutes(m)
 	s.metaFolderRoutes(m)

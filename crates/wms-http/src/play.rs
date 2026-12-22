@@ -116,6 +116,8 @@ pub(crate) struct PlayRules {
     pub video_args: Vec<String>,
     /// The owner's own output options.
     pub output_args: Vec<String>,
+    /// A weak computer: the least work wherever there's a choice.
+    pub low_power: bool,
 }
 
 /// The preset, the constant quality and the rate of the sound that these settings come to.
@@ -164,6 +166,7 @@ impl PlayRules {
             crf,
             video_args: expert("videoArgs", &p.video_args),
             output_args: expert("outputArgs", &p.output_args),
+            low_power: p.low_power,
         }
     }
 
@@ -211,6 +214,15 @@ impl PlayRules {
         Limits {
             max_height: smallest(self.limits.max_height, remote.max_height),
             max_kbps: smallest(self.limits.max_kbps, remote.max_kbps),
+        }
+    }
+
+    /// What a module wants played, held to this height, and made the light way when the owner says the computer is weak.
+    pub(crate) fn disc_media(&self, media: &wms_play::disc::Media, height: u32) -> wms_play::disc::Media {
+        wms_play::disc::Media {
+            max_height: i64::from(height),
+            low_power: media.low_power || self.low_power,
+            ..media.clone()
         }
     }
 
@@ -799,7 +811,14 @@ mod tests {
             crf: 20,
             video_args: Vec::new(),
             output_args: Vec::new(),
+            low_power: false,
         };
+        let media = |low_power| wms_play::disc::Media { low_power, ..Default::default() };
+        assert!(!rules.disc_media(&media(false), 480).low_power);
+        assert!(rules.disc_media(&media(true), 480).low_power, "a module may ask for it");
+        rules.low_power = true;
+        let made = rules.disc_media(&media(false), 480);
+        assert!(made.low_power && made.max_height == 480, "and the owner decides it for every disc");
         let lines = |max_height| Limits { max_height, max_kbps: 0 };
         let (height, quality) = rules.for_disc(false, lines(0));
         assert_eq!((height, quality.max_rate, quality.audio_rate.as_deref()), (480, None, Some("256k")));

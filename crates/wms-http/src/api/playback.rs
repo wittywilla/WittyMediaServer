@@ -1111,7 +1111,7 @@ impl App {
         let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?).held_to(theirs);
         let asked = plan::Limits { max_height: u32::try_from(media.max_height).unwrap_or(0), max_kbps: 0 };
         let (height, quality) = rules.for_disc(false, asked);
-        let media = wms_play::disc::Media { max_height: i64::from(height), ..media.clone() };
+        let media = rules.disc_media(media, height);
         let (login, account) = (viewer.session, viewer.account.id);
         self.launch_disc(account, login, playing, &media, listed, from_seg, &shown, &id, quality).await?;
         let url = address(&id, "master.m3u8");

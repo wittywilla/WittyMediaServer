@@ -124,7 +124,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 129 | 40 | 472 | 0 | 154 |  |
+| `internal/server` | 164 | core | 129 | 39 | 473 | 0 | 154 |  |
 | `internal/library` | 152 | library | 7 | 4 | 120 | 1 | 1 |  |
 | `internal/modules` | 85 | core | 15 | 7 | 28 | 0 | 20 |  |
 | `internal/server` | 56 | library | 108 | 16 | 114 | 0 | 5 |  |
@@ -140,7 +140,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/diagnose` | 26 | system | 0 | 0 | 15 | 0 | 1 |  |
 | `internal/libtranscode` | 22 | library | 0 | 0 | 34 | 0 | 1 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
-| `internal/server` | 19 | wittytv | 103 | 1 | 2 | 0 | 0 |  |
+| `internal/server` | 19 | wittytv | 103 | 0 | 3 | 0 | 0 |  |
 | `internal/update` | 19 | system | 1 | 0 | 19 | 1 | 0 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
 | `internal/db` | 17 | core | 1 | 0 | 12 | 0 | 6 |  |

@@ -38,7 +38,7 @@ import { useLike } from './useLike'
 import { AddToPlaylist } from './Playlist'
 import { collapsedKept, keepCollapsed } from './prefs'
 import { SoundPanel } from './SoundPanel'
-import { useVisualizer, VisualizerSlot } from './VisualizerSlot'
+import { useVisualizer, useVisualizerWithPlayer, VisualizerSlot } from './VisualizerSlot'
 import { QueuePanel } from './QueuePanel'
 import { SPEEDS, useEngine, type Engine } from './useEngine'
 import '../player/player.css'
@@ -124,6 +124,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     if (itemId && prefs.songLooks[itemId]?.backdrop) change({ songLooks: { ...prefs.songLooks, [itemId]: { ...prefs.songLooks[itemId], backdrop } } })
     else change({ look: { ...prefs.look, backdrop } })
   }
+  useVisualizerWithPlayer(http, canVisual && !view.docked, () => { if (!visual) setVisual(true) })
   const picture = entry?.picture ? BASE + getPicturePath(entry.picture, { w: 720 }) : ''
   const colour = useArtColour(view.docked ? '' : picture)
   const wantsCanvas = !view.docked && (panel === 'karaoke' ? prefs.karBehind === 'canvas' : look.backdrop === 'canvas' || (visualizing && prefs.vizArt === 'canvas'))

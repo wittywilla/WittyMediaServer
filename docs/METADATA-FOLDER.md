@@ -22,7 +22,7 @@ It's the `metadata` folder inside the [data folder](CONFIG.md#folders-the-server
 
 It's empty until you export it. The server doesn't read it until you apply it. Your titles are in the server's database, and these files are only a copy to edit.
 
-There are two other things that sound similar. Artwork the server has saved is somewhere else (the `metadataDir` setting), and files beside your media are [different again](#files-beside-your-media).
+There are two other things that sound similar. Artwork the server has saved is somewhere else, and files beside your media are [different again](#files-beside-your-media).
 
 ## Fixing something, step by step
 
@@ -85,7 +85,7 @@ Anything in this folder is safe. Here's what happens with each.
 
 Leave the first four lines of a file alone (`wittyMetadata`, `target`, `id` and `path`). They say what the file is for, and the server uses them to catch mix-ups.
 
-**The rest of the data folder is different.** Don't edit `wms.db`, which is the server's database, or the folders beside this one. Use [Repair](REPAIR.md) instead, and make a [backup](BACKUP.md) before anything risky. A backup includes this folder too.
+**The rest of the data folder is different.** Don't edit `server.db`, which is the server's database, or the folders beside this one. Use [Repair](REPAIR.md) instead, and make a [backup](BACKUP.md) before anything risky. A backup includes this folder too.
 
 ## What a file looks like
 

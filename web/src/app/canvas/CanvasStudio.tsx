@@ -178,7 +178,8 @@ function One({ title }: { title: Item }) {
         <h3>{picked.kind === 'current' ? t('The part that loops') : picked.kind === 'device' ? picked.file.name : picked.kind === 'server' ? picked.item.title : t('This title’s own video')}</h3>
         {tooShort ? <p role="alert">{t('That video is too short to loop.')}</p> : len > 0 ? <>
           <LoopEditor duration={len} value={range} onChange={setRange} min={picked.kind === 'current' ? 0.5 : GEN_MIN_SEC} max={picked.kind === 'current' ? len : Math.min(GEN_MAX_SEC, len)}
-            url={picked.kind === 'device' ? picked.url : picked.kind === 'current' ? canvasSrc(title.id, c.stamp) : seen} />
+            url={picked.kind === 'device' ? picked.url : picked.kind === 'current' ? canvasSrc(title.id, c.stamp) : seen}
+            frames={picked.kind === 'self' ? title.id : picked.kind === 'server' ? picked.item.id : undefined} />
           {(picked.kind === 'self' || picked.kind === 'server') && <Times key={picked.kind} range={range} set={setRange} duration={len} />}
         </> : <p role="status">{t('How long this video is isn’t known.')}</p>}
         {picked.kind !== 'current' && <label className="cv-check"><input type="checkbox" checked={fade} onChange={(e) => setFade(e.target.checked)} /> {t('Blend the end into the start, so the loop has no jump')}</label>}

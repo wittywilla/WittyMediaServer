@@ -4,7 +4,7 @@
 //! What an account did and what follows from it: watch statistics, Year in review, what to continue, what is next,
 //! what is recommended, the For You feed, likes, plays and recent searches.
 
-use jiff::{Span, Zoned};
+use jiff::{Span, ZonedDateTime};
 use wms_api::{Outcome, Problem, server::ActivityApi};
 use wms_library as lib;
 
@@ -30,7 +30,7 @@ impl ActivityApi for App {
     }
 
     async fn get_year_in_review(&self, caller: Caller, query: GetYearInReviewQuery) -> Outcome<YearReview> {
-        let year = query.year.map_or_else(|| i64::from(Zoned::now().year()), i64::from);
+        let year = query.year.map_or_else(|| i64::from(ZonedDateTime::now().year()), i64::from);
         let r = self.library.year_in_review(caller.viewer()?, year).await.map_err(library_problem)?;
         Ok(YearReview {
             year: i32::try_from(r.year).unwrap_or_default(),
@@ -92,7 +92,7 @@ impl ActivityApi for App {
         let from_day = query
             .days
             .filter(|d| *d > 0)
-            .and_then(|d| Zoned::now().date().checked_sub(Span::new().days(i64::from(d))).ok())
+            .and_then(|d| ZonedDateTime::now().date().checked_sub(Span::new().days(i64::from(d))).ok())
             .map_or(0, lib::day_number);
         let asked = lib::WatchQuery {
             account: (!everyone).then_some(viewer.account.id),

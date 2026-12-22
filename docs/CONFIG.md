@@ -87,7 +87,7 @@ Every setting is optional. Most can be given three ways, and the strongest wins:
 | `log-level` | `--log` | `WITTY_LOG` | `error`, `warn`, `info`, `debug`, `off`, or a filter such as `info,wms_http=debug`. Default: `info` |
 | `ffmpeg` | `--ffmpeg` | `WITTY_FFMPEG` | Use this FFmpeg program. Default: the one that comes with the server, or the one on the path |
 | `ffprobe` | `--ffprobe` | `WITTY_FFPROBE` | The same, for ffprobe |
-| `max-transcodes` | `--max-transcodes` | `WITTY_MAX_TRANSCODES` | How many videos may be transcoded at once, 1 or more. Default: `4`. **Not used yet** |
+| `max-transcodes` | `--max-transcodes` | `WITTY_MAX_TRANSCODES` | How many videos may be transcoded at once, 1 or more. Default: `4`. |
 | `max-connections` | `--max-connections` | `WITTY_MAX_CONNECTIONS` | How many connections can be open at once, on every port together. One address can hold 128 of them, except this computer and trusted reverse proxies, and 64 more are kept for the home network. At least 16. Default: `2048` |
 | `p2p-port` | `--p2p-port` | `WITTY_P2P_PORT` | The port for private connections away from home (**Settings → Remote access**), UDP and TCP: 0, or 1024 to 65535. Set it when the port has to be known in advance, as in a container. It wins over the one in Settings. Default: `0`, chosen when they're first turned on |
 | `public-url` | `--public-url` | `WITTY_PUBLIC_URL` | The address people use from outside your home, with `http://` or `https://`. Naming it also lets devices away from home in. An address set in **Settings → Remote access** is used first |
@@ -120,8 +120,28 @@ These are here, and not only in Settings, on purpose. Each one changes what some
 | `allow-network-paths` | `--allow-network-paths` | `WITTY_ALLOW_NETWORK_PATHS` | Lets settings changed from another device name a network share, such as `\\nas\media`, or a device path. Reaching a share signs in there with the server's own account |
 | `remote-access` | `--remote-access` | `WITTY_REMOTE_ACCESS` | Allows connections from outside your home without using **Settings → Remote access**, for a server nobody can reach from a home network first. See [Remote access](REMOTE.md) |
 | `trusted-proxies` | `--trusted-proxies` | `WITTY_TRUSTED_PROXIES` | Reverse proxies whose forwarded address is believed: addresses or networks, separated by commas. Added to the ones in **Settings → Remote access** |
+| `local-module-store` | `--local-module-store` | none | A folder with a signed module catalogue and its packages, offered as a module store: see [Modules from a folder](#modules-from-a-folder) |
+| `local-module-store-key` | `--local-module-store-key` | none | The key that folder's catalogue is signed with (`ed25519:…`). Without it, this project's own key |
 | `gaming-custom-cores` | `--gaming-custom-cores` | `WITTY_GAMING_CUSTOM_CORES` | Lets custom game cores be turned on. **Not used yet** |
-| `stem-separator` | `--stem-separator` | `WITTY_STEM_SEPARATOR` | A program that splits a song into its parts for karaoke, with `{input}` and `{output}`. **Not used yet** |
+| `stem-separator` | `--stem-separator` | `WITTY_STEM_SEPARATOR` | A program that splits a song into its parts for karaoke, with `{input}` and `{output}`. |
+
+### Modules from a folder
+
+For a computer that can't reach a store on the network, or to try modules before publishing them, a folder can be a module store. It holds `catalog.json`, its signature `catalog.json.sig`, and the packages. A package is read from the folder when the catalogue names it by a path inside the folder, or by an address ending in a file name the folder has. With the SDK's `witty` program:
+
+```bash
+witty catalog add --catalog /srv/modules/catalog.json /srv/modules/*.wmod
+witty catalog sign --catalog /srv/modules/catalog.json --key store.key
+```
+
+Then put these in `config.toml` (or give the flags), with the public key `sign` printed, and restart:
+
+```toml
+local-module-store = "/srv/modules"
+local-module-store-key = "ed25519:..."
+```
+
+**Settings → Modules** offers what is in it. Signatures, sizes, digests and the question of what a module may do are checked as for any store. A folder can't be named from the web app, only here, and it leaves the list when you take these lines out.
 
 ## Variables with no setting
 

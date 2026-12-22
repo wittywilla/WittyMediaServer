@@ -73,7 +73,6 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("menuLanguage", json!("de"), json!("not a code!")),
         ("audioLanguage", json!("ja"), json!("x".repeat(13))),
         ("subtitleLanguage", json!("pt-BR"), json!("\u{e9}")),
-        ("theme", json!("midnight"), json!("neon")),
         ("timeZone", json!("Europe/London"), json!("Mars/Olympus")),
         ("maxHeight", json!(1080), json!(4321)),
         ("maxSpeed", json!(8), json!(17)),
@@ -99,6 +98,7 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("insertSound", json!(false), json!(null)),
         ("moduleUpdateCheck", json!("1"), json!("2")),
         ("moduleAutoInstall", json!(true), json!("1")),
+        ("allowDeletingFiles", json!(true), json!("x")),
         ("uploads", json!(false), json!("x")),
         ("uploadMaxMb", json!(512), json!(0)),
         ("uploadAccountMb", json!(0), json!(1_073_741_825_i64)),
@@ -142,7 +142,7 @@ async fn every_setting_is_served_with_its_default() {
             assert!(!now.values.contains_key(d.key), "{} is a secret and is never listed", d.key);
         } else {
             let shown = now.values.get(d.key).unwrap_or_else(|| panic!("{} is not served", d.key));
-            let expected = if d.key == "theme" { json!("default") } else { d.show(None) };
+            let expected = d.show(None);
             assert!(same(shown, &expected), "{}: {shown}", d.key);
         }
     }

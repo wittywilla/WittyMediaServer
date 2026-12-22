@@ -11,6 +11,7 @@ import { t } from '../../i18n'
 import { fetchNavigation, keptNavigation } from '../../sdui/client'
 import { act, hrefFor } from '../../sdui/frame/act'
 import FrameView from '../../sdui/frame/FrameView'
+import { useFrameDocument } from '../../sdui/frame/pageDocument'
 import type { Stop } from '../../sdui/frame/scene'
 import { useFrame } from '../../sdui/frame/useFrame'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
@@ -49,11 +50,21 @@ function MenuFrame({ children }: { children: ReactNode }) {
     fetchNavigation(device).then((m) => { if (on) setMenu(m) }, (e) => { if (on) setFailed(e) })
     return () => { on = false }
   }, [device, tries])
+  // The look's id is on <html> too, where the theme engine's finishes are (html[data-experience=…] in finish.css and a
+  // look's own file never matched without it), and off again when the frame goes (signing out).
+  const experience = menu?.shell?.experience || ''
+  useEffect(() => {
+    if (!experience) return
+    const root = document.documentElement
+    root.dataset.experience = experience
+    return () => { delete root.dataset.experience }
+  }, [experience])
   const mark = server.mark.kind !== 'image' ? server.mark.shown : ''
   const tv = useTvMode()
   // A TV's bar holds four tabs; the rest go under More.
   const shown = useMemo(() => (tv && menu ? tvMenu(menu) : menu), [tv, menu])
-  const frame = useFrame(shown, undefined, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
+  const page = useFrameDocument()
+  const frame = useFrame(shown, page, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
   const { tab, back } = useTvKeys(tv, menu, frame)
   if (failed instanceof VersionError) return <UpdateScreen older={failed.older} admin={me?.role === 'admin'} />
   const [top, right, bottom, left] = frame.insets
@@ -70,7 +81,7 @@ function MenuFrame({ children }: { children: ReactNode }) {
   }
   const hrefOf = (s: Stop) => hrefFor(s.action as Action | undefined)
   return (
-    <div className="app app-framed" data-experience={menu?.shell?.experience || undefined} data-nav-style={menu?.shell?.nav || undefined}
+    <div className="app app-framed" data-experience={experience || undefined} data-nav-style={menu?.shell?.nav || undefined}
       style={{ '--frame-top': top + 'px', '--frame-right': right + 'px', '--frame-bottom': bottom + 'px', '--frame-left': left + 'px' } as CSSProperties}>
       <a className="skip-link" data-nav-skip={tv ? '' : undefined} href="#main">{t('Skip to content')}</a>
       {frame.scene && <FrameView scene={frame.scene} rightToLeft={frame.rightToLeft} onPick={(i) => run(frame.pick(i) as Action | null)} hrefOf={hrefOf} />}

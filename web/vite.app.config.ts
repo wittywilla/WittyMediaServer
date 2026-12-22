@@ -49,6 +49,9 @@ function finish(): Plugin {
   }
 }
 
+// The visualizer module's web part, built from the commit web/visualizer.json pins (scripts/visualizer.mjs).
+const VISUALIZER = path.join(here, '.cache/wittyvisualizer')
+
 // The catalogues are the old app's: some 9000 messages in 24 languages, 35 files each. This app gets one file for each
 // language, with the messages its own files have.
 function words(): Plugin {
@@ -60,6 +63,10 @@ function words(): Plugin {
     enforce: 'pre',
     buildStart() {
       used = new Set([...walk(path.join(here, 'src/app/main.tsx')).keys()].filter((f) => /\.tsx?$/.test(f)).flatMap((f) => keysIn(readFileSync(f, 'utf8'))))
+      // The visualizer draws its own controls with the app's translations: every English text it can show.
+      const list = path.join(VISUALIZER, 'dist/words.json')
+      if (existsSync(list)) for (const text of JSON.parse(readFileSync(list, 'utf8')) as string[]) used.add(text)
+      else this.warn('the visualizer lists no words (dist/words.json): its texts stay English')
     },
     transform(code, id) {
       if (path.relative(here, id.split('?')[0]).split(path.sep).join('/') !== 'src/i18n/index.ts') return
@@ -80,8 +87,19 @@ function words(): Plugin {
 export default defineConfig(({ command }) => ({
   root: path.join(here, 'app'),
   publicDir: command === 'build' ? false : path.join(here, 'public'),
-  plugins: [words(), react(), finish()],
+  // The entry is left out of React's hot refresh when serving: the refresh code makes a module import itself by its
+  // /@fs/ address, and the page asks for the entry by another (/src/…), so main.tsx ran twice and made two roots in one
+  // element. A change to main.tsx loads the page again. The build has no refresh.
+  plugins: [words(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
   build: { outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
+  resolve: {
+    alias: [
+      { find: '@wittywilla/wittyvisualizer', replacement: path.join(VISUALIZER, 'web/dist/index.js') },
+      // The page names ../src/app/main.tsx, outside the dev server's root (app/): the browser asks for /src/…, which is
+      // here. Only when serving; the build follows the path in the page itself.
+      ...(command === 'serve' ? [{ find: /^\/src\//, replacement: path.join(here, 'src') + '/' }] : []),
+    ],
+  },
   server: {
     port: 5174,
     fs: { allow: [here] },

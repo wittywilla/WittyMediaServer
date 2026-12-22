@@ -30,6 +30,7 @@ text. That list is made from what's really compiled in (`crates/wms-diag/data/li
 |---|---|---|
 | **Inter** 4.1 (`web/public/fonts`, `crates/witty-icons/fonts`) | SIL Open Font License 1.1 (`web/public/fonts/Inter-OFL.txt`) | The web client's font, served by the server, and the outlines `crates/witty-icons` draws the brand name and other words in pictures with. Copyright (c) 2016 The Inter Project Authors. <https://github.com/rsms/inter> |
 | **Nunito**, **Source Sans 3**, **Source Serif 4**, **JetBrains Mono** (variable, Latin subset, `web/public/fonts`) | SIL Open Font License 1.1 (`Nunito-OFL.txt`, `SourceSans3-OFL.txt`, `SourceSerif4-OFL.txt`, `JetBrainsMono-OFL.txt` beside the fonts) | The type sets of the looks (rounded, humanist, serif, mono), served by the server so a look never depends on a font being installed. Taken from the Fontsource packages of each project. Copyright the Nunito Project Authors, Adobe (Source Sans and Source Serif), and the JetBrains Mono Project Authors. |
+| **Witty Narrow**, **Witty Mono**, **Witty Serif** (`web/public/fonts`) | SIL Open Font License 1.1 (`Witty-guide-OFL.txt` beside the fonts) | The fonts of the TV guide's looks, made from the Noto fonts. Copyright the Noto Project Authors. |
 
 ## Rust libraries (statically linked)
 

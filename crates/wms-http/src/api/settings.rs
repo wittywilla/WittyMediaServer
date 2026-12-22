@@ -4,7 +4,6 @@
 //! The server's settings.
 
 use serde_json::{Map, Value};
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
 use wms_media::hw;
@@ -23,16 +22,12 @@ fn zone_facts(chosen: &str) -> (String, String) {
     let computer = jiff::tz::TimeZone::system();
     let computer_name = computer.iana_name().unwrap_or("UTC").to_owned();
     let zone = if chosen.is_empty() { computer } else { jiff::tz::TimeZone::get(chosen).unwrap_or(computer) };
-    (jiff::Timestamp::now().to_zoned(zone).to_string(), computer_name)
+    (jiff::Timestamp::now().to_zoned_datetime(zone).to_string(), computer_name)
 }
 
 async fn table(core: &core::Core) -> Result<Table, core::Error> {
     let keys = wms_settings::TABLE.iter().map(|d| d.key.to_owned()).collect();
-    let (mut values, secrets_set) = wms_settings::show_all(&core.stored(keys).await?);
-    // Nobody has chosen a look for the server: it wears the default one.
-    if values.get("theme").and_then(Value::as_str) == Some("") {
-        values.insert("theme".into(), "default".into());
-    }
+    let (values, secrets_set) = wms_settings::show_all(&core.stored(keys).await?);
     Ok(Table { values, secrets_set })
 }
 

@@ -23,7 +23,7 @@ FFmpeg is needed to run the server. Tests that stream through it skip without it
 
 The server and its modules are separate projects. **Discs, games, photos, readers, tuners and the rest each live in a repository of their own**, and a server installs them at run time. The server's source holds none of their code. [Repositories](docs/REPOSITORIES.md) lists them all, and [Modules](docs/MODULES.md) explains how they fit together.
 
-To change a module, work in its repository. A change that crosses the line is two changes in two repositories: see [Developing a server and a module together](docs/MODULES.md#developing-a-server-and-a-module-together).
+To change a module, work in its repository. A change that crosses the line is two changes in two repositories: see [Developing a server and a module together](docs/MODULES.md).
 
 ## Build and run
 
@@ -115,7 +115,7 @@ Fixed
 1. Open an issue first, or find the one for your change.
 2. Fork the repository on GitHub and clone your fork.
 3. Create a branch: `git checkout -b fix-menu-highlight`.
-4. Commit with a clear message, push, and open a pull request against `master`, or against the release branch while one is open, such as `v0.9.0-alpha`. Say `Closes #<issue>` in it.
+4. Commit with a clear message, push, and open a pull request against `testing`. Say `Closes #<issue>` in it.
 5. CI runs the checks above. A pull request is merged with a merge commit titled `Merge #<number>: <title>`.
 
 New to Git and GitHub? [Publishing changes](docs/PUBLISHING.md) walks through it.

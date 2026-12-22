@@ -30,7 +30,12 @@ use witty_hostkit::{
 };
 use witty_manifest::{Manifest, SettingsPage};
 
-use crate::{Actor, Came, Modules, ROUTE_TIME, Running, asked, data, routes::hides_parts, rows, schema};
+use crate::{
+    Actor, Came, Modules, ROUTE_TIME, Running, asked, data, library_calls::picture_type, routes::hides_parts, rows, schema,
+};
+
+/// The largest picture of a module's that a page shows, in bytes.
+const MOST_PICTURE: usize = 2 << 20;
 
 /// How long an address for a view's files, or for media, works.
 pub const FILES: Duration = Duration::from_secs(3600);
@@ -70,6 +75,8 @@ pub enum Use {
     Socket(String),
     /// Audio, video or a picture a route of the module answers.
     Media(String),
+    /// A picture for a card on a page, which a route of the module answers.
+    Image(String),
     /// One part of one book, for a reader view. The server answers it, not the module.
     Book {
         /// The book.
@@ -230,6 +237,7 @@ impl Modules {
             Use::Files => ("files", "", FILES),
             Use::Socket(t) => ("socket", t.as_str(), socket::CONNECT),
             Use::Media(t) => ("media", t.as_str(), FILES),
+            Use::Image(t) => ("image", t.as_str(), FILES),
             Use::Book { item, part } => {
                 if !m.manifest.extends.readers.iter().any(|r| r.view == view) {
                     return Err(refused("the view reads no books"));
@@ -261,9 +269,21 @@ impl Modules {
             Use::Socket(_) | Use::Media(_) => {
                 format!("{target}{}signed={ticket}", if target.contains('?') { '&' } else { '?' })
             }
+            Use::Image(target) => {
+                format!("{target}{}signed={ticket}", if target.contains('?') { '&' } else { '?' })
+            }
             Use::Book { .. } => format!("/views/{BOOKS}/{ticket}"),
         };
         Ok(Address { path, expires })
+    }
+
+    /// An address for a picture a route of the module answers, for one app session. None for what is no route.
+    pub(crate) fn sign_picture(&self, id: &str, session: i64, target: &str) -> Option<String> {
+        target_fits(target).ok()?;
+        let made = ["image", target, &session.to_string(), &witty_hostkit::secret()[..12]].map(str::to_owned);
+        let claims = Claims { module: id.into(), process: String::new(), person: None, capabilities: made.into() };
+        let ticket = self.0.views.mint(claims, FILES).0;
+        Some(format!("{target}{}signed={ticket}", if target.contains('?') { '&' } else { '?' }))
     }
 
     /// Reads the signed part of an address: what it was made for, if it is good still.
@@ -277,6 +297,7 @@ impl Modules {
             "files" => Use::Files,
             "socket" => Use::Socket(target.clone()),
             "media" => Use::Media(target.clone()),
+            "image" => Use::Image(target.clone()),
             _ => {
                 let cant = || refused("it can't be read");
                 let (item, rest) = target.split_once('/').ok_or_else(cant)?;
@@ -327,6 +348,29 @@ impl Modules {
         r: Request<Body>,
     ) -> Result<Response<Body>, Problem> {
         self.pass_on(id, Some(person), came, r, true).await
+    }
+
+    /// The same for a picture of a card: what the module answers has to be a PNG, JPEG or WebP of at most 2 MB.
+    pub async fn picture_request(
+        &self,
+        id: &str,
+        person: Person,
+        came: Came,
+        r: Request<Body>,
+    ) -> Result<Response<Body>, Problem> {
+        let answer = self.signed_request(id, person, came, r).await?;
+        let none = || Problem::new(404, "WM4001", "It isn't there", "the module gave no picture");
+        if !answer.status().is_success() {
+            return Err(none());
+        }
+        let bytes = axum::body::to_bytes(answer.into_body(), MOST_PICTURE).await.map_err(|_| none())?;
+        let (kind, _) = picture_type(&bytes).ok_or_else(none)?;
+        Response::builder()
+            .header("content-type", kind)
+            .header("x-content-type-options", "nosniff")
+            .header("cache-control", "private, max-age=3600")
+            .body(Body::from(bytes))
+            .map_err(|_| none())
     }
 
     /// Opens the module's side of a socket a view was given `ticket` for, which works once.

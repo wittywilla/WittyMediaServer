@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { num, t } from '../../i18n'
-import { getMyStreaming, type MyStreaming, type StreamingChoice } from '../api/client.generated'
+import { getMyStreaming, type MyStreaming, type PlaybackRung, type StreamingChoice } from '../api/client.generated'
 import type { Http } from '../api/http'
-import { PRESETS, rate } from './quality'
+import type { TrackWords } from './media'
+import { choiceOf, PRESETS, rate, rungId } from './quality'
 
 // The account's own choices, asked for once and kept a few minutes: every title that starts needs them.
 const KEEP_MS = 5 * 60_000
@@ -27,6 +28,21 @@ export const qualityOptions = (auto: string) => [
   { value: 'original', label: t('Original (no limit of my own)') },
   ...PRESETS.map((p) => ({ value: p.name, label: t('{name}, about {rate}', { name: p.name, rate: rate(p.kbps, num) }) })),
 ]
+
+/**
+ * The player's choices for one title: following the account, the file as it is, and the sizes the title can be converted
+ * to (none where the server names none). `on` marks what was chosen; a choice made for another title marks its size.
+ */
+export function ladderOptions(auto: string, ladder: PlaybackRung[] | undefined, chosen: string) {
+  const rungs = (ladder ?? []).map((r) => ({ value: rungId(r), height: r.height, label: t('{name}, about {rate}', { name: r.height + 'p', rate: rate(r.bitrateKbps, num) }) }))
+  const all = [{ value: 'auto', label: auto, height: 0 }, { value: 'original', label: t('Original (no limit of my own)'), height: 0 }, ...rungs]
+  const height = choiceOf(chosen).maxHeight
+  const on = all.find((o) => o.value === chosen) ?? all.find((o) => !!height && o.height === height)
+  return all.map((o) => ({ value: o.value, label: o.label, on: o === on }))
+}
+
+/** What a track's name is made of, in the person's language. */
+export const trackWords = (): TrackWords => ({ track: (n) => t('Track {n}', { n }), forced: t('forced'), sdh: t('SDH'), commentary: t('Commentary') })
 
 export function limitWords(l: Pick<StreamingChoice, 'maxHeight' | 'maxKbps'>): string {
   const size = l.maxHeight ? l.maxHeight + 'p' : '', most = l.maxKbps ? rate(l.maxKbps, num) : ''

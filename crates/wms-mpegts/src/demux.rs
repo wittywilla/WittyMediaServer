@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
 //! Putting sections back together from packets.
 
 use crate::packet::{Header, valid_section};
@@ -10,6 +13,10 @@ struct Partial {
     /// What has come of the section being built; empty when none is under way.
     buf: Vec<u8>,
 }
+
+/// The most PIDs with a section held at once. A broadcast has a few hundred at the very most; a hostile stream may
+/// name all 8192, each holding a section's worth of memory.
+const MOST_PARTIAL: usize = 256;
 
 /// Puts sections back together from packets of the PIDs it is asked for.
 pub struct Demux {
@@ -41,12 +48,15 @@ impl Demux {
         pid < 8192 && self.wanted[usize::from(pid >> 6)] & (1 << (pid & 63)) != 0
     }
 
-    fn slot(&mut self, pid: u16) -> usize {
+    fn slot(&mut self, pid: u16) -> Option<usize> {
         if let Some(i) = self.partial.iter().position(|p| p.pid == pid) {
-            return i;
+            return Some(i);
+        }
+        if self.partial.len() >= MOST_PARTIAL {
+            return None;
         }
         self.partial.push(Partial { pid, buf: Vec::new() });
-        self.partial.len() - 1
+        Some(self.partial.len() - 1)
     }
 
     /// Takes one parsed packet. `on_section` is called with the PID and the bytes of each
@@ -56,7 +66,7 @@ impl Demux {
             return;
         }
         let mut data = h.payload;
-        let i = self.slot(h.pid);
+        let Some(i) = self.slot(h.pid) else { return };
         if h.start {
             let Some((&ptr, rest)) = data.split_first() else {
                 return;
@@ -112,6 +122,19 @@ mod tests {
     use super::*;
     use crate::packet::{PID_EIT, PID_SDT, parse_packet};
     use crate::testutil::{packet, section};
+
+    #[test]
+    fn a_stream_of_endless_pids_holds_only_so_much() {
+        let mut d = Demux::new(&[]);
+        for pid in 16..2000_u16 {
+            d.add(pid);
+            // The start of a long section that never ends.
+            let mut p = [0u8; crate::PACKET_SIZE];
+            p[..8].copy_from_slice(&[0x47, 0x40 | (pid >> 8) as u8, pid as u8, 0x10, 0, 0x4e, 0x0f, 0xf0]);
+            d.feed(&parse_packet(&p).unwrap(), |_, _| panic!("no section ends"));
+        }
+        assert_eq!(d.partial.len(), MOST_PARTIAL);
+    }
 
     #[test]
     fn demux() {

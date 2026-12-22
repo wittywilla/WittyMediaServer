@@ -5,7 +5,6 @@
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::AccountsApi};
 use wms_core as core;
 
@@ -28,6 +27,7 @@ fn feature(f: core::Feature) -> LimitFeature {
         core::Feature::Away => LimitFeature::Away,
         core::Feature::EditProfile => LimitFeature::EditProfile,
         core::Feature::EditLayout => LimitFeature::EditLayout,
+        core::Feature::Activity => LimitFeature::Activity,
     }
 }
 
@@ -120,6 +120,7 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
             LimitFeature::Away => core::Feature::Away,
             LimitFeature::EditProfile => core::Feature::EditProfile,
             LimitFeature::EditLayout => core::Feature::EditLayout,
+            LimitFeature::Activity => core::Feature::Activity,
             LimitFeature::Unknown => {
                 return Err(Invalid::new(&format!("/off/{i}"), "isn't something that can be turned off").into());
             }
@@ -515,8 +516,11 @@ impl AccountsApi for App {
     }
 
     async fn set_limits(&self, caller: Caller, account_id: String, body: Limits) -> Outcome<Limits> {
-        let limits = self.core.set_limits(caller.viewer()?, number(&account_id)?, asked_limits(body)?).await;
-        Ok(shown_limits(limits.map_err(problem)?).into())
+        let account = number(&account_id)?;
+        let limits = self.core.set_limits(caller.viewer()?, account, asked_limits(body)?).await.map_err(problem)?;
+        // An address already given out was judged by the limits as they were: the player asks again and is judged anew.
+        self.playbacks.end_account(account);
+        Ok(shown_limits(limits).into())
     }
 
     async fn get_module_switches(&self, caller: Caller, account_id: String) -> Outcome<ModuleSwitches> {

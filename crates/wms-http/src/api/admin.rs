@@ -21,9 +21,9 @@ use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
-    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi,
-    ModuleBoxApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi,
-    UpdateApi, UpdateChannelApi,
+    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi, LooksApi,
+    MetaApi, ModuleBoxApi, NotificationsApi, P2pApi, ProvidersApi, RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
+    UpdateChannelApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
@@ -228,6 +228,7 @@ impl App {
             Read::LogSummary => value(self.get_log_summary(c).await),
             Read::System => value(self.get_system(c).await),
             Read::MetricsNow => value(self.get_metrics_now(c, GetMetricsNowQuery::default()).await),
+            Read::Title(id) => serde_json::to_value(self.editor(id).await?).map_err(|e| Problem::internal(&e)),
             Read::Update => value(self.get_update(c).await),
             Read::AfterUpdate => value(self.get_after_update(c).await),
             Read::DataLocation => value(self.get_data_location(c).await),
@@ -293,6 +294,15 @@ impl App {
             Read::Legal => serde_json::to_value(wms_diag::legal::full()).map_err(|e| Problem::internal(&e)),
             Read::OwnerNotice => Ok(json!(self.owner_notice().await?)),
             Read::Notices => serde_json::to_value(wms_diag::legal::short()).map_err(|e| Problem::internal(&e)),
+            Read::Looks => value(self.list_looks(c).await),
+            Read::LookPolicy => {
+                let policy = self.screens.look_policy().await.map_err(super::screens::screen_problem)?;
+                serde_json::to_value(policy).map_err(|e| Problem::internal(&e))
+            }
+            Read::Themes => value(self.list_themes(c).await),
+            Read::MyColours => {
+                value(self.get_colours(c, GetColoursQuery { r#for: PersonalFor::Me, module: None }).await)
+            }
         }
     }
 
@@ -337,6 +347,17 @@ impl App {
                 self.change_settings(c, change).await?;
                 Ok(done("Saved."))
             }
+            "admin.title.save" => {
+                let id = request.item.clone().unwrap_or_default();
+                let number: i64 = id.parse().map_err(|_| Problem::not_found())?;
+                let info = self.library.title_info(number).await.map_err(library_problem)?;
+                let target = if info.kind == "show" { "show" } else { "item" };
+                // Only what differs from what is kept becomes the administrator's and is locked.
+                let fields: Vec<Value> =
+                    form.0.keys().filter_map(|name| Some(json!({"name": name, "value": form.text(name)?}))).collect();
+                self.edit_title(c, target.to_owned(), id, body(json!({"fields": fields}))?).await?;
+                Ok(done("Saved."))
+            }
             "admin.legal.save" => {
                 let change: SettingsChange = body(json!({
                     "ownerNotice": form.text("ownerNotice").unwrap_or_default(),
@@ -372,6 +393,7 @@ impl App {
                 self.remove_brand_picture().await?;
                 Ok(done("The picture was taken away."))
             }
+            op if op.starts_with("admin.look.") => self.look_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.agents.") => self.agents_command(op, request, &form).await,
             op if op.starts_with("admin.backup.") => self.backup_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.logs.") => self.logs_command(c, op, request, &form).await,

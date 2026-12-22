@@ -350,6 +350,34 @@ fn smart_filter(rule: &CollectionRule, account: i64) -> (String, Vec<Value>) {
 
 const MANUAL_FILTER: &str = "i.id IN (SELECT item_id FROM collection_items WHERE collection_id = ?)";
 
+/// Which of these titles (a JSON list of numbers) a smart playlist holds now, worked out as `account` would open it:
+/// those its rule picks, in its order, up to its limit. A playlist in random order with more than that holds no set
+/// of its own, so none are named.
+pub(crate) fn smart_members(
+    c: &Connection,
+    rule: &CollectionRule,
+    account: i64,
+    items: &str,
+) -> Result<Vec<i64>, Error> {
+    let cap = rule.limit.clamp(1, MAX_SMART_ITEMS);
+    let (filter, mut args) = smart_filter(rule, account);
+    let picked = format!("FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND {filter}");
+    if rule.sort == "random" {
+        let all: i64 = c.query_row(&format!("SELECT count(*) {picked}"), params_from_iter(&args), |r| r.get(0))?;
+        if all > cap {
+            return Ok(Vec::new());
+        }
+    }
+    let (order, order_args) = rule.order(account);
+    args.extend(order_args);
+    args.extend([Value::Integer(cap), Value::Text(items.to_owned())]);
+    let sql = format!(
+        "SELECT id FROM (SELECT i.id AS id {picked} ORDER BY {order} LIMIT ?)
+         WHERE id IN (SELECT value FROM json_each(?))"
+    );
+    Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?)
+}
+
 /// How many titles a collection holds for the viewer, and one to take a picture from.
 fn summarize(c: &Connection, viewer: &Viewer, found: &mut Collection) -> Result<(), Error> {
     let (count, cover) = match (&found.kind, &found.rule) {
@@ -364,6 +392,66 @@ fn summarize(c: &Connection, viewer: &Viewer, found: &mut Collection) -> Result<
     found.count = count;
     found.cover_id = cover;
     Ok(())
+}
+
+/// The viewer's and the shared collections with a title within `within` that they may see. `manual` picks what a list
+/// made by hand holds, with the list's number as each of its `numbers` arguments.
+fn holding(
+    c: &Connection,
+    viewer: &Viewer,
+    within: &str,
+    manual: &str,
+    numbers: usize,
+) -> Result<Vec<Collection>, Error> {
+    let sql = format!(
+        "SELECT {COLLECTION} FROM {COLLECTION_FROM} WHERE c.owner_id = ?1 OR c.shared = 1
+         ORDER BY c.name COLLATE NOCASE, c.id LIMIT 1000"
+    );
+    let all: Vec<Collection> =
+        c.prepare(&sql)?.query_map([viewer.account.id], collection)?.collect::<Result<_, _>>()?;
+    let mut out = Vec::new();
+    for mut one in all {
+        let hidden = one.owner_id != viewer.account.id && viewer.limits.blocked.collections.contains(&one.id);
+        if hidden || one.system.is_some() {
+            continue;
+        }
+        let (filter, args, most) = match (&one.kind, &one.rule) {
+            (CollectionKind::Smart, Some(rule)) => {
+                let (filter, args) = smart_filter(rule, viewer.account.id);
+                (filter, args, rule.limit.clamp(1, MAX_SMART_ITEMS))
+            }
+            (CollectionKind::Smart, None) => continue,
+            (CollectionKind::Manual, _) => (manual.to_owned(), vec![Value::Integer(one.id); numbers], i64::MAX),
+        };
+        let filter = format!("({filter}) AND {within}");
+        let (count, _) = count_items(c, viewer, &filter, args.clone())?;
+        if count > 0 {
+            one.count = count.min(most);
+            one.cover_id = pictured(c, viewer, &filter, args)?;
+            out.push(one);
+        }
+    }
+    Ok(out)
+}
+
+/// A title with a picture among those a condition picks for the viewer: itself, or what holds it (a song's album).
+fn pictured(c: &Connection, viewer: &Viewer, filter: &str, filter_args: Vec<Value>) -> Result<Option<i64>, Error> {
+    let (limits_sql, mut args) = items::limits(viewer);
+    args.extend(filter_args);
+    let has = "EXISTS (SELECT 1 FROM item_pictures x WHERE x.role IN ('poster', 'cover') AND x.item_id";
+    let sql = format!(
+        "SELECT CASE WHEN {has} = i.id) THEN i.id ELSE p.id END FROM {FROM} \
+         WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND {filter} AND {has} IN (i.id, p.id)) \
+         ORDER BY i.id DESC LIMIT 1"
+    );
+    Ok(c.query_row(&sql, params_from_iter(&args), |r| r.get(0)).optional()?)
+}
+
+/// The titles of a collection the viewer can see, within their limits and as many as a queue holds.
+pub(crate) fn all_titles(c: &Connection, viewer: &Viewer, id: i64) -> Result<Vec<i64>, Error> {
+    let found = visible(c, viewer, id)?;
+    let limit = i64::try_from(crate::MAX_QUEUE_ENTRIES).unwrap_or(i64::MAX);
+    Ok(page(c, viewer, &found, limit, 0)?.into_iter().map(|i| i.id).collect())
 }
 
 /// A collection the viewer may see: their own, a shared one, or any for an administrator. A collection their limits
@@ -470,6 +558,41 @@ impl Library {
                     out.push(one);
                 }
                 Ok(out)
+            })
+            .await
+    }
+
+    /// The playlists the viewer can open that hold a song they may play from these music libraries, by name. Each
+    /// counts only those songs, and takes its picture from one. Watch later is none of them.
+    pub async fn playlists(&self, viewer: &Viewer, libraries: &[i64]) -> Result<Vec<Collection>, Error> {
+        let (viewer, libraries) = (viewer.clone(), libraries.to_vec());
+        self.db
+            .read(move |c| {
+                let ids: Vec<String> =
+                    libraries.iter().filter(|l| viewer.limits.allows_library(**l)).map(i64::to_string).collect();
+                if ids.is_empty() {
+                    return Ok(Vec::new());
+                }
+                let within = format!("i.kind = 'track' AND i.library_id IN ({})", ids.join(", "));
+                // A list may name songs, albums or artists.
+                let held = "(SELECT item_id FROM collection_items WHERE collection_id = ?)";
+                let songs = format!("i.id IN {held} OR i.parent_id IN {held} OR p.parent_id IN {held}");
+                holding(c, &viewer, &within, &songs, 3)
+            })
+            .await
+    }
+
+    /// The viewer's own and the shared collections that hold a title of this library that they may see, by name. Each
+    /// counts only those, and takes its picture from one. Watch later is none of them.
+    pub async fn collections_of(&self, viewer: &Viewer, library: i64) -> Result<Vec<Collection>, Error> {
+        let viewer = viewer.clone();
+        self.db
+            .read(move |c| {
+                if !viewer.limits.allows_library(library) {
+                    return Ok(Vec::new());
+                }
+                let within = items::listed_in(c, library)?.replace('?', &library.to_string());
+                holding(c, &viewer, &within, MANUAL_FILTER, 1)
             })
             .await
     }
@@ -714,6 +837,12 @@ impl Library {
             })
             .await
     }
+}
+
+/// All a collection the viewer may see holds, in its order.
+pub(crate) fn all(c: &Connection, viewer: &Viewer, id: i64) -> Result<Vec<Item>, Error> {
+    let found = visible(c, viewer, id)?;
+    page(c, viewer, &found, 1_000_000, 0)
 }
 
 /// A page of what a collection holds.

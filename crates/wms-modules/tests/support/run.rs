@@ -129,8 +129,9 @@ impl wms_modules::Server for House {
         Box::pin(async move { answer })
     }
 
-    fn library_folders(&self) -> Answer<'_, Vec<String>> {
-        Box::pin(async move { Ok(vec!["/srv/films".into()]) })
+    fn library_folders(&self) -> Answer<'_, Vec<wms_modules::LibraryFolders>> {
+        let films = wms_modules::LibraryFolders { id: 1, kind: "movies".into(), folders: vec!["/srv/films".into()] };
+        Box::pin(async move { Ok(vec![films]) })
     }
 
     fn play(&self, _: i64, _: PlayStartKind) -> Answer<'_, Arc<dyn Play>> {

@@ -373,6 +373,42 @@ async fn a_section_pages_through_its_source_where_more_points() {
 }
 
 #[tokio::test]
+async fn a_live_section_is_answered_as_it_is_now_where_it_says() {
+    let server = Server::start_with_sources(vec![std::sync::Arc::new(Many)]).await;
+    let token = owner_token(&server).await;
+    let auth = [("authorization", token.as_str())];
+    let page = serde_json::json!({
+        "id": "kept-new", "kind": "custom", "title": "Kept new",
+        "sections": [{
+            "id": "all", "component": "Shelf", "props": {"title": "What is new"}, "source": {"type": "recentlyAdded"},
+            "live": {"everySec": 5, "pausable": true}
+        }]
+    });
+    let save = serde_json::json!({"document": page, "publish": true}).to_string();
+    let (status, _, said) = call(&server, "PUT", "/api/v2/admin/screens/kept-new", &auth, &save).await;
+    assert_eq!(status, 200, "{said}");
+    let mut asked: Value = serde_json::from_str(WEB).unwrap();
+    asked["params"] = serde_json::json!({"of": "kites", "tab": "all"});
+    let (status, _, body) = server.json("/api/v2/screens/kept-new", &auth, &asked.to_string()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let page: Value = serde_json::from_str(&body).unwrap();
+    let section = &page["root"]["children"][0];
+    assert_eq!((&section["live"]["everySec"], &section["live"]["pausable"]), (&5.into(), &true.into()), "{page}");
+    let url = section["live"]["url"].as_str().unwrap();
+    assert!(url.contains("of=kites"), "it asks about the same thing: {url}");
+    let (status, _, now) = call(&server, "GET", url, &auth, "").await;
+    assert_eq!(status, 200, "{now}");
+    let now: Value = serde_json::from_str(&now).unwrap();
+    assert_eq!((&now["section"], &now["replace"]), (&section["id"], &true.into()), "{now}");
+    assert_eq!(now["props"]["title"], section["props"]["title"], "{now}");
+    assert_eq!(now["live"], section["live"], "it stays live: {now}");
+    assert!(now.to_string().contains("\"t0\""), "from the first item on: {now}");
+    // A section is somebody's, as its page is.
+    let (status, _, _) = call(&server, "GET", url, &[], "").await;
+    assert_eq!(status, 401);
+}
+
+#[tokio::test]
 async fn the_top_shelf_has_what_the_person_is_in_the_middle_of() {
     let server = Server::start_with_sources(vec![std::sync::Arc::new(Many)]).await;
     let token = owner_token(&server).await;

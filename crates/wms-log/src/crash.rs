@@ -35,7 +35,7 @@ static RECENT: Mutex<Option<HashMap<u64, Instant>>> = Mutex::new(None);
 
 /// A moment written out in full, like `2026-12-18 10:13:20.5 +00:00:00` (UTC, as short a fraction as it needs).
 fn long_text(at: Timestamp) -> String {
-    let z = at.to_zoned(TimeZone::UTC);
+    let z = at.to_zoned_datetime(TimeZone::UTC);
     let frac = format!("{:09}", z.subsec_nanosecond());
     let frac = frac.trim_end_matches('0');
     format!("{}.{} +00:00:00", z.strftime("%Y-%m-%d %H:%M:%S"), if frac.is_empty() { "0" } else { frac })
@@ -244,12 +244,8 @@ impl Drop for RunMarker {
 /// The last `n` lines of the newest log file, as text.
 pub fn last_lines(log_dir: &Path, n: usize) -> String {
     let at = |p: &Path| p.file_name().and_then(|f| crate::limits::day_and_part(&f.to_string_lossy()));
-    let names = fs::read_dir(log_dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter_map(|p| Some((at(&p)?, p)));
+    let names =
+        fs::read_dir(log_dir).into_iter().flatten().flatten().map(|e| e.path()).filter_map(|p| Some((at(&p)?, p)));
     let Some((_, newest)) = names.max() else { return "(no log file)\n".into() };
     let text = fs::read_to_string(newest).unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();

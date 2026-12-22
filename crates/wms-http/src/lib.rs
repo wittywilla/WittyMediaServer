@@ -18,6 +18,7 @@ mod midi;
 pub mod module_jobs;
 mod module_watching;
 mod network;
+mod newer_notice;
 mod offline;
 mod page_sources;
 mod pages;
@@ -25,6 +26,7 @@ mod place;
 mod play;
 mod play_tasks;
 mod reach;
+mod renders;
 mod request_id;
 mod scan;
 mod scan_modules;
@@ -106,6 +108,8 @@ pub struct App {
     after_update: Option<wms_modules::AfterUpdate>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
+    /// The pages lately sent, to say what changed since one.
+    renders: Arc<renders::PastRenders>,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
     /// Who watches the streams modules started.
@@ -148,6 +152,8 @@ pub struct App {
     asks: std::sync::Arc<asks::Asks>,
     /// Files sent for pages' upload actions, waiting for their commands.
     uploads: uploads::Uploads,
+    /// The signed addresses of outside streams and books' files.
+    signed: std::sync::Arc<api::Signed>,
     /// Where the data is. Without it the operations that move it answer 503.
     place: Option<std::sync::Arc<KeptPlace>>,
     /// Whether an administrator on another device may name folders on other machines.
@@ -276,6 +282,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
     wms_library_screens::LibrarySources::new(library.clone(), core.clone())
         .with_watch(Arc::new(scan::WatchOffers(Arc::clone(scan))))
         .with_scanning(Arc::new(scan::Scans(Arc::clone(scan))))
+        .with_art(Arc::new(scan::PageArt(Arc::clone(scan))))
         .register(wms_screens::Screens::builder(core.clone()))
 }
 
@@ -313,7 +320,7 @@ impl App {
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
         let _ = scan.shared.playing.set(Arc::clone(&engine));
-        App {
+        let app = App {
             core,
             library,
             logos,
@@ -331,6 +338,7 @@ impl App {
             modules: None,
             after_update: None,
             screens,
+            renders: Arc::default(),
             lyrics: None,
             midi: Arc::default(),
             karaoke: Arc::default(),
@@ -349,6 +357,7 @@ impl App {
             p2p: None,
             asks: std::sync::Arc::default(),
             uploads: uploads::Uploads::default(),
+            signed: Arc::default(),
             place: None,
             allow_network_paths: false,
             picker: None,
@@ -359,7 +368,10 @@ impl App {
             shares: None,
             shared_streams: Arc::default(),
             figures: Arc::default(),
-        }
+        };
+        app.bring_newer_notice();
+        app.screens.set_outside_streams(app.signed.clone());
+        app
     }
 
     /// For tests: health checks started from now on wait until the returned gate is notified, so a test can hold one
@@ -418,9 +430,17 @@ impl App {
         App { manager_net: ManagerNet(transport), ..self }
     }
 
+    /// Lets Home tell administrators of a newer server. Every set of screens needs it, the first and one given later.
+    fn bring_newer_notice(&self) {
+        let newer = newer_notice::Newer { updater: Arc::clone(&self.page_updater), core: self.core.clone() };
+        self.screens.set_newer_server(Arc::new(newer));
+    }
+
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
         let app = App { screens, ..self };
+        app.screens.set_outside_streams(app.signed.clone());
+        app.bring_newer_notice();
         app.bring_module_pages();
         app
     }
@@ -705,9 +725,15 @@ impl App {
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
+        let kit_folder = web_folder.clone();
         let router = Router::new()
             .nest(BASE_PATH, api)
-            .route("/api/kit/{file}", routing::get(pages::kit))
+            .route(
+                "/api/kit/{file}",
+                routing::get(move |name: axum::extract::Path<String>, request: Request| {
+                    pages::kit(kit_folder.clone(), name, request)
+                }),
+            )
             .fallback(move |request: Request| {
                 let folder = web_folder.clone();
                 async move {
@@ -717,6 +743,8 @@ impl App {
                     }
                 }
             })
+            // Inside the gate, so it lets in nobody the gate wouldn't.
+            .layer(middleware::from_fn(any_origin_reads_what_we_are))
             // Inside the answer headers, so a refusal gets them too. The last one here runs first.
             .layer(middleware::from_fn_with_state(gate::Rules::new(remote.clone()), gate::keep))
             .layer(middleware::from_fn_with_state(p2p, trust::device_key))
@@ -909,6 +937,22 @@ fn is_home(headers: &HeaderMap, public_host: &str) -> bool {
         || (!public_host.is_empty() && host.eq_ignore_ascii_case(public_host));
     // A browser says which page asked. It has to be this server's own.
     local && (!headers.contains_key(header::ORIGIN) || own_page(headers).is_some())
+}
+
+/// `GET /server` alone may be read by a page from any origin, so that a web page elsewhere can tell what is at an
+/// address before anyone signs in. Never with credentials.
+async fn any_origin_reads_what_we_are(request: Request, next: Next) -> Response {
+    let ours = request.uri().path().strip_prefix(BASE_PATH) == Some("/server");
+    if !ours || !matches!(*request.method(), Method::GET | Method::OPTIONS) {
+        return next.run(request).await;
+    }
+    let mut response = if request.method() == Method::OPTIONS {
+        (StatusCode::NO_CONTENT, [(header::ACCESS_CONTROL_ALLOW_METHODS, "GET, OPTIONS")]).into_response()
+    } else {
+        next.run(request).await
+    };
+    response.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    response
 }
 
 /// Headers that go on every answer.

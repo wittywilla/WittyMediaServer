@@ -65,6 +65,24 @@ impl AgeLimit {
     }
 }
 
+/// The age kept for a title whose rating isn't known: more than any limit, so only someone with no age limit at all may
+/// see it. A title with no rating has no age instead, and each limit says whether those are allowed.
+pub const UNKNOWN_AGE: i64 = 1000;
+
+/// What a rating is for: the kind of title whose age limit it is held to, and the youngest age that may see it. `system`
+/// is `us-tv`, `mpaa`, `age`, or a games board such as `pegi`. No age: a rating we don't know, which is never the same
+/// as having none.
+pub fn rated(system: &str, value: &str) -> (MediaKind, Option<u8>) {
+    let of_us = || crate::ratings::age_for(&format!("US:{value}"), None);
+    match system.trim().to_ascii_lowercase().as_str() {
+        "us-tv" => (MediaKind::Tv, of_us()),
+        "mpaa" => (MediaKind::Film, of_us()),
+        "age" => (MediaKind::Other, value.trim().trim_end_matches('+').parse().ok().filter(|a| *a <= 21)),
+        board if crate::ratings::is_rating_board(board) => (MediaKind::Game, crate::ratings::board_age(board, value)),
+        _ => (MediaKind::Other, None),
+    }
+}
+
 /// The kinds of title an age limit can be set for apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -211,6 +229,8 @@ pub enum Feature {
     EditProfile,
     /// Rearrange pages for itself.
     EditLayout,
+    /// See what it watched, and its year in review, and clear them. Whoever looks after it still sees the record.
+    Activity,
 }
 
 impl Feature {
@@ -227,11 +247,12 @@ impl Feature {
             Feature::Away => "away",
             Feature::EditProfile => "editProfile",
             Feature::EditLayout => "editLayout",
+            Feature::Activity => "activity",
         }
     }
 
     /// Every feature, in the order settings show them.
-    pub const ALL: [Feature; 10] = [
+    pub const ALL: [Feature; 11] = [
         Feature::Games,
         Feature::Recordings,
         Feature::Downloads,
@@ -242,6 +263,7 @@ impl Feature {
         Feature::Away,
         Feature::EditProfile,
         Feature::EditLayout,
+        Feature::Activity,
     ];
 
     /// What someone is told when it's off for them.
@@ -257,6 +279,7 @@ impl Feature {
             Feature::Away => "This profile can only be used at home.",
             Feature::EditProfile => "Only whoever looks after this profile can change its name and picture.",
             Feature::EditLayout => "Rearranging pages is turned off for this profile.",
+            Feature::Activity => "Watch history is turned off for this profile.",
         }
     }
 }
@@ -414,16 +437,7 @@ impl Limits {
     /// whatever its limits say of unrated titles: nobody can tell which of its limits it falls under. Here every limit
     /// counts, also one on libraries, genres, tags, titles or time, which [`Limits::is_limited`] doesn't.
     pub fn allows_rating(&self, system: &str, value: &str) -> bool {
-        let of_us = || crate::ratings::age_for(&format!("US:{value}"), None);
-        let (kind, age) = match system.trim().to_ascii_lowercase().as_str() {
-            "us-tv" => (MediaKind::Tv, of_us()),
-            "mpaa" => (MediaKind::Film, of_us()),
-            "age" => (MediaKind::Other, value.trim().trim_end_matches('+').parse().ok().filter(|a| *a <= 21)),
-            board if crate::ratings::is_rating_board(board) => {
-                (MediaKind::Game, crate::ratings::board_age(board, value))
-            }
-            _ => (MediaKind::Other, None),
-        };
+        let (kind, age) = rated(system, value);
         match age {
             Some(age) => self.ages_for(kind).is_none_or(|limit| limit.allows(Some(age))),
             None => self.is_none(),
@@ -518,10 +532,11 @@ impl Limits {
         Clause { sql, args }
     }
 
-    /// The age limits as SQL, by kind. `None` when there are none.
+    /// The age limits as SQL, by kind. `None` when there are none. A kind without a limit still leaves out what has a
+    /// rating nobody knows: what it is for isn't known either.
     fn age_sql(&self, at: &Columns<'_>) -> Option<String> {
         let one = |limit: Option<AgeLimit>| match limit {
-            None => "1".to_owned(),
+            None => format!("IFNULL({} < {UNKNOWN_AGE}, 1)", at.age),
             Some(l) if l.unrated => format!("IFNULL({} <= {}, 1)", at.age, l.age),
             Some(l) => format!("IFNULL({} <= {}, 0)", at.age, l.age),
         };
@@ -869,9 +884,10 @@ mod tests {
     #[tokio::test]
     async fn limits_that_cannot_be_read_are_not_written_over() {
         let (_folder, core, ada, _, kim) = family().await;
-        let spoil = core.inner.db.write(move |tx| {
-            tx.execute("UPDATE accounts SET limits = '{' WHERE id = ?1", [kim]).map_err(Error::from)
-        });
+        let spoil = core
+            .inner
+            .db
+            .write(move |tx| tx.execute("UPDATE accounts SET limits = '{' WHERE id = ?1", [kim]).map_err(Error::from));
         spoil.await.expect("spoiled");
         assert!(core.module_switches(&ada, kim).await.is_err());
         assert!(core.set_limits(&ada, kim, Limits::default()).await.is_err());

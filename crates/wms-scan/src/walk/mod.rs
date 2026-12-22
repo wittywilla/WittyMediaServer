@@ -253,13 +253,11 @@ impl Walker {
                 }
                 continue;
             }
-            if is_mac_sidecar(&name) || is_converted_copy(&name) {
-                continue;
-            }
-            if matches!(info.profile, ScanProfile::Creator | ScanProfile::Photos) && name.starts_with('.') {
-                continue;
-            }
             let asked = &self.opts.endings;
+            // Hidden files are never media. A walk for endings asks for what it names, "._" files apart.
+            if is_mac_sidecar(&name) || is_converted_copy(&name) || (asked.is_empty() && name.starts_with('.')) {
+                continue;
+            }
             if !asked.is_empty()
                 && (!has_ending(&name, asked) || (info.skip_samples && crate::names::kinds::is_sample_name(&name)))
             {

@@ -4,7 +4,6 @@
 // way to the matches that need a look.
 
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { num, t } from '../../i18n'
 import { Button, LinkButton } from '../../ui/Button'
 import { Chip, Chips } from '../../ui/Choice'
@@ -51,7 +50,7 @@ export function LibraryViews({ library, search, go }: { library: string; search:
     <div className="screen-bar">
       {mine.length > 0 && <Chips label={t('Saved views')}>{mine.map((v) => <Chip key={v.id} onClick={() => open(v.link)} onRemove={() => void remove(v)} removeLabel={t('Delete {name}', { name: v.name })}>{v.name}</Chip>)}</Chips>}
       {filtered && <Button size="sm" onClick={() => { setFailure(''); setSaving(true) }}>{t('Save this view')}</Button>}
-      {filtered && <Link to={'/library/' + encodeURIComponent(library) + '?view=all'}>{t('All titles')}</Link>}
+      {filtered && <LinkButton size="sm" variant="ghost" to={'/library/' + encodeURIComponent(library) + '?view=all'}>{t('Clear filters')}</LinkButton>}
       {me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to={'/settings/matches?library=' + encodeURIComponent(library)}>{t('Fix matches')}{waiting > 0 && <span className="pill">{num(waiting)}</span>}</LinkButton>}
       {saving && (
         <Dialog title={t('Save this view')} size="sm" onClose={() => setSaving(false)} description={t('It’s yours alone.')}

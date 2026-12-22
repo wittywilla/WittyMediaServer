@@ -25,6 +25,7 @@ use wms_words::isolate;
 use crate::{
     Error, Modules,
     fetch::{Reach, address},
+    local_store::LOCAL,
     manage::{Actor, blocking, note},
     said,
 };
@@ -44,7 +45,7 @@ const ONLY_OFFICIAL: &str = "Whoever runs this computer allows only this project
 /// The most stores.
 const MOST: usize = 20;
 /// The most of a signature that is read.
-const SIGNATURE: usize = 4 << 10;
+pub(crate) const SIGNATURE: usize = 4 << 10;
 /// The most of a list of withdrawn versions that is read.
 const WITHDRAWN: usize = 2 << 20;
 
@@ -55,7 +56,7 @@ pub struct Store {
     pub id: String,
     /// What it's called.
     pub name: String,
-    /// Its catalogue's address.
+    /// Its catalogue's address, or the folder of the store that is one.
     pub url: String,
     /// The keys its catalogue may be signed with.
     pub keys: Vec<String>,
@@ -73,6 +74,12 @@ impl Store {
     /// Whether it's this project's own.
     pub fn official(&self) -> bool {
         self.id == OFFICIAL
+    }
+
+    /// Whether what it offers is vouched for by this project: its own store, or a folder whose catalogue has to be
+    /// signed with its key.
+    pub(crate) fn ours(&self) -> bool {
+        self.official() || (self.id == LOCAL && self.keys == [OFFICIAL_KEY])
     }
 
     /// Its first key, short enough to compare by eye.
@@ -201,7 +208,9 @@ impl Modules {
             return Ok(());
         }
         let listed = |c: Catalog| c.modules.iter().any(|m| m.id == id && m.publisher == key);
-        if self.catalog(&self.store(OFFICIAL).await?).is_ok_and(listed) { Ok(()) } else { self.others_may() }
+        let ours = self.stores().await?.into_iter().filter(Store::ours);
+        let mut in_use = ours.filter(|s| s.official() || s.enabled);
+        if in_use.any(|s| self.catalog(&s).is_ok_and(listed)) { Ok(()) } else { self.others_may() }
     }
 
     /// Every store, this project's own first.
@@ -264,7 +273,7 @@ impl Modules {
     /// Uses a store, or stops using it. What came from it stays.
     pub async fn set_store(&self, id: &str, enabled: bool, by: Actor) -> Result<Store, Error> {
         let store = self.store(id).await?;
-        if enabled && !store.official() {
+        if enabled && !store.ours() {
             self.others_may()?;
         }
         let write = self.0.db.write(move |tx| {
@@ -280,6 +289,11 @@ impl Modules {
         let store = self.store(id).await?;
         if store.official() {
             return Err(Error::Invalid("This store comes with the server. It can be turned off.".into()));
+        }
+        if store.id == LOCAL {
+            let why = "This folder is named where the server is started, and is taken off the list there. It can be \
+                       turned off.";
+            return Err(Error::Invalid(why.into()));
         }
         let row = id.to_owned();
         let write = self.0.db.write(move |tx| {
@@ -316,7 +330,7 @@ impl Modules {
     }
 
     async fn look(&self, store: &Store) -> Result<(), Error> {
-        let (bytes, sig) = self.fetch_catalog(&store.url, store.private).await?;
+        let (bytes, sig) = self.catalog_now(store).await?;
         let keys: Vec<&str> = store.keys.iter().map(String::as_str).collect();
         let catalog = read_catalog(&bytes, &sig, &keys).map_err(said)?;
         let age = Age::of(&catalog);
@@ -361,8 +375,8 @@ impl Modules {
     /// Fetches a module's list of withdrawn versions, checks it, and keeps it.
     pub(crate) async fn look_withdrawn(&self, store: &Store, module: &Module) -> Result<Option<Withdrawals>, Error> {
         let Some(url) = &module.withdrawn else { return Ok(None) };
-        let bytes = self.0.fetcher.small(url, Reach::of(&store.url, store.private), WITHDRAWN).await?;
-        let sig = self.0.fetcher.small(&format!("{url}.sig"), Reach::of(&store.url, store.private), SIGNATURE).await?;
+        let bytes = self.small_from(store, url, WITHDRAWN).await?;
+        let sig = self.small_from(store, &format!("{url}.sig"), SIGNATURE).await?;
         let list = read_withdrawals(&bytes, &sig, Some(&module.publisher)).map_err(said)?;
         if list.module != module.id {
             return Err(Error::Package(format!("the list of withdrawn versions is of {}", list.module)));
@@ -398,7 +412,7 @@ impl Modules {
                 None
             }
         };
-        let use_it = |s: &Store| s.enabled && (s.official() || !self.0.only_official);
+        let use_it = |s: &Store| s.enabled && (s.ours() || !self.0.only_official);
         let mut all: Vec<_> = stores.into_iter().filter(use_it).filter_map(read).collect();
         if self.0.no_forks
             && let Some(ours) = all.iter().find(|(s, _)| s.official()).map(|(_, c)| c.clone())
@@ -419,7 +433,7 @@ impl Modules {
         Ok(ours.is_some_and(|(_, c)| c.modules.iter().any(|m| m.id == id && m.publisher != by)))
     }
 
-    async fn fetch_catalog(&self, url: &str, private: bool) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    pub(crate) async fn fetch_catalog(&self, url: &str, private: bool) -> Result<(Vec<u8>, Vec<u8>), Error> {
         let reach = Reach::of(url, private);
         let bytes = self.0.fetcher.small(url, reach, LARGEST).await?;
         let sig = self.0.fetcher.small(&format!("{url}.sig"), reach, SIGNATURE).await?;

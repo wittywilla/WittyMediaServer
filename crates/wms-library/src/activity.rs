@@ -12,7 +12,7 @@ use wms_core::Viewer;
 use wms_db::rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 
 use crate::items::{self, COLUMNS, FROM, Item};
-use crate::{Error, Library, now};
+use crate::{Error, Library, LibraryEvent, now};
 
 /// How many recent searches are kept.
 const RECENT_KEPT: usize = 10;
@@ -23,7 +23,7 @@ pub fn day_number(day: Date) -> i64 {
 }
 
 fn today() -> i64 {
-    day_number(jiff::Zoned::now().date())
+    day_number(jiff::ZonedDateTime::now().date())
 }
 
 fn date_of(day: i64) -> Option<Date> {
@@ -332,7 +332,9 @@ fn continue_watching(c: &Connection, viewer: &Viewer, limit: u32) -> Result<Vec<
     let sql = format!(
         "SELECT {COLUMNS} FROM {FROM} JOIN progress pr ON pr.item_id = i.id
          WHERE pr.account_id = ? AND pr.watched = 0 AND i.missing = 0 AND i.hidden = 0
-           AND (pr.position_ms > 60000 OR (i.kind = 'book' AND pr.position_ms > 0)) AND ({limits_sql})
+           AND (pr.position_ms > 60000 OR (i.kind = 'book' AND pr.position_ms > 0)
+             OR EXISTS (SELECT 1 FROM disc_titles d WHERE d.account_id = pr.account_id AND d.item_id = i.id
+               AND d.episode > 0 AND (d.seen = 1 OR d.position_ms > 60000))) AND ({limits_sql})
          ORDER BY pr.updated_at DESC, i.id LIMIT ?"
     );
     Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), items::item)?.collect::<Result<_, _>>()?)
@@ -761,29 +763,50 @@ fn recent(c: &Connection, account: i64) -> Result<Vec<String>, Error> {
 impl Library {
     /// Keeps the viewer's like (1), dislike (-1) or neither (0) of a title they may see.
     pub async fn set_reaction(&self, viewer: &Viewer, item: i64, value: i64) -> Result<(), Error> {
+        self.react(Some(viewer.clone()), viewer.account.id, item, value).await
+    }
+
+    /// The same for an account a module acts for. Whether it may see the title is asked before it comes here.
+    pub async fn set_reaction_of(&self, account: i64, item: i64, value: i64) -> Result<(), Error> {
+        self.react(None, account, item, value).await
+    }
+
+    async fn react(&self, viewer: Option<Viewer>, account: i64, item: i64, value: i64) -> Result<(), Error> {
         if !(-1..=1).contains(&value) {
             return Err(Error::invalid("value", "Value must be 1, 0 or -1."));
         }
-        let viewer = viewer.clone();
-        self.db
+        let changed = self
+            .db
             .write(move |tx| {
-                items::get(tx, &viewer, item)?;
+                if let Some(viewer) = &viewer {
+                    items::get(tx, viewer, item)?;
+                }
+                let sql = "SELECT value FROM item_reactions WHERE account_id = ?1 AND item_id = ?2";
+                let old: Option<i64> = tx.query_row(sql, params![account, item], |r| r.get(0)).optional()?;
+                if old.unwrap_or(0) == value {
+                    return Ok::<_, Error>(false);
+                }
                 if value == 0 {
                     tx.execute(
                         "DELETE FROM item_reactions WHERE account_id = ?1 AND item_id = ?2",
-                        params![viewer.account.id, item],
+                        params![account, item],
                     )?;
                 } else {
                     tx.execute(
                         "INSERT INTO item_reactions (account_id, item_id, value, created_at) VALUES (?1, ?2, ?3, ?4)
                          ON CONFLICT (account_id, item_id) DO UPDATE SET value = excluded.value,
                            created_at = excluded.created_at",
-                        params![viewer.account.id, item, value, now()],
+                        params![account, item, value, now()],
                     )?;
                 }
-                Ok(())
+                Ok(true)
             })
-            .await
+            .await?;
+        // Told once, and only when it is not what it was.
+        if changed {
+            self.emit(|| LibraryEvent::Reaction { item, account, value });
+        }
+        Ok(())
     }
 
     /// Counts one play of a title the viewer may see: its seconds (up to a day), and whether it was watched to the end
@@ -829,6 +852,7 @@ impl Library {
         if !(2000..=3000).contains(&year) {
             return Err(Error::invalid("year", "That isn't a year."));
         }
+        viewer.may(wms_core::Feature::Activity)?;
         let viewer = viewer.clone();
         self.db.read(move |c| review(c, &viewer, year)).await
     }
@@ -872,6 +896,7 @@ impl Library {
 
     /// Forgets what the viewer watched: their statistics and their daily record. Their places, likes and lists stay.
     pub async fn clear_watch_history(&self, viewer: &Viewer) -> Result<(), Error> {
+        viewer.may(wms_core::Feature::Activity)?;
         let account = viewer.account.id;
         self.db.write(move |tx| crate::history::clear(tx, account)).await
     }

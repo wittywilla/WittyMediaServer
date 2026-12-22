@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+# What the photos screens change (deleting and turning), and the titles before and after one.
+paths:
+  /photos/{itemId}/file:
+    delete:
+      operationId: deletePhotoFile
+      tags: [photos]
+      summary: Delete a photo, or a video in a photo library, with its files.
+      description: >-
+        For an administrator, or an adult for what they sent into the library themselves; never a child or a guest.
+        403 delete_off while the server's allowDeletingFiles setting is off, which it is to begin with. 409 for a
+        title that isn't in a photo library, for a read-only library, and when the library's folder can't be reached.
+        Files move to the library folder's #recycle folder when it has one, and are otherwise deleted for good.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted. }
+        default: { $ref: '#/components/responses/Problem' }
+  /photos/{itemId}/rotate:
+    post:
+      operationId: rotatePhoto
+      tags: [photos]
+      summary: Turn a photo by quarter turns. The file isn't written again; the pictures the server makes are turned.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoRotate' }
+      responses:
+        '200':
+          description: How it stands now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoRotation' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/neighbours:
+    get:
+      operationId: getItemNeighbours
+      tags: [photos]
+      summary: The titles before and after one, in the order of the place it is seen.
+      description: >-
+        Only titles this account may see. 404 when the title isn't in the place asked about. Photos, and what else a
+        photo library holds, go by the date they were taken unless another sort is asked for; other titles by title.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: in, in: query, schema: { type: string, maxLength: 100 }, description: 'library (when left out): what lies beside it in its library. album: and an id: what that title holds. collection: and an id: that collection, in its own order, where sort and descending count for nothing.' }
+        - { name: sort, in: query, schema: { $ref: '#/components/schemas/NeighbourSort' } }
+        - { name: descending, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: The titles beside it. One that isn't there is left out.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemNeighbours' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    PhotoRotate:
+      type: object
+      required: [degrees]
+      additionalProperties: false
+      properties:
+        degrees: { type: integer, format: int32, minimum: -270, maximum: 270, description: 'How far to turn it from how it stands, clockwise: a multiple of 90.' }
+    PhotoRotation:
+      type: object
+      required: [rotation]
+      properties:
+        rotation: { type: integer, format: int32, description: 'How far it now stands turned clockwise from its file: 0, 90, 180 or 270.' }
+    NeighbourSort:
+      type: string
+      enum: [title, added, released, rating, runtime, taken]
+    ItemNeighbours:
+      type: object
+      properties:
+        previous: { $ref: '#/components/schemas/Item' }
+        next: { $ref: '#/components/schemas/Item' }

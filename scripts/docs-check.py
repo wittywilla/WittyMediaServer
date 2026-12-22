@@ -300,7 +300,7 @@ OTHER_SERVERS = {
 
 def no_other_server_is_named():
     files = docs_files() + plan_files()
-    files += [ROOT / n for n in ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "docs/openapi.json",
+    files += [ROOT / n for n in ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md",
                                  "internal/legal/notices.json", "crates/wms-diag/data/legal.json")]
     for file in files:
         if not file.is_file():

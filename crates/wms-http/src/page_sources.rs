@@ -150,7 +150,7 @@ fn ago(now: i64, then: i64) -> String {
 /// A moment (in seconds) as a date and a time of the server's own zone.
 fn moment(at: i64) -> String {
     Timestamp::from_second(at)
-        .map(|t| t.to_zoned(TimeZone::system()).strftime("%-d %b %Y %H:%M").to_string())
+        .map(|t| t.to_zoned_datetime(TimeZone::system()).strftime("%-d %b %Y %H:%M").to_string())
         .unwrap_or_default()
 }
 
@@ -479,7 +479,14 @@ impl ServerSources {
         }
         let mut categories = row("categories", "Categories", "Rename, hide, fold together and order them.", "filter");
         categories.route = format!("/manage/categories/{id}");
-        rows.extend([changes, full, categories]);
+        let mut artwork = row(
+            "artwork",
+            "Check local artwork again",
+            "Chooses posters and backgrounds from the files beside each title again.",
+            "folder",
+        );
+        artwork.action = Some(ws::Action::command("library.checkArtwork", id.to_string()));
+        rows.extend([changes, full, artwork, categories]);
         Ok((rows, busy))
     }
 
@@ -700,6 +707,8 @@ mod tests {
             admin_only: false,
             can_pause: false,
             can_retry: false,
+            can_cancel: false,
+            fix: None,
             private: false,
         };
         let going = task_row(task(TaskState::Running, "Over the hill"), 1500);

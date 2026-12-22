@@ -316,16 +316,16 @@ async fn what_a_module_answers_is_bounded_and_checked() {
     let s = seed().await;
     let [epub, cbz, ..] = s.ids[..] else { panic!() };
     for (item, rest, status, code) in [
-        (cbz, "/pages/1", 502, "WM3004"),
-        (cbz, "/pages/2", 502, "WM3004"),
+        (cbz, "/pages/1", 502, "WM3006"),
+        (cbz, "/pages/2", 502, "WM3006"),
         (cbz, "/pages/3", 422, "COMIC422"),
-        (cbz, "/pages/4", 502, "WM3004"),
+        (cbz, "/pages/4", 502, "WM3000"),
         (cbz, "/pages/99", 404, "COMIC404"),
         (cbz, "/pages/x", 404, "not_found"),
-        (epub, "/chapter?path=run.js", 502, "WM3004"),
+        (epub, "/chapter?path=run.js", 502, "WM3006"),
         (epub, "/chapter?path=..%2F..%2Fetc", 404, "not_found"),
-        (epub, "/search?q=huge", 502, "WM3004"),
-        (epub, "/search?q=odd", 502, "WM3004"),
+        (epub, "/search?q=huge", 502, "WM3006"),
+        (epub, "/search?q=odd", 502, "WM3006"),
     ] {
         let (got, said) = s.json(&s.owner, item, rest).await;
         assert_eq!((got, &said["code"]), (status, &json!(code)), "{rest}: {said}");

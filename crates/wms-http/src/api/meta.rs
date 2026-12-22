@@ -119,7 +119,7 @@ impl App {
     }
 
     /// Everything the editor shows of a title.
-    async fn editor(&self, id: i64) -> Result<TitleEditor, Problem> {
+    pub(super) async fn editor(&self, id: i64) -> Result<TitleEditor, Problem> {
         let info = self.library.title_info(id).await.map_err(library_problem)?;
         let page = self.library.match_page(id).await.map_err(library_problem)?;
         let moves = self.library.move_options(id).await.map_err(library_problem)?;
@@ -210,6 +210,20 @@ impl MetaApi for App {
             self.persist(item, &s).await;
         }
         Ok(self.edited(item, batch).await?.into())
+    }
+
+    async fn set_title_kind(
+        &self,
+        _: Caller,
+        target: String,
+        id: String,
+        body: TitleKindInput,
+    ) -> Outcome<TitleEditor> {
+        let (item, _) = self.title_ref(&target, &id).await?;
+        if let Some(library) = self.library.set_kind(item, body.kind).await.map_err(library_problem)? {
+            self.scan.looking_again()(library, item);
+        }
+        Ok(self.editor(item).await?.into())
     }
 
     async fn remove_title(&self, _: Caller, target: String, id: String) -> Outcome<TitleRemoved> {

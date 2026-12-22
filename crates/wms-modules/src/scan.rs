@@ -4,11 +4,15 @@
 //! Modules that scan kinds of library (`extends.scan` with `identify`): which one scans a kind, and asking it what a
 //! file is.
 
-use crate::{Error, Folders, Modules, Running, asked, rows};
+use crate::{
+    Error, Folders, Modules, Running, asked,
+    failure::{Failure, explain},
+    rows,
+};
 use serde_json::json;
 use std::{
     sync::{Arc, PoisonError},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use witty_api::{
     Problem,
@@ -71,17 +75,6 @@ impl Running {
             let needs = self.manifest.processes.get(name).map_or("", |p| p.opt_in.as_str());
             p.state() != State::Disabled && (needs.is_empty() || self.grants.iter().any(|g| g == needs))
         })
-    }
-}
-
-/// Waits a moment for the host to notice that a process whose connection broke has ended. Until it does, each call
-/// goes to the dead process and fails at once, so one crash would look like many files without an answer.
-async fn noticed(p: &Process) {
-    for _ in 0..50 {
-        if p.state() != State::Running {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
 
@@ -148,26 +141,54 @@ impl Modules {
         let m = self.running(id).ok_or_else(off)?;
         let (process, p) = m.scanner().ok_or_else(off)?;
         let ask = async {
-            let l = p.acquire().await.map_err(|e| match e.code.as_str() {
-                // Refused its permission, stopped for crashing, or off.
-                "WM2003" | "WM5003" | "WM5004" => Unidentified::Off(e),
+            let l = p.acquire().await.map_err(|e| match Failure::of(&e) {
+                Failure::NotAllowed | Failure::GaveUp | Failure::Off => Unidentified::Off(e),
                 _ => Unidentified::Silent(e),
             })?;
             let asked = asked(&self.0, id, &m, None, None, process, within);
             let c = ModuleClient(l.client(&asked).map_err(Unidentified::Refused)?.0.within(within));
             self.0.scan_files.send(id, &file.library, &file.path, at);
+            let began = Instant::now();
             match c.scan_identify(file).await {
                 Ok(said) => Ok(said),
                 // The connection broke, or the time was up.
-                Err(e) if e.code == "WM3005" => {
-                    noticed(p).await;
-                    Err(Unidentified::Silent(e))
-                }
+                Err(e) if e.code == "WM3005" => Err(Unidentified::Silent(explain(p, began, within, e).await)),
                 Err(e) => Err(Unidentified::Refused(e)),
             }
         };
         let late = |_| Unidentified::Silent(Problem::unreachable(format!("{id} took more than {within:?}")));
         tokio::time::timeout(within, ask).await.map_err(late)?
+    }
+
+    /// The libraries modules made: each with the module that holds it, and whether that module is running.
+    pub async fn holders(&self) -> Result<Vec<(i64, String, bool)>, Error> {
+        let read = self.0.db.read(|c| {
+            let mut q = c.prepare("SELECT library, module FROM module_libraries")?;
+            Ok::<_, Error>(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<(i64, String)>, _>>()?)
+        });
+        let held = read.await?;
+        Ok(held
+            .into_iter()
+            .map(|(library, module)| {
+                let running = self.running(&module).is_some();
+                (library, module, running)
+            })
+            .collect())
+    }
+
+    /// The modules that can be asked to describe items of this kind of library, by id.
+    pub fn describers(&self, kind: &str) -> Vec<String> {
+        let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
+        let mut found: Vec<String> = running
+            .iter()
+            .filter(|(_, m)| {
+                let scan = m.manifest.extends.scan.as_ref();
+                scan.is_some_and(|s| s.describe && s.library_kinds.iter().any(|k| k == kind)) && m.scans()
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        found.sort_unstable();
+        found
     }
 
     /// Asks the module to say what an item is (`scan.describe`). `None` when the module isn't one that can be asked:
@@ -195,7 +216,11 @@ impl Modules {
             // `path` is in Module API 7's final shape; a module built before it leaves it unread.
             let body = json!({"item": item, "library": library, "kind": kind, "path": path});
             let c = l.client(&asked)?.0.within(within);
-            c.call(&SCAN_DESCRIBE, &[]).json::<_, Described>(Some(&body)).await.map(Some)
+            let began = Instant::now();
+            match c.call(&SCAN_DESCRIBE, &[]).json::<_, Described>(Some(&body)).await {
+                Ok(said) => Ok(Some(said)),
+                Err(e) => Err(explain(p, began, within, e).await),
+            }
         };
         let late = |_| Problem::unreachable(format!("{id} took more than {within:?}"));
         tokio::time::timeout(within, ask).await.map_err(late)?

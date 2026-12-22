@@ -24,7 +24,7 @@ use wms_play::{
     disc::{Runner, Running},
     hls::{Config, Quality, Sessions, Spec},
     hw::HardwareSelector,
-    plan::{Limits, StreamMode, smallest, split_total_kbps},
+    plan::{Limits, StreamMode, presets_for_source, size_class, smallest, split_total_kbps},
 };
 
 use crate::watching::{self, Stream, Watching};
@@ -228,6 +228,30 @@ impl PlayRules {
             max_height: smallest(self.limits.max_height, remote.max_height),
             max_kbps: smallest(self.limits.max_kbps, remote.max_kbps),
         }
+    }
+
+    /// The conversions on offer of a picture this size, as (lines, kbit/s), largest first: the menu's sizes, none over
+    /// the file's own, held to what this viewer may be sent. Lines are of a 16:9 picture, as `quality` takes them.
+    pub(crate) fn ladder(&self, away: bool, width: u32, height: u32, kbps: u32) -> Vec<(u32, u32)> {
+        if width == 0 || height == 0 {
+            return Vec::new();
+        }
+        let limits = self.limits_for(away);
+        let most = if self.low_power { low_power_lines(Some(limits.max_height)) } else { limits.max_height };
+        // Never more lines than the file has: a wide picture has fewer than its size class.
+        let own = size_class(width, height).min(height);
+        let mut steps: Vec<(u32, u32)> = Vec::new();
+        let all = presets_for_source(width, height, kbps)
+            .into_iter()
+            .filter(|p| most == 0 || p.height <= most)
+            .map(|p| (p.height > own, (p.height.min(own), smallest(p.kbps, limits.max_kbps))));
+        for (cut, step) in all {
+            // Two sizes cut to the same lines are one step, the better.
+            if !(cut && steps.iter().any(|s| s.0 == step.0)) {
+                steps.push(step);
+            }
+        }
+        steps
     }
 
     /// What a module wants played, held to this height, and made the light way when the owner says the computer is weak.
@@ -585,6 +609,9 @@ impl Drop for Entry {
 pub(crate) const IDLE: Duration = Duration::from_secs(5 * 60);
 
 /// Everything playing.
+/// The most addresses one sign-in holds at once.
+const MOST_PER_SIGN_IN: usize = 32;
+
 pub(crate) struct Playbacks {
     map: Mutex<HashMap<String, Arc<Entry>>>,
     idle: Duration,
@@ -675,7 +702,20 @@ impl Playbacks {
         entry.stream = Some(stream);
         let mut map = self.map();
         map.retain(|_, e| used(e).elapsed() < self.idle);
+        // One sign-in can't pile them up: past the most, the one longest unused goes.
+        let mut gone = Vec::new();
+        loop {
+            let mine = map.iter().filter(|(_, e)| e.login == entry.login);
+            if mine.clone().count() < MOST_PER_SIGN_IN {
+                break;
+            }
+            let Some(oldest) = mine.min_by_key(|(_, e)| *used(e)).map(|(id, _)| id.clone()) else { break };
+            gone.extend(map.remove(&oldest));
+        }
         map.insert(id, Arc::new(entry));
+        // Dropped outside the lock: that is what stops them.
+        drop(map);
+        drop(gone);
     }
 
     /// The playback at exactly this address, counted as used. Nothing else is looked at: not a start of an address, not a
@@ -705,6 +745,16 @@ impl Playbacks {
             return None;
         }
         Some(left)
+    }
+
+    /// Ends every playback of an account, for when what it may watch changes.
+    pub(crate) fn end_account(&self, account: i64) {
+        let old: Vec<Arc<Entry>> = {
+            let mut map = self.map();
+            let ids: Vec<String> = map.iter().filter(|(_, e)| e.account == account).map(|(id, _)| id.clone()).collect();
+            ids.iter().filter_map(|id| map.remove(id)).collect()
+        };
+        drop(old);
     }
 
     /// Ends every playback that a sign-in (session) started, and what converts them.
@@ -806,6 +856,33 @@ mod tests {
             rules.for_disc(true, lines(0)).1.video_args,
             ["-crf", "18", "-maxrate", "872k", "-bufsize", "1744k"]
         );
+    }
+
+    #[test]
+    fn the_ladder_stops_at_the_file_and_at_the_viewers_limits() {
+        let rules = PlayRules {
+            allow_direct: true,
+            stream_mode: StreamMode::Standard,
+            limits: Limits { max_height: 720, max_kbps: 0 },
+            remote_limits: Limits { max_height: 480, max_kbps: 1000 },
+            mp3_sound: false,
+            audio_kbps: 0,
+            video_max_kbps: 0,
+            preset: "fast",
+            crf: 20,
+            video_args: Vec::new(),
+            output_args: Vec::new(),
+            low_power: false,
+        };
+        assert_eq!(rules.ladder(false, 1920, 1080, 0), [(720, 4000), (480, 1500), (360, 800)]);
+        assert_eq!(rules.ladder(true, 1920, 1080, 0), [(480, 1000), (360, 800)]);
+        assert_eq!(rules.ladder(false, 640, 360, 0), [(360, 800)]);
+        assert!(rules.ladder(false, 0, 0, 0).is_empty());
+        // A wide film of 800 lines is offered none over them.
+        let free = PlayRules { limits: Limits::default(), ..rules };
+        let wide = free.ladder(false, 1920, 800, 0);
+        assert_eq!((wide[0].0, wide[1].0), (800, 720), "{wide:?}");
+        assert!(free.ladder(false, 1920, 600, 0).iter().all(|(lines, _)| *lines <= 600));
     }
 
     #[test]

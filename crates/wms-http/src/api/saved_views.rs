@@ -6,7 +6,6 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
-use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::SavedViewsApi};
 use wms_core as core;
 

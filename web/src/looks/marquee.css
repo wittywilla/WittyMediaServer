@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The look "Marquee" (experience id marquee): only what this look draws differently from the shared rules.
+   Select it with .app[data-experience="marquee"] (the app's frame, app/screens/ServerFrame.tsx) for anything inside the app,
+   or html[data-experience="marquee"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
+   html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
+   put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* ---- the carousel: the middle title leads. Its neighbours were shrunk to .72 from their feet, which left wide holes
+   between small pictures; and a name was shown only while its picture stood exactly in the middle, so at rest (a row's
+   start is not a middle) the chosen title's name was a faint grey or missing. Now: neighbours .9 and the middle one
+   1.06 (were .72 and 1.12), 8 between them (was 24), and every picture says its name: the middle one's at full
+   strength, the others' as quiet as their pictures (.7, was .5). ---- */
+.app[data-experience="marquee"] .sdui-carousel .row { gap: var(--sp-2); padding-block: var(--sp-6) var(--sp-4); }
+.app[data-experience="marquee"] .sdui-carousel .sdui-item { transform: scale(.9); opacity: .7; }
+.app[data-experience="marquee"] .sdui-carousel .sdui-item:is(:hover, :focus-within) { transform: scale(1.06); opacity: 1; }
+.app[data-experience="marquee"] .sdui-carousel .sdui-item .card .title { color: var(--fg); font-size: var(--role-heading-size); }
+.app[data-experience="marquee"] .sdui-carousel .sdui-item .card .sub { color: var(--fg-2); font-size: var(--text-sm); }
+.app[data-experience="marquee"] .sdui-carousel .sdui-item .card > :not(.poster) { animation: none; opacity: 1; }
+@supports (animation-timeline: view(inline)) {
+  .app[data-experience="marquee"] .sdui-carousel .sdui-item { transform: none; opacity: 1; animation-name: marquee-scale; }
+  .app[data-experience="marquee"] .sdui-carousel .sdui-item:is(:hover, :focus-within) { animation: none; transform: scale(1.06); opacity: 1; }
+}
+@keyframes marquee-scale { 0%, 20% { transform: scale(.9); opacity: .7; } 45%, 55% { transform: scale(1.06); opacity: 1; } 80%, 100% { transform: scale(.9); opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { @supports (animation-timeline: view(inline)) { .app[data-experience="marquee"] .sdui-carousel .sdui-item { animation: none; opacity: 1; transform: none; } } }
+
+/* ---- every heading of a row is the sign over the door: capitals, tracked, quiet (the carousel's own already was) ---- */
+.app[data-experience="marquee"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
+html:not(.tv-mode) .app[data-experience="marquee"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--role-title-size); }
+
+/* ---- posters lead on the pages the app draws itself too: large (15vw, 200 to 280; was 13.8vw, 180 to 300), their
+   names centred under them as under the carousel's middle title. ---- */
+@media (min-width: 1100px) { .app[data-experience="marquee"] { --card-w: clamp(200px, 15vw, 280px); } }
+.app[data-experience="marquee"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:not(.wide) > :is(.title, .sub) { text-align: center; }
+@media (max-width: 520px) { .app[data-experience="marquee"] .sdui-carousel .sdui-item .card .title { font-size: var(--text-lg); } }
+
+/* A phone: a heading in tracked capitals is half again as wide as its words, and one line cut it before the word that
+   says which row it is ("RECENTLY ADDED IN…"): it takes two lines there. */
+@media (max-width: 520px) { .app[data-experience="marquee"] .sdui .hub-head h2.sdui-clamp { -webkit-line-clamp: 2 !important; /* the page writes its line count inline */ } }
+/* A television: the carousel's names at the television's body size on two lines (the heading size cut most names after
+   two words on one line), the year at its caption size (was the desk's 13px, unreadable from a sofa). */
+html.tv-mode .app[data-experience="marquee"] .sdui-carousel .sdui-item .card .title { font-size: var(--tvm-body); -webkit-line-clamp: 2 !important; }
+html.tv-mode .app[data-experience="marquee"] .sdui-carousel .sdui-item .card .sub { font-size: var(--tvm-caption); }
+
+/* The home's greeting (the server's own page title now) is a quiet line over the sign, at the heading size, not the
+   page-title size: the carousel leads. */
+.app[data-experience="marquee"] .sdui.kind-home > h1.sdui-text.role-pageTitle { font-size: var(--role-heading-size); }
+.app[data-experience="marquee"] .sdui.kind-home > h1.sdui-text.role-pageTitle + * { margin-block-start: calc(var(--sp-4) - var(--sdui-sec)); }

@@ -375,6 +375,25 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, with_query(path(&["search", "recent"])?, query)?, None::<&()>).await
     }
 
+    /// A stream from outside, by the signed address a play action was given.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_outside_stream_path(&self, ticket: &str) -> Result<String, Error> {
+        path(&["streams", "outside", ticket])
+    }
+
+    /// A signed address of a book's or comic's file, for a reader that draws the file itself.
+    pub async fn sign_book_file(&self, item_id: &str) -> Result<SignedAddress, Error> {
+        self.send(Method::POST, path(&["items", item_id, "book-file"])?, None::<&()>).await
+    }
+
+    /// A book's file, by its signed address. Range requests are answered.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_book_file_path(&self, ticket: &str) -> Result<String, Error> {
+        path(&["book-files", ticket])
+    }
+
     /// Which modules don't run on this version, and what can be done about each. installFromStore updates one.
     pub async fn get_after_update(&self) -> Result<AfterUpdate, Error> {
         self.send(Method::GET, path(&["server", "after-update"])?, None::<&()>).await
@@ -405,6 +424,11 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_album_extra_path(&self, album_id: &str, query: &GetAlbumExtraQuery) -> Result<String, Error> {
         with_query(path(&["music", "albums", album_id, "extras", "file"])?, query)
+    }
+
+    /// Choose posters and backgrounds from the files beside each title again, in the background.
+    pub async fn check_library_artwork(&self, library_id: &str) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "check-artwork"])?, None::<&()>).await
     }
 
     /// The backups kept, the folder and schedule, and how the job going is.
@@ -484,6 +508,26 @@ impl<T: Transport> Client<T> {
     /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
     pub async fn restore_reset_copy(&self, body: &BackupUndo) -> Result<Restarting, Error> {
         self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
+    }
+
+    /// This profile's bookmarks in a book, comic, audiobook or video, in the order of their places.
+    pub async fn list_bookmarks(&self, item_id: &str) -> Result<BookmarkList, Error> {
+        self.send(Method::GET, path(&["items", item_id, "bookmarks"])?, None::<&()>).await
+    }
+
+    /// Mark a place. Tells this profile's other devices as saving progress does.
+    pub async fn add_bookmark(&self, item_id: &str, body: &BookmarkInput) -> Result<Bookmark, Error> {
+        self.send(Method::POST, path(&["items", item_id, "bookmarks"])?, Some(body)).await
+    }
+
+    /// Rename a bookmark.
+    pub async fn rename_bookmark(&self, item_id: &str, bookmark_id: &str, body: &BookmarkName) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["items", item_id, "bookmarks", bookmark_id])?, Some(body)).await
+    }
+
+    /// Delete a bookmark.
+    pub async fn delete_bookmark(&self, item_id: &str, bookmark_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["items", item_id, "bookmarks", bookmark_id])?, None::<&()>).await
     }
 
     /// Films, shows and videos by any of the filters getBrowseFilters lists.
@@ -965,6 +1009,13 @@ impl<T: Transport> Client<T> {
     /// Apply a preset to a page - a page preset replaces it, a section preset is added at its end - as the draft or published.
     pub async fn apply_screen_preset(&self, preset_id: &str, body: &PresetApply) -> Result<SavedVersion, Error> {
         self.send(Method::POST, path(&["admin", "screen-presets", preset_id, "apply"])?, Some(body)).await
+    }
+
+    /// The picture of a video at a moment, for choosing where a loop begins and ends.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_item_frame_path(&self, item_id: &str, query: &GetItemFrameQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "frame"])?, query)
     }
 
     /// The folders and files in a folder of the server's computer, to pick a library's folders or a disc from.
@@ -1627,7 +1678,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries", "forget-metadata"])?, Some(body)).await
     }
 
-    /// What in the libraries needs a look.
+    /// What in the libraries, and among the modules, needs a look.
     pub async fn get_library_health(&self, query: &GetLibraryHealthQuery) -> Result<LibraryHealth, Error> {
         self.send(Method::GET, with_query(path(&["health", "library"])?, query)?, None::<&()>).await
     }
@@ -2027,6 +2078,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["meta", target, id, "refresh"])?, Some(body)).await
     }
 
+    /// Make a title a film or a series, and keep it so.
+    pub async fn set_title_kind(&self, target: &str, id: &str, body: &TitleKindInput) -> Result<TitleEditor, Error> {
+        self.send(Method::PUT, path(&["meta", target, id, "kind"])?, Some(body)).await
+    }
+
     /// Search for likely matches to one title and keep the best as its suggestions.
     pub async fn suggest_title_matches(&self, target: &str, id: &str) -> Result<MatchSuggestions, Error> {
         self.send(Method::POST, path(&["meta", target, id, "suggest"])?, None::<&()>).await
@@ -2160,14 +2216,26 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["match", "queue"])?, query)?, None::<&()>).await
     }
 
-    /// Which parts of the box this system has, and which modules may run without.
-    pub async fn get_module_box(&self) -> Result<ModuleBox, Error> {
-        self.send(Method::GET, path(&["store", "box"])?, None::<&()>).await
+    /// Everything a module keeps, as the ZIP the module makes of it.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn export_module_data_path(&self, module_id: &str) -> Result<String, Error> {
+        path(&["module-exports", module_id])
     }
 
-    /// Let modules run without the parts named, and no others. An empty list takes it back. Letting go of more takes a session whose password was given lately (403 confirm_needed). Modules that are on start again, or stop.
-    pub async fn set_module_box_waiver(&self, body: &ModuleBoxWaiver) -> Result<ModuleBox, Error> {
-        self.send(Method::PUT, path(&["store", "box"])?, Some(body)).await
+    /// The menu entries modules add, for this person, in their language.
+    pub async fn list_module_menus(&self) -> Result<ModuleMenuList, Error> {
+        self.send(Method::GET, path(&["modules", "menus"])?, None::<&()>).await
+    }
+
+    /// The buttons modules add to titles and libraries, and the controls they add to the player, for this person.
+    pub async fn list_module_actions(&self) -> Result<ModuleActionList, Error> {
+        self.send(Method::GET, path(&["modules", "actions"])?, None::<&()>).await
+    }
+
+    /// Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off.
+    pub async fn run_module_step(&self, module_id: &str, step_id: &str) -> Result<ModuleStepRan, Error> {
+        self.send(Method::POST, path(&["setup", "module-steps", module_id, step_id, "run"])?, None::<&()>).await
     }
 
     /// Every installed module, with what it asks for and what was agreed to.
@@ -2464,6 +2532,25 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_person_photo_path(&self, person_id: &str, query: &GetPersonPhotoQuery) -> Result<String, Error> {
         with_query(path(&["people", person_id, "photo"])?, query)
+    }
+
+    /// Delete a photo, or a video in a photo library, with its files.
+    pub async fn delete_photo_file(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["photos", item_id, "file"])?, None::<&()>).await
+    }
+
+    /// Turn a photo by quarter turns. The file isn't written again; the pictures the server makes are turned.
+    pub async fn rotate_photo(&self, item_id: &str, body: &PhotoRotate) -> Result<PhotoRotation, Error> {
+        self.send(Method::POST, path(&["photos", item_id, "rotate"])?, Some(body)).await
+    }
+
+    /// The titles before and after one, in the order of the place it is seen.
+    pub async fn get_item_neighbours(
+        &self,
+        item_id: &str,
+        query: &GetItemNeighboursQuery,
+    ) -> Result<ItemNeighbours, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "neighbours"])?, query)?, None::<&()>).await
     }
 
     /// Say what this device can play, and get the best way to play the title on it.
@@ -2911,6 +2998,16 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["saved-views", view_id])?, None::<&()>).await
     }
 
+    /// What changed on a page since the render the app has.
+    pub async fn diff_rendered_screen(
+        &self,
+        screen_id: &str,
+        query: &DiffRenderedScreenQuery,
+        body: &ScreenRequest,
+    ) -> Result<bytes::Bytes, Error> {
+        self.exchange(Method::POST, with_query(path(&["screens", screen_id, "diff"])?, query)?, Some(body)).await
+    }
+
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
     pub async fn render_screen(&self, screen_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["screens", screen_id])?, Some(body)).await
@@ -2961,7 +3058,7 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, with_query(path(&["menu", "personal"])?, query)?, None::<&()>).await
     }
 
-    /// The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
+    /// One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here.
     ///
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_section_items_path(
@@ -3225,9 +3322,26 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["shows", show_id, "episode-layout"])?, None::<&()>).await
     }
 
+    /// Say by hand which music video is a song's, or that it has none. A match never changes it.
+    pub async fn set_song_video(&self, song_id: &str, body: &SongVideoChange) -> Result<SongVideo, Error> {
+        self.send(Method::PUT, path(&["music", "songs", song_id, "video"])?, Some(body)).await
+    }
+
     /// Start the queue over with a station: a song, then others like it.
     pub async fn start_station(&self, query: &StartStationQuery, body: &StationStart) -> Result<Queue, Error> {
         self.send(Method::POST, with_query(path(&["queue", "station"])?, query)?, Some(body)).await
+    }
+
+    /// A picture of a module a store offers. 0 is its icon, 1 and up are its screenshots.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_store_picture_path(
+        &self,
+        module_id: &str,
+        index: &str,
+        query: &GetStorePictureQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["store", "pictures", module_id, index])?, query)
     }
 
     /// What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store.
@@ -3531,6 +3645,20 @@ impl<T: Transport> Client<T> {
     /// Do a task again that failed or was stopped. 409 when that can't be done.
     pub async fn retry_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::POST, path(&["tasks", task_id, "retry"])?, None::<&()>).await
+    }
+
+    /// A photo, or a frame of a video, no wider than asked.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_item_image_path(&self, item_id: &str, query: &GetItemImageQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "image"])?, query)
+    }
+
+    /// The untouched file of a photo or a video, to keep. Range requests are answered.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_item_original_path(&self, item_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "original"])
     }
 
     /// The cast and crew of a title, in order.

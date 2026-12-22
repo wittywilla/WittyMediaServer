@@ -34,7 +34,7 @@ pub struct Ask {
 }
 
 /// Every feature a profile can be kept from.
-const FEATURES: [Feature; 10] = [
+const FEATURES: [Feature; 11] = [
     Feature::Games,
     Feature::Recordings,
     Feature::Downloads,
@@ -45,6 +45,7 @@ const FEATURES: [Feature; 10] = [
     Feature::Away,
     Feature::EditProfile,
     Feature::EditLayout,
+    Feature::Activity,
 ];
 
 /// adult, kids or guest. An administrator is an adult.
@@ -92,7 +93,7 @@ pub(crate) fn context<'a>(ask: &Ask, settings: &Settings, libraries: &[Library])
         cannot: FEATURES.into_iter().filter(|f| !ask.viewer.limits.can(*f)).map(|f| f.word().to_owned()).collect(),
         library_kinds: kinds,
         now: wms_settings::clock::now(),
-        can_personalise: settings.page_personalisation && wms_core::may_arrange(&ask.viewer),
+        can_personalise: settings.page_personalisation && wms_core::may_rearrange(&ask.viewer),
         base_path: "/api/v2".into(),
         source: "builtin".into(),
         ..ws::RenderContext::default()

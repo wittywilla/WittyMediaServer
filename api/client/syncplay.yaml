@@ -346,7 +346,7 @@ components:
         invited: { type: boolean, description: 'The account is invited, and may join by the room''s id.' }
     SyncPolicy:
       type: string
-      description: 'Who may play, pause and seek: the host only, or everyone.'
+      description: 'Who may play, pause and seek: the host only (a new room that doesn''t say), or everyone.'
       enum: [host, everyone]
     SyncMemberState:
       type: string

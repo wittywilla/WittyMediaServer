@@ -14,7 +14,7 @@ import type { MenuRow } from '../../sdui/settingsMenu'
 import { Button, IconButton, LinkButton } from '../../ui/Button'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { getAppChoices, getMyLimits, getSettings, listCrashes, listModules, listViews, markCrashSeen, type Account, type Settings as ServerSettings } from '../api/client.generated'
+import { getAppChoices, getMyLimits, getServer, getSettings, listCrashes, listModules, listViews, markCrashSeen, type Account, type Settings as ServerSettings } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
@@ -25,7 +25,9 @@ import { roleName } from '../roles'
 import { why } from '../words'
 import { leaveTvMode } from '../../tvmode/mode'
 import type { SearchEntry } from './form/search'
-import { MODULE_ROWS, moduleAddress, offFor, redirect, type ModuleHere } from './places'
+import { extraModuleRows, MODULE_ROWS, moduleAddress, offFor, redirect, type ModuleHere } from './places'
+import { readModuleMenus, type ModuleMenu } from './moduleMenus'
+import { useModuleRun } from './moduleRun'
 import { isOpen, menuFor, ownSlug, type Facts } from './menu'
 import { BY_ROW, PAGES } from './pages'
 import { find, type Findable } from './search'
@@ -38,8 +40,9 @@ const APP_ROUTES = new Set(['/pair', '/away', '/help', '/design'])
 // Rows whose screen here isn't at the menu's address: the remote and watch parties are pages of their own, for everyone.
 const ELSEWHERE: Record<string, string> = { remoteControl: '/remote', watchParty: '/party' }
 // What this app can do, for the rows that are only for apps that can.
-const HAS = ['looks', 'layoutEditor', 'remote', 'parties', 'moduleSettings']
-const GAMES = 'wittyplay'
+const HAS = ['looks', 'layoutEditor', 'moduleSettings']
+// The rows that are only there while the server can do something, by the server's word for it.
+const SERVER_HAS: Record<string, string> = { games: 'games', remote: 'remote', watchParties: 'parties' }
 
 // Where a row of the menu leads in this app: a page of its own, one of the app's other screens, or a page the server
 // draws. Nothing, when this app can't open it.
@@ -61,7 +64,8 @@ function where(row: MenuRow, me: Account, here: ModuleHere[]): string {
 
 const iconOf = (name: string): ReactNode => { const Icon = (icons as unknown as Record<string, ComponentType | undefined>)['Icon' + name]; return Icon ? <Icon /> : <IconInfo /> }
 
-type MenuLine = { id: string; to: string; title: string; icon: ReactNode; tint: string }
+// A module's row that runs a command has its entry here, and a `to` that is no address.
+type MenuLine = { id: string; to: string; title: string; icon: ReactNode; tint: string; command?: ModuleMenu }
 type MenuPart = { id: string; title: string; rows: MenuLine[] }
 
 function menuOf(me: Account, facts: Facts, here: ModuleHere[]): MenuPart[] {
@@ -75,6 +79,12 @@ function menuOf(me: Account, facts: Facts, here: ModuleHere[]): MenuPart[] {
     const part = parts.find((g) => g.id === p.group)
     if (part) part.rows.push(line); else parts.push({ id: p.group, title: t('More'), rows: [line] })
   }
+  // What modules add that the menu has no row for.
+  for (const m of extraModuleRows(here, me.role)) {
+    const line: MenuLine = { id: m.id, to: m.to || '#' + m.id, title: m.title, icon: iconOf(m.icon || 'Plug'), tint: 'var(--accent)', ...(m.to ? {} : { command: m.entry }) }
+    const part = parts.find((g) => g.id === m.group)
+    if (part) part.rows.push(line); else parts.push({ id: m.group, title: t('More'), rows: [line] })
+  }
   return parts
 }
 
@@ -83,11 +93,28 @@ const NARROW = '(max-width: 760px)'
 const watchNarrow = (changed: () => void) => { const q = matchMedia(NARROW); q.addEventListener('change', changed); return () => q.removeEventListener('change', changed) }
 const useNarrow = () => useSyncExternalStore(watchNarrow, () => matchMedia(NARROW).matches)
 
+const inRow = (r: MenuLine) => (
+  <>
+    <span className="sm-ic" style={{ '--tint': r.tint } as CSSProperties} aria-hidden="true">{r.icon}</span>
+    <span className="sm-name">{r.title}</span>
+  </>
+)
+
+function CommandRow({ r, command }: { r: MenuLine; command: ModuleMenu }) {
+  const { run, busy, dialog } = useModuleRun(command.label)
+  return (
+    <>
+      <button type="button" className="sm-row" aria-busy={busy || undefined} disabled={busy} onClick={() => void run(command)}>{inRow(r)}</button>
+      {dialog}
+    </>
+  )
+}
+
 function RowLink({ r, on, picked }: { r: MenuLine; on: boolean; picked?: () => void }) {
+  if (r.command) return <CommandRow r={r} command={r.command} />
   return (
     <Link to={r.to} className={'sm-row' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} onClick={picked}>
-      <span className="sm-ic" style={{ '--tint': r.tint } as CSSProperties} aria-hidden="true">{r.icon}</span>
-      <span className="sm-name">{r.title}</span>
+      {inRow(r)}
       <IconRight className="sm-go" />
     </Link>
   )
@@ -96,7 +123,7 @@ function RowLink({ r, on, picked }: { r: MenuLine; on: boolean; picked?: () => v
 // The rows this person may open, in the menu's groups.
 function Rows({ menu, variant }: { menu: MenuPart[]; variant: 'nav' | 'list' }) {
   const { pathname, hash } = useLocation()
-  const every = menu.flatMap((g) => g.rows.map((r) => r.to))
+  const every = menu.flatMap((g) => g.rows.flatMap((r) => (r.command ? [] : [r.to])))
   return (
     <div className={'sm-groups sm-' + variant}>
       {menu.map((g) => (
@@ -113,23 +140,27 @@ function Rows({ menu, variant }: { menu: MenuPart[]; variant: 'nav' | 'list' }) 
 // there while the module is. Until that is known nothing of the server's is hidden: the pages themselves say no.
 function useMenu() {
   const me = useMe()
-  const { http } = useSession()
+  const { http, server } = useSession()
   const choices = useReload(() => getAppChoices(http))
   const limits = useReload(() => getMyLimits(http))
-  const modules = useReload(async (): Promise<ModuleHere[]> => {
-    // Everyone learns of the modules that bring views; only an administrator of the others.
-    const [views, all] = await Promise.all([listViews(http), me.role === 'admin' ? listModules(http) : undefined])
+  const modules = useReload(async () => {
+    // Everyone learns of the modules that bring views; only an administrator of the others. A module that only adds menu
+    // entries is learned of from those.
+    const [views, all, menus, now] = await Promise.all([listViews(http), me.role === 'admin' ? listModules(http) : undefined,
+      // Without them the menu is whole but for the modules' own rows.
+      readModuleMenus(http).catch((): ModuleMenu[] => []), getServer(http).catch(() => undefined)])
     const pages = (id: string) => views.modules.find((v) => v.module === id)?.views.filter((v) => v.display === 'page').map((v) => v.name) ?? []
-    const ids = all ? all.modules.filter((m) => m.enabled).map((m) => m.id) : views.modules.map((v) => v.module)
-    return ids.map((id) => ({ id, pages: pages(id) }))
+    const ids = new Set([...(all ? all.modules.filter((m) => m.enabled).map((m) => m.id) : views.modules.map((v) => v.module)), ...menus.map((m) => m.module)])
+    return { here: [...ids].map((id): ModuleHere => ({ id, pages: pages(id), menus: menus.filter((m) => m.module === id) })), features: now?.features }
   })
   useChanges(['server'], choices.reload)
   useChanges(['me', 'accounts'], limits.reload)
-  useChanges(['module'], modules.reload)
-  const here = modules.value ?? []
-  const has = here.some((m) => m.id === GAMES) ? [...HAS, 'games'] : HAS
+  useChanges(['module', 'server'], modules.reload)
+  const here = modules.value?.here ?? []
+  const can = modules.value?.features ?? server.features ?? []
+  const has = [...HAS, ...can.flatMap((f) => (Object.hasOwn(SERVER_HAS, f) ? [SERVER_HAS[f]] : []))]
   const off = offFor(me.role, limits.value?.features, choices.value?.shareLinks)
-  return { menu: menuOf(me, { role: me.role, has, off }, here), modules: modules.value ?? (modules.failed ? [] : undefined) }
+  return { menu: menuOf(me, { role: me.role, has, off }, here), modules: modules.value?.here ?? (modules.failed ? [] : undefined) }
 }
 
 /** The same rows on a page of someone else's: TV mode's You. */
@@ -182,13 +213,19 @@ function Menu({ menu, me, variant }: { menu: MenuPart[]; me: Account; variant: '
   const found = query.trim() ? find(all, query) : null
   return (
     <>
-      <form className="set-search" role="search" onSubmit={(e) => { e.preventDefault(); if (found?.length) { navigate(found[0].line.to); setQuery('') } }}>
+      <form className="set-search" role="search" onSubmit={(e) => {
+        e.preventDefault()
+        if (!found?.length) return
+        // A command is run from its own row, which stays for what it asks.
+        if (found[0].line.command) list.current?.querySelector<HTMLElement>('.sm-row')?.click()
+        else { navigate(found[0].line.to); setQuery('') }
+      }}>
         <label htmlFor={id} className="sr-only">{t('Search settings')}</label>
         <IconSearch size={16} aria-hidden="true" />
         <input ref={box} id={id} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Search settings')} autoComplete="off" spellCheck={false}
           onKeyDown={(e) => {
             if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') }
-            if (e.key === 'ArrowDown' && found?.length) { e.preventDefault(); list.current?.querySelector('a')?.focus() }
+            if (e.key === 'ArrowDown' && found?.length) { e.preventDefault(); list.current?.querySelector<HTMLElement>('.sm-row')?.focus() }
           }} />
         {query && <IconButton label={t('Clear the search')} size="sm" onClick={() => { setQuery(''); box.current?.focus() }}><IconClose /></IconButton>}
       </form>
@@ -199,8 +236,8 @@ function Menu({ menu, me, variant }: { menu: MenuPart[]; me: Account; variant: '
             if (e.key === 'Escape') { e.preventDefault(); setQuery(''); box.current?.focus(); return }
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
             e.preventDefault()
-            const links = [...e.currentTarget.querySelectorAll('a')]
-            const at = links.indexOf(document.activeElement as HTMLAnchorElement) + (e.key === 'ArrowDown' ? 1 : -1)
+            const links = [...e.currentTarget.querySelectorAll<HTMLElement>('.sm-row')]
+            const at = links.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1)
             if (at < 0) box.current?.focus(); else links[at]?.focus()
           }}>
             <section className="sm-group" aria-label={t('Found')}>

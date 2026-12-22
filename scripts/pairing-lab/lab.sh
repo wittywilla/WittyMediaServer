@@ -38,6 +38,8 @@ udp-blocked.settled.on.fresh.link
 ipv6-only.settled.on.fresh.link
 cone-relay.settled.off.previous.link
 direct.fresh.on.fresh.link
+cone-relay.settled.on.fresh.removed
+docker-away.settled.on.fresh.removed
 manyaddr.settled.on.fresh.link
 public-sym.settled.on.fresh.retry
 cone-relay.settled.on.fresh.paste
@@ -48,11 +50,13 @@ symmetric-relay.settled.on.fresh.code"
 
 # Beyond the cross product: the ways in that only make sense on some networks. retry: the QR code, and a new one
 # within 30 s when the first try fails. paste: the link pasted rather than the QR code. newcode: a QR code shown,
-# another made, and the first QR code scanned. three: three made at once, and the last one scanned.
+# another made, and the first QR code scanned. three: three made at once, and the last one scanned. removed: after
+# pairing, the owner takes the phone off the device list, and the server must stop answering it.
 EXTRA="$(for n in public-cone public-sym cone-relay symmetric-relay docker-away; do echo "$n.settled.on.fresh.retry"; done)
 $(for n in cone-relay symmetric-relay public-cone udp-blocked ipv6-only docker-away; do echo "$n.settled.on.fresh.paste"; done)
 $(for n in direct cone-relay docker-home docker-away; do echo "$n.settled.on.fresh.newcode"; done)
 $(for n in cone-relay symmetric-relay docker-away; do echo "$n.settled.on.fresh.three"; done)
+$(for n in symmetric-relay docker-away cone-relay; do echo "$n.settled.on.fresh.removed"; done)
 $(for w in link paste; do echo "manyaddr.settled.on.fresh.$w"; done)"
 
 full() {
@@ -115,7 +119,7 @@ case "$cmd" in
     mkdir -p "$out/bin"; out=$(cd "$out" && pwd); srv=$(cd "$srv" && pwd)
     if [ -z "$relay" ]; then
       relay=$out/WittyRelay
-      [ -d "$relay/.git" ] || git clone -q --depth 1 --branch "${PL_RELAY_REF:-rust-0.10}" https://github.com/wittywilla/WittyRelay "$relay"
+      [ -d "$relay/.git" ] || git clone -q --depth 1 --branch "${PL_RELAY_REF:-testing}" https://github.com/wittywilla/WittyRelay "$relay"
     fi
     set -e
     # The helper is the program the apps carry too, so it is the lab's phone as well as the server's.

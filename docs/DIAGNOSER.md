@@ -12,7 +12,6 @@ Use it for what you've put on the server and what the server runs on. To fix the
 - [Reports](#reports)
 - [What it never does](#what-it-never-does)
 - [What it does to the server while it runs](#what-it-does-to-the-server-while-it-runs)
-- [For developers](#for-developers)
 
 ## Checking a disc
 
@@ -117,16 +116,10 @@ Problems with the server's newer features aren't about a disc or a drive, so the
 | **Private connections are on, but not running** | They couldn't start. The log's Private connections area says why |
 | **A module runs under a manual override** | One per module, with what was skipped, who did it and when |
 | **A module isn't running, or isn't running the version it should** | Under Modules: every installed module, with its helper's last error |
-| **What a module's own checks found** | Modules list their own checks and answer them (see [Checks for Repair](MODULES.md#checks-for-repair)): WittyPlay a Mac's missing Screen Recording or Accessibility permission, or a way of running emulators that isn't available; WittyTuner channels that failed their last health check |
+| **What a module's own checks found** | Modules list their own checks and answer them (see [Checks for Repair](MODULES.md)): WittyPlay a Mac's missing Screen Recording or Accessibility permission, or a way of running emulators that isn't available; WittyTuner channels that failed their last health check |
 | **Karaoke can't separate vocals** | No Demucs, Spleeter or audio-separator was found, so songs get the approximate instrumental |
 
-The same state is `features.json` in the [log download](LOGGING.md#downloading-logs-to-share). The code is `internal/diagnose/doctor_features.go`; the server fills `DoctorEnv.Features` in `internal/server/features_state.go`.
-
-## For developers
-
-The code is `internal/diagnose`, using the exported API of WittyDVD, WittyBluray and WittyDisc, and no changes to them. File systems and drives are in `crates/wms-diag`. The routes are `/api/diagnose/...` ([API](CLIENT-API.md)), and each check's log lines carry its ID as the session.
-
-The disc tools for engine work, `wittydvd` and `wittybluray`, are in those modules' repositories: [DVD](DVD.md#diagnosing-a-disc), [Blu-ray](BLURAY.md#diagnosing-a-disc).
+The same state is `features.json` in the [log download](LOGGING.md#downloading-logs-to-share).
 
 ---
 

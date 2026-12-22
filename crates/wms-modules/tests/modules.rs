@@ -755,9 +755,22 @@ async fn a_module_transcodes_a_file_of_its_own_and_ends_it() {
     let spec = m.transcode_spec(&id).unwrap();
     assert!(spec.stretch == Some(2.0) && (spec.duration - 4.0).abs() < 0.2, "{:?} {}", spec.stretch, spec.duration);
     assert!(matches!(m.transcode_file(&id, "seg0.m4s", Watcher::Host).await, Ok(Served::File(_))));
+    // Its bitrate can change while it plays, and it's no taller than this already.
+    let limits = |kbps, height| TranscodeLimits { max_kbps: kbps, max_height: height };
+    tv.change_transcode(&id, &limits(Some(700), None)).await.unwrap();
+    assert!(matches!(m.transcode_file(&id, "seg1.m4s", Watcher::Host).await, Ok(Served::File(_))));
+    tv.change_transcode(&id, &limits(None, Some(144))).await.unwrap();
+    let other = m.host_client("disc", None).unwrap();
+    assert!(other.change_transcode(&id, &limits(Some(1), None)).await.is_err(), "another module's stream");
     tv.end_transcode(&id).await.unwrap();
     assert!(sessions.get(&id).is_none());
     assert!(matches!(m.transcode_file(&id, "index.m3u8", Watcher::Host).await, Err(p) if p.code == "WM4001"));
+
+    // Sound alone has no picture to change, and says so.
+    let sound = TranscodeRequest { profile: TranscodeRequestProfile::AudioHls, ..ask.clone() };
+    let s = tv.transcode(&sound).await.unwrap();
+    let p = tv.change_transcode(s.session.as_deref().unwrap(), &limits(Some(700), None)).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (422, "WM3002"));
 
     // An item of the library, a plain file.
     let s = tv.transcode(&TranscodeRequest { item: Some("film-1".into()), ..Default::default() }).await.unwrap();
@@ -961,6 +974,28 @@ async fn a_live_stream_is_refused_at_the_start_when_screen_time_is_up() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_film_is_refused_at_the_start_when_screen_time_is_up() {
+    let Some(tools) = tools().await else {
+        eprintln!("skipped: no FFmpeg here");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let house = std::sync::Arc::new(House::default());
+    let (m, tv) = live_in(dir.path(), &tools, house.clone()).await;
+    *house.no_play.lock().unwrap() = Some("WM4012");
+    let person = Person { id: "1".into(), name: "Ada".into(), ..Default::default() };
+    let ada = m.host_client_in("tv", person, 7).unwrap();
+    let film = TranscodeRequest { item: Some("film-1".into()), ..Default::default() };
+    assert_eq!(code(ada.transcode(&film).await), "WM4012");
+    // The module's own, with nobody behind it, is not anyone's time.
+    let made = tv.transcode(&film).await.unwrap().session.unwrap();
+    tv.end_transcode(&made).await.unwrap();
+    *house.no_play.lock().unwrap() = None;
+    assert!(ada.transcode(&film).await.is_ok());
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
     let Some(tools) = tools().await else {
         eprintln!("skipped: no FFmpeg here");
@@ -982,6 +1017,31 @@ async fn a_still_a_disc_stretch_and_new_limits_for_a_film() {
     assert_eq!(std::fs::read(picture).unwrap()[..2], [0xff, 0xd8]);
     let other = Watcher::Session { account: 2, session: 8 };
     assert!(m.transcode_file(id, "still.jpg", other).await.is_err());
+
+    // Kept in the module's data folder instead: a new file of the format asked for, and no address.
+    let kept = |to: &str, format| {
+        let output = TranscodeOutput { format, to: Some(to.into()), ..Default::default() };
+        film(TranscodeRequest { still: Some(true), start: Some(2.0), output: Some(output), ..Default::default() })
+    };
+    use TranscodeOutputFormat::{Hls, Jpeg, Png};
+    let made = ada.transcode(&kept("data:shots/one.png", Png)).await.unwrap();
+    assert!(made.session.is_none() && made.url.is_empty());
+    let file = dir.path().join("data/tv/shots/one.png");
+    assert_eq!(std::fs::read(&file).unwrap()[..4], [0x89, b'P', b'N', b'G']);
+    for (to, format, want) in [
+        ("data:shots/one.png", Png, "WM4002"),
+        ("data:../one.png", Png, "WM3002"),
+        ("data:shots/two.exe", Jpeg, "WM3002"),
+        ("data:shots/two.png", Jpeg, "WM3002"),
+        ("stream", Jpeg, "WM3002"),
+        ("folder:shows/two.jpg", Jpeg, "WM3001"),
+        ("data:shots/two.jpg", Hls, "WM3002"),
+    ] {
+        assert_eq!(code(ada.transcode(&kept(to, format)).await), want, "{to}");
+    }
+    let mut film_jpeg = kept("data:shots/two.jpg", Jpeg);
+    film_jpeg.still = None;
+    assert_eq!(code(ada.transcode(&film_jpeg).await), "WM3002", "a picture is only with still");
 
     // A disc stretch the module described plays with a live window too.
     let size = std::fs::metadata(dir.path().join("media/film.mkv")).unwrap().len();

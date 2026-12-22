@@ -6,18 +6,21 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, atomic::Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use witty_api::{
     Problem,
     module::{CommandRequest, ModuleClient, Person, SourceRequest},
 };
-use witty_hostkit::routes::Routes;
+use witty_hostkit::routes::{self, Routes};
 use witty_manifest::{Contribution, Manifest};
 use witty_screens as ws;
 
-use crate::{Modules, ROUTE_TIME, Running, asked};
+use crate::{
+    Modules, ROUTE_TIME, Running, asked,
+    failure::{Failure, explain},
+};
 
 /// The most items one call asks a module's data source for, as the Module API says.
 const MOST_ITEMS: usize = 200;
@@ -39,6 +42,12 @@ pub enum Unanswered {
     /// Its program didn't start, or stopped.
     #[error("{0} stopped working. It is started again by itself; if this stays, an administrator can look at its log.")]
     Stopped(String),
+    /// Its program stopped so often that it isn't started again.
+    #[error("{0} kept stopping, so it was turned off. An administrator can turn it on again.")]
+    GaveUp(String),
+    /// It has more to do than it can take on now.
+    #[error("{0} is busy. Try again in a moment.")]
+    Busy(String),
     /// What the module says about it: something for the person to do, such as signing in to a service.
     #[error("{0}")]
     Said(String),
@@ -52,13 +61,17 @@ impl Unanswered {
     /// that start with WM; any other refusal is the module's, in its own words.
     fn of(name: &str, p: &Problem) -> Self {
         let words = if p.detail.is_empty() { &p.title } else { &p.detail };
-        match p.code.as_str() {
-            "WM5004" => Self::Off,
-            "WM5001" | "WM5002" | "WM5003" | "WM5005" => Self::Stopped(name.into()),
-            code if !code.starts_with("WM") && (400..500).contains(&p.status) && !words.is_empty() => {
-                Self::Said(words.clone())
-            }
-            _ => Self::Failed(name.into()),
+        // Its own words say more than any of the host's.
+        if !p.code.starts_with("WM") && (400..500).contains(&p.status) && !words.is_empty() {
+            return Self::Said(words.clone());
+        }
+        match Failure::of(p) {
+            Failure::Off => Self::Off,
+            Failure::Crashed => Self::Stopped(name.into()),
+            Failure::GaveUp => Self::GaveUp(name.into()),
+            Failure::Late => Self::Slow(name.into()),
+            Failure::Busy => Self::Busy(name.into()),
+            Failure::NotAllowed | Failure::Refused | Failure::Failed => Self::Failed(name.into()),
         }
     }
 }
@@ -89,10 +102,14 @@ pub struct Brought {
     pub screens: Vec<ws::ModuleUi>,
     /// The views its manifest declares: each one's name and title.
     pub views: Vec<(String, String)>,
+    /// The kinds of library it looks after, the server's own among them.
+    pub library_kinds: Vec<String>,
     /// What it is about, by its manifest: games, discs, music and so on.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
     pub actions: Vec<ItemOffer>,
+    /// What it adds to libraries' pages (`extends.actions` with `on: library`).
+    pub library_actions: Vec<ItemOffer>,
 }
 
 /// A page of what a module's data source answered.
@@ -121,8 +138,22 @@ pub struct Asker {
     pub locale: String,
 }
 
+/// The kinds of library a module looks after: those it adds and those it scans.
+fn library_kinds(m: &Manifest) -> Vec<String> {
+    let added = m.declares.library_kinds.iter().map(|k| k.id.clone());
+    let mut kinds: Vec<String> = added.chain(m.extends.scan.iter().flat_map(|s| s.library_kinds.clone())).collect();
+    kinds.sort();
+    kinds.dedup();
+    kinds
+}
+
 /// What a module's manifest adds to titles' pages. `commands` gives the command that calls an operation.
 fn item_offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>) -> Vec<ItemOffer> {
+    offers(id, m, commands, "item")
+}
+
+/// What it adds `on` titles or libraries.
+fn offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>, on: &str) -> Vec<ItemOffer> {
     let action = |a: &Contribution| {
         let run = &a.run;
         let view = run.view.as_ref().filter(|v| m.views.contains_key(*v));
@@ -150,16 +181,37 @@ fn item_offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>) -> V
             action,
         })
     };
-    m.extends.actions.iter().filter(|a| a.on == "item").filter_map(offer).collect()
+    m.extends.actions.iter().filter(|a| a.on == on).filter_map(offer).collect()
 }
 
-/// A module's screens files, with each command that names one of its operations given that operation's address, and the
-/// commands by the operation they call.
-fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
+/// The names of a module's screens files.
+fn documents(m: &Running) -> Vec<String> {
     let mut files = m.manifest.ui.documents.clone();
     if files.is_empty() && m.dir.join(ws::MODULE_FILE).is_file() {
         files.push(ws::MODULE_FILE.into());
     }
+    files
+}
+
+/// Whether a command of a module's runs only with the person's password: its `reauth` in one of these screens files.
+/// When one of them can't be read, every command does.
+fn needs_password<'a>(id: &str, command: &str, files: impl IntoIterator<Item = Option<&'a [u8]>>) -> bool {
+    let op = format!("{id}:{command}");
+    files.into_iter().any(|file| {
+        let Some(doc) = file.and_then(|text| serde_json::from_slice::<Value>(text).ok()) else { return true };
+        let asks = |c: &Value| c["op"] == *op && c.get("reauth").is_some_and(|r| *r != false);
+        match doc.get("commands") {
+            None => !doc.is_object(),
+            Some(Value::Array(all)) => all.iter().any(asks),
+            Some(_) => true,
+        }
+    })
+}
+
+/// A module's screens files, with each command that names one of its operations given that operation's address, and the
+/// commands by the operation they call.
+pub(crate) fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
+    let files = documents(m);
     let operation = |name: &str| {
         let op = m.routes.as_ref().map(Routes::all)?.iter().find(|o| o.id == name)?;
         Some((op.method.clone(), op.path.clone()))
@@ -193,12 +245,20 @@ fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String
     (uis, commands)
 }
 
+/// The parameter of a command that holds the person's password, `{password, code?}`. No module gets it.
+pub const CONFIRM: &str = "confirm";
+
+fn asks_password(id: &str, m: &Running, command: &str) -> bool {
+    let read: Vec<_> = documents(m).iter().map(|file| std::fs::read(m.dir.join(file)).ok()).collect();
+    needs_password(id, command, read.iter().map(Option::as_deref))
+}
+
 fn off(id: &str) -> Problem {
     Problem::new(404, "WM5004", "The module is off", format!("{id} isn't installed, or is turned off"))
 }
 
 fn wrong(what: &str, e: &impl std::fmt::Display) -> Problem {
-    Problem::new(502, "WM3005", "The module's answer is wrong", format!("{what}: {e}"))
+    Problem::new(502, "WM3006", "The module's answer is wrong", format!("{what}: {e}"))
 }
 
 impl Modules {
@@ -220,15 +280,17 @@ impl Modules {
                 Brought {
                     screens,
                     views: m.manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
+                    library_kinds: library_kinds(&m.manifest),
                     categories: m.manifest.categories.clone(),
                     actions: item_offers(&id, &m.manifest, &commands),
+                    library_actions: offers(&id, &m.manifest, &commands, "library"),
                     module: id,
                 }
             })
             .collect()
     }
 
-    fn on(&self, id: &str) -> Result<Arc<Running>, Problem> {
+    pub(crate) fn on(&self, id: &str) -> Result<Arc<Running>, Problem> {
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
         running.get(id).cloned().ok_or_else(|| off(id))
     }
@@ -284,7 +346,11 @@ impl Modules {
                 cursor: cursor.take(),
                 limit: Some(i64::try_from(most).unwrap_or(i64::MAX)),
             };
-            let answer = client.ui_source(source, &body).await?;
+            let began = Instant::now();
+            let answer = match client.ui_source(source, &body).await {
+                Ok(answer) => answer,
+                Err(e) => return Err(explain(p, began, SOURCE_TIME, e).await),
+            };
             found.total = answer.total.or(found.total);
             found.options.extend(answer.options);
             // The soonest any of them asks for.
@@ -295,7 +361,9 @@ impl Modules {
             });
             for item in answer.items {
                 if (offset..end).contains(&seen) {
-                    found.items.push(Value::Object(item.into_iter().collect()));
+                    let mut item = Value::Object(item.into_iter().collect());
+                    self.sign_pictures(id, who.session, &mut item);
+                    found.items.push(item);
                 }
                 seen += 1;
             }
@@ -308,6 +376,18 @@ impl Modules {
         Ok(found)
     }
 
+    /// A module's picture of an item that is no library item's is a route of its own, which an `<img>` can't sign in
+    /// to: each gets an address signed for this person's app session.
+    fn sign_pictures(&self, id: &str, session: i64, item: &mut Value) {
+        let Some(images) = item.get_mut("images").and_then(Value::as_object_mut) else { return };
+        for src in images.values_mut() {
+            let route = src.as_str().filter(|s| s.starts_with('/') && !s.starts_with("/api/"));
+            if let Some(signed) = route.and_then(|r| self.sign_picture(id, session, r)) {
+                *src = Value::String(format!("/api/v2/modules/{id}{signed}"));
+            }
+        }
+    }
+
     /// Runs a command of a module's, without its `<module>:`, for the person who pressed the button.
     pub async fn command(
         &self,
@@ -317,6 +397,11 @@ impl Modules {
         body: &CommandRequest,
     ) -> Result<ws::Answer, Problem> {
         let m = self.on(id)?;
+        // The password that comes with a command isn't checked yet, so none that asks for one runs.
+        routes::confirmed(asks_password(id, &m, command), None)?;
+        // It goes no further than the server either way.
+        let mut body = body.clone();
+        body.params.remove(CONFIRM);
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let p = m.processes.get(&main).ok_or_else(|| off(id))?;
         let l = p.acquire().await?;
@@ -324,7 +409,11 @@ impl Modules {
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }
-        let answer = ModuleClient(l.client(&asked)?.0.within(ROUTE_TIME)).ui_command(command, body).await?;
+        let (client, began) = (ModuleClient(l.client(&asked)?.0.within(ROUTE_TIME)), Instant::now());
+        let answer = match client.ui_command(command, &body).await {
+            Ok(answer) => answer,
+            Err(e) => return Err(explain(p, began, ROUTE_TIME, e).await),
+        };
         serde_json::from_value(Value::Object(answer.into_iter().collect()))
             .map_err(|e| wrong(&format!("the command {command:?}"), &e))
     }
@@ -353,6 +442,9 @@ mod tests {
         let of = |status, code: &str| Unanswered::of("Echo", &Problem::new(status, code, "T", "secret detail"));
         assert_eq!(of(404, "WM5004"), Unanswered::Off);
         assert_eq!(of(503, "WM5001"), Unanswered::Stopped("Echo".into()));
+        assert_eq!(of(503, "WM5003"), Unanswered::GaveUp("Echo".into()));
+        assert_eq!(of(503, "WM3005"), Unanswered::Slow("Echo".into()));
+        assert_eq!(of(503, "ECHO3"), Unanswered::Busy("Echo".into()));
         assert_eq!(of(502, "WM3006"), Unanswered::Failed("Echo".into()));
         assert_eq!(of(500, "ECHO1"), Unanswered::Failed("Echo".into()), "a fault of the module's isn't for people");
         assert_eq!(of(409, "ECHO2").to_string(), "secret detail", "what the module says to the person");

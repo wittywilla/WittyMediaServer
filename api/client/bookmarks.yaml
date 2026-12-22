@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# The places a profile marked in its books, comics, audiobooks and videos.
+paths:
+  /items/{itemId}/bookmarks:
+    get:
+      operationId: listBookmarks
+      tags: [bookmarks]
+      summary: This profile's bookmarks in a book, comic, audiobook or video, in the order of their places.
+      description: An audiobook's chapter answers the whole book's. 404 for titles that take none.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The bookmarks.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookmarkList' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: addBookmark
+      tags: [bookmarks]
+      summary: Mark a place. Tells this profile's other devices as saving progress does.
+      description: >-
+        At most 500 in one title (409 after that). A book or comic takes positionMs; an audiobook or video takes
+        seconds, and an audiobook named as a whole takes track too.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookmarkInput' }
+      responses:
+        '201':
+          description: The bookmark.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Bookmark' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/bookmarks/{bookmarkId}:
+    put:
+      operationId: renameBookmark
+      tags: [bookmarks]
+      summary: Rename a bookmark.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: bookmarkId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookmarkName' }
+      responses:
+        '204': { description: Renamed. }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteBookmark
+      tags: [bookmarks]
+      summary: Delete a bookmark.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: bookmarkId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Deleted. }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Bookmark:
+      type: object
+      description: 'The place is positionMs in a book or comic, and seconds (with track in an audiobook) elsewhere.'
+      required: [id, name, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        positionMs: { type: integer, format: int64, description: 'The place in a book, counted as saveProgress counts it: the reader''s own number.' }
+        seconds: { type: integer, format: int64, description: 'Seconds from the start of the video, or of the chapter.' }
+        track: { type: integer, format: int64, description: 'The chapter of an audiobook, counted from 0 in play order.' }
+        createdAt: { type: string, format: date-time }
+    BookmarkList:
+      type: object
+      required: [bookmarks]
+      properties:
+        bookmarks: { type: array, items: { $ref: '#/components/schemas/Bookmark' } }
+    BookmarkInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        positionMs: { type: integer, format: int64, minimum: 0 }
+        seconds: { type: integer, format: int64, minimum: 0 }
+        track: { type: integer, format: int64, minimum: 0 }
+    BookmarkName:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }

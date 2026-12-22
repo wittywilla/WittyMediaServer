@@ -12,6 +12,7 @@ use wms_core as core;
 pub(crate) use canvas::{Canvases, find_canvas};
 pub(crate) use me::{chosen, interface};
 pub(crate) use metafolder::Meta;
+pub(crate) use signed::Signed;
 
 mod about;
 mod accounts;
@@ -20,7 +21,9 @@ pub(crate) mod admin;
 pub(crate) mod after_update;
 mod agents;
 mod album_extras;
+mod artwork_check;
 pub(crate) mod backup;
+mod bookmarks;
 mod browse;
 mod canvas;
 mod checks;
@@ -35,6 +38,7 @@ mod diag;
 mod diagnoser;
 pub(crate) use diag::KeptFigures;
 mod editor;
+mod frames;
 mod fs;
 mod genres;
 mod health;
@@ -45,15 +49,20 @@ pub(crate) use karaoke::Karaoke;
 pub use karaoke::KaraokeSetup;
 mod libraries;
 mod logos;
+mod look_pages;
 mod looks;
 mod lyrics;
 mod markers;
 mod me;
 mod me_extra;
+mod menu_extras;
 mod meta;
 mod metafolder;
 mod module_box;
+mod module_export;
+mod module_menus;
 pub(crate) mod module_pages;
+mod module_steps;
 mod modules;
 mod music;
 mod music_browse;
@@ -62,6 +71,7 @@ mod notifications;
 mod offline;
 mod p2p;
 mod people;
+mod photos;
 mod playback;
 mod player_settings;
 mod playing_extra;
@@ -75,6 +85,7 @@ mod repair;
 mod reset;
 mod saved_views;
 mod scan;
+mod screen_diff;
 mod screens;
 pub(crate) mod security;
 mod server;
@@ -82,13 +93,17 @@ mod settings;
 mod setup;
 mod share;
 mod shows;
+mod signed;
+mod song_videos;
 mod stations;
 mod store;
+mod store_pictures;
 pub(crate) use store::TASK as MODULE_TASK;
 mod stream;
 mod syncplay;
 pub use playback::StartedDisc;
 mod tasks;
+mod title_media;
 mod title_tools;
 mod transcode_manager;
 mod update;
@@ -276,7 +291,12 @@ pub(crate) fn task(t: core::Task) -> Task {
         core::TaskState::Cancelled => TaskState::Cancelled,
         core::TaskState::Interrupted => TaskState::Interrupted,
     };
+    let can_resume = t.can_resume();
+    let can_cancel = t.can_cancel && matches!(t.state, core::TaskState::Running | core::TaskState::Paused);
     Task {
+        can_resume,
+        can_cancel,
+        fix: t.fix,
         id: t.id.to_string(),
         kind: t.kind,
         title: t.title,

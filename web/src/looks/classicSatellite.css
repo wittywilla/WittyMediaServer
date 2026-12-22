@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The look "Classic Satellite" (experience id classicSatellite): only what this look draws differently from the shared rules.
+   Select it with .app[data-experience="classicSatellite"] (the app's frame, app/screens/ServerFrame.tsx) for anything inside the app,
+   or html[data-experience="classicSatellite"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
+   html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
+   put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* ---- the look's own measures. A satellite box draws everything as a bevelled bar: a silver ground lit from above, a
+   shaded foot, and orange for what is chosen. --sat-bar is that ground, --sat-lit its lit top edge, --sat-panel the
+   quieter ground of a whole panel. Section to section 32 (was 40): bars carry the rhythm, not air. ---- */
+.app[data-experience="classicSatellite"] {
+  --section-gap: var(--sp-8);
+  --sat-bar: linear-gradient(180deg, color-mix(in srgb, var(--fg) 16%, var(--bg-3)), var(--bg-3) 55%, var(--bg-2));
+  --sat-panel: linear-gradient(180deg, var(--bg-3), var(--bg-2));
+  --sat-lit: inset 0 1px 0 color-mix(in srgb, var(--on-image) 18%, transparent);
+  --sat-edge: 0 0 0 1px var(--border-strong);
+}
+.app[data-experience="classicSatellite"] .sdui { --sdui-sec: var(--section-gap); }
+
+/* ---- every heading of a row is a bar with the orange rule under it, on the pages the app draws itself too (a
+   library's shelves, collections): it was a line of words over a rule, which is the default with another colour. ---- */
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) .hub-head { padding: var(--sp-2) var(--sp-3); border-block-end: 2px solid var(--accent); border-start-start-radius: var(--r-sm); border-start-end-radius: var(--r-sm); background: var(--sat-bar); box-shadow: var(--sat-lit); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--text-md); font-weight: 700; letter-spacing: var(--tracking-label); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) .hub-head a { color: var(--fg); }
+html.tv-mode .app[data-experience="classicSatellite"] :is(.br-page, .sdui) .hub-head { padding: calc(var(--tvu) * 12) calc(var(--tvu) * 20); }
+html.tv-mode .app[data-experience="classicSatellite"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--tvm-caption); }
+.app[data-experience="classicSatellite"] .br-page { gap: var(--section-gap); }
+
+/* A page's title wears the orange marker a receiver puts before the name of the screen you are on. */
+.app[data-experience="classicSatellite"] :is(.sdui-page-title, .br-tools h1, .set-head > div:first-child) { padding-inline-start: var(--sp-3); border-inline-start: var(--sp-1) solid var(--accent); }
+
+/* ---- what is chosen is orange, as the menu's own tab is: the segmented control's white key was the default's. Its
+   trough, and a library's filters are bars too. ---- */
+.app[data-experience="classicSatellite"] .seg { background: var(--sat-panel); box-shadow: var(--sat-lit), var(--sat-edge); }
+.app[data-experience="classicSatellite"] .seg :is(button, a).active, .app[data-experience="classicSatellite"] .seg :is(button, a).active:hover { background: var(--accent); color: var(--accent-fg); box-shadow: var(--sat-lit); }
+.app[data-experience="classicSatellite"] .sdui.kind-library .sdui-filters { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--sat-panel); box-shadow: var(--sat-lit), var(--sat-edge); }
+
+/* ---- keys: every button that is not the orange one or a bare outline is a silver key ---- */
+.app[data-experience="classicSatellite"] .btn:not(.primary, .ghost, .danger, .icon, [disabled]) { background: var(--sat-bar); box-shadow: var(--sat-lit), var(--sat-edge); }
+.app[data-experience="classicSatellite"] .btn:not(.primary, .ghost, .danger, .icon, [disabled]):hover { background: var(--bg-4); }
+
+/* ---- lists: the line under the pointer or the focus is lit with the orange marker at its start; songs, chapters and
+   episodes stand in one bevelled panel ---- */
+.app[data-experience="classicSatellite"] .sdui :is(a, button).sdui-row:is(:hover, :focus-visible), .app[data-experience="classicSatellite"] .track-list li > button:not(.btn):is(:hover, :focus-visible) { background: var(--accent-soft); box-shadow: inset var(--sp-1) 0 0 var(--accent); }
+[dir="rtl"] .app[data-experience="classicSatellite"] .sdui :is(a, button).sdui-row:is(:hover, :focus-visible), [dir="rtl"] .app[data-experience="classicSatellite"] .track-list li > button:not(.btn):is(:hover, :focus-visible) { box-shadow: inset calc(-1 * var(--sp-1)) 0 0 var(--accent); }
+.app[data-experience="classicSatellite"] .sdui-tracks .track-list { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); background: var(--sat-panel); box-shadow: var(--sat-lit), var(--sat-edge); }
+
+/* ---- settings: its panels are bevelled as every bar is, a group's name is in the orange ---- */
+.app[data-experience="classicSatellite"] :is(.sm-list .sm-rows, .set-main .set-card, .set-main .panel) { background: var(--sat-panel); box-shadow: var(--sat-lit), var(--sat-edge); border-color: transparent; }
+.app[data-experience="classicSatellite"] .sm-group-h { color: var(--accent-text); }
+
+/* ---- cards are bevelled tiles: the look's ring ran round the picture and its two lines with the words touching it.
+   The tile has a ground (lit from above), the words have 8 of room, and the tile under the pointer or the focus
+   wears the orange ring. ---- */
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card { background: linear-gradient(180deg, var(--bg-3), var(--bg-2)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 18%, transparent), 0 0 0 1px var(--border-strong); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) .sdui-grid > .sdui-item > .card { block-size: 100%; }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card .poster { border-end-start-radius: 0; border-end-end-radius: 0; box-shadow: none; }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { padding-inline: var(--sp-2); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .sub { padding-inline: var(--sp-2); padding-block-end: var(--sp-2); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title:last-child { padding-block-end: var(--sp-2); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 18%, transparent), 0 0 0 2px var(--focus); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) > .title { color: var(--accent-text); }
+
+/* ---- the player: its keys are the receiver's bevelled keys (round pills were Lumen's) ---- */
+.app[data-experience="classicSatellite"] :is(.ap-pill, .ap-tab, .ap-skip) { border-radius: var(--r-md); }
+.app[data-experience="classicSatellite"] .ap-pill:not(.ap-accent) { background: var(--sat-bar); color: var(--fg); box-shadow: var(--sat-lit), var(--sat-edge); }
+.app[data-experience="classicSatellite"] .ap-pill:not(.ap-accent):hover { background: var(--bg-4); }
+.app[data-experience="classicSatellite"] .ap-pill.ap-accent { box-shadow: var(--sat-lit); }
+/* "Nothing here" and "couldn't be loaded": the sign is a bevelled key with the orange in it. */
+.app[data-experience="classicSatellite"] .empty-ic { border-radius: var(--r-md); background: var(--sat-bar); box-shadow: var(--sat-lit), var(--sat-edge); color: var(--accent-text); }
+/* A title's own keys: the orange Play is a key as the others are, not a round pill. */
+.app[data-experience="classicSatellite"] :is(.sdui-detail-actions, .sdui-item-actions) .btn { border-radius: var(--r-md); }

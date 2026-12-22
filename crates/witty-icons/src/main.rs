@@ -379,8 +379,8 @@ mod tests {
 
     /// Renders SVG text with resvg at `px` pixels square: premultiplied RGBA.
     fn render_svg(svg: &str, px: u32) -> Vec<u8> {
-        let tree = resvg::usvg::Tree::from_data(svg.as_bytes(), &resvg::usvg::Options::default())
-            .unwrap_or_else(|e| panic!("{e}"));
+        let (options, resolvers) = (resvg::usvg::Options::default(), resvg::usvg::Resolvers::default());
+        let tree = resvg::usvg::Tree::from_data(svg.as_bytes(), &options, &resolvers).unwrap_or_else(|e| panic!("{e}"));
         let mut pixmap = resvg::tiny_skia::Pixmap::new(px, px).unwrap_or_else(|| panic!("no pixmap"));
         let scale = px as f32 / tree.size().width();
         resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());

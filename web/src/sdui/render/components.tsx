@@ -12,13 +12,14 @@ import { media, origin, poster, slot, useHost, type SongTools } from '../host'
 import { Placeholder } from '../../ui/Placeholder'
 import { QrCode } from '../../components/QrCode'
 import { countWords } from '../../libraryNouns'
-import { IconCheck, IconClose, IconDown, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
+import { IconCheck, IconClose, IconDown, IconInfo, IconLeft, IconMic, IconMore, IconPause, IconPlay, IconRight, IconSearch, IconStar } from '../../icons'
 import { listen, voiceSearchAvailable } from '../../voice'
 import { Pop } from '../../ui/Pop'
 import { tokenVar } from '../../themeOverrides'
 import { Tabs as TabStrip } from '../../ui/Choice'
 import { Select } from '../../ui/Field'
 import { DockView } from './DockView'
+import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
 import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf } from '../model'
@@ -154,7 +155,7 @@ export const CardView = memo(function CardView({ view }: { view: CardDrawn }) {
     const libId = /^lib(\d+)$/.exec(p.itemId || '')?.[1]
     const libraryType = libId ? libraries.find((l) => String(l.id) === libId)?.type : undefined
     return (
-      <Pressable view={view} className="sdui-tile">
+      <Pressable view={view} className={picture(p.image) ? 'sdui-tile pictured' : 'sdui-tile'}>
         <span className="sdui-tile-art"><Picture image={p.image} kind={p.kind} icon={p.icon} /></span>
         {(text.title || text.count !== undefined) && <span className="sdui-tile-txt">{text.title && <b className="sdui-clamp" data-part="title" style={clamp(lines.title)}>{text.title}</b>}{text.count !== undefined && <span data-part="count" data-value={text.count}>{countWords(libraryType, Number(text.count))}</span>}</span>}
         {view.progress !== undefined && <span className="progress" data-part="progress"><i style={{ width: Math.min(100, view.progress) + '%' }} /></span>}
@@ -261,6 +262,8 @@ function StateLine({ view }: { view: View }) {
     const hint = tx(emptyHint)
     return (
       <div className="sdui-empty sdui-empty-state">
+        {/* Drawn only where this is all the page has to show (sdui.css): the state's mark. */}
+        <span className="empty-ic sdui-empty-ic" aria-hidden="true"><IconInfo /></span>
         {/* A section that sends no words of its own gets this app's; they aren't the page's (no data-part). */}
         {view.text.empty ? <p className="sdui-empty-text" data-part="empty">{view.text.empty}</p> : <p className="sdui-empty-text">{t('Nothing here yet.')}</p>}
         {hint && <p className="muted sdui-empty-hint">{hint}</p>}
@@ -535,7 +538,10 @@ function QrView({ view }: { view: ViewOf<'QR'> }) {
 }
 
 // What a title is known by, in one line: its year, length, rating and so on.
-function Facts({ facts }: { facts: Fact[] | undefined }) {
+// detail: a title's own page, where the app draws the genres as links under the header (app/screens/DetailExtras.tsx): the
+// server sends them once, in this line (the other apps need them there), so here the line leaves that fact out.
+function Facts({ facts: all, detail }: { facts: Fact[] | undefined; detail?: boolean }) {
+  const facts = detail ? all?.filter((f) => f.id !== 'genres') : all
   if (!facts?.length) return null
   return (
     <div className="meta" data-part="facts">
@@ -614,9 +620,11 @@ function HeroView({ view }: { view: ViewOf<'Hero'> }) {
       </div>
       {n > 1 && (
         <>
-          {!page.touch && !page.tv && <>
-            <button type="button" className="sdui-hero-arrow prev" tabIndex={-1} aria-hidden="true" aria-label={t('Previous title')} title={t('Previous title')} onClick={() => step(-1)}><IconLeft /></button>
-            <button type="button" className="sdui-hero-arrow next" tabIndex={-1} aria-hidden="true" aria-label={t('Next title')} title={t('Next title')} onClick={() => step(1)}><IconRight /></button>
+          {/* No drawn arrows, as in the apps: the dots, the arrow keys and a swipe turn it. Previous and Next are for a
+              screen reader and the keyboard, and show only while they have focus. */}
+          {!page.tv && <>
+            <button type="button" className="btn sm sdui-hero-step prev" data-nav-skip onClick={() => step(-1)}>{t('Previous title')}</button>
+            <button type="button" className="btn sm sdui-hero-step next" data-nav-skip onClick={() => step(1)}>{t('Next title')}</button>
           </>}
           <div className="dots">
             {seconds > 0 && !page.reducedMotion && <button type="button" className="hero-pause" data-nav-skip={page.tv || undefined} aria-label={paused ? t('Start turning the featured titles') : t('Stop turning the featured titles')} title={paused ? t('Play') : t('Pause')} onClick={() => setPaused((x) => !x)}>{paused ? <IconPlay /> : <IconPause />}</button>}
@@ -713,7 +721,7 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
         <div>
           {logo ? <h1 className="sdui-logo" data-part="title"><img src={logo} alt={view.text.title || ''} /></h1> : <h1 className="sdui-clamp" data-part="title" style={clamp(view.lines.title)}>{view.text.title}</h1>}
           {view.text.tagline && <div className="tagline" data-part="tagline">{view.text.tagline}</div>}
-          <Facts facts={p.facts} />
+          <Facts facts={p.facts} detail={!!slot('detailExtras')} />
           {view.progress !== undefined && <div className="sdui-detail-progress" data-part="progress" role="progressbar" aria-label={t('Watched')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={view.progress}><i style={{ width: view.progress + '%' }} /></div>}
           {/* The main action, then the rest (Watch later, Mark watched, Download, Share) as icons with their names, lined up
               under the title on a wide screen and centred under a full-width Play on a phone (sdui.css). */}
@@ -741,6 +749,8 @@ function DetailHeaderView({ view }: { view: ViewOf<'DetailHeader'> }) {
             )}
             {!page.inert && <Extras place="tools" header={view.node} doc={page.doc} />}
           </div>
+          {/* Where the app puts the page's own menu (Manage) on a phone, under the actions: over the picture's corner it lay on the artwork's lettering. */}
+          {!page.inert && <div className="sdui-detail-manage" data-sdui-manage="" />}
           {overview && (
             <div className="sdui-overview">
               <p className={'overview' + (open ? '' : ' sdui-clamp')} data-part="overview" style={open ? undefined : clamp(view.lines.overview)}>{overview}</p>
@@ -1096,7 +1106,6 @@ function TrackListView({ view }: { view: ViewOf<'TrackList'> }) {
         {own && tools && <button type="button" className="btn sm" onClick={() => tools.shuffle(ids)}>{t('Shuffle')}</button>}
         {album && tools?.liked && <button type="button" className="btn sm" aria-pressed={allLiked} onClick={() => tools.like(ids, !allLiked)}>{allLiked ? t('Unlike all') : t('Like all')}</button>}
         {album && tools && music && <button type="button" className="btn sm" onClick={() => tools.station(ids[0])}>{t('Station')}</button>}
-        {album && tools?.playOn && head?.itemId && <button type="button" className="btn sm" onClick={() => tools.playOn!(head.itemId!, head.title || '')}>{t('Play on…')}</button>}
       </div>}
       {tickAll && ticks.length > 0 && !waiting && <label className="tl-all">
         <input type="checkbox" className="sdui-tick" checked={ticked === ticks.length} ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < ticks.length }}
@@ -1146,13 +1155,18 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
   // row (an echo for the eye; the row itself is what a screen reader reaches).
   const cross = view.type === 'CrossBar'
   const [peek, setPeek] = useState<{ title: string; sub: string; art: string } | null>(null)
-  const aim = (e: React.SyntheticEvent) => {
-    const row = (e.target as HTMLElement).closest?.('.sdui-row')
-    if (!row) return
-    const text = row.querySelector('.sdui-row-text')
-    setPeek({ title: text?.children[0]?.textContent || '', sub: text?.children[1]?.textContent || '', art: row.querySelector<HTMLImageElement>('.sdui-row-art img')?.currentSrc || '' })
+  const show = (row: Element) => {
+    const text = row.querySelector('.sdui-row-text'), art = row.querySelector<HTMLImageElement>('.sdui-row-art img')
+    setPeek({ title: text?.children[0]?.textContent || '', sub: text?.children[1]?.textContent || '', art: art?.currentSrc || art?.src || '' })
   }
+  const aim = (e: React.SyntheticEvent) => { const row = (e.target as HTMLElement).closest?.('.sdui-row'); if (row) show(row) }
   useEffect(() => { setPeek(null) }, [selected?.id])
+  // Until a row is pointed at or focused, the preview shows the first one: the column is never empty beside a full list.
+  useEffect(() => {
+    if (!cross || peek) return
+    const row = document.getElementById('sdui-panel-' + view.id)?.querySelector('.sdui-row')
+    if (row) show(row)
+  })
   if (!selected) return null
   const choose = (id: string) => { const t = tabs.find((x) => x.id === id); if (t && !page.inert) page.act(t.node.action, t) }
   const panel = 'sdui-panel-' + view.id
@@ -1194,6 +1208,8 @@ function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
   const first = sort?.options[0]?.value || ''
   return (
     <div className="sdui-filters toolbar" {...drawn(view)} {...stop(view)} role="toolbar" aria-label={view.label} data-nav-group>
+      {/* The filters are one line that scrolls sideways; how many titles they leave stays in sight at the end. */}
+      <div className="sdui-filters-line">
       {!!sort?.options.length && (
         <label className="sdui-filter"><span>{t('Sort')}</span>
           <Select inputSize="sm" data-button="" aria-label={t('Sort: {choice}', { choice: choiceOf(sort) })} value={sort.value} disabled={page.inert}
@@ -1212,7 +1228,7 @@ function FilterBarView({ view }: { view: ViewOf<'FilterBar'> }) {
         </label>
       ))}
       {fields.some((f) => f.value) && <button type="button" className="btn sm ghost" onClick={() => page.setQuery(Object.fromEntries(fields.map((f) => [f.id, ''])))}>{t('Clear')}</button>}
-      <span className="grow" />
+      </div>
       {view.text.count && <span className="count" role="status" data-part="count">{view.text.count}</span>}
     </div>
   )
@@ -1542,6 +1558,19 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
       </section>
     )
     case 'TimeGrid': return <TimeGridView view={view} state={<StateLine view={view} />} picture={guidePicture} />
+    case 'Code': return <><CodeView view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>
+    case 'Countdown': return <><CountdownView view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>
+    case 'Progress': return <ProgressView view={view} state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>} />
+    case 'LogView': return (
+      <LogBox view={view} state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>} />
+    )
+    case 'Table': return (
+      <TableView view={view}
+        actions={(row) => <ActionButtons buttons={buttonsOf(row.node.props?.actions)} view={row} className="sdui-item-actions" />}
+        state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>}
+        next={view.hasMore && <Near more onNear={() => page.more(view.id)} />} />
+    )
+    case 'LogLine': case 'TableRow': return null
     // Drawn by what holds them: a list of songs, a strip of tabs, a board of widgets, a schedule.
     case 'Track': case 'Tab': case 'Widget': case 'TimeRow': case 'TimeSlot': return null
     // The app's frame is drawn around the page, never inside it.

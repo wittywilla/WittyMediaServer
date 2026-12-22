@@ -16,6 +16,10 @@ html[data-type="rounded"] { --font: "Nunito", ui-rounded, "Hiragino Maru Gothic 
 html[data-type="serif"] { --font: "Source Serif 4", "Iowan Old Style", Charter, Georgia, "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", var(--font-intl), serif; }
 html[data-type="mono"] { --font: "JetBrains Mono", var(--font-mono), var(--font-intl); --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", SFMono-Regular, Menlo, Consolas, monospace; }
 html[data-type="mono"] body { letter-spacing: 0; }
+/* The shared frame (top bar, side bar, tab bar) places its words by widths it measures in Inter (sdui/frame/inputs.ts),
+   so drawn in a look's face its words were cut ("Wit… M…" for the server's name). Until the frame measures in the
+   look's face, its words stay in the plain one; the page, menus and dialogs have the look's. */
+.sdui-frame-paint { --font: var(--font-plain); }
 
 /* ---- the shape the look wears: the theme's radius times the look's multiple (data, from look.shape) ---- */
 :root {
@@ -135,16 +139,20 @@ html[data-focus-style="ring-lift"] :is(.card, .sdui-item):focus-visible .poster 
 @keyframes finish-fade { from { opacity: 0; } }
 
 /* ---- what a look is known by (canvas All_<look>), for what the data tables cannot say ---- */
-/* Rail: title-on-art cards, the one under focus carrying the accent bar. */
-html[data-card-set="plate"] .card { display: grid; }
-html[data-card-set="plate"] .card > .poster, html[data-card-set="plate"] .card > .title { grid-area: 1 / 1; }
-html[data-card-set="plate"] .card > .sub { display: none; }
-html[data-card-set="plate"] .card > .title { align-self: end; margin: 0; padding: var(--space-xl) var(--space-s) var(--space-s); z-index: 1; color: var(--on-image); background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--picture-bg) 78%, transparent)); border-radius: 0 0 var(--r-md) var(--r-md); font-size: var(--text-sm); text-shadow: 0 1px 2px var(--picture-bg); }
-html[data-card-set="plate"] .card:is(:hover, :focus-visible) > .title { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
-/* Big picture: huge type, huge tiles, the strongest focus. */
-html[data-experience="bigpicture"] { font-size: 125%; /* design-ok: the look's own type scale, the same as the ten-foot rule in styles.css */ --focus-width: 4px; --focus-offset: 4px; }
-
-html[data-experience="bigpicture"] :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline-color: var(--focus); }
+/* Plates (Rail; a card the server marks sdui-plate): the name is on the picture, and the one under the pointer or focus
+   carries the accent. ONE rule for it (two older ones disagreed: one placed the name absolutely a line above the foot
+   for a second line no plate shows, the other as a grid cell that could not shorten a long name). The card is a grid of
+   one cell; the name lies on the picture's foot over a scrim and holds two lines at most (its box is 2lh high, with a
+   clear border below as the foot's padding: a grid item cannot be a line-clamp box); no second line. */
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) { display: grid; position: relative; }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > :is(.poster, .title) { grid-area: 1 / 1; }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .sub { display: none; }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster) > .title { position: static; align-self: end; z-index: 1; box-sizing: content-box; max-block-size: 2lh; overflow: hidden; margin: 0; padding: var(--space-xl) var(--space-s) 0; border-block-end: var(--sp-2) solid transparent; color: var(--on-image); background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--picture-bg) 78%, transparent)); border-radius: 0 0 var(--r-md) var(--r-md); text-shadow: 0 1px 2px var(--picture-bg); }
+:is(html[data-card-set="plate"] .card, .card.sdui-plate):has(> .poster):is(:hover, :focus-visible) > .title { background: var(--accent); color: var(--accent-fg); text-shadow: none; }
+html[data-card-set="plate"] .card > .title { font-size: var(--text-sm); }
+.card.sdui-plate .poster::after { display: none; }
+/* Big picture: huge type, huge tiles, the strongest focus. Its type scale and focus ring are in looks/bigpicture.css (not on
+   a television, which has its own scale: the rule that stood here would have replaced it there). */
 html[data-card-set="tile"] .card > .title { font-size: var(--role-title-size); font-weight: 700; }
 /* Classic Satellite: brushed-silver bevelled bars with dark words and an orange highlight. */
 
@@ -154,3 +162,39 @@ html[data-card-set="block"] :is(.btn, .card .poster) { border: 2px solid var(--f
 /* Paper: hairlines in place of shadows. */
 html[data-experience="paper"] :is(.card .poster, .sdui-widget, .modal, [role=menu]) { box-shadow: none; border: 1px solid var(--border-strong); }
 
+
+/* ---- A light theme (html[data-scheme="light"], set by the theme engine from the theme's own scheme, or from its page
+   colour when it names none). The shared billboard lays three veils of the page's colour over its picture (one under the
+   bar, one across the left 80% for the words, one fading the lower half): right in a dark theme, fog in a light one.
+   In a light scheme the picture is shown as it is and the words get a ground of their own: a PLATE the size of the
+   words, in the page's colour (dark words on it read whatever the picture is), and the dots a pill of the same ground.
+   A look with a plate of its own (Aero, Paper: looks/*.css) styles .info::before and .dots after this. ---- */
+html[data-scheme="light"] :is(.hero, .detail-hero) .bg::after { content: none; }
+html[data-scheme="light"] .hero { --hero-fade-from: 78%; --hero-plate-pad: min(var(--sp-5), calc(var(--gutter) - var(--sp-2))); }
+html[data-scheme="light"] .hero .shade { background: none; }
+html[data-scheme="light"] .hero :is(h1, .meta, p) { text-shadow: none; }
+html[data-scheme="light"] .hero:not(.bare) .info { inline-size: fit-content; max-inline-size: min(620px, calc(100% - 2 * var(--hero-inset))); left: auto; right: auto; inset-inline-start: var(--hero-inset); }
+html[data-scheme="light"].tv-mode .hero:not(.bare) .info { max-inline-size: min(50vw, calc(100% - 2 * var(--tvm-gutter))); inset-inline-start: var(--tvm-gutter); }
+html[data-scheme="light"] .hero .dots { left: auto; right: auto; inset-inline-end: var(--hero-inset); }
+html[data-scheme="light"].tv-mode .hero .dots { inset-inline-end: var(--tvm-gutter); }
+html[data-scheme="light"] .hero:not(.bare) .info::before { inset: calc(-1 * var(--hero-plate-pad)); -webkit-mask-image: none; mask-image: none; transform: none; background: rgb(var(--bg-rgb) / .94); border: 1px solid var(--border-strong); border-radius: var(--r-lg); }
+html[data-scheme="light"] .hero .info > :last-child { margin-block-end: 0; }
+html[data-scheme="light"] .hero:not(.bare) .dots { padding-inline: var(--sp-2); border-radius: var(--r-full); background: rgb(var(--bg-rgb) / .94); }
+/* A narrow window: the picture is too short to carry a plate. It stands alone at 16:9 and the words follow under it on
+   the page, with no plate at all. */
+@media (max-width: 700px) {
+  html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) { aspect-ratio: auto; }
+  html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek)::before { content: ''; display: block; aspect-ratio: 16 / 9; }
+  html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > :is(.bg, .shade) { inset-block-end: auto; aspect-ratio: 16 / 9; }
+  html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > .info { position: relative; inset: auto; inline-size: auto; max-inline-size: none; margin: var(--sp-4) var(--gutter) 0; }
+  html[data-scheme="light"]:not(.tv-mode) .sdui .hero.sdui-hero:not(.bare, .peek) > .info::before { content: none; }
+}
+/* A title's page in a light scheme: the backdrop is shown clear and ends above the words, which start under it on the
+   page; the cover still laps over its foot. */
+html[data-scheme="light"] .detail-hero { --hero-fade-from: 64%; }
+html[data-scheme="light"] .detail-hero .shade { background: none; }
+html[data-scheme="light"] .detail h1 { text-shadow: none; }
+@media (min-width: 761px) {
+  html[data-scheme="light"] .detail-hero:not(.bare) + .detail:not(.compact, .solo) > :last-child { padding-block-start: calc(clamp(120px, 16vh, 190px) - var(--sp-2)); }
+  html[data-scheme="light"] .detail-hero:not(.bare) + .detail.solo:not(.compact) { margin-block-start: var(--sp-2); }
+}

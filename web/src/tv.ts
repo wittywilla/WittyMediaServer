@@ -16,7 +16,7 @@
 //   key presses, by the mapping in ui/gamepad.ts. The controller is only polled
 //   while one is connected, so this costs nothing otherwise.
 
-import { padKeys } from './ui/gamepad'
+import { offerPads, padKeys } from './ui/gamepad'
 import { installControllerRelease } from './ui/controllerRelease'
 import { noteInput, trackInput } from './ui/inputKind'
 import { installShortcuts, runAction } from './ui/shortcuts'
@@ -25,10 +25,11 @@ import { isBackKey, nearest, ranked, setWeights, type Dir } from './ui/spatial'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), summary, input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 // Inside the player only these areas take part in spatial navigation.
-const PLAYER_CONTROLS = '.ap-controls, .ap-sheet, .bottom, .top, .view-settings, .remote, .remote-bar, .mini-bar, .overlay-msg, .watch-next, .big-play, .skip-intro, .auto-skip, .pick-intro, .ctv-mini, .tv-remind, .party-panel, .party-invite'
+const PLAYER_CONTROLS = '.ap-controls, .ap-sheet, .bottom, .top, .view-settings, .remote, .remote-bar, .mini-bar, .overlay-msg, .watch-next, .big-play, .skip-intro, .auto-skip, .pick-intro, .ctv-mini, .tv-remind, .party-panel, .party-invite, .dp-top, .dp-bottom, .dp-remote, .dp-remote-bar, .dp-msg, .dp-bigplay, .dp-settings, .dp-picker'
 // The player that fills the screen. A player inside a page (.inline) is just a
 // part of that page.
-const FULL_PLAYER = '.player:not(.mini):not(.inline), .ap-full'
+// .dp is the disc player.
+const FULL_PLAYER = '.player:not(.mini):not(.inline), .ap-full, .dp:not(.mini)'
 // What has its own idea of Back, so that Back closes it rather than leaving the page. Apps that
 // show this page read it from <html data-own-back>, rather than each keeping a copy.
 export const OWN_BACK = `[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-backdrop, .view-settings, .audio-bar.full, .reader, ${FULL_PLAYER}`
@@ -386,7 +387,8 @@ function onKey(e: KeyboardEvent) {
 export function press(name: string, from?: 'pad', padId?: string) {
   const target = (document.activeElement as HTMLElement | null) || document.body
   // A on the picture is play and pause; on a control, or while a disc's menu is showing, it is Enter.
-  if (from === 'pad' && name === 'Enter' && target.matches?.('.player:not(.mini):not(.inline)') && !target.querySelector('.dvd-layer .hit, .bdj-layer')) name = ' '
+  // The disc player marks itself data-ok while a menu of the disc's has OK.
+  if (from === 'pad' && name === 'Enter' && target.matches?.('.player:not(.mini):not(.inline), .dp:not(.mini):not([data-ok])') && !target.querySelector('.dvd-layer .hit, .bdj-layer')) name = ' '
   const ctrl = name.startsWith('Ctrl+')
   const key = ctrl ? name.slice(5) : name
   if (from === 'pad') noteInput('pad', { key: name, padId })
@@ -394,7 +396,7 @@ export function press(name: string, from?: 'pad', padId?: string) {
   target.dispatchEvent(ev)
   // Synthetic key events do not activate buttons; do it when nothing else used the key.
   if (!ev.defaultPrevented && (key === 'Enter' || key === ' ') && target !== document.body && target.matches('button, a[href], [role=button], [role=radio], [role=switch], summary, input[type=checkbox]')) {
-    if (key === 'Enter' || !target.closest('.player')) target.click()
+    if (key === 'Enter' || !target.closest('.player, .dp')) target.click()
   }
   if (!ev.defaultPrevented && key === 'Escape') {
     const back = new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true })
@@ -428,7 +430,7 @@ const ownPad = () => !!document.querySelector(`${FULL_PLAYER}, .wp-playing, .wp-
 let padContext: 'ui' | 'player' | null = null
 const keysDown = (pads: readonly (Gamepad | null)[]) => {
   if (!held.size || !padContext) padContext = ownPad() ? 'player' : 'ui'
-  return padKeys(pads, { android: /Android/.test(navigator.userAgent), hats: hatPads, context: padContext })
+  return padKeys(offerPads(pads), { android: /Android/.test(navigator.userAgent), hats: hatPads, context: padContext })
 }
 const firstPadId = (pads: readonly (Gamepad | null)[]) => pads.find(Boolean)?.id
 

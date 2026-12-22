@@ -182,6 +182,14 @@ pub(crate) fn marked_missing(c: &Connection, paths: &[String]) -> Result<std::co
     Ok(out)
 }
 
+/// The module that made most of a library's items, by its id.
+pub(crate) fn made_by(c: &Connection, library: i64) -> Result<Option<String>, Error> {
+    let sql = "SELECT identified_by FROM items
+               WHERE library_id = ?1 AND identified_by IS NOT NULL AND json_extract(extra, '$.moduleKind') IS NOT NULL
+               GROUP BY identified_by ORDER BY count(*) DESC, identified_by LIMIT 1";
+    Ok(c.query_row(sql, [library], |r| r.get(0)).optional()?)
+}
+
 /// Looks up a folder's files in one go.
 pub(crate) fn known(c: &Connection, paths: &[String]) -> Result<HashMap<String, Known>, Error> {
     let mut out = HashMap::with_capacity(paths.len());
@@ -406,7 +414,10 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
     let existing: Option<Row> = c
         .query_row(
             "SELECT id, locks, match_state, extra, missing, title, number, number_end, disc_number, year, sort_title,
-                    album FROM items WHERE library_id = ?1 AND kind = ?2 AND key = ?3",
+                    album FROM items WHERE library_id = ?1 AND key = ?3 AND (kind = ?2
+                      OR ?2 IN ('movie', 'show') AND kind IN ('movie', 'show')
+                         AND EXISTS (SELECT 1 FROM json_each(items.locks) WHERE value = 'kind'))
+                    ORDER BY kind = ?2 DESC LIMIT 1",
             params![library, d.kind, d.key],
             |r| {
                 Ok((
@@ -568,7 +579,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
         }
     };
     if d.reidentify && changed {
-        c.execute("UPDATE items SET identified_by = NULL, play_route = NULL WHERE id = ?1", [id])?;
+        c.execute("UPDATE items SET identified_by = NULL, play_route = NULL, route_by = NULL, described_by = NULL WHERE id = ?1", [id])?;
     }
     if !d.files.is_empty() {
         let keep: Vec<&str> = d.files.iter().map(|f| f.path.as_str()).collect();
@@ -675,7 +686,9 @@ pub(crate) fn hand_over(c: &Connection, library: i64, d: &Draft, module: &str) -
         }
         if let Some(id) = owner {
             c.execute(
-                "UPDATE items SET kind = ?2, key = ?3, parent_id = NULL WHERE id = ?1",
+                "UPDATE items SET key = ?3, parent_id = NULL, kind = CASE
+                   WHEN EXISTS (SELECT 1 FROM json_each(items.locks) WHERE value = 'kind') THEN kind ELSE ?2 END
+                 WHERE id = ?1",
                 params![id, d.kind, d.key],
             )?;
         }

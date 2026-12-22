@@ -104,7 +104,12 @@ impl LooksApi for App {
 
     async fn list_themes(&self, caller: Caller) -> Outcome<ThemeList> {
         let themes = self.screens.themes(caller.viewer()?).await.map_err(screen_problem)?;
-        Ok(ThemeList { themes: themes.into_iter().map(summary).collect::<Result<_, _>>()? }.into())
+        let scales = self.core.theme_scales(Some(caller.viewer()?)).await.map_err(problem)?;
+        let one = |t: wms_screens::ThemeInfo| {
+            let scale = scales.get(&t.meta.id).copied().unwrap_or(1.0);
+            summary(t, scale)
+        };
+        Ok(ThemeList { themes: themes.into_iter().map(one).collect::<Result<_, _>>()? }.into())
     }
 
     async fn add_theme(&self, caller: Caller, query: AddThemeQuery, mut body: rt::Upload) -> Outcome<ThemeSummary> {
@@ -115,18 +120,33 @@ impl LooksApi for App {
         }
         let name = query.name.unwrap_or_default();
         let added = self.screens.add_theme(viewer, whose(query.r#for), zip, &name).await.map_err(screen_problem)?;
-        Ok(summary(added)?.into())
+        // Another package in place of one with its ID starts at the usual size.
+        if self.core.theme_scales(Some(viewer)).await.map_err(problem)?.contains_key(&added.meta.id) {
+            self.core.set_theme_scale(viewer, &added.meta.id, 1.0).await.map_err(problem)?;
+        }
+        Ok(summary(added, 1.0)?.into())
     }
 
     async fn make_theme(&self, caller: Caller, body: ThemeMade) -> Outcome<ThemeSummary> {
         let viewer = caller.viewer()?;
+        let scale = wms_core::theme_scale(body.scale).map_err(problem)?;
         let made = self.screens.make_theme(viewer, whose(body.r#for), body.theme).await.map_err(screen_problem)?;
-        Ok(summary(made)?.into())
+        let had = self.core.theme_scales(Some(viewer)).await.map_err(problem)?.get(&made.meta.id).copied();
+        if had.unwrap_or(1.0) != scale {
+            self.core.set_theme_scale(viewer, &made.meta.id, scale).await.map_err(problem)?;
+        }
+        Ok(summary(made, scale)?.into())
     }
 
     async fn get_theme_tokens(&self, caller: Caller, theme_id: String) -> Outcome<Response> {
-        let theme = self.screens.theme(caller.viewer()?, &theme_id).await.map_err(screen_problem)?;
-        Ok(json_answer(&theme)?.into())
+        let viewer = caller.viewer()?;
+        let theme = self.screens.theme(viewer, &theme_id).await.map_err(screen_problem)?;
+        let scales = self.core.theme_scales(Some(viewer)).await.map_err(problem)?;
+        let mut answer = serde_json::to_value(&theme).map_err(|e| Problem::internal(&e))?;
+        if let Some(answer) = answer.as_object_mut() {
+            answer.insert("fontScale".into(), scales.get(&theme_id).copied().unwrap_or(1.0).into());
+        }
+        Ok(json_answer(&answer)?.into())
     }
 
     async fn download_theme(&self, caller: Caller, theme_id: String) -> Outcome<Response> {
@@ -163,6 +183,7 @@ impl LooksApi for App {
             #[serde(flatten)]
             theme: witty_screens::themes::Resolved,
             name_warnings: Vec<wms_screens::NameWarning>,
+            font_scale: f64,
         }
         let viewer = caller.viewer()?;
         let device = query.form_factor.map(form_factor).unwrap_or("web");
@@ -170,7 +191,10 @@ impl LooksApi for App {
         let s = self.core.settings().await.map_err(problem)?;
         let parts = wms_core::name_parts(&s.server_name, &s.name_colouring, &s.name_spans);
         let name_warnings = wms_screens::name_warnings(&theme, &parts);
-        let json = serde_json::to_vec(&Answer { theme, name_warnings }).map_err(|e| Problem::internal(&e))?;
+        let scales = self.core.theme_scales(Some(viewer)).await.map_err(problem)?;
+        let font_scale = scales.get(&theme.id).copied().unwrap_or(1.0);
+        let json =
+            serde_json::to_vec(&Answer { theme, name_warnings, font_scale }).map_err(|e| Problem::internal(&e))?;
         Ok(tagged(&caller, "theme", json).into())
     }
 
@@ -245,7 +269,7 @@ impl LooksApi for App {
 }
 
 /// A theme, as the list says it.
-pub(super) fn summary(t: wms_screens::ThemeInfo) -> Result<ThemeSummary, Problem> {
+pub(super) fn summary(t: wms_screens::ThemeInfo, scale: f64) -> Result<ThemeSummary, Problem> {
     let m = t.meta;
     let text = |s: String| Some(s).filter(|s| !s.is_empty());
     let design = Design {
@@ -272,6 +296,7 @@ pub(super) fn summary(t: wms_screens::ThemeInfo) -> Result<ThemeSummary, Problem
         size: i64::try_from(m.size).unwrap_or(i64::MAX),
         changed_at: (m.mod_time > 0).then_some(m.mod_time),
         design,
+        scale: Some(scale),
     })
 }
 

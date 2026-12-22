@@ -143,7 +143,7 @@ mod tests {
             sockets: Path::new("/s"),
             host: "/run/host.sock",
             way_out,
-            folders: &Picked { read: vec!["/films".into()], write: vec!["/recordings".into()] },
+            folders: &Picked { read: vec!["/films".into()], write: vec!["/recordings".into()], ..Picked::default() },
             native: Some(Path::new("/n")),
             tools: &BTreeMap::from([("ffmpeg".to_owned(), PathBuf::from("/server/ffmpeg"))]),
             others,

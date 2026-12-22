@@ -4,7 +4,7 @@
 //! The modules' part of the pages: their own pages, sections, sources, commands and menu entries.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::{Arc, PoisonError},
 };
 
@@ -23,6 +23,8 @@ pub struct ItemOffer {
     pub label: String,
     /// Only an administrator gets it.
     pub admin: bool,
+    /// A child's profile never gets it, such as a disc's settings.
+    pub grown_ups: bool,
     /// The kinds of title it is for; empty for any.
     pub media_kinds: Vec<String>,
     /// The kinds of library it is for; empty for any.
@@ -33,12 +35,12 @@ pub struct ItemOffer {
 
 impl ItemOffer {
     /// The button for this title, when it is for it and for who asks.
-    fn button(&self, about: &Subject, admin: bool) -> Option<ws::ItemAction> {
+    fn button(&self, about: &Subject, admin: bool, child: bool) -> Option<ws::ItemAction> {
         let any = |wanted: &[String], is: &[&str]| wanted.is_empty() || wanted.iter().any(|w| is.contains(&w.as_str()));
         let mut kinds = vec![about.media_kind.as_str(), about.item.kind.as_str()];
         kinds.extend(about.kinds.iter().map(String::as_str));
-        if self.admin && !admin || !any(&self.media_kinds, &kinds) || !any(&self.library_kinds, &[&about.library_kind])
-        {
+        let kept = self.admin && !admin || self.grown_ups && child;
+        if kept || !any(&self.media_kinds, &kinds) || !any(&self.library_kinds, &[&about.library_kind]) {
             return None;
         }
         let mut action = self.action.clone();
@@ -56,9 +58,41 @@ impl ItemOffer {
     }
 }
 
+/// Puts the buttons modules add to a library's page above what is on it.
+pub(crate) fn with_library_buttons(
+    page: &mut ws::Page,
+    offers: &[ItemOffer],
+    (library, kind): (i64, &str),
+    (admin, child): (bool, bool),
+) {
+    let fits = |o: &&ItemOffer| {
+        (admin || !o.admin)
+            && !(o.grown_ups && child)
+            && (o.library_kinds.is_empty() || o.library_kinds.iter().any(|k| k == kind))
+    };
+    let buttons: Vec<ws::Section> = offers
+        .iter()
+        .filter(fits)
+        .map(|o| {
+            let mut props = serde_json::Map::new();
+            props.insert("label".into(), o.label.clone().into());
+            if o.action.kind == "navigate" {
+                props.insert("to".into(), format!("{}?library={library}", o.action.to).into());
+            } else {
+                props.insert("op".into(), o.action.op.clone().into());
+                props.insert("item".into(), library.to_string().into());
+                props.insert("confirm".into(), o.action.confirm.clone().into());
+            }
+            let id = format!("module-{}", o.id.replace('.', "-"));
+            ws::Section { id, component: "Button".into(), props, ..ws::Section::default() }
+        })
+        .collect();
+    page.sections.splice(0..0, buttons);
+}
+
 /// The title with the buttons modules add to its page after its own.
-pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool) -> ws::Item {
-    let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin)).collect();
+pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool, child: bool) -> ws::Item {
+    let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin, child)).collect();
     about.item.actions.extend(buttons);
     about.item
 }
@@ -72,10 +106,14 @@ pub struct Brought {
     pub screens: Vec<ws::ModuleUi>,
     /// Its views: each one's name and title.
     pub views: Vec<(String, String)>,
+    /// The kinds of library it looks after, the server's own among them.
+    pub library_kinds: Vec<String>,
     /// Its categories.
     pub categories: Vec<String>,
     /// What it adds to titles' pages.
     pub actions: Vec<ItemOffer>,
+    /// What it adds to libraries' pages.
+    pub library_actions: Vec<ItemOffer>,
 }
 
 /// The words of the features a profile is kept from.
@@ -87,6 +125,43 @@ fn kept_from(viewer: &Viewer) -> Vec<&'static str> {
 /// for `games` is where games are.
 pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
     kept_from(viewer).iter().any(|f| categories.iter().any(|c| c == f))
+}
+
+/// Whether a module lists or plays channels this person's limits turn off. The module is asked to hold to that too;
+/// this holds for one that doesn't. WittyTuner's channels come from tuners, WittyTV's are made from the libraries.
+pub fn kept_from_channels(viewer: &Viewer, module: &str) -> bool {
+    match module {
+        "wittytuner" => !viewer.limits.allows_channels(true),
+        "wittytv" => !viewer.limits.allows_channels(false),
+        _ => false,
+    }
+}
+
+/// The kinds of item these modules say they give: what their sources yield, and games for a module about games.
+fn gives(brought: &[Brought]) -> BTreeSet<String> {
+    let sources = brought.iter().flat_map(|b| b.screens.iter().filter(|ui| ui.module == b.module));
+    let mut kinds: BTreeSet<String> = sources.flat_map(|ui| &ui.sources).flat_map(|s| s.yields.clone()).collect();
+    if brought.iter().any(|b| b.categories.iter().any(|c| c == "games")) {
+        kinds.insert("game".into());
+    }
+    kinds
+}
+
+/// Whether a module's views, and the buttons that open them, are for grown-ups alone: the dialogs of a module about
+/// discs, such as a disc's settings.
+pub fn views_for_grown_ups(categories: &[String]) -> bool {
+    categories.iter().any(|c| c == "discs")
+}
+
+/// Whether a profile is a child's.
+pub(crate) fn is_child(viewer: &Viewer) -> bool {
+    viewer.account.role == wms_core::Role::Kids
+}
+
+/// Whether a profile is kept from a module's views: it is kept from the module, or the views are for grown-ups and it
+/// is a child's. The module's other routes, which play a disc, are not views.
+pub fn kept_from_views(viewer: &Viewer, categories: &[String]) -> bool {
+    kept_from_module(viewer, categories) || is_child(viewer) && views_for_grown_ups(categories)
 }
 
 /// A module's step in setting the server up that is still to do.
@@ -129,6 +204,10 @@ pub(crate) struct InUse {
     pub on: Vec<String>,
     /// What modules add to titles' pages, by module.
     pub actions: Vec<ItemOffer>,
+    /// The kinds of item the modules say they give.
+    pub gives: BTreeSet<String>,
+    /// What modules add to libraries' pages, by module.
+    pub library_actions: Vec<ItemOffer>,
 }
 
 impl std::ops::Deref for InUse {
@@ -147,10 +226,26 @@ pub(crate) struct Made {
     sets: HashMap<Vec<&'static str>, Arc<InUse>>,
 }
 
+/// Which newer version of the server there is to tell an administrator of, which only the server's updater knows.
+pub trait NewerServer: std::fmt::Debug + Send + Sync {
+    /// The version, unless there is none or it was put off.
+    fn newer(&self) -> BoxFuture<'_, Option<String>>;
+}
+
 impl Screens {
+    /// Lets Home say that a newer server is ready. Given once.
+    pub fn set_newer_server(&self, newer: Arc<dyn NewerServer>) {
+        let _ = self.0.newer.set(newer);
+    }
+
     /// Lets the installed modules bring their pages. Given once: later ones are passed over.
     pub fn set_modules(&self, modules: Arc<dyn Modules>) {
         let _ = self.0.modules.set(modules);
+    }
+
+    /// Lets cards play streams from outside, by addresses of this server's. Given once, as the modules are.
+    pub fn set_outside_streams(&self, outside: Arc<dyn crate::OutsideStreams>) {
+        let _ = self.0.outside.set(outside);
     }
 
     /// Lets the installed modules' settings be drawn. Given once, as the modules are.
@@ -188,10 +283,15 @@ impl Screens {
             }
             let mut set = ws::ModuleSet::new(uis).with_server_commands(inner.commands.values().cloned());
             for b in &brought {
-                set = set.with_views(&b.module, b.views.iter().map(|(n, t)| (n, t)));
+                set = set
+                    .with_views(&b.module, b.views.iter().map(|(n, t)| (n, t)))
+                    .with_library_kinds(&b.module, &b.library_kinds);
             }
             let actions = brought.iter().flat_map(|b| b.actions.clone()).collect();
-            let set = Arc::new(InUse { set, on: brought.into_iter().map(|b| b.module).collect(), actions });
+            let gives = gives(&brought);
+            let library_actions = brought.iter().flat_map(|b| b.library_actions.clone()).collect();
+            let on = brought.into_iter().map(|b| b.module).collect();
+            let set = Arc::new(InUse { set, on, actions, gives, library_actions });
             let mut made = inner.made.lock().unwrap_or_else(PoisonError::into_inner);
             if made.generation != generation {
                 *made = Made { generation, sets: HashMap::new() };
@@ -200,6 +300,12 @@ impl Screens {
             set
         };
         tokio::task::spawn_blocking(make).await.map_err(looks::failed)
+    }
+
+    /// The kinds of item (`channel`, `recording`, `game` and so on) that the modules that are on say they give, whoever
+    /// asks. It is kept until a module is turned on or off.
+    pub async fn modules_give(&self) -> Result<BTreeSet<String>, crate::Error> {
+        Ok(self.ui().await?.gives.clone())
     }
 
     /// The command of a module that is on, when the module itself runs it: one with an address of its own is called
@@ -263,6 +369,30 @@ impl Screens {
         let kept: Vec<Feature> = entries.iter().filter_map(off).collect();
         // Another entry that opens it for this person is a way in.
         (!kept.is_empty() && kept.len() == entries.len()).then(|| kept[0])
+    }
+
+    /// Says on an administrator's Home that a newer server is ready (CLI-190, CLI-191). Later puts it off until the
+    /// next version.
+    pub(crate) async fn add_newer_notice(&self, ask: &Ask, page: &mut ws::Page) {
+        let Some(newer) = self.0.newer.get().filter(|_| page.kind == "home" && ask.viewer.is_admin()) else { return };
+        let Some(version) = newer.newer().await else { return };
+        let props = json!({
+            "tone": "info",
+            "title": "A newer server is ready",
+            "text": format!("Version {version} of the server is ready to install."),
+            "buttonLabel": "How to update",
+            "to": "/settings/updates",
+            "dismissLabel": "Later",
+            "dismissOp": "update.later",
+            "dismissParams": {"version": version},
+        });
+        let Some(props) = props.as_object().cloned() else { return };
+        let notice =
+            ws::Section { id: "newer-server".into(), component: "Notice".into(), props, ..ws::Section::default() };
+        for variant in &mut page.variants {
+            variant.sections.insert(0, notice.clone());
+        }
+        page.sections.insert(0, notice);
     }
 
     /// Puts the modules' setup steps still to do at the top of Home, for an administrator.
@@ -337,10 +467,28 @@ mod tests {
     }
 
     #[test]
+    fn what_modules_give_is_what_they_declare() {
+        let brings = |module: &str, yields: &[&str], categories: &[&str]| Brought {
+            module: module.into(),
+            screens: vec![
+                serde_json::from_value(json!({"sdui": ws::VERSION, "module": module, "sources": [
+                    {"type": format!("{module}.all"), "label": "All", "yields": yields}]}))
+                .expect("a module's screens"),
+            ],
+            categories: categories.iter().map(|c| (*c).to_owned()).collect(),
+            ..Brought::default()
+        };
+        assert!(gives(&[]).is_empty());
+        let all = gives(&[brings("aerial", &["channel"], &["tv"]), brings("arcade", &["movie"], &["games"])]);
+        assert_eq!(all.iter().map(String::as_str).collect::<Vec<_>>(), ["channel", "game", "movie"]);
+    }
+
+    #[test]
     fn a_title_gets_the_buttons_that_are_for_it_and_for_who_asks() {
         let offers = [
             ItemOffer {
                 media_kinds: vec!["dvd-iso".into()],
+                grown_ups: true,
                 ..offer("discs.view", ws::Action::navigate("/views/discs/names"))
             },
             ItemOffer { admin: true, ..offer("discs.forget", ws::Action::command("discs:forget", "")) },
@@ -361,12 +509,21 @@ mod tests {
             ..Subject::default()
         };
         let ids = |item: &ws::Item| item.actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
-        let all = with_buttons(film(&["dvd-iso"]), &offers, true);
+        let all = with_buttons(film(&["dvd-iso"]), &offers, true, false);
         assert_eq!(ids(&all), ["own", "discs.view", "discs.forget"]);
         let does = |at: usize| all.actions[at].action.clone().unwrap_or_default();
         assert_eq!(does(1).to, "/views/discs/names?item=7");
         assert_eq!((does(2).op.as_str(), does(2).item.as_str()), ("discs:forget", "7"));
-        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false)), ["own", "discs.view"]);
-        assert_eq!(ids(&with_buttons(film(&[]), &offers, false)), ["own"]);
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false, false)), ["own", "discs.view"]);
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false, true)), ["own"], "not for a child");
+        assert_eq!(ids(&with_buttons(film(&[]), &offers, false, false)), ["own"]);
+
+        // The same on a library's page.
+        let shown = |child: bool| {
+            let mut page = ws::Page::default();
+            with_library_buttons(&mut page, &offers[..1], (1, "movies"), (false, child));
+            page.sections.len()
+        };
+        assert_eq!((shown(false), shown(true)), (1, 0), "nor there for a child");
     }
 }

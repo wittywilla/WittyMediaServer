@@ -455,6 +455,33 @@ async fn the_sources_are_searched_previewed_and_suggested() {
 }
 
 #[tokio::test]
+async fn a_kind_set_by_hand_is_kept_through_a_scan() {
+    let (server, owner) = started().await;
+    let root = tempfile::tempdir().unwrap();
+    let (library, lantern, _) = films(&server, &owner, root.path(), "Films").await;
+    let show = TitleKindInput { kind: "show".into() };
+    let little =
+        NewAccount { name: "Little".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    owner.create_account(&little).await.unwrap();
+    let kid = server.sign_in("Little").await;
+    assert_eq!(code(kid.set_title_kind("item", &lantern, &show).await), "forbidden");
+    let odd = TitleKindInput { kind: "episode".into() };
+    assert_eq!(code(owner.set_title_kind("item", &lantern, &odd).await), "invalid");
+
+    let editor = owner.set_title_kind("item", &lantern, &show).await.unwrap();
+    assert_eq!((editor.kind, editor.target.as_str()), (TitleKind::Show, "show"));
+    assert_eq!(code(owner.set_title_kind("item", &lantern, &show).await), "not_found");
+
+    // Its file changed, so the scan reads it again: it is still the same title, and still a series.
+    let file = root.path().join("Films").join("Paper Lantern (2011).mkv");
+    std::fs::OpenOptions::new().write(true).open(file).unwrap().set_len(7 * 1024 * 1024).unwrap();
+    scan(&owner, &library).await;
+    assert_eq!(owner.get_title_editor("show", &lantern).await.unwrap().kind, TitleKind::Show);
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    assert_eq!(owner.list_items(&query).await.unwrap().items.len(), 2);
+}
+
+#[tokio::test]
 async fn a_shows_episodes_are_listed_and_renumbered() {
     let (_server, owner) = started().await;
     let root = tempfile::tempdir().unwrap();

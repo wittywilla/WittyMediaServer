@@ -129,7 +129,7 @@ The name on each row is what `--only` takes.
 | `module-versions` | A version with a failed signature, missing files, or not for this server | [Takes it out of use](#a-module-is-broken) |
 | `module-updates` | An update that stopped partway, or installed files nothing uses | Moves them to the safety copy |
 | `module-helpers` | Helpers still running with no server | Ends them. Only programs running from this data folder's modules |
-| `module-health` | In a running server: a module not running the version it should, a helper that stopped with an error, and whatever each module's own checks found ([Checks for Repair](MODULES.md#checks-for-repair)) | You follow its steps |
+| `module-health` | In a running server: a module not running the version it should, a helper that stopped with an error, and whatever each module's own checks found ([Checks for Repair](MODULES.md)) | You follow its steps |
 
 **The install** (`install`)
 
@@ -289,7 +289,7 @@ wittymediaserver reset --cancel        take back a reset that's waiting
 
 ## For developers
 
-The code is `crates/wms-diag/src/doctor`: each check has an id, an area, a function that looks and, for some, one that fixes. A check has to work with no server, on a database that may be damaged. The routes are under `/api/v2/repair` ([API](CLIENT-API.md)), and the page is `web/src/pages/settings/Repair.tsx`.
+The code is `crates/wms-diag/src/doctor`: each check has an id, an area, a function that looks and, for some, one that fixes. A check has to work with no server, on a database that may be damaged. The routes are under `/api/v2/repair` ([API](CLIENT-API.md)).
 
 ---
 

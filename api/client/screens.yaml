@@ -116,7 +116,11 @@ paths:
       operationId: saveMenuPersonal
       tags: [screens]
       summary: Arrange the main menu. Only what the menu allows is kept.
-      description: For everyone takes an administrator. Sends the event me, or server for everyone.
+      description: >-
+        For everyone takes an administrator. Sends the event me, or server for everyone. Beside WittyScreens' fields,
+        personal takes sideFolded (boolean), foldedShows (icons or nothing), entryGroups (up to 100 entry IDs, each with
+        a group's name of up to 40 characters) and menuStyle (side, top or both). getMenuPersonal answers them too, and
+        for me also inForce: the ones to go by, the person's own or else everyone's.
       x-witty-auth: user
       parameters:
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }
@@ -144,10 +148,12 @@ paths:
     get:
       operationId: getSectionItems
       tags: [screens]
-      summary: The next items of one section of a page, as WittyScreens' SectionItems. A section's more.url points here.
+      summary: One section of a page, as it is now or its next items, as WittyScreens' SectionItems. A section's live.url and more.url point here.
       description: >-
-        The query is what the page was opened with and where to carry on (cursor), as more.url gives it; the device
-        may add what it is, which otherwise is a web browser's. The answer's next is where the items after these are.
+        The query is what the page was opened with and where to carry on (cursor), as live.url and more.url give it; the
+        device may add what it is, which otherwise is a web browser's. With no cursor, or 0, the answer is the section
+        as it is now and takes its place (replace), with how it is kept so from here on (live); after that it is the
+        items that follow. The answer's next is where the items after these are.
       x-witty-auth: user
       x-witty-raw: true
       parameters:
@@ -163,6 +169,7 @@ paths:
         - { name: album, in: query, required: false, schema: { type: string, maxLength: 300 } }
         - { name: artist, in: query, required: false, schema: { type: string, maxLength: 300 } }
         - { name: name, in: query, required: false, schema: { type: string, maxLength: 300 } }
+        - { name: of, in: query, required: false, schema: { type: string, maxLength: 300 } }
         - { name: q, in: query, required: false, schema: { type: string, maxLength: 300 } }
         - name: query
           in: query
@@ -345,6 +352,7 @@ components:
         album: { type: string, minLength: 1, maxLength: 300 }
         artist: { type: string, minLength: 1, maxLength: 300 }
         name: { type: string, minLength: 1, maxLength: 300, description: 'The name of a studio, network or category.' }
+        of: { type: string, minLength: 1, maxLength: 300, description: 'What a page that is for many things is about, in the page''s own words: `$of` in its sources.' }
         q: { type: string, minLength: 1, maxLength: 300, description: 'What is searched for.' }
         tab: { type: string, minLength: 1, maxLength: 100, description: 'The tab that is open, by its id: what selectTab asks for. The page''s first tab when left out.' }
         query: { type: object, description: 'The rest of the page''s address, by name: tab, sort, desc (1 or 0), search, at, season, a filter such as genre, and whatever a module''s own page reads, each a text of at most 300 characters. One a page doesn''t know is left out.' }

@@ -492,6 +492,7 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
     tokio::spawn(async move {
         let Some(modules) = shared.modules.get() else { return };
         let Ok(_turn) = shared.describing.acquire().await else { return };
+        ask_about_discs(&shared, modules, library, items.clone()).await;
         let taken = shared.library.module_items(library, items).await;
         let Ok(taken) = taken.inspect_err(|error| tracing::warn!(library, %error, "can't see what modules took"))
         else {
@@ -499,6 +500,9 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
         };
         for t in taken {
             let (item, lib) = (t.item.to_string(), library.to_string());
+            if let Err(error) = shared.library.mark_described(t.item, t.module.clone()).await {
+                tracing::warn!(item = t.item, %error, "who describes a title couldn't be kept");
+            }
             match modules.describe(&t.module, &item, &lib, &t.kind, &t.path, DESCRIBE_TIME).await {
                 Ok(Some(said)) => {
                     let said = wms_library::Description { title: said.title, year: said.year, fields: said.fields };
@@ -513,6 +517,28 @@ fn describe_by_modules(shared: &Arc<Shared>, library: i64, items: Vec<i64>) {
             }
         }
     });
+}
+
+/// Asks the modules that describe this kind of library about the discs the server identified itself, so the one that
+/// plays such a disc can give it a route. What they say of the title isn't kept: the server has named it.
+async fn ask_about_discs(shared: &Shared, modules: &wms_modules::Modules, library: i64, items: Vec<i64>) {
+    let discs = shared.library.own_discs(library, items).await;
+    let Ok((kind, discs)) = discs.inspect_err(|error| tracing::warn!(library, %error, "can't see the discs")) else {
+        return;
+    };
+    let describers = modules.describers(&kind);
+    for (item, disc, path) in discs {
+        for module in &describers {
+            if let Err(error) = shared.library.mark_described(item, module.clone()).await {
+                tracing::warn!(item, %error, "who describes a title couldn't be kept");
+                continue;
+            }
+            let (id, lib) = (item.to_string(), library.to_string());
+            if let Err(error) = modules.describe(module, &id, &lib, &disc, &path, DESCRIBE_TIME).await {
+                tracing::warn!(item, module = %module, ?error, "a disc couldn't be described")
+            }
+        }
+    }
 }
 
 /// What a scan hands on: new titles to be identified and described, posters to be made, and the end of a scan.
@@ -556,6 +582,14 @@ impl ScanHooks for Describing {
             self.0.find_credits_after_scan(library);
         }
         self.0.match_music_after_scan(library);
+        // Years and covers for albums that have none, without holding the scan up: the service is asked slowly.
+        let online = wms_library::Online::new(Arc::clone(&self.0.fetch), self.0.images.clone());
+        let albums = self.0.library.clone();
+        tokio::spawn(async move {
+            if let Err(error) = albums.look_up_albums(library, &online).await {
+                tracing::warn!(library, %error, "albums couldn't be looked up");
+            }
+        });
         self.0.measure_music_after_scan(library);
         self.0.convert_after_scan(library);
         if let Ok(sources) = self.0.sources().await {
@@ -891,6 +925,35 @@ impl std::fmt::Debug for Scans {
 impl wms_library_screens::Scanning for Scans {
     fn scanning(&self, library: i64) -> bool {
         self.0.scanner.running(library)
+    }
+}
+
+/// The logos the server keeps and whether it can take stills, for the pages.
+pub struct PageArt(pub Arc<Scan>);
+
+impl std::fmt::Debug for PageArt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PageArt")
+    }
+}
+
+impl wms_library_screens::Art for PageArt {
+    fn stills(&self) -> bool {
+        self.0.ffmpeg().is_some()
+    }
+
+    fn logos<'a>(
+        &'a self,
+        kind: &'static str,
+        names: Vec<String>,
+    ) -> wms_screens::BoxFuture<'a, std::collections::HashMap<String, String>> {
+        Box::pin(async move {
+            let Some(service) = self.0.shared.logos.get() else { return Default::default() };
+            let refs: Vec<_> =
+                names.into_iter().map(|name| wms_pictures::logos::LogoRef { kind: kind.to_owned(), name }).collect();
+            let Ok(found) = service.lookup(&refs, false).await else { return Default::default() };
+            found.into_iter().filter(|g| g.has).map(|g| (g.name, format!("/api/v2/logos/{}/image", g.id))).collect()
+        })
     }
 }
 

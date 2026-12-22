@@ -31,7 +31,6 @@ use wms_words::{counted, isolate};
 use crate::{
     Error, Inner, Installed, Modules, Row,
     channels::{self, Newest, Shape, There, Wait, range_fits, server_fits},
-    fetch::Reach,
     platform, rows, said,
     stores::{Store, cleared, fingerprint, gone, label},
 };
@@ -1108,8 +1107,8 @@ impl Modules {
         let file = NamedTempFile::new_in(&self.0.root)?;
         let size = plan.package.size.max(1);
         let told = |done: u64| report(u8::try_from(done * 90 / size).ok(), format!("Downloading {title}"));
-        let (url, reach) = (&plan.package.url, Reach::of(&plan.store.url, plan.store.private));
-        self.0.fetcher.file(url, reach, (plan.package.size, &plan.package.sha256), file.path(), &told).await?;
+        let want = (plan.package.size, plan.package.sha256.as_str());
+        self.package_from(&plan.store, &plan.package.url, want, file.path(), &told).await?;
         report(Some(90), format!("Checking {title}"));
         let withdrawals = self.withdrawn(&plan.store.id, &plan.module);
         let (path, key) = (file.path().to_owned(), Some(plan.module.publisher.clone()));
@@ -1495,7 +1494,13 @@ impl Modules {
             return Err(Error::Invalid(Refusal::Fork.words().into()));
         }
         let waived = self.may_start(row, &self.manifest(&row.id, &row.version)?).await?;
-        let folders = self.picked(row).await?;
+        let mut folders = self.picked(row).await?;
+        if row.grants.iter().any(|g| g == crate::DIRECT) && self.0.server.get().is_some() {
+            match self.0.opened_libraries(&row.id, &self.manifest(&row.id, &row.version)?).await {
+                Ok(found) => folders.libraries = found,
+                Err(error) => tracing::warn!(module = row.id, %error, "the libraries' folders couldn't be read"),
+            }
+        }
         let now = match self.build(row, &folders, &waived, &signed_by) {
             Err(Error::Damaged(why)) => {
                 self.mark_damaged(&row.id, &row.version, &why).await?;

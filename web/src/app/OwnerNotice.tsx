@@ -85,14 +85,14 @@ export function LegalBanner() {
     try { await acknowledgeLegalNotice(http); setWords(null) } catch (e) { toast(why(e), { tone: 'danger' }); setBusy(false) }
   }
   return (
-    <div className="upd-banner">
+    <div className="upd-banner legal-banner">
       <Notice tone="info" title={t('Before you share this server')} action={
         <div className="upd-banner-actions">
           <Button variant="primary" size="sm" busy={busy} onClick={() => void read()}>{t('I’ve read this')}</Button>
           <LinkButton size="sm" to={words.page}>{t('Read the legal page')}</LinkButton>
           <Button variant="ghost" size="sm" onClick={() => { putAway(who); setLater(true) }}>{t('Later')}</Button>
         </div>
-      }>{words.ack}</Notice>
+      }><span className="legal-banner-words" title={words.ack}>{words.ack}</span></Notice>
     </div>
   )
 }

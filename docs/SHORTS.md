@@ -109,15 +109,13 @@ Kids and Guest profiles see only what their limits allow. A video's rating comes
 
 ## For developers
 
-Every route is in [Client API](CLIENT-API.md#every-route). Videos are ordinary items: `GET /api/items/{id}/play` says how to play one, direct or HLS. These notes add what the route list doesn't say.
+Videos are ordinary items.
 
 | Route | What to know |
 |---|---|
-| `GET /api/videos/feed?library=&seed=&limit=&offset=&shape=` | For You, one page. The first answer has the `seed` to send for the next pages, so a session's order holds |
-| `GET /api/videos` | Lists, with `more`. Takes `library`, `creator`, `playlist`, `tag`, `platform`, `search`, `subscribed`, `liked`, `history`, `limit` and `offset`. `shape` is `vertical` or `wide`. `length` is `long` or `short`, split at 20 minutes. `sort` is `latest`, `oldest`, `popular` or `title` |
+| `GET /api/videos` | Lists, with `more`. Takes `library`, `creator`, `playlist`, `tag`, `platform`, `search`, `subscribed`, `liked`, `history`, `limit` and `offset`. `sort` is `latest`, `oldest`, `popular` or `title` |
 | `PUT /api/items/{id}/reaction` `{value}` | 1 is like, 0 is neither, -1 is dislike |
 | `POST /api/items/{id}/view` `{seconds, completed, skipped}` | Report a video when moving on. This is what For You learns from |
-| `POST /api/libraries/{id}/upload` | Multipart upload, field `file`. A Vertical videos library takes videos. The web app's **Upload** button uses it |
 
 ---
 

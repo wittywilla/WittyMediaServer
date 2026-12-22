@@ -4,7 +4,8 @@
 // Going somewhere, back, a link, playing and a section's further items are the app's to do here. A command is posted to
 // runCommand (POST /api/v2/commands/{op}) after what it asks first, and its Answer is carried out in order (commands.ts).
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { said, t } from '../../i18n'
 import { toast } from '../../ui/Toast'
@@ -14,7 +15,7 @@ import { CollectionTools } from '../browse/CollectionTools'
 import { videoKind, videoPath } from '../browse/model.ts'
 import { mayManage } from '../edit/rules.ts'
 import { Customise } from './Customise'
-import { withAddLibrary, EmptyHome, Greeting, ShufflePlace, Welcome } from './Home'
+import { withAddLibrary, EmptyHome, Greeting, saysTitle, ShufflePlace, Welcome } from './Home'
 import { AppLibraries } from './libraries'
 import { LibraryShelves, SHELVED } from '../browse/Shelves'
 import { LibraryViews } from './LibraryViews'
@@ -23,6 +24,7 @@ import { emptyHome, emptyLibrary, noResults } from './outcome'
 import { fetchItems, fetchPage, kept, onChange, remember } from '../../sdui/client'
 import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
+import { useFramePage } from '../../sdui/frame/pageDocument'
 import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
 import { firstOf } from '../../sdui/model'
@@ -49,10 +51,13 @@ import { openBook, playFor } from '../views/catalog'
 import Dialogs, { type Opened } from './Dialogs'
 import { Manage } from './ManageMenu'
 import { aboutPage, type ManageKey } from './manage'
+import { ModuleActions } from '../settings/ModuleActions'
 import { nativeScreen, ownAddress } from './natives'
 import { missingWords } from './words'
 import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
+import { IconInfo, IconSearch } from '../../icons'
+import { useTvMode } from '../../tvmode/mode'
 import { useTitle } from '../ui/a11y'
 import { why } from '../words'
 
@@ -85,6 +90,7 @@ function WindowTitle({ name }: { name: string }) {
 
 export default function ScreenPage({ page, params, place }: { page: string; params: Record<string, string>; place?: Place }) {
   const device = useDevice()
+  const tv = useTvMode()
   const { user, libraries } = useHost()
   const remote = useRemote()
   const navigate = useNavigate()
@@ -140,6 +146,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   // What is drawn: for an administrator, Home's libraries end in a tile that adds one.
   const adds = !place && page === 'home' && me?.role === 'admin'
   const drawn = useMemo(() => (doc && adds ? withAddLibrary(doc) : doc), [doc, adds])
+  useFramePage(place ? undefined : doc, said)
 
   useEffect(() => onChange(() => setN((x) => x + 1)), [])
   useEffect(() => {
@@ -241,6 +248,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       reply = e instanceof Failed ? readReply(e.status, { detail: e.message || undefined, fix: e.fix, code: e.code }) : readReply(0, {})
     } finally { running.current = false }
     if (reply.kind === 'newer') { toast(t('This needs a newer server.'), { tone: 'warn' }); return false }
+    // A command the server says needs the password (WM4062) asks for it in the dialog, then runs again with it.
+    if (reply.kind === 'failed' && reply.failure.code === 'WM4062' && !given.confirm) return new Promise<boolean>((done) => setAsking({ a: { ...a, reauth: me?.twoFactor ? 'passwordAndCode' : 'password' }, from, done }))
     if (reply.kind === 'failed') { setFailure(reply.failure); return false }
     setErrors({})
     for (const step of stepsOf(reply.answer)) {
@@ -267,7 +276,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       }
     }
     return true
-  }, [http, page, back, give, device, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [http, page, back, give, device, key, me]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // An action with a file: it is asked for and sent, showing how far it has got, and its command then runs with its ID.
   const begin = useCallback(async (a: Action, from: View | undefined, given: Given = {}) => {
@@ -376,6 +385,10 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     menu: () => {},
   }), [act, more, query, busy, failed])
 
+  // On a phone a title's Manage stands under its actions (the header leaves a place for it), not over the picture.
+  const [manageAt, setManageAt] = useState<Element | null>(null)
+  const narrow = device.formFactor === 'phone'
+  useEffect(() => { setManageAt(narrow && !place ? document.querySelector('.content > .sdui [data-sdui-manage]') : null) }, [narrow, place, doc])
   if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.admin} />
   const home = !place && page === 'home'
   if (home && allLibraries && !allLibraries.length) return <Welcome added={() => { reloadLibraries(); reread() }} />
@@ -386,6 +399,7 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     }
     if (unreachable) {
       return <div className="empty" role="alert">
+        <span className="empty-ic" aria-hidden="true"><IconInfo /></span>
         <h1 className="empty-title">{t('Can’t reach your server')}</h1>
         <p>{t('Check that WittyMediaServer is running on its computer and that this device is on the same network. This page tries again by itself every few seconds.')}</p>
         <button type="button" className="btn primary" onClick={reread}>{t('Try again')}</button>
@@ -401,16 +415,25 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   // A page in a layer is a follow-up form, with nothing of its own to manage.
   const about = place ? null : aboutPage(doc.page, header, libraries)
   const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
-  const manage = about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
+  const manage = about && <><Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />
+    <ModuleActions key={'mod' + about.page + about.id} about={{ on: about.page === 'title' ? 'item' : 'library', id: about.id, mediaKind: about.page === 'title' ? about.kind : undefined, libraryKind: about.page === 'library' ? about.kind : undefined }} /></>
   // A library's actions stand on its title's row.
   const shelved = about?.page === 'library' && SHELVED.includes(about.kind)
-  const tools = about?.page === 'library' ? (
+  // Arranging the page is one of the title row's actions on every page that shows its title; Home and a title's page
+  // (a picture where the title row would be) keep it at their foot; so does a television, where it is a notice, and a phone, whose title row has room for a library's two buttons and no third.
+  const customise = personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />
+  const inRow = !!customise && !home && !tv && !narrow && doc.page.kind !== 'detail'
+  const toolsWith = (first?: ReactNode) => about?.page === 'library' ? (
     <div className="screen-title-tools">
+      {first}
       <LibraryViews key={about.id} library={about.id} search={loc.search} go={nav} />
       {shelved && <MoreFilters key={'more' + about.id} library={about.id} search={loc.search} go={nav} />}
+      {inRow && customise}
       {manage}
     </div>
-  ) : undefined
+  ) : !place && (page === 'collections' || params.collection) ? <div className="screen-title-tools"><CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />{inRow && customise}</div>
+    : inRow ? <div className="screen-title-tools">{customise}</div> : undefined
+  const tools = toolsWith()
   return (
     <ControlErrors.Provider value={errors}>
       {!place && <WindowTitle name={said(doc.page.title) || (firstOf(doc.root, 'DetailHeader')?.props as { title?: string } | undefined)?.title || ''} />}
@@ -419,21 +442,19 @@ export default function ScreenPage({ page, params, place }: { page: string; para
         {failure.detail && <p>{failure.detail}</p>}
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
-      {about?.page !== 'library' && manage}
-      {home && !firstOf(doc.root, 'Hero') && <Greeting />}
-      {!place && page === 'collections' && <CollectionTools onChanged={reread} go={nav} />}
-      {!place && params.collection && <CollectionTools key={params.collection} id={params.collection} onChanged={reread} go={nav} />}
+      {about?.page !== 'library' && (manageAt ? createPortal(manage, manageAt) : manage)}
+      {home && !firstOf(doc.root, 'Hero') && !saysTitle(doc.root) && <Greeting />}
       <ControlSets.Provider value={sets}>
         {about && shelved
-          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search} tools={tools}><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} /></LibraryShelves>
+          ? <LibraryShelves key={about.id} library={about.id} name={name} search={loc.search} tools={tools}>{(back) => <PageView doc={drawn} device={device} handlers={handlers} headTools={toolsWith(back)} />}</LibraryShelves>
           : <><PageView doc={drawn} device={device} handlers={handlers} headTools={tools} />{shuffle && <ShufflePlace changed={doc} play={(item) => play(item, true)} />}</>}
       </ControlSets.Provider>
       {home && !!allLibraries?.length && emptyHome(doc.root) && <EmptyHome libraries={allLibraries.map((l) => l.id)} />}
-      {!place && page === 'search' && noResults(doc.root, params.q) && <p className="screen-card" role="status">{t('No results')}</p>}
+      {!place && page === 'search' && noResults(doc.root, params.q) && <div className="screen-state" role="status"><EmptyState icon={<IconSearch />} title={t('No results')} text={t('Nothing matches “{words}”. Check the spelling, or try fewer or other words.', { words: (params.q ?? '').trim() })} /></div>}
       {about?.page === 'library' && me?.role === 'admin' && !loc.search && emptyLibrary(doc.root) && <div className="screen-bar"><LinkButton to="/settings/libraries">{t('Check its folders')}</LinkButton></div>}
       {!place && me?.role === 'admin' && header?.kind === 'album' && header.itemId && <div className="screen-bar"><LinkButton size="sm" variant="ghost" to={'/canvas/' + encodeURIComponent(header.itemId)}>{t('Canvas')}</LinkButton></div>}
-      {(personal || (home && me?.role === 'admin')) && <div className="screen-bar">
-        {personal && <Customise key={page} page={page} info={personal} root={doc.root} label={home ? t('Customize home') : t('Customize this page')} changed={reread} />}
+      {((customise && !inRow) || (home && me?.role === 'admin')) && <div className="screen-bar">
+        {!inRow && customise}
         {home && me?.role === 'admin' && <LinkButton size="sm" variant="ghost" to="/settings/libraries">{t('Manage libraries')}</LinkButton>}
       </div>}
       {opened && <Dialogs opened={opened} close={closeDialog} onChanged={reread} />}

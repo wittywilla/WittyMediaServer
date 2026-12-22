@@ -133,7 +133,8 @@ fn the_declaration_passes_the_module_checker() {
     let sources = witty_screens::ModuleUi { commands: Vec::new(), ..declaration.clone() };
     // How much one module may add is a limit for modules; these pages are the server's own.
     let ours = |i: &Issue| !(i.path == "/sources" && i.message.starts_with("a module adds at most"));
-    let issues: Vec<Issue> = validate_module(&sources, wms_screens::SERVER, &[]).into_iter().filter(ours).collect();
+    let issues: Vec<Issue> =
+        validate_module(&sources, wms_screens::SERVER, &[], &[]).into_iter().filter(ours).collect();
     assert!(!has_errors(&issues), "{issues:?}");
     assert_eq!(declaration.commands.len(), wms_admin_screens::COMMANDS.len());
     assert!(declaration.commands.iter().all(|c| !c.op.contains(':')));
@@ -186,6 +187,52 @@ async fn nobody_but_an_administrator_has_these_pages() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     let (status, _, _) = server.json(&route("admin/backup"), &[], WEB).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_titles_details_are_edited_by_an_administrator_alone() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let id = server
+        .db
+        .write(|tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            tx.execute(
+                "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, added_at, updated_at)
+                 VALUES (1, 'movie', 'm-Paper Lantern', 'Paper Lantern', 'paper lantern', 0, 0, 0)",
+                [],
+            )?;
+            Ok::<_, wms_db::Error>(tx.last_insert_rowid())
+        })
+        .await
+        .unwrap();
+    let screen = format!("admin/title/{id}");
+    let (status, body) = page(&server, &token, &screen).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Paper Lantern") && body.contains("admin.title.save"), "{body}");
+    let item = id.to_string();
+    let (status, body) =
+        command(&server, &token, "admin.title.save", &screen, Some(&item), json!({"title": "Paper Lanterns"})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = page(&server, &token, &screen).await;
+    assert!(body.contains("Paper Lanterns"), "{body}");
+
+    let owner = server.owner().await;
+    owner
+        .create_account(&NewAccount {
+            name: "adult".into(),
+            password: Some(support::IntoSecret::into_secret(PASSWORD)),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let other = format!("Bearer {}", server.token("adult").await.expose());
+    let (status, body) = page(&server, &other, &screen).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) =
+        command(&server, &other, "admin.title.save", &screen, Some(&item), json!({"title": "Mine"})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
 
 #[tokio::test]

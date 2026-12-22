@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# Signed addresses a player or reader can fetch without a session.
+paths:
+  /streams/outside/{ticket}:
+    get:
+      operationId: getOutsideStream
+      tags: [addresses]
+      summary: A stream from outside, by the signed address a play action was given.
+      description: >-
+        The server makes these addresses itself, in place of the outside address a page's or command's play action
+        names; there is no way to ask for one. Each is for one sign-in and one address, works for six hours (longer when
+        the page is shown again), and fetches from public addresses only. Range requests are passed on. The addresses
+        inside an HLS playlist are signed the same way.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: ticket, in: path, required: true, schema: { type: string, maxLength: 128 } }
+      responses:
+        '200':
+          description: The stream.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/book-file:
+    post:
+      operationId: signBookFile
+      tags: [addresses]
+      summary: A signed address of a book's or comic's file, for a reader that draws the file itself.
+      description: >-
+        Good for an hour, for this sign-in. The profile's limits are looked at again at every use.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The address.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedAddress' }
+        default: { $ref: '#/components/responses/Problem' }
+  /book-files/{ticket}:
+    get:
+      operationId: getBookFile
+      tags: [addresses]
+      summary: A book's file, by its signed address. Range requests are answered.
+      x-witty-auth: public
+      x-witty-raw: true
+      parameters:
+        - { name: ticket, in: path, required: true, schema: { type: string, maxLength: 128 } }
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/octet-stream: {}
+        default: { $ref: '#/components/responses/Problem' }

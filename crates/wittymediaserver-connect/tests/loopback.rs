@@ -7,6 +7,9 @@
 //! The owner's WittyRelay is a test double that speaks the same framing (the program itself is a separate project with
 //! its own tests; its crate isn't a dependency here, so that this workspace doesn't take its whole tree with it).
 
+// libp2p's NetworkBehaviour derive writes calls after ones that never return.
+#![allow(unreachable_code)]
+
 use std::time::{Duration, Instant};
 
 use futures::{AsyncReadExt, AsyncWriteExt, StreamExt};

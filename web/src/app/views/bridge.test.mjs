@@ -21,7 +21,7 @@ function fakes(over = {}) {
     socket: async (p) => { asked.push(['socket', p]); return { url: 'ws://h/s' } },
     media: async (p) => { asked.push(['media', p]); return { url: 'http://h/m' } },
     image: async (p) => { asked.push(['image', p]); return { url: 'http://h/i' } },
-    navigate: note('navigate'), play: note('play'), notify: note('notify'), resize: note('resize'), close: note('close'), key: note('key'),
+    navigate: note('navigate'), play: note('play'), notify: note('notify'), resize: note('resize'), close: note('close'), key: note('key'), controls: note('controls'),
     save: async (p) => { asked.push(['save', p.name]); return { saved: true } },
     storageGet: async (k) => kept.get(k),
     storageSet: async (k, v) => { kept.set(k, v) },
@@ -171,7 +171,7 @@ test('hello has exactly the schema’s fields and tokens', () => {
     module: { module: 'wittyplay', api: '7' }, view: 'player', params: { item: '42' },
     person: { id: 'acc_1', name: 'Sam', admin: false }, device: 'tv', platform: 'web', theme, locale: 'nl',
   })
-  assert.deepEqual(Object.keys(hello).sort(), ['api', 'device', 'locale', 'module', 'params', 'person', 'platform', 'theme', 'view'])
+  assert.deepEqual(Object.keys(hello).sort(), ['api', 'can', 'device', 'locale', 'module', 'params', 'person', 'platform', 'theme', 'view'])
   assert.deepEqual(hello.person, { id: 'acc_1', name: 'Sam', admin: false })
   assert.equal(typeof hello.person.id, 'string')
   assert.equal(hello.device, 'tv')
@@ -222,6 +222,8 @@ test('a player view claims the kinds it names, the first in the list winning', (
   assert.equal(playTarget(list, 'movie'), null, 'a player whose view is missing')
   assert.equal(playTarget(list, undefined), null)
   assert.equal(playTarget(null, 'game'), null)
+  assert.deepEqual(playTarget(list, 'video', { module: 'two', moduleKind: 'game' }), { module: 'two', view: 'p' }, 'the item’s own module first')
+  assert.deepEqual(playTarget(list, 'video', { moduleKind: 'rom' }), { module: 'two', view: 'p' })
 })
 
 test('the bridge answers on the port, and asks back with a second to answer', async () => {
@@ -272,13 +274,17 @@ test('a player view is asked about the player’s keys, in the shape of controlP
 
 test('the bridge asks control and hears the view’s answer', async () => {
   const posted = []
-  const b = createBridge(fakes().h, (out) => posted.push(out), 30)
+  const b = createBridge(fakes().h, (out) => posted.push(out), 30, 40)
   const asked = b.ask('control', controlOfKey('MediaPlayPause', true))
   const m = posted.pop().message
   assert.deepEqual({ method: m.method, params: m.params }, { method: 'control', params: { action: 'pause' } })
   await b.receive({ jsonrpc: '2.0', id: m.id, result: false })
   assert.equal(await asked, false)
-  assert.equal(await b.ask('control', { action: 'stop' }), false, 'no answer: the app handles it')
+  assert.equal(await b.ask('control', { action: 'stop' }), 'silent', 'no answer to stop: the view may be saving')
+  posted.length = 0
+  const busy = b.ask('control', { action: 'stop' })
+  await b.receive({ jsonrpc: '2.0', id: posted.pop().message.id, result: 'refused' })
+  assert.equal(await busy, 'refused')
 })
 
 test('which views are players', () => {
@@ -376,4 +382,18 @@ test('a view is a reader only for a book its entry lists, and is opened at the s
   assert.deepEqual(readerInfo(reading), { pages: 3 })
   assert.equal(sizeFromRange('bytes 0-0/5120'), 5120)
   assert.equal(sizeFromRange(null), null)
+})
+
+test('a view says what it takes, with or without an id; unknown words are dropped', async () => {
+  const { h, asked } = fakes()
+  const posted = []
+  const b = createBridge(h, (out) => posted.push(out))
+  await b.receive({ jsonrpc: '2.0', method: 'controls', params: { actions: ['play', 'eject', 'stop'] } })
+  assert.deepEqual(asked.pop(), ['controls', ['play', 'stop']])
+  assert.equal(posted.length, 0)
+  await b.receive({ jsonrpc: '2.0', method: 'controls', params: { actions: 'play' } })
+  assert.equal(asked.length, 0)
+  await b.receive({ jsonrpc: '2.0', id: 4, method: 'controls', params: { actions: [] } })
+  assert.deepEqual(asked.pop(), ['controls', []])
+  assert.equal(posted.length, 1)
 })

@@ -81,6 +81,7 @@ fn index() -> Page {
         .map(|(id, title, about)| go(id, title, about, &format!("admin/settings/{id}"), "settings"))
         .collect();
     server.push(go("update", "Updates", "Look for a new release and install it", "admin/update", "download"));
+    server.push(go("looks", "Looks and themes", "What everyone sees, and what is required", "admin/looks", "settings"));
     let content = values::SECTIONS
         .iter()
         .map(|s| go(s.id, s.title, s.about, &format!("admin/settings/{}", s.id), s.icon))

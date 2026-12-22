@@ -11,6 +11,7 @@
 // get a failure with the problem in `data`.
 
 import type { ModuleViews, ViewList, ViewOperation } from '../api/client.generated'
+import { actionsOf, type Action } from '../modules/controls.ts'
 
 export const BRIDGE_VERSION = 7
 
@@ -40,6 +41,10 @@ export const LIMITS = {
   pickQuery: 100,
   /** How long a view has to answer back or control. */
   askMs: 1000,
+  /** How long it has to answer control with stop, as it may be saving. */
+  stopMs: 15000,
+  /** A view's words above the password field. */
+  confirm: 200,
 } as const
 
 /** The codes a failure carries, from the SDK's errors.md. */
@@ -64,7 +69,7 @@ export const CODES = {
 
 export const METHODS = [
   'hello', 'call', 'navigate', 'play', 'cast', 'notify', 'theme', 'resize', 'image', 'pickImage', 'close', 'save', 'socket', 'media',
-  'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'settings.get', 'settings.save', 'key', 'images',
+  'storage.get', 'storage.set', 'storage.remove', 'storage.keys', 'settings.get', 'settings.save', 'key', 'images', 'controls',
   'reader.info', 'reader.page', 'reader.file', 'reader.chapter', 'reader.search', 'reader.progress', 'reader.report',
 ] as const
 export type Method = (typeof METHODS)[number]
@@ -135,10 +140,13 @@ const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 export type Incoming =
   | { kind: 'request'; request: Request }
   | { kind: 'answer'; id: number; result?: unknown; error?: unknown }
+  /** `controls` sent without an id: nothing is answered. */
+  | { kind: 'notice'; method: 'controls'; params?: Record<string, unknown> }
 
 /** Sorts a message from the view: a request of its own, or its answer to one of the host's (back, control). */
 export function parseMessage(m: unknown): Incoming | null {
   if (!isObject(m) || m.jsonrpc !== '2.0') return null
+  if (m.method === 'controls' && m.id === undefined) return m.params === undefined || isObject(m.params) ? { kind: 'notice', method: 'controls', params: m.params as Record<string, unknown> | undefined } : null
   if (!isInt(m.id) || m.id < 1) return null
   if (typeof m.method === 'string') {
     if (m.params !== undefined && !isObject(m.params)) return null
@@ -229,7 +237,8 @@ export function checkParams(method: string, params: Record<string, unknown> | un
     }
     case 'call':
       if (!params) throw misfit('call takes params')
-      only(p, ['operation', 'path', 'query', 'body'], 'call')
+      only(p, ['operation', 'path', 'query', 'body', 'confirm'], 'call')
+      if (p.confirm !== undefined) text(p.confirm, 'confirm', 1, LIMITS.confirm)
       if (typeof p.operation !== 'string' || !OPERATION.test(p.operation)) throw misfit('operation is an operationId')
       return pathAndQuery(p)
     case 'socket': case 'media':
@@ -264,6 +273,11 @@ export function checkParams(method: string, params: Record<string, unknown> | un
       only(p, ['text', 'tone'], 'notify')
       text(p.text, 'text', 0, LIMITS.notify)
       if (p.tone !== undefined && !TONES.includes(p.tone as string)) throw misfit('tone is info, success, warning or error')
+      return
+    case 'controls':
+      if (!params) throw misfit('controls takes params')
+      only(p, ['actions'], 'controls')
+      if (!Array.isArray(p.actions)) throw misfit('actions is a list')
       return
     case 'key':
       if (!params) throw misfit('key takes params')
@@ -344,7 +358,7 @@ function storageKey(key: unknown) {
 export type PathValues = Record<string, string | number>
 export type QueryValues = Record<string, string | number | boolean>
 export type ViewParams = Record<string, string | number | boolean>
-export type CallParams = { operation: string; path?: PathValues; query?: QueryValues; body?: unknown }
+export type CallParams = { operation: string; path?: PathValues; query?: QueryValues; body?: unknown; confirm?: string }
 export type AddressParams = { operationId: string; path?: PathValues; query?: QueryValues }
 export type NavigateParams = { view: string; params?: ViewParams } | { page: string; params?: ViewParams }
 export type PlayParams = { item?: string; stream?: string; at?: number; mini?: boolean }
@@ -401,6 +415,8 @@ export interface Handlers {
   resize(p: { height: number }): void
   /** A key the view didn't use, handed back to the app. */
   key(name: HandedKey): void
+  /** What the view takes from a remote and the media keys, from now on. */
+  controls(actions: Action[]): void
   close(p: { result?: unknown }): void | Promise<void>
   save(p: SaveParams): Promise<{ saved: boolean }>
   storageGet(key: string): Promise<unknown>
@@ -456,6 +472,7 @@ export async function route(req: Request, h: Handlers): Promise<unknown> {
     case 'pickImage': return null
     case 'notify': h.notify(p); return {}
     case 'resize': h.resize(p); return {}
+    case 'controls': h.controls(actionsOf((p as { actions: unknown }).actions)); return {}
     case 'key': h.key((p as { key: HandedKey }).key); return {}
     case 'close': await h.close(p); return {}
     case 'save': return h.save(p)
@@ -493,21 +510,29 @@ export async function answer(req: Request, h: Handlers): Promise<Outgoing> {
   }
 }
 
+/** A view's answer to the app: done or not its own, and for control also that it can't now (the view stays). */
+export type ViewAnswer = boolean | 'refused' | 'silent'
+
 /**
  * The host's side of one port: answers the view's requests, tells it things, and asks it (back, control) with a second
- * for the answer. `post` sends on the port.
+ * for the answer, and 15 for control with stop. `post` sends on the port.
  */
-export function createBridge(h: Handlers, post: (out: Outgoing) => void, askMs: number = LIMITS.askMs) {
+export function createBridge(h: Handlers, post: (out: Outgoing) => void, askMs: number = LIMITS.askMs, stopMs: number = LIMITS.stopMs) {
   let last = 0
-  const waiting = new Map<number, (yes: boolean) => void>()
+  const waiting = new Map<number, (answer: unknown) => void>()
   return {
     /** A message from the port. Resolves when it has been answered (or dropped). */
     async receive(data: unknown): Promise<void> {
       const m = parseMessage(data)
       if (!m) return
+      if (m.kind === 'notice') {
+        // One that doesn't fit is dropped, as any notification is.
+        try { checkParams(m.method, m.params); h.controls(actionsOf(m.params?.actions)) } catch { /* dropped */ }
+        return
+      }
       if (m.kind === 'answer') {
         const done = waiting.get(m.id)
-        if (done) { waiting.delete(m.id); done(m.result === true) }
+        if (done) { waiting.delete(m.id); done(m.result) }
         return
       }
       post(await answer(m.request, h))
@@ -515,18 +540,22 @@ export function createBridge(h: Handlers, post: (out: Outgoing) => void, askMs: 
     tell(method: NotificationMethod, params?: Record<string, unknown>) {
       post({ message: notification(method, params), transfer: [] })
     },
-    /** True when the view says it handled it; false when it says otherwise, or says nothing within a second. */
-    ask(method: HostAsk, params?: Record<string, unknown>): Promise<boolean> {
+    /**
+     * True when the view says it handled it, 'refused' when it can't now; false when it says otherwise or nothing in
+     * time. No answer to stop is 'silent': a view that may still be saving isn't closed without the person.
+     */
+    ask(method: HostAsk, params?: Record<string, unknown>): Promise<ViewAnswer> {
       return new Promise((resolve) => {
         const id = ++last
-        const late = setTimeout(() => { waiting.delete(id); resolve(false) }, askMs)
-        waiting.set(id, (yes) => { clearTimeout(late); resolve(yes) })
+        const stop = method === 'control' && params?.action === 'stop'
+        const late = setTimeout(() => { waiting.delete(id); resolve(stop ? 'silent' : false) }, stop ? stopMs : askMs)
+        waiting.set(id, (answer) => { clearTimeout(late); resolve(answer === 'refused' ? 'refused' : answer === true) })
         post({ message: { jsonrpc: '2.0', id, method, ...(params && { params }) }, transfer: [] })
       })
     },
     /** Stops waiting for answers: the frame went. */
     end() {
-      for (const done of waiting.values()) done(false)
+      for (const done of [...waiting.values()]) done(false)
       waiting.clear()
     },
   }
@@ -575,7 +604,10 @@ export function themeFrom(read: (variable: string) => string, mode: string): The
 export type Device = 'tv' | 'phone' | 'tablet' | 'desktop' | 'web'
 export type Platform = 'web' | 'ios' | 'tvos' | 'macos' | 'android' | 'androidtv' | 'windows' | 'linux'
 export type Person = { id: string; name: string; profile?: string; admin: boolean }
-export type Hello = { api: string; module: string; view: string; params?: Record<string, unknown>; person: Person; device: Device; platform: Platform; theme: Theme; locale: string }
+export type Hello = { api: string; module: string; view: string; params?: Record<string, unknown>; person: Person; device: Device; platform: Platform; theme: Theme; locale: string; can: string[] }
+
+// What this app can do that not every host can (hello's can). It has no cast or share dialog for views.
+const CAN = ['people']
 
 const DEVICES: Device[] = ['tv', 'phone', 'tablet', 'desktop', 'web']
 /** The app's form factor as the bridge names a device. */
@@ -600,7 +632,7 @@ export function buildHello(o: {
   return {
     api: o.module.api, module: o.module.module, view: o.view, params,
     person: { id: o.person.id, name: o.person.name, ...(o.person.profile ? { profile: o.person.profile } : {}), admin: o.person.admin },
-    device: deviceOf(o.device), platform: o.platform, theme: o.theme, locale: o.locale || 'en',
+    device: deviceOf(o.device), platform: o.platform, theme: o.theme, locale: o.locale || 'en', can: [...CAN],
   }
 }
 
@@ -715,12 +747,22 @@ function withSearch(path: string, values: Record<string, string>, used: Set<stri
 
 // ---------------------------------------------------------------- players
 
-/** The view that plays an item of this kind, the first in listViews' order that claims it; null for the app's own player. */
-export function playTarget(list: ViewList | null | undefined, kind: string | undefined): { module: string; view: string } | null {
-  if (!list || !kind) return null
-  for (const m of list.modules) {
-    for (const p of m.players) {
-      if (p.mediaKinds.includes(kind) && m.views.some((v) => v.name === p.view)) return { module: m.module, view: p.view }
+/**
+ * The view that plays an item: one of the module that says what the item is (Item.module) first, else the first in
+ * listViews' order; in both by the module's own word for the item (moduleKind), then by its kind. Null for the app's own
+ * player.
+ */
+export function playTarget(list: ViewList | null | undefined, kind: string | undefined, of?: { module?: string; moduleKind?: string }): { module: string; view: string } | null {
+  if (!list) return null
+  const kinds = [of?.moduleKind, kind].filter((k): k is string => !!k)
+  const own = list.modules.filter((m) => m.module === of?.module)
+  for (const among of [own, list.modules]) {
+    for (const k of kinds) {
+      for (const m of among) {
+        for (const p of m.players) {
+          if (p.mediaKinds.includes(k) && m.views.some((v) => v.name === p.view)) return { module: m.module, view: p.view }
+        }
+      }
     }
   }
   return null
@@ -766,7 +808,7 @@ export function sizeFromRange(contentRange: string | null): number | null {
 
 // ---------------------------------------------------------------- the player's keys
 
-export type ControlParams = { action: 'play' | 'pause' | 'seek' | 'skip' | 'stop' | 'next' | 'previous' | 'volume'; value?: number }
+export type ControlParams = { action: Action; value?: number }
 
 /** How far Rewind and FastForward skip, in seconds: as far as the app's own player does. */
 export const SKIP_SECONDS = 10

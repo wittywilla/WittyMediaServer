@@ -246,7 +246,7 @@ pub fn copies(data: &Path) -> Vec<Copy> {
 
 fn stamp_time(name: &str) -> i64 {
     jiff::civil::DateTime::strptime("%Y%m%d-%H%M%S", name.trim_start_matches(COPY_PREFIX))
-        .and_then(|t| t.to_zoned(jiff::tz::TimeZone::UTC))
+        .and_then(|t| t.to_zoned_datetime(jiff::tz::TimeZone::UTC))
         .map_or(0, |t| t.timestamp().as_second())
 }
 

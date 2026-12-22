@@ -268,8 +268,8 @@ paths:
     get:
       operationId: getLibraryHealth
       tags: [health]
-      summary: What in the libraries needs a look.
-      description: 'Read from what is stored, not from the media, except the NFO section, which shows the last check.'
+      summary: What in the libraries, and among the modules, needs a look.
+      description: 'Read from what is stored, not from the media, except the NFO section, which shows the last check. The modules section lists libraries whose module is gone, and modules that are not working; the latter are left out when one library is asked for.'
       x-witty-auth: admin
       parameters:
         - { name: library, in: query, schema: { type: string }, description: Only this library. }
@@ -612,11 +612,11 @@ components:
         notReset: { type: array, items: { type: string }, description: Libraries whose kind of details are not looked up this way. }
     HealthSectionId:
       type: string
-      enum: [missing, unmatched, duplicates, names, nfo, artwork, unreadable, endsearly]
+      enum: [missing, unmatched, duplicates, names, nfo, artwork, unreadable, endsearly, modules]
     HealthFixKind:
       type: string
       description: The fixes a row offers.
-      enum: [forget, scan, match, leave, versions, open, rules, refresh, probe, setaside]
+      enum: [forget, scan, match, leave, versions, open, rules, refresh, probe, setaside, update]
     HealthMember:
       type: object
       required: [id, title, path, height, size]
@@ -631,7 +631,7 @@ components:
       required: [key, target, id, libraryId, title, path, detail, members, fixes]
       properties:
         key: { type: string, description: 'Stable, to set it aside.' }
-        target: { type: string, description: 'item or show.' }
+        target: { type: string, description: 'item, show, library or module. A module row has its id, no library and no path.' }
         id: { type: string }
         libraryId: { type: string }
         title: { type: string }

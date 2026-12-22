@@ -711,6 +711,7 @@ components:
       properties:
         video: { $ref: '#/components/schemas/MusicLinkSide' }
         song: { $ref: '#/components/schemas/MusicLinkSide' }
+        songId: { type: string, description: 'The id of the song it is tied to; the same as song.id.' }
         syncMs: { type: integer, format: int64 }
     MusicVideoList:
       type: object

@@ -133,6 +133,7 @@ components:
       required: [theme]
       properties:
         theme: { type: object, description: 'What to change, of WittyScreens'' ThemeFile: name, description, scheme, seeds, overrides, radius, shape, type (display, body and mono families, and weights) and tvTheme. What is left out stays; in seeds, overrides, shape and type too. null takes a value out, so it is worked out again. Any other name is 422.' }
+        scale: { type: number, description: 'How big its writing is against the usual size, 0.8 to 1.5. It stays when left out.' }
     EveryonePlacements:
       type: object
       additionalProperties: false

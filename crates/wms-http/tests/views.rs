@@ -279,12 +279,13 @@ async fn a_route_that_asks_for_the_password_hears_only_that_it_was_right() {
         let body = body.collect().await.unwrap().to_bytes();
         (parts.status, String::from_utf8_lossy(&body).into_owned())
     };
-    assert_eq!(call(None, false).await, (StatusCode::OK, "false false true".into()));
-    assert_eq!(call(None, true).await, (StatusCode::OK, "false true true".into()), "from somewhere else");
+    let (status, said) = call(None, false).await;
+    assert!(status == StatusCode::FORBIDDEN && said.contains("WM4062"), "{status} {said}");
     assert_eq!(call(Some(PASSWORD), false).await, (StatusCode::OK, "true false true".into()));
     let (status, said) = call(Some("not the password"), false).await;
     assert!(status == StatusCode::FORBIDDEN && said.contains("WM2011"), "{status} {said}");
-    assert_eq!(call(None, false).await.1, "false false true", "it was for that request alone");
+    assert_eq!(call(Some(PASSWORD), true).await, (StatusCode::OK, "true true true".into()), "from somewhere else");
+    assert_eq!(call(None, false).await.0, StatusCode::FORBIDDEN, "it was for that request alone");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -353,4 +354,33 @@ async fn settings_are_the_servers_or_a_persons_and_secrets_stay() {
     let said = |i: usize| (events[i].what.as_str(), events[i].detail.as_deref(), events[i].actor.as_deref());
     assert_eq!(said(0), ("secret-removed", Some("key"), Some("owner")), "which one, never its value");
     assert_eq!(said(1), ("secret-set", Some("key"), Some("owner")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_child_has_no_view_of_a_disc_module_and_no_grown_ups_address_opens_for_them() {
+    let (server, owner, ada) = start().await;
+    let file = server.data.join("echo.wmod");
+    pack(&file, &module("echo", json!({"version": "1.0.1", "categories": ["discs"]})));
+    server.modules.install_trusted(&file, &wms_modules::Actor::default()).await.unwrap();
+    let tot =
+        NewAccount { name: "tot".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    owner.create_account(&tot).await.unwrap();
+    let tot = server.sign_in("tot").await;
+    let token = server.token("tot").await;
+
+    assert!(tot.list_views().await.unwrap().modules.is_empty());
+    assert_eq!(ada.list_views().await.unwrap().modules.len(), 1);
+    assert_eq!(code(sign(&tot, ViewSignKind::Files, None).await), "not_found");
+    assert_eq!(code(sign(&tot, ViewSignKind::Media, Some("/clips/1")).await), "not_found");
+
+    let files = sign(&ada, ViewSignKind::Files, None).await.unwrap();
+    let media = sign(&ada, ViewSignKind::Media, Some("/clips/1")).await.unwrap();
+    for url in [&files, &media] {
+        assert_eq!(get(&server, url).await.0, StatusCode::OK, "{url}");
+        let (status, _, _) = server.raw("GET", url, Some(token.expose()), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{url}");
+    }
+    // The module's own routes, which play a disc, are still theirs.
+    let (status, _, _) = server.raw("GET", "/api/v2/modules/echo/clips/1", Some(token.expose()), None).await;
+    assert_eq!(status, StatusCode::OK);
 }

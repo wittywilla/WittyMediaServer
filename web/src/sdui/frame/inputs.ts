@@ -61,13 +61,10 @@ export function themeJson(at: Element = document.documentElement): string {
 let canvas: CanvasRenderingContext2D | null = null
 // A guide's own typefaces are asked for by family; the frame itself uses only Inter.
 export const FAMILIES: Record<string, string> = { narrow: '"Witty Narrow"', mono: '"Witty Mono"', serif: '"Witty Serif"' }
-// The frame measures a menu entry's name in its plain weight but draws the current one in the strong one (600, themeJson),
-// which would cut it short ("Fil…"). So nothing is measured lighter than that.
-const STRONG = 600
 export function measure(text: string, size: number, weight: number, family = 'body'): number {
   canvas ||= document.createElement('canvas').getContext('2d')
   if (!canvas) return text.length * size * 0.55
-  canvas.font = `${Math.max(weight, STRONG)} ${size}px ${FAMILIES[family] || 'Inter'}`
+  canvas.font = `${weight} ${size}px ${FAMILIES[family] || 'Inter'}`
   return canvas.measureText(text).width
 }
 

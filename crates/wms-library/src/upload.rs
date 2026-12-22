@@ -131,7 +131,7 @@ impl Library {
                 let name = wms_scan::sidecars::clean::safe_name(&from.name);
                 root.join(FOLDER).join(format!("{name} ({})", from.account))
             });
-            let folder = own.join(jiff::Zoned::now().strftime("%Y-%m").to_string());
+            let folder = own.join(jiff::ZonedDateTime::now().strftime("%Y-%m").to_string());
             std::fs::create_dir_all(&folder)?;
             // A link in the library must not lead a file out of it.
             if !std::fs::canonicalize(&folder)?.starts_with(std::fs::canonicalize(&root)?) {
@@ -275,7 +275,7 @@ fn takes(kind: wms_core::LibraryKind) -> bool {
 }
 
 /// Where an account's uploads are in a library, whatever the account was called when it first sent one.
-fn own_folder(root: &Path, account: i64) -> Option<PathBuf> {
+pub(crate) fn own_folder(root: &Path, account: i64) -> Option<PathBuf> {
     let ending = format!(" ({account})");
     let mut all = std::fs::read_dir(root.join(FOLDER)).ok()?.flatten();
     all.find(|e| e.file_name().to_string_lossy().ends_with(&ending) && e.file_type().is_ok_and(|t| t.is_dir()))

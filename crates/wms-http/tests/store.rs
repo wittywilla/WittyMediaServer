@@ -303,6 +303,61 @@ async fn a_module_comes_from_a_store_and_goes() {
     assert_eq!((events[0].what.as_str(), events[0].actor.as_deref()), ("removed", Some("owner")));
 }
 
+/// The store that is a folder counts as this project's own when its key is, so nobody may make or change one from here.
+#[tokio::test]
+async fn the_folder_store_is_only_turned_on_and_off_through_the_api() {
+    let shop = Shop::open().await;
+    shop.offer(&[("1.0.0", "stable")]);
+    let server = Server::start_with_store(shop.dir.path(), None).await;
+    let owner = server.owner().await;
+    owner.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    let token = server.token("owner").await;
+    let local = async || {
+        let all = owner.list_module_stores().await.unwrap().stores;
+        all.into_iter().find(|s| s.id == wms_modules::LOCAL).unwrap()
+    };
+    let before = local().await;
+    let at = "/api/v2/store/stores";
+    let one = format!("{at}/{}", wms_modules::LOCAL);
+    let url = format!("{}/catalog.json", shop.base);
+
+    // What would change it, or give another store its id, isn't something these calls take.
+    let whole = json!({"name": "Shop", "url": url, "key": shop.public, "private": true});
+    for (method, path, more) in [
+        ("POST", at, json!({"id": "local"})),
+        ("POST", at, json!({"storeId": "local"})),
+        ("PUT", &one, json!({"enabled": true, "url": url})),
+        ("PUT", &one, json!({"enabled": true, "key": shop.public})),
+        ("PUT", &one, json!({"enabled": true, "keys": [shop.public]})),
+        ("PUT", &one, json!({"enabled": true, "name": "Shop"})),
+    ] {
+        let mut body = if method == "POST" { whole.clone() } else { json!({}) };
+        body.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let sent = body.to_string();
+        let (status, ..) = server.raw(method, path, Some(token.expose()), Some(("application/json", &sent))).await;
+        assert!(status.is_client_error(), "{method} {body}: {status}");
+    }
+    assert_eq!(local().await, before);
+
+    // Neither takes a folder for an address, and what is added gets an id of its own.
+    for folder in [shop.dir.path().to_string_lossy().into_owned(), format!("file://{}", shop.dir.path().display())] {
+        let asked = ModuleStoreAddress { url: folder.clone(), private: Some(true) };
+        assert_eq!(code(owner.preview_module_store(&asked).await), "invalid");
+        let new = NewModuleStore { name: "local".into(), url: folder, key: shop.public.clone(), private: Some(true) };
+        assert_eq!(code(owner.add_module_store(&new).await), "invalid");
+    }
+    let new = NewModuleStore { name: "local".into(), url, key: shop.public.clone(), private: Some(true) };
+    let added = owner.add_module_store(&new).await.unwrap();
+    assert!(added.id != wms_modules::LOCAL && !added.official);
+    assert_eq!(local().await, before);
+
+    assert_eq!(code(owner.remove_module_store(wms_modules::LOCAL).await), "invalid");
+    for enabled in [false, true] {
+        let now = owner.set_module_store(wms_modules::LOCAL, &ModuleStoreChange { enabled }).await.unwrap();
+        assert_eq!(now, ModuleStore { enabled, ..before.clone() }, "and nothing else about it changes");
+    }
+}
+
 #[tokio::test]
 async fn a_package_is_sent_looked_at_and_installed() {
     let server = Server::start().await;
@@ -431,4 +486,17 @@ async fn only_administrators_see_and_choose_module_channels_on_the_pages() {
     let wrong = json!({"screen": "manage-channel", "item": "one", "params": {"channel": "canary"}});
     let (status, _) = screen(&server, token.expose(), "/api/v2/commands/module.channel", wrong).await;
     assert!(status.is_client_error(), "{body}");
+}
+
+#[tokio::test]
+async fn a_stores_pictures_are_for_administrators_and_only_the_catalogues() {
+    let server = Server::start().await;
+    server.owner().await;
+    let token = server.token("owner").await;
+    for path in ["/api/v2/store/pictures/nothing/0", "/api/v2/store/pictures/nothing/first"] {
+        let (status, _, _) = server.raw("GET", path, Some(token.expose()), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
+    let (status, _, _) = server.raw("GET", "/api/v2/store/pictures/nothing/0", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }

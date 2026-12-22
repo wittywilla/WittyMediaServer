@@ -35,6 +35,21 @@ html.tv-mode, html[data-input="remote"].ten-foot { --focus-width: calc(var(--tv-
 .dock.sticky { position: sticky; bottom: calc(var(--dock-space) + var(--tabbar-space)); z-index: var(--z-sticky); }
 .dock.legend-only { justify-content: flex-end; background: transparent; border-top: 0; padding-block: var(--space-m); }
 .dock-row { display: flex; flex-wrap: wrap; gap: var(--space-s); }
+/* The bar is ONE row at every size and text size: its buttons keep their words, and the key hints take what is left,
+   dropping whole hints from the end (the least needed are last) rather than wrapping under the buttons or being cut
+   mid-word: the hints' list wraps inside a box one line high, and what wraps is out of sight. */
+.dock { flex-wrap: nowrap; }
+.dock > .dock-row { flex: 0 1 auto; flex-wrap: nowrap; min-inline-size: 0; overflow-x: auto; scrollbar-width: none; }
+.dock > .dock-row::-webkit-scrollbar { display: none; }
+.dock > .dock-row > * { flex: none; }
+.dock > :is(.key-legend, .sdui-legend) { flex: 1 1 0; min-inline-size: 0; justify-content: flex-end; }
+.dock .key-legend { flex-wrap: wrap; justify-content: flex-end; row-gap: 2em; max-block-size: 1.9em; overflow: hidden; }
+.dock .sdui-legend { flex-wrap: nowrap; max-block-size: none; overflow: visible; }
+.dock .sdui-legend > ul.key-legend { flex: 1 1 0; min-inline-size: 0; }
+.dock .key-legend li { flex: none; white-space: nowrap; }
+/* The bar is the page's last thing and stays at the window's foot: the page under it always ends above it, so its last
+   row is never left behind the bar. */
+.sdui > .dock.sticky { order: 99; margin-block-start: auto; }
 .dock:not(.ctv-dock) .dock-btn { display: inline-flex; align-items: center; gap: var(--space-s); min-height: var(--control-h); padding: 0 var(--space-m); border: 1px solid var(--elev-2-line); border-radius: var(--r-full); background: var(--elev-2-fill); color: var(--fg); font: inherit; font-size: var(--text-md); font-weight: 600; cursor: pointer; transition: background var(--focus-move), color var(--focus-move); }
 .dock:not(.ctv-dock) .dock-btn:hover { background: var(--bg-4); }
 .dock:not(.ctv-dock) .dock-btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-fg); }
@@ -47,6 +62,9 @@ html.tv-mode .dock { padding-block: 24px; }
 /* ---- the key legend: glyphs for the input in use; the component draws nothing on touch ---- */
 .key-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-m); margin: 0; padding: 0; list-style: none; color: var(--fg-2); font-size: var(--text-sm); }
 .key-legend li { display: inline-flex; align-items: center; gap: var(--space-s); }
+/* One hint bar everywhere: a key is a small cap (the raised surface, a hairline, the small radius, the app's own
+   typeface), then what it does in the quieter colour: the same whether the page's Dock or the app's frame draws it. */
+.key-legend kbd { display: inline-flex; align-items: center; justify-content: center; min-block-size: 1.6em; padding: 0 var(--space-s); border-radius: var(--r-xs); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--fg); font-family: var(--font); font-weight: 400; line-height: 1; white-space: nowrap; }
 /* Its Hide button (a person's own choice, ui/keyLegendPref.ts): a quiet round button after the last key. */
 .key-legend-hide-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--r-full); background: transparent; color: var(--fg-2); cursor: pointer; }
 .key-legend-hide-btn:hover, .key-legend-hide-btn:focus-visible { color: var(--fg); border-color: var(--border-strong); background: var(--hover); }
@@ -285,13 +303,8 @@ button.card { display: block; }
 .sdui-qr figcaption { color: var(--fg-2); font-size: var(--text-sm); }
 .sdui-qr-address { overflow-wrap: anywhere; user-select: all; font-size: var(--text-xs); color: var(--fg-2); }
 
-/* ---- card styles the looks ask for: plate (title on the art, over a scrim along its foot), block (a flat cell of colour with its title,
+/* ---- card styles the looks ask for (plate, the title on the art, is in finish.css): block (a flat cell of colour with its title,
    teletext's) and logo (a contain-fitted logo on a plain tile, a satellite box's channel) ---- */
-.card.sdui-plate { position: relative; }
-.card.sdui-plate .title, .card.sdui-plate .sub { position: absolute; inset-inline: 0; margin: 0; padding-inline: var(--space-s); color: var(--on-image); text-shadow: 0 1px 2px color-mix(in srgb, var(--picture-bg) 70%, transparent); z-index: 2; }
-.card.sdui-plate .title { bottom: 1.4em; padding-top: var(--space-xl); background: linear-gradient(to top, color-mix(in srgb, var(--picture-bg) 78%, transparent), transparent); }
-.card.sdui-plate .sub { bottom: 0; padding-bottom: var(--space-xs); }
-.card.sdui-plate .poster::after { display: none; }
 .card.sdui-block .poster { background: var(--accent); aspect-ratio: 16 / 9; }
 .card.sdui-block .poster img, .card.sdui-block .poster .ph, .card.sdui-block .poster .sdui-noart { display: none; }
 .card.sdui-block .title { position: absolute; inset-inline: 0; top: 0; margin: 0; padding: var(--space-s); color: var(--accent-fg); font-weight: 700; text-transform: uppercase; letter-spacing: var(--tracking-label); }
@@ -307,7 +320,8 @@ button.card { display: block; }
 .sdui-crossbar [role=tablist] { flex-wrap: nowrap; min-inline-size: max-content; margin-inline: auto; }
 .sdui-crossbar { max-inline-size: 100%; overflow-x: clip; }
 /* ---- Dashboard polish: a greeting, tiles with a picture for what they are, depth, and room to breathe ---- */
-.sdui-greet { margin: 0 0 var(--space-m); font-size: var(--role-heading-size); font-weight: var(--weight-heading); letter-spacing: var(--tracking-heading); color: var(--fg); }
+/* In the page's column (padding, so a look's own margins on it keep the column): on a wide screen it stood at the window's edge, 120 left of the page under it. */
+.sdui-greet { box-sizing: border-box; padding-inline: max(0px, calc((100% - var(--page-max)) / 2)); margin: 0 0 var(--space-m); font-size: var(--role-heading-size); font-weight: var(--weight-heading); letter-spacing: var(--tracking-heading); color: var(--fg); }
 .sdui-widget { background: linear-gradient(180deg, color-mix(in srgb, var(--elev-1-fill) 92%, var(--on-image)), var(--elev-1-fill)); box-shadow: var(--e-1); padding: var(--space-l); gap: var(--space-m); }
 .sdui-widget-title { display: flex; align-items: center; gap: var(--space-s); }
 .sdui-widget-ic { display: inline-grid; place-items: center; inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent-text); }

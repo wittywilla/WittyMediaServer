@@ -24,12 +24,13 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
+use tokio::io::AsyncWriteExt as _;
 use tokio::sync::watch;
 use witty_api::{
     Problem,
     host::{
-        DiscMedia, DiscTitle, Item, ItemDisc, ItemDiscFormat, PlayoutEntry, TranscodeOutputFormat, TranscodeRequest,
-        TranscodeRequestProfile, TranscodeStream,
+        DiscMedia, DiscTitle, Item, ItemDisc, ItemDiscFormat, PlayoutEntry, TranscodeOutput, TranscodeOutputFormat,
+        TranscodeRequest, TranscodeRequestProfile, TranscodeStream,
     },
     module::Person,
 };
@@ -229,6 +230,68 @@ pub(crate) struct Source {
     pub(crate) feed: Option<Feed>,
 }
 
+/// The largest picture kept, in bytes, and the most pictures a module's data folder may hold before no more are made.
+const MOST_PICTURE: u64 = 32 * 1024 * 1024;
+const MOST_PICTURES: usize = 1000;
+
+fn there_already() -> Problem {
+    Problem::new(409, "WM4002", "It is there already", "a picture never writes over a file")
+}
+
+/// The pictures under `folder`, counted up to `most`. Links aren't followed.
+fn pictures_in(folder: &std::path::Path, most: usize) -> usize {
+    let (mut found, mut folders) = (0, vec![folder.to_owned()]);
+    while let Some(folder) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(folder) else { continue };
+        for e in entries.filter_map(Result::ok) {
+            let Ok(kind) = e.file_type() else { continue };
+            if kind.is_dir() {
+                folders.push(e.path());
+            } else if kind.is_file()
+                && e.path()
+                    .extension()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|x| ["jpg", "jpeg", "png"].iter().any(|p| x.eq_ignore_ascii_case(p)))
+            {
+                found += 1;
+                if found >= most {
+                    return found;
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Copies a picture that was made to `to`, which must be new, if it isn't too large.
+async fn keep_picture(made: &std::path::Path, to: &std::path::Path) -> Result<(), Problem> {
+    let unwritten =
+        |e: std::io::Error| Problem::new(422, "WM3002", "The folder can't be written", e.kind().to_string());
+    let size = tokio::fs::metadata(made).await.map_err(unwritten)?.len();
+    if size > MOST_PICTURE {
+        return Err(Problem::new(422, "WM3002", "The picture is too large", "give a smaller maxHeight"));
+    }
+    let bytes = tokio::fs::read(made).await.map_err(unwritten)?;
+    if let Some(folder) = to.parent() {
+        tokio::fs::create_dir_all(folder).await.map_err(unwritten)?;
+    }
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)
+        .await
+        .map_err(|e| if e.kind() == std::io::ErrorKind::AlreadyExists { there_already() } else { unwritten(e) })?;
+    let written = async {
+        file.write_all(&bytes).await?;
+        file.flush().await
+    };
+    if let Err(e) = written.await {
+        let _ = tokio::fs::remove_file(to).await;
+        return Err(unwritten(e));
+    }
+    Ok(())
+}
+
 pub(crate) fn mismatch(why: impl Into<String>) -> Problem {
     Problem::mismatch(why)
 }
@@ -239,6 +302,31 @@ pub(crate) fn none(what: &str) -> Problem {
 
 pub(crate) fn later(what: &str) -> Problem {
     Problem::new(501, "WM3001", "Not answered here", format!("this server doesn't play {what} yet"))
+}
+
+/// Refuses what this server can't do to a picture or a sound yet, which a module must hear of rather than miss.
+fn not_offered(b: &TranscodeRequest) -> Result<(), Problem> {
+    let seconds = b.second_audio.is_some() || b.second_video.is_some();
+    if seconds && (b.media.is_none() || b.still == Some(true)) {
+        return Err(mismatch("secondAudio and secondVideo go with media, and not with still"));
+    }
+    let what = if b.second_audio.is_some() {
+        "secondAudio"
+    } else if b.second_video.is_some() {
+        "secondVideo"
+    } else if b.hdr.is_some() {
+        "hdr"
+    } else {
+        return Ok(());
+    };
+    Err(Problem::new(501, "WM4061", "This server doesn't offer that", format!("this server can't do {what} yet"))
+        .fix("Ask again without it, and tell the person what is missing."))
+}
+
+/// A running stream can't be changed this way.
+pub(crate) fn fixed(why: &str) -> Problem {
+    Problem::new(422, "WM3002", "The stream can't be changed this way", why)
+        .fix("End it, and start another with the limits it should have.")
 }
 
 /// The guard's refusal, in the words every disc module uses for an encrypted disc.
@@ -770,6 +858,9 @@ impl Inner {
     /// `transcode`: one FFmpeg session for what the module asks, and where apps play it.
     pub(crate) async fn transcode(&self, c: &Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let length = b.length;
+        if b.media.is_some() && b.route.is_some() {
+            return Err(later("media whose bytes come from a route"));
+        }
         let sources = [
             b.item.is_some(),
             b.input.is_some(),
@@ -781,17 +872,28 @@ impl Inner {
         if sources.iter().filter(|x| **x).count() != 1 {
             return Err(mismatch("give exactly one of item, input, route, playout, stream or feature"));
         }
+        not_offered(&b)?;
         if crate::live::is_live(&b) {
             return self.go_live(c, b).await;
         }
         let still = b.still == Some(true);
-        if still && (length.is_some() || b.output.is_some() || b.item.is_none() && b.input.is_none()) {
-            return Err(mismatch("still is one picture of an item, a disc or a file: no length and no output"));
+        let picture =
+            |o: &&TranscodeOutput| matches!(o.format, TranscodeOutputFormat::Jpeg | TranscodeOutputFormat::Png);
+        let picture = b.output.as_ref().filter(picture);
+        if still
+            && (length.is_some() || b.item.is_none() && b.input.is_none() || b.output.is_some() && picture.is_none())
+        {
+            return Err(mismatch(
+                "still is one picture of an item, a disc or a file: no length, and only a jpeg or png output",
+            ));
         }
-        if b.output
-            .as_ref()
-            .is_some_and(|o| o.format != TranscodeOutputFormat::Hls || o.to.as_deref().is_some_and(|t| t != "stream"))
-            || b.profile == TranscodeRequestProfile::AudioFile
+        if picture.is_some() && !still {
+            return Err(mismatch("jpeg and png are one picture, only with still"));
+        }
+        let other = |o: &TranscodeOutput| {
+            o.format != TranscodeOutputFormat::Hls || o.to.as_deref().is_some_and(|t| t != "stream")
+        };
+        if picture.is_none() && b.output.as_ref().is_some_and(other) || b.profile == TranscodeRequestProfile::AudioFile
         {
             return Err(later("anything but HLS to a stream"));
         }
@@ -808,6 +910,14 @@ impl Inner {
         if (b.media.is_some() || b.title.is_some() || b.file.is_some()) && b.item.is_none() {
             return Err(mismatch("media, title and file go with item"));
         }
+        // A film isn't started for someone whose screen time is up.
+        if !still && let Some(person) = &c.person {
+            self.server().await?.time_left(account(&person.id)?).await?;
+        }
+        let file = match picture {
+            Some(o) => Some(self.picture_to(c, o).await?),
+            None => None,
+        };
         let to = length.map(|l| start + l);
         let source = match (&b.item, &b.input) {
             (Some(item), _) => match (&b.media, b.title) {
@@ -836,17 +946,25 @@ impl Inner {
             }
         };
         if still {
-            return self.still(c, source, b.max_height).await;
+            return self.still(c, source, b.max_height, file, b.copy_video == Some(true)).await;
         }
         self.begin(c, source, &b).await
     }
 
     /// One frame as a picture, for whoever asked. It is kept for a little while.
-    async fn still(&self, c: &Call, s: Source, max_height: Option<i64>) -> Result<TranscodeStream, Problem> {
+    async fn still(
+        &self,
+        c: &Call,
+        s: Source,
+        max_height: Option<i64>,
+        to: Option<PathBuf>,
+        copy: bool,
+    ) -> Result<TranscodeStream, Problem> {
         let t = self.transcoding()?;
         let id = session_id();
         let dir = t.sessions.config().root.join(format!("{id}-still"));
-        let out = dir.join(STILL);
+        let png = to.as_ref().is_some_and(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")));
+        let out = dir.join(if png { "still.png" } else { STILL });
         // Square pixels, and no taller than asked for.
         let height = max_height.map_or_else(|| "ih".to_owned(), |h| format!("min(ih\\,{h})"));
         let scale = format!("scale=trunc(iw*sar/2)*2:ih,setsar=1,scale=-2:{height}");
@@ -880,6 +998,18 @@ impl Inner {
             let _ = std::fs::remove_dir_all(&dir);
             return Err(problem);
         }
+        let copied = copy.then_some(false);
+        if let Some(to) = to {
+            let kept = keep_picture(&out, &to).await;
+            let _ = std::fs::remove_dir_all(&dir);
+            kept?;
+            return Ok(TranscodeStream {
+                url: String::new(),
+                session: None,
+                video_copied: copied,
+                video_not_copied: copied.map(|_| "a still is a picture made from the video".into()),
+            });
+        }
         let bound = vec![Self::bound(c)?];
         let owned = Owned {
             module: c.module.clone(),
@@ -893,7 +1023,55 @@ impl Inner {
         let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);
         forget_stills(&mut all, &c.module);
         all.insert(id.clone(), owned);
-        Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{STILL}"), session: None })
+        Ok(TranscodeStream {
+            url: format!("{SERVED_AT}/{id}/{STILL}"),
+            session: None,
+            video_copied: copied,
+            video_not_copied: copied.map(|_| "a still is a picture made from the video".into()),
+        })
+    }
+
+    /// Where a picture a module keeps goes: a new file of its data folder, of the format asked for.
+    async fn picture_to(&self, c: &Call, o: &TranscodeOutput) -> Result<PathBuf, Problem> {
+        if o.sample_rate.is_some() || o.bits.is_some() || o.channels.is_some() || o.append.is_some() {
+            return Err(mismatch("sampleRate, bits, channels and append are not for a picture"));
+        }
+        let to = o.to.as_deref().unwrap_or("stream");
+        if to.starts_with("folder:") {
+            return Err(later("a picture to a picked folder"));
+        }
+        let Some(path) = to.strip_prefix("data:") else {
+            return Err(mismatch("a jpeg or png goes to a file: data:<path>. A still without output has an address"));
+        };
+        if !c.capabilities.iter().any(|x| x == "data") {
+            return Err(Problem::new(
+                403,
+                "WM2003",
+                "The module may not do this",
+                "writing to the data folder needs the capability data",
+            )
+            .fix("Ask for data in witty.json's permissions."));
+        }
+        let folder = self.data.join(&c.module);
+        let file = inside(folder.clone(), path, "output.to").await?;
+        let ends: &[&str] = if o.format == TranscodeOutputFormat::Png { &["png"] } else { &["jpg", "jpeg"] };
+        if !file.extension().and_then(|e| e.to_str()).is_some_and(|e| ends.iter().any(|x| e.eq_ignore_ascii_case(x))) {
+            return Err(mismatch(format!("output.to ends in .{}", ends.join(" or ."))));
+        }
+        if file.exists() {
+            return Err(there_already());
+        }
+        let kept = tokio::task::spawn_blocking(move || pictures_in(&folder, MOST_PICTURES));
+        if kept.await.map_err(|e| failed("a still couldn't be made", e))? >= MOST_PICTURES {
+            return Err(Problem::new(
+                422,
+                "WM3002",
+                "Too many pictures",
+                format!("the module's data folder holds {MOST_PICTURES} pictures or more"),
+            )
+            .fix("Delete some of them."));
+        }
+        Ok(file)
     }
 
     /// The source of an entry of a playout: an item or a disc's title, from `from` to `to`.
@@ -920,12 +1098,45 @@ impl Inner {
         }
     }
 
+    /// Whether a stream's picture can be passed through: `copyVideo` asks for it, and the server converts it when it
+    /// can't. It can when every player shows it as it is and nothing has to be done to it, for a file from its start: a
+    /// copy begins at a keyframe alone, which may be seconds before the place asked for.
+    async fn copied(&self, s: &Source, b: &TranscodeRequest) -> Option<wms_live::Facts> {
+        let changed = s.deinterlace || b.deinterlace == Some(true) || b.profile == TranscodeRequestProfile::AudioHls;
+        if b.copy_video != Some(true) || s.lists.is_some() || s.start > 0.0 || changed {
+            return None;
+        }
+        let info = self.transcoding.get()?.tools.probe_input(&s.input.args()).await.ok()?;
+        let facts = wms_live::Facts::from(&info);
+        let tall = b.max_height.and_then(|h| u32::try_from(h).ok()).is_some_and(|h| h < facts.height());
+        facts.copyable().filter(|_| !tall).map(|_| facts)
+    }
+
     async fn begin(&self, c: &Call, s: Source, b: &TranscodeRequest) -> Result<TranscodeStream, Problem> {
         let t = self.transcoding()?;
         let id = session_id();
+        let copied = self.copied(&s, b).await;
         let mut spec = Spec::new(id.clone(), s.input, s.length);
-        // Its limits may change while it plays.
-        spec.inline_headers = true;
+        if let Some((facts, index)) = copied.and_then(|f| Some((f, f.copyable()?))) {
+            // Its playlist grows as the picture is copied: where its segments begin is where the keyframes are.
+            spec.video_index = index;
+            spec.height = Some(facts.height());
+            spec.copy_video = true;
+            spec.growing = true;
+            if !facts.has_audio() {
+                spec.audio = None;
+            }
+        } else {
+            // Its limits may change while it plays.
+            spec.inline_headers = true;
+            if b.copy_video == Some(true) {
+                tracing::debug!(
+                    module = c.module,
+                    session = id,
+                    "the picture can't be passed through, so it's converted"
+                );
+            }
+        }
         spec.stretch = Some(s.start);
         spec.max_height = b.max_height.and_then(|h| u32::try_from(h).ok());
         spec.no_video = b.profile == TranscodeRequestProfile::AudioHls;
@@ -936,6 +1147,7 @@ impl Inner {
             spec.preset = Some("ultrafast".into());
         }
         t.sessions.cap_for_machine(&mut spec);
+        let passed = spec.copy_video;
         // Whether the first segment is made at once, before anyone asks. The request's field comes with the SDK's
         // next pin.
         let warm = false;
@@ -955,6 +1167,7 @@ impl Inner {
         let bound = Self::bound(c)?;
         let item = b.item.as_deref().or_else(|| b.playout.first().and_then(|e| e.item.as_deref()));
         let title = Arc::new(Mutex::new(self.title_of(c, item).await));
+        let broke = s.feed.as_ref().map(|f| f.source.watch());
         let owned = Owned {
             module: c.module.clone(),
             bound: vec![bound],
@@ -966,7 +1179,17 @@ impl Inner {
         };
         self.transcodes.lock().unwrap_or_else(PoisonError::into_inner).insert(id.clone(), owned);
         tracing::info!(module = c.module, session = id, "a module's transcode started");
-        Ok(TranscodeStream { url: format!("{SERVED_AT}/{id}/{PLAYLIST}"), session: Some(id) })
+        if let (Some(broke), Some(me)) = (broke, self.me.upgrade()) {
+            me.watch_broken(id.clone(), broke);
+        }
+        let asked = b.copy_video == Some(true);
+        Ok(TranscodeStream {
+            url: format!("{SERVED_AT}/{id}/{PLAYLIST}"),
+            session: Some(id),
+            video_copied: asked.then_some(passed),
+            video_not_copied: (asked && !passed)
+                .then(|| "the picture can't be passed through as it is, so it is made anew".into()),
+        })
     }
 
     /// Whom a stream started by this call is for.
@@ -995,6 +1218,22 @@ impl Inner {
         let o = all.get(id)?;
         let title = o.title.lock().unwrap_or_else(PoisonError::into_inner).clone();
         Some((title, matches!(o.kind, Kind::Live)))
+    }
+
+    /// Ends the session, and says so, when the module's own bytes behind it stop being usable.
+    pub(crate) fn watch_broken(self: &Arc<Self>, id: String, mut broke: watch::Receiver<Option<Problem>>) {
+        let inner = Arc::downgrade(self);
+        tokio::spawn(async move {
+            // It errs when the source is gone, which is the stream having ended some other way.
+            let Ok(why) = broke.wait_for(Option::is_some).await.map(|p| p.clone()) else { return };
+            let (Some(inner), Some(why)) = (inner.upgrade(), why) else { return };
+            let owned = inner.transcodes.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
+            let Some(owned) = owned else { return };
+            let module = owned.module.clone();
+            inner.end(&id, owned).await;
+            let reason = if why.code == "DISC403" { wms_live::End::Encrypted } else { wms_live::End::Unreachable };
+            inner.tell_ended(&module, &id, reason);
+        });
     }
 
     /// Ends one session and what went with it.
@@ -1120,6 +1359,13 @@ impl Inner {
             wms_play::hls::Meaning::Over => none("the segment"),
             wms_play::hls::Meaning::Failure => failed("a segment couldn't be made", e),
         };
+        if name == PLAYLIST && s.spec().growing {
+            let named = |n: Option<u32>| match n {
+                Some(n) => format!("seg{n}.m4s"),
+                None => wms_play::hls::INIT_NAME.to_owned(),
+            };
+            return s.growing_playlist(named).await.map(Served::Playlist).map_err(hls);
+        }
         if name == PLAYLIST {
             return Ok(Served::Playlist(s.playlist(wms_play::hls::INIT_NAME, |n| format!("seg{n}.m4s"))));
         }

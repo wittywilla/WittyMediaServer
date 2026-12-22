@@ -177,7 +177,7 @@ On the approval page, a wrong PIN or password leaves the request open and puts y
 
 **Signing a device in as an administrator asks for your password again.** A phone left unlocked, or a sign-in someone else got hold of, could otherwise put a new device on the server with every right you have. So when you're an administrator and you approve a device as yourself, the page asks for your password (and your authenticator code, if you use one). Signing it in as a Kids or Guest profile doesn't ask.
 
-**To allow only the PIN way,** turn on **Settings → Profiles → Signing in → Only sign devices in with a PIN**. A device then can't be signed in with a code alone. It's on from the start for a server set up on 0.9 or later, as every app made for 0.9 shows a PIN. A server set up before 0.9 keeps the choice it had, which is off unless you turned it on.
+**To allow only the PIN way,** turn on **Settings → Profiles → Signing in → Only sign devices in with a PIN**. A device then can't be signed in with a code alone. It's on from the start.
 
 The page also shows this server's fingerprint. If the app shows one, the two should match. [Apps and devices](APPS.md#signing-in) has what each app shows. The native apps don't yet ask for a two-factor code with a password, so an account with two-factor sign-in uses a code there.
 
@@ -212,9 +212,9 @@ It asks for the new password twice, without showing it. The old one stops workin
 | Where the server runs | How to run it |
 |---|---|
 | Your own account, on Windows, Mac or Linux | As written above |
-| The Windows service | In a terminal opened with **Run as administrator**, add `-data C:\ProgramData\WittyMediaServer` |
+| The Windows service | In a terminal opened with **Run as administrator**, add `--data C:\ProgramData\WittyMediaServer` |
 | A Linux service | `sudo -u wms wittymediaserver reset-password --data /var/lib/wittymediaserver <username>`. Plain `sudo` is refused, because the files it would leave behind would stop the server opening its database |
-| A FreeBSD service | The same, with `-data /var/db/wittymediaserver` |
+| A FreeBSD service | The same, with `--data /var/db/wittymediaserver` |
 | Docker | `docker exec -it wittymediaserver wittymediaserver reset-password <username>` |
 
 **Why this is safe:** it only works for someone who can already change the server's own files, who could replace the whole database anyway. The server has no address for it, and **Settings → Repair** doesn't offer it, so nobody can do it from another device, whatever they know. Each use is written in the server's log, where [WittyLog](LOGGING.md) shows it, with the account's name and nothing of the password. Anyone who can reach the machine or its data folder can get into every account here, which is why [the data folder's permissions](CONFIG.md#folders-the-server-uses) matter, and why backups with accounts in them deserve a password.

@@ -10,6 +10,7 @@ use crate::{
     server_calls::account,
 };
 use axum::{
+    body::Body,
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -22,15 +23,17 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, Feature, FeatureAnswer, FeatureCall,
-        Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants, HistoryPut,
-        HostApi, HostInfo, Item, ItemPage, ItemPatch, Libraries, Library, LibraryEntries, LibraryItemIds, LibraryNew,
-        LibraryRename, ListAuditParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile, NativePath,
+        ActivityPut, Allowed, AllowedRequest, AuditEntry, AuditPage, EmitEvent, EncoderList, Feature, FeatureAnswer,
+        FeatureCall, Folder, FolderSpace, GetItemParams, GetStatsHistoryParams, GetStatsNowParams, Grant, Grants,
+        HistoryPut, HostApi, HostInfo, Item, ItemFacets, ItemLocation, ItemPage, ItemPatch, ItemReaction, Libraries,
+        Library, LibraryEntries, LibraryFileWritten, LibraryItemIds, LibraryNew, LibraryRename, LibraryScan,
+        ListAuditParams, ListFacetsParams, ListFolderParams, ListItemsParams, ListStoreParams, NativeFile, NativePath,
         Notification, OpenSocketParams, PersonSettings, PictureMade, Places, PlayChange, PlayRoute, PlaySession,
-        PlayStart, PlayingNow, Progress, PutStoreParams, RatingsAllowed, RatingsAllowedRequest, ReadItemFileParams,
-        ReadScanFileParams, RouteTicket, Secret, ServerInfo, Settings, SettingsPut, StatsCatalog, StatsDrives,
-        StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TicketRequest, Token, Tools,
-        TranscodeLimits, TranscodeRequest, TranscodeStream, Users, WakePut,
+        PlayStart, PlayingNow, Progress, PutLibraryFileParams, PutStoreParams, RatingsAllowed, RatingsAllowedRequest,
+        ReadItemFileParams, ReadScanFileParams, RouteTicket, ScanStarted, Secret, ServerInfo, Settings, SettingsPut,
+        StatsCatalog, StatsDrives, StatsHistory, StatsNow, StatsReport, StoreList, StorePut, StoreValue, TaskMade,
+        TaskNew, TaskPatch, TicketRequest, Token, Tools, TranscodeLimits, TranscodeRequest, TranscodeStream, Users,
+        VersionReport, WakePut,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -144,6 +147,8 @@ impl HostApi for Api {
             module: c.module,
             process: c.process,
             capabilities: c.capabilities,
+            // Nothing is named here before it works.
+            can: Vec::new(),
         })
     }
 
@@ -162,6 +167,7 @@ impl HostApi for Api {
             hosts: p.hosts.clone(),
             programs: p.programs.clone(),
             devices: p.devices.clone(),
+            images: p.images.clone(),
             features: p.features.clone(),
             // The ports the manifest asked for; an administrator moving them comes with RS5d.
             ports: p
@@ -185,9 +191,24 @@ impl HostApi for Api {
         let server = self.inner()?.server().await?;
         let person = c.person.as_ref().map(|p| account(&p.id)).transpose()?;
         let mut libraries = server.libraries(person).await?;
+        // One it holds has no folder of its own to show.
+        let module = c.module.clone();
+        let inner = self.inner()?;
+        let held = inner.db.read(move |db| {
+            let mut q = db.prepare_cached("SELECT library FROM module_libraries WHERE module = ?1")?;
+            let held = q.query_map([module], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
+            Ok::<_, Failed>(held)
+        });
+        let held: Vec<String> = held.await?.iter().map(i64::to_string).collect();
+        libraries.iter_mut().filter(|l| held.contains(&l.id)).for_each(|l| l.paths.clear());
         // Where they are is only for who may change them.
         if !c.capabilities.iter().any(|x| x == "library.write") {
             libraries.iter_mut().for_each(|l| l.paths.clear());
+        }
+        if let Some(scans) = self.inner()?.scans.get() {
+            for l in &mut libraries {
+                l.scanning = l.id.parse().is_ok_and(|id| scans.now(id).running);
+            }
         }
         Ok(Libraries { libraries })
     }
@@ -504,6 +525,18 @@ impl HostApi for Api {
         self.inner()?.list_items(&c, q).await
     }
 
+    async fn list_facets(&self, c: Call, q: ListFacetsParams) -> Result<ItemFacets, Problem> {
+        self.inner()?.list_facets(&c, q).await
+    }
+
+    async fn read_upload(&self, c: Call, headers: HeaderMap, id: String) -> Result<Response, Problem> {
+        self.inner()?.read_upload(&c, &headers, &id).await
+    }
+
+    async fn put_item_reaction(&self, c: Call, id: String, b: ItemReaction) -> Result<(), Problem> {
+        self.inner()?.put_item_reaction(&c, &id, b.value).await
+    }
+
     async fn update_item(&self, c: Call, id: String, b: ItemPatch) -> Result<Item, Problem> {
         self.inner()?.update_item(&c, &id, b).await
     }
@@ -518,6 +551,18 @@ impl HostApi for Api {
 
     async fn put_history(&self, c: Call, item: String, b: HistoryPut) -> Result<(), Problem> {
         self.inner()?.put_history(&c, item, b).await
+    }
+
+    async fn rescan_library(&self, c: Call, id: String) -> Result<ScanStarted, Problem> {
+        self.inner()?.rescan_library(&c, &id).await
+    }
+
+    async fn get_library_scan(&self, c: Call, id: String) -> Result<LibraryScan, Problem> {
+        self.inner()?.library_scan(&c, &id).await
+    }
+
+    async fn cancel_library_scan(&self, c: Call, id: String) -> Result<(), Problem> {
+        self.inner()?.cancel_library_scan(&c, &id).await
     }
 
     async fn create_library(&self, c: Call, b: LibraryNew) -> Result<Library, Problem> {
@@ -564,5 +609,64 @@ impl HostApi for Api {
         q: ReadItemFileParams,
     ) -> Result<Response, Problem> {
         self.inner()?.read_item_file(&c, &headers, &id, index, q.path).await
+    }
+
+    async fn report_version(&self, c: Call, b: VersionReport) -> Result<(), Problem> {
+        self.inner()?.report_version(&c, b).await
+    }
+
+    async fn put_library_file(
+        &self,
+        c: Call,
+        headers: HeaderMap,
+        id: String,
+        path: String,
+        q: PutLibraryFileParams,
+        data: Body,
+    ) -> Result<(u16, LibraryFileWritten), Problem> {
+        if q.rating.is_some() || q.rating_system.is_some() {
+            // Without its rating, the file would be there for people it isn't for.
+            return Err(Problem::not_answered("putLibraryFile with a rating"));
+        }
+        self.inner()?.put_library_file(&c, &headers, &id, &path, data).await
+    }
+
+    async fn delete_library_file(&self, c: Call, id: String, path: String) -> Result<(), Problem> {
+        self.inner()?.delete_library_file(&c, &id, &path).await
+    }
+
+    async fn create_task(&self, c: Call, b: TaskNew) -> Result<TaskMade, Problem> {
+        self.inner()?.create_task(&c, b).await
+    }
+
+    async fn patch_task(&self, c: Call, id: String, b: TaskPatch) -> Result<(), Problem> {
+        self.inner()?.patch_task(&c, &id, b).await
+    }
+
+    async fn write_beside(
+        &self,
+        c: Call,
+        _: HeaderMap,
+        id: String,
+        name: String,
+        data: Vec<u8>,
+    ) -> Result<(), Problem> {
+        self.inner()?.write_beside(&c, id, name, data).await
+    }
+
+    async fn read_beside(&self, c: Call, _: HeaderMap, id: String, name: String) -> Result<Response, Problem> {
+        self.inner()?.read_beside(&c, id, name).await
+    }
+
+    async fn delete_beside(&self, c: Call, id: String, name: String) -> Result<(), Problem> {
+        self.inner()?.delete_beside(&c, id, name).await
+    }
+
+    async fn get_item_location(&self, c: Call, id: String) -> Result<ItemLocation, Problem> {
+        self.inner()?.item_location(&c, id).await
+    }
+
+    async fn get_encoders(&self, _: Call) -> Result<EncoderList, Problem> {
+        self.inner()?.encoders()
     }
 }

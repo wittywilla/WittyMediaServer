@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* The look "Lumen" (experience id lumen): only what this look draws differently from the shared rules.
+   Select it with .app[data-experience="lumen"] (the app's frame, app/screens/ServerFrame.tsx) for anything inside the app,
+   or html[data-experience="lumen"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
+   html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
+   put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* Quiet cinema: one billboard whose title leads the page, then calm rows that show a sliver of the next card.
+   Values this look sets (the apps copy them; the report of the design pass lists old and new):
+   - the spotlight's title is the display size (--display, 30 to 48), not the page's 28;
+   - a section's heading is --text-xl (20) from a tablet up, --text-lg (17) on a phone, on every page;
+   - a phone's spotlight is 5:4 and a tablet's 2:1, so the artwork leads instead of hiding behind its own words. */
+.app[data-experience="lumen"] .sdui:not(.ff-tv) .sdui-hero h1[data-part="title"] { font-size: var(--display); line-height: var(--leading-tight); text-wrap: balance; }
+.app[data-experience="lumen"] .sdui:not(.ff-tv) .sdui-hero .meta { font-size: var(--text-base); }
+.app[data-experience="lumen"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="lumen"] .br-page .hub-head h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
+.app[data-experience="lumen"] .sdui.ff-tablet .hero.sdui-hero { aspect-ratio: 2 / 1; }
+.app[data-experience="lumen"] .sdui.ff-phone .hero.sdui-hero { aspect-ratio: 5 / 4; }
+@media (max-width: 700px) {
+  .app[data-experience="lumen"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="lumen"] .br-page .hub-head h2 { font-size: var(--text-lg); }
+}
+/* The artwork leads: the side shade is lighter than the shared one (it washed out the left half of the picture, worst in the light themes, which now show the picture clear with the words on a plate: finish.css, html[data-scheme="light"]). The words keep their own scrim (.info::before, the theme's --hero-scrim), so they read as before. */
+@media (min-width: 701px) {
+  html:not([data-scheme="light"]) .app[data-experience="lumen"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(90deg, rgb(var(--bg-rgb) / .8) 0%, rgb(var(--bg-rgb) / .46) 36%, rgb(var(--bg-rgb) / 0) 70%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); }
+}

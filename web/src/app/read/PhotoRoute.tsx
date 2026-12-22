@@ -10,7 +10,7 @@ import { date, num, t } from '../../i18n'
 import { fileSizeText } from '../../sizeText'
 import { Button, LinkButton } from '../../ui/Button'
 import { Sheet } from '../../ui/Overlay'
-import { getItem, getPhotoDetails, getPicturePath, listItems, type Item, type PhotoDetails } from '../api/client.generated'
+import { getItem, getItemImagePath, getItemOriginalPath, getMyLimits, getPhotoDetails, listItems, type Item, type PhotoDetails } from '../api/client.generated'
 import { BASE, type Http } from '../api/http'
 import { playPath } from '../player/media'
 import { useSession } from '../session'
@@ -20,6 +20,9 @@ import { why } from '../words'
 import { Shell, useLeave, useReadingKeys, useSwipe } from './shell'
 
 const EVERY_MS = 5000
+// The widest a picture is ever asked for.
+const WIDEST = 3840
+const viewWidth = () => Math.min(WIDEST, Math.max(16, Math.round(window.innerWidth * window.devicePixelRatio)))
 const SHOWN = new Set(['album', 'artist', 'show', 'season'])
 
 // A library's pictures, newest first, read a page at a time and kept while the viewer moves through them.
@@ -56,6 +59,13 @@ export function PhotoRoute() {
   // What the camera noted, read when the details are opened.
   const [shotFacts, setShotFacts] = useState<{ id: string; facts?: PhotoDetails; failed?: unknown } | null>(null)
   const [broken, setBroken] = useState(false)
+  // Whether this profile may keep files; until the server has said so, it may not.
+  const [mayKeep, setMayKeep] = useState(false)
+  useEffect(() => {
+    let on = true
+    getMyLimits(http).then((l) => { if (on) setMayKeep(l.features.downloads === true) }, () => {})
+    return () => { on = false }
+  }, [http])
 
   useEffect(() => {
     let on = true
@@ -99,17 +109,18 @@ export function PhotoRoute() {
     return () => window.clearTimeout(timer)
   }, [playing, here, details, after, roll, open])
 
-  // The next picture is fetched ahead.
-  const picture = (i: Item) => i.pictures?.poster ?? i.pictures?.thumbnail ?? i.pictures?.backdrop
-  useEffect(() => { const p = after && picture(after); if (p) new Image().src = BASE + getPicturePath(p) }, [after])
-
-  const shot = here ? picture(here) : undefined
+  // Sized for this screen, and the widest there is when zoomed in; a video is shown by a frame of it. Always the server's
+  // copy, never the file itself: only the copy is turned the way the photo was turned here.
+  const view = (itemId: string, w = viewWidth()) => BASE + getItemImagePath(itemId, { w })
+  useEffect(() => { if (after) new Image().src = view(after.id) }, [after]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shot = here ? view(here.id, zoom > 1 ? WIDEST : undefined) : undefined
   return (
     <Shell title={here?.title ?? t('Photo')} leave={leave} theme="night" tools={<>
       <Button variant="ghost" size="sm" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>{t('Zoom out')}</Button>
       <Button variant="ghost" size="sm" disabled={zoom >= 4} onClick={() => setZoom((z) => Math.min(4, z + 0.5))}>{t('Zoom in')}</Button>
       <Button variant="ghost" size="sm" aria-pressed={playing} onClick={() => setPlaying((p) => !p)}>{t('Slideshow')}</Button>
       <Button variant="ghost" size="sm" disabled={!here} onClick={() => setDetails(true)}>{t('Details')}</Button>
+      {here && mayKeep && <a className="btn ghost sm" href={BASE + getItemOriginalPath(here.id)} download={here.title}>{t('Download')}</a>}
     </>} foot={<div className="rd-turn">
       <Button variant="ghost" size="sm" disabled={!before} onClick={previous}>{t('Previous')}</Button>
       <span className="rd-where">{at >= 0 ? t('Photo {n}', { n: at + 1 }) : ''}</span>
@@ -120,9 +131,9 @@ export function PhotoRoute() {
         : (
           <div data-pans={zoom > 1 || undefined} className={'rd-photo' + (zoom > 1 ? ' zoomed' : '')} tabIndex={0} aria-label={here.title} {...swipe}>
             {here.motion && zoom === 1 && !playing
-              ? <video className="rd-shot" src={here.motion} muted loop playsInline controls poster={shot ? BASE + getPicturePath(shot) : undefined} aria-label={here.title} />
+              ? <video className="rd-shot" src={here.motion} muted loop playsInline controls poster={shot} aria-label={here.title} />
               : shot && !broken
-                ? <img className="rd-shot" src={BASE + getPicturePath(shot)} alt={here.title} draggable={false} style={zoom > 1 ? { inlineSize: `${zoom * 100}%`, maxInlineSize: 'none', maxBlockSize: 'none' } : undefined} onError={() => setBroken(true)} />
+                ? <img className="rd-shot" src={shot} alt={here.title} draggable={false} style={zoom > 1 ? { inlineSize: `${zoom * 100}%`, maxInlineSize: 'none', maxBlockSize: 'none' } : undefined} onError={() => setBroken(true)} />
                 : <div className="rd-over" role="alert"><p>{t('This picture couldn’t be shown.')}</p></div>}
           </div>
         )}

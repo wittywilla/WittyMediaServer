@@ -295,7 +295,8 @@ impl RemoteControlApi for App {
     }
 
     async fn list_remote_devices(&self, caller: Caller) -> Outcome<RemoteDeviceList> {
-        let (service, who, _) = self.remote_gate(&caller).await?;
+        let (service, who, viewer) = self.remote_gate(&caller).await?;
+        viewer.may(Feature::RemoteControl).map_err(problem)?;
         let devices: Vec<RemoteDevice> = service.list(&who).iter().map(into_contract).collect::<Result<_, _>>()?;
         Ok(RemoteDeviceList { devices, server_time_ms: service.now_ms() }.into())
     }
@@ -427,7 +428,7 @@ impl RemoteControlApi for App {
         let sub = service.hub().subscribe(who.id).map_err(hub_problem)?;
         let (tx, rx) = mpsc::channel(8);
         let account = viewer.account.clone();
-        tokio::spawn(watching(self.core.clone(), service.clone(), account, who, sub, signed_in, tx));
+        tokio::spawn(watching(self.core.clone(), service.clone(), account, viewer.session, who, sub, signed_in, tx));
         Ok(events::fed(rx).into())
     }
 }
@@ -519,6 +520,7 @@ async fn watching(
     core: core::Core,
     service: Service,
     account: core::Account,
+    session: i64,
     mut who: Controller,
     sub: wms_together::Sub,
     mut signed_in: Events,
@@ -529,6 +531,9 @@ async fn watching(
     let beat = service.beat();
     let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + beat, beat);
     let mut again = true;
+    // Done once the profile may no longer play on other devices, or the sign-in is over.
+    let over = core.session_over_or(session, |v| !v.limits.can(Feature::RemoteControl));
+    tokio::pin!(over);
     loop {
         if again {
             again = false;
@@ -548,6 +553,11 @@ async fn watching(
         }
         tokio::select! {
             () = tx.closed() => return,
+            () = &mut over => {
+                let signed = core.session_alive(session).await.unwrap_or(false);
+                bye(&tx, if signed { "disabled" } else { "signed-out" }).await;
+                return;
+            }
             changed = grants.changed() => {
                 if changed.is_err() {
                     return;

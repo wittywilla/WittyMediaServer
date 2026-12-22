@@ -51,7 +51,10 @@ fn is_text_subtitle(codec: &str) -> bool {
 }
 
 fn track(index: usize, s: &StreamInfo, url: Option<String>) -> Track {
+    let title = s.title.as_deref().unwrap_or_default();
     Track {
+        sdh: s.hearing_impaired || says_sdh(title),
+        commentary: s.commentary || s.audio.as_ref().is_some_and(|a| a.commentary) || says_commentary(title),
         index: i32::try_from(index).unwrap_or(i32::MAX),
         codec: s.codec.clone(),
         language: s.language.clone(),
@@ -61,6 +64,17 @@ fn track(index: usize, s: &StreamInfo, url: Option<String>) -> Track {
         forced: s.forced,
         url: url.map(witty_client_api::Secret::new),
     }
+}
+
+/// Whether a track's title says it is for the hard of hearing. Whole words: "access" is not "CC".
+fn says_sdh(title: &str) -> bool {
+    title
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w.eq_ignore_ascii_case("sdh") || w.eq_ignore_ascii_case("cc"))
+}
+
+fn says_commentary(title: &str) -> bool {
+    title.to_ascii_lowercase().contains("commentary")
 }
 
 /// An answer's headers for a playlist or a piece of one: never kept, since it is about one moment of one stream.
@@ -421,6 +435,7 @@ impl App {
             chapters: Vec::new(),
             max_speed_percent: None,
             source: None,
+            ladder: None,
         }
         .into())
     }
@@ -1155,6 +1170,16 @@ impl App {
             // The module plays it, so nothing is counted here; a person whose time is up is told now, as for a file.
             self.core.may_play_for(viewer.account.id, &viewer.limits).await.map_err(problem)?;
             let saved = self.library.progress(viewer, item.id).await.map_err(library_problem)?;
+            let mut route = route;
+            let mut position = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, item.runtime_ms));
+            // A series disc goes on with its own episode, wherever it was last played, unless a place was asked for.
+            if body.position_ms.is_none() && item.kind.playable() {
+                let titles = self.library.disc_titles(viewer, item.id).await.map_err(library_problem)?;
+                if let Some(next) = lib::next_title(&titles) {
+                    route = lib::title_route(&route, next.title, next.position_ms);
+                    position = next.position_ms;
+                }
+            }
             return Ok(Playback {
                 id: new_id()?,
                 kind,
@@ -1170,7 +1195,7 @@ impl App {
                 reasons: Vec::new(),
                 url: witty_client_api::Secret::new(String::new()),
                 mime_type: String::new(),
-                position_ms: body.position_ms.unwrap_or_else(|| lib::resume_at(saved, item.runtime_ms)),
+                position_ms: position,
                 runtime_ms: item.runtime_ms,
                 audio_track: None,
                 subtitle_track: None,
@@ -1179,6 +1204,7 @@ impl App {
                 chapters: Vec::new(),
                 max_speed_percent: None,
                 source: None,
+                ladder: None,
             }
             .into());
         }
@@ -1223,6 +1249,7 @@ impl App {
                 chapters: chapters(info.as_ref()),
                 max_speed_percent: None,
                 source: Some(source(file, info.as_ref())),
+                ladder: None,
             }
             .into());
         }
@@ -1257,11 +1284,16 @@ impl App {
         })?;
         // Whatever a client says is held to a sane range first (LIB2-013).
         let device = device.cleaned();
+        // The sizes it could be converted to; left out when there are none.
+        let offered = self.engine().ok().map(|_| rungs(&rules, !caller.origin.home, &info)).filter(|r| !r.is_empty());
         // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
         let mut wished = body.subtitle_track;
-        let prefs = prefs.or_the_servers(&settings.playback, &body);
+        // The disc menus' language is the last word on sound and subtitles, once the owner has chosen one.
+        let mut chosen = self.core.stored(vec!["menuLanguage".to_owned()]).await.map_err(problem)?;
+        let menu = chosen.remove("menuLanguage").unwrap_or_default();
+        let prefs = prefs.or_the_servers(&settings.playback, &body).or_the_menus(menu, &body);
         let (wish, mut sidecar_chosen) = subtitle_wish(wished, embedded.len());
         let mut request = PlanRequest {
             // The first time, where the title's file says to start (past a studio logo).
@@ -1345,11 +1377,14 @@ impl App {
             embedded.iter().enumerate().map(|(n, s)| track(n, s, url_of(n, subtitles[n].text))).collect();
         for (k, b) in sides.iter().enumerate() {
             let n = embedded.len() + k;
+            let title = b.title.clone().or_else(|| b.path.file_name().map(|f| f.to_string_lossy().into_owned()));
             subtitle_tracks.push(Track {
+                sdh: title.as_deref().is_some_and(says_sdh),
+                commentary: title.as_deref().is_some_and(says_commentary),
                 index: i32::try_from(n).unwrap_or(i32::MAX),
                 codec: b.path.extension().and_then(|e| e.to_str()).unwrap_or("subrip").to_ascii_lowercase(),
                 language: b.language.clone(),
-                title: b.title.clone().or_else(|| b.path.file_name().map(|f| f.to_string_lossy().into_owned())),
+                title,
                 channels: None,
                 default: b.default,
                 forced: b.forced,
@@ -1579,6 +1614,7 @@ impl App {
                 chapters: chapters(Some(&info)),
                 max_speed_percent: None,
                 source: Some(source(file, Some(&info))),
+                ladder: offered.clone(),
             }
             .into());
         };
@@ -1610,9 +1646,22 @@ impl App {
             chapters: chapters(Some(&info)),
             max_speed_percent: None,
             source: Some(source(file, Some(&info))),
+            ladder: offered.clone(),
         }
         .into())
     }
+}
+
+/// The conversions this viewer could ask for of this file.
+fn rungs(rules: &PlayRules, away: bool, info: &wms_media::MediaInfo) -> Vec<PlaybackRung> {
+    let Some(v) = info.video().and_then(|s| s.video.as_ref()) else { return Vec::new() };
+    let kbps = info.bitrate.and_then(|b| u32::try_from(b / 1000).ok()).unwrap_or(0);
+    let int = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+    rules
+        .ladder(away, v.width, v.height, kbps)
+        .into_iter()
+        .map(|(height, kbps)| PlaybackRung { height: int(height), bitrate_kbps: int(kbps) })
+        .collect()
 }
 
 /// Facts about the file being played, for a player's details panel. A file that couldn't be read says only its size.
@@ -1664,6 +1713,22 @@ impl FilePrefs {
         }
         if self.subtitle_language.is_empty() && self.subtitle_mode.is_empty() && !said(&body.subtitle_language) {
             self.foreign_subtitles.clone_from(&server.subtitle_language);
+        }
+        self
+    }
+
+    /// Where neither the viewer nor the server's playback settings named a language, the menu language is used.
+    fn or_the_menus(mut self, menu: String, body: &PlaybackRequest) -> Self {
+        let said = |l: &Option<String>| l.as_ref().is_some_and(|l| !l.is_empty());
+        if self.audio_language.is_empty() && !said(&body.audio_language) {
+            self.audio_language.clone_from(&menu);
+        }
+        if self.subtitle_language.is_empty()
+            && self.foreign_subtitles.is_empty()
+            && self.subtitle_mode.is_empty()
+            && !said(&body.subtitle_language)
+        {
+            self.foreign_subtitles = menu;
         }
         self
     }

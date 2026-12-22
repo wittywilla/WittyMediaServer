@@ -60,27 +60,6 @@ const fn def(key: &'static str, kind: Kind, default: &'static str) -> Def {
     Def { key, kind, default }
 }
 
-/// The looks a theme can have, or `auto` to follow the device, or nothing to follow the server's own look.
-const THEMES: &[&str] = &[
-    "",
-    "auto",
-    "aeroaurora",
-    "aeroday",
-    "aeromeadow",
-    "aerosunset",
-    "cable",
-    "cinema",
-    "contrast",
-    "default",
-    "evergreen",
-    "light",
-    "midnight",
-    "oled",
-    "paper",
-    "satellite",
-    "teletext",
-];
-
 /// The x264 speed presets.
 const PRESETS: &[&str] =
     &["", "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
@@ -110,11 +89,10 @@ pub const TABLE: &[Def] = &[
     def("saveWittyinfo", Kind::Flag, "1"),
     def("noPoster", Kind::Choice(&["frame", "title", "none"]), "frame"),
     def("libraryGrouping", Kind::Choice(&["combine", "separate"]), "combine"),
-    // Languages and how the server looks.
+    // Languages and the time zone. The look and theme are chosen through the looks.
     def("menuLanguage", Kind::Language, "en"),
     def("audioLanguage", Kind::Language, ""),
     def("subtitleLanguage", Kind::Language, ""),
-    def("theme", Kind::Choice(THEMES), ""),
     def("timeZone", Kind::TimeZone, ""),
     // Playback and converting.
     def("maxHeight", Kind::Whole(0, 4320), "0"),
@@ -144,6 +122,7 @@ pub const TABLE: &[Def] = &[
     def("moduleUpdateCheck", Kind::Choice(&["", "0", "1"]), ""),
     def("moduleAutoInstall", Kind::Flag, "0"),
     // Sharing and the home network.
+    def("allowDeletingFiles", Kind::Flag, "0"),
     def("uploads", Kind::Flag, "1"),
     def("uploadMaxMb", Kind::Whole(1, 65_536), "4096"),
     def("uploadAccountMb", Kind::Whole(0, MAX_MB), "102400"),

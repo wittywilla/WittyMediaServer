@@ -14,7 +14,7 @@ Every one in this list is on GitHub under its final name, with its history, so n
 |---|---|
 | WittyMediaServer | The server |
 | WittyMediaServer.com | The project's website, wittymediaserver.com, as plain files. Published from `main`; work for a release goes to its release branch |
-| WittyModule | The shared tools and manifest format modules are built with, the kit that writes a module's workflows, and the SDUI kit (`sdui/` for Go, `kit/sdui/` for web bundles) that writes and checks the `sdui.json` every module carries |
+| WittyMediaSDK | The shared tools and manifest format modules are built with, the kit that writes a module's workflows, and the SDUI kit (`sdui/` for Go, `kit/sdui/` for web bundles) that writes and checks the `sdui.json` every module carries |
 | WittyModuleCatalog | The signed list of modules and versions that a server's store reads. Holds no module code |
 | WittyDisc | Reading disc images, used by the disc engines |
 | WittyDVD | The DVD engine, and in `wittydvdplayer/` its copy for WittyMediaPlayer |
@@ -69,7 +69,7 @@ git -C D:/projects/WittyPlay worktree add .claude/worktrees/my-branch -b my-bran
 
 Run the module's tests in its worktree, as its own README says. Commit there, on your branch, and report the branch.
 
-A change to what the server calls, in WittyPlay and WittyCouch, means rerunning the generator, which writes the stubs on both sides. See [Developing a server and a module together](MODULES.md#developing-a-server-and-a-module-together).
+A change to what the server calls, in WittyPlay and WittyCouch, means rerunning the generator, which writes the stubs on both sides. See [Developing a server and a module together](MODULES.md).
 
 ### From WSL
 

@@ -4,7 +4,7 @@
 //! Each profile's notifications, and an administrator's channels for them.
 
 use http::StatusCode;
-use witty_client_api::{Secret, types::*};
+use witty_client_api::Secret;
 use wms_api::{Outcome, Problem, server::NotificationsApi};
 use wms_notify as notify;
 use wms_words::{Words, isolate};
@@ -258,6 +258,9 @@ impl NotificationsApi for App {
         let viewer = ctx.viewer()?;
         let sender = service(self)?.sender();
         let uid = viewer.account.id;
+        if let Ok(sent) = serde_json::to_value(&body) {
+            wms_log::redact::hold_secrets_in(&sent);
+        }
         if let Some(m) = body.smtp {
             let host = m.host.trim().to_owned();
             let smtp = notify::Smtp {

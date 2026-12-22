@@ -165,10 +165,10 @@ function TaskRow({ task, busy, cancel, pause, retry }: RowProps) {
       {(task.state === 'running' || paused) && (
         <>
           <div className="app-task-bar"><Bar value={task.percent} label={t('Progress of {task}', { task: title })} /></div>
-          {task.canPause && (
+          {(paused ? task.canResume : task.canPause) && (
             <Button size="sm" busy={busy} onClick={pause} aria-label={paused ? t('Resume {title}', { title }) : t('Pause {title}', { title })}>{paused ? t('Resume') : t('Pause')}</Button>
           )}
-          <Button size="sm" busy={busy} onClick={cancel} aria-label={t('Cancel {title}', { title })}>{t('Cancel')}</Button>
+          {task.canCancel && <Button size="sm" busy={busy} onClick={cancel} aria-label={t('Cancel {title}', { title })}>{t('Cancel')}</Button>}
         </>
       )}
       {task.canRetry && <Button size="sm" busy={busy} onClick={retry} aria-label={t('Retry {title}', { title })}>{t('Retry')}</Button>}

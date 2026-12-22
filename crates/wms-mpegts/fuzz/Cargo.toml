@@ -1,0 +1,38 @@
+# Fuzz targets for the parsers of wms-mpegts: `cargo +nightly fuzz run <target>` from crates/wms-mpegts.
+[package]
+name = "wms-mpegts-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+wms-mpegts = { path = ".." }
+
+# Not part of the server's workspace: it is built by cargo-fuzz alone.
+[workspace]
+
+[[bin]]
+name = "packets"
+path = "fuzz_targets/packets.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tables"
+path = "fuzz_targets/tables.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "streams"
+path = "fuzz_targets/streams.rs"
+test = false
+doc = false
+bench = false

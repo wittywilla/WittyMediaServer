@@ -132,13 +132,10 @@ pub fn parse(data: &[u8]) -> Result<Element, XmlError> {
             }
             Event::Start(ref e) | Event::Empty(ref e) => {
                 let empty = matches!(ev, Event::Empty(_));
-                let mut el = Element {
-                    name: String::from_utf8_lossy(e.local_name().as_ref()).into_owned(),
-                    line: lines.of(pos),
-                    ..Element::default()
-                };
+                let mut el =
+                    Element { name: e.local_name().as_ref().to_owned(), line: lines.of(pos), ..Element::default() };
                 for a in e.attributes().flatten() {
-                    let key = String::from_utf8_lossy(a.key.local_name().as_ref()).into_owned();
+                    let key = a.key.local_name().as_ref().to_owned();
                     let value = a
                         .normalized_value(quick_xml::XmlVersion::Implicit1_0)
                         .map(|v| v.into_owned())
@@ -160,23 +157,23 @@ pub fn parse(data: &[u8]) -> Result<Element, XmlError> {
                 }
             }
             Event::Text(t) => {
-                if let (Some(top), Ok(s)) = (stack.last_mut(), t.decode()) {
-                    top.text.push_str(&s);
+                if let Some(top) = stack.last_mut() {
+                    top.text.push_str(&t);
                 }
             }
             Event::CData(t) => {
-                if let (Some(top), Ok(s)) = (stack.last_mut(), t.decode()) {
-                    top.text.push_str(&s);
+                if let Some(top) = stack.last_mut() {
+                    top.text.push_str(&t);
                 }
             }
             Event::GeneralRef(r) => {
                 // The five named ones and numbers. A name the file declared itself is not known here.
                 let c = match r.as_ref() {
-                    b"amp" => Some('&'),
-                    b"lt" => Some('<'),
-                    b"gt" => Some('>'),
-                    b"quot" => Some('"'),
-                    b"apos" => Some('\''),
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "apos" => Some('\''),
                     _ => r.resolve_char_ref().ok().flatten(),
                 };
                 match (c, stack.last_mut()) {

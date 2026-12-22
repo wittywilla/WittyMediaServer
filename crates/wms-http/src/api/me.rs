@@ -3,7 +3,7 @@
 
 //! What a person sees and chooses about themselves.
 
-use witty_client_api::{Invalid, Secret, types::*};
+use witty_client_api::{Invalid, Secret};
 use wms_api::{Outcome, Problem, server::MeApi};
 use wms_play::plan::Choice;
 
@@ -149,11 +149,18 @@ impl App {
             away: can(core::Feature::Away),
             edit_profile: can(core::Feature::EditProfile),
             edit_layout: can(core::Feature::EditLayout),
-            live_tv: limits.allows_channels(true),
+            activity: can(core::Feature::Activity),
+            live_tv: limits.allows_channels(true) || limits.allows_channels(false),
+            tuner_channels: limits.allows_channels(true),
+            library_channels: limits.allows_channels(false),
         };
+        let theirs = self.core.my_stream_limits(&viewer).await.map_err(problem)?;
+        let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?).held_to(theirs);
+        let stream = stream_cap(rules.limits_for(false), rules.limits_for(true));
         let limited = !limits.is_none();
         let shown = shown_limits(limits);
         Ok(MyLimits {
+            stream,
             limited,
             role: role(viewer.account.role),
             ages: shown.ages,
@@ -262,4 +269,18 @@ impl MeApi for App {
         saved.map_err(problem)?;
         Ok(body.into())
     }
+}
+
+/// The cap on what an account is sent, from what holds at home and away. 0 is no limit.
+fn stream_cap(home: wms_play::plan::Limits, away: wms_play::plan::Limits) -> Option<MyStreamCap> {
+    let number = |n: u32| (n > 0).then(|| i64::from(n));
+    let tighter = (away.max_height, away.max_kbps) != (home.max_height, home.max_kbps);
+    let away =
+        tighter.then(|| MyAwayCap { max_height: number(away.max_height), max_bitrate_kbps: number(away.max_kbps) });
+    let (max_height, max_bitrate_kbps) = (number(home.max_height), number(home.max_kbps));
+    (max_height.is_some() || max_bitrate_kbps.is_some() || away.is_some()).then_some(MyStreamCap {
+        max_height,
+        max_bitrate_kbps,
+        away,
+    })
 }

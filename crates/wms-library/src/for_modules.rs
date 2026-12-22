@@ -4,13 +4,18 @@
 //! The library as modules read and change it: titles of any kind with what a module kept in them, the items of a
 //! library a module holds, and what people watched. Whether a module may is asked before it comes here.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value as Sql};
 use serde_json::Value;
 use wms_core::Limits;
 
-use crate::{ChangedItem, Error, ItemChange, Library, items, items::TOLD_KIND, search};
+use crate::{
+    ChangedItem, CollectionRule, Error, ItemChange, Library, collections as lists, items, items::TOLD_KIND, search,
+};
+
+/// The most smart playlists worked out for one question of which lists titles are in.
+const MOST_SMART_LISTS: i64 = 200;
 
 /// Where module fields are kept in an item's `extra`.
 const FIELDS: &str = "fields";
@@ -85,8 +90,18 @@ pub struct Asked {
     pub limits: Option<Limits>,
     /// Only this library.
     pub library: Option<i64>,
-    /// Only this kind.
+    /// Only this kind, as modules are told it.
     pub kind: Option<String>,
+    /// Only what is in libraries of this kind.
+    pub library_kind: Option<String>,
+    /// Only what has at least this score, out of 10.
+    pub min_score: Option<f64>,
+    /// What to put them in order by, instead of their numbers.
+    pub sort: Option<ToldSort>,
+    /// The other way round.
+    pub desc: bool,
+    /// Starts after this many.
+    pub skip: usize,
     /// Words to search for.
     pub words: Option<String>,
     /// Only these, by number.
@@ -95,6 +110,125 @@ pub struct Asked {
     pub after: Option<i64>,
     /// At most this many.
     pub limit: usize,
+    /// Only what this account (first) liked (1) or disliked (-1) (second).
+    pub reaction: Option<(i64, i64)>,
+    /// Only what has, for each of these, one of its values.
+    pub wanted: Vec<(ToldFacet, Vec<String>)>,
+}
+
+/// The most values one facet is counted for.
+const MOST_VALUES: i64 = 500;
+
+/// Something titles have in common, that a module filters and counts by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ToldFacet {
+    /// A genre.
+    Genre,
+    /// The first of its studios.
+    Studio,
+    /// The network it was on, or its show was.
+    Network,
+    /// Its certificate.
+    Certificate,
+    /// Its year.
+    Year,
+    /// The ten years its year is in.
+    Decade,
+    /// What it is, as modules are told it.
+    Kind,
+    /// Its library.
+    Library,
+    /// A tag.
+    Tag,
+    /// What a module keeps in it, as `<module>.<name>`.
+    Field(String),
+}
+
+impl ToldFacet {
+    /// The facet of this name. None: there is no such facet.
+    pub fn named(name: &str) -> Option<ToldFacet> {
+        Some(match name {
+            "genre" => ToldFacet::Genre,
+            "studio" => ToldFacet::Studio,
+            "network" => ToldFacet::Network,
+            "certificate" => ToldFacet::Certificate,
+            "year" => ToldFacet::Year,
+            "decade" => ToldFacet::Decade,
+            "kind" => ToldFacet::Kind,
+            "library" => ToldFacet::Library,
+            "tag" => ToldFacet::Tag,
+            _ => {
+                // The name goes into a JSON path, between quotes: it mustn't hold one.
+                let field = name.split_once('.').is_some_and(|(m, f)| !m.is_empty() && !f.is_empty());
+                return (field && !name.contains(['"', '\\'])).then(|| ToldFacet::Field(name.to_owned()));
+            }
+        })
+    }
+
+    /// The table of its values joined beside a title, when it has several, the value of one as text, and the argument
+    /// the table takes.
+    fn sql(&self) -> (Option<&'static str>, String, Option<String>) {
+        let one = |value: &str| (None, format!("CAST({value} AS TEXT)"), None);
+        match self {
+            ToldFacet::Genre => (Some("json_each(i.genres)"), "CAST(v.value AS TEXT)".into(), None),
+            ToldFacet::Tag => (Some("json_each(i.tags)"), "CAST(v.value AS TEXT)".into(), None),
+            ToldFacet::Studio => one("json_extract(i.studios, '$[0]')"),
+            ToldFacet::Network => one("coalesce(nullif(i.extra ->> '$.network', ''), \
+                 CASE WHEN p.kind = 'show' THEN p.extra ->> '$.network' \
+                      WHEN g.kind = 'show' THEN g.extra ->> '$.network' END)"),
+            ToldFacet::Certificate => one("i.content_rating"),
+            ToldFacet::Year => one("i.year"),
+            ToldFacet::Decade => one("(i.year - i.year % 10)"),
+            ToldFacet::Kind => one(TOLD_KIND),
+            ToldFacet::Library => one("i.library_id"),
+            // One value or a list of them; an object's members aren't values of the field.
+            ToldFacet::Field(name) => (
+                Some("json_each(i.extra, ?)"),
+                "CASE WHEN typeof(v.key) = 'text' THEN NULL WHEN v.type IN ('true', 'false') THEN v.type \
+                      WHEN v.type IN ('integer', 'real', 'text') THEN CAST(v.value AS TEXT) END"
+                    .into(),
+                Some(format!("$.{FIELDS}.\"{name}\"")),
+            ),
+        }
+    }
+}
+
+/// What titles can be put in order by for a module. The same ones go by title, and one without the value comes last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToldSort {
+    /// By name.
+    Title,
+    /// By when they came.
+    Added,
+    /// By year.
+    Year,
+    /// By score.
+    Score,
+}
+
+/// Whose lists a module is told of.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ListsOf {
+    /// The module asks for itself: the shared ones and those of administrators.
+    #[default]
+    Server,
+    /// Someone's own and the shared ones, but not those kept from them. Never what another person keeps to themselves,
+    /// not for an administrator either.
+    Person {
+        /// Their account.
+        account: i64,
+        /// The lists of others they may not see.
+        blocked: BTreeSet<i64>,
+    },
+}
+
+/// The intro of a title, from and to, and where its credits start, in milliseconds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// Where the intro starts and ends.
+    pub intro: Option<(i64, i64)>,
+    /// Where the credits start.
+    pub credits: Option<i64>,
 }
 
 /// An item a module puts in a library it holds.
@@ -110,6 +244,9 @@ pub struct Entry {
     pub tags: Vec<String>,
     /// What the module keeps in it.
     pub fields: BTreeMap<String, Value>,
+    /// Its rating: the system and the value in it. One the server doesn't know keeps the item from everyone with an age
+    /// limit. None: it has no rating.
+    pub rating: Option<(String, String)>,
 }
 
 /// What a module changes about an item.
@@ -174,7 +311,7 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
         studio: json::<Vec<String>>(&text(15)?).into_iter().next(),
         released: r.get(16)?,
         certificate: r.get(17)?,
-        min_age: r.get(18)?,
+        min_age: r.get::<_, Option<i64>>(18)?.filter(|a| *a < wms_core::UNKNOWN_AGE),
         rating: r.get(19)?,
         runtime_ms: r.get(20)?,
         ids: json(&text(21)?),
@@ -187,8 +324,9 @@ fn told(r: &Row<'_>) -> rusqlite::Result<Told> {
     })
 }
 
-/// The titles asked for, in the order of their numbers.
-fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
+/// What picks the titles asked for, over [`items::FROM`], with the values. None: nothing can fit (words with nothing
+/// to search for).
+fn conditions(asked: &Asked) -> Option<(Vec<String>, Vec<Sql>)> {
     let (mut filters, mut args) = (vec!["1".to_owned()], Vec::new());
     if let Some(limits) = &asked.limits {
         let (sql, values) = items::limits_of(limits);
@@ -207,8 +345,16 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
         filters.push(format!("{TOLD_KIND} = ?"));
         args.push(Sql::Text(kind.clone()));
     }
+    if let Some(kind) = &asked.library_kind {
+        filters.push("i.library_id IN (SELECT id FROM libraries WHERE kind = ?)".into());
+        args.push(Sql::Text(kind.clone()));
+    }
+    if let Some(score) = asked.min_score {
+        filters.push("i.rating >= ?".into());
+        args.push(Sql::Real(score));
+    }
     if let Some(words) = asked.words.as_deref().filter(|w| !w.trim().is_empty()) {
-        let Some(words) = search::fts_query(words) else { return Ok(vec![]) };
+        let words = search::fts_query(words)?;
         filters.push("i.id IN (SELECT rowid FROM items_search WHERE items_search MATCH ?)".into());
         args.push(Sql::Text(words));
     }
@@ -216,9 +362,42 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
         filters.push("i.id > ?".into());
         args.push(Sql::Integer(after));
     }
+    if let Some((account, value)) = asked.reaction {
+        filters.push("i.id IN (SELECT item_id FROM item_reactions WHERE account_id = ? AND value = ?)".into());
+        args.extend([Sql::Integer(account), Sql::Integer(value)]);
+    }
+    for (facet, values) in &asked.wanted {
+        let (table, value, argument) = facet.sql();
+        let one_of = format!("{value} IN (SELECT value FROM json_each(?))");
+        filters.push(match table {
+            Some(table) => format!("EXISTS (SELECT 1 FROM {table} AS v WHERE {one_of})"),
+            None => one_of,
+        });
+        args.extend(argument.map(Sql::Text));
+        args.push(Sql::Text(serde_json::json!(values).to_string()));
+    }
+    Some((filters, args))
+}
+
+/// The titles asked for, in the order asked for.
+fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
+    let Some((filters, mut args)) = conditions(asked) else { return Ok(vec![]) };
     args.push(Sql::Integer(i64::try_from(asked.limit).unwrap_or(i64::MAX)));
+    args.push(Sql::Integer(i64::try_from(asked.skip).unwrap_or(i64::MAX)));
+    let way = if asked.desc { "DESC" } else { "ASC" };
+    let order = match asked.sort {
+        None => "i.id".to_owned(),
+        Some(ToldSort::Title) => format!("i.sort_title {way}, i.id"),
+        Some(ToldSort::Added) => format!("i.added_at {way}, i.sort_title, i.id"),
+        Some(ToldSort::Year) => format!("i.year {way} NULLS LAST, i.sort_title, i.id"),
+        Some(ToldSort::Score) => format!("i.rating {way} NULLS LAST, i.sort_title, i.id"),
+    };
     let columns = COLUMNS.replace("{TOLD_KIND}", TOLD_KIND);
-    let sql = format!("SELECT {columns} FROM {} WHERE {} ORDER BY i.id LIMIT ?", items::FROM, filters.join(" AND "));
+    let sql = format!(
+        "SELECT {columns} FROM {} WHERE {} ORDER BY {order} LIMIT ? OFFSET ?",
+        items::FROM,
+        filters.join(" AND ")
+    );
     let mut all: Vec<Told> =
         c.prepare_cached(&sql)?.query_map(params_from_iter(&args), told)?.collect::<Result<_, _>>()?;
     let mut files =
@@ -227,6 +406,33 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
         t.files = files.query_map([t.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     }
     Ok(all)
+}
+
+/// How many titles fit, and for each facet its values with how many of them have each, the most common first.
+type Counted = (i64, Vec<Vec<(String, i64)>>);
+
+fn count(c: &Connection, asked: &Asked, by: &[ToldFacet]) -> Result<Counted, Error> {
+    let Some((filters, args)) = conditions(asked) else { return Ok((0, vec![Vec::new(); by.len()])) };
+    let fit = filters.join(" AND ");
+    let sql = format!("SELECT count(*) FROM {} WHERE {fit}", items::FROM);
+    let all = c.query_row(&sql, params_from_iter(&args), |r| r.get(0))?;
+    let mut facets = Vec::with_capacity(by.len());
+    for facet in by {
+        let (table, value, argument) = facet.sql();
+        let beside = table.map(|t| format!(", {t} AS v")).unwrap_or_default();
+        // A title with a value twice counts once.
+        let sql = format!(
+            "SELECT word, count(*) AS n FROM
+               (SELECT DISTINCT i.id AS id, {value} AS word FROM {}{beside} WHERE {fit})
+             WHERE word IS NOT NULL AND word <> '' GROUP BY word ORDER BY n DESC, word LIMIT {MOST_VALUES}",
+            items::FROM
+        );
+        // The table's argument comes before the conditions'.
+        let values: Vec<Sql> = argument.map(Sql::Text).into_iter().chain(args.iter().cloned()).collect();
+        let one = |r: &Row<'_>| -> wms_db::rusqlite::Result<(String, i64)> { Ok((r.get(0)?, r.get(1)?)) };
+        facets.push(c.prepare(&sql)?.query_map(params_from_iter(&values), one)?.collect::<Result<_, _>>()?);
+    }
+    Ok((all, facets))
 }
 
 /// Takes items out, with what they hold, and out of the search index.
@@ -242,49 +448,79 @@ fn take_out(tx: &Connection, ids: &[i64]) -> Result<(), Error> {
     Ok(())
 }
 
-/// Puts these entries in a library as all it holds, and gives their numbers, in the same order.
-fn put(tx: &Connection, library: i64, entries: &[Entry], now: i64) -> Result<Vec<i64>, Error> {
+/// What a rating is kept as: its words, the youngest age, and the kind of title whose limit it is held to when it says
+/// one. One we don't know is kept as [`wms_core::UNKNOWN_AGE`], never as no rating.
+fn held_to(rating: Option<&(String, String)>) -> (Option<&str>, Option<i64>, Option<&'static str>) {
+    let Some((system, value)) = rating else { return (None, None, None) };
+    let (kind, age) = wms_core::rated(system, value);
+    let kind = (kind != wms_core::MediaKind::Other).then(|| kind.as_str());
+    (Some(value.as_str()), Some(age.map_or(wms_core::UNKNOWN_AGE, i64::from)), kind)
+}
+
+/// What putting a module's entries did: their numbers, in the same order, and what happened to the titles.
+#[derive(Default)]
+struct Put {
+    ids: Vec<i64>,
+    added: Vec<ChangedItem>,
+    changed: Vec<ChangedItem>,
+    removed: Vec<ChangedItem>,
+}
+
+/// Puts these entries in a library as all it holds.
+fn put(tx: &Connection, library: i64, entries: &[Entry], now: i64) -> Result<Put, Error> {
     let there = tx.prepare_cached("SELECT 1 FROM libraries WHERE id = ?1")?.exists([library])?;
     if !there {
         return Err(Error::NotFound);
     }
-    let mut old: HashMap<String, i64> = tx
-        .prepare_cached("SELECT key, id FROM items WHERE library_id = ?1")?
-        .query_map([library], |r| Ok((r.get(0)?, r.get(1)?)))?
+    let mut old: HashMap<String, (i64, String)> = tx
+        .prepare_cached(&format!("SELECT i.key, i.id, {TOLD_KIND} FROM items i WHERE i.library_id = ?1"))?
+        .query_map([library], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
         .collect::<Result<_, _>>()?;
     let mut add = tx.prepare_cached(
-        "INSERT INTO items (library_id, kind, key, title, sort_title, tags, extra, match_state, added_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, json_object('fields', json(?7)), 'manual', ?8, ?8)",
+        "INSERT INTO items (library_id, kind, key, title, sort_title, tags, extra, match_state, added_at, updated_at,
+           content_rating, min_age)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+           json_patch(json_object('fields', json(?7)), json_object('ratedAs', ?11)), 'manual', ?8, ?8, ?9, ?10)",
     )?;
     // Only what changed is written: a module may put the same thousands of items every hour.
     let mut change = tx.prepare_cached(
         "UPDATE items SET kind = ?2, title = ?3, sort_title = ?4, tags = ?5,
-           extra = json_set(extra, '$.fields', json(?6)), updated_at = ?7
-         WHERE id = ?1 AND (kind, title, tags, coalesce(extra ->> '$.fields', '{}')) IS NOT (?2, ?3, ?5, json(?6))",
+           extra = json_patch(json_set(extra, '$.fields', json(?6)), json_object('ratedAs', ?10)), updated_at = ?7,
+           content_rating = ?8, min_age = ?9
+         WHERE id = ?1 AND (kind, title, tags, coalesce(extra ->> '$.fields', '{}'), content_rating, min_age,
+           extra ->> '$.ratedAs') IS NOT (?2, ?3, ?5, json(?6), ?8, ?9, ?10)",
     )?;
-    let mut ids = Vec::with_capacity(entries.len());
+    let mut done = Put { ids: Vec::with_capacity(entries.len()), ..Put::default() };
     for e in entries {
         let sort = wms_scan::names::sort_title(&e.title).to_lowercase();
         let (tags, fields) = (serde_json::json!(e.tags).to_string(), serde_json::json!(e.fields).to_string());
-        let (id, new) = match old.remove(&e.path) {
-            Some(id) => (id, change.execute(params![id, e.kind, e.title, sort, tags, fields, now])? > 0),
+        let (rating, age, rated_as) = held_to(e.rating.as_ref());
+        let (id, told) = match old.remove(&e.path) {
+            Some((id, _)) => {
+                let new = params![id, e.kind, e.title, sort, tags, fields, now, rating, age, rated_as];
+                (id, (change.execute(new)? > 0).then_some(&mut done.changed))
+            }
             None => {
-                add.execute(params![library, e.kind, e.path, e.title, sort, tags, fields, now])?;
-                (tx.last_insert_rowid(), true)
+                add.execute(params![library, e.kind, e.path, e.title, sort, tags, fields, now, rating, age, rated_as])?;
+                (tx.last_insert_rowid(), Some(&mut done.added))
             }
         };
-        if new {
+        if let Some(told) = told {
             search::index(tx, id)?;
+            told.push(ChangedItem { id: id.to_string(), kind: e.kind.clone() });
         }
-        ids.push(id);
+        done.ids.push(id);
     }
-    take_out(tx, &old.into_values().collect::<Vec<_>>())?;
-    Ok(ids)
+    let mut gone: Vec<(i64, String)> = old.into_values().collect();
+    gone.sort_unstable();
+    take_out(tx, &gone.iter().map(|(id, _)| *id).collect::<Vec<_>>())?;
+    done.removed = gone.into_iter().map(|(id, kind)| ChangedItem { id: id.to_string(), kind }).collect();
+    Ok(done)
 }
 
 /// Makes a film a show or a show a film, forgetting what it was matched as. False when nothing changed: it is that
 /// already, or someone fixed what it is.
-fn rekind(tx: &Connection, id: i64, kind: &str, now: i64) -> Result<bool, Error> {
+fn rekind(tx: &Connection, id: i64, kind: &str, by_hand: bool, now: i64) -> Result<bool, Error> {
     if !["movie", "show"].contains(&kind) {
         return Err(Error::invalid("kind", "A title is made a movie or a show."));
     }
@@ -293,8 +529,12 @@ fn rekind(tx: &Connection, id: i64, kind: &str, now: i64) -> Result<bool, Error>
     let row = |r: &Row<'_>| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?, r.get(3)?));
     let found: Option<(String, String, bool, bool)> = tx.prepare_cached(sql)?.query_row([id], row).optional()?;
     let (was, locks, holds, inside) = found.ok_or(Error::NotFound)?;
-    if was == kind || json::<Vec<String>>(&locks).iter().any(|l| l == "kind") {
+    // What an administrator fixed wins over a module, and over nothing they do themselves.
+    if was == kind || !by_hand && json::<Vec<String>>(&locks).iter().any(|l| l == "kind") {
         return Ok(false);
+    }
+    if by_hand && !["movie", "show"].contains(&was.as_str()) {
+        return Err(Error::invalid("kind", "Only a film or a series changes its kind."));
     }
     if holds || inside {
         return Err(Error::invalid("kind", "A title that holds others, or is part of one, keeps its kind."));
@@ -340,7 +580,8 @@ fn edit(tx: &Connection, id: i64, e: &Edit, now: i64) -> Result<i64, Error> {
         lock("title");
     }
     if e.year.is_some() {
-        year = e.year;
+        // 0 takes the year away.
+        year = e.year.filter(|y| *y != 0);
         lock("year");
     }
     let mut extra: serde_json::Map<String, Value> = json(&extra);
@@ -370,18 +611,116 @@ impl Library {
         self.db.read(move |c| list(c, &asked)).await
     }
 
-    /// The intro of a title and where its credits start, in milliseconds.
-    pub async fn intro_and_credits(&self, item: i64) -> Result<(Option<(i64, i64)>, Option<i64>), Error> {
+    /// The intros of these titles and where their credits start, by title. One with neither isn't there.
+    pub async fn intro_and_credits(&self, items: Vec<i64>) -> Result<HashMap<i64, Marks>, Error> {
+        if items.is_empty() {
+            return Ok(HashMap::new());
+        }
         let read = move |c: &Connection| -> Result<_, Error> {
             // What someone set by hand first, then what the file says, then what was worked out.
-            let sql = "SELECT start_ms, end_ms FROM markers WHERE item_id = ?1 AND kind = ?2 AND end_ms > start_ms
+            let sql = "SELECT item_id, kind = 'intro', start_ms, end_ms FROM markers
+                       WHERE item_id IN (SELECT value FROM json_each(?1)) AND kind IN ('intro', 'credits')
+                         AND end_ms > start_ms
                        ORDER BY CASE source WHEN 'manual' THEN 0 WHEN 'file' THEN 1 WHEN 'chapters' THEN 2 ELSE 3 END,
-                         start_ms LIMIT 1";
+                         start_ms";
+            let mut found: HashMap<i64, Marks> = HashMap::new();
             let mut q = c.prepare_cached(sql)?;
-            let mut one = |kind: &str| {
-                q.query_row(params![item, kind], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).optional()
+            let mut rows = q.query([serde_json::json!(items).to_string()])?;
+            while let Some(r) = rows.next()? {
+                let marks = found.entry(r.get(0)?).or_default();
+                let (from, to) = (r.get(2)?, r.get(3)?);
+                if r.get(1)? {
+                    marks.intro.get_or_insert((from, to));
+                } else {
+                    marks.credits.get_or_insert(from);
+                }
+            }
+            Ok(found)
+        };
+        self.db.read(read).await
+    }
+
+    /// The lists each of these titles was put in, by title: each its number and name, in order of name. Only the title
+    /// itself counts, not what holds it. Smart lists aren't told, nor the ones the server keeps, such as Watch later.
+    pub async fn lists_with(&self, items: Vec<i64>, of: ListsOf) -> Result<HashMap<i64, Vec<(i64, String)>>, Error> {
+        if items.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let read = move |c: &Connection| -> Result<_, Error> {
+            let whose = match &of {
+                ListsOf::Server => "l.shared = 1 OR l.owner_id IN (SELECT id FROM accounts WHERE role = 'admin')",
+                ListsOf::Person { .. } => {
+                    "l.owner_id = ?2 OR (l.shared = 1 AND l.id NOT IN (SELECT value FROM json_each(?3)))"
+                }
             };
-            Ok((one("intro")?, one("credits")?.map(|(from, _)| from)))
+            let sql = format!(
+                "SELECT m.item_id, l.id, l.name FROM collection_items m JOIN collections l ON l.id = m.collection_id
+                 WHERE m.item_id IN (SELECT value FROM json_each(?1)) AND l.kind = 'manual' AND l.system = ''
+                   AND ({whose})
+                 ORDER BY l.name COLLATE NOCASE, l.id"
+            );
+            let mut args = vec![Sql::Text(serde_json::json!(items).to_string())];
+            if let ListsOf::Person { account, blocked } = &of {
+                args.extend([Sql::Integer(*account), Sql::Text(serde_json::json!(blocked).to_string())]);
+            }
+            let mut found: HashMap<i64, Vec<(i64, String)>> = HashMap::new();
+            {
+                let mut q = c.prepare_cached(&sql)?;
+                let mut rows = q.query(params_from_iter(&args))?;
+                while let Some(r) = rows.next()? {
+                    found.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?));
+                }
+            }
+            // Smart playlists keep no list of their titles: each is worked out, as whoever asks would open it, or
+            // for the server's own lists as its owner does.
+            let sql = format!(
+                "SELECT l.id, l.name, l.owner_id, l.rule FROM collections l
+                 WHERE l.kind = 'smart' AND l.system = '' AND ({whose}) ORDER BY l.id LIMIT {MOST_SMART_LISTS}"
+            );
+            // The titles are the first argument of the query above, and not one of this one's.
+            let theirs = match &of {
+                ListsOf::Server => vec![],
+                ListsOf::Person { .. } => args.clone(),
+            };
+            let row = |r: &Row<'_>| -> wms_db::rusqlite::Result<(i64, String, i64, String)> {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            };
+            let mut q = c.prepare_cached(&sql)?;
+            let smart = q.query_map(params_from_iter(&theirs), row)?.collect::<Result<Vec<_>, _>>()?;
+            let asked = serde_json::json!(items).to_string();
+            for (id, name, owner, rule) in smart {
+                let Ok(rule) = serde_json::from_str::<CollectionRule>(&rule) else { continue };
+                let account = match &of {
+                    ListsOf::Server => owner,
+                    ListsOf::Person { account, .. } => *account,
+                };
+                for item in lists::smart_members(c, &rule, account, &asked)? {
+                    found.entry(item).or_default().push((id, name.clone()));
+                }
+            }
+            for lists in found.values_mut() {
+                lists.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()).then(a.0.cmp(&b.0)));
+            }
+            Ok(found)
+        };
+        self.db.read(read).await
+    }
+
+    /// How many titles fit, and for each facet asked for its values with how many of them have each (the most common
+    /// first, the same ones by value, at most 500). The order, the page and the words of `asked` aren't looked at
+    /// beyond what picks the titles.
+    pub async fn told_facets(&self, asked: Asked, by: Vec<ToldFacet>) -> Result<Counted, Error> {
+        self.db.read(move |c| count(c, &asked, &by)).await
+    }
+
+    /// What this account reacted to each of these titles: 1 or -1. One it didn't isn't there.
+    pub async fn reactions_of(&self, account: i64, items: Vec<i64>) -> Result<HashMap<i64, i64>, Error> {
+        let read = move |c: &Connection| -> Result<_, Error> {
+            let sql = "SELECT item_id, value FROM item_reactions
+                       WHERE account_id = ?1 AND item_id IN (SELECT value FROM json_each(?2))";
+            let mut q = c.prepare_cached(sql)?;
+            let asked = params![account, serde_json::json!(items).to_string()];
+            Ok(q.query_map(asked, |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
         };
         self.db.read(read).await
     }
@@ -389,11 +728,14 @@ impl Library {
     /// Makes these entries all that a module's library holds. Each stays the item it was, by its path.
     pub async fn put_entries(&self, library: i64, entries: Vec<Entry>) -> Result<Vec<i64>, Error> {
         let now = crate::now();
-        let ids = self.db.write(move |tx| put(tx, library, &entries, now)).await?;
+        let done = self.db.write(move |tx| put(tx, library, &entries, now)).await?;
         self.core.library_changed(library);
+        self.emit_known(library, ItemChange::Removed, done.removed);
+        self.emit_known(library, ItemChange::Added, done.added);
+        self.emit_known(library, ItemChange::Changed, done.changed);
         // What is kept elsewhere for the items that went can go too.
         self.removed.notify_one();
-        Ok(ids)
+        Ok(done.ids)
     }
 
     /// Changes an item's name, year, module fields and kind. Scans keep what was set here. Gives the item's library
@@ -405,7 +747,7 @@ impl Library {
             .write(move |tx| {
                 let library = edit(tx, id, &change, now)?;
                 let rekinded = match &change.kind {
-                    Some(kind) => rekind(tx, id, kind, now)?,
+                    Some(kind) => rekind(tx, id, kind, false, now)?,
                     None => false,
                 };
                 Ok::<_, Error>((library, rekinded))
@@ -413,6 +755,33 @@ impl Library {
             .await?;
         self.items_changed(library, &[id]).await;
         Ok(rekinded.then_some(library))
+    }
+
+    /// Makes a title a film (`movie`) or a series (`show`) as an administrator says, and keeps it so: `kind` is locked,
+    /// which scans and modules leave alone. Gives the title's library when the kind changed, so it is looked up again.
+    pub async fn set_kind(&self, id: i64, kind: String) -> Result<Option<i64>, Error> {
+        let now = crate::now();
+        let (library, changed) = self
+            .db
+            .write(move |tx| {
+                let sql = "SELECT library_id, kind FROM items WHERE id = ?1";
+                let row = |r: &Row<'_>| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?));
+                let found = tx.prepare_cached(sql)?.query_row([id], row).optional()?;
+                let (library, was) = found.ok_or(Error::NotFound)?;
+                if !["movie", "show"].contains(&was.as_str()) {
+                    return Err(Error::invalid("kind", "Only a film or a series has its kind set."));
+                }
+                let changed = rekind(tx, id, &kind, true, now)?;
+                tx.execute(
+                    "UPDATE items SET locks = json_insert(locks, '$[#]', 'kind')
+                     WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM json_each(locks) WHERE value = 'kind')",
+                    [id],
+                )?;
+                Ok::<_, Error>((library, changed))
+            })
+            .await?;
+        self.items_changed(library, &[id]).await;
+        Ok(changed.then_some(library))
     }
 
     /// Takes one item out of its library, with what it holds. Files stay.

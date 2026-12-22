@@ -13,11 +13,12 @@ import { useSession } from '../session'
 import { LoadFailed, Row, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { AgeRows, ageOf, rulesOf, TimeRows, timeOf } from './limits'
+import { liveTvOf } from './limitsModel.ts'
 
 // What a kids' or guest account is held to, on its own device, where a parent may change the screen time and the age limit
 // with their PIN or password. Everything else about it is changed on a parent's own device.
 export function OwnLimits() {
-  const { http } = useSession()
+  const { http, server } = useSession()
   const mine = useReload(() => getMyLimits(http))
   useChanges(['me', 'accounts'], mine.reload)
   const [open, setOpen] = useState(false)
@@ -29,9 +30,33 @@ export function OwnLimits() {
       {!l ? (mine.failed ? <LoadFailed what={t('Your limits')} why={why(mine.failed)} retry={mine.reload} /> : <Spinner />) : <>
         <Row label={t('Highest age rating')}>{l.ages ? l.ages.age : t('No limit')}</Row>
         <Row label={t('Screen time today')}>{l.screenTime.allowanceSeconds === undefined ? minutes(l.screenTime.usedSeconds) : t('{used} of {all}', { used: minutes(l.screenTime.usedSeconds), all: minutes(l.screenTime.allowanceSeconds) })}</Row>
+        {(server.features ?? []).includes('liveTv') && <LiveTvRows mine={l} />}
+        <Row label={t('Most picture sent to this account')}>{streamText(l.stream)}</Row>
+        {l.stream?.away && <Row label={t('Away from home')}>{capText(l.stream.away)}</Row>}
         {open && <ParentDialog mine={l} close={() => setOpen(false)} saved={mine.reload} />}
       </>}
     </Section>
+  )
+}
+
+const capText = (c: { maxHeight?: number; maxBitrateKbps?: number }) => [
+  c.maxHeight ? t('{n}p', { n: c.maxHeight }) : '',
+  c.maxBitrateKbps ? t('{n} Mbps', { n: Math.round(c.maxBitrateKbps / 100) / 10 }) : '',
+].filter(Boolean).join(' · ') || t('No limit')
+// The server leaves it out altogether when there is no limit.
+const streamText = (stream: MyLimits['stream']) => (stream ? capText(stream) : t('No limit'))
+
+function LiveTvRows({ mine }: { mine: MyLimits }) {
+  const may = liveTvOf(mine.features)
+  const word = (on: boolean) => (on ? t('Allowed') : t('Not allowed'))
+  return (
+    <>
+      <Row label={t('Live TV')}>{word(may.liveTv)}</Row>
+      {may.liveTv && <>
+        <Row label={t('Channels made from libraries')}>{word(may.libraryChannels)}</Row>
+        <Row label={t('Antenna, cable and IPTV channels')}>{word(may.tunerChannels)}</Row>
+      </>}
+    </>
   )
 }
 

@@ -8,13 +8,13 @@ use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc};
 use serde::{Serialize, de::DeserializeOwned};
 
 use wms_config::Config;
-use wms_core::{Core, Feature, Happened, Limits, Playing, Showing};
+use wms_core::{Core, Feature, Happened, Limits, Playing, Showing, TaskState};
 use wms_diag::service::{self as diag, Diag};
 use wms_modules::{
-    Answer, ChannelKind, ModuleProblem, Modules, Person, Play, Server,
+    Answer, Cancel, ChannelKind, LibraryFolders, ModuleProblem, Modules, Person, Play, Server,
     host_api::{
         ActivityPut, Library, PlayStartKind, RatingValue, ServerInfo, StatsAccess, StatsCatalog, StatsDrives,
-        StatsHistory, StatsNow, StatsReport, StatsReportLibrary, User,
+        StatsHistory, StatsNow, StatsReport, StatsReportLibrary, TaskPatchState, User,
     },
 };
 
@@ -161,8 +161,8 @@ impl Server for ForModules {
                 None => wms_diag::service::home_address(self.listen).await,
             };
             let name = self.core.settings().await.map_err(problem)?.server_name;
-            // Nothing here looks logos up outside yet, so nobody was asked whether it may.
-            Ok(ServerInfo { address, name, version: env!("CARGO_PKG_VERSION").into(), logo_consent: false })
+            let logo_consent = self.library.logo_rows().agreed().await;
+            Ok(ServerInfo { address, name, version: env!("CARGO_PKG_VERSION").into(), logo_consent })
         })
     }
 
@@ -207,10 +207,12 @@ impl Server for ForModules {
         })
     }
 
-    fn library_folders(&self) -> Answer<'_, Vec<String>> {
+    fn library_folders(&self) -> Answer<'_, Vec<LibraryFolders>> {
         Box::pin(async move {
             let all = self.core.libraries_for_server().await.map_err(problem)?;
-            Ok(all.into_iter().flat_map(|l| l.folders).collect())
+            let told =
+                |l: wms_core::Library| LibraryFolders { id: l.id, kind: l.kind.word().into(), folders: l.folders };
+            Ok(all.into_iter().map(told).collect())
         })
     }
 
@@ -306,6 +308,26 @@ impl Server for ForModules {
         self.core.show_task(&format!("module.{module}.{key}"), now.map(showing));
     }
 
+    fn task(&self, module: &str, id: &str, now: ActivityPut, cancel: Option<Cancel>) {
+        let kind = format!("module.{module}.task/{id}");
+        self.core.show_task(&kind, Some(showing(now)));
+        self.core.shown_task_cancel(&kind, cancel);
+    }
+
+    fn task_ended(&self, module: &str, id: &str, how: TaskPatchState, result: Option<String>) {
+        let (core, kind) = (self.core.clone(), format!("module.{module}.task/{id}"));
+        let state = match how {
+            TaskPatchState::Failed => TaskState::Failed,
+            TaskPatchState::Cancelled => TaskState::Cancelled,
+            _ => TaskState::Done,
+        };
+        tokio::spawn(async move {
+            if let Err(error) = core.shown_task_ended(&kind, state, result).await {
+                tracing::error!(%error, kind, "how a module's task ended couldn't be kept");
+            }
+        });
+    }
+
     fn activity_failed(&self, module: &str, key: &str, why: &str) {
         let (core, kind, why) = (self.core.clone(), format!("module.{module}.{key}"), why.to_owned());
         tokio::spawn(async move {
@@ -338,6 +360,7 @@ pub fn listen(core: &Core, modules: &Modules) {
         }
         Happened::LibraryRemoved { id, kind } => {
             m.publish("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }));
+            m.libraries_changed();
         }
         Happened::Playing(n) => m.publish("activity.changed", serde_json::json!({ "playing": n })),
         Happened::LowPower(on) => m.set_low_power(*on),

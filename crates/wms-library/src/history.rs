@@ -3,7 +3,7 @@
 
 //! What an account watched, day by day: for itself, and for whoever looks after a child's or a guest's.
 
-use wms_core::Viewer;
+use wms_core::{Feature, Viewer};
 use wms_db::rusqlite::{Connection, params_from_iter, types::Value};
 
 use crate::activity::{LOGGED, SHOW_OF, day_number};
@@ -61,7 +61,7 @@ fn history(c: &Connection, viewer: &Viewer, account: i64, query: &HistoryQuery) 
     let mut filter = format!("i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND pl.account_id = ?");
     args.push(Value::Integer(account));
     if let Some(days) = query.days {
-        let first = jiff::Zoned::now().date().checked_sub(jiff::Span::new().days(i64::from(days.max(1)) - 1));
+        let first = jiff::ZonedDateTime::now().date().checked_sub(jiff::Span::new().days(i64::from(days.max(1)) - 1));
         filter.push_str(" AND pl.day >= ?");
         args.push(Value::Integer(first.map_or(0, day_number)));
     }
@@ -107,6 +107,7 @@ pub(crate) fn clear(c: &Connection, account: i64) -> Result<(), Error> {
 impl Library {
     /// What the viewer watched, the newest day first.
     pub async fn watch_history(&self, viewer: &Viewer, query: HistoryQuery) -> Result<History, Error> {
+        viewer.may(Feature::Activity)?;
         let viewer = viewer.clone();
         self.db.read(move |c| history(c, &viewer, viewer.account.id, &query)).await
     }

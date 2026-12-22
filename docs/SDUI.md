@@ -9,17 +9,7 @@ for film night or a row for one collection is a change on the server that
 every app picks up at once.
 
 This document is the contract: the model, every component and data source,
-what a client sends, what it is sent, and exactly how it must draw it. The
-same thing for tools:
-
-- [`sdui.schema.json`](sdui.schema.json): a JSON Schema of everything sent and
-  accepted, written from the code;
-- `GET /api/v1/sdui/catalog`: the catalogue as data, for editors;
-- [`pkg/sdui/conformance`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/README.md): fixtures that
-  pin the contract down case by case, for renderers' test suites.
-
-The Go library behind it is [`pkg/sdui`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/README.md): pure Go,
-standard library only, no HTTP and no storage.
+what a client is sent, and exactly how it must draw it.
 
 **Settings is not part of this.** Every app keeps its own Settings, built by
 hand. SDUI can link to it (a button, a navigation entry) and nothing more:
@@ -56,8 +46,7 @@ Settings entry.
   native.
 - **Rules a renderer can be tested against.** Sizes are abstract and resolved
   by the device profile; colours are theme tokens only; focus, states,
-  truncation, labels and pictures are specified here and pinned down by
-  fixtures.
+  truncation, labels and pictures are specified here.
 
 Two things were deliberately left out. There is no expression language:
 conditions are a fixed set of fields, because anything else is code an
@@ -76,7 +65,7 @@ built around its rules and every other device gets them for free.
 | A page scrolls one way and its rows scroll sideways. Nothing scrolls both ways, and scrolling regions don't nest. | The components are that shape: a `Page` of sections, `Shelf` rows inside it. The validator refuses a row inside a row, and anything after the one `NativeView` or below a `Grid` that never ends. |
 | Focus moves by direction, and guessing by geometry jumps between rows of different lengths. | Movement between sections follows the page's order and each group remembers its member; geometry is never used to pick a row. |
 | The edge of a television picture can't be relied on. | `layout.safeArea`: 60 points top and bottom, 90 at the sides, on the 1920×1080 canvas. |
-| It is read from the sofa. | `layout.text` is the television's type sizes (`tv.type` in themes/tokens.json: 57, 48, 38, 29, 25 points, and 76 for `display`) and cards are sized for three metres. |
+| It is read from the sofa. | `layout.text` is the television's type sizes (57, 48, 38, 29, 25 points, and 76 for `display`) and cards are sized for three metres. |
 | An Apple TV HD has little memory and a slow network stack. | A page is cut to `budget.maxSections`; only the first `budget.eagerSections` rows arrive with cards, 12 a row; the rest are fetched as they come near. |
 | A 4K poster in a 250-point card wastes all of it. | Every picture's address carries the width to ask for, from a short list of widths: 320 pixels for a poster on an HD, 640 on a 4K. |
 | There is no web view and no browser. | There is no web component; a button that opens a web page is not sent to a television. |
@@ -87,7 +76,7 @@ built around its rules and every other device gets them for free.
 
 | Term | What it is |
 |---|---|
-| **Page** | An ordered list of sections with an ID, a kind, a title. Authored; stored in `ui_config.json` when it differs from the built-in one. |
+| **Page** | An ordered list of sections with an ID, a kind, a title. Authored; stored when it differs from the built-in one. |
 | **Kind** | What a page is for: `home`, `library`, `detail`, `search`, `livetv`, `music`, `photos`, `books`, `games`, `collections`, `libraries`, `custom`. It decides the page's route and what its sources may refer to. |
 | **Section** | One component on a page: `{id, component, props, source, when, repeat, scope, locked, children}`. |
 | **Component** | A type from the catalogue, with properties. |
@@ -111,9 +100,6 @@ A page as an administrator writes it:
     { "id": "hero", "component": "Hero", "source": { "type": "featured" } },
     { "id": "jump", "component": "Shelf", "props": { "title": "Jump back in" },
       "source": { "type": "continueWatching", "media": "all" } },
-    { "id": "onnow", "component": "Shelf", "props": { "title": "On TV now" }, "scope": "wittytv",
-      "when": { "can": "liveTv", "feature": "live-tv" },
-      "source": { "type": "liveNow" } },
     { "id": "recent", "component": "Shelf",
       "props": { "title": "Recently added in {each}", "seeAll": "always" },
       "repeat": { "over": "libraries" },
@@ -124,40 +110,6 @@ A page as an administrator writes it:
       { "id": "jump", "component": "Shelf", "props": { "title": "Keep watching", "cardSize": "l" },
         "source": { "type": "continueWatching", "media": "watch" } } ] }
   ]
-}
-```
-
-What an Apple TV is sent for it (abridged; the whole of this and fifty more
-are in [`pkg/sdui/conformance/fixtures`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/fixtures/index.json)):
-
-```json
-{
-  "version": 1, "catalog": 2,
-  "page": { "id": "home", "kind": "home", "title": "Home", "icon": "home", "route": "/" },
-  "layout": { "formFactor": "tv", "class": "hd", "scale": 1, "breakpoint": "large",
-              "safeArea": { "top": 60, "right": 80, "bottom": 60, "left": 80 }, "focusEngine": true, "…": "…" },
-  "root": { "type": "Page", "id": "page", "props": { "title": "Home" }, "children": [
-    { "type": "Hero", "id": "hero", "focus": { "order": 1, "default": true },
-      "props": { "style": "billboard", "autoAdvanceSec": 8, "size": { "width": 1920, "height": 620 } },
-      "children": [ { "type": "Card", "id": "hero:101", "props": { "style": "hero", "title": "Film 1", "…": "…" } } ] },
-    { "type": "Shelf", "id": "jump",
-      "props": { "title": "Jump back in", "cardStyle": "progress", "cardSize": "m",
-                 "card": { "width": 420, "height": 236, "aspect": "16/9", "shape": "landscape" }, "total": 3 },
-      "children": [
-        { "type": "Card", "id": "jump:103", "focus": { "order": 2, "group": "jump" },
-          "action": { "type": "navigate", "to": "/item/103" },
-          "props": { "style": "progress", "shape": "landscape", "title": "Film 3", "subtitle": "1993",
-                     "progress": 0.42, "remaining": "1 hr 1 min left", "itemId": "103", "kind": "movie", "playId": "103",
-                     "image": { "url": "/api/items/103/backdrop?w=480", "width": 480, "height": 270, "aspect": "16/9", "kind": "backdrop" } } } ] },
-    { "type": "Shelf", "id": "recent-2", "state": "deferred",
-      "props": { "title": "Recently added in Shows", "cardStyle": "poster", "cardSize": "m",
-                 "card": { "width": 250, "height": 375, "aspect": "2/3", "shape": "poster" },
-                 "more": { "url": "/api/v1/sdui/pages/home/sections/recent-2/items?cursor=0" } } }
-  ] },
-  "personal": { "editable": true, "allow": ["reorder", "hide", "pin", "density", "cardSize", "defaultTab"],
-                "sections": [ { "id": "hero", "title": "Featured" }, { "id": "jump", "title": "Jump back in" } ],
-                "url": "/api/v1/sdui/pages/home/personal" },
-  "meta": { "etag": "W/\"sha256-…\"", "generatedAt": "2026-11-11T19:30:00Z", "source": "config", "configRevision": 7, "ttlSeconds": 60 }
 }
 ```
 
@@ -172,9 +124,9 @@ the result of the one before.
    that page from the configuration brings the built-in one back ("reset to
    default"). Pages with other IDs are the administrator's own.
 3. **The most specific page of the kind asked for wins.** For
-   `pages/library?library=3`: a page whose `match.library` is 3, else one
+   library 3's page: a page whose `match.library` is 3, else one
    whose `match.libraryKind` is that library's kind, else the page with no
-   match. For `pages/detail`: `match.mediaKind` (and `libraryKind`) likewise.
+   match. For a detail page: `match.mediaKind` (and `libraryKind`) likewise.
    Among equals, the administrator's page beats a built-in one.
 4. **The first variant whose condition holds replaces the page's sections.**
    Variants are tried in order; none holding, the page's own sections stand.
@@ -196,36 +148,14 @@ the result of the one before.
    section with nothing in it is left out, unless it says `"empty":
    "message"`.
 
-## What a client sends
-
-With every SDUI request, as query parameters or headers (the query wins):
-
-| Parameter | Header | Values |
-|---|---|---|
-| `platform` | `X-WMS-Platform` | `web` (default), `tvos`, `ios`, `android`, `androidtv`, `desktop`. |
-| `formFactor` | `X-WMS-Form-Factor` | `tv`, `phone`, `tablet`, `desktop`, `web`. Left out, it follows from the platform (tvos and androidtv: tv; ios and android: phone). |
-| `deviceClass` | `X-WMS-Device-Class` | `hd` (default) or `4k`, for a television. |
-| `views` | `X-WMS-SDUI-Views` | The native views it has for `NativeView`: `guide`, `photoTimeline`, `photoMap`, `coverFlow`. |
-| `viewport` | `X-WMS-Viewport` | The window in points: `1440x900`. Send it on anything that isn't a television, and ask again when the breakpoint changes. |
-| `locale` | `X-WMS-Locale` | A language tag; else the first of `Accept-Language`. |
-| `capabilities` | `X-WMS-Capabilities` | What the device has: `reducedMotion`, `touch`, `pointer`, `keyboard`, `hdr`. `reducedMotion` changes what is sent; all of them can be asked about by a condition. |
-| `preview` | `X-WMS-SDUI-Preview` | A preview token: see [Draft and preview](#draft-and-preview). |
-
-Who is asking (the profile, its kind, its limits and feature switches) the
-server knows from the sign-in. An invalid value is a 400 naming the
-parameter.
-
 ## The rendered document
 
-All keys are camelCase; fields marked *omit* are left out when empty. The
-Go types are `sdui.Document`, `sdui.Node`, `sdui.Action`, `sdui.Focus`.
+All keys are camelCase; fields marked *omit* are left out when empty.
 
 ### Document
 
 | Field | Type | Notes |
 |---|---|---|
-| `version` | int | `1`. A client refuses any other. |
-| `catalog` | int | The catalogue revision the tree was written for (8). A client built for another revision refuses it. |
 | `page` | PageInfo | `{id, kind, title, icon, route, variant, params}`. `route` is the page's place in the app; `params` what it was opened with, to send again with a refresh. |
 | `layout` | Layout | The [device profile](#device-profiles) the page was fitted to: lay out with these numbers. |
 | `theme` | ThemeScope, *omit* | `{scope, tokens}`: the page's theme scope and the colour tokens it overrides. |
@@ -265,26 +195,14 @@ A `navigate` action may carry `as: "layer"`: the page is shown over the current 
 
 Ignore an action type you don't know.
 
-A command's request is built from its catalogue entry: put the action's
-`item`, exactly as sent (`"5"`, `"show-5"`), in place of `{item}`,
-URL-escaped in the path and JSON-escaped in the body, where it always stands
-inside a string (`{"items":["{item}"]}`), so the body is JSON for any title.
-The routes take a show's `show-<n>` as they take a number: Watch later adds
-the show, `watched.set` and `watched.clear` mark every episode of it.
-
 A command may take more values: its catalogue entry lists them as `params`
-(`name`, `type` of `string`, `int`, `bool` or `ints`, `required`). The action's `params` give
-them by name, and each goes in place of `{name}` the same way: URL-escaped in
-the path, JSON-escaped inside the body's string. For an `int` parameter the
-string and its quotes are replaced by the number (`{"type":"save","slot":"{slot}"}`
-becomes `{"type":"save","slot":3}`), A `bool` parameter is replaced the same way by `true` or `false`, an `ints` one (a list of numbers, such as the profiles a Kids profile may see) by a JSON array (`[3,5]`), and an `object` one (a collection's rule) by a JSON object. A Form builds an `object` param from its controls named `<param>.<key>` (`rule.yearFrom`): each becomes a key of the object, a number field a number, an empty control no key, and a key ending `[]` (`rule.genres[]`) splits a comma-separated text into a list of texts. Either way the template is JSON. A
-parameter that wasn't given is an empty string. `rewind.open` and `controller.remap` have no request:
-the game player opens its own panels.
+(`name`, `type` of `string`, `int`, `bool`, `ints` or `object`, `required`). The action's `params` give
+them by name. A Form builds an `object` param from its controls named `<param>.<key>` (`rule.yearFrom`): each becomes a key of the object, a number field a number, an empty control no key, and a key ending `[]` (`rule.genres[]`) splits a comma-separated text into a list of texts. `rewind.open` and `controller.remap` are handled by
+the game player, which opens its own panels.
 
 ## Rules for renderers
 
-These are requirements. The conformance kit checks the ones that can be
-checked without pixels.
+These are requirements.
 
 ### Unknown and future things
 
@@ -311,7 +229,7 @@ checked without pixels.
 - **Breakpoints** are by the window's width: `compact` under 600 points,
   `medium` under 840, `expanded` under 1200, `large` from there.
   `layout.breakpoint` is the one the page was rendered for. When the window
-  crosses a breakpoint, ask for the page again with the new `viewport`.
+  crosses a breakpoint, ask for the page again with the new size.
 - **Grid columns**: `props.columns` is the count for the viewport sent. When
   the window changes without crossing a breakpoint, recompute:
   `max(minimum, floor((content + gap) / (card + gap)))`, where `content` is
@@ -367,14 +285,12 @@ error view with Retry; a 404 shows "This isn't available" with a way Home.
 
 `meta.refreshSec` says something the page shows is changing as it is looked
 at: a library being scanned ("Full rescan: 1,681 of 12,708 files"). Any of
-the server's data sources on any page may ask for it (Go:
-`SourceResult.RefreshSec`; a module's helper can't yet); the server sends the
+the server's data sources on any page may ask for it; the server sends the
 smallest any section rendered with the page asked for (2 seconds for a scan, never more than 300) and leaves the field
 out once nothing on the page is busy. Absent or 0 means don't. While a page
 or a layer that has it is open:
 
-- Ask for the page again (`/diff?since=` or the whole page, with the same
-  parameters) `refreshSec` seconds after the last answer arrived: never
+- Ask for the page again `refreshSec` seconds after the last answer arrived: never
   sooner, never two at once, and not while the app is in the background, the
   window or tab is hidden or the screen is locked. Coming back to it, ask
   once at once, then carry on. Stop when the page or layer closes, and when
@@ -402,7 +318,7 @@ The answer is a `SectionItems`:
 ```json
 { "version": 1, "section": "all",
   "items": [ { "type": "Card", "id": "all:161", "props": { "…": "…" } } ],
-  "next": "/api/v1/sdui/pages/library-movies/sections/all/items?cursor=96&library=1" }
+  "next": "…" }
 ```
 
 Append `items` to the section's children; ask `next` in turn; no `next`
@@ -414,8 +330,7 @@ own props as they are now. Never ask for the same cursor twice at once.
 
 - The server has already cut text to the device's limits
   (`layout.textLimits`): at a word where one is within 20 characters, with
-  an ellipsis. A renderer shortening text itself (it shouldn't need to) uses
-  the same rule, `sdui.Truncate`.
+  an ellipsis.
 - Each card style allows its title and subtitle a number of lines
   ([Card styles](#card-styles)); a synopsis on a card gets 2, on a hero
   slide 3; a `DetailHeader`'s title 2 and overview 4, with "More" to read
@@ -459,14 +374,14 @@ own props as they are now. Never ask for the same cursor twice at once.
   the colours derived from each override), `shape` (corner radii and the
   focus ring, in points) and `type` (typefaces and weights). A renderer
   draws from those and has no colour, corner or typeface of its own: see
-  [THEMES.md](THEMES.md#sdui-tokens) and the [table](#theme-tokens). A
+  [THEMES.md](THEMES.md) and the [table](#theme-tokens). A
   node's `tokens` are what its scope's palette has that the account's
   `tokens` don't; with the automatic theme they are its dark look's, so a
   client following the device takes `variants[scheme].modules[scope]`.
 
 ### Motion
 
-- With `layout.reducedMotion` (the client sent `capabilities=reducedMotion`)
+- With `layout.reducedMotion` (the client sent the `reducedMotion` capability)
   a `Hero` has no `autoAdvanceSec` and must not move by itself; cross-fades
   become cuts; placeholders don't pulse; focus effects keep their ring and
   drop their scale and parallax. A renderer also honours the system setting
@@ -477,7 +392,7 @@ own props as they are now. Never ask for the same cursor twice at once.
 ### Accessibility
 
 Every component's role and label derivation is in its entry under
-[Components](#components); the fixtures hold the exact strings. In short:
+[Components](#components). In short:
 
 - A card is a button (a link on the web) labelled with what its style
   shows, in the style's order, joined by ", ": `Film 3, 1993, 42 percent
@@ -493,9 +408,8 @@ Every component's role and label derivation is in its entry under
 
 Every component in the catalogue is drawn by every renderer: there is no
 negotiation, no optional component and no fallback. The server never sends a
-tree in place of another; a client built for a catalogue revision other than the
-document's `catalog` refuses the document. The only thing a client chooses is
-which native views it has for `NativeView` (`views=`); where it has none, the
+tree in place of another. The only thing a client chooses is
+which native views it has for `NativeView`; where it has none, the
 section's own children are sent in a `Stack`.
 
 ### Shell regions and what a page supplies to them
@@ -523,7 +437,7 @@ A Shelf with `focusGrow` scales the focused card up (1.45 on a television, 1.25 
 
 ### Pages the server serves for every app
 
-These pages are drawn from the server's own data by the same renderer as every other page; no app needs a screen of its own for them (an app that has a hand-built one may keep it, but it must open these routes through the renderer when a row or button names them). None is in the menu. Opened with `GET /sdui/pages/{page}?item=…&name=…` as the route table says.
+These pages are drawn from the server's own data by the same renderer as every other page; no app needs a screen of its own for them (an app that has a hand-built one may keep it, but it must open these routes through the renderer when a row or button names them). None is in the menu.
 
 | Route | Page | Opened about | What it holds |
 |---|---|---|---|
@@ -559,23 +473,9 @@ A books library's Books tab has a FilterBar with two more filters: `reading` (Re
 
 A Shelf, Grid or List with `empty: "message"` and nothing to show is drawn as an empty state: its `emptyText`, then the optional `emptyHint` (a line of advice) and the optional `emptyAction` (one button). The node has `state: "empty"` and props `emptyText`, `emptyHint` and `emptyAction`, where `emptyAction` is `{label, action}` and `action` is an ordinary action (navigate, native or a command, with `as: "layer"` and `confirm` as everywhere). The author gives the button a `when` condition, so only administrators are offered "Scan for changes" or "Add a games library" and everyone else sees the hint alone; the server has already applied it, so a client draws what it is sent. A page with no data should say what to do rather than draw a bare title: every client draws the empty state generically from these props, the same on every page. The built-in library pages for photos, books, games and other libraries offer an administrator `library.scan` (the library is the item).
 
-### The conformance kit
-
-[`pkg/sdui/conformance/fixtures`](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/fixtures/index.json) holds
-one JSON file per case: an authored page, a request, canned data, the
-document the server must send for them, and the *normalised layout* a
-renderer must make of that document (what is visible in what order, cards
-per row, card sizes, columns, the picture each card asks for, text and line
-limits, labels, focus order and default). A renderer's test suite reads the
-files, builds its views from `expected.document`, describes them in the
-normalised shape and compares with `expected.layout`. The
-[README](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/README.md) says how, for Swift, Kotlin and
-TypeScript. A renderer conforms when every fixture passes.
-
 ## Navigation
 
-`GET /api/v1/sdui/navigation` answers the main menu for the profile and
-device:
+The main menu for the profile and device:
 
 ```json
 { "version": 1, "formFactor": "phone", "etag": "W/\"nav-…\"", "items": [
@@ -599,7 +499,7 @@ device:
   `route`. `placement` maps a form factor to a placement or `hidden`.
 - **Settings is always there.** It can be moved; it can't be hidden, given a
   condition or left out: a navigation without it gets it at the end.
-- A profile's own order and hidden entries (`navigation/personal`) apply
+- A profile's own order and hidden entries apply
   here as they do to a page. Settings can't be hidden by a profile either.
 - For a profile that may rearrange, the answer carries `personal`, in the
   shape a page's has: `{editable, allow: ["reorder", "hide"], sections,
@@ -607,8 +507,7 @@ device:
   order, hidden ones included and marked, which is what "Arrange the menu"
   lists; the body it PUTs to `url` is `{order, hidden}`.
 
-The built-in navigation: Home, Search, Live TV (where the profile may watch
-it), the libraries (behind More on a phone; one "Libraries" entry on a
+The built-in navigation: Home, Search, the libraries (behind More on a phone; one "Libraries" entry on a
 television), Collections, You and Settings.
 
 ## Personalisation
@@ -622,7 +521,7 @@ everything it needs to offer "Customise" without knowing the page:
                 { "id": "hero", "title": "Featured", "hidden": true },
                 { "id": "onnow", "title": "On TV now", "empty": true },
                 { "id": "setup", "title": "Notice", "locked": true } ],
-  "density": "compact", "url": "/api/v1/sdui/pages/home/personal" }
+  "density": "compact", "url": "…" }
 ```
 
 `sections` are the page's top-level sections in the profile's order, hidden
@@ -635,12 +534,9 @@ hide and pin what isn't `locked`, and PUTs the result to `url`:
   "density": "compact", "cardSize": { "recent-1": "l" }, "defaultTab": { "views": "artists" } }
 ```
 
-- `GET`, `PUT` and `DELETE` on `pages/{page}/personal` and
-  `navigation/personal`. Only ever the caller's own.
 - Who may: any profile whose **`editLayout`** feature switch is on (it is by
   default; whoever manages a profile can turn it off with the other
-  parental switches: [PROFILES.md](PROFILES.md)), unless the server's
-  `personalisation.disabled` is set. Otherwise `editable` is false, `PUT`
+  parental switches: [PROFILES.md](PROFILES.md)), unless the server has personalisation off. Otherwise `editable` is false, `PUT`
   answers 403 and what was stored is ignored, not deleted.
 - A page says what may be changed with `"personal": {"allow": [...]}`; an
   empty list is nothing. A section with `"locked": true` can't be hidden or
@@ -648,11 +544,6 @@ hide and pin what isn't `locked`, and PUTs the result to `url`:
 - `density` is `compact`, `comfortable` or `spacious`: spacing at three
   quarters, as the device has it, or at five quarters. `cardSize` is `s`,
   `m` or `l` for a section.
-- The arrangement lives with the profile's other interface choices (the
-  same store `/api/v1/me/ui` reads, under `sdui`) and goes when the profile
-  does. Home's order and hidden rows from before pages were server-driven
-  carry over: the built-in Home's sections have the same IDs.
-
 ## Profiles with limits
 
 Titles are one half of a profile's limits ([PROFILES.md](PROFILES.md)), and
@@ -672,8 +563,8 @@ like the built-in ones.
 | For the profile | Conditions that are false | And |
 |---|---|---|
 | Games off | `can: games`; features `game-metadata`, `game-controller-profiles`, `game-settings`, `custom-game-cores`, `standalone-emulators`; modules `wittyplay`, `wittycouch`, `wittyrigs` | Games libraries are in no page, row or navigation entry; `continuePlaying` is empty. |
-| Live TV off | `can: liveTv`; features `live-tv`, `live-tv-stream-tokens`, `tv-favourites`, `tv-reminders`, `recordings`; modules `wittytv`, `wittytuner` | `liveNow` and channel search are empty; the built-in Live TV entry is not in the navigation. |
-| Recording off | `can: recordings`; feature `recordings` | `recordings` is empty. |
+| Live TV off | `can: liveTv`; features `live-tv`, `live-tv-stream-tokens`, `tv-favourites`, `tv-reminders`, `recordings`; modules `wittytv`, `wittytuner` | Channel search is empty. |
+| Recording off | `can: recordings`; feature `recordings` | |
 | Watch parties off | `can: syncplay`; feature `syncplay` | No **Watch party** button. |
 | Playing on other devices off | `can: remoteControl`; feature `remote-protocol` | No **Play on…** button. |
 | Downloads or sharing off | `can: downloads`, `can: sharing` | No **Download** or **Share** button. |
@@ -693,10 +584,7 @@ message, nextAt}` (when there is time again, Unix seconds) for an app to show,
 and a section with `"when": {"flag": "screenTimeUp"}` is shown. The player is
 the app's own screen, so there is no page to refuse: the playback routes
 answer 403 with `code: "screen-time"`, as they do for any app. While there is
-time left nothing in a page changes with the clock, so its ETag holds; ask
-`GET /me/screen-time` for the time left.
-
-Every 0.9 server does all this.
+time left nothing in a page changes with the clock, so its ETag holds.
 
 ## How a row chooses its cards
 
@@ -761,24 +649,16 @@ nor added to a library's time. Nothing leaves the server.
 
 **Likes.** `liked` is what the profile gave a thumbs up (the like button on
 songs, videos and any title), most recently liked first, narrowed by
-`media` like `continueWatching`. It is the server's favourites; a TV
-channel's favourites are `liveNow`'s `favourites`.
+`media` like `continueWatching`. It is the server's favourites.
 
 **What there is no source for.**
 
 - *Playlists* are collections: a list someone made or a rule (the server's
   smart playlists). `collection` gives one, `collections` all of them, and a
   row can be repeated over them. There is no separate playlist store.
-- *Cast and crew.* The library keeps no people: a film's metadata keeps its
-  director as one line of text (in `title_meta`), and nothing of its cast.
-  The metadata lookups read the credits only to find that director. A
-  `people` source (an item's cast, the titles with someone in them) needs
-  people stored with each title, and every title looked up again to fill
-  them, so it isn't offered rather than made up from one line of text.
-
 ## Cast and crew
 
-Catalogue revision 5 adds who is in a title and who made it. Every built-in
+Every built-in
 film, show and episode page has a `Credits` section right under its header
 (under the synopsis), and a person's page shows their picture, dates,
 biography and their titles in this library.
@@ -860,11 +740,10 @@ corners, finish, type set, density and motion it wears, how its Home starts, and
 of changes to pages that the server makes itself. There are fourteen, the same on every
 app: `lumen` (the default), `rail`, `stage`, `aero`, `classic`, `classicCable`,
 `classicSatellite`, `compact`, `paper`, `marquee`, `crossbar`, `bigpicture`,
-`dashboard` and `retro`. `GET /sdui/experiences` has each as data (the reference table
-[Experiences](#experiences-1) below is written from the same files,
-`pkg/sdui/experiences/*.json`).
+`dashboard` and `retro`. The reference table
+[Experiences](#experiences-1) below lists them.
 
-**`wire`: the layout a chooser draws.** Each experience in `GET /sdui/experiences` has `wire`, a map from form
+**`wire`: the layout a chooser draws.** Each experience has `wire`, a map from form
 factor (`tv`, `phone`, `tablet`, `desktop`, `web`, `headset`) to the layout in a few words, so a picker shows the
 layout a person is choosing and not only its colours (the existing `preview` is the colour swatch). It is worked
 out from the experience's own data (its menu on that form factor, its page changes, its effects), never written
@@ -885,8 +764,7 @@ revision change. Each is `{nav, open?, style, home, cards, dock?, brand, finish}
 On a desktop window the fourteen are: Lumen top/hero, Rail rail/banner, Stage top/hero, Aero top (gloss)/hero,
 Classic side (open)/hero, Classic Cable top (cable)/list, Classic Satellite top (bevel)/hero, Compact rail/list,
 Paper top (under)/banner, Marquee top/carousel, Crossbar none/cross, Big picture top/tiles, Dashboard
-rail/widgets, Retro top (tele)/list. Compact and Dashboard are a side menu on a television. Conformance:
-`pkg/sdui/conformance/experience-wire-table.json` lists every wire.
+rail/widgets, Retro top (tele)/list. Compact and Dashboard are a side menu on a television.
 
 **An experience is not a theme.** Colour belongs to the theme (see
 [THEMES.md](THEMES.md)); each experience only names the theme it wears unless one is
@@ -895,20 +773,12 @@ theme, built in or imported.
 
 **What decides it.** In order: what an administrator *requires* of the profile; the
 profile's own choice for the device; the administrator's default for the form factor;
-`lumen`. Requirements (`PUT /sdui/config/experience`, body `{default, allowed,
+`lumen`. Requirements (`{default, allowed,
 required: {everyone, kids, profiles: {"<id>": ...}}, profileThemes}`) are `{experience,
 theme}`, either part or both, for everyone, for every kids profile or for one profile;
 the most specific wins part by part. The server stamps each with who set it and when.
-A required look is sent finished: `GET /sdui/experience` answers `choice.required`
-(`{value, by, at, scope}`) and `editable: false`, `PUT /sdui/experience` answers 403, and
-the theme engine's `look` has `requiredExperience` and `requiredTheme`, so every client
-shows it locked ("Required by Willow"). `allowed` limits what profiles may pick and never
-overrides a requirement. Each profile chooses its own for each device
-(`PUT /sdui/experience {experience}`; `DELETE` to follow the server again). An app names
-itself with `device=` (or `X-WMS-Device`): a stable name of its own, letters, digits, `-`
-and `_`, never anything that identifies the hardware. `experience=` (or `X-WMS-Experience`)
-on a page, the navigation or the theme draws that one request with another experience, so
-an app can show a look before it is chosen; a requirement wins over it.
+`allowed` limits what profiles may pick and never
+overrides a requirement. Each profile chooses its own for each device.
 
 **What a client is sent.** Every page carries `layout.shell` and the navigation carries
 `shell`: `{experience, nav, overlay, size, open, drawer}`. `nav` is the menu's style
@@ -929,11 +799,11 @@ edges.
 (`brand`, `nav`, `search`, `profile`, `clock`, `dock`, `legend`, `hero`), each with a
 `position` and `visible` (and the hero a `style`); the experience sets them, the
 administrator overrides them for everyone (`placements` in the policy, by experience) and a
-profile for its own device (`PUT /sdui/placements`), and the server sends the merged result in
+profile for its own device, and the server sends the merged result in
 `layout.shell.placements`, so a renderer only draws it. The menu and You are locked: they can't
 be hidden, so Settings and the way out are always there. Page sections are arranged by the
 page's own personalisation (reorder, hide, pin, density, card size). The layout editor is each
-app's own and drives these routes and `personal`.
+app's own and drives `personal` and these placements.
 
 **What the server does for the app.** An experience's changes to pages are made in the
 document with the catalogue's own components: a renderer that follows the document draws
@@ -941,8 +811,7 @@ every experience with nothing more. Where it asks, a Hero becomes a `Carousel` (
 Home becomes a `CrossBar` of its rows (`crossbar`) or a `WidgetGrid` (`dashboard`), rows
 and grids become lists (`compact`, `classicCable`, `retro`), films' and shows' cards take
 the experience's card style (`plate`, `landscape`, `tile`, `block`), headings take its
-heading style (`band`, `underline`) and See all becomes a row's last card. The conformance
-kit has a case for every experience (`exp-*.json`).
+heading style (`band`, `underline`) and See all becomes a row's last card.
 
 The theme engine's `look` carries the rest an experience brings: `effects` (glass, gloss,
 glow, texture and bevel, each `none`, `subtle` or `full`), `shape`, `type` set, `density`,
@@ -952,28 +821,21 @@ glow, texture and bevel, each `none`, `subtle` or `full`), `shape`, `type` set, 
 
 Every module carries its part of the apps in its own release, as data: its
 pages, rows on the built-in pages, named sections of its own, the data
-sources its helper answers, views of its own for `NativeView`, menu entries,
-settings and theme scope. The server checks them against this catalogue
-before a module is used and merges them in: a module's pages come after the
-administrator's and before the built-in ones, its rows go only into built-in
-pages, its menu entries sit before Settings unless the administrator placed
-them, and its components reach an app as the catalogue's own. An app draws a
-module's work with nothing of the module's. [SDUI for modules](SDUI-MODULES.md)
-is the whole contract.
+sources it answers, menu entries and theme scope. The server checks them
+against this catalogue before a module is used and merges them in: a module's
+pages come after the administrator's and before the built-in ones, its rows go
+only into built-in pages, its menu entries sit before Settings unless the
+administrator placed them, and its components reach an app as the catalogue's
+own. An app draws a module's work with nothing of the module's.
 
 ## Theme scopes
 
 Colours come from the theme engine ([THEMES.md](THEMES.md)); a page never
-holds one. A page or a section may say which **scope** it belongs to:
-
-```json
-{ "id": "onnow", "component": "Shelf", "scope": "wittytv", "source": { "type": "liveNow" } }
-```
+holds one. A page or a section may say which **scope** it belongs to.
 
 A scope is a module's ID (`wittytv`, `wittymusic`, `wittyplay`) or a name
 of the administrator's own (`family`, `evening`). The colour overrides set
-for it with `PUT /api/v1/theme/modules/{scope}` (the theme engine's module
-overrides, which accept any well-formed name) are sent as the node's
+for it are sent as the node's
 `tokens`, and as `document.theme.tokens` for a page's scope. Items carry
 their own scope too: a channel's card is in `wittytv` wherever it appears.
 A scope with no overrides changes nothing.
@@ -990,258 +852,11 @@ where `to` is a route in the app or an `http(s)` address (opened in the
 browser; dead where there is none). Raw HTML is shown as the characters it
 is. The validator refuses a link that is neither.
 
-## HTTP API
-
-Every route is under `/api/v1/sdui`, on every 0.9 server. Route by route:
-[CLIENT-API.md](CLIENT-API.md#server-driven-ui) and `docs/openapi.json`.
-
-### For every app
-
-| Route | What it does |
-|---|---|
-| `GET /sdui/catalog` | The catalogue, as data. `ETag`. |
-| `GET /sdui/navigation` | The main menu for this profile and device. `ETag`. |
-| `GET /sdui/pages/{page}` | A page, rendered. `{page}` is a kind (`home`, `library`, `detail`, `search`, ...) or one page's ID. `ETag`; 304 with `If-None-Match`. 404 for a page, library or title that isn't there or isn't this profile's to see. |
-| `GET /sdui/pages/{page}/diff?since=<etag>` | Patches from the render the client has, or the whole document. |
-| `GET /sdui/pages/{page}/sections/{section}/items?cursor=` | A page of a section's items. The address comes from the page. |
-| `GET`, `PUT`, `DELETE /sdui/pages/{page}/personal` | The profile's own arrangement of a page. |
-| `GET`, `PUT`, `DELETE /sdui/navigation/personal` | And of the main menu. |
-| `GET /sdui/topshelf` | [Top Shelf](#top-shelf) content for a tvOS extension. |
-
-Which page a route in the app is, and with which parameters, is the
-[Routes](#routes) table, also in the catalogue: a renderer needs one router
-driven by it, not a screen per route.
-
-Responses carry `Cache-Control: private, no-cache` and an `ETag` that is
-the same for every request that renders the same tree. Send it back as
-`If-None-Match`.
-
-### Diffs
-
-`GET /sdui/pages/{page}/diff?since=<etag>`, with the same parameters as the
-page, answers 304 when `since` is current; `{"etag", "since", "patches":
-[...]}` when the server still has the render `since` names (it keeps each
-account's last 6, at most 128 in all, 32 or 12 on a small machine; in
-memory); `{"etag", "document": {...}}` otherwise. See
-[Patch protocol](#patch-protocol).
-
-### The editor's contract
-
-Everything an editor needs is data; it hard-codes nothing about components.
-
-| Route (administrators only) | What it does |
-|---|---|
-| `GET /sdui/catalog` | Components, card styles, sources, conditions, page kinds, icons, device profiles: each with label, description, icon, category and, for every property, type, label, help, default, choices, range and where it applies. Build the palette and the property forms from it. |
-| `GET /sdui/config/pages` | Every page in force with its `source`: `builtin`, `changed` or `custom`. `?target=draft` for the draft's. |
-| `GET /sdui/config/pages/{id}` | The page as authored, the built-in page it would reset to, and the validator's issues. |
-| `PUT /sdui/config/pages/{id}` | Save one page. |
-| `DELETE /sdui/config/pages/{id}` | Reset a built-in page to default, or delete one of your own. 404 for a page that is in neither. |
-| `GET`, `PUT`, `DELETE /sdui/config/navigation` | The navigation; DELETE resets it. |
-| `POST /sdui/validate` | Check `{"page"}`, `{"navigation"}` or `{"config"}` without saving. With `?target=draft` a navigation may name the draft's pages. |
-| `GET /sdui/presets`, `POST /sdui/presets/{id}/apply` | The gallery; apply a page preset. |
-| `GET`, `PUT`, `DELETE /sdui/draft`, `POST /sdui/draft/publish`, `POST /sdui/draft/preview` | The draft. |
-| `GET /sdui/export`, `POST /sdui/import` | A page or the whole configuration as a file. |
-| `GET`, `PUT /sdui/config`, `GET /sdui/config/history`, `GET /sdui/config/diff`, `POST /sdui/config/rollback/{rev}` | The whole file, its last 10 revisions, what differs between two (`{from, to, fromDraft, toDraft, changes}`; for the draft, the revision it was begun from with `toDraft: true`), and going back. |
-
-**Saving.** A change to the published configuration needs `If-Match` with
-the ETag it was made against: 428 without, 412 when someone saved in
-between (read again, redo the change). With `?target=draft` the change goes
-to the draft instead and `If-Match` is optional.
-
-**Validation.** A refused save answers 400 with every problem:
-
-```json
-{ "error": "the UI configuration has 2 problem(s): …", "issues": [
-  { "path": "/pages/night/sections/0/props/cardStyle", "severity": "error",
-    "message": "\"postr\" is not a choice for cardStyle; the choices are auto, poster, landscape, …",
-    "fix": "Did you mean \"poster\"?" },
-  { "path": "/pages/night/sections/0/source/library", "severity": "error",
-    "message": "$item means nothing on a custom page",
-    "fix": "A custom page has no variables; write the value itself." } ] }
-```
-
-`path` locates the problem in what was sent; `message` says what is wrong
-in words; `fix` says what to do. `severity` `warning` doesn't stop a save
-(a grid that isn't last, a repeated row that never uses `$each`).
-
-#### Draft and preview
-
-`ui_config.draft.json` is a second configuration nobody is shown. Any page,
-navigation, preset or import route with `?target=draft` writes to it (it
-starts as a copy of the published one). `POST /sdui/draft/preview` answers
-`{"token", "expiresAt"}`: a random token, good for two hours, **for the
-administrator who asked and nobody else**. That administrator's apps send
-it as `preview=<token>` (or `X-WMS-SDUI-Preview`) with the page and
-navigation routes and are served the draft, with `meta.source: "draft"`, on
-a real phone or television. Anyone else sending it gets 403. `POST
-/sdui/draft/publish` applies the draft to the configuration, as a new
-revision, and ends every preview; `DELETE /sdui/draft` throws it away.
-
-**Publishing merges.** The draft remembers the published revision it was
-begun from (`baseRevision`). Publishing does not copy the draft over what is
-published: it takes what the draft changed since that revision, item by item
-(each page by ID, the navigation, the theme, the personalisation switch), and
-applies it on top of what is published now, so a change published after the
-draft was begun is kept. When the draft and what was published since changed
-the same item in different ways the answer is 409, nothing changes, and the
-body names them: `{"error", "conflicts": ["/pages/home", "/navigation"],
-"baseRevision", "currentRevision"}`. The editor reloads both, shows them, and
-publishes again with `?prefer=draft` (the draft's version of those items
-wins) or `?prefer=published` (what is published stays; the draft's other
-changes still go in), or edits the draft. When the revision the draft was
-begun from is no longer among the 10 kept, `conflicts` is `["/"]` and only
-`prefer=draft` publishes (the draft as it is). `If-Match` keeps its meaning:
-the draft's ETag.
-
-#### Presets, import and export
-
-`GET /sdui/presets` lists [ready-made pages and sections](#presets). A page
-preset is applied in one step (`POST /sdui/presets/{id}/apply`), then
-edited like any page; a section preset is a section for the editor to drop
-into a page. `GET /sdui/export?page=<id>` (or without `page`, everything)
-answers a file `{"format": "wittymedia-ui", "formatVersion": 2, "kind":
-"page" | "config", ...}`; `POST /sdui/import` takes one, into the draft
-unless `target=published`. `dryRun=1` reports the issues and what would
-change, and changes nothing.
-
-### `ui_config.json`
-
-In the data folder. It holds only what an administrator changed:
-
-```json
-{
-  "version": 2, "revision": 7, "updatedAt": "2026-11-11T14:00:00Z", "updatedBy": "owner",
-  "theme": { "tokens": { "accent": "#FF8800" }, "modules": { "wittytv": { "accent": "#2A6FDB" } } },
-  "navigation": { "items": [ { "id": "home", "type": "page", "page": "home" } ] },
-  "pages": { "home": { "id": "home", "kind": "home", "title": "Home", "sections": [] } },
-  "personalisation": { "disabled": false }
-}
-```
-
-- **Strict.** Unknown fields and trailing data are refused; at most 16 MiB
-  and 200 pages; each key under `pages` is its page's `id`; a page with a
-  built-in page's ID must be of the same kind. Every page and the
-  navigation go through the validator; theme tokens must be colour tokens
-  themes have, with colour values.
-- **Revisions.** Every save is a new `revision`, written atomically, with a
-  copy of each of the last 10 in `ui_config.history/`. Rolling back makes an
-  old one current as a new revision.
-- **Edited by hand.** Changing the file while the server runs is fine: on
-  the next read it is validated and saved as a new revision (`updatedBy:
-  "file on disk"`). One that doesn't validate is kept as
-  `ui_config.json.bad` and the last good configuration stays in force.
-
-## How the web client uses it
-
-The web app (`web/src/sdui`), which the desktop app shows unchanged in its
-own window, is one of the three renderers.
-
-- **When.** It resolves every address through the [Routes](#routes) table
-  (`routes.ts`): an address that is a page is asked for and drawn; anything
-  else is one of the app's own screens. The side menu, the top bar, a
-  phone's bottom bar and TV mode's top menu are drawn from
-  `GET /sdui/navigation`.
-- **What it says it is.** `platform` `web` (or `desktop`
-  inside the desktop app), and a form factor from the window: TV mode is
-  `tv` (`deviceClass` by the screen), a window under 600 points is `phone`,
-  a touch screen under 1200 is `tablet`, anything else `web` or `desktop`.
-  It sends `viewport`, `locale`, `capabilities` (`reducedMotion` from the
-  system setting) and `views=guide,photoTimeline,photoMap,coverFlow`, and
-  asks again when the window crosses a breakpoint.
-- **The layout step.** `model.ts` turns a document into a tree of views:
-  what each component draws, its line limits, card sizes, placeholders,
-  role and label. The React components (`render/`) take their props from
-  those views, and the same step, described in the conformance kit's shape,
-  is what `model.test.mjs` runs against every fixture in
-  `pkg/sdui/conformance/fixtures`.
-- **Sizes.** Card widths, grid columns, section gaps and spacing steps are
-  the document's (`props.card`, `layout`), set as CSS custom properties on
-  the page; a television's page is laid out on its 1920-point canvas and
-  scaled to the window. Type sizes follow the app's own scale for each text
-  role, which grows with the reader's browser setting. Colours are the
-  theme's variables; a node's `tokens` override them for its subtree.
-- **Keeping pages.** A page is kept with its ETag and shown at once on the
-  way back to it, then asked for through `/diff?since=`; patches are
-  applied to the kept tree (`patch.ts`), and anything that doesn't apply
-  drops it. It is asked for again after `meta.ttlSeconds` while the tab is
-  visible, and after a command or a change to the profile's arrangement.
-  With `meta.refreshSec` (a scan counting up) it is asked for again that
-  many seconds after each answer while the tab is visible, as soon as it
-  shows again, and quietly: no placeholders, scroll and focus kept
-  (`refresh.ts`). When it settles, the first row whose words changed is read
-  out once through the polite live region; a layer does the same and stops
-  when it closes.
-  Rows that had been filled or paged stay filled when the page comes again.
-- **Focus.** Tab order is the document's order. In TV mode, and with a
-  game pad or arrow keys anywhere, `focus.ts` decides where an arrow goes
-  from `focus.order` and the groups: along a row and stopping at its ends,
-  by row and column in a grid with the column count as drawn, up and down
-  to the previous or next stop and the member it was left on. Focus starts
-  on `focus.default`.
-- **Actions.** `navigate` is a link; `play` asks what the item is and
-  starts the app's own player for it (video, disc with its menus, audio as
-  the album from that track, reader, game); `native` opens Settings, the
-  guide, You, the share dialog, the device picker, a watch party or a
-  download; `external` opens a new tab; `command` calls the route in
-  [Commands](#commands) and asks for the page again; `selectTab` and the
-  filter bar change the address's query, so Back undoes them.
-- **Native views.** `guide` is the guide's grid, `photoTimeline` and
-  `photoMap` the photo library, `coverFlow` the music library's cover flow.
-  A module's view (`<module>.<name>`) is drawn by its web bundle, and the
-  app sends the views of the bundles in use with its own
-  ([Modules in server-driven UI](SDUI-MODULES.md#what-apps-need-to-do)).
-- **Experiences.** The frame follows the navigation's `shell`, whatever the
-  experience (see [Experiences](#experiences)). The app names itself with `device=`, a
-  random name kept in the browser. Settings, Appearance offers the experiences,
-  themes and Import a theme; Settings, Pages & menu, Experiences is the
-  administrator's `config/experience`, with the required looks.
-- **Modules.** Their settings are under Settings, Module settings, drawn
-  with Settings' own rows; their pages of the app's own (`/m/...`) and their
-  views take the module's colours where its palette differs from everyone's.
-- **Where the app's own screens stand in.** A game's page, a book's front
-  page, a photo, a radio station, a creator's channel and the short-video
-  feed are not in the model. When the catch-all built-in `library` or
-  `detail` page is what the server answers for one of those, the web app
-  shows its own screen for it (`native.ts`); a page an administrator wrote
-  for such a library or title is drawn as written. Under a title's header
-  the app adds what the model has no component for: the credit a metadata
-  source asks for, the file's technical facts, a disc's titles and extras,
-  and, for administrators, artwork, details and refresh (for a show also
-  "Find intros and credits"). Above a show's episodes is the Cards or
-  Playlist switch (an administrator's choice is kept for the show).
-- **The app's own tools.** Under the title of a library of films or shows:
-  Filters with every filter of the app's Filters panel (the page passes
-  them on: `series`, `kind`, `disc`, `minRating`, `audio`, `subtitle`,
-  `format`, `edition`, `search`, `seed` beside the filter bar's own),
-  saving a view and the saved views, and for administrators Select (to
-  edit titles together), Categories, Fix matches and Scan. A music library
-  has Play all, Songs and Playlists (those two open the app's own music
-  page on that tab) and Scan; Collections has New collection; a collection
-  has Play all, Edit, Remove titles and Delete (`extras/PageTools.tsx`).
-- **Customise and the editor.** `document.personal` drives "Customise this
-  page"; the menu's `personal` drives "Arrange the menu" in Settings,
-  Appearance. The administrator's editor is Settings, Pages & menu, built
-  from `GET /sdui/catalog`. Both are described for the people using them in
-  [PAGES.md](PAGES.md).
-- **What carried over.** Home's order and hidden rows (`/me/ui` `home`) are
-  read by the server. The web app's own menu arrangement (`/me/ui` `nav`)
-  is moved once: its order and hidden entries become `navigation/personal`,
-  how the menu is drawn (grouping, overflow, folding) stays a choice of the
-  web app's own (`navLook`), and the old record is removed.
-
 ## Top Shelf
 
-`GET /sdui/topshelf` answers what a tvOS Top Shelf extension shows: what
+The tvOS Top Shelf extension shows what
 the profile was in the middle of, then what is new in the first libraries
 it may open.
-
-```json
-{ "version": 1, "style": "sectioned", "expiresInSec": 900,
-  "sections": [ { "title": "Continue watching", "items": [
-    { "id": "12", "title": "Film 3", "shape": "wide", "progress": 0.4,
-      "image": { "url": "/api/items/12/backdrop?w=908", "width": 908, "height": 512, "aspect": "16/9" },
-      "displayRoute": "/item/12", "playRoute": "/watch/12" } ] } ] }
-```
 
 At most 4 sections of 10 items: the extension has seconds and little
 memory. `shape` is `poster`, `wide` or `square`, the three tvOS has, and
@@ -1250,19 +865,9 @@ memory. `shape` is `poster`, `wide` or `square`, the three tvOS has, and
 `displayRoute` and `playRoute` wrapped in the app's own URL scheme. It has
 an `ETag`; ask again after `expiresInSec`.
 
-Between those, a module may have rows of its own: a source it declares with
-`"topShelf": true` ([SDUI-MODULES.md](SDUI-MODULES.md#top-shelf)) is asked
-for 10 items, with no parameters, and becomes a row titled with the source's
-`title` (its `label` when the title has a placeholder). At most two such rows,
-in the order of the modules and their files; a source that fails or has
-nothing gives none, and a module the profile is kept from gives nothing. The
-items are checked as on any page. The extension draws them like the rest:
-nothing new for it to know.
-
 ## Patch protocol
 
-`Diff(old, new) []Patch` and `Apply(doc, patches)` are an ID-keyed tree
-diff. Nodes are matched by `id`.
+Patches are an ID-keyed tree diff. Nodes are matched by `id`.
 
 | `op` | `path` | Payload | Meaning |
 |---|---|---|---|
@@ -1270,7 +875,7 @@ diff. Nodes are matched by `id`.
 | `remove` | `#<id>` | | Remove the node and its subtree. |
 | `replace` | `#<id>` | `node` | Replace every field of the node **except `children`**. |
 | `replace` | `/root` | `node` | Replace the whole tree. |
-| `replace` | `/page`, `/layout`, `/theme`, `/personal`, `/screenTime`, `/catalog`, `/meta` | `value` | Set the document-level field; `null` clears it. |
+| `replace` | `/page`, `/layout`, `/theme`, `/personal`, `/screenTime`, `/meta` | `value` | Set the document-level field; `null` clears it. |
 | `move` | `#<parentId>/children/<n>` | `from: "#<id>"` | Move a child of the same parent to index `n`. |
 
 Patches apply in order; indices refer to the children as they stand after
@@ -1289,10 +894,6 @@ for p in patches:
     move:    c = parentOf(p.from).children.remove(p.from); find(id).children.insert(index, c)
 ```
 
-`Canonical(doc)` is the document as JSON with keys sorted, no white space,
-and without `meta.generatedAt` and `meta.etag`; `ETag(doc)` is `W/"sha256-`
-+ the first 32 hex digits of its SHA-256 + `"`.
-
 ## Performance and limits
 
 - **Only what is on the page is read.** A section's source is one or two of
@@ -1302,14 +903,6 @@ and without `meta.generatedAt` and `meta.etag`; `ETag(doc)` is `W/"sha256-`
 - **Small payloads.** A television gets 4 filled rows of 12 cards (6 of 20
   on a 4K one) and fetches the rest as they are approached; text is cut to
   the device's limits; pictures are asked for at the size they are drawn.
-- **Renders are kept briefly.** The same request from the same profile
-  within 3 seconds (a page and its diff, an app starting up) is one render.
-  Longer would need a version number for the library's data, which the
-  store does not have; `ETag` and 304 make the repeat cheap for the client
-  either way. A profile's own change to its arrangement drops its kept
-  renders at once.
-- **Bounded memory.** Renders kept for diffs, recent renders and preview
-  tokens are capped, lower on small machines.
 - **Limits on what is authored**: see [Limits](#limits).
 
 ## Security
@@ -1327,49 +920,15 @@ and without `meta.generatedAt` and `meta.etag`; `ETag(doc)` is `W/"sha256-`
   wrote to name a library outright.
 - **Buttons follow the profile's feature switches**: a profile that may not
   download or share isn't offered either.
-- **Configuration is for administrators**, with `If-Match` against lost
-  updates. A profile's arrangement is written only by that profile, only
+- **Configuration is for administrators**. A profile's arrangement is written only by that profile, only
   when its `editLayout` switch allows.
-- **A preview token** shows the draft only to the administrator it was made
-  for.
 - **Caps** on sizes, depth and counts everywhere ([Limits](#limits)).
-
-## Versioning
-
-- `version` (1) changes only for something a client built for it can't
-  survive. Clients refuse a version they don't know.
-- The **catalogue revision** (8) counts changes to the catalogue. **The rule:
-  any change to what an existing component or card style shows or does bumps
-  the revision** (a card style that gains badges, a property that changes
-  meaning, a component that draws something else). Only a new component, card
-  style, source, command, condition, action type or optional property is
-  additive, and keeps the revision it came in. Client and server must be built
-  for the same revision. Unknown props and actions are ignored, an unknown
-  card style is drawn as its shape.
-- **Where a client gets the card styles.** From `GET /api/sdui/catalog`, which it
-  fetches at sign-in and when the revision changes (the web app does). A table of
-  them built into the app is only for offline tests, and a conformance test must
-  check it against the catalogue the server serves (see the
-  [conformance kit](https://github.com/wittywilla/WittyMediaServer/blob/88099dfc9f4c24c8a07ae85e9e01cc280c1ab7c7/pkg/sdui/conformance/README.md)), so a change to what a
-  style shows can't be missed.
-- `ui_config.json` has its own `version` (2).
-- The conformance kit has a `kit` number; a change to a fixture's expected
-  output is a change to the contract and is called out in the changelog.
-
-### The music table
-
-`GET /api/sdui/catalog` carries `music` (`pkg/sdui/data/music.json`): the mini player's controls (`miniPlayer`), the karaoke controls, and `visualizer.defaultOn` (whether the full player opens with the visualizer; it doesn't).
-The visualizer's effects and their controls are WittyVisualizer's own, not the catalogue's: an app lists the effects from the module's settings page (`GET /api/sdui/modules/wittyvisualizer/settings`, the `effect` row's options, the same as its `effects/*.glsl`) and saves a person's choices there (`speedPct`, `colour`, `intensity` and the rest are its settings keys). Without the module there is no visualizer.
 
 ## Reference
 
-Written from the catalogue (`pkg/sdui/catalog_data.go`) by a test, so it is
-what the server does.
-
-<!-- catalogue:begin (written by go test ./pkg/sdui -update; edit pkg/sdui/catalog_data.go) -->
 ### Components
 
-35 components. Every renderer draws all of them.
+Every renderer draws all of them.
 
 | Component | Label | Category | Takes a source | Focus |
 |---|---|---|---|---|
@@ -1838,7 +1397,7 @@ Focus: its children take focus, and it is their group. Accessibility: Role: grou
 
 | Property | Type | Default | What it is |
 |---|---|---|---|
-| `kind` | enum: continue, liveNow, stats, serverStatus, clock, recordings | `continue` | Kind. What the widget shows. |
+| `kind` | enum: continue, stats, serverStatus, clock | `continue` | Kind. What the widget shows. |
 | `title` | text, at most 60 |  | Title. The widget's heading; left empty it is the kind's own. |
 | `x` | int 0 to 11 |  | Column. The cell's column, from 0. |
 | `y` | int 0 to 40 |  | Row. The cell's row, from 0. |
@@ -1847,7 +1406,7 @@ Focus: its children take focus, and it is their group. Accessibility: Role: grou
 
 How it is drawn:
 
-- **Everywhere.** A panel at elevation 1 with its title in the heading size. continue, liveNow and recordings hold a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data.
+- **Everywhere.** A panel at elevation 1 with its title in the heading size. continue holds a row of cards (or a list when the cell is narrow); stats holds the statistics source as a figure or a short list; serverStatus holds a line per figure (libraries, playing now, free space); clock draws the time and date in the device's own format and needs no data.
 
 Focus: its children take focus, and it is their group. Accessibility: Role: region, labelled by the title.
 
@@ -1856,7 +1415,7 @@ Focus: its children take focus, and it is their group. Accessibility: Role: regi
   "id": "now",
   "component": "Widget",
   "props": {
-    "kind": "liveNow",
+    "kind": "continue",
     "w": 2,
     "h": 1
   }
@@ -1892,19 +1451,6 @@ States:
 - **loading.** Its heading, and as many grey placeholder cards of the card's size as fit, pulsing unless the device asks for reduced motion.
 
 Focus: its children take focus, and it is their group. Accessibility: Role: list, labelled by the title. Each row: "<number>, <title>, <subtitle>".
-
-```json
-{
-  "id": "channels",
-  "component": "NumberedRow",
-  "props": {
-    "title": "Channels"
-  },
-  "source": {
-    "type": "liveNow"
-  }
-}
-```
 
 #### FilterBar
 
@@ -2497,18 +2043,6 @@ How it is drawn:
 
 Focus: takes none. Accessibility: Role: img with alt as its label; hidden when alt is empty and it isn't a link.
 
-```json
-{
-  "id": "pic",
-  "component": "Image",
-  "props": {
-    "src": "/api/collections/4/cover",
-    "alt": "Family films",
-    "aspect": "21/9"
-  }
-}
-```
-
 #### SearchBox
 
 *Search box.* The field people type a search into. On the search page it holds the current search; anywhere else it opens the search page.
@@ -2779,7 +2313,7 @@ The width of a medium (`m`) card in points; small is 80% and large 125%, rounded
 
 ### Theme tokens
 
-Every colour, typeface and corner comes from the theme: colours from `GET /api/v1/theme` `tokens` (with a node's scope `tokens` over them), corners from its `shape`, typefaces and weights from its `type`, sizes from `layout.text`. A renderer has none of its own. Each component and card style has `tokens` in the catalogue: which colour token each part is drawn in, which text role each piece of text takes, and which shape token rounds each part. [THEMES.md](THEMES.md#sdui-tokens) explains them.
+Every colour, typeface and corner comes from the theme: colours from `GET /api/v1/theme` `tokens` (with a node's scope `tokens` over them), corners from its `shape`, typefaces and weights from its `type`, sizes from `layout.text`. A renderer has none of its own. Each component and card style has `tokens` in the catalogue: which colour token each part is drawn in, which text role each piece of text takes, and which shape token rounds each part. [THEMES.md](THEMES.md) explains them.
 
 Text roles: `badge` (body family, strong weight), `body` (body family, body weight), `caption` (body family, body weight), `display` (display family, heading weight), `heading` (display family, heading weight), `pageTitle` (display family, heading weight), `title` (body family, strong weight).
 
@@ -2945,8 +2479,6 @@ Pictures are asked for at one of these widths, in pixels: 120, 160, 240, 320, 48
 | [`featured`](#featured) | Featured | discover | movie, video | landscape |  | any |
 | [`libraries`](#libraries) | Libraries | structure | library | tile |  | any |
 | [`genres`](#genres) | Genres | structure | genre | chip |  | any |
-| [`liveNow`](#livenow) | On TV now | live | channel | channel |  | any |
-| [`recordings`](#recordings) | Recordings | live | recording | landscape |  | any |
 | [`books`](#books) | Books | library | book | book | yes | any |
 | [`formats`](#formats) | A book's formats | context | view | square |  | detail, custom |
 | [`albums`](#albums) | Albums | music | album | album | yes | any |
@@ -3275,31 +2807,6 @@ Pictures are asked for at one of these widths, in pixels: 120, 160, 240, 320, 48
 
 ```json
 {"type":"genres","library":"$library"}
-```
-
-#### liveNow
-
-*On TV now.* The channels the profile may watch, with what is on now and next. See all opens `/tv`.
-
-| Property | Type | Default | What it is |
-|---|---|---|---|
-| `favourites` | bool | `false` | Favourite channels only |
-| `limit` | int 0 to 500 |  | Most items. How many items it gives in all. 0 has no limit of its own; the device still pages it. |
-
-```json
-{"type":"liveNow","favourites":true}
-```
-
-#### recordings
-
-*Recordings.* The profile's finished Live TV recordings, newest first. Each card carries channel and programme, for opening its More info, when the profile may still watch that channel. See all opens `/tv/recordings`.
-
-| Property | Type | Default | What it is |
-|---|---|---|---|
-| `limit` | int 0 to 500 |  | Most items. How many items it gives in all. 0 has no limit of its own; the device still pages it. |
-
-```json
-{"type":"recordings"}
 ```
 
 #### books
@@ -3757,7 +3264,6 @@ What shows each place in the app: an SDUI page, asked for with the parameters gi
 | `/person/{person}` | page `detail` | person={person} |
 | `/collections` | page `collections` |  |
 | `/search` | page `search` | q=?q |
-| `/tv` | page `livetv` |  |
 | `/music` | page `music` |  |
 | `/photos` | page `photos` |  |
 | `/books` | page `books` |  |
@@ -3784,9 +3290,6 @@ What shows each place in the app: an SDUI page, asked for with the parameters gi
 | `/page/{id}` | page `{id}` |  |
 | `/settings` | native `settings` |  |
 | `/settings/{section}` | native `settings` |  |
-| `/tv/guide` | native `guide` |  |
-| `/tv/recordings` | native `guide` |  |
-| `/tv/watch/{key}` | native `livePlayer` |  |
 | `/watch/{item}` | native `player` |  |
 | `/play/{item}` | native `player` |  |
 | `/read/{item}` | native `reader` |  |
@@ -3801,7 +3304,6 @@ A menu entry (`type: native`) may open the screens marked *menu*; the others nee
 | Screen | What it is | Route | Menu |
 |---|---|---|---|
 | `settings` | The app's own Settings. Always in the navigation; never an SDUI page. | `/settings` | menu |
-| `guide` | The guide's grid of channels and times. | `/tv/guide` | menu |
 | `profiles` | The profile's own page and the profile switcher. | `/you` | menu |
 | `downloads` | What is kept on this device. | `/downloads` | menu |
 | `remote` | Remote control of another device. | `/remote` | menu |
@@ -3809,7 +3311,6 @@ A menu entry (`type: native`) may open the screens marked *menu*; the others nee
 | `pair` | Sign another device in. | `/pair` | menu |
 | `collections` | The app's own collections manager, where it has one; else the collections page. | `/collections` | menu |
 | `player` | The video player. | `/watch/{item}` | no |
-| `livePlayer` | A channel, playing. | `/tv/watch/{key}` | no |
 | `reader` | The book and comic reader. | `/read/{item}` | no |
 | `game` | A game's page and player. | `/game/{item}` | no |
 | `download` | Keep a copy of a title on this device (action params: item). | `` | no |
@@ -3819,51 +3320,36 @@ A menu entry (`type: native`) may open the screens marked *menu*; the others nee
 
 ### Commands
 
-| `op` | What it does | Request |
-|---|---|---|
-| `watchLater.add` | Adds the title to the profile's Watch later list. | `POST /api/v1/collections/watch-later/items` with `{"items":["{item}"]}` |
-| `watchLater.remove` | Takes the title off the profile's Watch later list. | `DELETE /api/v1/collections/watch-later/items` with `{"items":["{item}"]}` |
-| `watched.set` | Marks the title watched; for a show, every episode. | `POST /api/v1/items/{item}/progress` with `{"watched":true}` |
-| `watched.clear` | Forgets the profile's progress in the title; for a show, in every episode. | `DELETE /api/v1/items/{item}/progress` |
-| `selectTab` | Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it. |  |
-| `control.open` | Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages. |  |
-| `wittyplay.room.create` | WittyPlay Online: opens the game being played (item: its session) to the friends who may see it, so they join with no code. Answers the host's code. | `POST /api/modules/wittyplay/play/{item}/room` with `{"open":true}` |
-| `wittyplay.room.join` | WittyPlay Online: takes a seat in an open room (item: its session) or, with params.code, the room that code belongs to (no item). | `POST /api/modules/wittyplay/play/join` with `{"room":"{item}","code":"{code}"}`; `code` (string) |
-| `wittyplay.room.invite` | WittyPlay Online: a join code for the game being played (item: its session), good for a short while, which a phone's QR join link carries. Answers {code, expiresAt}. | `POST /api/modules/wittyplay/play/{item}/invite` |
-| `wittyplay.state.save` | WittyPlay: saves the game being played (item: its session) into params.slot. | `POST /api/modules/wittyplay/play/{item}/action` with `{"type":"save","slot":"{slot}"}`; `slot` (int, required) |
-| `wittyplay.state.load` | WittyPlay: loads params.slot into the game being played (item: its session). | `POST /api/modules/wittyplay/play/{item}/action` with `{"type":"load","slot":"{slot}"}`; `slot` (int, required) |
-| `wittyplay.state.delete` | WittyPlay: deletes the profile's save in params.slot of the game (item: the game's ID, not a session). | `DELETE /api/modules/wittyplay/games/{item}/saves/{slot}`; `slot` (int, required) |
-| `wittyplay.controller.assign` | WittyPlay Online: the host puts the profile params.user in seat params.seat of the game being played (item: its session); a held seat is swapped. | `PUT /api/modules/wittyplay/play/{item}/seats/{user}` with `{"seat":"{seat}"}`; `user` (string, required); `seat` (int, required) |
-| `wittyplay.room.leave` | WittyPlay Online: frees seat params.user in the game being played (item: its session). The host may free anyone's seat; anyone may leave their own. | `DELETE /api/modules/wittyplay/play/{item}/seats/{user}`; `user` (string, required) |
-| `wittyplay.room.close` | WittyPlay Online: closes the game being played (item: its session) to friends. The host's own seat and anyone already in stay. | `POST /api/modules/wittyplay/play/{item}/room` with `{"open":false}` |
-| `wittyplay.online.set` | WittyPlay Online: what this profile lets friends know. params.sharePlaying (friends see the game) and params.appearOnline (appears online at all). | `PUT /api/modules/wittyplay/games/online/me` with `{"sharePlaying":"{sharePlaying}","appearOnline":"{appearOnline}"}`; `sharePlaying` (bool, required); `appearOnline` (bool, required) |
-| `wittyplay.online.share` | WittyPlay Online: params.value, whether friends see the game this profile plays. | `PUT /api/modules/wittyplay/games/online/me` with `{"sharePlaying":"{value}"}`; `value` (bool, required) |
-| `wittyplay.online.appear` | WittyPlay Online: params.value, whether this profile appears online to friends at all. | `PUT /api/modules/wittyplay/games/online/me` with `{"appearOnline":"{value}"}`; `value` (bool, required) |
-| `wittyplay.kids.friends` | WittyPlay Online, administrators: replaces the profiles a Kids profile (item: its ID) sees and is seen by with params.friends. | `PUT /api/modules/wittyplay/games/online/kids/{item}` with `{"friends":"{friends}"}`; `friends` (ints, required) |
-| `wittyplay.screenshot.keep` | WittyPlay: keeps a screenshot of the game being played (item: its session) in the profile's Memories. | `POST /api/modules/wittyplay/play/{item}/screenshot` |
-| `wittyplay.memory.delete` | WittyPlay: deletes one of the profile's kept screenshots (item: the game's ID, params.name its name). | `DELETE /api/modules/wittyplay/games/{item}/shots/{name}`; `name` (string, required) |
-| `collection.createSmart` | Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>. | `POST /api/collections` with `{"name":"{name}","kind":"smart","rule":"{rule}"}`; `name` (string, required); `rule` (object, required) |
-| `creator.subscribe` | Subscribes the profile to a creator (item), or takes the subscription off (params.on false). | `PUT /api/creators/{item}/subscribe` with `{"on":"{on}"}`; `on` (bool, required) |
-| `comment.add` | Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles. | `POST /api/items/{item}/comments` with `{"body":"{text}"}`; `text` (string, required) |
-| `comment.delete` | Deletes a comment (item: its ID): its writer's, or any as an administrator. | `DELETE /api/comments/{item}` |
-| `library.scan` | Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts. | `POST /api/libraries/{item}/scan` with `{"mode":"changes"}` |
-| `library.rescan` | Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm). | `POST /api/libraries/{item}/scan` with `{"mode":"full"}` |
-| `library.forgetMetadata` | Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards. | `POST /api/libraries/{item}/forget-metadata` with `{"files":true,"details":true,"rescan":true}` |
-| `libraries.forgetMetadata` | Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards. | `POST /api/libraries/forget-metadata` with `{"files":true,"details":true,"rescan":true}` |
-| `library.create` | Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it. | `POST /api/libraries` with `{"name":"{name}","type":"{type}","paths":["{path}"]}`; `name` (string, required); `type` (string, required); `path` (string, required) |
-| `meta.match` | Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source. | `POST /api/meta/{target}/{title}/match` with `{"source":"{source}","id":"{ref}"}`; `target` (string, required); `title` (string, required); `source` (string, required); `ref` (string, required) |
-| `meta.unmatch` | Administrators: leaves the title params.target params.title unmatched; scans don't look it up again. | `DELETE /api/meta/{target}/{title}/match`; `target` (string, required); `title` (string, required) |
-| `collection.add` | Puts the title (item) in the profile's list params.collection. | `POST /api/collections/{collection}/items` with `{"items":["{item}"]}`; `collection` (string, required) |
-| `collection.remove` | Takes the title (item) off the profile's list params.collection. | `DELETE /api/collections/{collection}/items` with `{"items":["{item}"]}`; `collection` (string, required) |
-| `collection.create` | Makes a list of the profile's own, named params.name. | `POST /api/collections` with `{"name":"{name}","kind":"manual"}`; `name` (string, required) |
-| `session.end` | Signs out the device params.session. | `DELETE /api/sessions/{session}`; `session` (string, required) |
-| `sessions.endOthers` | Signs out every device of the profile but this one. | `DELETE /api/sessions` |
-| `search.forgetRecent` | Forgets the profile's recent searches. | `DELETE /api/v1/search/recent` |
-| `history.clear` | Forgets what the profile watched and listened to. It cannot be undone. | `DELETE /api/me/history` |
-| `rewind.open` | Client-handled, in the game player: opens the player's rewind panel. No request. |  |
-| `controller.remap` | Client-handled, in the game player: opens the player's own controller-mapping panel. No request. |  |
-| `refresh` | Asks for the page again. |  |
-| `setup.skip` | Administrators: puts off a module's setup step (params.module, params.step), so "Finish setting up" leaves Home; the step stays in the module's Settings. | `POST /api/setup/module-steps/skip` with `{"module":"{module}","step":"{step}"}`; `module` (string, required); `step` (string, required) |
+| `op` | What it does |
+|---|---|
+| `watchLater.add` | Adds the title to the profile's Watch later list. |
+| `watchLater.remove` | Takes the title off the profile's Watch later list. |
+| `watched.set` | Marks the title watched; for a show, every episode. |
+| `watched.clear` | Forgets the profile's progress in the title; for a show, in every episode. |
+| `selectTab` | Asks for the page again with tab=<params.tab>, or shows the tab's content when the client already has it. |
+| `control.open` | Client-handled, from a Dock: params.control is sort, filter, view or jump and params.target the Grid. sort and filter open the page's FilterBar choices for the target; view switches it between its grid and a list and remembers it for the profile on the device; jump opens a letter picker (A to Z and #) and brings the grid to the first title starting with the letter by asking its more.url until one has arrived, at most 20 pages. |
+| `collection.createSmart` | Makes a smart playlist of the profile's own: params.name and params.rule, an object (the rule: libraryTypes, genres, search, yearFrom, yearTo, ratingMin, addedWithinDays, watched, sort, limit...). A Form fills the rule from the controls named rule.<key>. |
+| `creator.subscribe` | Subscribes the profile to a creator (item), or takes the subscription off (params.on false). |
+| `comment.add` | Adds a comment to a title (item); params.text is up to 2000 characters. Not for Kids or Guest profiles. |
+| `comment.delete` | Deletes a comment (item: its ID): its writer's, or any as an administrator. |
+| `library.scan` | Administrators: looks through the library's folders (the library is the item) for new, changed or removed files only; everything else stays as it was. A scan never times out: it runs until it finishes or is stopped, and one a restart interrupted carries on when the server starts. |
+| `library.rescan` | Administrators: reads every file of the library (the item) and its details again from scratch, changed or not. On a big library it can take a long time; the library stays usable meanwhile, and one a restart interrupted carries on when the server starts. Ask before it (confirm). |
+| `library.forgetMetadata` | Administrators: removes what was downloaded for the library (item), to match and download it again from a clean start: the files the server saved beside the media, and the details in the server. IDs, watch history, lists and locked fields stay. It's scanned again afterwards. |
+| `libraries.forgetMetadata` | Administrators: the same as library.forgetMetadata for every library at once, and the downloaded logos. Every library is scanned again afterwards. |
+| `library.create` | Administrators: adds a library named params.name of kind params.type over the folder params.path, and scans it. |
+| `meta.match` | Administrators: matches the title params.target (item or show) params.title to params.ref at the source params.source. |
+| `meta.unmatch` | Administrators: leaves the title params.target params.title unmatched; scans don't look it up again. |
+| `collection.add` | Puts the title (item) in the profile's list params.collection. |
+| `collection.remove` | Takes the title (item) off the profile's list params.collection. |
+| `collection.create` | Makes a list of the profile's own, named params.name. |
+| `session.end` | Signs out the device params.session. |
+| `sessions.endOthers` | Signs out every device of the profile but this one. |
+| `search.forgetRecent` | Forgets the profile's recent searches. |
+| `history.clear` | Forgets what the profile watched and listened to. It cannot be undone. |
+| `rewind.open` | Client-handled, in the game player: opens the player's rewind panel. No request. |
+| `controller.remap` | Client-handled, in the game player: opens the player's own controller-mapping panel. No request. |
+| `refresh` | Asks for the page again. |
+| `setup.skip` | Administrators: puts off a module's setup step (params.module, params.step), so "Finish setting up" leaves Home; the step stays in the module's Settings. |
 
 ### Experiences
 
@@ -3926,7 +3412,7 @@ The menu's style on each form factor, the theme and WittyTV look each wears by d
 
 | Page | Kind | For | Sections |
 |---|---|---|---|
-| `home` | home | every home page | `setup` (Notice), `welcome` (Notice), `hero` (Hero of featured), `libraries` (Shelf of libraries), `jump` (Shelf of continueWatching), `onnow` (Shelf of liveNow), `foryou` (Shelf of recommended), `nextup` (Shelf of nextUp), `view` (Shelf of savedView, per pinnedView), `recent` (Shelf of recentlyAdded, per librarie), `shuffle` (Banner of random) |
+| `home` | home | every home page | `setup` (Notice), `welcome` (Notice), `hero` (Hero of featured), `libraries` (Shelf of libraries), `jump` (Shelf of continueWatching), `foryou` (Shelf of recommended), `nextup` (Shelf of nextUp), `view` (Shelf of savedView, per pinnedView), `recent` (Shelf of recentlyAdded, per librarie), `shuffle` (Banner of random) |
 | `libraries` | libraries | every libraries page | `all` (Grid of libraries) |
 | `library` | library | every library page | `all` (Grid of recentlyAdded) |
 | `manage-libraries` | custom | every custom page | `not` (Notice), `all` (List of libraryAdmin), `forget` (Button), `add` (Form), `fields` (List of newLibrary) |
@@ -3965,7 +3451,6 @@ The menu's style on each form factor, the theme and WittyTV look each wears by d
 | `detail-collection` | detail | collection | `header` (DetailHeader), `all` (Grid of collection) |
 | `detail-person` | detail | person | `header` (DetailHeader), `titles` (Shelf of filmography, per personPart) |
 | `search` | search | every search page | `q` (SearchBox), `recent` (List of recentSearches), `forget` (Button), `idle` (Text), `narrow` (FilterBar), `scope` (Tabs), `all` (Tab), `found` (Shelf of search, per searchGroup), `movies` (Tab), `found-movies` (Shelf of search, per searchGroup), `shows` (Tab), `found-shows` (Shelf of search, per searchGroup), `music` (Tab), `found-music` (Shelf of search, per searchGroup), `books` (Tab), `found-books` (Shelf of search, per searchGroup), `games` (Tab), `found-games` (Shelf of search, per searchGroup), `photos` (Tab), `found-photos` (Shelf of search, per searchGroup), `people-tab` (Tab), `found-people` (Shelf of search, per searchGroup), `tv` (Tab), `found-channels` (Shelf of search, per searchGroup) |
-| `livetv` | livetv | every livetv page | `guide` (NativeView), `favourites` (Shelf of liveNow), `recordings` (Shelf of recordings), `channels` (Grid of liveNow) |
 | `music` | music | every music page | `listening` (Shelf of continueWatching), `played` (Shelf of albums, per librarie), `added` (Shelf of albums, per librarie), `artists` (Shelf of artists, per librarie) |
 | `photos` | photos | every photos page | `recent` (Shelf of recentlyAdded, per librarie) |
 | `books` | books | every books page | `reading` (Shelf of continueWatching), `recent` (Shelf of recentlyAdded, per librarie) |
@@ -3976,12 +3461,11 @@ The menu's style on each form factor, the theme and WittyTV look each wears by d
 
 | Preset | Kind | What it is |
 |---|---|---|
-| `home-default` | page | **The built-in Home.** Home as it ships: spotlight, libraries, jump back in, on TV now, recommendations, next up, pinned views, a row per library and a shuffle. |
+| `home-default` | page | **The built-in Home.** Home as it ships: spotlight, libraries, jump back in, recommendations, next up, pinned views, a row per library and a shuffle. |
 | `home-streaming` | page | **Streaming-style Home.** A big spotlight, continue watching, recommendations, a numbered top ten, new releases and a row per library. |
 | `home-minimal` | page | **Minimal Home.** A greeting, what you were watching, and large tiles for the libraries. Nothing else. |
 | `home-kids` | page | **Home with a kids' variant.** The built-in Home for everyone, and a simpler one with large cards for Kids profiles. |
 | `home-music` | page | **Music-first Home.** Music on top: continue listening, recently played and new albums, artists; films and shows below. |
-| `home-tv` | page | **TV-first Home.** Live TV on top: favourite channels, what's on now, the guide and recordings; the libraries below. |
 | `page-photo-frame` | page | **Photo frame.** A page of its own that cycles slowly through the newest photos, for a screen left on. Add it to the navigation, or open /page/photo-frame. |
 | `continue-watching` | section | **Continue watching.** Everything the profile is part-way through. |
 | `next-up` | section | **Next up.** The next episode of each show in progress. |
@@ -3994,8 +3478,6 @@ The menu's style on each form factor, the theme and WittyTV look each wears by d
 | `pinned-views` | section | **Pinned saved views.** A row for each saved view the profile pinned to Home. |
 | `watch-later` | section | **Watch later.** The profile's Watch later list. |
 | `random-pick` | section | **Can't decide?.** A banner offering one random title to play. |
-| `on-tv-now` | section | **On TV now.** Channels with what is on now and next. |
-| `guide-entry` | section | **A way into the TV guide.** A banner that opens the app's TV guide. |
 | `library-tiles` | section | **Library tiles.** The libraries as a row of tiles. |
 | `genre-chips` | section | **Genre chips.** A library's genres as chips, each opening the library filtered to it. |
 | `greeting` | section | **A greeting.** "Good evening, Sam" as the page's heading. |
@@ -4007,8 +3489,6 @@ The menu's style on each form factor, the theme and WittyTV look each wears by d
 | `more-like-this` | section | **More like this.** Titles like the one the page is about. |
 | `kids-notice` | section | **A note for a kind of profile.** A notice only Kids profiles see. Change the words and the condition. |
 | `evening-row` | section | **A row for the evening.** A row shown only between 18:00 and 23:00. Change the times and the source. |
-
-<!-- catalogue:end -->
 
 ---
 

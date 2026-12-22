@@ -1,6 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
 /* The browsing pages the app draws itself: creators, upright videos, the year, collections. */
-.br-page { display: flex; flex-direction: column; gap: var(--sp-4); }
-.br-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+/* In the page's column, as a server-drawn page is (.sdui.ff-web): at 1920 the shelves began at 40 and those at 160. */
+.br-page { display: flex; flex-direction: column; gap: var(--section-gap); inline-size: 100%; max-inline-size: var(--page-max); margin-inline: auto; }
+.br-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-3); }
+/* A heading in the row stays at the start; a comment's own buttons stay under its words. The heading is the page title
+   every other page has (it was the browser's own 2em with its margins: a row 74 high over a 34 title). Every button of
+   the row hugs the end edge together, as in .sdui-title-row: a library's tools brought an auto margin of their own,
+   which left the row's own button floating in the middle between two auto margins. */
+.br-tools > h1 { margin-block: 0; font-size: var(--page-title); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); overflow-wrap: anywhere; min-inline-size: 0; }
+.br-tools > :is(h1, div:has(> h1)) { margin-inline-end: auto; }
+.br-tools > .screen-title-tools { margin-inline-start: 0; }
+/* A shelf's own foot margin and the page's gap were added together (80 between shelves): the page's gap alone. */
+.br-page .hub { margin-block-end: 0; }
+.br-comments .br-tools { justify-content: flex-start; }
+/* In a page's title row the buttons are that row's own. */
+.screen-title-tools > .br-tools { display: contents; }
 .br-group { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
 .br-group legend { padding: 0; margin-block-end: var(--sp-2); }
 .br-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--sp-3); }
@@ -49,4 +64,5 @@
 .br-rail { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); max-inline-size: 16rem; }
 .br-wait { min-block-size: 18rem; }
 .br-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--sp-3); list-style: none; padding: 0; margin: 0; }
-.br-tiles a { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-4); border-radius: var(--r-md); background: var(--picture-bg); text-align: start; }
+.br-tiles a { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-4); border-radius: var(--r-md); background: var(--bg-2); text-align: start; }
+.br-tiles a:hover { background: var(--bg-3); }

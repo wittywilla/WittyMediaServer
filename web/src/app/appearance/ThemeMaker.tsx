@@ -22,7 +22,7 @@ import { TvPart } from '../tv/OnAComputer'
 import { Brand, LoadFailed, PageHead, Row, Section, Spinner, styled } from '../ui/parts'
 import { why } from '../words'
 import type { Resolved } from './apply'
-import { blankDraft, draftProblem, faintText, madeOf, MAX_NAME, MAX_RADIUS, effectiveChoice, DEFAULT_LOOK, mayDelete, paletteOf, previewPalette, SEEDS, WORKED, type MadeDraft, type Palette } from './model.ts'
+import { blankDraft, draftProblem, faintText, madeOf, MAX_NAME, MAX_RADIUS, MAX_SCALE, MIN_SCALE, scaleOf, effectiveChoice, DEFAULT_LOOK, mayDelete, paletteOf, previewPalette, SEEDS, WORKED, type MadeDraft, type Palette } from './model.ts'
 import { colorsOf, colourName, faintName, radiusOf, saveThemeFile, themeStyle, ThemeScene } from './shared'
 import './appearance.css'
 
@@ -55,6 +55,7 @@ function start(from: ThemeSummary | undefined, current: Resolved, editing: boole
   const scheme = (from ? from.scheme : current.scheme) === 'light' ? 'light' : 'dark'
   const name = !from ? t('My theme') : editing ? from.name : t('Copy of {name}', { name: from.name })
   const draft = blankDraft(scheme, colors, (from ? radiusOf(from) : current.shape?.radius) ?? 10, Array.from(name).slice(0, MAX_NAME).join(''))
+  draft.scale = scaleOf(from?.scale)
   if (from) for (const k of WORKED) if (colors[k]) draft.overrides[k] = colors[k].slice(0, 7).toLowerCase()
   return draft
 }
@@ -93,8 +94,8 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
       // by hand is sent as null, so it is worked out again.
       const next = madeOf(d)
       const made = from && keepsId(use)
-        ? await changeTheme(http, from.id, { theme: { ...next, overrides: Object.fromEntries(WORKED.map((k) => [k, next.overrides?.[k] ?? null])) } })
-        : await makeTheme(http, { for: use ? 'me' : who, theme: next })
+        ? await changeTheme(http, from.id, { scale: d.scale, theme: { ...next, overrides: Object.fromEntries(WORKED.map((k) => [k, next.overrides?.[k] ?? null])) } })
+        : await makeTheme(http, { for: use ? 'me' : who, theme: next, scale: d.scale })
       if (use) await chooseLook(http, { look: looks.requiredLook?.value ?? effectiveChoice(looks.chosen, formFactor)?.look ?? DEFAULT_LOOK, theme: made.id, for: 'me', formFactor })
       toast(t('“{name}” is saved', { name: made.name }), { tone: 'ok' })
       // Under a new name, or one made from an imported file, it is a new theme: the one it came from is still there.
@@ -132,6 +133,11 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
               <input type="range" aria-label={t('Corner roundness')} min={0} max={MAX_RADIUS} step={1} value={d.radius} onChange={(e) => setD({ ...d, radius: Number(e.target.value) })} />
               </div>
             </Row>
+            <Row label={t('Text size')} desc={t('{n}% of the usual size', { n: Math.round(d.scale * 100) })}>
+              <div className="ap-corners">
+                <input type="range" aria-label={t('Text size')} aria-valuetext={t('{n}% of the usual size', { n: Math.round(d.scale * 100) })} min={MIN_SCALE} max={MAX_SCALE} step={0.05} value={d.scale} onChange={(e) => setD({ ...d, scale: Number(e.target.value) })} />
+              </div>
+            </Row>
             {me.role === 'admin' && <Row label={t('Keep it for')}><Segmented label={t('Keep it for')} value={who} onChange={setWho} options={[{ value: 'me', label: t('Me') }, { value: 'everyone', label: t('Everyone') }]} /></Row>}
           </Section>
           <Section title={t('Colours')}>
@@ -150,7 +156,7 @@ function Maker({ source: from, copy, themes, current, looks, formFactor }: { sou
           </Section>
         </div>
         <aside className="ap-preview" aria-label={t('Preview')}>
-          <div className="ap-preview-panel" style={{ ...themeStyle(palette, d.radius), colorScheme: d.scheme }}>
+          <div className="ap-preview-panel" style={{ ...themeStyle(palette, d.radius), colorScheme: d.scheme, zoom: d.scale }}>
             <Brand server={server} />
             <ThemeScene colors={palette} radius={d.radius} />
             <p>{t('Main text')}</p>

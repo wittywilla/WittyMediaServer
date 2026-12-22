@@ -16,7 +16,7 @@ use http::{HeaderMap, HeaderValue, StatusCode, Uri, header, request::Parts};
 use serde_json::{Map, Value};
 use tower_http::services::ServeFile;
 use witty_client_api::{BASE_PATH, Secret, types::*};
-use wms_api::{Outcome, Problem};
+use wms_api::{Auth, Outcome, Problem};
 use wms_core::Viewer;
 use wms_modules::{self as modules, BookPart, Pass, Use};
 
@@ -93,7 +93,10 @@ impl App {
     pub(super) async fn views(&self, caller: &Caller) -> Outcome<ViewList> {
         let viewer = caller.viewer()?;
         let mut all = self.running_modules()?.views(&acting(viewer)).await.map_err(trouble)?;
-        all.retain(|m| !wms_screens::kept_from_module(viewer, &m.manifest.categories));
+        all.retain(|m| {
+            !wms_screens::kept_from_channels(viewer, &m.manifest.id)
+                && !wms_screens::kept_from_views(viewer, &m.manifest.categories)
+        });
         Ok(ViewList { modules: all.into_iter().map(module_views).collect() }.into())
     }
 
@@ -119,7 +122,7 @@ impl App {
                 return Err(Problem::new(StatusCode::SERVICE_UNAVAILABLE, "no_pictures", title).detail(words));
             }
         };
-        let made = self.modules_for(v, module)?.sign_view(module, view, v.session, &acting(v), &what).map_err(said)?;
+        let made = self.views_for(v, module)?.sign_view(module, view, v.session, &acting(v), &what).map_err(said)?;
         let url = Secret::new(format!("{BASE_PATH}/modules/{module}{}", made.path));
         Ok(SignedAddress { url, expires_at: made.expires.to_string() }.into())
     }
@@ -168,6 +171,7 @@ impl App {
         let pass = self.running_modules()?.view_pass(module, ticket).map_err(said)?;
         let Use::Book { item, part } = &pass.what else { return Err(Problem::forbidden()) };
         let viewer = self.holder(&pass).await?;
+        self.views_for(&viewer, module)?;
         let book = self.book(&viewer, &item.to_string()).await?;
         self.reads_it(&book, module, &pass.view)?;
         let tag = request.headers().get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
@@ -219,6 +223,17 @@ impl App {
         self.core.viewer_of(pass.session).await.map_err(problem)?.ok_or_else(Problem::signed_out)
     }
 
+    /// A frame sends no sign-in. When a signed address comes with one all the same, that person has to be allowed the
+    /// view too, so an address made for a grown-up opens nothing from a child's sign-in.
+    async fn presented_by(&self, parts: &Parts, module: &str) -> Result<(), Problem> {
+        if let Ok(caller) = self.caller(parts, Auth::Public).await
+            && let Some(viewer) = &caller.viewer
+        {
+            self.views_for(viewer, module)?;
+        }
+        Ok(())
+    }
+
     /// `views/{view}/{signed}/{file}` of a module: one of the view's files, for its frame.
     pub(super) async fn view_file(&self, module: &str, rest: &str, request: Request) -> Result<Response, Problem> {
         let mut parts = rest.splitn(3, '/');
@@ -233,7 +248,10 @@ impl App {
         if pass.what != Use::Files || pass.view != view {
             return Err(Problem::forbidden());
         }
-        self.modules_for(&self.holder(&pass).await?, module)?;
+        self.views_for(&self.holder(&pass).await?, module)?;
+        let (parts, body) = request.into_parts();
+        self.presented_by(&parts, module).await?;
+        let request = Request::from_parts(parts, body);
         let (folder, images) = modules.view_folder(module, view).map_err(said)?;
         let file = if file.is_empty() { "index.html" } else { file };
         let name = plain(file).ok_or_else(Problem::not_found)?;
@@ -265,22 +283,30 @@ impl App {
     ) -> Result<Response, Problem> {
         let modules = self.running_modules()?;
         let pass = modules.view_pass(module, ticket).map_err(said)?;
-        let (Use::Socket(made) | Use::Media(made)) = &pass.what else { return Err(Problem::forbidden()) };
+        let (Use::Socket(made) | Use::Media(made) | Use::Image(made)) = &pass.what else {
+            return Err(Problem::forbidden());
+        };
         if made != target {
             return Err(Problem::forbidden());
         }
         let viewer = self.holder(&pass).await?;
         self.may_use_module(&viewer, module).await?;
-        self.modules_for(&viewer, module)?;
+        self.views_for(&viewer, module)?;
+        self.presented_by(&parts, module).await?;
         let away = self.came_from_away(&parts).await?;
         let came = modules::Came { session: Some(pass.session), away: Some(away), confirmed: false };
-        if matches!(pass.what, Use::Media(_)) {
+        if matches!(pass.what, Use::Media(_) | Use::Image(_)) {
             if parts.method != http::Method::GET {
                 return Err(Problem::not_found());
             }
             parts.uri = target.parse::<Uri>().map_err(|_| Problem::not_found())?;
             let request = Request::from_parts(parts, body);
-            let mut answer = modules.signed_request(module, acting(&viewer), came, request).await.map_err(said)?;
+            let who = acting(&viewer);
+            let mut answer = if matches!(pass.what, Use::Image(_)) {
+                modules.picture_request(module, who, came, request).await.map_err(said)?
+            } else {
+                modules.signed_request(module, who, came, request).await.map_err(said)?
+            };
             super::modules::only_data(answer.headers_mut());
             open_to_frames(answer.headers_mut());
             return Ok(answer);

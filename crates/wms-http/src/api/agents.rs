@@ -4,7 +4,7 @@
 //! Custom metadata agents: web services of the owner's own that are asked about titles.
 
 use http::StatusCode;
-use witty_client_api::{Invalid, types::*};
+use witty_client_api::Invalid;
 use wms_api::Problem;
 use wms_metadata::{
     Config, Error, FetchError, Sources,

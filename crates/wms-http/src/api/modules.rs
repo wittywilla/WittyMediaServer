@@ -37,7 +37,8 @@ impl ModulesApi for App {
         let unprotected = self.running_modules()?.unprotected().await.into_iter().map(Into::into).collect();
         let waived = self.running_modules()?.box_state().await.map_err(trouble)?.waived();
         let waived = waived.into_iter().map(Into::into).collect();
-        Ok(ModuleList { modules: list.into_iter().map(module).collect(), unprotected, waived }.into())
+        let modules = self.related(list.into_iter().map(module).collect()).await?;
+        Ok(ModuleList { modules, unprotected, waived }.into())
     }
 
     async fn list_views(&self, caller: Caller) -> Outcome<ViewList> {
@@ -118,7 +119,7 @@ impl ModulesApi for App {
     async fn set_module(&self, caller: Caller, module_id: String, body: ModuleChange) -> Outcome<Module> {
         let by = super::store::actor(&caller)?;
         let m = self.running_modules()?.set(&module_id, body.enabled, body.grants, &by).await.map_err(trouble)?;
-        Ok(module(m).into())
+        Ok(self.related_one(module(m)).await?.into())
     }
 }
 
@@ -154,8 +155,26 @@ impl App {
         })
     }
 
+    /// The modules with what each is built on, and what is built on it.
+    pub(super) async fn related(&self, mut list: Vec<Module>) -> Result<Vec<Module>, Problem> {
+        let all = self.running_modules()?.related().await.map_err(trouble)?;
+        for m in &mut list {
+            if let Some(r) = all.get(&m.id) {
+                m.built_on.clone_from(&r.built_on);
+                m.used_by.clone_from(&r.used_by);
+            }
+        }
+        Ok(list)
+    }
+
+    /// The same for one.
+    pub(super) async fn related_one(&self, one: Module) -> Result<Module, Problem> {
+        let mut list = self.related(vec![one]).await?;
+        list.pop().ok_or_else(|| Problem::internal(&"a module"))
+    }
+
     /// Who is calling a route that isn't in the contract, by the same rules as one that is.
-    async fn caller(&self, request: &http::request::Parts, auth: Auth) -> Result<Caller, Problem> {
+    pub(super) async fn caller(&self, request: &http::request::Parts, auth: Auth) -> Result<Caller, Problem> {
         // Built here, as the contract can't describe these routes.
         static OPEN: Operation = Operation {
             id: "moduleRoute",
@@ -191,7 +210,8 @@ impl App {
             let modules = self.running_modules()?;
             let file = receive(modules, body).await?;
             let m = modules.install(file.path(), accept, &by).await.map_err(trouble)?;
-            let json = serde_json::to_vec(&module(m)).map_err(|e| Problem::internal(&e))?;
+            let m = self.related_one(module(m)).await?;
+            let json = serde_json::to_vec(&m).map_err(|e| Problem::internal(&e))?;
             Ok::<_, Problem>(([(http::header::CONTENT_TYPE, "application/json")], json))
         };
         answer.await.into_response()
@@ -220,7 +240,12 @@ impl App {
             }
             let (parts, body) = request.into_parts();
             // The signature is always last.
-            let signed = parts.uri.query().and_then(|q| match q.strip_prefix("signed=") {
+            // A page asks for a picture at the width it draws it, after the signature.
+            let asked = parts.uri.query().map(|q| {
+                let width = q.rsplit_once("&w=").filter(|(_, w)| w.bytes().all(|b| b.is_ascii_digit()));
+                width.map_or(q, |(before, _)| before)
+            });
+            let signed = asked.and_then(|q| match q.strip_prefix("signed=") {
                 Some(ticket) => Some((String::new(), ticket.to_owned())),
                 None => q.rsplit_once("&signed=").map(|(q, ticket)| (format!("?{q}"), ticket.to_owned())),
             });
@@ -404,6 +429,12 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,
+        // Which kinds of channel are off isn't worked out for a module yet, so it is told both are for anyone limited.
+        channels_off: if limits.is_limited() {
+            vec![modules::PersonChannelsOff::Library, modules::PersonChannelsOff::Tuner]
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -431,6 +462,9 @@ pub(super) fn module(m: modules::Installed) -> Module {
         grants: m.grants,
         state,
         why,
+        built_on: Vec::new(),
+        used_by: Vec::new(),
+        exports_data: m.exports_data,
     }
 }
 

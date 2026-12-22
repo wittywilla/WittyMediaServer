@@ -4,7 +4,7 @@
 //! What a title's page is about, a show's seasons and the choices of a library's filters.
 
 use witty_screens as ws;
-use wms_library::{BrowseSort, ItemKind};
+use wms_library::{BrowseSort, ItemKind, Link};
 use wms_screens::{Ask, Facet, Item, SourceError, Subject, Titles};
 
 use crate::sources::collection_card;
@@ -122,6 +122,8 @@ impl LibrarySources {
         let id = if param("item").is_empty() { number("show") } else { number("item") }.ok_or(SourceError::NotFound)?;
         let found = self.library.item(viewer, id).await.map_err(failed)?;
         let library = found.library_id;
+        // The word of the module that claimed it, which its own buttons and pages are for.
+        let claimed = found.module_kind.clone();
         let is_show = found.kind == ItemKind::Show;
         let mut item = self.shown(ask).item(found).await.map_err(failed)?;
         if is_show {
@@ -143,8 +145,10 @@ impl LibrarySources {
                 }
             }
         }
+        item.actions.extend(self.title_buttons(ask, id, &item, library).await?);
         let mut about = subject(item, library);
-        // Modules may be for discs alone, by how they are kept: `dvd-iso`, `bluray-folder`.
+        // Modules may be for discs alone, by how they are kept: `dvd-iso`, `bluray-folder`. What a module claimed is
+        // known by its word for it too.
         if let Ok(from) = self.library.item_source(id).await
             && let Some(disc) = from.disc_kind
         {
@@ -155,7 +159,75 @@ impl LibrarySources {
                 _ => Vec::new(),
             };
         }
+        if let Some(word) = claimed.filter(|w| !w.is_empty() && *w != about.media_kind && !about.kinds.contains(w)) {
+            about.kinds.push(word);
+        }
         Ok(about)
+    }
+
+    /// The server's own buttons on a title's page, after those of the header: the trailer and extras (CLI-307,
+    /// CLI-342), the way back to the show and the library (CLI-272), and for an administrator the tools for this title
+    /// (CLI-267, CLI-283, CLI-287). Extras are read under the viewer's limits; nothing to play is offered once screen
+    /// time is over.
+    async fn title_buttons(
+        &self,
+        ask: &Ask,
+        id: i64,
+        item: &Item,
+        library: i64,
+    ) -> Result<Vec<ws::ItemAction>, SourceError> {
+        /// How many extras stand as buttons, leaving room for the tools and the modules' buttons.
+        const MOST_EXTRAS: usize = 5;
+        let button = |id: &str, label: &str, action: ws::Action| ws::ItemAction {
+            id: id.into(),
+            label: label.into(),
+            action: Some(action),
+            ..ws::ItemAction::default()
+        };
+        let viewer = &ask.viewer;
+        let mut out = Vec::new();
+        let attached = self.library.attached_to(viewer, id, None).await.map_err(failed)?;
+        if !self.shown(ask).no_play().await {
+            let mut extras: Vec<_> = attached.iter().filter(|a| a.link == Link::Extra).collect();
+            // Trailers first, in the order they were attached.
+            extras.sort_by_key(|a| a.extra_type != "trailer");
+            for e in extras.into_iter().take(MOST_EXTRAS) {
+                let label = match (e.extra_type.as_str(), e.label.is_empty()) {
+                    (_, false) => e.label.clone(),
+                    ("trailer", true) => "Play trailer".to_owned(),
+                    _ => e.title.clone(),
+                };
+                out.push(button(&format!("extra-{}", e.id), &label, ws::Action::play(e.id.to_string())));
+            }
+        }
+        if attached.iter().any(|a| a.link == Link::Version) {
+            out.push(button("versions", "Versions", ws::Action::navigate(format!("/versions/{id}"))));
+        }
+        if item.kind == "episode" && !item.show_id.is_empty() {
+            out.push(button("toShow", "Go to the show", ws::Action::navigate(format!("/show/{}", item.show_id))));
+        }
+        if library > 0 {
+            out.push(button("toLibrary", "Go to the library", ws::Action::navigate(format!("/library/{library}"))));
+        }
+        if viewer.is_admin() {
+            let video = matches!(item.kind.as_str(), "movie" | "video" | "episode");
+            if video || item.kind == "show" {
+                let which = if item.kind == "show" { format!("show-{id}") } else { id.to_string() };
+                out.push(button("fixMatch", "Fix the match", ws::Action::navigate(format!("/manage/match/{which}"))));
+            }
+            if item.kind == "show" {
+                let find = ws::Action::command("intros.find", id.to_string());
+                out.push(button("findIntros", "Find intros and credits", find));
+            }
+            if video {
+                out.push(button("markers", "Intros and credits", ws::Action::navigate(format!("/markers/{id}"))));
+                out.push(button("canvas", "Make a canvas", ws::Action::navigate(format!("/canvas/{id}"))));
+            }
+            if library > 0 {
+                out.push(button("scan", "Scan the library", ws::Action::command("library.scan", library.to_string())));
+            }
+        }
+        Ok(out)
     }
 
     async fn seasons_of(&self, ask: &Ask, show: String) -> Result<Vec<Item>, SourceError> {
@@ -199,7 +271,7 @@ impl LibrarySources {
             label: "Score".into(),
             options: [9, 8, 7, 6, 5].iter().map(|n| option(&n.to_string(), &format!("{n}+"))).collect(),
         };
-        let year_now = i64::from(jiff::Zoned::now().year());
+        let year_now = i64::from(jiff::ZonedDateTime::now().year());
         if library.is_empty() {
             // A page that isn't a library's: years back from this one, and a score.
             return Ok(fields
@@ -218,9 +290,13 @@ impl LibrarySources {
                 })
                 .collect());
         }
-        let Ok(id) = library.parse::<i64>() else { return Ok(Vec::new()) };
+        let Ok(id) = library.parse::<i64>() else {
+            return Ok(Vec::new());
+        };
         let kinds = self.shown(ask).library_kinds().await;
-        let Some(kind) = kinds.get(&id) else { return Ok(Vec::new()) };
+        let Some(kind) = kinds.get(&id) else {
+            return Ok(Vec::new());
+        };
         let found = self.library.facets(&ask.viewer, Some(id)).await.map_err(failed)?;
         let list = |values: &[wms_library::Facet], most: usize| -> Vec<ws::EnumOption> {
             values.iter().take(most).map(|v| option(&v.value, &v.label)).collect()
@@ -231,6 +307,11 @@ impl LibrarySources {
                 |label: &str, options: Vec<ws::EnumOption>| Facet { id: field.clone(), label: label.into(), options };
             match field.as_str() {
                 "genre" => out.push(facet("Genre", list(&found.genres, 60))),
+                // Only those of games this person can see.
+                "platform" if kind.word() == "games" => {
+                    let platforms = self.library.platforms(&ask.viewer, id).await.map_err(failed)?;
+                    out.push(facet("Platform", list(&platforms, 60)));
+                }
                 "decade" => out.push(facet("Decade", list(&found.decades, 20))),
                 "year" => out.push(facet("Year", list(&found.years, 80))),
                 "content" => out.push(facet("Rating", list(&found.contents, 30))),
@@ -276,6 +357,18 @@ impl LibrarySources {
         let viewer = &ask.viewer;
         let each = |key: &str, label: &str| ws::Each { key: key.into(), label: label.into(), ..ws::Each::default() };
         let mut out = match over.as_str() {
+            "categories" => {
+                let Some(library) = ask.params.get("library").and_then(|l| l.parse().ok()) else {
+                    return Ok(Vec::new());
+                };
+                let found = match self.library.categories(viewer, library, false).await {
+                    Ok(found) => found,
+                    Err(wms_library::Error::NotFound) => Vec::new(),
+                    Err(e) => return Err(failed(e)),
+                };
+                // One with nothing this person can open isn't named.
+                found.into_iter().filter(|c| c.count > 0).map(|c| each(&c.name, &c.name)).collect()
+            }
             "collections" => {
                 let list = self.library.collections(viewer).await.map_err(failed)?;
                 list.into_iter()
@@ -312,12 +405,41 @@ impl LibrarySources {
                 views.into_iter().filter(|v| v.pinned).map(|v| each(&v.id.to_string(), &v.name)).collect()
             }
             "searchGroups" => self.search_groups(ask, &kinds).await?,
-            _ => return Err(SourceError::Failed(format!("This server doesn't answer {over} yet."))),
+            _ => {
+                return Err(SourceError::Failed(format!("This server doesn't answer {over} yet.")));
+            }
         };
         if limit > 0 {
             out.truncate(limit);
         }
         Ok(out)
+    }
+
+    /// Whether a library has categories, studios, networks or services this person can open something of.
+    async fn has_shelves(&self, ask: &Ask, library: i64) -> bool {
+        self.library.shelves(&ask.viewer, Some(library), false).await.is_ok_and(|s| {
+            s.categories.iter().any(|c| c.count > 0)
+                || !s.studios.is_empty()
+                || !s.networks.is_empty()
+                || !s.services.is_empty()
+        })
+    }
+
+    /// Whether there is a music video this person can open for a music library.
+    async fn has_music_videos(&self, ask: &Ask, library: i64) -> bool {
+        let mut props = ws::Props::new();
+        props.insert("library".into(), library.to_string().into());
+        let libraries = self.video_libraries(ask, &props).await;
+        if libraries.is_empty() {
+            return false;
+        }
+        let query = wms_library::Browse {
+            libraries,
+            kinds: crate::kinds_for(wms_core::LibraryKind::MusicVideos),
+            limit: 1,
+            ..Default::default()
+        };
+        self.library.browse(&ask.viewer, query).await.is_ok_and(|found| found.total > 0)
     }
 
     /// The groups of results the page's search has something in.
@@ -332,21 +454,26 @@ impl LibrarySources {
             return Ok(Vec::new());
         }
         // The groups go by what the page's filters leave of the results, as the rows under them do.
-        let filter = |key: &str| ask.params.get(key).and_then(|v| v.parse::<i64>().ok()).filter(|n| *n > 0);
+        let chosen: ws::Props = crate::sources::NARROWS
+            .iter()
+            .chain(&["watched"])
+            .filter_map(|k| ask.params.get(*k).map(|v| ((*k).to_owned(), v.clone().into())))
+            .collect();
         let libraries = self.shown(ask).library_kinds().await;
         let wanted = |key: &str| kinds.is_empty() || kinds.iter().any(|k| k == key);
         let mut out = Vec::new();
         for (key, label, ..) in crate::sources::GROUPS.iter().filter(|(key, ..)| wanted(key)) {
-            let Some((item_kinds, ids)) = crate::sources::group_query(key, &libraries) else { continue };
+            let Some((item_kinds, ids)) = crate::sources::group_query(key, &libraries) else {
+                continue;
+            };
             let query = wms_library::Browse {
                 search: Some(term.clone()),
                 kinds: item_kinds,
                 libraries: ids,
-                year: filter("year"),
-                min_rating: filter("minRating").map(|r| r as f64),
                 limit: 1,
                 ..Default::default()
             };
+            let query = crate::sources::narrowed(&chosen, query);
             if self.library.browse(&ask.viewer, query).await.map_err(failed)?.total > 0 {
                 out.push(ws::Each {
                     key: (*key).into(),
@@ -387,6 +514,17 @@ fn part_label(part: &str) -> String {
 }
 
 impl Titles for LibrarySources {
+    fn categories<'a>(&'a self, ask: &'a Ask, library: i64) -> Answer<'a, Vec<String>> {
+        Box::pin(async move {
+            match self.library.categories(&ask.viewer, library, false).await {
+                Ok(found) => Ok(found.into_iter().map(|c| c.name).collect()),
+                // A library that isn't theirs has no rows for them.
+                Err(wms_library::Error::NotFound) => Ok(Vec::new()),
+                Err(e) => Err(failed(e)),
+            }
+        })
+    }
+
     fn subject<'a>(&'a self, ask: &'a Ask) -> Answer<'a, Subject> {
         Box::pin(self.subject_of(ask))
     }
@@ -409,6 +547,16 @@ impl Titles for LibrarySources {
             }
             if page == "search" && self.library.recent_searches(&ask.viewer).await.is_ok_and(|r| !r.is_empty()) {
                 flags.push("hasRecentSearches");
+            }
+            // What a library's page may draw, worked out for this person. Neither holds when it isn't known.
+            if let Some(library) = ask.params.get("library").and_then(|l| l.parse::<i64>().ok()) {
+                match self.shown(ask).library_kinds().await.get(&library).map(|k| k.word()) {
+                    Some("movies" | "shows" | "anime") if self.has_shelves(ask, library).await => {
+                        flags.push("hasShelves");
+                    }
+                    Some("music") if self.has_music_videos(ask, library).await => flags.push("hasMusicVideos"),
+                    _ => {}
+                }
             }
             flags
         })

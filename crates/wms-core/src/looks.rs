@@ -5,13 +5,13 @@
 //! regions go, and the themes people added. What each choice holds is the page renderer's business, as JSON it
 //! checked; the core keeps it and says who may change which.
 
-use std::time::SystemTime;
+use std::{collections::BTreeMap, time::SystemTime};
 
 use wms_db::rusqlite::{OptionalExtension, params};
 
 use crate::{
     Core, Error, Viewer,
-    arrangements::{ArrangedFor, allowed, owner},
+    arrangements::{ArrangedFor, allowed, allowed_to_rearrange, owner},
     events::Change,
 };
 
@@ -141,7 +141,10 @@ impl Core {
         key: &str,
         value: Option<String>,
     ) -> Result<(), Error> {
-        allowed(viewer, whose)?;
+        match kind {
+            Choice::Placements => allowed_to_rearrange(viewer, whose)?,
+            Choice::Look | Choice::Colours => allowed(viewer, whose)?,
+        }
         if value.as_ref().is_some_and(|v| v.len() > MOST_CHOICE) {
             return Err(Error::invalid("", "is too long"));
         }
@@ -304,6 +307,55 @@ impl Core {
         Ok(kept)
     }
 
+    /// How big each theme's writing is, for those not at the usual size, of the themes this person can see.
+    pub async fn theme_scales(&self, viewer: Option<&Viewer>) -> Result<BTreeMap<String, f64>, Error> {
+        let account = viewer.map(|v| v.account.id);
+        self.inner
+            .db
+            .read(move |c| {
+                let mut q = c.prepare_cached(
+                    "SELECT id, scale FROM themes WHERE (account_id IS NULL OR account_id = ?1) AND scale <> 1",
+                )?;
+                let rows = q.query_map([account], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?)))?;
+                rows.collect::<Result<BTreeMap<_, _>, _>>().map_err(Error::from)
+            })
+            .await
+    }
+
+    /// Whose a theme is, of any account: `Some(None)` is everyone's, `None` that there is none.
+    pub async fn theme_owner(&self, id: &str) -> Result<Option<Option<i64>>, Error> {
+        let id = id.to_owned();
+        self.inner
+            .db
+            .read(move |c| {
+                c.query_row("SELECT account_id FROM themes WHERE id = ?1", [id], |r| r.get::<_, Option<i64>>(0))
+                    .optional()
+                    .map_err(Error::from)
+            })
+            .await
+    }
+
+    /// Sets how big the writing of a theme just kept is.
+    pub async fn set_theme_scale(&self, viewer: &Viewer, id: &str, scale: f64) -> Result<(), Error> {
+        let scale = theme_scale(Some(scale))?;
+        let owned = self.theme_owner(id).await?.ok_or(Error::NotFound)?;
+        may_change_theme(viewer, owned)?;
+        let id = id.to_owned();
+        self.inner
+            .db
+            .write(move |tx| {
+                Ok::<_, Error>(
+                    tx.execute("UPDATE themes SET scale = ?2, stamp = stamp + 1 WHERE id = ?1", params![id, scale])?,
+                )
+            })
+            .await?;
+        self.tell(match owned {
+            Some(account) => Change::Me(account),
+            None => Change::Server,
+        });
+        Ok(())
+    }
+
     /// Deletes a theme someone added: the person's own, or by an administrator one for everyone.
     pub async fn delete_theme(&self, viewer: &Viewer, id: &str) -> Result<(), Error> {
         let kept = self.themes(Some(viewer)).await?.into_iter().find(|t| t.id == id).ok_or(Error::NotFound)?;
@@ -315,6 +367,22 @@ impl Core {
             .await?;
         self.told(viewer, whose);
         Ok(())
+    }
+}
+
+/// A theme's writing size as it may be kept: 0.8 to 1.5 of the usual, which is what leaving it out means.
+pub fn theme_scale(scale: Option<f64>) -> Result<f64, Error> {
+    let scale = scale.unwrap_or(1.0);
+    if (0.8..=1.5).contains(&scale) { Ok(scale) } else { Err(Error::invalid("/scale", "is from 0.8 to 1.5")) }
+}
+
+/// Whether this person may change a theme of `owner`'s (`None`: everyone's): their own, or any as an administrator.
+fn may_change_theme(viewer: &Viewer, owner: Option<i64>) -> Result<(), Error> {
+    match owner {
+        _ if viewer.is_admin() => Ok(()),
+        Some(account) if account == viewer.account.id => allowed(viewer, ArrangedFor::Me),
+        Some(_) => Err(Error::NotFound),
+        None => Err(Error::NotAllowed("That takes an administrator.")),
     }
 }
 

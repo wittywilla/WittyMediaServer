@@ -45,7 +45,7 @@ fn make(names: &[&str], days: i64) -> Made {
     let day = |d: jiff::civil::Date| {
         rcgen::date_time_ymd(i32::from(d.year()), u8::try_from(d.month()).unwrap(), u8::try_from(d.day()).unwrap())
     };
-    let today = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date();
+    let today = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     p.not_before = day(today.yesterday().unwrap());
     p.not_after = day(today.checked_add(jiff::ToSpan::days(days)).unwrap());
     let cert = p.self_signed(&key).unwrap();

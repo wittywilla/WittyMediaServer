@@ -5,11 +5,21 @@
 
 # Build stages run on the build machine's own architecture and cross-compile,
 # so multi-arch images (amd64, arm64, armv7) don't build under emulation.
+
+# The app's frame (WebAssembly), from the WittyModule commit web/sdui-sdk.json pins. It is fetched and built
+# here because the web stage has no Rust.
+FROM --platform=$BUILDPLATFORM rust:1.96-slim-trixie@sha256:31ee7fc65186be7e0e0ccb3f2ca305f14e4739e7642a1ae65753aa5d7b874523 AS frame
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git nodejs
+WORKDIR /src/web
+COPY web/sdui-sdk.json ./
+COPY web/scripts/ ./scripts/
+RUN node scripts/frame-wasm.mjs
 FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json* ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web/ ./
+COPY --from=frame /src/web/src/sdui/frame/pkg ./src/sdui/frame/pkg
 # The legal notices' wording, shared with the server.
 COPY internal/legal/ /src/internal/legal/
 # The guides become the in-app help.

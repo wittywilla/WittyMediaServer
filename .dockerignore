@@ -7,5 +7,7 @@ dist
 web/node_modules
 web/dist
 web/dist-app
+web/.cache
+web/src/sdui/frame/pkg
 target
 *.log

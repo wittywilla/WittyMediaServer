@@ -754,8 +754,8 @@
     "by": "RT3-085"
   },
   "route GET /api/photos/{}": {
-    "planned": "photos: one photo's details and favourite",
-    "by": "RT3-090"
+    "covered-by": "WittyPhotos: GET /photos/{id} (crates/wittyphotos/src/routes.rs) + WittyPhotos: photo_details, crates/wittyphotos/src/tests.rs + WittyPhotos: favourites, crates/wittyphotos/src/tests.rs",
+    "differs": "the module reads the library and keeps its own favourites; the server has no photo routes"
   },
   "route GET /api/podcasts": {
     "covered-by": "WittyRadio source of shows (GET /podcasts, person-filtered) + tests::a_show_whose_episodes_a_person_cannot_see_stays_out_of_sight",

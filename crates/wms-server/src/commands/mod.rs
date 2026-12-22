@@ -9,6 +9,7 @@ mod account;
 mod config;
 pub mod diag;
 mod gone;
+mod metadata;
 mod update;
 
 use wms_config::{Config, Options};
@@ -37,6 +38,9 @@ pub enum Command {
     Config(ConfigCommand),
     /// Find and fix problems with this server's data and install, with the server stopped.
     Doctor(Box<wms_diag::doctor::DoctorArgs>),
+    /// Put titles right by hand: a text file for each, written, checked and applied from a terminal.
+    #[command(subcommand)]
+    Metadata(metadata::MetadataCommand),
     /// Which hardware video encoders this computer has, and whether they work.
     Hardware(wms_diag::hardware::HardwareArgs),
     /// Log files: make a ZIP of recent logs to send when asking for help, or a copy of one log with names removed.
@@ -193,6 +197,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             code => Err(Error::Exit(code)),
         };
     }
+    if let Some(Command::Metadata(command)) = &command {
+        return exit(metadata::run(command, &config));
+    }
     // These read the database without opening it for writing, so they work beside a running server; what they change
     // waits for its next start.
     if let Some(Command::Backup(backup)) = command {
@@ -280,7 +287,10 @@ fn doctor_code(args: wms_diag::doctor::DoctorArgs) -> u8 {
     let stdin = std::io::stdin();
     wms_diag::doctor::run_with(
         args,
-        wms_diag::doctor::Hooks::default(),
+        wms_diag::doctor::Hooks {
+            metadata: Some(std::sync::Arc::new(wms_library::Repair)),
+            ..wms_diag::doctor::Hooks::default()
+        },
         &mut stdin.lock(),
         &mut std::io::stdout(),
         &mut std::io::stderr(),

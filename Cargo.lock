@@ -5549,6 +5549,7 @@ dependencies = [
  "tracing",
  "wms-core",
  "wms-db",
+ "wms-diag",
  "wms-guard",
  "wms-media",
  "wms-metadata",
@@ -5812,6 +5813,8 @@ dependencies = [
  "wms-media",
  "wms-modules",
  "wms-notify",
+ "wms-pictures",
+ "wms-scan",
  "wms-update",
 ]
 

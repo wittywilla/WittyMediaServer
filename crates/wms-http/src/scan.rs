@@ -427,10 +427,12 @@ pub struct Scan {
 
 impl Scan {
     /// A scan job that describes what it finds, asking the metadata services through `fetch`, with pictures kept
-    /// under `metadata_dir`. `base` is what the services' settings start from, before the keys in the settings.
+    /// under `metadata_dir`, and the files to edit by hand in the data folder. `base` is what the services' settings
+    /// start from, before the keys in the settings.
     pub fn build(
         core: Core,
         library: Library,
+        data_dir: &Path,
         metadata_dir: &Path,
         fetch: Arc<dyn Fetch>,
         tools: Option<Tools>,
@@ -443,7 +445,7 @@ impl Scan {
             tools.clone(),
             metadata_dir.join("offline"),
         ));
-        let images = ImageCache::new(metadata_dir.join("images"));
+        let images = ImageCache::new(metadata_dir);
         // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
         let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
         let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
@@ -464,7 +466,8 @@ impl Scan {
             modules,
             work: Work::default(),
             meta: crate::api::Meta::default(),
-            meta_dir: metadata_dir.join(wms_scan::metafolder::folder::DIR_NAME),
+            // A person's own work: it is in the data folder, which backups and Repair look in, and never in a cache.
+            meta_dir: data_dir.join(wms_scan::metafolder::folder::DIR_NAME),
             convert: tokio::sync::OnceCell::new(),
         });
         let asked = Arc::clone(&busy);
@@ -501,7 +504,7 @@ impl Scan {
 
     /// What a server runs with: files read with the tools found on this machine, and the metadata services reached
     /// through the guarded fetch.
-    pub async fn for_server(core: Core, library: Library, metadata_dir: &Path) -> Scan {
+    pub async fn for_server(core: Core, library: Library, data_dir: &Path, metadata_dir: &Path) -> Scan {
         let tools = Tools::locate(Locate::from_env()).await.ok();
         let fetch: Arc<dyn Fetch> = match HttpFetch::new("WittyMediaServer") {
             Ok(fetch) => Arc::new(fetch),
@@ -511,7 +514,7 @@ impl Scan {
                 Arc::new(wms_metadata::FixtureFetch::default())
             }
         };
-        Scan::build(core, library, metadata_dir, fetch, tools, Config::default())
+        Scan::build(core, library, data_dir, metadata_dir, fetch, tools, Config::default())
     }
 
     /// Reads a file's details again with ffprobe. `None` when there is no ffprobe here.

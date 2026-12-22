@@ -223,17 +223,10 @@ impl App {
         let shared = Arc::clone(&self.scan.shared);
         let account = caller.viewer()?.account.id;
         begin(&shared.meta, "apply")?;
-        let sources = self.describing().await;
         // It finishes even if the page goes away, so a change is not left half made.
         let me = self.library.clone();
         let done = tokio::spawn(async move {
-            let r = match sources {
-                Ok(s) => me.metafolder_apply(&shared.meta_dir, &s, Some(account), &shared.meta.stop).await,
-                Err(p) => {
-                    end(&shared.meta);
-                    return Err(p);
-                }
-            };
+            let r = me.metafolder_apply(&shared.meta_dir, &shared.images, Some(account), &shared.meta.stop).await;
             end(&shared.meta);
             r.map_err(library_problem)
         })

@@ -242,7 +242,8 @@ impl Server {
         let scan = wms_http::Scan::build(
             core.clone(),
             library.clone(),
-            &folder.path().join("metadata"),
+            folder.path(),
+            &folder.path().join("artwork"),
             fetch,
             tools.clone(),
             base,
@@ -300,7 +301,7 @@ impl Server {
 
     /// The image cache the server keeps pictures in.
     pub fn images(&self) -> wms_pictures::ImageCache {
-        wms_pictures::ImageCache::new(self._folder.path().join("metadata").join("images"))
+        wms_pictures::ImageCache::new(self._folder.path().join("artwork"))
     }
 
     pub fn wire(&self) -> Wire {
@@ -539,7 +540,7 @@ pub async fn bare_app(core: Core, db: Db, folder: &std::path::Path, instance: &s
         ..Default::default()
     };
     let fetch = std::sync::Arc::new(wms_metadata::FixtureFetch::default());
-    let scan = wms_http::Scan::build(core.clone(), library.clone(), &folder.join("metadata"), fetch, None, base);
+    let scan = wms_http::Scan::build(core.clone(), library.clone(), folder, &folder.join("artwork"), fetch, None, base);
     App::new(core, library, folder.join("logos"), instance.into(), network, scan)
 }
 

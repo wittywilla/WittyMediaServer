@@ -321,7 +321,14 @@ pub(crate) fn sources() -> [Source; 9] {
         }
     };
     [
-        Source { part: ARTWORK, prefix: "artwork/", root: |f| f.images.clone(), check: must_be_picture, skip: None },
+        Source {
+            part: ARTWORK,
+            prefix: "artwork/",
+            root: |f| f.images.clone(),
+            check: must_be_picture,
+            // Small copies, thumbnails and copies made for devices are made again when they are asked for.
+            skip: Some(|rel| rel.starts_with("small-") || rel.starts_with("cache/") || rel.starts_with("offline/")),
+        },
         Source { part: SETTINGS, prefix: "branding/", root: data("branding"), check: must_be_picture, skip: None },
         Source {
             part: CHANNELS,

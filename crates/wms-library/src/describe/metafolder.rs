@@ -16,12 +16,13 @@ use wms_core::Change;
 use wms_db::rusqlite::Connection;
 use wms_metadata::Source;
 use wms_metadata::merge::{MatchState, TitleKind};
+use wms_pictures::ImageCache;
 use wms_scan::metafolder::doc::Target;
 use wms_scan::metafolder::export::{ExportResult, ExportTitle, export};
 use wms_scan::metafolder::plan::{self, ApplyResult, Commit, Preview, TitleState};
 
+use super::history;
 use super::store::{self, Title};
-use super::{Sources, history};
 use crate::{Error, Library};
 
 /// A way to stop a long export or apply between files.
@@ -161,14 +162,14 @@ impl Library {
     pub async fn metafolder_apply(
         &self,
         dir: &Path,
-        s: &Sources,
+        images: &ImageCache,
         account: Option<i64>,
         stop: &StopFlag,
     ) -> Result<Applied, Error> {
         let table = self.lookup_table().await?;
         let batch = history::new_batch();
         let dir = dir.to_path_buf();
-        let images = s.images.clone();
+        let images = images.clone();
         let me = self.clone();
         let (stop, b2) = (stop.clone(), batch.clone());
         let handle = tokio::runtime::Handle::current();

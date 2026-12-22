@@ -615,7 +615,7 @@ async fn an_edited_metadata_file_applies_and_undoes_by_batch() {
     assert_eq!(p.total, 1);
     assert!(p.changes[0].fields.iter().any(|f| f.field == "tagline" && f.new == "Edited in bulk"));
     assert_eq!(fields(&w, id).await["tagline"], "Lit.", "preview writes nothing");
-    let a = w.library.metafolder_apply(&out, &s, None, &stop).await.unwrap();
+    let a = w.library.metafolder_apply(&out, &s.images, None, &stop).await.unwrap();
     assert_eq!((a.result.applied, a.result.skipped), (1, 0));
     assert!(!a.batch.is_empty());
     let f = fields(&w, id).await;
@@ -647,7 +647,7 @@ async fn a_bad_metadata_file_is_listed_and_left_out() {
     let mut doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     doc["year"] = json!("not a year");
     std::fs::write(&file, doc.to_string()).unwrap();
-    let a = w.library.metafolder_apply(&out, &s, None, &stop).await.unwrap();
+    let a = w.library.metafolder_apply(&out, &s.images, None, &stop).await.unwrap();
     assert_eq!((a.result.applied, a.result.skipped), (0, 1));
     assert!(!a.result.problems.is_empty());
     assert!(a.batch.is_empty());
@@ -1161,7 +1161,7 @@ async fn a_stop_flag_ends_a_metadata_folder_apply() {
     // Stopped before it starts: nothing is applied, and the edit is still waiting.
     let stop = StopFlag::default();
     stop.stop();
-    let r = w.library.metafolder_apply(&out, &s, None, &stop).await.unwrap();
+    let r = w.library.metafolder_apply(&out, &s.images, None, &stop).await.unwrap();
     assert_eq!((r.result.applied, r.batch.as_str()), (0, ""));
     assert_eq!(fields(&w, a).await["tagline"], "Lit.");
     assert_eq!(w.library.metafolder_preview(&out).await.unwrap().total, 1);
@@ -1171,7 +1171,7 @@ async fn a_stop_flag_ends_a_metadata_folder_apply() {
     let e = w.library.metafolder_export(Some(1), &stopped_out, &stop).await.unwrap();
     assert_eq!(e.written, 0);
     // Not stopped: it goes through.
-    assert_eq!(w.library.metafolder_apply(&out, &s, None, &go).await.unwrap().result.applied, 1);
+    assert_eq!(w.library.metafolder_apply(&out, &s.images, None, &go).await.unwrap().result.applied, 1);
 }
 
 fn real_ffmpeg() -> Option<std::path::PathBuf> {

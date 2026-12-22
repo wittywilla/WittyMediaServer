@@ -307,3 +307,79 @@ fn a_child_program_ends_when_its_parent_is_killed() {
     }
     assert!(!alive(child), "the program went on after its parent was killed");
 }
+
+#[test]
+fn titles_are_put_right_by_hand_from_a_terminal() {
+    let dir = tempfile::tempdir().expect("folder");
+    let data = dir.path().join("data");
+    let metadata = |args: &[&str]| {
+        let out = program(dir.path()).arg("metadata").args(args).arg("--data").arg(&data).output().expect("it runs");
+        (out.status.code(), text(&out.stdout), text(&out.stderr))
+    };
+    // Checking needs no database; the rest says so when there is none.
+    let (code, said, _) = metadata(&["check"]);
+    assert!(code == Some(0) && said.contains("no files in it yet"), "{said}");
+    let (code, _, why) = metadata(&["export"]);
+    assert!(code == Some(1) && why.contains("There's no database"), "{why}");
+    assert!(!data.join("server.db").exists(), "asking makes nothing");
+
+    // A library with one film, as a scan leaves it.
+    let db = wms_db::Db::open(&data).expect("a database");
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+    let title = |db: &wms_db::Db| {
+        let read = db.read(|c| {
+            c.query_row("SELECT title || '/' || coalesce(tagline, '') FROM items", [], |r| r.get::<_, String>(0))
+                .map_err(wms_db::Error::from)
+        });
+        runtime.block_on(read).expect("a title")
+    };
+    runtime.block_on(async {
+        db.area(wms_library::area()).await.expect("the library's tables");
+        db.write(|tx| {
+            tx.execute_batch(
+                "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0);
+                 INSERT INTO items (id, library_id, kind, key, title, sort_title, added_at, updated_at)
+                   VALUES (1, 1, 'movie', 'one', 'Paper Lantern', 'paper lantern', 0, 0);
+                 INSERT INTO media_files (item_id, part, path, size, modified)
+                   VALUES (1, 0, '/films/Paper Lantern.mkv', 1, 1);",
+            )
+            .map_err(wms_db::Error::from)
+        })
+        .await
+        .expect("a film");
+    });
+
+    let (code, said, why) = metadata(&["export"]);
+    assert!(code == Some(0) && said.contains("1 title: 1 written"), "{said}{why}");
+    let file = find(&data.join("metadata"), "json").expect("the film's file");
+    let written = std::fs::read_to_string(&file).expect("reads");
+    let mut film: serde_json::Value = serde_json::from_str(&written).expect("JSON");
+    film["tagline"] = "Lit by hand".into();
+    std::fs::write(&file, serde_json::to_string_pretty(&film).expect("JSON")).expect("writes");
+
+    let (code, said, _) = metadata(&["apply"]);
+    assert!(code == Some(0) && said.contains("Lit by hand") && said.contains("Nothing has yet"), "{said}");
+    assert_eq!(title(&db), "Paper Lantern/");
+    let (code, said, why) = metadata(&["apply", "--apply"]);
+    assert!(code == Some(0) && said.contains("1 title changed, 0 files left out."), "{said}{why}");
+    assert_eq!(title(&db), "Paper Lantern/Lit by hand");
+    let batch = said.split("metadata undo ").nth(1).expect("how to undo").trim().to_owned();
+    let (code, said, why) = metadata(&["undo", &batch]);
+    assert!(code == Some(0) && said.contains("1 title back as before"), "{said}{why}");
+    assert_eq!(title(&db), "Paper Lantern/");
+
+    std::fs::write(&file, "{ \"title\": ").expect("writes");
+    let (code, said, _) = metadata(&["check"]);
+    assert!(code == Some(1) && said.contains("problem: ") && said.contains("something to fix"), "{said}");
+}
+
+/// The first file with this ending under a folder.
+fn find(folder: &std::path::Path, ending: &str) -> Option<std::path::PathBuf> {
+    std::fs::read_dir(folder).ok()?.flatten().map(|e| e.path()).find_map(|path| {
+        if path.is_dir() {
+            return find(&path, ending);
+        }
+        let hidden = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        (!hidden && path.extension().is_some_and(|e| e == ending)).then_some(path)
+    })
+}

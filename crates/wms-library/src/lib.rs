@@ -28,6 +28,7 @@ mod options;
 mod playing;
 mod progress;
 mod queue;
+mod repair;
 mod rules;
 mod scan;
 mod search;
@@ -84,6 +85,7 @@ pub use queue::{
     Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
     Reason, Repeat, Start as QueueStart,
 };
+pub use repair::Repair;
 pub use rules::TRY_FILES;
 pub use scan::{
     Boxed, DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo,

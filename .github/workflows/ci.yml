@@ -29,7 +29,7 @@ jobs:
   # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation runs the docs job
   # and the summary below, and every other job here is skipped. Anything else, and every push, runs them all.
   changes:
-    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       code: ${{ steps.changes.outputs.code }}
@@ -66,7 +66,7 @@ jobs:
   executable-bits:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -699,7 +699,7 @@ jobs:
   summary:
     needs: [changes, docs, dependencies, executable-bits, web, web-screens, checks, test, perf-budget, rtl, package, race, macos, with-modules]
     if: ${{ !cancelled() }}
-    runs-on: ${{ (vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     permissions: {}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

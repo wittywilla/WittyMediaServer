@@ -1,0 +1,22 @@
+[package]
+name = "wms-library-screens"
+description = "The library's answers to the pages' data sources and to what a title's page is about"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+witty-screens.workspace = true
+wms-core.workspace = true
+wms-library.workspace = true
+wms-play.workspace = true
+wms-screens.workspace = true

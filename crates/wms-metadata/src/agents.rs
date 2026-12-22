@@ -27,7 +27,7 @@ use crate::model::Source;
 use crate::text::{clean_list, clip};
 
 /// The library types custom agents can serve.
-pub const AGENT_KINDS: &[&str] = &["movies", "discs", "videos", "books"];
+pub const AGENT_KINDS: &[&str] = &["movies", "discs", "videos"];
 
 /// One custom agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -121,14 +121,29 @@ impl Agent {
         r.trusted_host = true;
         r
     }
+
+    /// The request for a picture on the agent's own server, with its key. `None` for one anywhere else.
+    pub(crate) fn picture_request(&self, url: &str) -> Option<Request> {
+        let u = url::Url::parse(url).ok()?;
+        let own = url::Url::parse(&self.url.replace("{title}", "x").replace("{year}", "").replace("{type}", "movie"));
+        let own = own.ok()?;
+        if u.origin() != own.origin() {
+            return None;
+        }
+        let mut r = Request::get(url);
+        if let Some((k, v)) = self.header.split_once(':') {
+            r = r.header(k.trim(), v.trim());
+        }
+        r.trusted_host = true;
+        Some(r)
+    }
 }
 
 fn agent_type(lib_type: &str) -> &'static str {
     match lib_type {
         "movies" => "movie",
-        "videos" => "video",
         "discs" => "disc",
-        _ => "book",
+        _ => "video",
     }
 }
 
@@ -305,9 +320,20 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_on_the_agents_own_server_is_asked_for_with_its_key() {
+        let own = agent().picture_request("http://catalog.lan:8080/p.jpg").unwrap();
+        assert!(own.trusted_host);
+        assert!(own.headers.iter().any(|(k, v)| k == "X-Key" && v == "s3cret"));
+        for other in ["http://catalog.lan/p.jpg", "https://catalog.lan:8080/p.jpg", "http://other.lan:8080/p.jpg", "p"]
+        {
+            assert!(agent().picture_request(other).is_none(), "{other}");
+        }
+    }
+
+    #[test]
     fn an_agent_serves_only_what_it_is_set_for() {
         let a = agent();
-        assert!(a.serves("movies") && !a.serves("shows") && !a.serves("books"));
+        assert!(a.serves("movies") && !a.serves("shows"));
         assert!(!Agent { enabled: false, ..agent() }.serves("movies"));
     }
 

@@ -74,8 +74,10 @@ fn event(change: Change) -> ServerEvent {
             let scope = if account.is_some() { ModuleSettingsScope::Person } else { ModuleSettingsScope::Server };
             ServerEvent { id: Some(module), scope: Some(scope), ..only(EventKind::ModuleSettings) }
         }
+        Change::Queue { version, .. } => ServerEvent { id: Some(version.to_string()), ..only(EventKind::Queue) },
+        Change::Offline { item, .. } => ServerEvent { id: Some(item.to_string()), ..only(EventKind::Offline) },
         Change::Task(task) => {
-            ServerEvent { id: Some(task.id.to_string()), task: Some(api::task(task)), ..only(EventKind::Tasks) }
+            ServerEvent { id: Some(task.id.to_string()), task: Some(api::task(*task)), ..only(EventKind::Tasks) }
         }
     }
 }

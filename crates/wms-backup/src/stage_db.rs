@@ -140,10 +140,7 @@ pub(crate) fn copy_into_clean(
     }
     let id: i64 = old.query_row("PRAGMA application_id", [], |r| r.get(0)).map_err(broken)?;
     if id != 0x5749_5459 {
-        return Err(refused(
-            crate::DB_ENTRY,
-            "it isn't one of WittyMediaServer's databases",
-        ));
+        return Err(refused(crate::DB_ENTRY, "it isn't one of WittyMediaServer's databases"));
     }
     let steps = create::area_steps(&old).map_err(|_| refused(crate::DB_ENTRY, "it doesn't say which version it is"))?;
     if steps != *said {

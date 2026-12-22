@@ -8,7 +8,7 @@ import { t } from '../i18n'
 import './helplink.css'
 
 // The ways into a guide from the page it's about. `to` is a guide and perhaps a part of it, such
-// as "module-store#what-limits-a-module"; internal/docscheck checks that each leads somewhere.
+// as "module-store#what-limits-a-module"; scripts/docs-check.py checks that each leads somewhere.
 
 // A link in a sentence. In the middle of something that would be lost by leaving (setup, a
 // dialog), newTab keeps that page where it is.

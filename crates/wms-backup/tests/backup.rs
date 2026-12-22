@@ -324,9 +324,7 @@ fn hostile_archives_are_refused_with_a_reason() {
     };
     assert!(check(&[], &edit(|v| v["format"] = 99.into())).contains("newer version"));
     assert!(check(&[], &edit(|v| v["app"] = "Other".into())).contains("isn't a WittyMediaServer backup"));
-    assert!(
-        check(&[], &edit(|v| drop(v.as_object_mut().expect("object").remove("areas")))).contains("isn't readable")
-    );
+    assert!(check(&[], &edit(|v| drop(v.as_object_mut().expect("object").remove("areas")))).contains("isn't readable"));
     assert!(check(&[], &edit(|v| v["areas"]["core"] = 9999.into())).contains("newer version"));
     assert!(check(&[], &edit(|v| v["areas"]["somewhere-else"] = 1.into())).contains("doesn't know"));
     assert!(check(&[], &|n, b| (n != "manifest.json").then_some(b)).contains("no manifest"));

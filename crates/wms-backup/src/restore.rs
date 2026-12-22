@@ -396,9 +396,7 @@ fn copy_from_current(c: &Connection, table: &str) -> Result<(), Error> {
     if list.is_empty() {
         return Ok(());
     }
-    c.execute_batch(&format!(
-        "INSERT OR REPLACE INTO main.\"{table}\"({list}) SELECT {list} FROM cur.\"{table}\""
-    ))?;
+    c.execute_batch(&format!("INSERT OR REPLACE INTO main.\"{table}\"({list}) SELECT {list} FROM cur.\"{table}\""))?;
     Ok(())
 }
 

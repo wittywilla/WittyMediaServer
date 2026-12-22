@@ -344,14 +344,13 @@ components:
         folders: { type: array, items: { type: string } }
     BackupInspection:
       type: object
-      required: [name, size, serverVersion, createdAt, protected, older, parts, accounts, libraries, addresses, dropped, handEdited, problems, notes, needed]
+      required: [name, size, serverVersion, createdAt, protected, parts, accounts, libraries, addresses, dropped, handEdited, problems, notes, needed]
       properties:
         name: { type: string }
         size: { type: integer, format: int64 }
         serverVersion: { type: string }
         createdAt: { type: string, format: date-time }
         protected: { type: boolean }
-        older: { type: boolean, description: 'Made by an earlier version of the database, which is brought up to date.' }
         parts: { type: array, items: { $ref: '#/components/schemas/BackupPartContent' } }
         accounts: { type: array, items: { $ref: '#/components/schemas/BackupAccount' } }
         libraries: { type: array, items: { $ref: '#/components/schemas/BackupLibrary' } }

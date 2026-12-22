@@ -135,7 +135,7 @@ async fn the_owners_menu_is_the_menu_of_whoever_has_not_arranged_their_own() {
     let password = support::IntoSecret::into_secret(support::PASSWORD);
     let adult = NewAccount { name: "adult".into(), password: Some(password), role: Role::Adult, picture: None };
     owner.create_account(&adult).await.unwrap();
-    let token = owner_token(&server).await;
+    let token = format!("Bearer {}", server.token("owner").await.expose());
     let theirs = format!("Bearer {}", server.token("adult").await.expose());
     let theirs = [("authorization", theirs.as_str())];
     let shown = async || {

@@ -183,7 +183,13 @@ async fn a_playout_plays_its_pieces_one_after_another() {
     assert!((seconds(&list) - 14.0).abs() < 1.0, "the schedule's length: {list}");
     assert!(list.matches("#EXT-X-DISCONTINUITY\n").count() >= 4, "{list}");
     // Sound and picture begin and end together in every run, so a join never moves one from the other.
-    for run in 0..=list.matches("#EXT-X-DISCONTINUITY\n").count() {
+    // A run that made nothing, such as the file that can't be played, isn't in the list.
+    let runs: Vec<usize> = list
+        .lines()
+        .filter_map(|l| l.strip_prefix("#EXT-X-MAP:URI=\"r")?.strip_suffix(".mp4\"")?.parse().ok())
+        .collect();
+    assert!(runs.len() >= 5, "{list}");
+    for run in runs {
         let joined = join(&live, &list, run, dir.path());
         let ((v0, v1), (a0, a1)) = (span(&t, &joined, "v").await, span(&t, &joined, "a").await);
         assert!((v0 - a0).abs() < 0.15 && (v1 - a1).abs() < 0.25, "run {run}: {v0}-{v1} and {a0}-{a1}");

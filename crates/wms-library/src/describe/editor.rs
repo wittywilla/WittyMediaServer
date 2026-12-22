@@ -260,7 +260,7 @@ impl Library {
         }
         let bad = || Error::invalid("fields", "That picture isn't a web address or a file in one of your libraries.");
         if web_address(value).is_ok() {
-            return art::fetch_ref(s, value)
+            return art::fetch_ref(s, value, None)
                 .await
                 .ok_or_else(|| Error::invalid("fields", "That picture couldn't be fetched, or isn't a picture."));
         }

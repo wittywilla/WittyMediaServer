@@ -344,6 +344,31 @@ fn read_cursor(cursor: &str) -> Result<(Value, i64), Error> {
     Ok((value, parsed.1))
 }
 
+/// The titles of a library over [`FROM`], `mark` being the SQL mark that holds its id. Anime is told by the genre of a
+/// title or of what holds it. An anime library also lists the anime of every TV library, and a TV library leaves its
+/// anime to it when the "animeIn" setting is `anime` and there is an anime library.
+pub(crate) fn in_library(c: &Connection, library: i64, mark: &str) -> Result<String, Error> {
+    let own = format!("i.library_id = {mark}");
+    let anime = format!("('|' || {} || '|') LIKE '%|Anime|%'", LIMIT_COLUMNS.genres);
+    let kind: Option<String> =
+        c.query_row("SELECT kind FROM libraries WHERE id = ?1", [library], |r| r.get(0)).optional()?;
+    Ok(match kind.as_deref() {
+        Some("anime") => {
+            format!("({own} OR (i.library_id IN (SELECT id FROM libraries WHERE kind = 'shows') AND {anime}))")
+        }
+        Some("shows") => {
+            let moved: bool = c.query_row(
+                "SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'animeIn' AND value = 'anime')
+                 AND EXISTS (SELECT 1 FROM libraries WHERE kind = 'anime')",
+                [],
+                |r| r.get(0),
+            )?;
+            if moved { format!("({own} AND NOT {anime})") } else { own }
+        }
+        _ => own,
+    })
+}
+
 /// A list, limited to what the viewer may see, in SQL, so a child with limits still gets full pages and a true total.
 pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Page, Error> {
     let limit = query.limit.unwrap_or(50).clamp(1, 200) as usize;
@@ -354,7 +379,7 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         if !viewer.limits.allows_library(library) {
             return Err(Error::NotFound);
         }
-        filters.push("i.library_id = ?".into());
+        filters.push(in_library(c, library, "?")?);
         args.push(Value::Integer(library));
     }
     match (query.parent, &query.search) {

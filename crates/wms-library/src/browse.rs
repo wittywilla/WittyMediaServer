@@ -249,7 +249,7 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
             return Err(Error::NotFound);
         }
         let n = a.push(library);
-        filters.push(format!("i.library_id = {n}"));
+        filters.push(items::in_library(c, library, &n)?);
     }
     if !b.libraries.is_empty() {
         let marks: Vec<String> =
@@ -406,10 +406,10 @@ fn browse(c: &Connection, viewer: &Viewer, b: &Browse) -> Result<Found, Error> {
 fn popular(c: &Connection, viewer: &Viewer, library: i64, values: &str, limit: usize) -> Result<Vec<String>, Error> {
     let (limits_sql, mut args) = items::limits(viewer);
     args.push(Value::Integer(library));
-    let n = args.len();
+    let in_library = items::in_library(c, library, &format!("?{}", args.len()))?;
     let sql = format!(
         "SELECT v.value FROM {FROM}, json_each({values}) v WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) \
-         AND i.library_id = ?{n} AND i.parent_id IS NULL AND v.value != '' GROUP BY v.value COLLATE NOCASE \
+         AND {in_library} AND i.parent_id IS NULL AND v.value != '' GROUP BY v.value COLLATE NOCASE \
          ORDER BY count(*) DESC, v.value LIMIT {limit}"
     );
     Ok(c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?)
@@ -421,9 +421,9 @@ fn facets(c: &Connection, viewer: &Viewer, library: i64) -> Result<Facets, Error
     }
     let (limits_sql, mut args) = items::limits(viewer);
     args.push(Value::Integer(library));
-    let n = args.len();
+    let in_library = items::in_library(c, library, &format!("?{}", args.len()))?;
     let base = format!(
-        "FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND i.library_id = ?{n} AND i.parent_id IS NULL"
+        "FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) AND {in_library} AND i.parent_id IS NULL"
     );
     let years: Vec<i64> = c
         .prepare(&format!("SELECT DISTINCT i.year {base} AND i.year > 0 ORDER BY i.year DESC LIMIT 200"))?

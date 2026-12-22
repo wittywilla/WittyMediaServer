@@ -12,6 +12,7 @@ import { useChanges } from '../events'
 import { focusInvalid, useReload } from '../forms'
 import { useSession } from '../session'
 import { Brand, BrandMark, LoadFailed, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
+import { Addresses } from './Addresses'
 import { NameDialog } from './NameDialog'
 import { Port } from './Port'
 import { why } from '../words'
@@ -116,6 +117,7 @@ export function General() {
         <SaveBar dirty={dirty} busy={busy} save={() => void save()} discard={() => { setDraft(saved); setFailure('') }} />
       </form>
       <Port />
+      <Section title={t('Addresses at home')}><div className="app-pad"><Addresses /></div></Section>
     </>
   )
 }

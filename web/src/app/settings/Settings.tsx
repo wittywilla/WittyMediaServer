@@ -5,12 +5,13 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import '../../pages/settings/settings.css'
 import '../../pages/settings/menu/menu.css'
 import { t } from '../../i18n'
-import { IconActivity, IconAudio, IconCheck, IconFile, IconFilm, IconGlobe, IconInfo, IconLeft, IconLibrary, IconLink, IconPerson, IconPlug, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
+import { IconActivity, IconAudio, IconCheck, IconCopy, IconDownload, IconFile, IconFilm, IconFolder, IconGlobe, IconInfo, IconLeft, IconLibrary, IconLink, IconPerson, IconPlug, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
 import type { Account } from '../api/client.generated'
 import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
 import { NotFound, Spinner } from '../ui/parts'
 import { About, General } from './General'
+import { DataFolder } from './DataFolder'
 import { LegalSettings } from '../Legal'
 import { Formats } from './Formats'
 import { Language } from './Language'
@@ -30,6 +31,9 @@ import { YourAccount } from './YourAccount'
 type Page = { slug: string; group: 'server' | 'people' | 'about'; title: () => string; icon: ReactNode; shown: (me: Account) => boolean; page: ComponentType; /** Has addresses below its own, which it answers itself. */ below?: true }
 // Only an administrator opens it, and seldom: it comes when it's asked for.
 const Logs = lazy(() => import('./logs/Logs'))
+// Seldom opened, and with more to them than the rest.
+const Backup = lazy(() => import('./Backup').then((m) => ({ default: m.Backup })))
+const Updates = lazy(() => import('./Updates').then((m) => ({ default: m.Updates })))
 
 type Page = { slug: string; group: 'server' | 'people' | 'about'; title: () => string; icon: ReactNode; shown: (me: Account) => boolean; page: ComponentType }
 
@@ -47,6 +51,9 @@ const PAGES: Page[] = [
   { slug: 'repair', group: 'server', title: () => t('Repair'), icon: <IconWrench />, shown: admin, page: Repair },
   { slug: 'reset', group: 'server', title: () => t('Reset'), icon: <IconRefresh />, shown: admin, page: Reset },
   { slug: 'logs', group: 'server', title: () => t('Logs'), icon: <IconFile />, shown: admin, page: Logs },
+  { slug: 'backup', group: 'server', title: () => t('Backup'), icon: <IconCopy />, shown: admin, page: Backup },
+  { slug: 'updates', group: 'server', title: () => t('Updates'), icon: <IconDownload />, shown: admin, page: Updates },
+  { slug: 'data-folder', group: 'server', title: () => t('Data folder'), icon: <IconFolder />, shown: admin, page: DataFolder },
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
   { slug: 'sharing', group: 'people', title: () => t('Share links'), icon: <IconLink />, shown: looksAfter, page: Sharing },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },

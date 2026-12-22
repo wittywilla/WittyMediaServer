@@ -90,7 +90,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
       <ServerFrame>
         <RemoteProvider key={me.id}>
         <PlayerHost>
-          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner /><UpdateBanner /></Suspense>}
+          {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner />{here !== '/settings/updates' && <UpdateBanner />}</Suspense>}
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />

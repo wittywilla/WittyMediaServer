@@ -38,7 +38,11 @@ const port = await freePort()
 if (port === 9797) throw new Error('never the port a real server uses')
 let base = `http://127.0.0.1:${port}`
 let said = ''
-const server = spawn(program, ['--data', data, '--listen', `127.0.0.1:${port}`, '--open-browser=false'], { stdio: ['ignore', 'pipe', 'pipe'] })
+const server = spawn(program, ['--data', data, '--listen', `127.0.0.1:${port}`, '--open-browser=false'], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  // Whatever it would ask of the outside goes to a port of this computer where nothing answers.
+  env: { ...process.env, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', ALL_PROXY: '', NO_PROXY: '127.0.0.1,localhost' },
+})
 server.stdout.on('data', (d) => { said += d }); server.stderr.on('data', (d) => { said += d })
 const stop = () => { try { server.kill() } catch { /* gone */ } }
 process.once('exit', () => { stop(); try { rmSync(data, { recursive: true, force: true }) } catch { /* held */ } })
@@ -211,6 +215,29 @@ function digits(secret, later = 0) {
   const h = createHmac('sha1', key).update(at).digest(), o = h[19] & 15
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1000000).padStart(6, '0')
 }
+
+// Confirms with the password when it is asked for, which it isn't for ten minutes after the last time.
+async function confirmed(who, done) {
+  await who.page.until(`window.see.has('Confirm it’s you') || (${done})`)
+  if (await who.has('Confirm it’s you')) await who.confirm(ownWord)
+}
+
+// Changes what one address of the server answers this page, from the next page opened. `change` is the body of a function
+// of the real answer. What it gives back ends it.
+async function pretend(who, path, change) {
+  const { identifier } = await who.page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const real = window.fetch
+    window.fetch = async (at, ...rest) => {
+      const answer = await real(at, ...rest)
+      if (new URL(at.url || at, location.href).pathname !== ${JSON.stringify(path)} || !answer.ok) return answer
+      const body = await answer.json()
+      return new Response(JSON.stringify(((x) => { ${change} })(body)), { headers: { 'Content-Type': 'application/json' } })
+    }
+  }` })
+  return () => who.page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+}
+
+const picture = async (who, name) => { if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, name + '.png'), await who.page.shot()) } }
 
 // ---------------------------------------------------------------- the tests, in order
 
@@ -1399,6 +1426,272 @@ test('only administrators have Logs', async () => {
   await c.go('/settings/logs')
   await c.page.until(`location.pathname !== '/settings/logs'`, 40000, 'the page to give way')
   ok(!await c.offers('Logs'), 'an adult is offered the logs')
+// Where the backups of the next tests go, and what the browser saves: made here, and gone with the run.
+const backups = mkdtempSync(join(tmpdir(), 'witty-backups-')), saved = mkdtempSync(join(tmpdir(), 'witty-saved-'))
+process.once('exit', () => { for (const dir of [backups, saved]) try { rmSync(dir, { recursive: true, force: true }) } catch { /* held */ } })
+const zips = (dir) => readdirSync(dir).filter((f) => f.endsWith('.zip'))
+// As the page writes a size of less than a gigabyte.
+const sizeText = (n) => n >= 1e6 ? `${(n / 1e6).toLocaleString('en', { maximumFractionDigits: n < 1e7 ? 1 : 0 })} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`
+let made = ''
+
+test('a backup is made into a folder of your own, and listed with its size', async () => {
+  await a.go('/settings/backup')
+  await a.see('None yet.')
+  await a.type('Folder', join(backups, 'not-there'))
+  await a.press('Use this folder')
+  await confirmed(a, `window.see.wrong().length`)
+  await a.page.until(`window.see.wrong().some((w) => w.includes('no folder at'))`, 40000, 'why the folder can’t be used')
+  await a.type('Folder', backups)
+  await a.press('Use this folder')
+  await a.told('Backups will go to')
+  await a.type('Password for this backup', 'short')
+  await a.press('Back up now')
+  await a.see('Use at least 8 characters.')
+  await a.type('Password for this backup', '')
+  await a.press('Artwork')
+  await a.press('Back up now')
+  await a.see('The backup is made')
+  same(zips(backups).length, 1, 'the backups in the folder')
+  made = zips(backups)[0]
+  await a.see(made)
+  await a.see(sizeText(statSync(join(backups, made)).size) + ' ')
+  await a.see('In your folder')
+  await picture(a, 'backup')
+})
+
+test('ticking a part of a backup brings what it needs, and unticking takes what needs it', async () => {
+  const on = (words) => a.page.eval(`window.see.button(${JSON.stringify(words)}).getAttribute('aria-checked')`)
+  await a.go('/settings/backup')
+  await a.see('Watch history and personal data')
+  same([await on('Libraries and metadata'), await on('Watch history and personal data')], ['true', 'true'], 'at first')
+  await a.press('Libraries and metadata')
+  same([await on('Libraries and metadata'), await on('Watch history and personal data'), await on('Module settings')], ['false', 'false', 'true'], 'without the libraries')
+  await a.press('Watch history and personal data')
+  same([await on('Libraries and metadata'), await on('Watch history and personal data')], ['true', 'true'], 'with the history')
+})
+
+test('a backup is downloaded, and uploaded again to see what is in it; restoring asks first', async () => {
+  await a.page.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: saved })
+  await a.press('Download ' + made)
+  await a.see('It holds everyone’s account')
+  await a.press('Download')
+  await confirmed(a, `!document.querySelector('[role=alertdialog]')`)
+  const size = statSync(join(backups, made)).size
+  for (let i = 0; !(zips(saved).length === 1 && statSync(join(saved, zips(saved)[0])).size === size); i++) { ok(i < 100, 'the backup was not saved'); await new Promise((d) => setTimeout(d, 200)) }
+
+  // One of the server's own is checked from its place in the list.
+  await a.press('Restore ' + made)
+  await a.see('What’s in it')
+
+  await a.page.send('Page.setInterceptFileChooserDialog', { enabled: true })
+  const give = async (file) => {
+    await a.press('Choose a backup file')
+    await a.page.until(`!!document.querySelector('body > input[type=file]')`)
+    const { root } = await a.page.send('DOM.getDocument')
+    const { nodeId } = await a.page.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'body > input[type=file]' })
+    await a.page.send('DOM.setFileInputFiles', { nodeId, files: [file] })
+  }
+  const broken = join(saved, 'broken.bin')
+  writeFileSync(broken, 'not a backup at all')
+  await give(broken)
+  await a.see('This backup was refused, and nothing was changed')
+  await give(join(saved, zips(saved)[0]))
+  await a.see('What’s in it')
+  await a.see('Every file in it checked out.')
+  await a.see('Who can sign in afterwards')
+  await a.see('alex (administrator)')
+  await a.see('What happens to sign-ins, keys and modules')
+  await picture(a, 'restore')
+  await a.press('Restore this backup')
+  await a.see('this can be undone')
+  const off = () => a.page.eval(`window.see.button('Restore').disabled`)
+  same(await off(), true, 'restoring is off before the word is typed')
+  await a.type('Type RESTORE to confirm', 'restore')
+  same(await off(), true, 'restoring is off with the word typed wrong')
+  await a.type('Type RESTORE to confirm', 'RESTORE')
+  same(await off(), false, 'restoring is off with the word typed right')
+  await a.press('Cancel')
+  await a.gone('Restore this backup?')
+  ok(!(await a.page.eval(`fetch('/api/v2/backup').then((r) => r.json())`)).pending, 'a restore is waiting')
+  await a.page.send('Page.setInterceptFileChooserDialog', { enabled: false })
+})
+
+test('a backup being made shows how far it is and can be stopped, and one that failed says why', async () => {
+  const say = async (job) => {
+    const end = await pretend(a, '/api/v2/backup', `return { ...x, job: { ...x.job, needsPassword: false, refused: false, problems: [], restarting: false, error: undefined, result: undefined, ...${JSON.stringify(job)} } }`)
+    await a.go('/settings/backup')
+    await end()
+  }
+  await say({ kind: 'create', running: true, phase: 'Copying files', done: 30000000, total: 40000000 })
+  await a.see('Copying files')
+  await a.see('30 MB of about 40 MB')
+  same(await a.page.eval(`document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')`), '75', 'how far it is')
+  await a.press('Stop')
+  await a.page.until(`performance.getEntriesByType('resource').some((e) => e.name.endsWith('/backup/cancel'))`, 40000, 'the server to be asked to stop')
+  await say({ kind: 'create', running: false, done: 0, total: 0, error: 'The drive is full.' })
+  await a.see('No backup was made')
+  await a.see('The drive is full.')
+  await say({ kind: 'inspect', running: false, done: 0, total: 0, needsPassword: true, file: made, error: 'It needs its password.' })
+  await a.type('The backup’s password', 'any word at all')
+  ok(await a.offers('Open it'), 'a sealed backup can’t be opened')
+})
+
+test('a checked backup says what it would contact, what is left out and what is wrong in it', async () => {
+  const end = await pretend(a, '/api/v2/backup', `return { ...x, inspection: { name: 'made-up.zip', size: 1000, serverVersion: '1.2.3', createdAt: '2026-01-02T03:04:05Z', protected: true, needed: 5000000,
+    parts: x.parts.filter((p) => p.id === 'users' || p.id === 'history').map((p) => ({ ...p, files: 1, bytes: 2000, rows: 3, hasFiles: true })),
+    accounts: [{ name: 'morgan', admin: true, kind: 'admin' }], libraries: [], addresses: ['guide.example.org'], dropped: ['A folder outside the backup'], handEdited: ['one-title.txt'], problems: ['Line 4 can’t be read'], notes: ['Everyone signs in again.'] } }`)
+  await a.go('/settings/backup')
+  await end()
+  for (const words of ['It’s sealed with a password.', 'morgan (administrator)', 'Addresses it would contact guide.example.org', 'Left out, on purpose A folder outside the backup', 'Metadata files changed by hand one-title.txt', 'Problems in those files Line 4 can’t be read', 'What happens to sign-ins, keys and modules Everyone signs in again.']) await a.see(words)
+  // The history needs the libraries, which this one doesn't hold.
+  await a.see('needs parts that are left out')
+  const off = () => a.page.eval(`window.see.button('Restore this backup').disabled`)
+  same(await off(), true, 'it can be restored without what it needs')
+  await a.press('Watch history and personal data')
+  same(await off(), false, 'it can’t be restored with all it needs')
+})
+
+test('a restore that waits can be taken back, and the last one undone, which asks first', async () => {
+  // Only what the page is told: nothing is restored on the server of the tests.
+  const end = await pretend(a, '/api/v2/backup', `return { ...x,
+    pending: { mode: 'restore', parts: ['settings'], hasDatabase: true, at: '2026-01-02T03:04:05Z' },
+    last: { ok: true, mode: 'restore', name: 'an-earlier-one.zip', parts: ['settings'], notes: ['Everyone signs in again.'], at: '2026-01-02T03:04:05Z' },
+    safety: [{ name: 'before-restore-1', at: '2026-01-02T03:04:05Z' }] }`)
+  await a.go('/settings/backup')
+  await a.see('A restore is waiting')
+  await a.press('Cancel it')
+  await a.told('The restore was cancelled')
+  await a.see('an-earlier-one.zip')
+  await a.press('Undo the last restore')
+  await a.see('Undo the last restore?')
+  await a.see('this can be undone too')
+  await a.press('Keep things as they are')
+  await a.gone('Undo the last restore?')
+  await end()
+})
+
+test('a backup is deleted only after a yes', async () => {
+  await a.go('/settings/backup')
+  await a.press('Delete ' + made)
+  await a.see('is deleted for good. This can’t be undone.')
+  await a.press('Cancel')
+  ok(existsSync(join(backups, made)), 'it went without a yes')
+  await a.press('Delete ' + made)
+  await a.press('Delete')
+  await confirmed(a, `window.see.toast('Backup deleted')`)
+  await a.told('Backup deleted')
+  await a.page.until(`!window.see.button(${JSON.stringify('Delete ')} + ${JSON.stringify(made)})`, 40000, 'the backup to leave the list')
+  ok(!existsSync(join(backups, made)), 'the file is still there')
+})
+
+test('backups are scheduled, and the schedule is kept', async () => {
+  await a.go('/settings/backup')
+  await a.see('Backups the server makes by itself')
+  same(await a.field('Make a backup', 'value'), 'off', 'the schedule at first')
+  await a.choose('Make a backup', 'weekly')
+  await a.choose('Day', '3')
+  await a.choose('Time', '4')
+  await a.type('How many to keep', '0')
+  await a.press('Save schedule')
+  await a.see('A number from 1 to 365.')
+  await a.type('How many to keep', '9')
+  await a.press('Save schedule')
+  await a.told('Schedule saved')
+  const kept = async () => [await a.field('Make a backup', 'value'), await a.field('Day', 'value'), await a.field('Time', 'value'), await a.field('How many to keep', 'value')]
+  await a.go('/settings/backup')
+  await a.see('How many to keep')
+  same(await kept(), ['weekly', '3', '4', '9'], 'the schedule kept')
+  same(await a.field('Day', 'selectedOptions[0].textContent'), 'Wednesday', 'the day’s name')
+  await a.type('How many to keep', '4')
+  await a.see('Fewer than now')
+  await a.press('Save schedule')
+  await confirmed(a, `window.see.toast('Schedule saved')`)
+  await a.page.until(`fetch('/api/v2/backup').then((r) => r.json()).then((x) => x.schedule.keep === 4)`, 40000, 'fewer to be kept')
+  await a.choose('Make a backup', 'off')
+  await a.press('Save schedule')
+  await a.page.until(`fetch('/api/v2/backup').then((r) => r.json()).then((x) => x.schedule.frequency === 'off')`, 40000, 'the schedule to be off')
+  // An empty folder is the data folder's own again.
+  await a.type('Folder', '')
+  await a.press('Use this folder')
+  await a.told('Backups will go to the data folder')
+})
+
+test('updates say which version runs, and a check with no internet says it didn’t work', async () => {
+  await a.go('/settings/updates')
+  const { current } = await a.page.eval(`fetch('/api/v2/update').then((r) => r.json())`)
+  await a.see('Version ' + current)
+  await a.press('Check now')
+  await a.see('The last check didn’t work:')
+  await a.see('Last checked')
+  const auto = () => a.page.eval(`window.see.button('Look for new versions').getAttribute('aria-checked')`)
+  await a.page.until(`!!window.see.button('Look for new versions')`)
+  const was = await auto()
+  await a.press('Look for new versions')
+  await a.told('Saved')
+  await a.go('/settings/updates')
+  await a.page.until(`!!window.see.button('Look for new versions')`)
+  same(await auto(), was === 'true' ? 'false' : 'true', 'the switch after loading the page again')
+  await a.press('Look for new versions')
+  await a.told('Saved')
+  await picture(a, 'updates')
+})
+
+test('a newer version is offered the way this copy can take it, and installing asks first', async () => {
+  // What the server would say with a newer version out. Nothing is ever installed here.
+  const say = async (more) => {
+    const end = await pretend(a, '/api/v2/update', `return { ...x, checkError: undefined, latest: { version: '99.0.0', title: 'Test release', notes: '## Changes\\n\\n- One **new** thing', url: 'https://example.org/99', prerelease: false, signed: true, size: 52000000 }, ...${JSON.stringify(more)} }`)
+    await a.go('/settings/updates')
+    await a.see('Version 99.0.0 is available.')
+    await end()
+  }
+  const none = await pretend(a, '/api/v2/update', `return { ...x, checkError: undefined, latest: undefined, checkedAt: '2026-01-02T03:04:05Z' }`)
+  await a.go('/settings/updates')
+  await none()
+  await a.see('You have the newest version')
+  await say({ canApply: true, method: 'apply' })
+  ok(!await a.offers('Remind me later'), 'the banner says the same twice')
+  same(await a.page.eval(`document.querySelector('a[href="https://example.org/99"]')?.textContent.includes('Release page on GitHub')`), true, 'the link to the release')
+  await a.page.eval(`document.querySelector('details summary').click()`)
+  await a.see('One new thing')
+  await a.press('Install and restart')
+  await a.see('The server starts again')
+  await a.press('Cancel')
+  await say({ canApply: true, method: 'apply', phase: 'downloading', done: 13000000, total: 52000000 })
+  await a.see('Downloading the new version')
+  same(await a.page.eval(`document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')`), '25', 'how far the download is')
+  ok(!await a.offers('Install and restart'), 'it can be started twice')
+  await say({ canApply: true, method: 'apply', phase: 'verifying' })
+  await a.see('Checking the signature and checksum')
+  await say({ canApply: true, method: 'apply', phase: 'installing' })
+  await a.see('Installing the new files')
+  await say({ canApply: true, method: 'apply', phase: 'failed', error: 'The signature didn’t match.' })
+  await a.see('The server keeps running the version it has. The signature didn’t match.')
+  ok(await a.offers('Try again'), 'no Try again')
+  await say({ canApply: false, method: 'installer', reason: 'This copy can’t replace its own files.', installer: { name: 'witty-test.pkg', size: 52000000, phase: 'failed', done: 0, error: 'It broke off.' } })
+  await a.see('The installer didn’t download, and nothing was kept')
+  ok(await a.offers('Try again'), 'no Try again for the installer')
+  await say({ canApply: false, method: 'installer', installer: { name: 'witty-test.pkg', size: 52000000, phase: 'ready', done: 52000000 } })
+  await a.see('Downloaded and checked.')
+  ok(await a.offers('Save the installer'), 'no way to save the installer')
+  await say({ canApply: false, method: 'docker', image: 'example.org/witty:test' })
+  await a.see('docker compose pull')
+  await a.see('docker pull example.org/witty:test')
+  ok(!await a.offers('Install and restart'), 'a container offers to install by itself')
+  await picture(a, 'updates-docker')
+})
+
+test('the data folder and the room left there are shown', async () => {
+  await a.go('/settings/data-folder')
+  await a.see(data.split(sep).pop())
+  await a.see('free of')
+})
+
+test('a port set when the server started can’t be changed in Settings, and the addresses at home are there', async () => {
+  await a.go('/settings/general')
+  await a.see('Set when the server starts, by a flag or a variable.')
+  same(await a.field('Port', 'disabled'), true, 'the port is off')
+  await a.see('Addresses at home')
+  await a.see('Right now it answers only on this computer.')
 })
 
 test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
@@ -1417,6 +1710,7 @@ test('in Arabic and Hebrew, names and numbers written left to right keep their o
       for (const path of paths) {
       for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/lyrics', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
       for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/logs', '/settings/logs?tab=levels', '/settings/logs?tab=modules', '/settings/logs?tab=files', '/settings/logs?tab=crashes', '/settings/logs?tab=bundle', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/quality', '/settings/formats', '/settings/licenses', '/settings/legal', '/settings/backup', '/settings/updates', '/settings/data-folder', '/pair', '/settings/about', '/help', '/help/supported-formats']) {
         await a.go(path)
         await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, .skel, [aria-busy="true"]')`, 40000, `${path} in ${lang}`)
         // The menu around the page comes a moment after it.
@@ -1666,6 +1960,7 @@ test('in Arabic and Hebrew, scanned titles keep their order and show their start
   same(texts, shots ? 84 : 56, 'the pages looked at')
   await lookedAt(['/', '/libraries', '/settings/matches?tab=all', ...made])
   same(texts, shots ? 114 : 76, 'the pages looked at')
+  same(texts, shots ? 96 : 64, 'the pages looked at')
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

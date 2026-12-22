@@ -120,7 +120,6 @@ Everything here needs a signed-in account. Radio is the WittyRadio module's, wit
 | `POST /api/collections/watch-later/items` `{items, shows}` | Add to Watch later |
 | `POST /api/collections/preview` `{rule}` | What a rule would find |
 | `GET /api/collections/holding?item=&show=` | Which of your lists hold something |
-| `GET /api/items/{id}?collection=` | An item, with `nextId` being what follows in that list |
 | `GET /api/me/review?year=` | Your year, as JSON |
 | `DELETE /api/me/history` | Clears it |
 | `GET /api/me/recommended` | The row on the home page |

@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# What a module's setup step does when the person presses it.
+paths:
+  /setup/module-steps/{moduleId}/{stepId}/run:
+    post:
+      operationId: runModuleStep
+      tags: [module-steps]
+      summary: Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off.
+      description: >-
+        For a step that opens a page or a view, the answer says where to go. One that calls an operation of the module's
+        is called here, and the answer is what the module said. Running a step doesn't record it as done: setModuleStep
+        does, or the module's own page.
+      x-witty-auth: admin
+      parameters:
+        - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+        - { name: stepId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        '200':
+          description: What to do next.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModuleStepRan' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    ModuleStepRan:
+      type: object
+      properties:
+        to: { type: string, description: 'The route of the app to open, such as /page/x or /views/module/view.' }
+        answer: { type: object, description: "What the module's operation answered, such as a command's answer with a message or a go action." }

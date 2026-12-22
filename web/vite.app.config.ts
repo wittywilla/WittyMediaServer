@@ -82,6 +82,9 @@ export default defineConfig(({ command }) => ({
   publicDir: command === 'build' ? false : path.join(here, 'public'),
   plugins: [words(), react(), finish()],
   build: { outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
+  // The page names ../src/app/main.tsx, outside the dev server's root (app/): the browser asks for /src/…, which is
+  // here. Only when serving; the build follows the path in the page itself.
+  resolve: command === 'serve' ? { alias: [{ find: /^\/src\//, replacement: path.join(here, 'src') + '/' }] } : undefined,
   server: {
     port: 5174,
     fs: { allow: [here] },

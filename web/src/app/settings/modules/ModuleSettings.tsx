@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { t } from '../../../i18n'
 import { IconPlug } from '../../../icons'
+import { Button } from '../../../ui/Button'
 import { EmptyState } from '../../../ui/EmptyState'
-import { getModuleSettings, listModules, listViews, type ModuleSettings as Sheet, type ModuleSettingsScope } from '../../api/client.generated'
+import { exportModuleData, getModuleSettings, listModules, listViews, type ModuleSettings as Sheet, type ModuleSettingsScope } from '../../api/client.generated'
+import { Failed } from '../../api/http'
 import { useReload } from '../../forms'
+import { saveFile } from '../../screens/files'
 import { useMe, useSession } from '../../session'
 import { LoadFailed, NotFound, PageHead, Row, Section, Spinner } from '../../ui/parts'
 import { why } from '../../words'
+import { exportName } from './exportName.ts'
 import { formOf } from './schema.ts'
 import { SettingsForm } from './SettingsForm'
 
@@ -69,6 +74,35 @@ function One({ id }: { id: string }) {
       {!has(value.server) && !has(value.person) && <EmptyState icon={<IconPlug />} title={t('No settings')} text={t('This module has nothing to set.')} />}
       {has(value.server) && <><h2>{t('For the whole server')}</h2><SettingsForm module={id} scope="server" title={t('Settings')} saved={value.server!} changed={(server) => set({ ...value, server })} /></>}
       {has(value.person) && <><h2>{t('For you')}</h2><SettingsForm module={id} scope="person" title={t('Settings')} saved={value.person} changed={(person) => set({ ...value, person })} /></>}
+      {admin && <ModuleData id={id} />}
     </>
+  )
+}
+
+// Everything the module keeps, as the file it makes of it. Administrators only: it is everyone's.
+function ModuleData({ id }: { id: string }) {
+  const { http } = useSession()
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState('')
+  const [problem, setProblem] = useState('')
+  const download = async () => {
+    setBusy(true); setDone(''); setProblem('')
+    try {
+      const answer = await exportModuleData(http, id)
+      const url = URL.createObjectURL(await answer.blob())
+      saveFile(url, exportName(answer.headers.get('Content-Disposition'), id + '.zip'))
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      setDone(t('Downloaded'))
+    } catch (e) { setProblem(e instanceof Failed && e.status === 404 ? t('This module has no data to download, or it is turned off.') : why(e)) }
+    setBusy(false)
+  }
+  return (
+    <Section>
+      <Row label={t('Download this module’s data')} desc={t('Everything it keeps, for everyone, as a ZIP file.')}>
+        <Button size="sm" busy={busy} onClick={() => void download()}>{t('Download')}</Button>
+      </Row>
+      <p role="status">{done}</p>
+      {problem && <p role="alert">{problem}</p>}
+    </Section>
   )
 }

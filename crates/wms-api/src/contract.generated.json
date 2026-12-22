@@ -2446,6 +2446,109 @@
         }
       }
     },
+    "/streams/outside/{ticket}": {
+      "get": {
+        "operationId": "getOutsideStream",
+        "tags": [
+          "addresses"
+        ],
+        "summary": "A stream from outside, by the signed address a play action was given.",
+        "description": "The server makes these addresses itself, in place of the outside address a page's or command's play action names; there is no way to ask for one. Each is for one sign-in and one address, works for six hours (longer when the page is shown again), and fetches from public addresses only. Range requests are passed on. The addresses inside an HLS playlist are signed the same way.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/book-file": {
+      "post": {
+        "operationId": "signBookFile",
+        "tags": [
+          "addresses"
+        ],
+        "summary": "A signed address of a book's or comic's file, for a reader that draws the file itself.",
+        "description": "Good for an hour, for this sign-in. The profile's limits are looked at again at every use.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedAddress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/book-files/{ticket}": {
+      "get": {
+        "operationId": "getBookFile",
+        "tags": [
+          "addresses"
+        ],
+        "summary": "A book's file, by its signed address. Range requests are answered.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/server/after-update": {
       "get": {
         "operationId": "getAfterUpdate",
@@ -3146,6 +3249,165 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/bookmarks": {
+      "get": {
+        "operationId": "listBookmarks",
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "This profile's bookmarks in a book or comic, in the order of their places.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bookmarks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookmarkList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addBookmark",
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Mark a place. Tells this profile's other devices as saving progress does.",
+        "description": "At most 500 in one book (409 after that).",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The bookmark.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bookmark"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/bookmarks/{bookmarkId}": {
+      "put": {
+        "operationId": "renameBookmark",
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Rename a bookmark.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bookmarkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkName"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Renamed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBookmark",
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Delete a bookmark.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bookmarkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -14732,6 +14994,93 @@
         }
       }
     },
+    "/module-exports/{moduleId}": {
+      "get": {
+        "operationId": "exportModuleData",
+        "tags": [
+          "module-export"
+        ],
+        "summary": "Everything a module keeps, as the ZIP the module makes of it.",
+        "description": "For modules whose manifest says data.export. Answers the ZIP as an attachment, never kept by a cache. 404 when the module is off or doesn't give its data as a file; 503 when it doesn't answer.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ZIP.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/setup/module-steps/{moduleId}/{stepId}/run": {
+      "post": {
+        "operationId": "runModuleStep",
+        "tags": [
+          "module-steps"
+        ],
+        "summary": "Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off.",
+        "description": "For a step that opens a page or a view, the answer says where to go. One that calls an operation of the module's is called here, and the answer is what the module said. Running a step doesn't record it as done: setModuleStep does, or the module's own page.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "stepId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What to do next.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleStepRan"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/modules": {
       "get": {
         "operationId": "listModules",
@@ -23763,6 +24112,86 @@
         }
       }
     },
+    "/items/{itemId}/image": {
+      "get": {
+        "operationId": "getItemImage",
+        "tags": [
+          "titlemedia"
+        ],
+        "summary": "A photo, or a frame of a video, no wider than asked.",
+        "description": "Photos and videos only (404 otherwise). Without w a photo is at most 2560 wide. A picture narrower than that, and a drawing (cleaned of scripts), is sent as it is.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "required": false,
+            "description": "The widest it may be, in real pixels. Clamped to 16..3840.",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "image/webp": {},
+              "image/gif": {},
+              "image/svg+xml": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/original": {
+      "get": {
+        "operationId": "getItemOriginal",
+        "tags": [
+          "titlemedia"
+        ],
+        "summary": "The untouched file of a photo or a video, to keep. Range requests are answered.",
+        "description": "Takes the downloads feature (403 without it). Away from home, a file above the limits set for watching there is refused (403). A video counts against the account's screen time.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, or the part asked for (206) when the request has a Range.",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/credits": {
       "get": {
         "operationId": "getTitleCredits",
@@ -27953,6 +28382,80 @@
         "properties": {
           "cancelled": {
             "type": "boolean"
+          }
+        }
+      },
+      "Bookmark": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "positionMs",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The place, counted as saveProgress counts a book's: the reader's own number."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BookmarkList": {
+        "type": "object",
+        "required": [
+          "bookmarks"
+        ],
+        "properties": {
+          "bookmarks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Bookmark"
+            }
+          }
+        }
+      },
+      "BookmarkInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "positionMs"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "BookmarkName": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           }
         }
       },
@@ -39824,6 +40327,19 @@
           }
         }
       },
+      "ModuleStepRan": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "The route of the app to open, such as /page/x or /views/module/view."
+          },
+          "answer": {
+            "type": "object",
+            "description": "What the module's operation answered, such as a command's answer with a message or a go action."
+          }
+        }
+      },
       "ModuleAsk": {
         "type": "object",
         "required": [
@@ -48180,6 +48696,30 @@
           }
         }
       },
+      "ModuleStepAction": {
+        "type": "object",
+        "description": "What pressing the step does. runModuleStep does it; a page or view the app may also open itself.",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ModuleStepKind"
+          },
+          "to": {
+            "type": "string",
+            "description": "For a page or a view, the route of the app."
+          }
+        }
+      },
+      "ModuleStepKind": {
+        "type": "string",
+        "enum": [
+          "page",
+          "view",
+          "call"
+        ]
+      },
       "ModuleStep": {
         "type": "object",
         "required": [
@@ -48211,6 +48751,9 @@
             "type": "integer",
             "format": "int32",
             "description": "A step with a new version is waiting again."
+          },
+          "run": {
+            "$ref": "#/components/schemas/ModuleStepAction"
           },
           "state": {
             "$ref": "#/components/schemas/ModuleStepState"

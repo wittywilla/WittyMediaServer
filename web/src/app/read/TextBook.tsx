@@ -12,6 +12,7 @@ import { getReaderChapterPath, reportClientErrors, searchReader, type Reading, t
 import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
+import { Bookmarks } from './Bookmarks'
 import { fromLocator, locator, resolveHref, rtlLanguage } from './model'
 import { usePrefs, type ReadPrefs } from './prefs'
 import { chapterNodes, findQuote } from './sanitize'
@@ -32,7 +33,7 @@ export function TextBook({ item, reading, start }: { item: string; reading: Read
   const [ready, setReady] = useState(-1)
   const [failed, setFailed] = useState<unknown>(null)
   const [again, setAgain] = useState(0)
-  const [panel, setPanel] = useState<'contents' | 'search' | 'display' | null>(null)
+  const [panel, setPanel] = useState<'contents' | 'search' | 'display' | 'bookmarks' | null>(null)
   const frame = useRef<HTMLDivElement | null>(null)
   const box = useRef<HTMLDivElement | null>(null)
   const text = useRef<HTMLDivElement | null>(null)
@@ -178,6 +179,7 @@ export function TextBook({ item, reading, start }: { item: string; reading: Read
     <Shell title={reading.title} leave={leave} theme={prefs.theme} tools={<>
       {!!reading.toc?.length && <Button variant="ghost" size="sm" onClick={() => setPanel('contents')}>{t('Contents')}</Button>}
       <Button variant="ghost" size="sm" onClick={() => setPanel('search')}>{t('Search')}</Button>
+      <Button variant="ghost" size="sm" onClick={() => setPanel('bookmarks')}>{t('Bookmarks')}</Button>
       <Button variant="ghost" size="sm" onClick={() => setPanel('display')}>{t('Display')}</Button>
     </>} foot={<>
       <Button variant="ghost" size="sm" onClick={previous}>{t('Previous')}</Button>
@@ -206,6 +208,10 @@ export function TextBook({ item, reading, start }: { item: string; reading: Read
           </ul>
         </Sheet>
       )}
+      {panel === 'bookmarks' && <Bookmarks item={item} close={() => setPanel(null)}
+        here={() => locator(at.current.chapter, at.current.fraction)}
+        describe={(p) => { const to = fromLocator(p, spine.length); return t('Chapter {n}, {percent}%', { n: to.chapter + 1, percent: Math.round(to.fraction * 100) }) }}
+        go={(p) => { const to = fromLocator(p, spine.length); goChapter(to.chapter, { fraction: to.fraction }) }} />}
       {panel === 'search' && <Search item={item} close={() => setPanel(null)} go={(h) => { setPanel(null); goChapter(h.chapter, { quote: h }) }} />}
       {panel === 'display' && <Display prefs={prefs} change={setPrefs} rtl={rtl} setRtl={(on) => setPrefs({ rtl: { ...prefs.rtl, [item]: on } })} close={() => setPanel(null)} />}
     </Shell>

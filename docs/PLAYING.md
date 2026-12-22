@@ -165,7 +165,7 @@ Each kind is taken from the most trusted source that has it, so an EDL's advert 
  "credits": {"start": 1290}, "commercials": [{"start": 600, "end": 780}]}
 ```
 
-A range that doesn't make sense (one that ends before it starts, or a file that can't be read) is ignored. Apps read them all from `GET /api/v1/media/{id}/markers`, and get them with the playback answer when something starts. The web player shows **Skip recap**, **Skip intro**, **Skip adverts** and **Skip credits** from the same list (credits that run to the very end are left to **Next episode**). An administrator sets them in the title's **Edit**, under **Skipping** (see [Fixing metadata](FIXING-METADATA.md#skipping)), or with `PUT` on the same address, and `{"reset": true}` goes back to what the files say. See [the client API](CLIENT-API.md#media-extras).
+A range that doesn't make sense (one that ends before it starts, or a file that can't be read) is ignored. The web player shows **Skip recap**, **Skip intro**, **Skip adverts** and **Skip credits** from the same list (credits that run to the very end are left to **Next episode**). An administrator sets them in the title's **Edit**, under **Skipping** (see [Fixing metadata](FIXING-METADATA.md#skipping)).
 
 **A `.wittyinfo`** beside the video (or for a whole season or show) says all of this and more: a preview of the next episode, a scene after the credits (skipping the credits then stops there), any other part someone named ("Skip dream sequence"), scenes in place of the chapters, and content filters. It wins over everything above, and a season's or show's file wins over chapters and what was found by itself. Each part says whether to offer a button, skip by itself, or only mark where it is. Edit it from a title's ⋯ menu, **Edit scenes and skips**, or from the player's ⋯ menu while watching, on a computer: TV mode and the TV apps play what a file says but don't edit it. See [the .wittyinfo format](formats/wittyinfo.md).
 
@@ -188,7 +188,7 @@ Each profile can have the player skip by itself: **Settings → Playback → Ski
 
 Most files have no chapters and nothing beside them. For those, the server can find the intro by ear: the title music is the same in every episode of a season, so it compares the sound of each episode with the next and marks the stretch they share. It does the same at the end for the credits.
 
-An administrator starts it for a show with **Find intros and credits** on the show's page (under **More** on a phone), for every season or just one, or with `POST /api/v1/shows/{id}/detect-intros` (`{"season": 2}` for one season). It runs as a [task](TASKS.md). The window shows how many episodes have been listened to, can stop it, and says at the end how many episodes got an intro and how many got credits. Closing the window doesn't stop it. Only one show is done at a time; if one is under way, the window shows that one.
+An administrator starts it for a show with **Find intros and credits** on the show's page (under **More** on a phone), for every season or just one. It runs as a [task](TASKS.md). The window shows how many episodes have been listened to, can stop it, and says at the end how many episodes got an intro and how many got credits. Closing the window doesn't stop it. Only one show is done at a time; if one is under way, the window shows that one.
 
 | | |
 |---|---|
@@ -201,7 +201,7 @@ An administrator starts it for a show with **Find intros and credits** on the sh
 
 It needs a season with at least two episodes, and it finds nothing for a show whose episodes each have different music, or none. It doesn't find recaps: those differ in every episode. Nothing is sent anywhere, and no fingerprint is kept once the run ends.
 
-**After a scan, by itself.** When a scan of a library finds episodes nobody has listened to yet, the server listens to their seasons in the background, the same way, one show at a time, as a task called **Finding intros and credits** that can be stopped (the rest waits for the next scan). Episodes whose credits their chapters, a file beside them or a person already give are left alone, and each episode is listened to once, found or not: **Find intros and credits** on a show's page still runs it again. WittyTV uses the credits to show "coming up next" as they start (see [Coming up next](CHANNELS.md#coming-up-next)). Turn it off with **Find intros and credits after scans** in **Settings, Channels, Options** (`tvFindCredits`).
+**After a scan, by itself.** When a scan of a library finds episodes nobody has listened to yet, the server listens to their seasons in the background, the same way, one show at a time, as a task called **Finding intros and credits** that can be stopped (the rest waits for the next scan). Episodes whose credits their chapters, a file beside them or a person already give are left alone, and each episode is listened to once, found or not: **Find intros and credits** on a show's page still runs it again. WittyTV uses the credits to show "coming up next" as they start (see [Coming up next](CHANNELS.md#coming-up-next)). Turn it off with **Find intros and credits after scans** in **Settings, Channels, Options**.
 
 ## What's next
 

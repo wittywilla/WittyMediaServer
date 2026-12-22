@@ -11,7 +11,7 @@ use wms_db::rusqlite::{OptionalExtension, params};
 
 use crate::{
     Core, Error, Viewer,
-    arrangements::{ArrangedFor, allowed, owner},
+    arrangements::{ArrangedFor, allowed, allowed_to_rearrange, owner},
     events::Change,
 };
 
@@ -141,7 +141,10 @@ impl Core {
         key: &str,
         value: Option<String>,
     ) -> Result<(), Error> {
-        allowed(viewer, whose)?;
+        match kind {
+            Choice::Placements => allowed_to_rearrange(viewer, whose)?,
+            Choice::Look | Choice::Colours => allowed(viewer, whose)?,
+        }
         if value.as_ref().is_some_and(|v| v.len() > MOST_CHOICE) {
             return Err(Error::invalid("", "is too long"));
         }

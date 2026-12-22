@@ -111,14 +111,14 @@ Disk health is whatever the system will tell without administrator rights, as in
 
 ## For developers
 
-The numbers are the server's, so any app can use them. WittyStats is the screen, in its own repository, and asks only for the sections of widgets on the layout, only while the page is showing. Paths below are relative to `/api/v1`.
+The numbers are the server's, so any app can use them. WittyStats is the screen, in its own repository, and asks only for the sections of widgets on the layout, only while the page is showing. Paths below are relative to `/api/v2`.
 
 ### The API
 
 | Route | What it gives |
 |---|---|
 | `GET /system/metrics` | `access`; `sections`: what can be shown here, each with `available` and, if not, `why`; `series` and `ranges` for the history; `everySec`. Always answered |
-| `GET /system/metrics/stream?sections=cpu,memory` | Server-sent events: `event: sample` every two seconds with `MetricsNow`, for as long as it's open. Read it as in [Background tasks](TASKS.md#the-api). **This is what starts the sampler, so close it when it isn't on screen.** At most 16 per account |
+| `GET /system/metrics/stream?sections=cpu,memory` | Server-sent events: `event: sample` every two seconds with `MetricsNow`, for as long as it's open. **This is what starts the sampler, so close it when it isn't on screen.** At most 16 per account |
 | `GET /system/metrics/now?sections=` | One `MetricsNow`, for an app that wants a number now and then. Takes about a quarter of a second if nobody is watching, as a speed needs two readings |
 | `GET /system/metrics/history?range=1h&series=cpu,memory` | `History`: `times`, and `series` by name. `peak` too when each point stands for several readings. Admins only |
 | `GET /system/metrics/report` | `MetricsReport`: everything that takes a look through the database. Made only when asked and kept for a minute. `?fresh=1` skips the wait |
@@ -126,11 +126,11 @@ The numbers are the server's, so any app can use them. WittyStats is the screen,
 
 `statsViewers` is enforced by the server, and a client follows `access` in `GET /system/metrics`. No answer holds a file path, except `volumes[].mount` for administrators, which is where a disk is mounted.
 
-**Sections:** `server`, `cpu`, `temperature`, `memory`, `gpu`, `disks`, `diskio`, `network`, `process`, `modules`, `streams`, `games`, `libraries`, `logs`. Leaving out `sections` gives all this account may have. A section a system can't provide is left out of the answer rather than sent as zero, so check before showing it. Lists with nothing in them, such as `streams` with nobody watching, are left out too. The fields are in `docs/openapi.json`.
+**Sections:** `server`, `cpu`, `temperature`, `memory`, `gpu`, `disks`, `diskio`, `network`, `process`, `modules`, `streams`, `games`, `libraries`, `logs`. Leaving out `sections` gives all this account may have. A section a system can't provide is left out of the answer rather than sent as zero, so check before showing it. Lists with nothing in them, such as `streams` with nobody watching, are left out too.
 
 **Ranges:** `15m`, `1h`, `6h`, `24h`, `7d`, `30d`, `90d`. At most 240 points come back. Up to ten minutes uses the two-second samples if someone has been watching, up to a day the minute samples, and longer the hourly rows.
 
-**Series:** `cpu`, `memory`, `swap` and `processCpu` are percent. `netRx`, `netTx`, `diskRead` and `diskWrite` are bytes a second. `rss` and `heap` are bytes. `goroutines`, `streams`, `transcodes` and `games` are counts.
+**Series:** `cpu`, `memory`, `swap` and `processCpu` are percent. `netRx`, `netTx`, `diskRead` and `diskWrite` are bytes a second. `rss` is bytes. `streams`, `transcodes` and `games` are counts.
 
 **Numbers worth a note**
 

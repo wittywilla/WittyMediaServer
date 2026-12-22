@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* One file for each look (experience), so two people never refine two looks in the same file. Loaded after every shared
-   stylesheet (sdui/PageView.tsx), so a look has the last word. What all looks share stays in styles.css, sdui/sdui.css,
+   stylesheet (app/main.tsx), so a look has the last word. What all looks share stays in styles.css, sdui/sdui.css,
    design2.css and finish.css; see docs in each file below for how a look is selected. */
 @import './lumen.css';
 @import './rail.css';

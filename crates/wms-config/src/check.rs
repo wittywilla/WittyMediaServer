@@ -71,8 +71,9 @@ pub fn check_file(path: &Path) -> FileCheck {
 
 fn mistakes(text: &str) -> Vec<Mistake> {
     let line = |at: usize| text.as_bytes().iter().take(at).filter(|b| **b == b'\n').count() + 1;
-    let syntax =
-        |e: &toml::de::Error| vec![Mistake::Syntax { line: e.span().map(|s| line(s.start)), message: e.message().into() }];
+    let syntax = |e: &toml::de::Error| {
+        vec![Mistake::Syntax { line: e.span().map(|s| line(s.start)), message: e.message().into() }]
+    };
     let spans = match DeTable::parse(text) {
         Ok(table) => table,
         Err(e) => return syntax(&e),

@@ -2,6 +2,7 @@
 name: parity-counts
 on:
   pull_request:
+    branches-ignore: [rust-server-0.10]
     paths: ["docs/plans/PARITY.md", "docs/plans/parity/**", "scripts/rust/parity-counts.py", "scripts/rust/merge*", "scripts/e2e/**"]
   workflow_dispatch:
 

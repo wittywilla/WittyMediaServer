@@ -4,6 +4,7 @@ on:
   push:
     branches: [testing, nightly, alpha]
   pull_request:
+    branches-ignore: [rust-server-0.10]
     paths:
       - "api/**"
       - "crates/**"

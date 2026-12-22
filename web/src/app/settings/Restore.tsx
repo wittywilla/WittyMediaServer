@@ -128,6 +128,7 @@ export function RestoreFlow({ firstRun, initial, started }: { firstRun?: boolean
       json: (m, p, b, o) => session.http.json(m, p, b, more(o)),
       none: (m, p, b, o) => session.http.none(m, p, b, more(o)),
       raw: (m, p, b, o) => session.http.raw(m, p, b, more(o)),
+      upload: (m, p, b, type, o) => session.http.upload(m, p, b, type, more(o)),
     }
   }, [session.http, setupCode])
   const { value: view, failed, reload } = useBackup(http)

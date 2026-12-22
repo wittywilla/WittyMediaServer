@@ -192,11 +192,14 @@ impl ScreensApi for App {
         let pictures = scan.pictures();
 
         let stored = match (person, chapter) {
-            (Some(id), _) => self.person_location(viewer, id, scan).await?,
+            (Some(id), _) => self.person_location(viewer, id, scan).await?.map(|l| (l, false)),
             (None, Some(_)) => None,
-            (None, None) => {
-                self.library.item_picture(viewer, item, role).await.map_err(library_problem)?.map(|f| f.location)
-            }
+            (None, None) => self
+                .library
+                .item_picture(viewer, item, role)
+                .await
+                .map_err(library_problem)?
+                .map(|f| (f.location, f.embedded)),
         };
         // A show with no picture of its own is shown by its first episode: that one's picture, or a frame of it.
         let mut stored = stored;
@@ -207,7 +210,7 @@ impl ScreensApi for App {
             {
                 item = episode;
                 let found = self.library.item_picture(viewer, item, "thumbnail").await.map_err(library_problem)?;
-                stored = found.map(|f| f.location);
+                stored = found.map(|f| (f.location, f.embedded));
             }
         }
         let file: PathBuf = match stored {
@@ -247,10 +250,9 @@ impl ScreensApi for App {
                 .flatten()
                 .ok_or_else(none)?
             }
-            Some(found) => {
-                let mut location = found.location;
+            Some((mut location, embedded)) => {
                 // A cover inside a song is taken out first; the file is inside the library, as `item_picture` saw.
-                if found.embedded {
+                if embedded {
                     let (images, ffmpeg) = (scan.online().images.clone(), scan.ffmpeg());
                     location = tokio::task::spawn_blocking(move || {
                         lib::song_cover(&images, std::path::Path::new(&location), ffmpeg.as_ref())

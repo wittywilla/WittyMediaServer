@@ -307,12 +307,19 @@ pub(crate) struct Tracker {
     zone: TimeZone,
     /// Seconds the clock is turned, for tests.
     turned: AtomicI64,
+    /// Wakes what waits for a moment, once the clock was turned.
+    turning: tokio::sync::Notify,
     tracked: tokio::sync::Mutex<HashMap<i64, Tracked>>,
 }
 
 impl Default for Tracker {
     fn default() -> Tracker {
-        Tracker { zone: TimeZone::system(), turned: AtomicI64::new(0), tracked: Default::default() }
+        Tracker {
+            zone: TimeZone::system(),
+            turned: AtomicI64::new(0),
+            turning: Default::default(),
+            tracked: Default::default(),
+        }
     }
 }
 
@@ -473,6 +480,7 @@ impl Core {
     #[doc(hidden)]
     pub fn turn_screen_clock(&self, by: Duration) {
         self.inner.screen.turned.fetch_add(by.as_secs() as i64, Ordering::Relaxed);
+        self.inner.screen.turning.notify_waiters();
     }
 
     /// Starts playing something for this person. Refused when their time is up; otherwise counted. Whoever plays
@@ -627,12 +635,16 @@ impl Playing {
             if inner.over.load(Ordering::Relaxed) {
                 return;
             }
+            let turned = inner.core.inner.screen.turning.notified();
             let until = inner.until.load(Ordering::Relaxed);
             let now = inner.core.inner.screen.now().timestamp().as_second();
             if now < until {
                 // A second late, so the moment has surely passed. Never longer than an hour, so a turned clock is seen.
                 let wait = (until.saturating_sub(now)).clamp(0, 3600) as u64 + 1;
-                tokio::time::sleep(Duration::from_secs(wait)).await;
+                tokio::select! {
+                    () = tokio::time::sleep(Duration::from_secs(wait)) => {}
+                    () = turned => {}
+                }
                 continue;
             }
             let (now, usage) = inner.core.usage_now(inner.account).await;

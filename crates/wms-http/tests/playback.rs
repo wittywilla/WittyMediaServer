@@ -459,7 +459,7 @@ async fn a_running_stream_is_cut_when_the_accounts_time_runs_out() {
     for _ in 0..100 {
         let (status, ..) = server.send("GET", &playlist, &[]).await;
         if status != 200 {
-            assert!(status == 404 || status == 410, "cut with {status}");
+            assert_eq!(status, 403, "it says the time is up");
             gone = true;
             break;
         }

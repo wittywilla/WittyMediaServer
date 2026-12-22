@@ -6,9 +6,9 @@
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
 mod activity;
+mod beside;
 mod collections;
 mod comments;
-mod beside;
 mod convert;
 mod creators;
 mod credits;
@@ -34,9 +34,9 @@ mod wittyinfo_play;
 use std::time::SystemTime;
 
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
+pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
-pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
@@ -70,8 +70,8 @@ pub use rules::TRY_FILES;
 pub use scan::{
     DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo,
     ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER,
-    ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNow, Scanner, Scope, Started, State, Status, disc_source_of, image_kind,
-    own_scan, parse_comic_name, pdf_title, protection, rescan_due,
+    ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNow, Scanner, Scope, Started, State, Status, disc_source_of,
+    image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};

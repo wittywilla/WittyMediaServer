@@ -164,6 +164,11 @@ impl App {
             self.playbacks.remove(id);
             return Err(Problem::not_found());
         }
+        // Whatever a player asks for counts as watching, and nothing more is given once the account's time is up.
+        if entry.playing.as_ref().is_some_and(|p| !p.sent()) {
+            self.playbacks.remove(id);
+            return Err(hls_problem(HlsError::NotAllowed));
+        }
         Ok(entry)
     }
 

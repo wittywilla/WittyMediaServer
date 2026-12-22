@@ -1781,7 +1781,10 @@ async fn a_scan_and_an_edit_tell_listeners_which_titles_changed_in_order() {
 }
 
 /// A module that takes folders and hashes, and names a picture beside each file; it writes down what it was sent.
-struct Takes(Mutex<Vec<(String, Vec<(String, Option<wms_library::Hashes>)>)>>);
+struct Takes(Mutex<Vec<Sent>>);
+
+/// A folder, and the files in it with their hashes.
+type Sent = (String, Vec<(String, Option<wms_library::Hashes>)>);
 
 impl ScanModules for Takes {
     fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {

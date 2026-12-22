@@ -99,6 +99,20 @@ impl Listening {
     }
 }
 
+/// What a test's server is started with. Tools without `scanning` turn playback on.
+#[derive(Default)]
+struct Opts {
+    setup_from_home: bool,
+    fake: Option<wms_http::Fake>,
+    scanning: bool,
+    fetch: Option<wms_metadata::FixtureFetch>,
+    tools: Option<wms_media::Tools>,
+    idle: Option<std::time::Duration>,
+    updater: Option<wms_update::Updater>,
+    diag: bool,
+    offline_look: Option<std::time::Duration>,
+}
+
 impl Server {
     /// Sets one of the server's shared settings, as the settings area does.
     pub async fn set_setting(&self, key: &'static str, value: &'static str) {
@@ -121,84 +135,59 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_all(setup_from_home, None, false, None, None, None, false, None).await
+        Server::start_opts(Opts { setup_from_home, ..Opts::default() }).await
     }
 
     /// A server that can convert video, or nothing where this machine has no FFmpeg.
     pub async fn start_media() -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        Some(Server::start_everything(false, None, false, None, Some(tools), None, false, true, None).await)
+        Some(Server::start_opts(Opts { tools: Some(tools), ..Opts::default() }).await)
     }
 
     /// As `start_media`, with playbacks that go after `idle` without being asked for.
     pub async fn start_media_idle(idle: std::time::Duration) -> Option<Server> {
         let tools = wms_media::Tools::locate(wms_media::Locate::from_env()).await.ok()?;
-        Some(Server::start_everything(false, None, false, None, Some(tools), None, false, true, Some(idle)).await)
+        Some(Server::start_opts(Opts { tools: Some(tools), idle: Some(idle), ..Opts::default() }).await)
     }
 
     /// With the internet answered by `answer`, so nothing leaves the test.
     pub async fn start_fake(answer: wms_http::Fake) -> Server {
-        Server::start_all(false, Some(answer), false, None, None, None, false, None).await
+        Server::start_opts(Opts { fake: Some(answer), ..Opts::default() }).await
     }
 
     /// With the first account made already, named `owner`, so a test signs in with `sign_in`.
     pub async fn start_scanning() -> Server {
-        Server::start_all(false, None, true, None, None, None, false, None).await
+        Server::start_opts(Opts { scanning: true, ..Opts::default() }).await
     }
 
     /// The same, with the metadata services answering from these fixtures.
     pub async fn start_describing(fetch: wms_metadata::FixtureFetch) -> Server {
-        Server::start_all(false, None, true, Some(fetch), None, None, false, None).await
+        Server::start_describing_with(fetch, None).await
     }
 
     /// The same, with the programs that read and make pictures from video.
     pub async fn start_describing_with(fetch: wms_metadata::FixtureFetch, tools: Option<wms_media::Tools>) -> Server {
-        Server::start_all(false, None, true, Some(fetch), tools, None, false, None).await
+        Server::start_opts(Opts { scanning: true, fetch: Some(fetch), tools, ..Opts::default() }).await
     }
 
     /// With the programs to make copies for devices, which look again at who may keep one this often while it is made.
     pub async fn start_offline(tools: Option<wms_media::Tools>, look: std::time::Duration) -> Server {
-        Server::start_all(false, None, true, Some(wms_metadata::FixtureFetch::new()), tools, None, false, Some(look))
-            .await
+        Server::start_opts(Opts { scanning: true, tools, offline_look: Some(look), ..Opts::default() }).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_all(false, None, false, None, None, Some(updater), false, None).await
+        Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_all(false, None, false, None, None, None, true, None).await
+        Server::start_opts(Opts { diag: true, ..Opts::default() }).await
     }
 
-    #[allow(clippy::too_many_arguments)]
-    async fn start_all(
-        setup_from_home: bool,
-        fake: Option<wms_http::Fake>,
-        scanning: bool,
-        fetch: Option<wms_metadata::FixtureFetch>,
-        tools: Option<wms_media::Tools>,
-        updater: Option<wms_update::Updater>,
-        with_diag: bool,
-        offline_look: Option<std::time::Duration>,
-    ) -> Server {
-        Server::start_everything(setup_from_home, fake, scanning, fetch, tools, updater, with_diag, false, None).await
-    }
-
-    #[allow(clippy::too_many_arguments, reason = "the options struct that lib/screens brings replaces these")]
-    async fn start_everything(
-        setup_from_home: bool,
-        fake: Option<wms_http::Fake>,
-        scanning: bool,
-        fetch: Option<wms_metadata::FixtureFetch>,
-        tools: Option<wms_media::Tools>,
-        updater: Option<wms_update::Updater>,
-        with_diag: bool,
-        playback: bool,
-        idle: Option<std::time::Duration>,
-    ) -> Server {
+    async fn start_opts(opts: Opts) -> Server {
+        let Opts { setup_from_home, fake, scanning, fetch, tools, idle, updater, diag: with_diag, offline_look } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
         let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
@@ -219,8 +208,14 @@ impl Server {
             pacing: wms_metadata::config::Pacing::off(),
             ..Default::default()
         };
-        let scan =
-            wms_http::Scan::build(core.clone(), library.clone(), &folder.path().join("metadata"), fetch, tools.clone(), base);
+        let scan = wms_http::Scan::build(
+            core.clone(),
+            library.clone(),
+            &folder.path().join("metadata"),
+            fetch,
+            tools.clone(),
+            base,
+        );
         let scan = match offline_look {
             Some(every) => scan.offline_looks_every(every),
             None => scan,
@@ -245,7 +240,7 @@ impl Server {
         }
         let mut app = app;
         app = match tools {
-            Some(tools) if playback => {
+            Some(tools) if !scanning => {
                 app.with_playback(wms_http::Playback::new(tools, folder.path().join("transcode"), 2))
             }
             _ => app,

@@ -757,8 +757,9 @@ agrees, then S4b above, then `dev --server` with the server session.
 
 ## 21. Resume here (2026-12-22)
 
-Everything finished since 2026-12-18 is one change, WittyModule#66 (`land/eight`), onto
-`sdk/witty-0.10`. The branches it holds were #54 to #61 and #63 to #65.
+Everything finished since 2026-12-18 landed on `sdk/witty-0.10` as WittyModule#66, merge 86125d3: the
+branches of #54 to #61 and #63 to #65, and what is decided below. 681 tests pass on Linux; CI passed on
+Linux, Windows (x64 and arm64) and macOS arm64. That revision is the one every module pins.
 
 ### Decided by the module SDK session, 2026-12-19 to 2026-12-22
 
@@ -783,7 +784,11 @@ Everything finished since 2026-12-18 is one change, WittyModule#66 (`land/eight`
 ### Next
 
 `sdk/platforms` (FreeBSD, 32-bit ARM), `sdk/icons`, the settings keywords `x-witty-show-if`,
-`x-witty-pattern-hint` and `format: uri | uri-template`, docs/SPEC.md for API 7, and a WittyStudio
-pass against section 14.
+`x-witty-pattern-hint` and `format: uri | uri-template`, sorting, filters and facets on `listItems`
+(SDK-063, SDK-071), a call that says whether a version works (SDK-068), and a WittyStudio pass against
+section 14. The server still has to send what WittyHost already does: `kind`, `confirmed`, `away` and
+`signIn` on a request, `library.items.changed`, `ItemFile.modified`, `Describe.path`, `WITTY_CACHE` and
+the paths of a module's own programs.
 
-Owner OK needed: marking any parity row `dropped`; the signing-key switch-over (they run the script).
+Owner OK needed: marking any parity row `dropped`; whether a module may be `core`, one that can't be taken
+off a server (SDK-025); the signing-key switch-over (they run the script).

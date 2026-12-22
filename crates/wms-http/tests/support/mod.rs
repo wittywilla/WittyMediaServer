@@ -280,8 +280,8 @@ impl Server {
                 .backup(backups)
                 .modules(modules.clone());
         // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
-        let (fetch, urls) = providers
-            .unwrap_or_else(|| (Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default()));
+        let (fetch, urls) =
+            providers.unwrap_or_else(|| (Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default()));
         app = app.metadata(fetch, urls);
         if let Some(locate) = locate {
             app = app.ffmpeg(locate);

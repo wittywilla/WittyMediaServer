@@ -9,7 +9,7 @@
 //!
 //! * a **playout**: a list of pieces (a stretch of a file or a disc, a still) played one after another at the pace of
 //!   the clock. A piece that fails, or ends early, is followed by a dark frame until the next one is due, so a channel
-//!   never drifts from its schedule;
+//!   never drifts from its schedule. End credits may be squeezed to one side, over a card that says what comes next;
 //! * a **transport stream** read from a tuner: watched for encryption, kept on its streams through a break and started
 //!   at a picture that can be decoded (`wms-mpegts`), then fed to FFmpeg;
 //! * an **HLS playlist** on the network, read through the gate (`wms-hlsgate`).
@@ -30,7 +30,7 @@ mod rolling;
 mod session;
 mod source;
 
-pub use command::{Facts, Run, Shape, Work, command_line};
+pub use command::{Facts, Run, Shape, Shrink, Work, command_line};
 pub use record::{RecordTo, record};
 pub use session::{Config, Engine, Limits, Live, NotYet, Start};
-pub use source::{Bytestream, End, Fut, NetStream, Open, Origin, Piece, Pieces, What, open_address};
+pub use source::{Bytestream, End, Fut, NetStream, Open, Origin, Piece, Pieces, Squeeze, What, open_address};

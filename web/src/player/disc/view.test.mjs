@@ -130,3 +130,8 @@ test("a disc's own insert effect is read from fx, and anything else is left to t
   assert.equal(discQuery('?fx=maybe').fx, undefined)
   assert.equal(discQuery('?fx=off&mode=title').startPref, 'title', 'with a start mode')
 })
+
+test('parental names the level of a version, 1 to 8, and nothing else', () => {
+  assert.equal(discQuery('?mode=title&ttn=1&parental=3').parental, 3)
+  for (const bad of ['0', '9', '-1', 'x', '']) assert.equal(discQuery(`?parental=${bad}`).parental, undefined, bad)
+})

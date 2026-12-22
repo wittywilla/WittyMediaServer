@@ -12,7 +12,7 @@ import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
   addLibraryFolders, cancelScan, changeSettings, deleteLibrary, forgetLibraryMetadata, getLibrarySwitches, getScan, getSettings,
-  listLibraries, purgeLibraryMetadata, setLibraryMain, setLibraryNfo, setLibraryReadOnly, setLibraryWatch, startScan, updateLibrary,
+  checkLibraryArtwork, listLibraries, purgeLibraryMetadata, setLibraryMain, setLibraryNfo, setLibraryReadOnly, setLibraryWatch, startScan, updateLibrary,
   type ForgetRequest, type Library, type LibrarySwitches, type ScanMode, type ScanStatus,
 } from '../api/client.generated'
 import { useChanges } from '../events'
@@ -143,6 +143,10 @@ function One({ library: l, scan, changed, edit, forget }: { library: Library; sc
     try { await call(); toast(done); changed() } catch (e) { toast(why(e), { tone: 'danger' }) }
     switches.reload()
   }
+  const checkArtwork = async () => {
+    setBusy(true)
+    try { await checkLibraryArtwork(http, l.id); toast(t('Checking the pictures. Tasks shows how it’s going.')); changed() } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy(false) }
+  }
   const remove = async () => {
     if (!await ask({ title: t('Remove {name}?', { name: l.name }), body: t('Its files stay where they are.'), confirm: t('Remove'), danger: true })) return
     try { await deleteLibrary(http, l.id); changed(); toast(t('{name} removed', { name: l.name })) } catch (e) { toast(why(e), { tone: 'danger' }) }
@@ -169,6 +173,11 @@ function One({ library: l, scan, changed, edit, forget }: { library: Library; sc
             <Button size="sm" busy={busy} onClick={() => void press('changes')} aria-label={t('Scan {name} for changes', { name: l.name })}>{t('Scan for changes')}</Button>
             <Button size="sm" disabled={busy} onClick={() => void press('full')} aria-label={t('Full scan of {name}', { name: l.name })}>{t('Full scan')}</Button>
           </>}
+        </Row>
+      )}
+      {folders && (
+        <Row label={t('Pictures beside your files')} desc={t('Choose posters and backgrounds from the files beside each title again.')}>
+          <Button size="sm" disabled={busy || scanning} onClick={() => void checkArtwork()} aria-label={t('Check the pictures of {name}', { name: l.name })}>{t('Check pictures')}</Button>
         </Row>
       )}
       {s && l.kind === 'commercials' && (

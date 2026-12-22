@@ -1,0 +1,13 @@
+{
+  "Picture {n} of {total}": "รูปภาพที่ {n} จาก {total}",
+  "Note (optional)": "บันทึกย่อ (ไม่บังคับ)",
+  "Add bookmark here": "เพิ่มบุ๊กมาร์กที่นี่",
+  "Bookmark added": "เพิ่มบุ๊กมาร์กแล้ว",
+  "No bookmarks yet.": "ยังไม่มีบุ๊กมาร์ก",
+  "Bookmark deleted": "ลบบุ๊กมาร์กแล้ว",
+  "Pictures beside your files": "รูปภาพที่อยู่ข้างไฟล์ของคุณ",
+  "Choose posters and backgrounds from the files beside each title again.": "เลือกโปสเตอร์และภาพพื้นหลังอีกครั้งจากไฟล์ที่อยู่ข้างแต่ละเรื่อง",
+  "Check pictures": "ตรวจรูปภาพ",
+  "Check the pictures of {name}": "ตรวจรูปภาพของ {name}",
+  "Checking the pictures. Tasks shows how it’s going.": "กำลังตรวจรูปภาพ ดูความคืบหน้าได้ที่ “งาน”"
+}

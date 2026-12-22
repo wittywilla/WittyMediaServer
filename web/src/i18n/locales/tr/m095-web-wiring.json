@@ -1,0 +1,13 @@
+{
+  "Picture {n} of {total}": "Resim {n}/{total}",
+  "Note (optional)": "Not (isteğe bağlı)",
+  "Add bookmark here": "Buraya yer imi ekle",
+  "Bookmark added": "Yer imi eklendi",
+  "No bookmarks yet.": "Henüz yer imi yok.",
+  "Bookmark deleted": "Yer imi silindi",
+  "Pictures beside your files": "Dosyalarınızın yanındaki resimler",
+  "Choose posters and backgrounds from the files beside each title again.": "Posterleri ve arka planları her başlığın yanındaki dosyalardan yeniden seçin.",
+  "Check pictures": "Resimleri denetle",
+  "Check the pictures of {name}": "{name} resimlerini denetle",
+  "Checking the pictures. Tasks shows how it’s going.": "Resimler denetleniyor. Gidişat Görevler’de görünür."
+}

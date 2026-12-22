@@ -59,7 +59,7 @@
   inline-size: min(24em, calc(100% - 2em)); display: flex; flex-direction: column; gap: var(--sp-3); padding: 1em;
   border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); color: var(--fg);
 }
-.ap-tabs { display: flex; gap: var(--sp-1); }
+.ap-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .ap-tab { flex: 1; min-block-size: 2.6em; border: 0; border-radius: var(--r-full); background: transparent; color: var(--fg-2); font: inherit; font-weight: 600; cursor: pointer; }
 .ap-tab.on { background: var(--accent); color: var(--accent-fg); }
 .ap-list { display: grid; gap: var(--sp-1); overflow: auto; }

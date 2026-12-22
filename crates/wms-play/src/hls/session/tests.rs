@@ -657,6 +657,27 @@ async fn a_real_remux_grows_a_playlist() {
     r.sessions.stop_all().await;
 }
 
+/// Another bitrate holds from the segment after the next: what a player may be fetching stays, the rest is made again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bitrate_changes_while_a_stream_plays() {
+    let Some(r) = real(40, |_| {}).await else { return };
+    let s = r.sessions.ensure(spec_of(&r, "v-rate", 40.0, 2.0)).await.unwrap();
+    s.segment(5).await.unwrap();
+    let kept = std::fs::read(s.segment(0).await.unwrap()).unwrap();
+    assert!(s.set_bitrate(150).await.unwrap());
+    assert_eq!(s.spec_now().video_bitrate.as_deref(), Some("150k"));
+    assert_eq!(std::fs::read(s.segment(0).await.unwrap()).unwrap(), kept, "what was seen isn't made again");
+    assert!(is_fmp4_segment(&std::fs::read(s.segment(9).await.unwrap()).unwrap()));
+    r.sessions.stop("v-rate").await;
+    assert!(matches!(s.set_bitrate(300).await, Err(HlsError::Ended | HlsError::Superseded)));
+
+    let mut copy = spec_of(&r, "v-copy", 40.0, 2.0);
+    copy.copy_video = true;
+    let s = r.sessions.ensure(copy).await.unwrap();
+    assert!(!s.set_bitrate(150).await.unwrap(), "a copy has no bitrate of its own");
+    r.sessions.stop_all().await;
+}
+
 /// A damaged file: the error says what happened to the segment, and what FFmpeg said is kept in the run, not the error.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_damaged_file_fails_the_segment() {

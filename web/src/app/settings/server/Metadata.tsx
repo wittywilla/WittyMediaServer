@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { t } from '../../../i18n'
 import { LinkButton } from '../../../ui/Button'
+import { ListingsStep } from '../../setup/Listings'
+import '../../setup/setup.css'
 import type { Settings } from '../../api/client.generated'
 import { SettingsForm } from '../form'
 import { Row, Section } from '../../ui/parts'
@@ -26,6 +28,7 @@ export function Metadata() {
       </Section>
       <MetadataAgents />
       <LogoSection />
+      <Section id="streaming-listings" title={t('Streaming listings')}><div className="app-pad"><ListingsStep head={null} actions={null} /></div></Section>
       <MetadataFolderSection />
       <ConvertLibrary saveMetadata={!!settings?.saveMetadata} />
     </SettingsForm>

@@ -24,6 +24,60 @@ import type { Engine } from './useEngine'
 import { VoiceFxPanel } from './VoiceFxPanel'
 import { decodeFx, encodeFx, fxKey, isOff, type Fx } from './voiceFx'
 
+const WHOLE_MAX_S = 15 * 60
+/** How far the parts may be from the song before they are started again. */
+const ADRIFT_S = 0.04
+
+/**
+ * The parts decoded whole, played by the audio engine in time with the song, and started again when it pauses, moves or
+ * they have wandered. `gains` is null until every part is decoded; `failed` says to stream them instead.
+ */
+function useDecoded(http: Http, itemId: string, stage: Stage | null, k: KaraokeState | null, media: RefObject<HTMLAudioElement | null>) {
+  const [got, setGot] = useState<{ key: string; gains: Map<string, GainNode> | null } | null>(null)
+  const key = stage && k ? itemId + ':' + k.version : ''
+  useEffect(() => {
+    if (!key || !stage || !k) return
+    const abort = new AbortController()
+    let stop = () => {}
+    void (async () => {
+      const parts = await Promise.all(k.stems.map(async (part) => {
+        const gain = stage.part(part.role === 'vocals' || part.role === 'full')
+        const bytes = await (await http.raw('GET', playStemPath(itemId, part.name), undefined, { signal: abort.signal })).arrayBuffer()
+        return { name: part.name, gain, buffer: await gain.context.decodeAudioData(bytes) }
+      }))
+      const m = media.current
+      if (abort.signal.aborted || !m || !parts.length) return
+      const ctx = parts[0].gain.context
+      let sources: AudioBufferSourceNode[] = [], from = 0, at = 0
+      const halt = () => { sources.forEach((s) => { s.stop(); s.disconnect() }); sources = [] }
+      const start = () => {
+        halt()
+        if (m.paused || m.ended) return
+        from = m.currentTime; at = ctx.currentTime + 0.02
+        sources = parts.map((p) => {
+          const s = ctx.createBufferSource()
+          s.buffer = p.buffer
+          s.connect(p.gain)
+          s.start(at, Math.min(p.buffer.duration, from + 0.02))
+          return s
+        })
+      }
+      const events = ['playing', 'pause', 'seeked', 'waiting', 'ratechange', 'ended', 'emptied']
+      const follow = (e: Event) => { if (e.type === 'playing' || e.type === 'seeked') start(); else halt() }
+      events.forEach((e) => m.addEventListener(e, follow))
+      const watch = window.setInterval(() => {
+        if (sources.length && Math.abs(from + Math.max(0, ctx.currentTime - at - 0.02) - m.currentTime) > ADRIFT_S) start()
+      }, 2000)
+      stop = () => { window.clearInterval(watch); events.forEach((e) => m.removeEventListener(e, follow)); halt() }
+      start()
+      setGot({ key, gains: new Map(parts.map((p) => [p.name, p.gain])) })
+    })().catch(() => { if (!abort.signal.aborted) setGot({ key, gains: null }) })
+    return () => { abort.abort(); stop(); setGot(null) }
+  }, [key, stage]) // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = got && got.key === key ? got : null
+  return { gains: mine?.gains ?? null, failed: !!mine && !mine.gains }
+}
+
 /** What the server has for a song, asked again while it is being made. Null until it says, and where it can't. */
 export function useKaraoke(http: Http, itemId: string | null) {
   // Kept with the song it is about, so one song's parts are never taken for the next one's.
@@ -94,7 +148,6 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   const [broken, setBroken] = useState(false)
   const stems = useRef(new Map<string, HTMLAudioElement>())
   const ready = k?.state === 'ready' && !!k.stems.length && !broken
-  useEffect(() => { onSounding(ready); return () => onSounding(false) }, [ready, onSounding])
 
   // The sound graph, where this browser has one: the quick version, the voice settings and the key need it.
   const [stage, setStage] = useState<Stage | null>(null)
@@ -104,16 +157,25 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
     void ensureGraph().then((g) => { if (!live) return; if (g) { made = openStage(g); setStage(made) } else setNoGraph(true) })
     return () => { live = false; made?.close() }
   }, [ensureGraph])
+  // At normal speed and up to a quarter of an hour the parts are decoded whole and started on one clock, so they are
+  // on the same sample as each other. Otherwise (or with no sound graph) each is streamed by an element of its own.
+  const whole = ready && !!stage && engine.time.duration <= WHOLE_MAX_S && (media.current?.playbackRate ?? 1) === 1
+  const decoded = useDecoded(http, itemId, whole && stage ? stage : null, k, media)
+  const parted = whole ? decoded.failed : ready && (!!stage || noGraph)
+  // Until the parts can sound, the quick version stands in and the song is still heard.
+  const sounding = parted || (whole && !!decoded.gains)
+  useEffect(() => { onSounding(sounding); return () => onSounding(false) }, [sounding, onSounding])
+
   useEffect(() => { stage?.setFx(fx) }, [stage, fx])
   useEffect(() => {
-    if (!ready || !stage || !k) return
+    if (!parted || !stage || !k) return
     for (const part of k.stems) {
       const el = stems.current.get(part.name)
       if (el) stage.stem(el, part.role === 'vocals' || part.role === 'full')
     }
-  }, [ready, stage, k?.version]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [parted, stage, k?.version]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const quick = !ready && !!k && !!stage
+  const quick = !sounding && !!k && !!stage
   const [narrow, setNarrow] = useState(false)
   const live = useRef<Live | null>(null)
   useEffect(() => {
@@ -137,22 +199,25 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
   // The parts take over over a quarter of a second.
   const [fade, setFade] = useState(0)
   useEffect(() => {
-    if (!ready) { setFade(0); return }
+    if (!sounding) { setFade(0); return }
     const timer = window.setInterval(() => setFade((f) => Math.min(1, f + 0.2)), 50)
     return () => window.clearInterval(timer)
-  }, [ready])
+  }, [sounding])
   useEffect(() => {
-    if (!ready || !k) return
+    if (!sounding || !k) return
     for (const part of k.stems) {
       const el = stems.current.get(part.name)
+      const gain = decoded.gains?.get(part.name)
       const singer = part.role === 'vocals' || part.role === 'full'
-      if (el) { el.volume = Math.min(1, volume * fade * levels.track * partLevel(k.mix, part.role, vocals) * (singer ? 1 : levels.music)); el.muted = muted }
+      const to = Math.min(1, volume * fade * levels.track * partLevel(k.mix, part.role, vocals) * (singer ? 1 : levels.music))
+      if (el) { el.volume = to; el.muted = muted }
+      if (gain) gain.gain.setTargetAtTime(muted ? 0 : to, gain.context.currentTime, 0.03)
     }
-  }, [ready, k, volume, muted, vocals, fade, levels.music, levels.track])
+  }, [sounding, decoded.gains, k, volume, muted, vocals, fade, levels.music, levels.track])
 
   useEffect(() => {
     const m = media.current
-    if (!ready || !m) return
+    if (!parted || !m) return
     // The song is the clock: a part a little out is played a little faster or slower, one far out is moved.
     const follow = () => {
       for (const el of stems.current.values()) {
@@ -169,7 +234,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
     events.forEach((e) => m.addEventListener(e, follow))
     const held = [...stems.current.values()]
     return () => { window.clearInterval(timer); events.forEach((e) => m.removeEventListener(e, follow)); held.forEach((el) => el.pause()) }
-  }, [ready, media, k?.version])
+  }, [parted, media, k?.version])
 
   // The words, and this person's timing for them.
   const [lyrics, setLyrics] = useState<Lyrics | null>(null)
@@ -246,7 +311,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
     : quick ? t('Quick version') : ''
   return (
     <>
-      {ready && k!.stems.map((part) => (
+      {parted && k!.stems.map((part) => (
         <audio key={part.name + ':' + part.version} preload="auto" crossOrigin="use-credentials" src={BASE + playStemPath(itemId, part.name)}
           ref={(el) => { if (el) stems.current.set(part.name, el); else stems.current.delete(part.name) }} onError={() => setBroken(true)} />
       ))}
@@ -279,7 +344,7 @@ export function Karaoke({ http, itemId, karaoke, engine, hidden, prefs, change, 
               <IconButton label={t('Previous line')} hideTip disabled={!lines.length} onClick={() => lineStep(-1)}><IconPrev /></IconButton>
               <IconButton label={engine.time.paused ? t('Play') : t('Pause')} hideTip variant="primary" round onClick={engine.toggle}>{engine.time.paused ? <IconPlay /> : <IconPause />}</IconButton>
               <IconButton label={t('Next line')} hideTip disabled={!lines.length} onClick={() => lineStep(1)}><IconNext /></IconButton>
-              {shows('voice') && (ready || quick) && <div className="mu-row" role="group" aria-label={t('Singer')}>
+              {shows('voice') && (sounding || quick) && <div className="mu-row" role="group" aria-label={t('Singer')}>
                 <Button size="sm" aria-pressed={vocals === 0} onClick={() => level({ voice: 0 })}>{t('Off')}</Button>
                 <Button size="sm" aria-pressed={vocals === GUIDE} onClick={() => level({ voice: GUIDE })}>{t('Guide')}</Button>
                 <Button size="sm" aria-pressed={vocals === 1} onClick={() => level({ voice: 1 })}>{t('On')}</Button>

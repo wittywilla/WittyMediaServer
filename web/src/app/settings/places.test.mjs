@@ -2,14 +2,19 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { moduleAddress, offFor, redirect } from './places.ts'
+import { extraModuleRows, moduleAddress, offFor, redirect } from './places.ts'
 
 const all = { games: true, sharing: true, watchParties: true, remoteControl: true }
 
-test('a module’s row leads nowhere without the module', () => {
-  assert.equal(moduleAddress('liveTv', []), '')
-  assert.equal(moduleAddress('liveTv', [{ id: 'wittytuner', pages: [] }]), '/settings/module-settings/wittytuner#liveTv')
-  assert.equal(moduleAddress('controllers', [{ id: 'wittyplay', pages: ['controllers'] }]), '/m/wittyplay/controllers')
+test('a module’s row is there only while an installed module declares it', () => {
+  const entry = { module: 'games-module', menu: 'admin', id: 'gaming', label: 'Games', admin: true, run: { page: 'games-module-store' } }
+  const here = [{ id: 'games-module', pages: [], menus: [entry, { ...entry, id: 'extra' }] }]
+  assert.equal(moduleAddress('gaming', []), '')
+  assert.equal(moduleAddress('gaming', [{ id: 'games-module', pages: [] }]), '')
+  assert.equal(moduleAddress('gaming', here), '/m/games-module/games-module-store')
+  assert.equal(moduleAddress('liveTv', here), '')
+  assert.equal(extraModuleRows(here, 'admin').length, 1)
+  assert.equal(extraModuleRows(here, 'adult').length, 0, 'an administrator’s entry is nobody else’s')
 })
 
 test('a feature turned off for someone hides its rows', () => {

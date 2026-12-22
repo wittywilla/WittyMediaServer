@@ -79,6 +79,7 @@ export const PAGES: Page[] = [
   { slug: 'about', title: () => t('About'), shown: all, page: About, words: () => t('version') },
   { slug: 'legal', title: () => t('Legal'), shown: all, page: LegalSettings },
   { slug: 'formats', title: () => t('Supported formats'), shown: all, page: named(() => import('./Formats'), 'Formats'), group: 'help', icon: 'Film' },
+  { slug: 'open', title: () => t('Settings'), shown: all, page: named(() => import('./Opened'), 'Opened'), below: true },
   { slug: 'licenses', title: () => t('Open-source licenses'), shown: all, page: named(() => import('./Licenses'), 'Licenses') },
 ]
 

@@ -29,14 +29,14 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-019 | Hub row | shown only when a row names a library | web/src/pages/HomePage.tsx:215 | none | web | server draws it |  |
 | WEB-020 | Hub row | card per title or show; wide cards for photos, channels and music videos libraries | web/src/pages/HomePage.tsx:207-223 | none | web | server draws it | WMS#1100 web `npm run test:screens`: card-styles, card-styles-tv-4k, banners, backdrops-iphone |
 | WEB-021 | Your libraries tiles | one tile per library in the main menus (hidden on TV, where Libraries is its own tab) | web/src/pages/HomePage.tsx:230-253 | none | web | server draws it |  |
-| WEB-022 | Your libraries | admins only | web/src/pages/HomePage.tsx:236 | none | web | written in part, untested |  |
-| WEB-023 | Your libraries | admins only | web/src/pages/HomePage.tsx:244-249 | none | web | written in part, untested |  |
+| WEB-022 | Your libraries | admins only | web/src/pages/HomePage.tsx:236 | none | web | written, untested |  |
+| WEB-023 | Your libraries | admins only | web/src/pages/HomePage.tsx:244-249 | none | web | written, untested |  |
 | WEB-024 | Can’t decide? shuffle | shows a title, its year, runtime and genres | web/src/pages/HomePage.tsx:255-280 | none | web | written, untested |  |
 | WEB-025 | Can’t decide? shuffle | label from the open-item helper | web/src/pages/HomePage.tsx:272 | none | web | written, untested |  |
 | WEB-026 | Can’t decide? shuffle | one link | web/src/pages/HomePage.tsx:273 | none | web | written, untested |  |
 | WEB-027 | Can’t decide? shuffle | one button | web/src/pages/HomePage.tsx:274 | none | web | written, untested |  |
 | WEB-028 | `GET /library/:id` (library page) | music, audiobooks, podcasts: audio library page; photos: WittyPhotos page, or “missing module” notice; shorts: creator shorts library; channels and music videos: creator channels library; radio: radio library; games on a gaming PC (console rig): WittyRigs notice; games: WittyPlay notice; any other kind: video library; unknown id: “Library not found” with Manage libraries link | web/src/pages/LibraryPage.tsx:19-36 | none | web | server draws it | WMS#1100 web `npm run test:screens`: library-films-desktop, library-books-phone, library-books-tv, library-music, library-photos-grid, library-games-as-carts, library-empty, module-not-installed |
-| WEB-029 | `GET /item/:id` (title page, item) | book: redirects to the reader `/read/:id`; photos library: redirects to `/library/:id?view=`; shorts library: `/library/:id?v=`; channels and music videos: `/watch/:id`; radio: `/radio/:id`; game on a gaming PC: `/rigs/game/:id`; game: `/game/:id`; CD image: `/cd/:id`; song, chapter or episode: its album page; | web/src/pages/ItemPage.tsx:49-69 | none | web | written in part, untested | WMS#1100 web `npm run test:screens`: detail-film-credits, detail-film-phone, detail-film-tv, detail-film-kids, detail-episode-tv |
+| WEB-029 | `GET /item/:id` (title page, item) | book: redirects to the reader `/read/:id`; photos library: redirects to `/library/:id?view=`; shorts library: `/library/:id?v=`; channels and music videos: `/watch/:id`; radio: `/radio/:id`; game on a gaming PC: `/rigs/game/:id`; game: `/game/:id`; CD image: `/cd/:id`; song, chapter or episode: its album page; | web/src/pages/ItemPage.tsx:49-69 | none | web | written, untested | WMS#1100 web `npm run test:screens`: detail-film-credits, detail-film-phone, detail-film-tv, detail-film-kids, detail-episode-tv |
 | WEB-030 | Item page | “This title” load error with Try again; other errors show “This title isn’t available” with Back to home | web/src/pages/ItemPage.tsx:49-55 | none | web | written, untested | WMS#1100 web `npm run test:screens`: detail-missing (no layout: the page refuses it) |
 | WEB-031 | Item page | phone: one main button; desktop: one button; resumes at saved time | web/src/pages/ItemPage.tsx:144,174-176 | none | web | server draws it |  |
 | WEB-032 | Item page | desktop button; phone puts it behind the More sheet | web/src/pages/ItemPage.tsx:88,177 | none | web | server draws it |  |
@@ -67,7 +67,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-057 | `GET /show/:id` (show page) | desktop and phone layouts; a gone show shows “This show isn’t available” with Back to home; other errors show their message | web/src/pages/ShowPage.tsx:28-51 | none | web | server draws it | WMS#1100 web `npm run test:screens`: detail-show, detail-show-tv |
 | WEB-058 | Show page | shown when a next episode exists; phone and desktop | web/src/pages/ShowPage.tsx:90-99 | none | web | server draws it |  |
 | WEB-059 | Show page | phone and desktop | web/src/pages/ShowPage.tsx:93,101 | none | web | server draws it |  |
-| WEB-060 | Show page | Play On (send the next episode and its queue to another device) | phone: icon button; desktop: labelled button; shown when a next episode exists | web/src/pages/ShowPage.tsx:94,102 | web | written in part, untested |  |
+| WEB-060 | Show page | Play On (send the next episode and its queue to another device) | phone: icon button; desktop: labelled button; shown when a next episode exists | web/src/pages/ShowPage.tsx:94,102 | web | written, untested |  |
 | WEB-061 | Show page | phone, admins only | web/src/pages/ShowPage.tsx:95,108-117 | none | web | written, untested |  |
 | WEB-062 | Show page (admin) | admins only; desktop button or More sheet | web/src/pages/ShowPage.tsx:103,112,157 | none | web | written, untested |  |
 | WEB-063 | Show page (admin) | admins only; desktop button or More sheet | web/src/pages/ShowPage.tsx:104,111,156 | none | web | written, untested |  |
@@ -163,20 +163,20 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-153 | Audio library | genre select only when genres exist; artist chip clears the artist filter; empty states for genre (Nothing in this genre) and podcasts (finder) | web/src/pages/AudioLibrary.tsx:201-245 | none | web | server draws it |  |
 | WEB-154 | Audio library Artists tab | free text; Find an author for books; sort by albums ascending by count; reverse with direction | web/src/pages/AudioLibrary.tsx:248-269 | none | web | server draws it |  |
 | WEB-155 | Audio library Songs tab | the view sets the list (`?view=`); sort and direction apply only to All songs and Liked | web/src/pages/AudioLibrary.tsx:272,301-303 | none | web | server draws it |  |
-| WEB-156 | Audio library Songs tab | Play starts at the first; Shuffle plays a shuffled copy; both disabled when empty | web/src/pages/AudioLibrary.tsx:306-307 | none | web | todo |  |
+| WEB-156 | Audio library Songs tab | Play starts at the first; Shuffle plays a shuffled copy; both disabled when empty | web/src/pages/AudioLibrary.tsx:306-307 | none | web | written, untested |  |
 | WEB-157 | Audio library Songs tab | free text on title; Genre select | web/src/pages/AudioLibrary.tsx:279-285,309-315 | none | web | server draws it |  |
-| WEB-158 | Audio library Songs tab | hearts on music, not on podcast episodes; empty states “Nothing matches that”, “No liked songs yet”, “Nothing played yet”, “No songs here” | web/src/pages/AudioLibrary.tsx:317-319,366-392 | none | web | todo |  |
-| WEB-159 | Audio library track rows | see music row menu entries (pages/music/parts.tsx) | web/src/pages/AudioLibrary.tsx:388 | none | web | todo |  |
+| WEB-158 | Audio library Songs tab | hearts on music, not on podcast episodes; empty states “Nothing matches that”, “No liked songs yet”, “Nothing played yet”, “No songs here” | web/src/pages/AudioLibrary.tsx:317-319,366-392 | none | web | written, untested |  |
+| WEB-159 | Audio library track rows | see music row menu entries (pages/music/parts.tsx) | web/src/pages/AudioLibrary.tsx:388 | none | web | written, untested |  |
 | WEB-160 | Audio library Playlists tab | four built-in lists; Shuffle not offered here | web/src/pages/AudioLibrary.tsx:324-349 | none | web | server draws it |  |
 | WEB-161 | Audio library Playlists tab | user lists only (system lists hidden); empty state explains the Add to playlist menu and smart playlists | web/src/pages/AudioLibrary.tsx:351-361 | none | web | server draws it |  |
 | WEB-162 | Album or book page (AlbumPage, `/album/:lib?artist=&album=`) | Play or Continue (books resume at the first unfinished chapter; podcasts show Play newest) | web/src/pages/AudioLibrary.tsx:404-471 | none | web | server draws it | WMS#1100 web `npm run test:screens`: detail-album, detail-album-two-discs-tv |
 | WEB-163 | Album page | one link per disc still present | web/src/pages/AudioLibrary.tsx:437,472 | none | module WittyCD | done | replaced: a CD is one item of kind cd (its sheet and files, LIB-022) that opens in WittyCD's player, so there are no CD tracks on an album page to link from and no link to a disc whose image is gone (the scan no longer finds it); wittycd scan_host::a_sheet_and_its_image_are_one_disc_that_plays; wittycd tests::api::the_disc_for_a_player (404 for an item that isn't a disc) |
-| WEB-164 | Album page | Shuffle (music) | web/src/pages/AudioLibrary.tsx:473 | none | web | written in part, untested |  |
-| WEB-165 | Album page | Station (start a radio from the first track) (music) | web/src/pages/AudioLibrary.tsx:474 | none | web | todo |  |
-| WEB-166 | Album page | queues all tracks; toast confirms | web/src/pages/AudioLibrary.tsx:475-476 | none | web | written in part, untested |  |
-| WEB-167 | Album page | Play on… (send the album to another device) | web/src/pages/AudioLibrary.tsx:477 | none | web | written in part, untested |  |
-| WEB-168 | Album page | Like all / Unlike all (heart toggles every track) (music) | web/src/pages/AudioLibrary.tsx:478 | none | web | todo |  |
-| WEB-169 | Album page (admin) | administrators only | web/src/pages/AudioLibrary.tsx:479,490 | none | web | todo |  |
+| WEB-164 | Album page | Shuffle (music) | web/src/pages/AudioLibrary.tsx:473 | none | web | written, untested |  |
+| WEB-165 | Album page | Station (start a radio from the first track) (music) | web/src/pages/AudioLibrary.tsx:474 | none | web | written, untested |  |
+| WEB-166 | Album page | queues all tracks; toast confirms | web/src/pages/AudioLibrary.tsx:475-476 | none | web | written, untested |  |
+| WEB-167 | Album page | Play on… (send the album to another device) | web/src/pages/AudioLibrary.tsx:477 | none | web | written, untested |  |
+| WEB-168 | Album page | Like all / Unlike all (heart toggles every track) (music) | web/src/pages/AudioLibrary.tsx:478 | none | web | written, untested |  |
+| WEB-169 | Album page (admin) | administrators only | web/src/pages/AudioLibrary.tsx:479,490 | none | web | written, untested |  |
 | WEB-170 | Album page | podcasts show episodes with download | web/src/pages/AudioLibrary.tsx:448-451,485-486 | none | web | module |  |
 | WEB-171 | Album page | administrators on podcast shows | web/src/pages/AudioLibrary.tsx:482 | none | web | module |  |
 | WEB-172 | Album page | versions share the base title; other albums of the same artist | web/src/pages/AudioLibrary.tsx:452-456,487-488 | none | web | server draws it |  |
@@ -458,7 +458,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-448 | Metadata built-in agent | same as TMDB | web/src/pages/settings/Metadata.tsx:58-59,115-145 | none | web | written, untested |  |
 | WEB-449 | Metadata | agents of a web address that answers with JSON; “No custom agents yet” when none | web/src/pages/settings/Metadata.tsx:64,155-186 | none | web | written, untested |  |
 | WEB-450 | Metadata custom agent dialog | Save enabled once a name, address and kind are set | web/src/pages/settings/Metadata.tsx:208-238 | none | web | written, untested |  |
-| WEB-451 | Metadata | Logos (logo settings, see the Logos rows) and Listings (TV listings settings, see the Live TV rows) | web/src/pages/settings/Metadata.tsx:66-67 | none | web | written in part, untested |  |
+| WEB-451 | Metadata | Logos (logo settings, see the Logos rows) and Listings (TV listings settings, see the Live TV rows) | web/src/pages/settings/Metadata.tsx:66-67 | none | web | written, untested |  |
 | WEB-452 | Metadata anime | Where anime from TV libraries appears (Anime and TV libraries, default; Only the Anime library) | web/src/pages/settings/Metadata.tsx:70-83 | none | web | written, untested |  |
 | WEB-453 | Metadata anime | Title language (English, default; Rōmaji; Japanese) | web/src/pages/settings/Metadata.tsx:76-82 | none | web | written, untested |  |
 | WEB-454 | Metadata artwork | When a film or video has no poster (A frame from the video, default; A poster made from its title; Nothing: a plain card) | web/src/pages/settings/Metadata.tsx:86-92 | none | web | written, untested |  |
@@ -467,9 +467,9 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-457 | Metadata | ConvertPanel | web/src/pages/settings/Metadata.tsx:103-105 | none | web | written, untested |  |
 | WEB-458 | Metadata | Save changes (SaveBar: save or discard) | web/src/pages/settings/Metadata.tsx:107 | none | web | written, untested |  |
 | WEB-459 | Settings, Playback and discs (`/settings/playback`) | viewers pick a speed in every player; voices keep their pitch | web/src/pages/settings/Playback.tsx:26-29 | none | web | written, untested |  |
-| WEB-460 | Playback | the default for every show; a show can change it on its own page | web/src/pages/settings/Playback.tsx:31-34 | none | web | todo |  |
+| WEB-460 | Playback | the default for every show; a show can change it on its own page | web/src/pages/settings/Playback.tsx:31-34 | none | web | written, untested |  |
 | WEB-461 | Playback | Robust keeps playback smooth by measuring the viewer’s connection (`remoteStreaming`) | web/src/pages/settings/Playback.tsx:41,55-58 | none | web | written, untested |  |
-| WEB-462 | Playback | saved in this browser only; wins over the server’s choice | web/src/pages/settings/Playback.tsx:59-61 | none | web | todo |  |
+| WEB-462 | Playback | saved in this browser only; wins over the server’s choice | web/src/pages/settings/Playback.tsx:59-61 | none | web | written, untested |  |
 | WEB-463 | Playback | Save changes (SaveBar) | web/src/pages/settings/Playback.tsx (SaveBar) | none | web | written, untested |  |
 | WEB-464 | Settings, Video quality (`/settings/quality`; the picture size and data rate films, episodes, discs, live TV and WittyTV channels play at) | saved to the account (`PUT /api/me/streaming`); “Saved” or the error reloads | web/src/pages/settings/StreamQuality.tsx:30-41,48-62,65-72 | none | web | done | WMS#1251 web `npm run test:app`: video quality is chosen for the account and for this device; sent with every request to play (quality.test.mjs) |
 | WEB-465 | Video quality | saved in this browser only; the player’s Quality menu changes these | web/src/pages/settings/StreamQuality.tsx:74-80 | none | web | done | WMS#1251 web `npm run test:app`: video quality is chosen for the account and for this device; the player’s Quality tab changes it |
@@ -605,8 +605,8 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-595 | Song row | Play this song (Play {title}); heart toggle (liked state); keyboard navigation between rows | web/src/pages/music/parts.tsx:77; web/src/pages/music/ui.tsx:176-192 | none | web | server draws it |  |
 | WEB-596 | Music library libraries switch (library nav in the music shell; Libraries) | - | web/src/pages/music/parts.tsx:122 | none | web | server draws it |  |
 | WEB-597 | Music search (`/search` with a music library in scope; pages/music/MusicSearch.tsx) | read-only results | web/src/pages/music/MusicSearch.tsx:66-67 | none | web | server draws it |  |
-| WEB-598 | Music videos (pages/music/MusicVideos.tsx) | Find a music video (search); Music videos shelf (see all, `?tab=videos`) | web/src/pages/music/MusicVideos.tsx:58-88 | none | web | todo |  |
-| WEB-599 | Music video links (pages/music/SongVideo.tsx | edit rights only for administrators or those allowed (links.canEdit) | web/src/pages/music/SongVideo.tsx:41-132 | none | web | todo |  |
+| WEB-598 | Music videos (pages/music/MusicVideos.tsx) | Find a music video (search); Music videos shelf (see all, `?tab=videos`) | web/src/pages/music/MusicVideos.tsx:58-88 | none | web | written, untested |  |
+| WEB-599 | Music video links (pages/music/SongVideo.tsx | edit rights only for administrators or those allowed (links.canEdit) | web/src/pages/music/SongVideo.tsx:41-132 | none | web | written, untested |  |
 | WEB-600 | Lyrics in a music video (pages/music/VideoLyrics.tsx) | Show or hide lyrics; each line jumps to its time; Timing: Sooner and Later (250 ms steps) and Reset | web/src/pages/music/VideoLyrics.tsx:50-78 | none | web | written, untested |  |
 | WEB-601 | Cover flow (pages/music/CoverFlow.tsx; the covers carousel) | Left and right step buttons; click or drag a cover to open it; keyboard steps | web/src/pages/music/CoverFlow.tsx:29-57 | none | web | todo |  |
 | WEB-602 | Music header and actions (pages/music/Header.tsx, ui.tsx) | Play or Pause (per album, artist and tile); scroll back and scroll on for shelves | web/src/pages/music/ui.tsx:66-81; web/src/pages/music/Header.tsx:18-21 | none | web | server draws it |  |

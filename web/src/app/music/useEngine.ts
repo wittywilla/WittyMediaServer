@@ -25,6 +25,7 @@ import { keepMuted, keepSpeed, keepVolume, mutedKept, speedKept, volumeKept } fr
 import { onRequest, takeRequest, waitingRequest, type Asked } from './request'
 import { useQueue } from './useQueue'
 import { openGraph, type Graph } from './graph'
+import { sourceOf } from './coming'
 import { fadeLevels, gainShare, isAppleMobile, loadSound, saveSound, trimOf, type Sound } from './sound'
 
 const PRELOAD_S = 20
@@ -94,6 +95,9 @@ export function useEngine(http: Http, silenced: boolean) {
   const [sleep, setSleepState] = useState<Sleep>({ kind: 'off' })
   const sleepRef = useRef(sleep)
   sleepRef.current = sleep
+  // What the player's info panel says about the sound: how it is sent, and the file it is from.
+  const [info, setInfo] = useState<{ method: Playback['method']; source: ReturnType<typeof sourceOf> } | null>(null)
+  const tellInfo = useCallback((p: Playback) => setInfo({ method: p.method, source: sourceOf(p) }), [])
   const loading = useRef(0)
   const busy = useRef(0)
   const preparing = useRef('')
@@ -207,9 +211,10 @@ export function useEngine(http: Http, silenced: boolean) {
     trimFor(n)
     applySound(el, e)
     setChapters(p.chapters)
+    tellInfo(p)
     setTime({ now: atSec, duration: (p.runtimeMs ?? e.runtimeMs) / 1000, paused: true, waiting: play })
     if (play) void el.play().catch(() => setTime((was) => ({ ...was, paused: true, waiting: false })))
-  }, [http, release, applySound, trimFor])
+  }, [http, release, applySound, trimFor, tellInfo])
 
   /** Loads an entry: from the place asked, else a song from its start and anything spoken from where it was left. */
   const load = useCallback(async (e: QueueEntry, o: { play: boolean; atMs?: number }) => {
@@ -397,6 +402,7 @@ export function useEngine(http: Http, silenced: boolean) {
     applySound(incoming, to)
     setEntry(to); setFailed(null)
     setChapters(ready.playback.chapters)
+    tellInfo(ready.playback)
     setTime({ now: 0, duration: (ready.playback.runtimeMs ?? to.runtimeMs) / 1000, paused: false, waiting: false })
     void incoming.play().catch(() => setTime((was) => ({ ...was, paused: true })))
     if (seconds > 0) {
@@ -414,7 +420,7 @@ export function useEngine(http: Http, silenced: boolean) {
     } else release(n)
     busy.current++
     try { await store.change(async (version) => store.take(await setQueueCurrent(http, { entryId: to.entryId }, { version }))) } catch (x) { trouble(x) } finally { busy.current-- }
-  }, [http, store, release, applySound, level, endFade, trouble])
+  }, [http, store, release, applySound, level, endFade, trouble, tellInfo])
 
   const ended = useCallback(async () => {
     const n = active.current, el = element(), here = slots.current[n]?.entry
@@ -532,12 +538,21 @@ export function useEngine(http: Http, silenced: boolean) {
     }
   }, [http, release])
 
+  // A tab closed or put away keeps the place it was at.
+  useEffect(() => {
+    const away = () => { if (document.hidden) save(true) }
+    const leave = () => save(true)
+    document.addEventListener('visibilitychange', away)
+    window.addEventListener('pagehide', leave)
+    return () => { document.removeEventListener('visibilitychange', away); window.removeEventListener('pagehide', leave) }
+  }, [save])
+
   const retry = useCallback(() => { const e = currentEntry(store.now()); if (e) void load(e, { play: true }) }, [store, load])
 
   return useMemo(() => ({
-    store, entry, time, failed, volume, muted, speed: entry ? paceOf(entry) : 1, maxSpeed, sleep, sound, setSound, graph, ensureGraph, chapters,
+    store, info, entry, time, failed, volume, muted, speed: entry ? paceOf(entry) : 1, maxSpeed, sleep, sound, setSound, graph, ensureGraph, chapters,
     first, second, media: media as RefObject<HTMLAudioElement | null>, heard,
     toggle, play, pause, seek, seekBy, previous, next, jump, settle, retry,
     setVolume, toggleMute, setSpeed, setSleep, changeSettings,
-  }), [store, entry, time, failed, volume, muted, maxSpeed, paceOf, sleep, sound, setSound, ensureGraph, chapters, heard, toggle, play, pause, seek, seekBy, previous, next, jump, settle, retry, setVolume, toggleMute, setSpeed, setSleep, changeSettings])
+  }), [store, info, entry, time, failed, volume, muted, maxSpeed, paceOf, sleep, sound, setSound, ensureGraph, chapters, heard, toggle, play, pause, seek, seekBy, previous, next, jump, settle, retry, setVolume, toggleMute, setSpeed, setSleep, changeSettings])
 }

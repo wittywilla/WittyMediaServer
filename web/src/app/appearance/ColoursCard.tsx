@@ -25,7 +25,7 @@ export function ColoursCard({ modules, palette, admin }: { modules: string[]; pa
   const [who, setWho] = useState<'me' | 'everyone'>('me')
   const [module, setModule] = useState('')
   return (
-    <Section title={t('Colours over the theme')} desc={t('Change single colours of whatever theme is worn.')}>
+    <Section id="colours" title={t('Colours over the theme')} desc={t('Change single colours of whatever theme is worn.')}>
       {admin && (
         <Row label={t('For')}>
           <Segmented label={t('For')} value={who} onChange={setWho} options={[{ value: 'me', label: t('Me') }, { value: 'everyone', label: t('Everyone') }]} />

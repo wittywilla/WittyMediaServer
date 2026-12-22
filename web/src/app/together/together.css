@@ -1,28 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
-/* Watch parties: the page, its player, and an invitation shown anywhere. */
+/* Watch parties: the page, the panel beside the player, and an invitation shown anywhere. */
 .pt { display: grid; gap: var(--sp-4); }
 .pt p { margin: 0; }
-.pt-head, .pt-row, .pt-keys { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
-.pt-head h2 { flex: 1 1 200px; margin: 0; overflow-wrap: anywhere; }
-.pt-note { color: var(--fg-2); font-size: var(--text-sm); }
-.pt-stage { display: grid; gap: var(--sp-2); align-content: start; min-width: 0; }
-.pt-room { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.pt-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .pt-panel { display: grid; gap: var(--sp-4); min-width: 0; }
-@media (min-width: 1000px) { .pt-room[data-panel] { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); } }
-.pt-room:fullscreen { background: var(--bg); padding: var(--sp-3); overflow: auto; }
-.pt-wait { position: absolute; inset-inline: var(--sp-3); inset-block-start: var(--sp-3); text-align: center; pointer-events: none; }
-.pt-wait:not(:empty) { padding: var(--sp-2); border-radius: var(--r-sm); background: var(--scrim); color: var(--on-image); }
-.pt-screen { position: relative; background: var(--picture-bg); color: var(--on-image); border-radius: var(--r-md); overflow: hidden; aspect-ratio: 16 / 9; max-height: 70vh; }
-.pt-screen video { width: 100%; height: 100%; object-fit: contain; }
-.pt-over { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--sp-4); text-align: center; pointer-events: none; }
-.pt-over button { pointer-events: auto; }
-.pt-title { font-weight: 700; overflow-wrap: anywhere; }
-.pt-line { display: flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
-.pt-range { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--accent); }
-.pt-volume { width: 120px; min-height: 44px; accent-color: var(--accent); }
-.pt-keys { justify-content: center; }
-.pt-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--sp-3); }
+.pt-name { margin: 0; overflow-wrap: anywhere; }
 .pt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .pt-list li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .pt-what { flex: 1 1 160px; min-width: 0; display: grid; overflow-wrap: anywhere; }
@@ -36,3 +19,17 @@
 .pt-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 44px; }
 .pt-invite-host { position: fixed; z-index: var(--z-modal); inset-block-end: var(--sp-4); inset-inline-end: var(--sp-4); max-width: min(420px, calc(100vw - 2 * var(--sp-4))); display: grid; gap: var(--sp-2); }
 .pt-invite { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-2); box-shadow: var(--e-3); }
+/* The panel beside the app's player: down the side on a wide screen, over the lower half on a narrow one. */
+.ap-full .pt-panel {
+  position: absolute; inset-inline: 0; inset-block-end: 0; max-block-size: 50%; overflow: auto; align-content: start;
+  padding: var(--sp-3); background: var(--bg-2); color: var(--fg);
+}
+@media (min-width: 1000px) {
+  .ap-full .pt-panel { inset-block: 0; inset-inline: auto 0; inline-size: 22rem; max-block-size: none; border-inline-start: 1px solid var(--border); }
+  .ap-full[data-panel] > .ap-video { inline-size: calc(100% - 22rem); }
+  .ap-full[data-panel] > :is(.ap-video, .ap-controls, .ap-wait, .ap-sound-title, .ap-failed, .ap-over, .ap-note) { inset-inline-end: 22rem; }
+}
+.ap-over { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; pointer-events: none; }
+.ap-over button { pointer-events: auto; }
+.ap-note { position: absolute; inset-inline: var(--sp-3); inset-block-start: 6em; margin: 0; text-align: center; pointer-events: none; }
+.ap-note:not(:empty) { padding: var(--sp-2); border-radius: var(--r-sm); background: var(--scrim); color: var(--on-image); }

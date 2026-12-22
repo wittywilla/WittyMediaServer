@@ -15,7 +15,7 @@ export const mediaKind = (kind: string | undefined): string =>
 
 /** The kinds opened by a page that isn't a media player (RemoteProvider's usePageTarget). Named here once that page
  * registers itself: a kind claimed with nothing to take it would leave the remote waiting. */
-export const PAGE_KINDS: readonly string[] = ['book', 'photo']
+export const PAGE_KINDS: readonly string[] = ['book', 'photo', 'game', 'livetv']
 
 /** What this browser plays and how it can be steered. Every player here seeks, changes volume and speed and takes keys. */
 export const CAPABILITIES: RemoteCapabilities = {
@@ -98,6 +98,14 @@ export function handOver(q: { items: readonly { entryId: string; itemId: string 
   if (q.items.length < 2 || q.items[at]?.itemId !== item) return undefined
   const from = Math.max(0, Math.min(at, q.items.length - max))
   return { queue: q.items.slice(from, from + max).map((x) => x.itemId), queueIndex: at - from }
+}
+
+/** The rest of a season from one episode, in order: what an episode handed to another device plays through. */
+export function seasonRest(episodes: readonly { id: string; kind: string; index?: number }[], from: string, max: number): { queue: string[]; queueIndex: number } | undefined {
+  const all = episodes.filter((e) => e.kind === 'episode').sort((a, b) => (a.index ?? Infinity) - (b.index ?? Infinity))
+  const at = all.findIndex((e) => e.id === from)
+  const queue = at < 0 ? [] : all.slice(at, at + max).map((e) => e.id)
+  return queue.length > 1 ? { queue, queueIndex: 0 } : undefined
 }
 
 /** The entry a queue goes to, or null at its end. */

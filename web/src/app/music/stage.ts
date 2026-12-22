@@ -20,6 +20,8 @@ export type Live = {
 
 export type Stage = {
   stem: (el: HTMLMediaElement, singer: boolean) => void
+  /** The way in for a part decoded whole: its own loudness, to the singer's chain or the music's. */
+  part: (singer: boolean) => GainNode
   setFx: (fx: Fx) => void
   live: (onNarrow: (narrow: boolean) => void) => Live
   close: () => void
@@ -48,6 +50,13 @@ export function openStage(graph: Graph): Stage {
       source.disconnect()
       source.connect(singer ? fx.voice : fx.music)
       held.push(source)
+    },
+    part: (singer) => {
+      const gain = ctx.createGain()
+      gain.gain.value = 0
+      gain.connect(singer ? fx.voice : fx.music)
+      held.push(gain)
+      return gain
     },
     setFx: (to) => fx.set(to),
     live: (onNarrow) => {

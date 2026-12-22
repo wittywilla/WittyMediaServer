@@ -12,6 +12,7 @@ import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
 import { AppLibraries } from './libraries'
+import { useSongs } from './songs'
 import { appWire } from './wire'
 
 // Pictures come with the sign-in cookie, so an address is used as the server wrote it. An item's cover by its id isn't
@@ -22,7 +23,7 @@ const LivePreview = lazy(() => import('../player/LivePreview'))
 const DetailExtras = lazy(() => import('./DetailExtras'))
 const TitleCanvas = lazy(() => import('../canvas/slots').then((m) => ({ default: m.TitleCanvas })))
 const AlbumCanvas = lazy(() => import('../canvas/slots').then((m) => ({ default: m.AlbumCanvas })))
-setSlots({ livePreview: (p) => <Suspense fallback={null}><LivePreview {...p} /></Suspense>, detailExtras: DetailExtras, titleCanvas: TitleCanvas, albumCanvas: AlbumCanvas })
+setSlots({ livePreview: (p) => <Suspense fallback={null}><LivePreview {...p} /></Suspense>, detailExtras: DetailExtras, titleCanvas: TitleCanvas, albumCanvas: AlbumCanvas, useSongs })
 
 export function AppSduiHost({ children }: { children: ReactNode }) {
   const { http, me } = useSession()

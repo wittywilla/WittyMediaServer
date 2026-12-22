@@ -3,7 +3,7 @@
 // The player for sound: songs, albums, playlists and spoken episodes. The host draws it as the Now playing page on its
 // own route and as a bar along the bottom everywhere else, as the same element, so the sound never breaks.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
 import { IconClose, IconDevices, IconDown, IconExpand, IconFull, IconMenu, IconMute, IconNext, IconPause, IconPlay, IconPrev, IconVolume } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
@@ -12,9 +12,9 @@ import { useTvMode } from '../../tvmode/mode'
 import { Menu, type MenuEntry } from '../../ui/Menu'
 import { toast } from '../../ui/Toast'
 import { PartyButton } from '../together/PartyButton'
-import { getItem, getLyrics, getPicturePath, getSongRadio, prepareKaraoke, startQueue, type Lyrics } from '../api/client.generated'
+import { getItem, getLyrics, getMusicLinks, getPicturePath, getSongRadio, prepareKaraoke, startQueue, type Lyrics, type MusicLinks } from '../api/client.generated'
 import { BASE, type Http } from '../api/http'
-import { clock } from '../player/media'
+import { clock, playPath } from '../player/media'
 import type { PlayerView } from '../player/PlayerHost'
 import { CanvasManager } from '../canvas/CanvasStudio'
 import { CanvasVideo } from '../canvas/CanvasVideo'
@@ -28,6 +28,9 @@ import { Karaoke, useKaraoke } from './Karaoke'
 import { isSong, nextEntry, nextRepeat } from './model'
 import { ArtView, useArtColour } from './ArtView'
 import { FixLyrics } from './FixLyrics'
+import { stationQueue } from './coming'
+import { mayTie, placeIn } from './linkModel'
+import { TieDialog } from './TieDialog'
 import { useIdle } from './idle'
 import { useMusicPrefs } from './look'
 import { LookPanel } from './LookPanel'
@@ -80,7 +83,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const lyrics = itemId && words?.item === itemId ? words.lyrics : null
   const hasWords = !!lyrics
   const me = useMe()
-  const [dialog, setDialog] = useState<'none' | 'fix' | 'playlist' | 'canvas'>('none')
+  const [dialog, setDialog] = useState<'none' | 'fix' | 'playlist' | 'canvas' | 'videos'>('none')
   const [queued, setQueued] = useState(false)
 
   // Where the song is from, for the way to its album and its artist.
@@ -96,6 +99,18 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     return () => { on = false }
   }, [http, itemId, view.docked])
   const about = from?.item === itemId ? from : null
+
+  // The song's music videos, asked for once the whole player is up.
+  const [videos, setVideos] = useState<MusicLinks | null>(null)
+  const [retied, setRetied] = useState(0)
+  useEffect(() => {
+    if (!itemId || !song || view.docked) return
+    let on = true
+    getMusicLinks(http, itemId).then((l) => { if (on) setVideos(l) }, () => {})
+    return () => { on = false }
+  }, [http, itemId, song, view.docked, retied])
+  const links = videos?.itemId === itemId ? videos : null
+  const navigate = useNavigate()
 
   const tv = useTvMode()
   const like = useLike(http, song ? itemId : null)
@@ -137,7 +152,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
     else void root.current?.requestFullscreen?.().catch(() => {})
   }
   // A dialog is drawn outside the player, which a filled screen would hide.
-  const over = (d: 'fix' | 'playlist' | 'canvas') => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setDialog(d) }
+  const over = (d: 'fix' | 'playlist' | 'canvas' | 'videos') => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setDialog(d) }
 
   const show = (p: Panel) => { setPanel((was) => (was === p && !view.docked ? 'none' : p)); if (view.docked) view.expand() }
   const startKaraoke = () => {
@@ -226,9 +241,9 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       const allowed = SPEEDS.filter((x) => x <= 1 || x <= engine.maxSpeed)
       const at = allowed.indexOf(engine.speed)
       engine.setSpeed(allowed[Math.max(0, Math.min(allowed.length - 1, at + (e.key === '>' ? 1 : -1)))])
-    } else if (!view.docked && e.key.startsWith('Arrow') && (el === root.current || el === document.body)) {
+    } else if (!view.docked && (e.key === 'Enter' || e.key.startsWith('Arrow')) && (el === root.current || el === document.body)) {
       done()
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') root.current?.querySelector<HTMLElement>('.mu-main .mu-play')?.focus()
+      if (e.key === 'Enter' || e.key === 'ArrowUp' || e.key === 'ArrowDown') root.current?.querySelector<HTMLElement>('.mu-main .mu-play')?.focus()
       else if (e.key === (document.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight')) engine.next()
       else engine.previous()
     }
@@ -242,9 +257,13 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const station = async () => {
     if (!itemId) return
     try {
-      const got = await getSongRadio(http, itemId)
-      const items = [itemId, ...got.items.map((x) => x.id).filter((x) => x !== itemId)]
-      await store.change(async (version) => store.take(await startQueue(http, { items, start: 0 }, { version })))
+      const make = stationQueue
+      if (make) await store.change(async (version) => store.take(await make(http, itemId, version)))
+      else {
+        const got = await getSongRadio(http, itemId)
+        const items = [itemId, ...got.items.map((x) => x.id).filter((x) => x !== itemId)]
+        await store.change(async (version) => store.take(await startQueue(http, { items, start: 0 }, { version })))
+      }
       engine.settle(true)
       toast(t('A station from this song is queued.'), { tone: 'ok' })
     } catch (e) { toast(why(e), { tone: 'danger' }) }
@@ -316,6 +335,17 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       { key: 'station', label: t('Start a station from this song'), onSelect: () => void station() },
       { key: 'read', label: t('Booklet and extras'), onSelect: () => show('read') },
     ] : []),
+    // The video takes over at the same place, where the two line up.
+    ...(links?.tied ?? []).map((l, i) => ({
+      key: 'watch-' + l.videoId, label: i === 0 ? t('Watch the video') : t('Watch “{title}”', { title: l.video.title }),
+      onSelect: () => {
+        const at = placeIn('video', engine.media.current?.currentTime ?? 0, l.syncMs, l.video.runtimeSec)
+        engine.pause()
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+        navigate(playPath(l.videoId, at === undefined ? {} : { at }))
+      },
+    })),
+    ...(mayTie(links) ? [{ key: 'ties', label: t('Music videos of this song'), onSelect: () => over('videos') }] : []),
     ...(about?.album ? [{ key: 'album', label: song ? t('Go to the album') : t('Go to the book'), to: '/item/' + encodeURIComponent(about.album) }] : []),
     ...(about?.artist ? [{ key: 'artist', label: t('Go to the artist'), to: '/item/' + encodeURIComponent(about.artist) }] : []),
     ...(q?.items.length ? [{ key: 'save', label: t('Save queue as playlist'), onSelect: () => { setQueued(true); over('playlist') } }] : []),
@@ -414,6 +444,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
                 {canVisual && <Button aria-pressed={visual} onClick={() => setVisual(!visual)}>{t('Visualizer')}</Button>}
               </div>
             </div>
+            {!tv && <p className="mu-hint mu-fades">{t('Space: play or pause · Q: queue · L: lyrics · M: mute · F: fill the screen · comma and full stop: 10 seconds')}</p>}
             {engine.sleep.kind === 'time' && <p className="mu-sub" role="status">{t('Playback stops at {time}', { time: new Date(engine.sleep.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })}</p>}
             {entry && !song && engine.speed !== 1 && <p className="mu-chip">{engine.speed + '×'}</p>}
           </div>
@@ -429,6 +460,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
       {inKaraoke && <Karaoke key={itemId} http={http} itemId={itemId!} karaoke={karaoke} engine={engine} prefs={prefs} change={change}
         art={art(720)} colour={colour} canvas={canvasHere('mu-behind')}
         hidden={view.docked || panel !== 'karaoke'} onSounding={sounding} close={() => { setSinging(''); setPanel('none') }} />}
+      {dialog === 'videos' && itemId && <TieDialog http={http} itemId={itemId} close={() => { setDialog('none'); setRetied((n) => n + 1) }} />}
       {dialog === 'canvas' && itemId && <CanvasManager itemId={itemId} close={() => setDialog('none')} />}
       {dialog === 'playlist' && <AddToPlaylist http={http} items={queued ? (q?.items.map((x) => x.itemId) ?? []) : itemId ? [itemId] : []} close={() => { setDialog('none'); setQueued(false) }} />}
       {dialog === 'fix' && lyrics && <FixLyrics http={http} lyrics={lyrics} media={engine.media} saved={() => setFixed((n) => n + 1)} close={() => setDialog('none')} />}

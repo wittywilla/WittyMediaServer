@@ -64,3 +64,15 @@ export function deviceChoice(where: Where): string {
 export function setDeviceChoice(where: Where, entry: string) {
   try { if (entry === 'auto') localStorage.removeItem(key(where)); else localStorage.setItem(key(where), entry) } catch { /* no storage: it lasts as long as nothing */ }
 }
+
+export type DeviceStreaming = 'auto' | 'standard' | 'robust'
+// This browser's own choice of how videos travel to it, which wins over the server's. Kept under the name 0.9 used.
+const STREAMING = 'wms.streaming'
+export function deviceStreaming(): DeviceStreaming {
+  try { const v = localStorage.getItem(STREAMING); return v === 'standard' || v === 'robust' ? v : 'auto' } catch { return 'auto' }
+}
+export function setDeviceStreaming(v: DeviceStreaming) {
+  try { if (v === 'auto') localStorage.removeItem(STREAMING); else localStorage.setItem(STREAMING, v) } catch { /* for this visit only */ }
+}
+/** What a request to play says of it: nothing while this device follows the server. */
+export const streamingAsked = (v: DeviceStreaming = deviceStreaming()): Pick<PlaybackRequest, 'streaming'> => (v === 'auto' ? {} : { streaming: v })

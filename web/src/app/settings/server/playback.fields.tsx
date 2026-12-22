@@ -22,6 +22,11 @@ export const playbackSections: SectionSpec[] = [
         desc: () => t('Viewers pick a speed in every player, and voices keep their pitch. Above 4×, most browsers mute the sound, and a video being converted must convert faster than it plays.'),
         options: () => [200, 400, 600, 800, 1600].map((v) => ({ value: String(v), label: v === 400 ? t('4× (recommended)') : num(v / 100) + '×' })),
       },
+      {
+        id: 'playback-episode-view', name: 'episodeLayout', kind: 'choice', segmented: true, title: () => t('Episode lists'),
+        desc: () => t('How a show’s episodes are listed. You can choose otherwise for one show on its page, and each profile’s own choice comes first.'),
+        options: () => [{ value: 'cards', label: t('Cards') }, { value: 'list', label: t('List') }],
+      },
       { id: 'playback-audio-language', name: 'audioLanguage', in: 'playback', kind: 'choice', title: () => t('Sound language'), desc: () => t('For anyone who hasn’t chosen one.'), options: () => languages(t('What the file says')) },
       { id: 'playback-subtitle-language', name: 'subtitleLanguage', in: 'playback', kind: 'choice', title: () => t('Subtitle language'), desc: () => t('For anyone who hasn’t chosen one, shown when the sound is in another language.'), options: () => languages(t('Show none')) },
     ],

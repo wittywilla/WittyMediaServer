@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The pages and the menu everyone is sent: put a page's sections or the menu's entries in order or take some out, try it
-// as a draft, publish it, go back to an earlier version or to the built-in one, and carry it all to another server.
+// The pages and the menu everyone is sent: put a page's sections or the menu's entries in order or take some out, change
+// a section or add one, try it as a draft, preview and check it, publish it, go back to an earlier version or to the built-in one, and carry it all to another server.
 import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { date, t } from '../../i18n'
@@ -12,8 +12,8 @@ import { Switch } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  dropScreenDraft, exportScreensPath, getStoredScreen, importScreens, listScreenVersions, listStoredScreens, publishScreenDraft,
-  resetStoredScreen, rollBackScreen, saveStoredScreen, type ScreenBundle, type StoredScreen, type StoredScreenHead,
+  checkScreens, dropScreenDraft, exportScreensPath, getStoredScreen, importScreens, listScreenVersions, listStoredScreens, publishScreenDraft,
+  resetStoredScreen, rollBackScreen, saveStoredScreen, type ScreenBundle, type ScreenIssue, type StoredScreen, type StoredScreenHead,
 } from '../api/client.generated'
 import { BASE } from '../api/http'
 import { useChanges } from '../events'
@@ -22,7 +22,8 @@ import { saveFile } from '../screens/files'
 import { useSession } from '../session'
 import { LoadFailed, NotFound, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
 import { why } from '../words'
-import { arranged, entriesOf, entryKind, entryName, type Doc } from './pageDoc'
+import { arranged, entriesOf, entryKind, entryName, withSection, type Doc, type Entry } from './pageDoc'
+import { AddSection, Changes, Presets, Preview, SectionDialog } from './PageTools'
 import { useLeaveGuard } from './form'
 
 const BASE_PATH = '/settings/pages'
@@ -96,13 +97,19 @@ function One({ id }: { id: string }) {
 
 function Editor({ id, title, screen, head, reload }: { id: string; title: string; screen: StoredScreen; head?: StoredScreenHead; reload: () => void }) {
   const { http } = useSession()
-  const doc: Doc = screen.draftDocument ?? screen.inUse ?? {}
+  const [asSaved] = useState<Doc>(() => screen.draftDocument ?? screen.inUse ?? {})
+  // The page as it is being changed: sections edited and added. Order and what is left out are kept beside it.
+  const [doc, setDoc] = useState(asSaved)
+  const kind = head?.kind ?? ''
+  const [editing, setEditing] = useState<Entry | null>(null)
+  const [open, setOpen] = useState<'' | 'add' | 'presets' | 'preview' | 'changes'>('')
+  const [found, setFound] = useState<ScreenIssue[] | null>(null)
   const entries = entriesOf(doc, id)
-  const saved = entries.map((e) => e.id)
+  const saved = entriesOf(asSaved, id).map((e) => e.id)
   const [order, setOrder] = useState(saved)
   const [out, setOut] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState('')
-  const dirty = out.size > 0 || order.some((x, i) => x !== saved[i])
+  const dirty = doc !== asSaved || out.size > 0 || order.some((x, i) => x !== saved[i])
   useLeaveGuard(dirty)
   const by = new Map(entries.map((e) => [e.id, e]))
 
@@ -126,6 +133,16 @@ function Editor({ id, title, screen, head, reload }: { id: string; title: string
       await act('reset', () => resetStoredScreen(http, id), t('The built-in one is shown again'))
   }
   const issues = screen.draftDocument ? screen.draftIssues : screen.issues
+  const keep = (section: Entry) => {
+    setDoc((was) => withSection(was, section))
+    setOrder((was) => (was.includes(section.id) ? was : [...was, section.id]))
+    setEditing(null); setFound(null)
+  }
+  const check = async () => {
+    setBusy('check'); setFound(null)
+    const now = arranged(doc, id, order, out)
+    try { setFound((await checkScreens(http, id === 'menu' ? { menu: now } : { pages: [now] })).issues) } catch (e) { toast(why(e), { tone: 'danger' }) } finally { setBusy('') }
+  }
 
   return (
     <>
@@ -135,12 +152,30 @@ function Editor({ id, title, screen, head, reload }: { id: string; title: string
         {entries.length === 0 ? <p className="muted">{t('Nothing to arrange.')}</p> : (
           <ArrangeList label={title} canMove canHide
             rows={order.map((x) => ({ id: x, title: entryName(by.get(x)!), note: entryKind(by.get(x)!), hidden: out.has(x) }))}
+            extra={id === 'menu' ? undefined : (row) => <Button size="sm" aria-label={t('Edit {name}', { name: row.title })} onClick={() => setEditing(by.get(row.id)!)}>{t('Edit')}</Button>}
             onMove={(x, to) => setOrder((was) => { const next = was.filter((y) => y !== x); next.splice(to, 0, x); return next })}
             onHidden={(x, hidden) => setOut((was) => { const next = new Set(was); if (hidden) next.add(x); else next.delete(x); return next })} />
         )}
+        {id !== 'menu' && <p className="app-actions">
+          <Button onClick={() => setOpen('add')}>{t('Add a section…')}</Button>
+          <Button disabled={dirty} onClick={() => setOpen('presets')}>{t('Ready-made…')}</Button>
+        </p>}
+        <p className="app-actions">
+          <Button busy={busy === 'check'} onClick={() => void check()}>{t('Check')}</Button>
+          <Button disabled={dirty} onClick={() => setOpen('preview')}>{t('Preview')}</Button>
+          {id !== 'menu' && screen.draft !== undefined && <Button disabled={dirty} onClick={() => setOpen('changes')}>{t('What changes')}</Button>}
+        </p>
+        {dirty && <p className="muted">{t('Keep your changes as a draft to preview them or use something ready-made.')}</p>}
+        {found && (found.length === 0 ? <p role="status">{t('Nothing is wrong.')}</p>
+          : <ul className="srv-list" role="status">{found.map((x, i) => <li key={i} className={'set-note ' + (x.severity === 'error' ? 'bad' : '')}>{x.message} <bdi className="muted">{x.path}</bdi></li>)}</ul>)}
       </Section>
+      {editing && <SectionDialog section={editing} doc={doc} kind={kind} done={keep} close={() => setEditing(null)} />}
+      {open === 'add' && <AddSection doc={doc} kind={kind} add={(s) => { setOpen(''); setEditing(s) }} close={() => setOpen('')} />}
+      {open === 'presets' && <Presets page={id} kind={kind} applied={() => { setOpen(''); reload() }} close={() => setOpen('')} />}
+      {open === 'preview' && <Preview page={id} close={() => setOpen('')} />}
+      {open === 'changes' && <Changes page={id} close={() => setOpen('')} />}
       {dirty && <p className="app-actions"><Button busy={busy === 'draft'} onClick={() => void save(false)}>{t('Keep as a draft')}</Button></p>}
-      <SaveBar dirty={dirty} busy={busy === 'publish'} save={() => void save(true)} discard={() => { setOrder(saved); setOut(new Set()) }} />
+      <SaveBar dirty={dirty} busy={busy === 'publish'} save={() => void save(true)} discard={() => { setDoc(asSaved); setOrder(saved); setOut(new Set()); setFound(null) }} />
       <Section title={t('Versions')}>
         {!dirty && screen.draft !== undefined && (
           <Row label={t('Draft')} desc={t('Waiting to be published.')}>

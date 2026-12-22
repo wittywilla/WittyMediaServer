@@ -13,6 +13,7 @@
 // pause, stop, next and previous (bridge.ts: CONTROL_KEYS) go to it as `control`. When it says it didn't handle one, or
 // says nothing within a second, the key goes on to the app as if it had never been held back.
 
+import { useViewTarget } from '../modules/viewTarget'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { t } from '../../i18n'
@@ -155,6 +156,7 @@ export default function ViewRoute() {
     return () => document.removeEventListener('keydown', keys, true)
   }, [ready, isPlayer])
 
+  useViewTarget(module, viewName, opened.params, control, leave)
   const close = (result: unknown) => {
     giveResult(opener, result)
     leave()

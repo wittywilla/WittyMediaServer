@@ -27,10 +27,6 @@ COPY docs/ /src/docs/
 COPY CHANGELOG.md SECURITY.md /src/
 # The web build keeps only the changelog's newest releases for Help (web/vite.config.ts).
 COPY scripts/changelog.mjs /src/scripts/
-# The themes' tokens, which the TV layout reads at build time.
-COPY themes/ /src/themes/
-# What a television offers of each screen (docs/TV-MODE.md), shared with the server's SDUI catalogue.
-COPY pkg/sdui/data/ /src/pkg/sdui/data/
 RUN npm run build:app
 
 FROM --platform=$BUILDPLATFORM rust:1.96-slim-trixie@sha256:31ee7fc65186be7e0e0ccb3f2ca305f14e4739e7642a1ae65753aa5d7b874523 AS build

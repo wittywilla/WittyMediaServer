@@ -421,9 +421,9 @@ func TestAdminRoutes(t *testing.T) {
 	for _, rt := range []struct{ m, p string }{
 		{"POST", "/api/libraries"}, {"PUT", "/api/libraries/1"}, {"DELETE", "/api/libraries/1"}, {"POST", "/api/libraries/1/scan"},
 		{"PUT", "/api/items/1"}, {"GET", "/api/items/1/artwork"}, {"GET", "/api/artwork/preview?src=x.png"},
-		{"POST", "/api/themes"}, {"DELETE", "/api/themes/x"}, {"PUT", "/api/shows/1"}, {"PUT", "/api/shows/1/view"}, {"GET", "/api/shows/1/artwork"},
+		{"PUT", "/api/shows/1"}, {"PUT", "/api/shows/1/view"}, {"GET", "/api/shows/1/artwork"},
 		{"GET", "/api/podcasts/search?q=ab"}, {"POST", "/api/podcasts"}, {"PUT", "/api/podcasts/1"}, {"POST", "/api/podcasts/1/refresh"}, {"DELETE", "/api/podcasts/1"}, {"POST", "/api/items/1/download"},
-		{"GET", "/api/settings"}, {"PUT", "/api/settings"}, {"PUT", "/api/branding/logo"}, {"DELETE", "/api/branding/logo"}, {"GET", "/api/system"},
+		{"GET", "/api/settings"}, {"PUT", "/api/settings"}, {"GET", "/api/system"},
 		{"GET", "/api/fs?path=/"}, {"POST", "/api/fs/pick"}, {"POST", "/api/metadata/test"}, {"GET", "/api/agents"}, {"PUT", "/api/agents"}, {"POST", "/api/agents/test"},
 		{"GET", "/api/logs"}, {"PUT", "/api/logs"}, {"GET", "/api/logs/files/wms-x.log"}, {"POST", "/api/logs/open"}, {"GET", "/api/update"}, {"POST", "/api/update/check"}, {"POST", "/api/update/apply"}, {"GET", "/api/logs/entries"}, {"GET", "/api/logs/summary"}, {"GET", "/api/logs/crashes"}, {"GET", "/api/logs/crashes/x"}, {"POST", "/api/logs/crashes/x/seen"}, {"DELETE", "/api/logs/crashes/x"}, {"GET", "/api/logs/bundle"}, {"GET", "/api/logs/bundle/preview"},
 	} {

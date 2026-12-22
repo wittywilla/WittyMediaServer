@@ -1047,75 +1047,7 @@ says why. Ask before playing it. Nothing is decrypted or unscrambled: a clean co
 
 ## Themes and design data
 
-**The resolved theme.** `GET /theme` is the one answer to "what
-colours does this account see": the server's default theme with the owner's colour overrides, or the
-theme the account chose for itself (`theme` in `/me/ui`, which replaces the overrides too), and under
-`modules` the colours for the parts of the interface that belong to a module (a games shelf in the
-games module's accent). Token names are those in `themes/*/theme.json` `colors` (`bg`, `bg2`, `fg`,
-`accent`, `accentFg`, …), colours are `#RRGGBB` or `#RRGGBBAA`. Keep the `ETag` and send it back as
-`If-None-Match`; a 304 means nothing changed. `warnings` lists text colours an override made hard to
-read (below WCAG AA, 4.5:1), for the theme settings page to show; apps can ignore it.
-
-`scheme` is `dark` or `light`, or `auto` when the theme follows the device. `variants` holds each look
-resolved the same way (`{id, tokens, modules}` by scheme): one for an ordinary theme, `dark` and `light`
-for the automatic one, where `tokens` and `modules` at the top are the dark look's. A client that
-follows the device's setting takes its colours from `variants`. A warning about one look of the
-automatic theme says which in `variant`.
-
-```json
-{
-  "id": "midnight", "source": "server", "revision": 4,
-  "tokens": { "bg": "#0B1120", "fg": "#E6ECF7", "accent": "#FF8800", "accentFg": "#FFFFFF" },
-  "overrides": { "accent": "#FF8800" },
-  "modules": { "wittyplay": { "tokens": { "bg": "#0B1120", "accent": "#3AD29F" }, "overrides": { "accent": "#3AD29F" } } },
-  "warnings": [],
-  "etag": "W/\"theme-…\""
-}
-```
-
-**Layers, shape, type and the profile's own colours.** The order, lowest first, is the theme, the
-administrator's global colours, a module scope's own, the administrator's for the scope, the
-profile's own (`personal`), and the profile's own for the scope (`modules.<scope>.personal`); each
-layer brings the colours worked out from it (`theme-derived`: an accent alone also sets `accentHover`,
-`accentFg`, `accentText`, `focus`, `brandAccent`, `accentSoft` and `accentLine`). With
-`theme-shape-type`, the answer and each of `variants` have `shape` (corner radii and the focus ring, in
-points: `card`, `button`, `field`, `row`, `thumb`, `chip`, `badge`, `image`, `sheet`, `dialog`, `pill`,
-`focusWidth`, `focusOffset`, `focusScale`) and `type` (`display`, `body` and `mono` families, best
-first, and `weights`), and `brand` is the server's name (`parts`, as `brandParts`) with `color`, the
-`brandAccent` token resolved. `GET`, `PUT` and `DELETE /theme/personal` read
-and set the signed-in profile's own colours: `{"tokens": {...}, "modules": {"<scope>": {...}}}`. A
-`PUT` that would put text under 4.5:1 on the theme the profile sees is refused (400) with the pairs in
-`contrast`. Every component and card style in `GET /sdui/catalog` has `tokens`:
-which colour token each part is drawn in, which text role each text takes, which `shape` token rounds
-each part ([Themes](THEMES.md#sdui-tokens)).
-
-`GET /themes` lists the themes, with four preview colours and `scheme` (`dark` or `light`), and which
-is the server's `default`. `GET /themes/{id}/tokens.json` is a theme as data, read from its CSS
-variables, so theme authors write one file and the apps get the same colours:
-
-```json
-{
-  "id": "default", "name": "Witty", "scheme": "dark",
-  "colors": { "bg": "#0F1115", "bg-2": "#171A21", "fg": "#E8EAF0", "accent": "#7955FF", "overlay": "#00000099" },
-  "lengths": { "radius": 10, "sidebar": 240 },
-  "fonts": ["Inter", "Segoe UI Variable Text", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica", "Arial", "sans-serif"],
-  "other": { "shadow": "0 10px 30px rgba(0, 0, 0, 0.45)" },
-  "webOnly": false
-}
-```
-
-- Colours are `#RRGGBB` or `#RRGGBBAA`, by variable name (`--bg-2` is `bg-2`). [THEMES.md](THEMES.md) says
-  what each one is for. Lengths are pixels. Every built-in theme has `bg`, `bg-2`, `bg-3`, `bg-4`,
-  `border`, `fg`, `fg-2`, `fg-3`, `accent`, `accent-2`, `accent-fg`, `accent-text`, `danger`, `ok`,
-  `overlay`, `radius` and `fonts` (a test checks), but a theme someone uploaded may lack some or use a
-  form of colour that isn't recognised: fall back on the `preview` colours and the app's own defaults.
-- `webOnly: true` means the theme also has its own CSS rules or images: it will look plainer in an app.
-  CSS itself can't be used in a native app.
-- Which theme a person uses on a device is chosen on that device in the web interface too (the browser
-  remembers it). Apps should offer the list, default to the server's, and remember the choice themselves.
-- How the interface is laid out and what the look is meant to be: see [Design standards](DESIGN.md). This
-  guide only covers the data.
-- `GET /branding/logo` and `brandName` in `/status` replace the name and icon, where the owner set them.
+Themes and server-driven screens are the Rust server's: [THEMES.md](THEMES.md) and [SDUI.md](SDUI.md).
 
 ### Drawing the server's name
 
@@ -1141,13 +1073,9 @@ Witty**Media**Server. `/status` has it ready to draw:
 - **Long names wrap** to a second or third line in a side menu rather than being cut off; a top bar
   shortens it with an ellipsis. The parts can break anywhere a normal line can.
 
-The theme engine's `brand` (`GET /theme`) carries the parts with their colours, the **mark** for small
-spaces and `warnings`: `mark` is `{kind: letter|initials|text|image, text?, imageUrl?, shown}`, a square badge
-with `shown` centred in it (or the logo at `imageUrl`, fitted inside; the letter when it can't load), drawn
-in the rail's header, the tab bar's and the sign-in; `warnings` list the parts in a fixed colour that fall
-under 4.5:1 on a surface of this theme. The owner's colouring is `brandColouring` (the quick modes below) or
+The owner's colouring is `brandColouring` (the quick modes below) or
 `brandSpans`, the editor's `[{from, to, color, bold}]` over code points (at most 40, in order, not
-overlapping), which wins when set; the mark is `brandMark`, both in `PUT /settings`. A `PUT /settings` that changes any of the name's keys also answers `brandWarnings`: `[{text, surface, where, ratio, need, variant?}]`, the fixed-colour parts under 4.5:1 on a surface of the server's theme (empty when none), to show as "Check:" notes; the save still happens.
+overlapping), which wins when set; the mark is `brandMark`, both in `PUT /settings`.
 
 `brandColouring` is how the owner chose it, kept with the name in `PUT /settings`:
 
@@ -1173,15 +1101,13 @@ uses** with **503** and
 ```
 
 and a `Retry-After`. Only `/status`, `/health`, the setup routes (`/setup`, `/setup/state`,
-`/setup/complete`), the themes and `/sdui/experiences`, `/sdui/preview`, a restore of a backup and the web
+`/setup/complete`), a restore of a backup and the web
 app's own files answer. The administrator's browser session also carries on for the setup's own calls: a request
 that has the administrator's session cookie (`wms_token`) passes, whether or not it also sends that same token as
 `Authorization: Bearer`, which the web app does on every call. A token with no cookie, or a header token that is not the
 cookie's, is an app and is refused until setup is complete.
 An app shows "This server isn't set up yet" with `setupURL` and a QR code of it, offers Check again and
-Choose another server, and never tries to sign in. `GET /sdui/preview?experience=<id>&theme=<id>` answers a
-sample Home and menu from generated demo data with the resolved theme before anyone has signed in, so the
-chooser draws every look with the client's own renderer.
+Choose another server, and never tries to sign in.
 
 ## Post-update setup
 
@@ -1199,7 +1125,7 @@ states that aren't done. Until it is finished the server answers every route an 
 ```
 
 Still answered for everyone: `/status`, `/health`, `/capabilities`, `/identity`, signing in and out (`/login`,
-`/logout`, `/auth/...`), `/me`, `/profiles`, the themes, `/legal` and the web app's own files. An administrator's app
+`/logout`, `/auth/...`), `/me`, `/profiles`, `/legal` and the web app's own files. An administrator's app
 also gets the setup routes, `/modules...`, `/modulestore...` and `/me/...`; an administrator's browser session (the
 cookie, as in first run) gets everything. Streams that were playing when the server restarted aren't resumed.
 
@@ -1379,25 +1305,6 @@ department; a title is `{target, id, title, year, character, job, episodes, gues
 (open `/items/{id}`, poster `/items/{id}/poster`) or `show` (`/shows/{id}`, `/shows/{id}/art/poster`).
 `GET /people?search=` finds people by name. A library filtered to one person is `GET /browse?person=<id>`.
 
-## Search
-
-`GET /search?q=` is the one search across every library the account can open, the same as the
-search page: films, shows and episodes, artists, albums and songs, audiobooks, podcasts, books,
-comics, games, karaoke, videos, photos, radio, channels and people. A letter or two wrong still
-matches (one from five letters, two from nine; a four-letter word may have a letter left out), and
-the last word typed matches the start of a word, so a client can search as someone types.
-`year:1999`, `year:1990-1999` or `year:1990s` in the text narrows it. Results come in `groups`,
-the best-matching group first, each with `key`, `label`, `more` and `items` (the search page's
-cards). `groups=films,shows` keeps only those; `limit` is the most items in each.
-
-Send `remember=1` when someone picks a result or presses Enter, so the search is kept among the
-profile's recent searches (`GET /search/recent`, ten, newest first; `DELETE /search/recent`
-forgets them, or with `q` one of them). The search page keeps what is searched on it by itself, a
-search that carries on from the newest one ("inter", then "interstellar") taking its place.
-
-The server answers from an index in memory, rebuilt for a library after each scan and when its
-titles change; a server that has just started answers 503 until it's ready.
-
 Everything follows the profile's limits: a hidden title's credits answer 404, a person's filmography
 names only titles the profile may see, and a person credited on nothing it may see answers 404 and
 isn't found, so an app needs no checks of its own. The first time a person is opened the server may
@@ -1508,7 +1415,7 @@ Paths are relative to `/api/v1`. Full request and response shapes are in `openap
 |---|---|---|
 | `GET /capabilities` | none | What this server is and can do: API versions, features, playback profiles and shared rules. The first thing a client asks. |
 | `POST /identity` | none | Prove this is the server an app pinned: signs a fresh challenge with the server's key. See "Server identity". |
-| `GET /status` | none | Server name, version, branding, default theme, and the signed-in user if any. |
+| `GET /status` | none | Server name, version, branding, and the signed-in user if any. |
 | `GET /health` | none | Liveness check. |
 | `GET /about` | user | Server version and the modules in use. |
 | `GET /licenses` | user | Everything in this server someone else made, with its license: `{groups, components}`. |
@@ -1517,9 +1424,6 @@ Paths are relative to `/api/v1`. Full request and response shapes are in `openap
 | `GET /legal` | none | The full Legal page, with the privacy list and what this server's owner wrote. |
 | `POST /legal/acknowledge` | admin | Record that an administrator has seen the first-run notice, so `legalAck` in `/status` turns true. |
 | `GET /prefs` | user | Server-wide defaults every viewer needs: playback, and `navDefault`, the owner's arrangement of the main menu as JSON. |
-| `GET /branding/logo` | none | The custom logo, if the server has one (404 otherwise). The `brandLogo` value in `/status` changes when it does. |
-| `PUT /branding/logo` | admin | Replace the logo: the PNG or JPEG itself as the body, 2 MB at most. |
-| `DELETE /branding/logo` | admin | Go back to the app icon. |
 | `GET /system` | admin | Host, FFmpeg and hardware encoder details. |
 | `GET /settings` | admin | All server settings as strings; secrets are masked. |
 | `PUT /settings` | admin | Change settings; unknown keys are ignored. `timeZone` is an IANA name (`Europe/London`) the server runs in from the moment it is saved, for the TV guide's days, schedules, recordings and the times in the logs; empty follows the computer (and the `TZ` variable). `GET /settings` adds `timeZoneNow` (the zone it runs in) and `timeZoneComputer`. `theme` follows the look until one is chosen (see [Themes](THEMES.md#precedence)). |
@@ -1733,9 +1637,6 @@ What the store's pages use. Everything a catalogue says is plain text, to be sho
 | `GET /people` | user | People credited on titles the account may see: `search` (two letters or more), `limit`. Each with `titles`, how many of theirs the account may see. |
 | `GET /people/{id}` | user | A `person` (name, dates, birthplace, biography, ids) and their `filmography` here, grouped by what they did. 404 for someone credited only on titles the account may not see. |
 | `GET /people/{id}/photo` | user, `st` | A person's picture; `w` asks for a smaller copy. |
-| `GET /search` | user | The one search, grouped by kind: `q`, `groups`, `year`, `limit`, `remember`. See "Search". |
-| `GET /search/recent` | user | The profile's recent searches, newest first. |
-| `DELETE /search/recent` | user | Forgets the profile's recent searches, or with `q` one of them. |
 | `POST /items/{id}/progress` | user | Save the viewer's position. Past 92% counts as watched. Discs send `discTitle` too. `{id}` `show-<n>` with `{"watched": true}` marks every episode of the show this profile may see watched. |
 | `DELETE /items/{id}/progress` | user | Forget the position (mark as not started). `{id}` `show-<n>`: in every episode of the show. |
 
@@ -2003,46 +1904,12 @@ account's limits, as `GET /media/{id}/stems/{stem}` does; `full` is one more nam
 | `GET /items/{id}/search` | user | Search inside an EPUB. |
 | `GET /dictionary` | user | Definitions of one word, fetched by the server so devices stay private. |
 
-### Themes
-
-| Route | Sign-in | What it does |
-|---|---|---|
-| `GET /themes` | none | All themes, and the server's default. |
-| `GET /themes/{id}/tokens.json` | none | A theme as data for native apps: colours, lengths and fonts. |
-| `GET /themes/{id}/download` | none | The theme as a ZIP. |
-| `GET /themes/{id}/{file}` | none | A file of a theme: theme.css and the images and fonts it uses. |
-| `POST /themes` | admin | Install a theme: the ZIP as the body. |
-| `POST /themes/custom` | admin | Add a theme from the theme maker: `name`, `scheme`, `colors` and `radius`. Colours must be exactly `#rrggbb`. |
-| `DELETE /themes/{id}` | admin | Remove a theme. |
-| `GET /theme` | user | The theme for this account, resolved: theme id, every colour token, each module's colours, contrast `warnings`. `ETag`; 304 with `If-None-Match`. See "The resolved theme". |
-| `PUT /theme/global` | admin | The server's default theme (`id`) and global colour overrides (`tokens`). Unknown tokens or anything not a colour: 400. |
-| `GET /theme/modules/{module}` | admin | A module's colour overrides, with contrast `warnings`. |
-| `PUT /theme/modules/{module}` | admin | Replace a module's colour overrides: `{"tokens": {"accent": "#3ad29f"}}`. Unknown tokens or anything not a colour: 400. |
-| `DELETE /theme/modules/{module}` | admin | The module goes back to the theme's colours. |
-| `GET /theme/personal` | user | This profile's own colours: `tokens` over the theme it sees and `modules` over each module scope, with contrast `warnings`. Only its own. See "The profile's own colours". |
-| `PUT /theme/personal` | user | Replace them: `{"tokens": {"accent": "#d02060"}, "modules": {"wittyplay": {"accent": "#3ad29f"}}}`. Unknown tokens, anything not a colour, or text that would fall below 4.5:1: 400, with the failing pairs in `contrast`. |
-| `DELETE /theme/personal` | user | Back to the theme's colours. |
-
 ### Server-driven UI
 
-The contract is [SDUI.md](SDUI.md): the model, every component and data source, what a client sends and how it draws what it gets. The routes:
+The screens are the Rust server's: [SDUI.md](SDUI.md) has the model, every component and data source, what a client sends and how it draws what it gets. First run and what is new are here:
 
 | Route | Sign-in | What it does |
 |---|---|---|
-| `GET /sdui/catalog` | user | The catalogue: every component, card style, data source, condition, page kind, route, command, icon and device profile, described as data (labels, help, types, defaults, choices, examples), so an editor builds its palette and forms from it and a renderer knows what it must draw. 304 with If-None-Match. |
-| `GET /sdui/navigation` | user | The main menu for this account on this device: entries in order with label, icon, route, placement (primary, more, end), each an SDUI page or a native screen. Settings is always there and always native. Libraries the account may not open are not listed. 304 with If-None-Match. |
-| `GET /sdui/navigation/personal` | user | This profile's own arrangement of the main menu (order, hidden), and whether it may change it. |
-| `PUT /sdui/navigation/personal` | user | Replace this profile's arrangement of the main menu. 403 when the profile may not rearrange pages (the editLayout switch) or the server has it off. |
-| `DELETE /sdui/navigation/personal` | user | Back to the main menu as everyone has it. |
-| `GET /sdui/pages/{page}` | user | A page, rendered for this account and device: an SDUI document (docs/SDUI.md, docs/sdui.schema.json). {page} is a kind of page (home, libraries, library?library=, detail?item= or ?show= or ?collection= or ?library=&artist=&album=, search?q=, livetv, music, photos, books, games, collections), chosen among the pages of that kind by what the request names, or one page's ID. Filled with what the account may see, cut to the device's budget, with components the client can't draw replaced by their fallbacks. 304 with If-None-Match. |
-| `GET /sdui/pages/{page}/diff` | user | ?since=<etag>: patches from the render the client has, or the whole document when the server no longer has it. 304 when nothing changed. |
-| `GET /sdui/pages/{page}/sections/{section}/items` | user | One page of a section's items: the next cards of a row or grid (cursor), a deferred row's first page, another season of a SeasonList (season). The address is given by the page itself (props.more.url, a season's url); send the same device parameters with it. |
-| `GET /sdui/pages/{page}/personal` | user | This profile's own arrangement of a page (order, hidden, pinned, density, cardSize, defaultTab), and whether it may change it. |
-| `PUT /sdui/pages/{page}/personal` | user | Replace this profile's arrangement of a page. Only its own. 403 when the profile may not rearrange pages (the editLayout switch) or the server has it off; 400 lists what is wrong. |
-| `DELETE /sdui/pages/{page}/personal` | user | Back to the page as everyone has it. |
-| `GET /sdui/topshelf` | user | Content for a tvOS Top Shelf extension: what this account was watching, up to two rows its modules offer, and what is new, within its limits, at most 4 sections of 10 pictures, each sized for the device. 304 with If-None-Match when unchanged. |
-| `GET /sdui/tv-summary/{id}` | user | What a television shows in place of an editor it doesn't offer ([TV mode](TV-MODE.md)): `{id, lines, addresses}`, a few lines of what is set now (only what the account may already see: administrators' screens say nothing to anyone else) and this server's addresses on the home network for the card's QR code, asked from there. {id} is a screen's `summary` in the catalogue's `tvLevels`. |
-| `GET /sdui/experiences` | user | Every experience as data (`{experiences, navStyles, themes, default}`): the catalogue a chooser draws, with each experience's shell per form factor, its `wire` (the layout in a few words per form factor, for the chooser's thumbnail: [SDUI](SDUI.md#experiences)), default theme, WittyTV look, effects, shape, type set, density, motion and home. Which a person may pick is `GET /sdui/experience`. |
 | `GET /setup/state` | none | First run: `{complete, steps, step, done, url}`. The steps are welcome, account, modules, media, look, ready ([SETUP-FLOW.md](SETUP-FLOW.md)); the names 0.8.0 to 0.8.2 used (language, server, libraries, modulesetup, looks, people, remote, extras, and the pages in them) are still taken, as the step each became. Until `complete`, every route an app uses answers 503 `setup_required` (below). |
 | `PUT /setup/state` | none, until first run is over | `{step, done}`. Before the first account: the setup code (`X-WMS-Setup-Code` from another device). After: an administrator. 409 once first run is over. |
 | `POST /setup/complete` | admin | First run is over: apps may connect. |
@@ -2053,45 +1920,6 @@ The contract is [SDUI.md](SDUI.md): the model, every component and data source, 
 | `GET /me/whatsnew` | admin | `{hidden}`: whether this administrator turned off What's new after updates. |
 | `PUT /me/whatsnew` | admin | `{hidden}`: turn What's new after updates off or on, for this administrator only. The modules step always runs. |
 | `POST /setup/module-steps/skip` | admin | Puts off a module's setup step, `{module, step}`: the Dismiss of "Finish setting up" on Home (SDUI command `setup.skip`). With `done: true`, the step was gone through in first-run setup (the wizard sends it when someone moves on from a step a module draws), audited as done. 204. |
-| `GET /sdui/preview` | none | `experience=<id>` (and `theme`, `platform`, `formFactor`, `viewport`): `{experience, document, navigation, theme}`, a sample Home and menu made from generated demo data with the resolved theme (tokens, shape, type, finish, scene, tv, elevation, brand), so the first-run chooser draws every look with the client's own renderer before anyone has signed in. Rate limited. |
-| `POST /themes/mine` | user | Import a theme ZIP (the body, at most 26 MB) for this profile when the administrator allows it (`profileThemes`; administrators always may, and theirs is the server's). 403 when not allowed, 400 with the offending rule named when `theme.css` holds anything but variables, 409 for an id someone else has or after five themes. A profile's theme is offered to that profile only. |
-| `GET /sdui/placements` | user | `{experience, regions, placements, own, editable}`: the shell's regions (brand, nav, search, profile, clock, dock, legend, hero; the menu and You are locked), where each is on this device (the experience's, the administrator's and the profile's merged: also `layout.shell.placements`), the profile's own and whether it may change them. `device=` as for `/sdui/experience`. |
-| `PUT /sdui/placements` | user | `{placements: {<region>: {position, visible, style}}}`, replacing the profile's earlier ones on this device. 400 for a region, position or style that isn't there and for hiding the menu or You; 403 when the profile may not rearrange. The administrator's are `placements` in `PUT /sdui/config/experience`. |
-| `DELETE /sdui/placements` | user | Back to the experience's and the administrator's. |
-| `GET /sdui/experience` | user | The experience in force on this device (`device=` names the app's own device, else the form factor): `{experience, shell, choice: {current, chosen, options, url, required}, editable}`. `required` (`{value, by, at, scope}`) is set when an administrator requires the look: `editable` is then false. |
-| `PUT /sdui/experience` | user | This profile's experience on this device: `{experience}`. 403 when the profile may not rearrange, the server doesn't offer it, or an administrator requires the look. |
-| `DELETE /sdui/experience` | user | This device follows the server's experience again. |
-| `GET /sdui/slots/{slot}` | user | The settings pages modules put in one place of the hand-built Settings (`you.games`, `people.profile`, administrators only): `{slot, pages: [{module, label, id, title, icon, url or route}]}`: `url` is a module's settings, `route` a module page to open through the SDUI renderer (for `people.profile` it ends `?item={profile}`: fill the profile's ID in as `item`). |
-| `GET /sdui/modules/settings` | user | The modules with settings this profile sees: `{modules: [{module, label, icon, url}]}`, for the list under Settings → Modules. |
-| `GET /sdui/modules/{module}/images/{name}` | user | A picture a module's cards show (module sources put these addresses in `images`). PNG, JPEG, WebP or GIF. |
-| `GET /sdui/modules/{module}/settings` | user | A module's settings, described and with their values, for the app's own Settings to draw under Settings → Modules ([SDUI-MODULES.md](SDUI-MODULES.md#settings)). |
-| `PUT /sdui/modules/{module}/settings/personal` | user | This profile's own values of a module's settings: `{values}`. |
-| `GET /sdui/config` | admin | All of ui_config.json: the pages and navigation an administrator changed, the theme overrides, with its ETag. |
-| `PUT /sdui/config` | admin | Replace ui_config.json. ?target=draft writes to the draft; otherwise If-Match is required (428 without, 412 when stale). Everything is validated; 400 lists the issues, each with a path, a message and a fix. |
-| `GET /sdui/config/history` | admin | The last 10 revisions, newest first. |
-| `GET /sdui/config/diff` | admin | What differs between two revisions (?from= and ?to=: a revision number, current or draft): pages added, removed and changed, and inside a changed page the sections added, removed, changed and whether they were reordered. `{from, to, fromDraft, toDraft, changes}`: for the draft, the revision it was begun from, with fromDraft/toDraft true. |
-| `POST /sdui/config/rollback/{rev}` | admin | Make a kept revision current again, as a new revision. |
-| `GET /sdui/config/pages` | admin | Every page in force, built-in ones included: id, kind, title, icon, match, and whether it is builtin, changed or custom. |
-| `GET /sdui/config/pages/{page}` | admin | One page as authored, where it comes from, the built-in page it would reset to, and what the validator says of it. |
-| `PUT /sdui/config/pages/{page}` | admin | Save one page. ?target=draft writes to the draft; otherwise If-Match is required (428 without, 412 when stale). 400 lists the issues. |
-| `DELETE /sdui/config/pages/{page}` | admin | Remove the configuration's page: a built-in page goes back to how it ships (reset to default), a page of the administrator's own is gone; 404 for a page that is in neither. ?target=draft writes to the draft; otherwise If-Match is required (428 without, 412 when stale). |
-| `GET /sdui/config/navigation` | admin | The navigation as authored, and the built-in one. |
-| `PUT /sdui/config/navigation` | admin | Save the navigation. ?target=draft writes to the draft; otherwise If-Match is required (428 without, 412 when stale). Settings can be moved but not hidden or given a condition. |
-| `DELETE /sdui/config/navigation` | admin | Back to the built-in navigation. ?target=draft writes to the draft; otherwise If-Match is required (428 without, 412 when stale). |
-| `POST /sdui/validate` | admin | Check {"page": ...}, {"navigation": ...} or {"config": ...} without saving: {ok, issues: [{path, severity, message, fix}]}. ?target=draft: a navigation may name the draft's pages. |
-| `GET /sdui/presets` | admin | The gallery of ready-made pages and sections: {presets: [{id, label, description, icon, kind, pageKinds, page or section}]}. |
-| `GET /sdui/config/experience` | admin | The server's experience policy: `{etag, experiences: {default, allowed, required, profileThemes}, options, builtin}`. |
-| `PUT /sdui/config/experience` | admin | Saves `{default: {formFactor: experience}, allowed: [experience], required: {everyone, kids, profiles: {id: {experience, theme}}}, profileThemes}`; the server stamps each requirement with who set it and when (400 for an experience or theme that isn't there); If-Match, or `target=draft`. |
-| `GET /sdui/modules` | admin | Every module in use with its SDUI file: `{modules: [ModuleUI]}`. |
-| `PUT /sdui/modules/{module}/settings` | admin | The server's values of a module's settings: `{values}`; null resets one. |
-| `POST /sdui/presets/{id}/apply` | admin | Put a page preset in the configuration under the preset's own page ID. ?target=draft writes to the draft; otherwise If-Match is required (428 without, 412 when stale). |
-| `GET /sdui/draft` | admin | The unpublished draft; 404 when there is none. |
-| `PUT /sdui/draft` | admin | Keep a whole configuration as the draft. If-Match, when sent, is the draft's ETag (the published configuration's when there is no draft yet). |
-| `DELETE /sdui/draft` | admin | Forget the draft and every preview of it. |
-| `POST /sdui/draft/publish` | admin | Apply what the draft changed since the revision it was begun from to the configuration everyone gets, as a new revision; what was published meanwhile is kept. 409 {conflicts, baseRevision, currentRevision} when both changed the same page, navigation, theme or personalisation; ?prefer=draft or ?prefer=published settles them. If-Match, when sent, is the draft's ETag. |
-| `POST /sdui/draft/preview` | admin | A token that shows the draft to this administrator alone, on any device they are signed in on, for two hours: {token, expiresAt}. Sent as preview=<token> or X-WMS-SDUI-Preview with the page and navigation routes. |
-| `GET /sdui/export` | admin | One page (?page=<id>) or the whole configuration as a file: {format: "wittymedia-ui", formatVersion, kind, page or config}. |
-| `POST /sdui/import` | admin | Bring in a file made by export: a page (saved under its own ID) or a configuration (its pages and navigation replace the target's; its theme colours too with theme=1). Into the draft unless target=published, which needs If-Match. dryRun=1 only reports the issues and the changes. |
 
 ### Channels and live TV
 

@@ -4,30 +4,42 @@
 //! Pages and the main menu for the apps.
 //!
 //! `witty-screens` renders a page for one person on one device and reads nothing itself. This crate gives it what it
-//! needs: the page (a built-in one, or one an area of the server makes, such as an administrator's screen), who is
-//! asking and on what, and the answers to the page's data sources, which the areas that own the data register here.
-//! It also remembers which commands each page offered to each session, so a command is only run from a page that
-//! offered it to that person.
+//! needs: the page (a built-in one, one an administrator saved, or one an area of the server makes, such as an
+//! administrator's screen), who is asking and on what, the look and colours they chose, and the answers to the page's
+//! data sources, which the areas that own the data register here. It also remembers which commands each page offered
+//! to each session, so a command is only run from a page that offered it to that person.
 //!
 //! Rendering is synchronous and holds the page in one thread, so it runs on a blocking thread. A data source is
 //! asynchronous: the resolver waits for it there.
 
 mod ask;
+mod episodes;
+mod looks;
 mod offered;
+mod player_settings;
+mod policy;
 mod resolver;
+mod sample;
+mod store;
+mod themes;
 pub mod words;
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use witty_screens as ws;
-use wms_core::Core;
-use wms_words::{Words, chosen, isolate};
+use wms_core::{Core, Viewer};
+use wms_words::{Words, isolate};
 
 pub use ask::Ask;
+pub use looks::{InForce, LookChoice};
+pub use store::{Listed, Listing, PageFrom, Stored, storable};
+pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Each, Facet, Item, SourceError, SourceRequest, SourceResult};
 
 use offered::Offered;
@@ -36,11 +48,17 @@ use resolver::Bridge;
 /// A future a source or page maker answers with.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// Where the main menu's arrangement is kept: no page has this ID.
+/// Where the main menu's arrangement and stored versions are kept: no page has this ID.
 pub const MENU_PAGE: &str = ":menu";
 
 /// The menu's own commands are recorded under this screen.
 pub const MENU: &str = "menu";
+
+/// How long the apps may show the Top Shelf before asking again, in seconds.
+const TOP_SHELF_TTL: i64 = 900;
+
+/// How many setup previews the server draws in a minute, for everyone together: they're open to anyone.
+const PREVIEWS_A_MINUTE: u32 = 60;
 
 /// The name the server's own areas declare their sources and commands under ([`Builder::declare`]). Their sources are
 /// `server.<name>`; their commands are bare, like the catalogue's.
@@ -81,6 +99,11 @@ pub trait Titles: Send + Sync {
         kinds: Vec<String>,
         limit: usize,
     ) -> BoxFuture<'a, Result<Vec<ws::Each>, SourceError>>;
+    /// Which of the conditions' flags that only the library knows hold for this person on this page: `scanning`, and on
+    /// the search page `hasRecentSearches`.
+    fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
+        Box::pin(async { Vec::new() })
+    }
 }
 
 /// The title a detail page is about, and what chooses its page.
@@ -119,6 +142,9 @@ pub enum Error {
     /// What someone sent isn't right: each wrong field as a JSON Pointer, and what's wrong with it.
     #[error("what was sent isn't right")]
     Invalid(Vec<(String, String)>),
+    /// Too many asked at once: try again after this long.
+    #[error("too many at once")]
+    Busy(Duration),
 }
 
 /// A rendered page or menu: its JSON and its entity tag.
@@ -141,11 +167,15 @@ struct Inner {
     sources: HashMap<&'static str, Arc<dyn Source>>,
     titles: Option<Arc<dyn Titles>>,
     pages: Vec<Arc<dyn Pages>>,
+    /// The themes people added, worked out.
+    memo: ws::themes::ThemeMemo,
     /// The sources areas declared, which pages may name.
     declared: ws::ModuleSet,
     /// The server's own commands areas declared, besides the catalogue's.
     commands: HashMap<String, ws::catalogue::CommandSpec>,
     offered: Offered,
+    /// When the current minute of previews began, and how many it drew.
+    previews: Mutex<(Option<Instant>, u32)>,
 }
 
 /// Puts the screens together: each area registers what it answers.
@@ -193,14 +223,17 @@ impl Builder {
     /// The screens.
     pub fn build(self) -> Screens {
         // The catalogue is read on first use, not here: a server nobody asks for a page keeps its memory.
+        let commands = server_commands(&self.declared);
         Screens(Arc::new(Inner {
             core: self.core,
             sources: self.sources,
             titles: self.titles,
             pages: self.pages,
-            commands: server_commands(&self.declared),
-            declared: ws::ModuleSet::new(self.declared),
+            memo: ws::themes::ThemeMemo::new(),
+            declared: ws::ModuleSet::new(self.declared).with_server_commands(commands.values().cloned()),
+            commands,
             offered: Offered::default(),
+            previews: Mutex::new((None, 0)),
         }))
     }
 }
@@ -216,13 +249,16 @@ impl std::fmt::Debug for Screens {
     }
 }
 
-/// Draws with this arrangement. Answers whether the person only sees it: a guest gets what the owner arranged for
-/// everyone, and can't change it, while the renderer uses an arrangement only for someone who can.
-fn arranged_for(ctx: &mut ws::RenderContext<'_>, personal: Option<ws::Personal>) -> bool {
-    let only_shown = personal.is_some() && !ctx.can_personalise;
-    ctx.can_personalise |= only_shown;
-    ctx.personal = personal;
-    only_shown
+/// What a page is rendered with besides who asks.
+struct Setup {
+    vars: BTreeMap<String, String>,
+    personal: Option<ws::Personal>,
+    source: &'static str,
+    looks: InForce,
+    /// The colours of each module's pages, by module.
+    scopes: BTreeMap<String, BTreeMap<String, String>>,
+    /// The conditions' flags that hold.
+    flags: Vec<&'static str>,
 }
 
 impl Screens {
@@ -233,123 +269,220 @@ impl Screens {
 
     /// A page for this person on this device.
     pub async fn page(&self, ask: Ask, id: &str) -> Result<Rendered, Error> {
-        let (mut page, mut vars) = self.choose(&ask, id).await?;
-        let personal = self.arranged(&ask, id).await?;
-        let libraries = self.0.core.libraries(&ask.viewer).await?;
-        let settings = self.0.core.settings().await?;
-        let inner = self.0.clone();
-        let handle = tokio::runtime::Handle::current();
         let session = ask.viewer.session;
-        let screen = id.to_owned();
-        let screen_for_url = screen.clone();
-        let job = tokio::task::spawn_blocking(move || {
-            let words = Words::of(chosen(settings.ui_language, &ask.locale));
-            words::page_texts(&mut page, &mut |s| words.put(s));
-            let bridge = Bridge {
-                handle,
-                words: &words,
-                ask: &ask,
-                sources: &inner.sources,
-                titles: inner.titles.as_deref(),
-                libraries: &libraries,
-            };
-            let mut ctx = ask::context(&ask, &settings, &libraries);
-            // The open tab is the page's own state, which its Tabs read.
-            if let Some(tab) = vars.get("tab") {
-                ctx.params.insert("tab".into(), tab.clone());
-            }
-            names_apart(&words, &mut ctx);
-            if words.right_to_left()
-                && let Some(name) = vars.get_mut("libraryName")
-            {
-                *name = isolate(name);
-            }
-            ctx.vars = vars;
-            let only_shown = arranged_for(&mut ctx, personal);
-            ctx.resolver = Some(&bridge);
-            ctx.ui = Some(&inner.declared);
-            let mut doc = ws::render(&page, &ctx).map_err(|e| match e {
-                ws::RenderError::NotFound => Error::NotFound,
-                ws::RenderError::Source(m) => Error::Failed(m),
-            })?;
-            if only_shown && let Some(p) = doc.personal.as_mut() {
-                p.editable = false;
-                p.allow.clear();
-                p.sections.retain(|s| !s.hidden);
-            }
-            // Arrangements go through the API's own route.
-            if let Some(p) = doc.personal.as_mut() {
-                p.url = format!("/api/v2/screens/{screen_for_url}/personal");
-            }
-            if !words.is_english() {
-                words::rendered_texts(&mut doc, &page, &mut |s| words.put(s));
-            }
-            doc.meta.etag = tag_for(ws::etag(&doc), words.language());
-            let json = serde_json::to_value(&doc).map_err(|e| Error::Failed(e.to_string()))?;
-            Ok::<_, Error>((json, doc.meta.etag, words.language()))
-        });
-        let (json, etag, language) = job.await.map_err(|e| Error::Failed(e.to_string()))??;
-        self.0.offered.record(session, &screen, &json);
-        Ok(Rendered { json: serde_json::to_vec(&json).map_err(|e| Error::Failed(e.to_string()))?, etag, language })
+        let (page, vars, source) = self.choose(&ask, id).await?;
+        let (doc, language) = self.document(ask, id, page, vars, source).await?;
+        let json = serde_json::to_value(&doc).map_err(looks::failed)?;
+        self.0.offered.record(session, id, &json);
+        Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag: doc.meta.etag, language })
+    }
+
+    /// The next items of one section of a page, from where `offset` says: what a section's `more.url` answers.
+    pub async fn section(&self, ask: Ask, id: &str, node: &str, offset: usize, season: &str) -> Result<Vec<u8>, Error> {
+        let session = ask.viewer.session;
+        let (mut page, vars, source) = self.choose(&ask, id).await?;
+        self.lay_out_episodes(&ask, &mut page).await?;
+        let setup = self.setup(&ask, id, vars, source).await?;
+        let (node, season) = (node.to_owned(), season.to_owned());
+        let items = self
+            .rendering(ask, setup, move |ctx, words| {
+                words::page_texts(&mut page, &mut |s| words.put(s));
+                let mut items = ws::render_section(&page, &node, offset, &season, ctx).map_err(render_error)?;
+                if !words.is_english() {
+                    // What the renderer wrote into them itself, as on the page they belong to.
+                    let mut held = ws::Document::default();
+                    held.root.children = std::mem::take(&mut items.items);
+                    words::rendered_texts(&mut held, &page, &mut |s| words.put(s));
+                    items.items = held.root.children;
+                }
+                Ok(items)
+            })
+            .await?;
+        let json = serde_json::to_value(&items).map_err(looks::failed)?;
+        // The items' buttons are the page's too.
+        self.0.offered.add(session, id, &json);
+        serde_json::to_vec(&json).map_err(looks::failed)
     }
 
     /// The main menu for this person on this device.
     pub async fn menu(&self, ask: Ask) -> Result<Rendered, Error> {
-        let personal = self.arranged(&ask, MENU_PAGE).await?;
-        let libraries = self.0.core.libraries(&ask.viewer).await?;
-        let settings = self.0.core.settings().await?;
         let session = ask.viewer.session;
-        let job = tokio::task::spawn_blocking(move || {
-            let catalogue = ws::catalogue::catalogue();
-            let words = Words::of(chosen(settings.ui_language, &ask.locale));
-            let mut ctx = ask::context(&ask, &settings, &libraries);
-            let look = ask::look();
-            ctx.experience = look;
-            let only_shown = arranged_for(&mut ctx, personal);
-            let menu_libraries: Vec<ws::MenuLibrary> = libraries
-                .iter()
-                .map(|l| ws::MenuLibrary {
-                    id: l.id,
-                    name: l.name.clone(),
-                    kind: ask::library_kind(l.kind).into(),
-                    count: 0,
-                })
-                .collect();
-            let mut menu =
-                ws::render_navigation(&catalogue.stock_navigation, &ws::catalogue::stock_page, &menu_libraries, &ctx);
-            if let Some(look) = look {
-                menu.shell = Some(ws::shell_for(look, &ask.form_factor));
-            }
-            if only_shown {
-                menu.personal = None;
-            }
-            // Personal changes to the menu go through the API's own route.
-            if let Some(p) = menu.personal.as_mut() {
-                p.url = "/api/v2/menu/personal".into();
-            }
-            words::menu_texts(&mut menu, &mut |s| words.put(s));
-            menu.etag = tag_for(ws::menu_etag(&menu), words.language());
-            let json = serde_json::to_value(&menu).map_err(|e| Error::Failed(e.to_string()))?;
-            Ok::<_, Error>((json, menu.etag, words.language()))
-        });
-        let (json, etag, language) = job.await.map_err(|e| Error::Failed(e.to_string()))??;
+        let nav = self.published_menu().await?;
+        let (json, etag, language) = self.render_menu(ask, nav).await?;
         self.0.offered.record(session, MENU, &json);
-        Ok(Rendered { json: serde_json::to_vec(&json).map_err(|e| Error::Failed(e.to_string()))?, etag, language })
+        Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag, language })
     }
 
-    /// The arrangement a page (or, with [`MENU_PAGE`], the menu) is drawn with for this person.
+    /// The draft of a stored page (or the menu), else the version in use, as the administrator asking would see it.
+    /// Nothing it offers can be run.
+    pub async fn preview_draft(&self, ask: Ask, page: &str) -> Result<Rendered, Error> {
+        let stored = self.stored(&ask.viewer, page).await?;
+        let doc = stored.draft.or(stored.published).or(stored.stock).ok_or(Error::NotFound)?;
+        if page == MENU_PAGE {
+            let nav: ws::Navigation = serde_json::from_value(doc).map_err(looks::failed)?;
+            let (json, etag, language) = self.render_menu(ask, Some(nav)).await?;
+            return Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag, language });
+        }
+        let vars = ask.params.clone();
+        let (doc, language) = self.document(ask, page, page_of(doc)?, vars, "draft").await?;
+        Ok(Rendered { json: serde_json::to_vec(&doc).map_err(looks::failed)?, etag: doc.meta.etag, language })
+    }
+
+    /// What changes between two versions of a stored page, as the administrator asking would see each: witty-screens'
+    /// patches. `from` left out is the version in use, `to` left out the draft; version 0 is the built-in page.
+    pub async fn diff_page(&self, ask: Ask, page: &str, from: Option<i64>, to: Option<i64>) -> Result<Value, Error> {
+        if page == MENU_PAGE {
+            return Err(Error::Invalid(vec![("/".into(), "the menu is compared by previewing it".into())]));
+        }
+        let stored = self.stored(&ask.viewer, page).await?;
+        let in_use = stored.published.as_ref().or(stored.stock.as_ref());
+        let was = page_of(self.compared(&ask.viewer, page, from, in_use).await?)?;
+        let is = page_of(self.compared(&ask.viewer, page, to, stored.draft.as_ref().or(in_use)).await?)?;
+        let vars = ask.params.clone();
+        let (old, _) = self.document(ask.clone(), page, was, vars.clone(), "draft").await?;
+        let (new, _) = self.document(ask, page, is, vars, "draft").await?;
+        Ok(json!({"from": old.meta.etag, "to": new.meta.etag, "patches": ws::diff(&old, &new)}))
+    }
+
+    /// One side of a comparison: the version asked for (0 is the built-in page), else `usual`.
+    async fn compared(
+        &self,
+        viewer: &Viewer,
+        page: &str,
+        version: Option<i64>,
+        usual: Option<&Value>,
+    ) -> Result<Value, Error> {
+        match version {
+            Some(0) => stored_or_missing(ws::catalogue::stock_page(page).map(serde_json::to_value).transpose()),
+            Some(v) => self.page_version(viewer, page, v).await,
+            None => usual.cloned().ok_or(Error::NotFound),
+        }
+    }
+
+    /// What the tvOS Top Shelf shows this person: what they were in the middle of, then what's new in their
+    /// libraries. `class` is hd or 4k.
+    pub async fn top_shelf(&self, viewer: Viewer, class: &str) -> Result<Rendered, Error> {
+        let ask = Ask {
+            viewer,
+            platform: "tvos".into(),
+            form_factor: "tv".into(),
+            width: 1920,
+            height: 1080,
+            scale_percent: if class == "4k" { 200 } else { 100 },
+            locale: String::new(),
+            capabilities: Vec::new(),
+            native_views: Vec::new(),
+            params: BTreeMap::new(),
+        };
+        // The shelf's own words are said in the server's language: tvOS asks for it without saying one.
+        let words = Words::of(wms_words::chosen(self.0.core.settings().await?.ui_language, &ask.locale));
+        let said = |mut text: String| {
+            words.put(&mut text);
+            text
+        };
+        let mut rows: Vec<(String, Vec<Item>)> = Vec::new();
+        let ask_for = |source: Value| SourceRequest {
+            source: source.as_object().cloned().unwrap_or_default(),
+            limit: 10,
+            ..SourceRequest::default()
+        };
+        if let Some(src) = self.0.sources.get("continueWatching") {
+            match src.items(&ask, ask_for(json!({"type": "continueWatching", "media": "watch"}))).await {
+                Ok(res) if res.items.is_empty() => {}
+                Ok(res) => rows.push((said("Continue watching".into()), res.items)),
+                Err(e) => tracing::debug!(error = %e, "the Top Shelf has no continue watching"),
+            }
+        }
+        if let Some(src) = self.0.sources.get("recentlyAdded") {
+            for l in self.0.core.libraries(&ask.viewer).await? {
+                if rows.len() >= 4 {
+                    break;
+                }
+                let req = ask_for(json!({"type": "recentlyAdded", "library": l.id.to_string()}));
+                if let Ok(res) = src.items(&ask, req).await
+                    && !res.items.is_empty()
+                {
+                    rows.push((said(format!("New in {}", isolate(&l.name))), res.items));
+                }
+            }
+        }
+        let shelf = ws::top_shelf(&rows, &ws::profile_for("tv", class), TOP_SHELF_TTL);
+        let json = serde_json::to_vec(&shelf).map_err(looks::failed)?;
+        Ok(Rendered { etag: tag_for(tag("ts", &json), words.language()), json, language: words.language() })
+    }
+
+    /// A look drawn on a sample Home and menu, with made-up titles, for the setup screen: before anyone has signed in,
+    /// so nothing of the server's is shown but its name.
+    pub async fn preview_look(
+        &self,
+        look: &str,
+        theme: &str,
+        form_factor: &str,
+        viewport: (i64, i64),
+    ) -> Result<Value, Error> {
+        self.take_preview()?;
+        looks::device(form_factor)?;
+        let look = ws::catalogue::experience(look).ok_or(Error::NotFound)?;
+        let theme = self.public_theme([theme, &look.theme]).await?;
+        let server_name = self.0.core.settings().await?.server_name;
+        let form_factor = if form_factor.is_empty() { "web" } else { form_factor }.to_owned();
+        let job = tokio::task::spawn_blocking(move || {
+            let viewport = ws::Viewport { width: viewport.0, height: viewport.1 };
+            let ctx = ws::RenderContext {
+                platform: "web".into(),
+                profile: ws::profile_for(&form_factor, "").with_viewport(&viewport),
+                viewport,
+                profile_kind: "adult".into(),
+                user_name: "You".into(),
+                server_name,
+                library_kinds: sample::LIBRARIES.iter().map(|(_, _, k)| (*k).to_owned()).collect(),
+                base_path: "/api/v2".into(),
+                source: "preview".into(),
+                experience: Some(look),
+                resolver: Some(&sample::Sample),
+                ..ws::RenderContext::default()
+            };
+            let home = ws::catalogue::stock_page("home").ok_or(Error::NotFound)?;
+            let document = ws::render(home, &ctx).map_err(render_error)?;
+            let libraries: Vec<ws::MenuLibrary> = sample::LIBRARIES
+                .iter()
+                .map(|(id, name, kind)| ws::MenuLibrary {
+                    id: *id,
+                    name: (*name).into(),
+                    kind: (*kind).into(),
+                    count: 12,
+                })
+                .collect();
+            let catalogue = ws::catalogue::catalogue();
+            let mut menu =
+                ws::render_navigation(&catalogue.stock_navigation, &ws::catalogue::stock_page, &libraries, &ctx);
+            menu.shell = Some(ws::shell_for(look, &form_factor));
+            menu.etag = ws::menu_etag(&menu);
+            let theme = themes::sample(&theme);
+            Ok::<_, Error>(json!({"look": look.id, "theme": theme, "document": document, "menu": menu}))
+        });
+        job.await.map_err(looks::failed)?
+    }
+
+    /// The arrangement a page (or, with [`MENU_PAGE`], the menu) is drawn with for this person on this device.
     async fn arranged(&self, ask: &Ask, page: &str) -> Result<Option<ws::Personal>, Error> {
-        let Some(json) = self.0.core.arrangement_in_use(&ask.viewer, page).await? else { return Ok(None) };
+        // A guest has none of their own, and where arranging is off nobody's own is used.
+        let own = wms_core::may_arrange(&ask.viewer) && self.0.core.settings().await?.page_personalisation;
+        let Some(json) = self.0.core.arrangement_in_use(&ask.viewer, page, &ask.form_factor, own).await? else {
+            return Ok(None);
+        };
         // One that no longer reads (the renderer changed) is as good as none.
         Ok(serde_json::from_str(&json).ok())
     }
 
-    /// Checks an arrangement someone sent for a page (or the menu) and keeps it, as the renderer reads it.
+    /// Checks an arrangement someone sent for a page (or the menu) on a kind of device ("" for any) and keeps it, as
+    /// the renderer reads it.
     pub async fn arrange(
         &self,
         viewer: &wms_core::Viewer,
         page: &str,
         whose: wms_core::ArrangedFor,
+        form_factor: &str,
         personal: serde_json::Map<String, serde_json::Value>,
     ) -> Result<(), Error> {
         let personal: ws::Personal = serde_json::from_value(serde_json::Value::Object(personal))
@@ -362,8 +495,56 @@ impl Screens {
         if !wrong.is_empty() {
             return Err(Error::Invalid(wrong));
         }
+        if whose == wms_core::ArrangedFor::Me && !self.0.core.settings().await?.page_personalisation {
+            return Err(Error::Core(wms_core::Error::Conflict("Personalising pages is switched off on this server.")));
+        }
+        let allow = self.personal_kinds(page, form_factor).await?;
+        let wrong: Vec<(String, String)> = chosen(&personal)
+            .into_iter()
+            .filter(|(_, kind)| !allow.iter().any(|a| a == kind))
+            .map(|(field, _)| (format!("/personal/{field}"), "can't be changed here".into()))
+            .collect();
+        if !wrong.is_empty() {
+            return Err(Error::Invalid(wrong));
+        }
         let json = serde_json::to_string(&personal).map_err(|e| Error::Failed(e.to_string()))?;
-        Ok(self.0.core.arrange(viewer, page, whose, json).await?)
+        Ok(self.0.core.arrange(viewer, page, whose, form_factor, json).await?)
+    }
+
+    /// What a profile may change on a page (or the menu), in the catalogue's personalKinds. A page whose ID stands for
+    /// several (library, detail) allows what any of them does: each still draws only what it allows itself.
+    async fn personal_kinds(&self, page: &str, form_factor: &str) -> Result<Vec<String>, Error> {
+        let every = || ws::catalogue::catalogue().lists.personal_kinds.iter().map(|k| k.value.clone()).collect();
+        if page == MENU_PAGE {
+            let top = matches!(form_factor, "" | "tv").then_some("top");
+            return Ok(["reorder", "hide", "group", "overflow"].into_iter().chain(top).map(String::from).collect());
+        }
+        if self.0.pages.iter().any(|p| page.starts_with(p.prefix())) {
+            return Ok(every());
+        }
+        let kind = if matches!(page, "library" | "detail") { page } else { "" };
+        let mut pages = self.published(page, kind).await?;
+        let stock = &ws::catalogue::catalogue().stock_pages;
+        pages.extend(
+            stock
+                .iter()
+                .filter(|s| {
+                    (s.id == page || (!kind.is_empty() && s.kind == kind)) && !pages.iter().any(|p| p.id == s.id)
+                })
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
+        if pages.is_empty() {
+            return Err(Error::NotFound);
+        }
+        let mut allow: Vec<String> = Vec::new();
+        for p in pages.iter().filter(|p| p.kind != "livetv") {
+            match &p.personal {
+                None => return Ok(every()),
+                Some(policy) => allow.extend(policy.allow.iter().cloned()),
+            }
+        }
+        Ok(allow)
     }
 
     /// Whether the page (or the menu) last sent to this session offered the command. A button that wasn't shown
@@ -394,14 +575,206 @@ impl Screens {
         self.0.offered.forget(session);
     }
 
-    /// The page an id names, and what it was opened with.
-    async fn choose(&self, ask: &Ask, id: &str) -> Result<(ws::Page, BTreeMap<String, String>), Error> {
+    /// Renders a page into a document for this person, with the personal route set, its words in their language:
+    /// the document, and that language.
+    async fn document(
+        &self,
+        ask: Ask,
+        id: &str,
+        mut page: ws::Page,
+        vars: BTreeMap<String, String>,
+        source: &'static str,
+    ) -> Result<(ws::Document, &'static str), Error> {
+        self.lay_out_episodes(&ask, &mut page).await?;
+        let setup = self.setup(&ask, id, vars, source).await?;
+        // Arrangements go through the API's own route.
+        let url = format!("/api/v2/screens/{id}/personal");
+        self.rendering(ask, setup, move |ctx, words| {
+            words::page_texts(&mut page, &mut |s| words.put(s));
+            let mut doc = ws::render(&page, ctx).map_err(render_error)?;
+            if let Some(p) = doc.personal.as_mut() {
+                // Someone who only sees an arrangement (a guest gets what the owner arranged for everyone) isn't told
+                // what it hides.
+                if !ctx.can_personalise {
+                    p.sections.retain(|s| !s.hidden);
+                }
+                p.url = url;
+            }
+            if !words.is_english() {
+                words::rendered_texts(&mut doc, &page, &mut |s| words.put(s));
+            }
+            doc.meta.etag = tag_for(ws::etag(&doc), words.language());
+            Ok((doc, words.language()))
+        })
+        .await
+    }
+
+    /// The menu, the stored one or the built-in one, rendered for this person: its JSON, its entity tag and the
+    /// language its words are in.
+    async fn render_menu(
+        &self,
+        ask: Ask,
+        nav: Option<ws::Navigation>,
+    ) -> Result<(Value, String, &'static str), Error> {
+        let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
+        let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
+        let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
+        let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
+        let (look, form_factor) = (setup.looks.look, ask.form_factor.clone());
+        let placements = setup.looks.placements.clone();
+        let libraries = self.0.core.libraries(&ask.viewer).await?;
+        self.rendering(ask, setup, move |ctx, words| {
+            let menu_libraries: Vec<ws::MenuLibrary> = libraries
+                .iter()
+                .map(|l| ws::MenuLibrary {
+                    id: l.id,
+                    name: l.name.clone(),
+                    kind: ask::library_kind(l.kind).into(),
+                    count: 0,
+                })
+                .collect();
+            let page = |id: &str| own.iter().find(|p| p.id == id).or_else(|| ws::catalogue::stock_page(id));
+            let mut menu = ws::render_navigation(&nav, &page, &menu_libraries, ctx);
+            let mut shell = ws::shell_for(look, &form_factor);
+            shell.placements = placements;
+            menu.shell = Some(shell);
+            // Personal changes to the menu go through the API's own route.
+            if let Some(p) = menu.personal.as_mut() {
+                p.url = "/api/v2/menu/personal".into();
+            }
+            words::menu_texts(&mut menu, &mut |s| words.put(s));
+            menu.etag = tag_for(ws::menu_etag(&menu), words.language());
+            let etag = menu.etag.clone();
+            let json = serde_json::to_value(&menu).map_err(looks::failed)?;
+            Ok((json, etag, words.language()))
+        })
+        .await
+    }
+
+    /// What a page is rendered with for this person: their arrangement and their look.
+    async fn setup(
+        &self,
+        ask: &Ask,
+        id: &str,
+        vars: BTreeMap<String, String>,
+        source: &'static str,
+    ) -> Result<Setup, Error> {
+        let personal = self.arranged(ask, id).await?;
+        let looks = self.in_force(&ask.viewer, &ask.form_factor).await?;
+        let scopes = self.scopes(&ask.viewer, &looks).await?;
+        let mut flags = match &self.0.titles {
+            Some(titles) => titles.flags(ask, id).await,
+            None => Vec::new(),
+        };
+        // As far as the page can say anything: a failure here isn't one of the page.
+        let time = self.0.core.screen_time(&ask.viewer, ask.viewer.account.id).await;
+        if time.is_ok_and(|t| !t.allowed) {
+            flags.push("screenTimeUp");
+        }
+        if vars.get("query").is_some_and(|q| q.trim().chars().count() >= 2) {
+            flags.push("hasQuery");
+        }
+        Ok(Setup { vars, personal, source, looks, scopes, flags })
+    }
+
+    /// Runs `work` on a blocking thread with the render context for this person, its sources answered, and the words
+    /// of their language.
+    async fn rendering<T: Send + 'static>(
+        &self,
+        ask: Ask,
+        setup: Setup,
+        work: impl FnOnce(&ws::RenderContext<'_>, &Words) -> Result<T, Error> + Send + 'static,
+    ) -> Result<T, Error> {
+        let libraries = self.0.core.libraries(&ask.viewer).await?;
+        let settings = self.0.core.settings().await?;
+        let inner = self.0.clone();
+        let handle = tokio::runtime::Handle::current();
+        let job = tokio::task::spawn_blocking(move || {
+            let words = Words::of(wms_words::chosen(settings.ui_language, &ask.locale));
+            let bridge = Bridge {
+                handle,
+                words: &words,
+                ask: &ask,
+                sources: &inner.sources,
+                titles: inner.titles.as_deref(),
+                libraries: &libraries,
+            };
+            let mut ctx = ask::context(&ask, &settings, &libraries);
+            // The rest of the page's address is its own state: the open tab, the filters and the order.
+            ctx.params = ask.params.clone();
+            ctx.flags = setup.flags.iter().map(|f| ((*f).to_owned(), true)).collect();
+            ctx.flags.insert("librariesEmpty".into(), libraries.is_empty());
+            names_apart(&words, &mut ctx);
+            let mut vars = setup.vars;
+            if words.right_to_left()
+                && let Some(name) = vars.get_mut("libraryName")
+            {
+                *name = isolate(name);
+            }
+            ctx.vars = vars;
+            ctx.ui = Some(&inner.declared);
+            ctx.personal = setup.personal;
+            ctx.resolver = Some(&bridge);
+            ctx.source = setup.source.into();
+            ctx.experience = Some(setup.looks.look);
+            ctx.placements = setup.looks.placements;
+            ctx.scopes = setup.scopes;
+            work(&ctx, &words)
+        });
+        job.await.map_err(looks::failed)?
+    }
+
+    /// The pages an administrator published with this ID or of this kind ("" for none).
+    async fn published(&self, page: &str, kind: &str) -> Result<Vec<ws::Page>, Error> {
+        Ok(read_pages(self.0.core.published_pages(page, kind).await?))
+    }
+
+    /// The menu an administrator published, if any.
+    async fn published_menu(&self) -> Result<Option<ws::Navigation>, Error> {
+        let rows = self.0.core.published_pages(MENU_PAGE, "").await?;
+        Ok(rows.into_iter().find(|(id, _)| id == MENU_PAGE).and_then(|(_, json)| match serde_json::from_str(&json) {
+            Ok(nav) => Some(nav),
+            Err(e) => {
+                tracing::warn!(error = %e, "the stored menu can't be read; the built-in one is shown");
+                None
+            }
+        }))
+    }
+
+    /// Counts a setup preview, or says how long to wait.
+    fn take_preview(&self) -> Result<(), Error> {
+        let mut minute = self.0.previews.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        let start = *minute.0.get_or_insert(now);
+        if now.duration_since(start) >= Duration::from_secs(60) {
+            *minute = (Some(now), 0);
+        }
+        if minute.1 >= PREVIEWS_A_MINUTE {
+            let wait = Duration::from_secs(60).saturating_sub(now.duration_since(start));
+            return Err(Error::Busy(wait));
+        }
+        minute.1 += 1;
+        Ok(())
+    }
+
+    /// The page an id names, what it was opened with, and where it came from: builtin, or config for one an
+    /// administrator saved.
+    async fn choose(&self, ask: &Ask, id: &str) -> Result<(ws::Page, BTreeMap<String, String>, &'static str), Error> {
         let mut vars = ask.params.clone();
+        // Pages call what was searched for `$query`; its address calls it q.
+        if let Some(q) = ask.params.get("q") {
+            vars.insert("query".into(), q.clone());
+        }
         if let Some(maker) = self.0.pages.iter().find(|p| id.starts_with(p.prefix())) {
             let page = maker.page(ask, id).await?.ok_or(Error::NotFound)?;
-            return Ok((page, vars));
+            return Ok((page, vars, "builtin"));
         }
         let stock = &ws::catalogue::catalogue().stock_pages;
+        let kind = if matches!(id, "library" | "detail") { id } else { "" };
+        let own = self.published(id, kind).await?;
+        // An administrator's page comes before the built-in one it replaces.
+        let mine = &own;
+        let all = move || mine.iter().chain(stock.iter().filter(move |s| !mine.iter().any(|o| o.id == s.id)));
         let page = match id {
             "library" => {
                 let library = number(ask.params.get("library"))?;
@@ -416,7 +789,7 @@ impl Screens {
                 let kind = ask::library_kind(l.kind);
                 vars.insert("libraryKind".into(), kind.into());
                 vars.insert("libraryName".into(), l.name.clone());
-                ws::select_page(stock, "library", l.id, kind, "")
+                ws::select_page(all(), "library", l.id, kind, "")
             }
             "detail" => {
                 let titles = self.0.titles.as_ref().ok_or(Error::NotFound)?;
@@ -428,11 +801,32 @@ impl Screens {
                     vars.insert("library".into(), s.library.to_string());
                 }
                 vars.insert("libraryKind".into(), s.library_kind.clone());
-                ws::select_page(stock, "detail", s.library, &s.library_kind, &s.media_kind)
+                // A title opened by its number is the same page as one opened by its show or its names.
+                let mut known = |name: &str, value: String| {
+                    if !value.is_empty() {
+                        vars.entry(name.to_owned()).or_insert(value);
+                    }
+                };
+                match s.media_kind.as_str() {
+                    "show" => known("show", s.item.id.clone()),
+                    "episode" => {
+                        known("show", s.item.show_id.clone());
+                        known("season", s.item.season.to_string());
+                    }
+                    "album" => {
+                        known("album", s.item.title.clone());
+                        known("artist", s.item.artist.clone());
+                    }
+                    "artist" => known("artist", s.item.title.clone()),
+                    _ => {}
+                }
+                ws::select_page(all(), "detail", s.library, &s.library_kind, &s.media_kind)
             }
-            _ => ws::catalogue::stock_page(id),
+            _ => all().find(|p| p.id == id),
         };
-        Ok((page.ok_or(Error::NotFound)?.clone(), vars))
+        let page = page.ok_or(Error::NotFound)?;
+        let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
+        Ok((page.clone(), vars, source))
     }
 }
 
@@ -452,8 +846,63 @@ fn names_apart(words: &Words, ctx: &mut ws::RenderContext<'_>) {
     }
 }
 
+/// The parts of an arrangement that change something, each as (its field, the personal kind it takes).
+fn chosen(p: &ws::Personal) -> Vec<(&'static str, &'static str)> {
+    [
+        ("order", "reorder", !p.order.is_empty()),
+        ("hidden", "hide", !p.hidden.is_empty()),
+        ("pinned", "pin", !p.pinned.is_empty()),
+        ("density", "density", !p.density.is_empty()),
+        ("cardSize", "cardSize", !p.card_size.is_empty()),
+        ("defaultTab", "defaultTab", !p.default_tab.is_empty()),
+        ("view", "view", !p.view.is_empty()),
+        ("top", "top", !p.top.is_empty()),
+        ("grouped", "group", p.grouped),
+        ("overflow", "overflow", !p.overflow.is_empty()),
+    ]
+    .into_iter()
+    .filter_map(|(field, kind, set)| set.then_some((field, kind)))
+    .collect()
+}
+
 fn number(s: Option<&String>) -> Result<i64, Error> {
     s.and_then(|s| s.parse().ok()).ok_or(Error::NotFound)
+}
+
+fn render_error(e: ws::RenderError) -> Error {
+    match e {
+        ws::RenderError::NotFound => Error::NotFound,
+        ws::RenderError::Source(m) => Error::Failed(m),
+    }
+}
+
+/// A page from its JSON.
+fn page_of(json: Value) -> Result<ws::Page, Error> {
+    serde_json::from_value(json).map_err(looks::failed)
+}
+
+fn stored_or_missing(json: Result<Option<Value>, serde_json::Error>) -> Result<Value, Error> {
+    json.map_err(looks::failed)?.ok_or(Error::NotFound)
+}
+
+/// The pages of stored rows, leaving out the menu and any that no longer read.
+fn read_pages(rows: Vec<(String, String)>) -> Vec<ws::Page> {
+    rows.into_iter()
+        .filter(|(id, _)| id != MENU_PAGE)
+        .filter_map(|(id, json)| match serde_json::from_str(&json) {
+            Ok(page) => Some(page),
+            Err(e) => {
+                tracing::warn!(page = %id, error = %e, "a stored page can't be read; the built-in one is shown");
+                None
+            }
+        })
+        .collect()
+}
+
+/// A weak entity tag for an answer's bytes.
+fn tag(kind: &str, bytes: &[u8]) -> String {
+    let sum = Sha256::digest(bytes);
+    format!("W/\"{kind}-{}\"", sum.iter().take(16).map(|b| format!("{b:02x}")).collect::<String>())
 }
 
 /// The server's own commands in what was declared under [`SERVER`]: bare names the catalogue doesn't have.
@@ -569,6 +1018,12 @@ mod tests {
         let mut found = Vec::new();
         commands(&page, &mut found);
         assert_eq!(found, ["watchLater.add", "watched.set"]);
+    }
+
+    #[test]
+    fn a_tag_is_the_same_for_the_same_answer() {
+        assert_eq!(tag("ts", b"{}"), tag("ts", b"{}"));
+        assert_ne!(tag("ts", b"{}"), tag("ts", b"[]"));
     }
 
     #[test]

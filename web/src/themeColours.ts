@@ -4,7 +4,7 @@
 // The colour rules of the server's theme engine (docs/THEMES.md "The theme engine"), for the
 // settings page that edits its overrides: which colours there are, what counts as a colour,
 // and which text has to stay readable on what. Everything here is the server's own rule
-// (internal/themes: NormalizeColor, CheckContrast; scripts/theme-contrast.py), written again
+// (scripts/theme-contrast.py has the same), written again
 // so the page can say what a colour does while it is still being typed. The server has the
 // last word: its answer after saving is what the page shows from then on.
 

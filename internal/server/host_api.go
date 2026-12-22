@@ -4,7 +4,6 @@
 package server
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -84,7 +83,6 @@ func (s *Server) HostAPI() http.Handler {
 	h("DELETE "+b+"/items/{id}/poster", s.hostHeldPoster)
 	h("GET "+b+"/programs/{id}", s.hostProgram)
 	h("GET "+b+"/may", s.hostMay)
-	h("GET "+b+"/settings", s.hostSettings)
 	h("GET "+b+"/secrets/{name}", s.hostSecret)
 	h("POST "+b+"/images", s.hostImage)
 	h("POST "+b+"/sessions", s.hostSessionStart)
@@ -412,24 +410,6 @@ func (s *Server) hostMay(w http.ResponseWriter, r *http.Request, module string) 
 		may = a.Time.Check(s.clock(), p.tracker.Usage(r.Context(), u.ID)).Allowed
 	}
 	writeJSON(w, 200, map[string]bool{"may": may})
-}
-
-func (s *Server) hostSettings(w http.ResponseWriter, r *http.Request, module string) {
-	u, _, err := s.onBehalf(r)
-	if err != nil {
-		writeJSON(w, 403, map[string]string{"error": err.Error()})
-		return
-	}
-	if u == nil {
-		// Everyone's: the server's own values, with defaults, and no one's own.
-		u = &auth.User{}
-	}
-	r = r.WithContext(context.WithValue(r.Context(), userKey, u))
-	out := s.moduleSettingValues(r, module)
-	if out == nil {
-		out = map[string]any{}
-	}
-	writeJSON(w, 200, out)
 }
 
 // secretKey is where an administrator's secret for a module is kept.

@@ -8,17 +8,21 @@ mod activity;
 mod address;
 mod arrangements;
 mod consent;
+mod episodes;
 mod events;
 mod guessing;
 mod happened;
 mod libraries;
 mod limits;
 mod link_access;
+mod looks;
 mod name;
+mod pagestore;
 mod pairing;
 mod password;
 mod play_settings;
 mod preferences;
+mod player_settings;
 mod prefs;
 pub mod ratings;
 mod screen_time;
@@ -29,6 +33,7 @@ mod stream;
 mod tasks;
 mod together;
 mod two_factor;
+mod views;
 
 use std::{
     sync::{Arc, atomic::AtomicBool},
@@ -43,19 +48,22 @@ pub use accounts::{MAX_ACCOUNT_NAME, MAX_DISPLAY_NAME};
 pub use activity::{
     ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
 };
-pub use arrangements::{ArrangedFor, may_arrange};
+pub use arrangements::{ArrangedFor, FORM_FACTORS, may_arrange};
 pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
+pub use episodes::EpisodeLayout;
 pub use events::{Change, Events, ServerWatch};
 pub use happened::Happened;
 pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
+pub use looks::{Choice, Chosen, Logo, MOST_LOGO, MOST_THEMES, ThemeKept};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
+pub use pagestore::{MOST_PAGE, NEVER_SAVED, PageHead, PageToSave, PageVersion};
 pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Proof, code_keys, prove};
 pub use play_settings::{
     EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
 };
 pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
-pub use prefs::{Acknowledged, STREAMING, WHATS_NEW_HIDDEN};
+pub use prefs::{Acknowledged, INTERFACE, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{
@@ -66,6 +74,7 @@ pub use setup::temporary_password;
 pub use stream::{STREAM_LIFETIME, media_path};
 pub use tasks::{Again, HISTORY_PAGE, Job, Progress, Task, TaskQuery, TaskSpec, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
+pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;
 
 use guessing::Guessing;

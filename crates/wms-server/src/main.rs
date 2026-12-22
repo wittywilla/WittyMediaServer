@@ -363,15 +363,15 @@ async fn start(
         wms_diag::doctor::Service::of_server(commands::doctor_settings(&config, address), std::sync::Arc::new(live));
     let counted = core.clone();
     let titles = library.clone();
-    // One place says where FFmpeg is, for what it plays and for converting.
-    let mut find = ffmpeg(config.ffmpeg.as_deref());
-    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
     let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.data_dir, &config.metadata_dir).await;
     // On a small machine a scan gives way to a stream being converted.
     let pace = kept.pace.clone();
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     scan.give_notes(notify.notes().clone());
     let happens = library.events();
+    // One place says where FFmpeg is, for what it plays and for converting.
+    let mut find = ffmpeg(config.ffmpeg.as_deref());
+    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
         .setup_from_home(config.setup_from_home)
         .backup(backups)

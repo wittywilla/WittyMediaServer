@@ -97,7 +97,7 @@ const (
 func Parts() []Part {
 	return []Part{
 		{ID: PartLibrary, Label: "Libraries and metadata", Desc: "Your libraries, and everything known about what's in them: titles, matches, edits, locks and history. The media files themselves are never in a backup.", Default: true, HasTables: true},
-		{ID: PartSettings, Label: "Settings", Desc: "Everything under Settings, your server's name and logo, and your own themes.", Default: true, HasTables: true},
+		{ID: PartSettings, Label: "Settings", Desc: "Everything under Settings, and your server's name and logo.", Default: true, HasTables: true},
 		{ID: PartUsers, Label: "Accounts and profiles", Desc: "Everyone's name, profile and password (kept only as a hash). Sign-ins are never in a backup: after a restore, everyone signs in again.", Default: true, HasTables: true},
 		{ID: PartHistory, Label: "Watch history and personal data", Desc: "Progress, what's been watched, favourites, ratings, playlists, collections, notes and share links.", Default: true, Needs: []string{PartLibrary, PartUsers}, HasTables: true},
 		{ID: PartChannels, Label: "Channels and TV", Desc: "WittyTV channels, tuners, the guide, scheduled recordings, bumpers and channel logos.", Default: true, Needs: []string{PartLibrary}, HasTables: true},
@@ -403,7 +403,6 @@ func sources() []fileSource {
 		{Part: PartMetaFiles, Prefix: "metadata/", Root: data("metadata"), Check: metadataFile},
 		{Part: PartLyrics, Prefix: "lyrics-corrections/", Root: data("lyrics-corrections"), Check: mustBeJSONFile},
 		{Part: PartRecordings, Prefix: "recordings/", Root: data("recordings"), Check: notAProgram},
-		{Part: PartSettings, Prefix: "themes/", Root: data("themes"), Check: mustBeZipName, Skip: func(rel string) bool { return strings.Contains(rel, "/") }},
 		{Part: PartModules, Prefix: "modules/", Root: data("modules"), Check: moduleSettingsFile, Skip: func(rel string) bool { return !moduleSettings[rel] }},
 	}
 }

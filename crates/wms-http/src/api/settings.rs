@@ -9,7 +9,7 @@ use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
 use wms_media::hw;
 
-use super::{name::*, *};
+use super::{name::*, shows::*, *};
 use crate::{App, Caller};
 
 /// The plain stored settings, as the settings page lists them, with their secrets left out.
@@ -95,6 +95,8 @@ fn settings(
         ui_language: s.ui_language.into(),
         owner_notice: s.owner_notice,
         owner_contact: s.owner_contact,
+        page_personalisation: s.page_personalisation,
+        episode_layout: episode_layout(s.episode_layout),
         values: table.values,
         secrets_set: table.secrets_set,
         time_zone_now,
@@ -228,6 +230,8 @@ impl SettingsApi for App {
             ui_language: body.ui_language,
             owner_notice: body.owner_notice,
             owner_contact: body.owner_contact,
+            page_personalisation: body.page_personalisation,
+            episode_layout: body.episode_layout.map(episode_layout_of),
             stored,
             playback: body.playback.as_ref().map(playback_change).transpose()?,
         };

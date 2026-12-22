@@ -141,6 +141,8 @@ impl ScanModules for ModuleScans {
                     size: i64::try_from(file.size).ok(),
                     // A time the file system doesn't have is 0.
                     modified: (file.mtime > 0).then(|| jiff::Timestamp::from_second(file.mtime).ok()).flatten(),
+                    // None is worked out yet for a module that asks for them.
+                    hashes: None,
                 };
                 async move { modules.identify(module, &ask, at, ANSWER_TIME).await }
             };

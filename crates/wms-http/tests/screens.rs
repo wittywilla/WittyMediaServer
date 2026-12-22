@@ -210,3 +210,262 @@ async fn only_an_administrator_reads_or_changes_everyones_arrangement() {
     // Their own is theirs.
     assert_eq!(call(&server, "GET", "/api/v2/screens/home/personal?for=me", &auth, "").await.0, 200);
 }
+
+/// The ids of the sections a rendered page lists for arranging, and which of them are hidden.
+fn arranged(page: &str) -> Vec<(String, bool)> {
+    let page: Value = serde_json::from_str(page).unwrap();
+    page["personal"]["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["id"].as_str().unwrap().to_owned(), s["hidden"] == true))
+        .collect()
+}
+
+fn hidden(page: &str) -> Vec<String> {
+    arranged(page).into_iter().filter(|(_, h)| *h).map(|(id, _)| id).collect()
+}
+
+/// LAY-104: an arrangement is kept as what the person changed, not as a copy of the page, so a later change to the
+/// page still reaches them; and asking again for a page that didn't change is answered 304.
+#[tokio::test]
+async fn a_saved_arrangement_keeps_later_built_in_changes() {
+    let server = Server::start().await;
+    let token = owner_token(&server).await;
+    let auth = [("authorization", token.as_str())];
+    let mine = r#"{"personal":{"hidden":["foryou"]}}"#;
+    assert_eq!(call(&server, "PUT", "/api/v2/screens/home/personal?for=me", &auth, mine).await.0, 204);
+    let (_, _, kept) = call(&server, "GET", "/api/v2/screens/home/personal?for=me", &auth, "").await;
+    assert_eq!(serde_json::from_str::<Value>(&kept).unwrap(), serde_json::json!({"hidden": ["foryou"]}));
+
+    // Later, Home changes: a section is added to it.
+    let (status, _, stored) = call(&server, "GET", "/api/v2/admin/screens/home", &auth, "").await;
+    assert_eq!(status, 200, "{stored}");
+    let mut home: Value = serde_json::from_str::<Value>(&stored).unwrap()["builtIn"].clone();
+    let added = serde_json::json!({"id": "hello", "component": "Notice", "props": {"text": "Something new"}});
+    home["sections"].as_array_mut().unwrap().push(added);
+    let save = serde_json::json!({"document": home, "publish": true}).to_string();
+    let (status, _, said) = call(&server, "PUT", "/api/v2/admin/screens/home", &auth, &save).await;
+    assert_eq!(status, 200, "{said}");
+
+    // The person sees the new section, and the one they hid stays hidden.
+    let (status, headers, page) = server.json("/api/v2/screens/home", &auth, WEB).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let sections = arranged(&page);
+    assert!(sections.contains(&("hello".to_owned(), false)), "{sections:?}");
+    assert_eq!(hidden(&page), ["foryou"]);
+
+    // Nothing changed since: 304.
+    let etag = headers["etag"].to_str().unwrap().to_owned();
+    let again = [("authorization", token.as_str()), ("if-none-match", etag.as_str())];
+    let (status, _, body) = server.json("/api/v2/screens/home", &again, WEB).await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert!(body.is_empty());
+}
+
+#[tokio::test]
+async fn an_arrangement_can_be_for_one_kind_of_device() {
+    let server = Server::start().await;
+    let token = owner_token(&server).await;
+    let auth = [("authorization", token.as_str())];
+    let put = |path: &'static str, body: &'static str| {
+        let server = &server;
+        let auth = &auth;
+        async move { call(server, "PUT", path, auth, body).await.0 }
+    };
+    assert_eq!(
+        put("/api/v2/screens/home/personal?for=everyone&formFactor=tv", r#"{"personal":{"hidden":["jump"]}}"#).await,
+        204
+    );
+    assert_eq!(put("/api/v2/screens/home/personal?for=me", r#"{"personal":{"hidden":["nextup"]}}"#).await, 204);
+    // The person's own for any device comes before everyone's for this one.
+    let (_, _, page) = server.json("/api/v2/screens/home", &auth, TV).await;
+    assert_eq!(hidden(&page), ["nextup"]);
+    assert_eq!(call(&server, "DELETE", "/api/v2/screens/home/personal?for=me", &auth, "").await.0, 204);
+    let (_, _, page) = server.json("/api/v2/screens/home", &auth, TV).await;
+    assert_eq!(hidden(&page), ["jump"], "everyone's for television");
+    let (_, _, page) = server.json("/api/v2/screens/home", &auth, WEB).await;
+    assert!(hidden(&page).is_empty(), "nothing for a browser");
+    assert_eq!(
+        put("/api/v2/screens/home/personal?for=me&formFactor=web", r#"{"personal":{"hidden":["foryou"]}}"#).await,
+        204
+    );
+    let (_, _, page) = server.json("/api/v2/screens/home", &auth, WEB).await;
+    assert_eq!(hidden(&page), ["foryou"]);
+    let (_, _, page) = server.json("/api/v2/screens/home", &auth, TV).await;
+    assert_eq!(hidden(&page), ["jump"], "the person's for a browser isn't for a television");
+    let (_, _, kept) = call(&server, "GET", "/api/v2/screens/home/personal?for=me&formFactor=web", &auth, "").await;
+    assert!(kept.contains("foryou"), "{kept}");
+    let (_, _, kept) = call(&server, "GET", "/api/v2/screens/home/personal?for=me", &auth, "").await;
+    assert_eq!(kept, "{}");
+    let (status, _, _) =
+        call(&server, "GET", "/api/v2/screens/home/personal?for=me&formFactor=fridge", &auth, "").await;
+    assert_eq!(status, 400);
+}
+
+/// Answers recently added and continue watching with sixty made-up titles.
+struct Many;
+
+impl wms_screens::Source for Many {
+    fn types(&self) -> &[&'static str] {
+        &["recentlyAdded", "continueWatching"]
+    }
+
+    fn items<'a>(
+        &'a self,
+        _: &'a wms_screens::Ask,
+        req: wms_screens::SourceRequest,
+    ) -> wms_screens::BoxFuture<'a, Result<wms_screens::SourceResult, wms_screens::SourceError>> {
+        Box::pin(async move {
+            let items: Vec<wms_screens::Item> = (req.offset..200)
+                .take(req.limit.max(1))
+                .map(|n| wms_screens::Item {
+                    id: format!("t{n}"),
+                    kind: "movie".into(),
+                    title: format!("Title {n}"),
+                    route: format!("/item/t{n}"),
+                    ..wms_screens::Item::default()
+                })
+                .collect();
+            let more = req.offset + items.len() < 200;
+            Ok(wms_screens::SourceResult { items, more, total: 200, ..wms_screens::SourceResult::default() })
+        })
+    }
+}
+
+/// The first `more.url` in a document.
+fn more_url(v: &Value) -> Option<String> {
+    match v {
+        Value::Object(m) => m
+            .get("more")
+            .and_then(|more| more["url"].as_str().map(str::to_owned))
+            .or_else(|| m.values().find_map(more_url)),
+        Value::Array(a) => a.iter().find_map(more_url),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn a_section_pages_through_its_source_where_more_points() {
+    let server = Server::start_with_sources(vec![std::sync::Arc::new(Many)]).await;
+    let token = owner_token(&server).await;
+    let auth = [("authorization", token.as_str())];
+    let page = serde_json::json!({
+        "id": "new-things", "kind": "custom", "title": "New things",
+        "sections": [{"id": "all", "component": "Shelf", "props": {"title": "Everything new"}, "source": {"type": "recentlyAdded"}}]
+    });
+    let save = serde_json::json!({"document": page, "publish": true}).to_string();
+    let (status, _, said) = call(&server, "PUT", "/api/v2/admin/screens/new-things", &auth, &save).await;
+    assert_eq!(status, 200, "{said}");
+    let (status, _, body) = server.json("/api/v2/screens/new-things", &auth, WEB).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let url = more_url(&serde_json::from_str(&body).unwrap()).unwrap_or_else(|| panic!("no more.url: {body}"));
+    assert!(url.starts_with("/api/v2/screens/new-things/sections/"), "{url}");
+    let (status, _, next) = call(&server, "GET", &url, &auth, "").await;
+    assert_eq!(status, 200, "{next}");
+    let next: Value = serde_json::from_str(&next).unwrap();
+    let items = next["items"].as_array().unwrap();
+    assert!(!items.is_empty(), "{next}");
+    assert!(!next.to_string().contains("\"t0\""), "the next page starts after the first: {next}");
+    let (status, _, _) =
+        call(&server, "GET", "/api/v2/screens/new-things/sections/nothing/items?cursor=5", &auth, "").await;
+    assert_eq!(status, 404);
+}
+
+#[tokio::test]
+async fn the_top_shelf_has_what_the_person_is_in_the_middle_of() {
+    let server = Server::start_with_sources(vec![std::sync::Arc::new(Many)]).await;
+    let token = owner_token(&server).await;
+    let auth = [("authorization", token.as_str())];
+    let (status, headers, body) = server.send("GET", "/api/v2/topshelf?deviceClass=4k", &auth).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let shelf: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(shelf["sections"][0]["title"], "Continue watching", "{body}");
+    assert_eq!(shelf["sections"][0]["items"].as_array().unwrap().len(), 10);
+    let etag = headers["etag"].to_str().unwrap().to_owned();
+    let again = [("authorization", token.as_str()), ("if-none-match", etag.as_str())];
+    assert_eq!(server.send("GET", "/api/v2/topshelf?deviceClass=4k", &again).await.0, StatusCode::NOT_MODIFIED);
+    assert_eq!(server.send("GET", "/api/v2/topshelf?deviceClass=8k", &auth).await.0, StatusCode::BAD_REQUEST);
+}
+
+/// LAY-178: a television's summary of a settings screen shows only what the person asking may see, and the server's
+/// addresses only to a device on the home network.
+#[tokio::test]
+async fn tv_summary_lines_show_only_what_the_asker_may_see() {
+    use support::IntoSecret;
+    use witty_client_api::types::{NewAccount, Role};
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    owner
+        .create_account(&NewAccount {
+            name: "kid".into(),
+            password: Some(support::PASSWORD.into_secret()),
+            role: Role::Kids,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let admin = format!("Bearer {}", server.token("owner").await.expose());
+    let kid = format!("Bearer {}", server.token("kid").await.expose());
+    let summary = |token: &str, id: &str, home: bool| {
+        let (server, token, id) = (&server, token.to_owned(), id.to_owned());
+        async move {
+            // From the home network, or passed on from outside it.
+            let from: (&str, &str) = if home { ("host", "media-box.lan") } else { ("x-forwarded-for", "192.0.2.1") };
+            let headers = [("authorization", token.as_str()), from];
+            let (status, _, body) = server.send("GET", &format!("/api/v2/tv-summaries/{id}"), &headers).await;
+            assert_eq!(status, StatusCode::OK, "{id}: {body}");
+            serde_json::from_str::<Value>(&body).unwrap()
+        }
+    };
+    let lines =
+        |v: &Value| v["lines"].as_array().unwrap().iter().map(|l| l.as_str().unwrap().to_owned()).collect::<Vec<_>>();
+
+    // Administrators' screens: lines for the owner, none for a child.
+    for id in ["network", "remote", "transcoding"] {
+        let to_owner = summary(&admin, id, true).await;
+        assert!(!lines(&to_owner).is_empty(), "{id}: {to_owner}");
+        let to_kid = summary(&kid, id, true).await;
+        assert!(lines(&to_kid).is_empty(), "a child is told nothing of {id}: {to_kid}");
+    }
+    let to_owner = summary(&admin, "network", true).await;
+    assert!(lines(&to_owner)[0].starts_with("Listening on "), "{to_owner}");
+
+    // Libraries: only the ones the person may open.
+    let folder = tempfile::tempdir().unwrap();
+    use witty_client_api::types::{LibraryInput, LibraryKind, Limits};
+    let films = LibraryInput {
+        name: "Films".into(),
+        kind: LibraryKind::Movies,
+        folders: vec![folder.path().to_str().unwrap().to_owned()],
+    };
+    owner.create_library(&films).await.unwrap();
+    assert_eq!(lines(&summary(&admin, "libraries", true).await)[0], "1 library");
+    assert_eq!(lines(&summary(&kid, "libraries", true).await)[0], "1 library");
+    let kid_id = server.sign_in("kid").await.get_me().await.unwrap().id;
+    owner.set_limits(&kid_id, &Limits { library_ids: Some(vec![]), ..Limits::default() }).await.unwrap();
+    assert_eq!(
+        lines(&summary(&kid, "libraries", true).await),
+        ["0 libraries"],
+        "a library they can't open isn't counted"
+    );
+    assert_eq!(lines(&summary(&admin, "libraries", true).await)[0], "1 library");
+
+    // Addresses: from the home network, and never from outside it.
+    for token in [&admin, &kid] {
+        let home = summary(token, "network", true).await;
+        let addresses = home["addresses"].as_array().unwrap();
+        assert!(!addresses.is_empty(), "{home}");
+        assert!(addresses.iter().all(|a| a.as_str().unwrap().starts_with("http://")), "{home}");
+        assert!(addresses.contains(&Value::from("http://media-box.lan")), "{home}");
+        let away = summary(token, "network", false).await;
+        assert_eq!(away["addresses"], serde_json::json!([]), "{away}");
+    }
+    let away = summary(&admin, "libraries", false).await;
+    assert_eq!(away["addresses"], serde_json::json!([]));
+
+    assert_eq!(
+        server.send("GET", "/api/v2/tv-summaries/no-such", &[("authorization", admin.as_str())]).await.0,
+        StatusCode::NOT_FOUND
+    );
+}

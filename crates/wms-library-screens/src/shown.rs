@@ -12,7 +12,7 @@ use wms_library::{Counts, Home, Item, ItemKind, ItemSource, Library, Progress};
 use wms_screens::Ask;
 
 /// A text made safe to put in a route's query: everything but letters, digits and `-_.~` is written as %XX.
-pub(crate) fn encode(text: &str) -> String {
+pub fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => char::from(b).to_string(),
@@ -22,7 +22,7 @@ pub(crate) fn encode(text: &str) -> String {
 }
 
 /// What the kinds of library hold at the top of their lists.
-pub(crate) fn kinds_for(kind: LibraryKind) -> Vec<ItemKind> {
+pub fn kinds_for(kind: LibraryKind) -> Vec<ItemKind> {
     match kind {
         LibraryKind::Shows | LibraryKind::Anime => vec![ItemKind::Show],
         LibraryKind::Music | LibraryKind::Audiobooks | LibraryKind::Podcasts => vec![ItemKind::Album],

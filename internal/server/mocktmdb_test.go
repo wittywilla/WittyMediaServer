@@ -29,7 +29,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 )
 
 // A whole server against a made-up TMDB, to try in a browser what needs a key: search with
@@ -78,7 +77,7 @@ func TestServeWithMockTMDB(t *testing.T) {
 	s := &Server{
 		Cfg: &config.Config{DataDir: dir, ImagesDir: images, CacheDir: cache, MaxTranscode: 2}, DB: d, Log: log, Tools: tools, Store: store, Scanner: scanner,
 		Auth: &auth.Service{DB: d}, HLS: h,
-		Themes: &themes.Manager{Dir: filepath.Join(dir, "themes")}, Web: os.DirFS("../../web/dist"), Version: "mock",
+		Web: os.DirFS("../../web/dist"), Version: "mock",
 	}
 	if err := d.SetSetting(t.Context(), "saveMetadata", "0"); err != nil {
 		t.Fatal(err)

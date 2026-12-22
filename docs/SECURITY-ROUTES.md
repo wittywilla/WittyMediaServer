@@ -53,14 +53,9 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/me/whatsnew` | Admin | own |
 | `PUT /api/me/whatsnew` | Admin | own. 1 KB body |
 | `POST /api/setup/module-steps/skip` | Admin | Puts off a module's setup step (`{module, step}`): the "Dismiss" of "Finish setting up" on Home (command `setup.skip`) |
-| `GET /api/sdui/preview` | Public | Experience, theme, platform and form factor are checked against what the server has. Generated demo data only: no library, no account. Rate limited per address |
 | `POST /api/login` | Public | 16 KB body. Attempts counted per name and per address. Password, and a code with two-factor sign-in. Password-free profiles only at home with the profile screen on |
 | `POST /api/logout` | Public | Ends the sessions of the tokens the request carries |
 | `GET /api/profiles` | Public | Lists profiles only when the profile screen is on and the caller is at home, or the owner allows it from away |
-| `GET /api/themes` | Public | Installed themes and the current one |
-| `GET /api/themes/{id}/download` | Public | Theme id resolved by the theme manager |
-| `GET /api/themes/{id}/{file...}` | Public | Theme id and file name checked by the theme manager. Inert content policy |
-| `GET /api/themes/{id}/tokens.json` | Public | Theme id resolved by the theme manager |
 | `GET /api/health` | Public | Nothing: answers `ok`, and this run's random `instance` id, so that a second start on the same data folder knows the server answering is the one using it. The id is made fresh at every start and says nothing about the server. On the server's own computer it also names a newer version, for the tray menu |
 | `GET /api/capabilities` | Public | Describes the server to apps. Version left out for signed-out callers from the internet |
 | `POST /api/identity` | Public | Nonce format. Answers with a signature over it |
@@ -168,15 +163,9 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/people` | Signed-in | limits: only people credited on a title the account may see, counting only those titles |
 | `GET /api/people/{id}` | Signed-in | limits: 404 unless credited on a title the account may see; the filmography names only those |
 | `GET /api/people/{id}/photo` | Signed-in; ticket; address token | limits, as the person. Pictures only, from the cache, the internet or inside a library |
-| `GET /api/search` | Signed-in | limits: only libraries the account may open are searched, and each card is read through the account's limits (ratings, blocked titles); people only with a title it may see |
-| `GET /api/search/recent` | Signed-in | own: the account's own recent searches |
-| `DELETE /api/search/recent` | Signed-in | own: forgets the account's own recent searches |
 | `GET /api/items/{id}/scene/{sec}` | Signed-in; ticket; address token | limits. Video file. Time within its length |
 | `GET /api/artwork/preview` | Admin; address token | Web address, cache name, or a picture inside a library |
 | `GET /api/prefs` | Signed-in | Nothing: server-wide playback defaults |
-| `POST /api/themes/mine` | Signed-in | own theme only. Profiles may import only when the administrator allows it (403). Same ZIP rules as POST /api/themes, plus variables only; at most five each; never over another's id (409) |
-| `POST /api/themes` | Admin | ZIP of at most 26 MB, checked by the theme manager |
-| `DELETE /api/themes/{id}` | Admin | Theme exists and may be removed |
 | `GET /api/shows` | Signed-in | limits, in the query. Paths for admins only |
 | `GET /api/shows/genres` | Signed-in | limits |
 | `GET /api/shows/networks` | Signed-in | limits |
@@ -259,9 +248,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/legal` | Public | Nothing |
 | `GET /api/legal/notices` | Public | Nothing |
 | `POST /api/legal/acknowledge` | Admin | Nothing further |
-| `GET /api/branding/logo` | Public | Nothing |
-| `PUT /api/branding/logo` | Admin | PNG or JPEG of at most 2 MB, 16 to 4096 pixels a side |
-| `DELETE /api/branding/logo` | Admin | Nothing further |
 | `GET /api/system` | Admin | Nothing further |
 | `GET /api/users` | Signed-in | Lists only accounts the caller may manage: all for an admin, Kids profiles for an adult without limits while the owner allows that |
 | `POST /api/users` | Signed-in | Caller may manage that kind of profile. Administrator flag for admins only. Name and password rules |
@@ -617,66 +603,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `POST /api/system/tasks/{id}/resume` | Admin | Task exists, and can be resumed |
 | `POST /api/system/tasks/{id}/cancel` | Admin | Task exists, and can be cancelled |
 | `POST /api/system/tasks/{id}/retry` | Admin | Task exists, and its kind can be started again |
-| `POST /api/themes/custom` | Admin | Name, known colours as colour values and nothing else, radius in range. Becomes a theme through the theme manager's own check |
-| `GET /api/sdui/catalog` | Signed-in | Nothing of anyone's: the schema's own description, the same for every account |
-| `GET /api/sdui/navigation` | Signed-in | limits. Device parameters by form. Libraries the account may not open and entries whose conditions it fails are left out; Settings always present. A preview token only for the administrator it was made for |
-| `GET /api/sdui/navigation/personal` | Signed-in | own arrangement only |
-| `PUT /api/sdui/navigation/personal` | Signed-in | own arrangement only. The profile's editLayout switch and the server's personalisation switch (403). 8 KB, strict JSON, IDs by form |
-| `DELETE /api/sdui/navigation/personal` | Signed-in | own arrangement only. The same switches as saving |
-| `GET /api/sdui/pages/{page}` | Signed-in | Page name by form. Device parameters by form: platform, form factor, device class, catalogue revision, components, views, viewport, locale, capabilities. Filled only with what the account may see: every data source is read through its limits, whatever the page names, and a library, title or collection asked for by number that it may not open is not found. Rows and cards cut to the device's budget. Its own arrangement only. A preview token only for the administrator it was made for (403). What the profile is kept from (games, Live TV, recording, watch parties, playing on other devices) is taken out of the page's conditions, data sources and buttons, after anything the client said, and its own arrangement can't bring it back. With screen time over: no playback feature, nothing offers to play, and the document says so |
-| `GET /api/sdui/pages/{page}/diff` | Signed-in | As the page. since: an ETag of at most 200 characters, compared only with the account's own earlier renders |
-| `GET /api/sdui/pages/{page}/sections/{section}/items` | Signed-in | As the page. Section ID at most 128 characters and must be a section of that page for this account; cursor 0 to 100000; season a number. Filled only with what the account may see: every data source is read through its limits, whatever the page names |
-| `GET /api/sdui/pages/{page}/personal` | Signed-in | own arrangement only. Page exists |
-| `PUT /api/sdui/pages/{page}/personal` | Signed-in | own arrangement only. Page exists. The profile's editLayout switch and the server's personalisation switch (403). 8 KB, strict JSON, IDs by form, at most 64 pages a profile |
-| `DELETE /api/sdui/pages/{page}/personal` | Signed-in | own arrangement only. Page exists. The same switches as saving |
-| `GET /api/sdui/topshelf` | Signed-in | limits. The account's own continue-watching and what is new in libraries it may open, at most 4 rows of 10. Device class by form. No games with games turned off for the profile |
-| `GET /api/sdui/tv-summary/{id}` | Signed-in | limits. Counts of what the account may see; administrators' screens (modules, backup, transcoding, network, every channel) only for an admin. Home-network addresses only on the home network |
-| `GET /api/sdui/experiences` | Signed-in | the same for everyone. The experiences the server ships and the themes installed; what a person may choose is GET /api/sdui/experience |
-| `GET /api/sdui/placements` | Signed-in | own choice only. The shell's regions and where they are on this device |
-| `PUT /api/sdui/placements` | Signed-in | own choice only, for this device. The profile's editLayout switch and the server's personalisation switch (403). Known regions and positions only; the menu and You can't be hidden (400) |
-| `DELETE /api/sdui/placements` | Signed-in | own choice only. The same switches as saving |
-| `GET /api/sdui/experience` | Signed-in | own choice only. The layout in force on this device, the profile's own choice and what it may choose from |
-| `PUT /api/sdui/experience` | Signed-in | own choice only, for this device (device by form, else the form factor). The profile's editLayout switch and the server's personalisation switch (403). Only a layout the server allows (403). 1 KB, strict JSON, at most 32 devices a profile |
-| `DELETE /api/sdui/experience` | Signed-in | own choice only. The same switches as saving |
-| `GET /api/sdui/modules/settings` | Signed-in | the modules in use that the profile isn't kept from, with a settings page it may see; nothing else |
-| `GET /api/sdui/slots/{slot}` | Signed-in | a slot the catalogue names; the modules in use that the profile isn't kept from, their pages in that slot it may see; an administrators' slot lists nothing for anyone else |
-| `GET /api/sdui/modules/{module}/images/{name}` | Signed-in | the module is in use and the profile isn't kept from it (404). Name by form. Only pictures, as sniffed, with nosniff and a sandboxing CSP |
-| `GET /api/sdui/modules/{module}/settings` | Signed-in | the module is in use and the profile isn't kept from it (404). Admin pages and values only for administrators; secrets never sent |
-| `PUT /api/sdui/modules/{module}/settings/personal` | Signed-in | own values only; profile rows only; each value checked against its row. 64 KB, strict JSON |
-| `GET /api/sdui/config` | Admin | Nothing |
-| `PUT /api/sdui/config` | Admin | If-Match must be the current ETag (412 otherwise, 428 when missing), or target=draft. 16 MB body, strict JSON: no unknown fields. Every page and the navigation through the SDUI validator: known components and sources only, routes on this server only, pictures from this server only; theme overrides name known colour tokens and colour values only |
-| `GET /api/sdui/config/history` | Admin | Nothing |
-| `GET /api/sdui/config/diff` | Admin | from and to: a kept revision's number, current or draft |
-| `POST /api/sdui/config/rollback/{rev}` | Admin | Revision number; must be a kept revision, which is validated again. If-Match, when sent, must be the current ETag |
-| `GET /api/sdui/config/pages` | Admin | target by form |
-| `GET /api/sdui/config/pages/{page}` | Admin | Page exists. target by form |
-| `PUT /api/sdui/config/pages/{page}` | Admin | If-Match as for the configuration, or target=draft. 256 KB, strict JSON, the page's ID is the one in the address, and the page through the SDUI validator |
-| `DELETE /api/sdui/config/pages/{page}` | Admin | If-Match as for the configuration, or target=draft. The page is the configuration's, or a built-in or module page (which is left as it ships); 404 otherwise |
-| `GET /api/sdui/config/navigation` | Admin | target by form |
-| `PUT /api/sdui/config/navigation` | Admin | If-Match as for the configuration, or target=draft. 256 KB, strict JSON. Every entry names a page that exists, a library, a native screen from the fixed list or a route on this server; Settings can't be hidden or given a condition |
-| `DELETE /api/sdui/config/navigation` | Admin | If-Match as for the configuration, or target=draft |
-| `POST /api/sdui/validate` | Admin | 16 MB body. target by form. Saves nothing |
-| `GET /api/sdui/presets` | Admin | Nothing |
-| `GET /api/sdui/config/experience` | Admin | Nothing |
-| `PUT /api/sdui/config/experience` | Admin | Strict JSON, 16 KB; every layout and form factor checked; a default must be allowed. If-Match as for the configuration, or target=draft |
-| `GET /api/sdui/modules` | Admin | Nothing |
-| `PUT /api/sdui/modules/{module}/settings` | Admin | The module is in use. Server rows only; every value checked against its row. 64 KB, strict JSON |
-| `POST /api/sdui/presets/{id}/apply` | Admin | Preset exists and is a page. If-Match as for the configuration, or target=draft |
-| `GET /api/sdui/draft` | Admin | Nothing |
-| `PUT /api/sdui/draft` | Admin | If-Match, when sent, must be the draft's ETag (the configuration's when there is no draft). Validated as the configuration is |
-| `DELETE /api/sdui/draft` | Admin | Nothing further. Ends every preview |
-| `POST /api/sdui/draft/publish` | Admin | A draft exists. If-Match, when sent, must be the draft's ETag. prefer: draft or published. Merged onto what is published (409 on conflicting items) and validated again. Ends every preview |
-| `POST /api/sdui/draft/preview` | Admin | A draft exists. The token is random, for this administrator alone, for two hours, at most 16 at once, kept in memory |
-| `GET /api/sdui/export` | Admin | Page exists when one is named. target by form |
-| `POST /api/sdui/import` | Admin | 16 MB body. The file says it is a wittymedia-ui export. Into the draft unless target=published, which needs If-Match. Validated as the configuration is; dryRun changes nothing |
-| `GET /api/theme` | Signed-in | own theme choice. Colours only |
-| `GET /api/theme/personal` | Signed-in | own colours only |
-| `PUT /api/theme/personal` | Signed-in | own colours only. 32 KB, strict JSON. Known colour tokens, colour values only, at most 64 a set, at most 16 module scopes by form. Refused when any text would fall below WCAG AA on the theme the profile sees |
-| `DELETE /api/theme/personal` | Signed-in | own colours only |
-| `PUT /api/theme/global` | Admin | Theme exists. Known colour tokens, colour values only, at most 64. If-Match, when sent, must be the current ETag of ui_config.json |
-| `GET /api/theme/modules/{module}` | Admin | Module id by form |
-| `PUT /api/theme/modules/{module}` | Admin | Module id by form. Known colour tokens, colour values only, at most 64. If-Match, when sent, must be the current ETag of ui_config.json |
-| `DELETE /api/theme/modules/{module}` | Admin | Module id by form. If-Match, when sent, must be the current ETag of ui_config.json |
 | `GET /api/media-types` | Signed-in | Nothing: known formats and whether this server can play them. Which FFmpeg it runs for admins only |
 | `PUT /api/users/{id}/profile` | Signed-in | Caller may manage that account, or it's their own. Which name shows is anyone's own choice. Username: an adult's own, or a manager's. Profile name and picture: their own unless their limits turn that off, or a manager's. Picture is one of a fixed list. Username has no invisible characters and differs from every other, ignoring case. Display name cleaned and cut to 60 characters |
 | `GET /api/media/{id}/canvas` | Signed-in | limits. Song, video or disc. An upload in the server's own folder, or a file beside the media that is inside a library once links are followed, or a plain file in the metadata folder named for the item; at most 64 MB and 60 seconds |

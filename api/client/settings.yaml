@@ -65,7 +65,7 @@ components:
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, pairingPin, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, uiLanguage, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, playback]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, pairingPin, parentsPinSet, ratingCountry, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, lanDiscovery, uiLanguage, ownerNotice, ownerContact, values, secretsSet, timeZoneNow, timeZoneComputer, timeZoneRestart, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, playback, pagePersonalisation, episodeLayout]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -115,6 +115,8 @@ components:
         timeZoneComputer: { type: string, description: 'The name of the computer''s own time zone, such as Europe/London.' }
         timeZoneRestart: { type: boolean, description: 'Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it.' }
         playback: { $ref: '#/components/schemas/PlaybackSettings' }
+        pagePersonalisation: { type: boolean, description: 'Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator arranged them for everyone.' }
+        episodeLayout: { $ref: '#/components/schemas/EpisodeLayout' }
     AppChoices:
       type: object
       required: [insertFx, insertSound, maxSpeedPercent, shareLinks, uploads, uploadMaxMb, clientLogs]
@@ -157,6 +159,10 @@ components:
       properties:
         label: { type: string }
         age: { type: integer, format: int32, description: 'The youngest age it''s meant for. An age limit lets it through at this age or above.' }
+    EpisodeLayout:
+      type: string
+      description: 'How a show''s episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile''s own view of the page comes first.'
+      enum: [cards, list]
     SignInScreen:
       type: string
       description: 'profiles: pictures to pick from ("Who''s watching?"). names: a form for a name and password.'
@@ -208,6 +214,8 @@ components:
             count a number, a choice a word). A key or PIN is sent as text, and empty text takes it away. Every value
             is checked first: one the server can't use, or a name it doesn't have, refuses the whole change.
         playback: { $ref: '#/components/schemas/PlaybackSettingsChange' }
+        pagePersonalisation: { type: boolean }
+        episodeLayout: { $ref: '#/components/schemas/EpisodeLayout' }
     PlaybackSettings:
       type: object
       description: 'What the owner decided about playing. A change counts from the next playback.'

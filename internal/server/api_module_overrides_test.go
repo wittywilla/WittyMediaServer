@@ -18,7 +18,6 @@ import (
 	"time"
 
 	modmgr "github.com/wittywilla/wittymediaserver/internal/modules"
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 	"github.com/wittywilla/wittymodule"
 )
 
@@ -28,14 +27,11 @@ func unsignedRelease(t *testing.T) (name string, archive []byte) {
 	man := wittymodule.Manifest{ID: "wittynew", Name: "Witty New", Version: "0.1.0", Repo: "someone/WittyNew", Delivery: wittymodule.DeliveryWeb,
 		Entry: "index.js", API: modmgr.API, Status: wittymodule.StatusStable, MinServer: "0.4.0", MaxServer: "0.5.x", Permissions: []string{wittymodule.PermissionNetwork}}
 	raw, _ := json.Marshal(man)
-	ui := `{"format":"wittymodule-sdui","formatVersion":1,"module":"wittynew","catalog":2,"theme":{"scope":"wittynew"},
-"pages":[{"id":"wittynew","kind":"custom","title":"New things","sections":[{"id":"recent","component":"Shelf","source":{"type":"recentlyAdded"}}]}],
-"navigation":[{"id":"wittynew","type":"page","page":"wittynew"}]}`
 	top := man.Top(runtime.GOOS, runtime.GOARCH)
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	files := map[string][]byte{wittymodule.ManifestFile: raw, "index.js": []byte("export default 1"), sdui.ModuleFile: []byte(ui)}
+	files := map[string][]byte{wittymodule.ManifestFile: raw, "index.js": []byte("export default 1")}
 	withModuleFiles(man.ID, files)
 	for n, b := range files {
 		if err := tw.WriteHeader(&tar.Header{Name: top + "/" + n, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(b))}); err != nil {
@@ -73,7 +69,7 @@ func TestInstallingAModuleFromAFile(t *testing.T) {
 	}
 	ts := newTestServer(t)
 	ts.Modules = modmgr.New(modmgr.Config{Dir: filepath.Join(t.TempDir(), "modules"), Server: "0.4.0", Builtins: modmgr.ServerManifests(), Known: true,
-		UIChecks: UIChecks(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(ts.Modules.Close)
 	_, admin := ts.user(t, "owner", "adult", true, "")
 	_, adult := ts.user(t, "adult", "adult", false, "")
@@ -210,7 +206,7 @@ func TestInstallingAModuleFromAFile(t *testing.T) {
 func TestAnUploadIsItsAdministrators(t *testing.T) {
 	ts := newTestServer(t)
 	ts.Modules = modmgr.New(modmgr.Config{Dir: filepath.Join(t.TempDir(), "modules"), Server: "0.4.0", Builtins: modmgr.ServerManifests(), Known: true,
-		UIChecks: UIChecks(), Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(ts.Modules.Close)
 	_, owner := ts.user(t, "owner", "adult", true, "")
 	_, other := ts.user(t, "other", "adult", true, "")

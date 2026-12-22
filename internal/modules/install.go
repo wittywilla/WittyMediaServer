@@ -424,10 +424,8 @@ func (m *Manager) install(ctx context.Context, id string, e *entry, r *release, 
 	if string(b) != string(v.manifest) {
 		return errors.New("the manifest in the package differs from the release's")
 	}
-	// 4b. Its SDUI fits this server's catalogue, a version built for the API that makes SDUI
-	// part of a module has one, and it doesn't say it is unfinished; or an administrator says go
-	// ahead regardless. A version that needs that and hasn't got it is held, checked, for them.
-	needs := append(slices.Clone(preNeeds), m.stagedNeeds(stage, man, v.manifest)...)
+	// 4b. It doesn't say it is unfinished, or an administrator says go ahead regardless. A version that needs that and hasn't got it is held, checked, for them.
+	needs := append(slices.Clone(preNeeds), stagedNeeds(v.manifest)...)
 	var ov *Override
 	if len(needs) > 0 {
 		n := needsOverride(r.version, needs, man)

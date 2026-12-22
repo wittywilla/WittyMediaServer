@@ -186,6 +186,11 @@ impl Problem {
         self
     }
 
+    /// The first field that's wrong, as a JSON Pointer, and what is wrong with it.
+    pub fn wrong_field(&self) -> Option<(&str, &str)> {
+        self.body.errors.as_deref()?.first().map(|e| (e.field.as_str(), e.detail.as_str()))
+    }
+
     /// Says how long to wait before trying again.
     pub fn retry_after(mut self, wait: Duration) -> Self {
         self.headers.insert(header::RETRY_AFTER, HeaderValue::from(wait.as_secs().max(1)));

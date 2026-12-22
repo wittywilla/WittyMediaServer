@@ -13,11 +13,14 @@ workspace = true
 
 [dependencies]
 jiff.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-witty-screens.workspace = true
+# Its validator (the tools) checks what administrators and profiles save.
+witty-screens = { workspace = true, features = ["tools", "package"] }
 wms-core.workspace = true
 wms-settings.workspace = true
 wms-words.workspace = true

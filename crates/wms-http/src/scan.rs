@@ -856,6 +856,21 @@ impl std::fmt::Debug for Scan {
     }
 }
 
+/// Which libraries are being scanned, for the pages.
+pub struct Scans(pub Arc<Scan>);
+
+impl std::fmt::Debug for Scans {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Scans")
+    }
+}
+
+impl wms_library_screens::Scanning for Scans {
+    fn scanning(&self, library: i64) -> bool {
+        self.0.scanner.running(library)
+    }
+}
+
 /// Where a title can be watched, asked of the metadata services through the scan's way out.
 pub struct WatchOffers(pub Arc<Scan>);
 

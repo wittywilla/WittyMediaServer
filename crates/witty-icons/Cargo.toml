@@ -1,0 +1,21 @@
+[package]
+name = "witty-icons"
+description = "Draws every logo, icon and background of the Witty family from vector drawings (docs/BRAND.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+png.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+quick-xml.workspace = true
+# Draws the module SVGs in the tests, to compare them with the PNG renderer (no text, no raster images).
+resvg = { version = "0.45", default-features = false }

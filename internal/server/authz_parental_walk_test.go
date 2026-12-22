@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/library"
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 )
 
 // The walk: a library where every title a limited profile must not see has one made-up word in its
@@ -41,7 +40,6 @@ const (
 var idSpaces = map[string]string{
 	"/api/p2p/devices/{id}":      "other", // a device's key
 	"/api/me/notifications/{id}": "other", // one of the profile's own notifications
-	"/api/sdui/tv-summary/{id}":  "other", // a TV card's summary (libraries, channels): counts, never a title
 	"/api/items/{id}":            "item", "/api/media/{id}": "item", "/api/games/{id}": "item", "/api/radio/{id}": "item",
 	"/api/videos/{id}": "item", "/api/photos/{id}": "item", "/api/music/extras/{id}": "item", "/api/music/loudness/{id}": "item",
 	"/api/music/links/{id}": "item", "/api/music/lyrics/{id}": "item", "/api/music/radio/{id}": "item",
@@ -84,10 +82,6 @@ type walkFixture struct {
 	tv         string    // the owner's TV, playing what is hidden
 	room       partyRoom // the owner's watch party, watching it
 
-	// sourceTargets are a page of the data sources that answer from someone's own past and a
-	// books library's shelf (statistics, liked, books), its sections, and the built-in books
-	// library pages with a row for each series and author.
-	sourceTargets []string
 }
 
 func newWalkFixture(t *testing.T) *walkFixture {
@@ -206,7 +200,6 @@ func newWalkFixture(t *testing.T) *walkFixture {
 	if _, err := ts.DB.ExecContext(ctx, `INSERT INTO collection_shows(collection_id, show_id, added_at) VALUES(?, ?, 1)`, f.collection, f.show.ID); err != nil {
 		t.Fatal(err)
 	}
-	f.sourcesPage(t)
 	rows, err := ts.DB.QueryContext(ctx, `SELECT id FROM people`)
 	if err != nil {
 		t.Fatal(err)
@@ -250,44 +243,6 @@ func (f *walkFixture) credit(t *testing.T, it *library.Item, word string, hidden
 	}
 	if err := f.ts.Store.SetCredits(ctx, library.TargetItem, it.ID, library.CreditsNFO, append(only, shared)); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// sourcesPage is a page of every source that answers from someone's own past (what they
-// watched, liked) or from a books library's shelf, asked every way that could name a title:
-// statistics of each kind, everyone's too, and each books library by series and author.
-func (f *walkFixture) sourcesPage(t *testing.T) {
-	t.Helper()
-	page := sdui.Page{ID: "walk-sources", Kind: "custom", Title: "Sources"}
-	add := func(id string, src sdui.Source) {
-		page.Sections = append(page.Sections, sdui.Section{ID: id, Component: "Shelf", Source: src})
-	}
-	for _, stat := range []string{"titles", "shows", "libraries"} {
-		for _, who := range []string{"me", "everyone"} {
-			add("stats-"+stat+"-"+who, sdui.Source{"type": "statistics", "stat": stat, "who": who, "period": "all"})
-		}
-	}
-	add("liked", sdui.Source{"type": "liked"})
-	for _, lib := range append(append([]int64{}, f.fineLibs...), f.hiddenLibs...) {
-		l, err := f.ts.Store.Library(context.Background(), lib)
-		if err != nil || l.Type != "books" {
-			continue
-		}
-		id := fmt.Sprint("books-", lib)
-		add(id, sdui.Source{"type": "books", "library": lib})
-		add(id+"-series", sdui.Source{"type": "books", "library": lib, "series": hiddenWord + " album"})
-		add(id+"-author", sdui.Source{"type": "books", "library": lib, "author": hiddenWord + " artist", "sort": "author"})
-		for _, tab := range []string{"series", "authors"} {
-			f.sourceTargets = append(f.sourceTargets, fmt.Sprintf("/api/sdui/pages/library-books?library=%d&tab=%s&formFactor=desktop", lib, tab))
-		}
-	}
-	etag := f.ts.do(t, "GET", "/api/sdui/config", f.admin, nil).Header().Get("ETag")
-	if w := f.ts.do(t, "PUT", "/api/sdui/config/pages/walk-sources", f.admin, page, "If-Match", etag); w.Code != 200 {
-		t.Fatalf("saving the page of sources: %d %s", w.Code, w.Body)
-	}
-	f.sourceTargets = append(f.sourceTargets, "/api/sdui/pages/walk-sources?formFactor=desktop")
-	for _, sec := range page.Sections {
-		f.sourceTargets = append(f.sourceTargets, "/api/sdui/pages/walk-sources/sections/"+sec.ID+"/items?cursor=0")
 	}
 }
 
@@ -500,22 +455,9 @@ func TestLimitedProfilesNeverSeeHiddenTitles(t *testing.T) {
 	for _, must := range []string{"GET /api/items", "GET /api/items/{id}", "GET /api/items/{id}/file", "GET /api/home", "GET /api/shows", "GET /api/shows/{id}", "GET /api/genres",
 		"GET /api/collections/{id}", "GET /api/browse", "GET /api/music/artists", "GET /api/music/albums", "GET /api/radio", "GET /api/creators",
 		"GET /api/videos", "GET /api/items/{id}/comments", "GET /api/brands", "GET /api/me/review", "GET /api/me/recommended", "GET /api/music/home",
-		"GET /api/sdui/pages/{page}", "GET /api/sdui/topshelf", "GET /api/remote-control/devices"} {
+		"GET /api/remote-control/devices"} {
 		if !found[must] {
 			t.Errorf("the walk can't find the hidden titles through %s even for an adult with no limits, so it would miss a leak there", must)
-		}
-	}
-	// The same for the page of sources: what an adult with no limits watched and liked, and
-	// the hidden books' series and author, are there to be found.
-	for _, want := range []string{"stats-titles-me", "stats-shows-me", "liked", "-series", "-author"} {
-		hit := false
-		for _, target := range f.sourceTargets {
-			if strings.Contains(target, want) && leaks(f.call("GET", target, free, nil).Body.String()) {
-				hit = true
-			}
-		}
-		if !hit {
-			t.Errorf("the walk can't find the hidden titles through the source %s even for an adult with no limits", want)
 		}
 	}
 	if len(found) < 30 {
@@ -589,36 +531,9 @@ func TestLimitedProfilesNeverSeeHiddenTitles(t *testing.T) {
 			{"POST", "/api/collections/preview", map[string]any{"rule": map[string]any{"search": hiddenSearch}}},
 			{"POST", "/api/collections/preview", map[string]any{"rule": map[string]any{"genres": []string{hiddenWord + "genre"}}}},
 			{"POST", "/api/logos/lookup", map[string]any{"names": []string{hiddenWord + " studio"}}},
-			// Server-driven pages, each kind of them, and what a page can be made to name.
-			{"GET", "/api/sdui/pages/search?q=" + hiddenSearch, nil}, {"GET", "/api/sdui/pages/libraries", nil}, {"GET", "/api/sdui/pages/collections", nil},
-			{"GET", "/api/sdui/pages/music", nil}, {"GET", "/api/sdui/pages/books", nil}, {"GET", "/api/sdui/pages/games", nil}, {"GET", "/api/sdui/pages/photos", nil},
-			{"GET", "/api/sdui/pages/livetv", nil}, {"GET", "/api/sdui/pages/home?platform=tvos&deviceClass=4k", nil}, {"GET", "/api/sdui/pages/home?components=none", nil},
-			{"GET", "/api/sdui/navigation", nil}, {"GET", fmt.Sprintf("/api/sdui/pages/detail?show=%d", f.show.ID), nil},
-			{"GET", fmt.Sprintf("/api/sdui/pages/detail-show/sections/episodes/items?show=%d&season=1", f.show.ID), nil},
-			{"GET", fmt.Sprintf("/api/sdui/pages/detail?collection=%d", f.collection), nil},
-			{"GET", fmt.Sprintf("/api/sdui/pages/detail-collection/sections/all/items?collection=%d", f.collection), nil},
 		} {
 			if w := f.call(c.method, c.target, tok, c.body); leaks(w.Body.String()) {
 				t.Errorf("%s: %s %s names what is hidden: %.300s", p.name, c.method, c.target, w.Body.String())
-			}
-		}
-		for _, target := range f.sourceTargets {
-			if w := f.call("GET", target, tok, nil); leaks(w.Body.String()) {
-				t.Errorf("%s: GET %s names what is hidden: %.300s", p.name, target, w.Body.String())
-			}
-		}
-		for _, lib := range f.hiddenLibs {
-			for _, target := range []string{"/api/sdui/pages/library?library=%d", "/api/sdui/pages/library/sections/all/items?library=%d", "/api/sdui/pages/home/sections/recent-%d/items"} {
-				if w := f.call("GET", fmt.Sprintf(target, lib), tok, nil); leaks(w.Body.String()) {
-					t.Errorf("%s: GET %s names what is hidden: %.300s", p.name, fmt.Sprintf(target, lib), w.Body.String())
-				}
-			}
-		}
-		for _, it := range f.hidden {
-			for _, target := range []string{"/api/sdui/pages/detail?item=%d", "/api/sdui/pages/detail/sections/similar/items?item=%d", "/api/sdui/pages/detail/diff?since=x&item=%d"} {
-				if w := f.call("GET", fmt.Sprintf(target, it.ID), tok, nil); leaks(w.Body.String()) || (w.Code >= 200 && w.Code < 300) {
-					t.Errorf("%s: GET %s for a hidden title: %d %.300s", p.name, fmt.Sprintf(target, it.ID), w.Code, w.Body.String())
-				}
 			}
 		}
 		for _, it := range f.hidden {

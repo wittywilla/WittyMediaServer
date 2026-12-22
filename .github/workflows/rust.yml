@@ -8,6 +8,10 @@ on:
     paths:
       - "api/**"
       - "crates/**"
+      - "assets/icons/**"
+      - "docs/brand/**"
+      - "themes/**"
+      - "web/public/**"
       - "scripts/rust/areas*"
       - "scripts/rust/budgets*"
       - "scripts/ci/changes.sh"
@@ -73,6 +77,8 @@ jobs:
       - name: The list of the server's texts is current (docs/TRANSLATION.md)
         run: cargo run --locked -p wms-words-scan
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: The brand pictures are what the drawings make
+        run: cargo run --locked --release -p witty-icons -- --reference --check
       - name: Every source file has its licence header, and scripts can be run
         run: python3 scripts/license-headers.py && bash scripts/check-executable.sh
 

@@ -446,6 +446,9 @@ async fn every_source_type_gives_the_titles_it_names() {
         "search",
         "transcodeManagerSettings",
         "transcodeManagerActions",
+        // Each has a test of its own.
+        "savedView",
+        "statistics",
     ]
     .into_iter()
     .collect();
@@ -789,4 +792,1084 @@ async fn where_to_watch_has_a_row_for_each_way_with_a_link_when_there_is_one() {
     assert!(found.items.is_empty());
     // Without a way to ask, it is empty.
     assert!(ask_source(&w, &w.ask, json!({"type": "watchOptions", "item": id})).await.items.is_empty());
+}
+
+/// Adds a library of `kind` with these titles, the first one the newest, and gives its id and theirs.
+async fn library_of(
+    w: &World,
+    kind: &'static str,
+    name: &'static str,
+    titles: Vec<(&'static str, Value)>,
+) -> (i64, Vec<i64>) {
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO libraries (name, kind, created_at) VALUES (?1, ?2, 0)", [name, kind])?;
+            let library = tx.last_insert_rowid();
+            let mut ids = Vec::new();
+            for (n, (item, more)) in titles.iter().enumerate() {
+                let text = |key: &str| more[key].as_str().map(str::to_owned);
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, genres, studios, tags, min_age, extra,
+                       runtime_ms, album_artist, album, number, added_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?3, ?3, '[]', '[]', '[]', 0, '{}', 600000, ?4, ?5, ?6, ?7, 0)",
+                    wms_db::rusqlite::params![
+                        library,
+                        more["kind"].as_str().unwrap(),
+                        item,
+                        text("by"),
+                        text("series"),
+                        more["number"].as_i64(),
+                        1000 - i64::try_from(n).unwrap()
+                    ],
+                )?;
+                ids.push(tx.last_insert_rowid());
+            }
+            Ok::<_, wms_db::Error>((library, ids))
+        })
+        .await
+        .unwrap()
+}
+
+/// A page as a device gets it.
+async fn page_on(w: &World, form_factor: &str, id: &str, params: Value) -> Value {
+    let token = format!("Bearer {}", w.server.token("owner").await.expose());
+    let body = json!({
+        "platform": "web", "formFactor": form_factor, "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB", "params": params
+    });
+    let path = format!("/api/v2/screens/{id}");
+    let (status, _, body) = w.server.json(&path, &[("authorization", token.as_str())], &body.to_string()).await;
+    assert_eq!(status, http::StatusCode::OK, "{id}: {body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+/// What a page shows: a line for each section, with its heading, the look of its cards and the titles in it.
+fn outline(page: &Value) -> Vec<String> {
+    fn walk(node: &Value, out: &mut Vec<String>) {
+        let props = &node["props"];
+        let title =
+            |n: &Value| n["props"]["title"].as_str().or(n["props"]["text"].as_str()).unwrap_or_default().to_owned();
+        let children = node["children"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let kind = node["type"].as_str().unwrap_or_default();
+        if matches!(kind, "Shelf" | "Grid" | "List" | "TrackList" | "SeasonList" | "Credits" | "Hero" | "Banner") {
+            let titles: Vec<_> = children.iter().map(title).collect();
+            let style = props["cardStyle"].as_str().unwrap_or_default();
+            out.push(format!(
+                "{} {kind} {:?} {style}: {}",
+                node["id"].as_str().unwrap(),
+                title(node),
+                titles.join(", ")
+            ));
+        } else {
+            if kind != "Page" {
+                out.push(format!("{} {kind} {:?}", node["id"].as_str().unwrap(), title(node)));
+            }
+            children.iter().for_each(|child| walk(child, out));
+        }
+    }
+    let mut out = Vec::new();
+    walk(page.pointer("/document/root").unwrap_or(&page["root"]), &mut out);
+    out
+}
+
+#[tokio::test]
+async fn library_pages_are_made_for_their_kind() {
+    let w = world().await;
+    let of = |kind: &'static str, more: Value| {
+        let mut m = json!({"kind": kind});
+        m.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        m
+    };
+    let no = || json!({});
+    let (anime, _) = library_of(&w, "anime", "Anime", vec![("Tin Robots", of("show", no()))]).await;
+    let spoken = vec![
+        ("Spoken River", of("album", json!({"by": "A. Reader"}))),
+        ("Chapter one", of("track", json!({"by": "A. Reader", "series": "Spoken River", "number": 1}))),
+    ];
+    let (audio, spoken) = library_of(&w, "audiobooks", "Audiobooks", spoken).await;
+    let (pod, _) = library_of(&w, "podcasts", "Podcasts", vec![("Lamp Talk", of("album", no()))]).await;
+    let photos = vec![("beach", of("photo", no())), ("attic", of("photo", no()))];
+    let (photos, _) = library_of(&w, "photos", "Photos", photos).await;
+    let home = vec![("Zoo trip", of("video", no())), ("Birthday", of("video", no()))];
+    let (other, _) = library_of(&w, "videos", "Home videos", home).await;
+    let (empty, _) = library_of(&w, "movies", "Nothing yet", vec![]).await;
+    let part_way = ProgressInput { position_ms: 120_000, watched: None };
+    w.library.save_progress(&w.ask.viewer, spoken[1], part_way).await.unwrap();
+    let page =
+        async |library: i64| outline(&page_on(&w, "web", "library", json!({"library": library.to_string()})).await);
+
+    // LAY-106: films, shows and anime are a filter bar over a grid of everything.
+    for (library, titles) in [
+        (1, "Kite Flyers, Moon Pie, Night Heron, Paper Lantern"),
+        (2, "Moon Garden"),
+        (anime, "Tin Robots"),
+        (empty, ""),
+    ] {
+        assert_eq!(
+            page(library).await,
+            ["filters FilterBar \"\"".to_owned(), format!("all Grid \"\" poster: {titles}")]
+        );
+    }
+    let films = page_on(&w, "web", "library", json!({"library": "1"})).await.to_string();
+    assert!(
+        films.contains("Best quality") && films.contains("minRating"),
+        "every order, and the filters with a choice: {films}"
+    );
+    // LAY-107: music has what was played, then its albums and its artists, a tab each.
+    assert_eq!(
+        page(3).await,
+        [
+            "views Tabs \"\"",
+            "albums Tab \"\"",
+            "albums-filters FilterBar \"\"",
+            "albums-grid Grid \"\" album: Loud Rooms, Quiet Rooms",
+            "artists Tab \"\"",
+            "songs Tab \"\"",
+        ]
+    );
+    let listening = "listening Shelf \"Continue listening\" progress: Chapter one";
+    assert_eq!(page(audio).await, [listening, "all Grid \"\" square: Spoken River"]);
+    assert_eq!(page(pod).await, [listening, "all Grid \"\" square: Lamp Talk"]);
+    // LAY-108: photos are pictures, the newest first; books have their shelves by series and author.
+    assert_eq!(page(photos).await, ["all Grid \"\" photo: beach, attic"]);
+    assert_eq!(
+        page(4).await,
+        [
+            "shelf Tabs \"\"",
+            "books Tab \"\"",
+            "filters FilterBar \"\"",
+            "all Grid \"\" book: Kite Squad, River Notes",
+            "series Tab \"\"",
+            "authors Tab \"\"",
+        ]
+    );
+    w.library.save_progress(&w.ask.viewer, w.ids.book, part_way).await.unwrap();
+    assert_eq!(page(4).await[0], "reading Shelf \"Continue reading\" book: River Notes");
+    // LAY-109: any other kind is everything in it, the newest first.
+    assert_eq!(page(other).await, ["all Grid \"\" poster: Zoo trip, Birthday"]);
+}
+
+#[tokio::test]
+async fn the_libraries_page_is_a_tile_for_each() {
+    let w = world().await;
+    let page = page_on(&w, "web", "libraries", json!({})).await;
+    assert_eq!(outline(&page), ["all Grid \"\" tile: Books, Films, Music, Series"]);
+    let server = Server::start_scanning().await;
+    let library = Library::start(server.db.clone(), server.core.clone()).await.unwrap();
+    let sources = LibrarySources::new(library.clone(), server.core.clone());
+    let ask = ask_for(viewer_of(&server, "owner").await, &[]);
+    let ids = Seeded {
+        lantern: 0,
+        kite: 0,
+        heron: 0,
+        show: 0,
+        episodes: vec![],
+        album: 0,
+        tracks: vec![],
+        book: 0,
+        person: 0,
+        list: 0,
+    };
+    let none = World { server, library, sources, ids, ask };
+    let page = page_on(&none, "web", "libraries", json!({})).await;
+    assert!(page.to_string().contains("\"empty\""), "a message when there are none: {page}");
+    let home = outline(&page_on(&none, "web", "home", json!({})).await);
+    assert!(home.iter().any(|l| l.starts_with("welcome Notice")), "Home says what to do first: {home:#?}");
+}
+
+#[tokio::test]
+async fn title_pages_are_made_for_their_kind() {
+    let w = world().await;
+    let page = async |params: Value| outline(&page_on(&w, "web", "detail", params).await);
+    let id = |n: i64| n.to_string();
+    assert_eq!(
+        page(json!({"item": id(w.ids.lantern)})).await,
+        [
+            "header DetailHeader \"Paper Lantern\"",
+            "credits Credits \"Cast and crew\" person: Mira Vale, Mira Vale",
+            "similar Shelf \"More like this\" poster: Night Heron, Kite Flyers",
+        ]
+    );
+    let show =
+        ["header DetailHeader \"Moon Garden\"", "episodes SeasonList \"Episodes\" : 1. First Light, 2. Second Light"];
+    assert_eq!(page(json!({"show": id(w.ids.show)})).await, show);
+    assert_eq!(page(json!({"item": id(w.ids.show)})).await, show, "however it is opened");
+    assert_eq!(
+        page(json!({"item": id(w.ids.episodes[1])})).await,
+        [
+            "header DetailHeader \"Second Light\"",
+            "credits Credits \"Cast and crew\" person: Otto Reed",
+            "season Shelf \"More from this season\" episode: 1. First Light, 2. Second Light"
+        ]
+    );
+    let album = [
+        "header DetailHeader \"Quiet Rooms\"",
+        "tracks TrackList \"\" : Soft Lamps, Slow Kites",
+        "more Shelf \"More by this artist\" album: Loud Rooms",
+    ];
+    assert_eq!(page(json!({"album": "Quiet Rooms", "artist": "Paper Birds", "library": "3"})).await, album);
+    assert_eq!(page(json!({"item": id(w.ids.album)})).await, album, "however it is opened");
+    assert_eq!(
+        page(json!({"artist": "Paper Birds", "library": "3"})).await,
+        [
+            "header DetailHeader \"Paper Birds\"",
+            "albums Shelf \"Albums\" album: Loud Rooms, Quiet Rooms",
+            "tracks TrackList \"\" : Slow Kites, Soft Lamps",
+        ]
+    );
+    let book = page(json!({"item": id(w.ids.book)})).await;
+    assert_eq!(book[0], "header DetailHeader \"River Notes\"", "{book:#?}");
+    assert_eq!(
+        page(json!({"collection": id(w.ids.list)})).await,
+        ["header DetailHeader \"Cosy nights\"", "all Grid \"\" poster: Paper Lantern, Night Heron"]
+    );
+    assert_eq!(
+        page(json!({"person": id(w.ids.person)})).await,
+        [
+            "header DetailHeader \"Mira Vale\"",
+            "titles-cast Shelf \"Acting\" poster: Night Heron, Paper Lantern",
+            "titles-directing Shelf \"Directing\" poster: Paper Lantern",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_search_page_finds_and_remembers() {
+    let w = world().await;
+    let page = async |params: Value| outline(&page_on(&w, "web", "search", params).await);
+    let idle = page(json!({})).await;
+    assert!(
+        idle.iter().any(|l| l.starts_with("idle Text")) && !idle.iter().any(|l| l.starts_with("forget")),
+        "{idle:#?}"
+    );
+    let found = page(json!({"q": "kite"})).await;
+    let shelves: Vec<_> = found.iter().filter(|l| l.starts_with("found")).cloned().collect();
+    assert_eq!(
+        shelves,
+        [
+            "found-films Shelf \"Films\" poster: Kite Flyers",
+            "found-songs Shelf \"Songs\" album: Slow Kites",
+            "found-comics Shelf \"Comics\" poster: Kite Squad",
+        ]
+    );
+    assert!(
+        found.iter().any(|l| l.starts_with("narrow FilterBar")) && !found.iter().any(|l| l.starts_with("idle")),
+        "{found:#?}"
+    );
+    // The year and the score in its address narrow what is found.
+    let year = page(json!({"q": "kite", "query": {"year": "1900"}})).await;
+    assert!(!year.iter().any(|l| l.contains("Kite Flyers")), "{year:#?}");
+    let score = page(json!({"q": "kite", "query": {"minRating": "10"}})).await;
+    assert!(!score.iter().any(|l| l.contains("Kite Flyers")), "{score:#?}");
+    // One letter is no search yet.
+    assert!(page(json!({"q": "k"})).await.iter().any(|l| l.starts_with("idle Text")));
+    w.library.note_search(&w.ask.viewer, "kite").await.unwrap();
+    let after = page(json!({})).await;
+    assert!(
+        after.iter().any(|l| l.starts_with("recent List \"Recent searches\"") && l.ends_with("kite")),
+        "{after:#?}"
+    );
+    assert!(after.iter().any(|l| l.starts_with("forget Button")), "{after:#?}");
+}
+
+#[tokio::test]
+async fn the_other_built_in_pages_are_filled() {
+    let w = world().await;
+    let photo = vec![("beach", json!({"kind": "photo"}))];
+    library_of(&w, "photos", "Photos", photo).await;
+    w.library
+        .save_progress(&w.ask.viewer, w.ids.tracks[0], ProgressInput { position_ms: 120_000, watched: None })
+        .await
+        .unwrap();
+    let page = async |id: &str| outline(&page_on(&w, "web", id, json!({})).await);
+    assert_eq!(
+        page("music").await,
+        [
+            "listening Shelf \"Continue listening\" progress: Soft Lamps",
+            "played-3 Shelf \"Recently played in Music\" album: Loud Rooms, Quiet Rooms",
+            "added-3 Shelf \"Recently added in Music\" album: Loud Rooms, Quiet Rooms",
+            "artists-3 Shelf \"Artists in Music\" person: Paper Birds",
+        ]
+    );
+    assert_eq!(page("photos").await, ["recent-5 Shelf \"Photos\" photo: beach"]);
+    assert_eq!(page("books").await, ["recent-4 Shelf \"New in Books\" book: Kite Squad, River Notes"]);
+    assert_eq!(
+        page("collections").await,
+        ["later Shelf \"Watch later\" poster: Kite Flyers", "all Grid \"\" tile: Cosy nights"]
+    );
+}
+
+#[tokio::test]
+async fn a_saved_view_is_a_row_of_what_it_finds_now() {
+    let w = world().await;
+    let save = async |name: &str, library: i64, filter: &[(&str, &str)], pinned: bool| {
+        let filter = filter.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        let draft = wms_core::ViewDraft { name: name.into(), library, filter, pinned };
+        w.server.core.save_view(&w.ask.viewer, draft).await.unwrap().id.to_string()
+    };
+    let dramas = save("Good dramas", 1, &[("genre", "Drama"), ("minRating", "7"), ("sort", "rating")], true).await;
+    let old = save("Oldest first", 1, &[("sort", "released"), ("desc", "0")], false).await;
+    let comics = save("Comics", 4, &[("format", "cbz")], true).await;
+    let shows = async |view: &str| ask_source(&w, &w.ask, json!({"type": "savedView", "view": view})).await;
+    assert_eq!(names(&shows(&dramas).await), ["Night Heron", "Paper Lantern"], "its filter and its order");
+    assert_eq!(names(&shows(&old).await), ["Paper Lantern", "Kite Flyers", "Moon Pie", "Night Heron"]);
+    assert_eq!(names(&shows(&comics).await), ["Kite Squad"], "a books library's own filters count too");
+    let two = ask_source(&w, &w.ask, json!({"type": "savedView", "view": old, "limit": 2})).await;
+    assert_eq!((two.items.len(), two.total, two.more), (2, 2, false));
+    // Home has a row for each pinned one, under its name.
+    let home = outline(&page_on(&w, "web", "home", json!({})).await);
+    let views: Vec<_> = home.iter().filter(|l| l.starts_with("view")).collect();
+    assert_eq!(views.len(), 2, "{home:#?}");
+    assert!(views[0].contains("Good dramas") && views[0].ends_with("Night Heron, Paper Lantern"), "{views:#?}");
+    assert!(views[1].contains("Comics") && views[1].ends_with("Kite Squad"), "{views:#?}");
+    // One that is gone is empty, and someone else's is nobody else's.
+    assert!(shows("999").await.items.is_empty());
+    let owner = w.server.sign_in("owner").await;
+    let visitor =
+        NewAccount { name: "Visitor".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&visitor).await.unwrap();
+    let other = ask_for(viewer_of(&w.server, "Visitor").await, &[]);
+    assert!(ask_source(&w, &other, json!({"type": "savedView", "view": dramas})).await.items.is_empty());
+}
+
+#[tokio::test]
+async fn statistics_say_what_had_the_most_time() {
+    let w = world().await;
+    let me = w.ask.viewer.clone();
+    for (item, seconds) in [(w.ids.kite, 600.0), (w.ids.lantern, 5400.0), (w.ids.episodes[0], 1200.0)] {
+        w.library.record_view(&me, item, seconds, false, false).await.unwrap();
+    }
+    // Something from long ago counts only when everything does.
+    let (heron, account) = (w.ids.heron, me.account.id);
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO play_log (account_id, item_id, day, seconds) VALUES (?1, ?2, 20200101, 40000)",
+                [account, heron],
+            )
+            .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let told = async |ask: &Ask, more: Value| {
+        let mut source = json!({"type": "statistics"});
+        source.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let got = ask_source(&w, ask, source).await;
+        got.items.iter().map(|i| format!("{}: {}", i.title, i.subtitle)).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        told(&w.ask, json!({})).await,
+        ["Paper Lantern: 1 hr 30 min", "First Light: 20 min", "Kite Flyers: 10 min"]
+    );
+    assert_eq!(told(&w.ask, json!({"period": "all", "limit": 1})).await, ["Night Heron: 11 hr"]);
+    assert_eq!(told(&w.ask, json!({"stat": "shows", "period": "week"})).await, ["Moon Garden: 20 min"]);
+    assert_eq!(told(&w.ask, json!({"stat": "libraries"})).await, ["Films: 1 hr 40 min", "Series: 20 min"]);
+    assert_eq!(told(&w.ask, json!({"library": "2"})).await, ["First Light: 20 min"]);
+    // Everyone's is an administrator's to see.
+    assert_eq!(told(&w.ask, json!({"who": "everyone"})).await.len(), 3);
+    let owner = w.server.sign_in("owner").await;
+    let visitor =
+        NewAccount { name: "Visitor".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&visitor).await.unwrap();
+    let other = ask_for(viewer_of(&w.server, "Visitor").await, &[]);
+    assert!(told(&other, json!({"who": "everyone"})).await.is_empty());
+    assert!(told(&other, json!({})).await.is_empty(), "their own record is their own");
+}
+
+#[tokio::test]
+async fn every_order_the_filter_bar_offers_is_followed() {
+    let w = world().await;
+    let (heron, kite) = (w.ids.heron, w.ids.kite);
+    w.server
+        .db
+        .write(move |tx| {
+            for (id, extra) in [(heron, r#"{"width":720,"height":480}"#), (kite, r#"{"width":1920,"height":1080}"#)] {
+                tx.execute("UPDATE items SET extra = ?1 WHERE id = ?2", wms_db::rusqlite::params![extra, id])?;
+            }
+            tx.execute("INSERT INTO describe_kv (key, value) VALUES ('listingsOn', '1')", [])?;
+            tx.execute(
+                "INSERT INTO item_listings (item_id, service, name, offer, checked_at) VALUES (?1, 'lamp', 'Lamp Plus', 'flatrate', 0)",
+                [kite],
+            )?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let films = async |more: Value| {
+        let mut source = json!({"type": "browse", "library": "1"});
+        source.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let got = ask_source(&w, &w.ask, source).await;
+        got.items.into_iter().map(|i| i.title).collect::<Vec<_>>()
+    };
+    let (lantern, kite, pie, heron) = ("Paper Lantern", "Kite Flyers", "Moon Pie", "Night Heron");
+    for (sort, expected) in [
+        ("title", [kite, pie, heron, lantern]),
+        ("added", [heron, pie, kite, lantern]),
+        ("released", [heron, pie, kite, lantern]),
+        ("year", [heron, pie, kite, lantern]),
+        ("oldest", [lantern, kite, pie, heron]),
+        ("rating", [heron, lantern, pie, kite]),
+    ] {
+        assert_eq!(films(json!({"sort": sort})).await, expected, "{sort}");
+        let mut turned = expected;
+        turned.reverse();
+        assert_eq!(films(json!({"sort": sort, "desc": true})).await, turned, "{sort}, turned around");
+    }
+    assert_eq!(films(json!({"sort": "quality"})).await[2..], [kite, heron], "the biggest picture first");
+    // From the page's address, 1 is always descending: the latest first, but Z before A.
+    let from_page = async |sort: &str, desc: &str| {
+        let mut asked = request(json!({"type": "browse", "library": "1", "filterable": true}));
+        asked.filter = [("sort".to_owned(), sort.to_owned()), ("desc".to_owned(), desc.to_owned())].into();
+        let got = w.sources.items(&w.ask, asked).await.unwrap();
+        got.items.into_iter().map(|i| i.title).collect::<Vec<_>>()
+    };
+    assert_eq!(from_page("released", "1").await, [heron, pie, kite, lantern]);
+    assert_eq!(from_page("released", "0").await, [lantern, kite, pie, heron]);
+    assert_eq!(from_page("title", "0").await, [kite, pie, heron, lantern]);
+    assert_eq!(from_page("title", "1").await, [lantern, heron, pie, kite]);
+    let shuffled = films(json!({"sort": "shuffle"})).await;
+    assert_eq!(shuffled, films(json!({"sort": "shuffle"})).await, "a shuffle stays as it is while it is looked at");
+    assert_eq!(shuffled.len(), 4);
+    assert_eq!(films(json!({"service": "lamp"})).await, [kite], "what a streaming service has");
+    // What is in the files: the sound, the subtitles, the edition, the film series and discs.
+    let (id, disc) = (w.ids.kite, w.ids.heron);
+    w.server
+        .db
+        .write(move |tx| {
+            let facts = r#"{"audioLangs":["ja"],"subLangs":["de"],"audioFormat":"AC-3 5.1","edition":"Restored","series":"Kites"}"#;
+            tx.execute("UPDATE items SET extra = ?1 WHERE id = ?2", wms_db::rusqlite::params![facts, id])?;
+            let facts = r#"{"disc":{"format":"dvd","source":"image"}}"#;
+            tx.execute("UPDATE items SET extra = ?1 WHERE id = ?2", wms_db::rusqlite::params![facts, disc])?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    for (field, value) in
+        [("audio", "ja"), ("subtitle", "de"), ("audioFormat", "AC-3 5.1"), ("edition", "Restored"), ("series", "Kites")]
+    {
+        assert_eq!(films(json!({field: value})).await, [kite], "{field}");
+    }
+    assert_eq!(films(json!({"kind": "dvd"})).await, [heron]);
+    assert_eq!(films(json!({"kind": "video"})).await, [kite, pie, lantern]);
+    let offered: Vec<String> = ["audio", "subtitle", "audioFormat", "edition", "kind"].map(str::to_owned).into();
+    let facets = w.sources.facets(&w.ask, "1".into(), offered.clone()).await.unwrap();
+    assert_eq!(facets.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), offered);
+    let books = ask_source(&w, &w.ask, json!({"type": "books", "library": "4", "sort": "creator"})).await;
+    assert_eq!(books.items.len(), 2);
+    // The bar offers the service because a title is on it.
+    let facets = w.sources.facets(&w.ask, "1".into(), vec!["service".into(), "genre".into()]).await.unwrap();
+    assert_eq!((facets[0].id.as_str(), facets[0].options[0].label.as_str()), ("service", "Lamp Plus"));
+}
+
+/// One person on one device, pressing what the pages they were sent offer.
+struct Person<'a> {
+    w: &'a World,
+    token: String,
+}
+
+impl Person<'_> {
+    async fn page(&self, id: &str, params: Value) -> Value {
+        let body = json!({
+            "platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+            "locale": "en-GB", "params": params
+        });
+        let headers = [("authorization", self.token.as_str())];
+        let (status, _, said) = self.w.server.json(&format!("/api/v2/screens/{id}"), &headers, &body.to_string()).await;
+        assert_eq!(status, http::StatusCode::OK, "{id}: {said}");
+        serde_json::from_str(&said).unwrap()
+    }
+
+    /// Runs a command, and gives the status with what it answered.
+    async fn press(&self, screen: &str, op: &str, item: Value, params: Value) -> (u16, Value) {
+        let mut body = json!({"screen": screen, "params": params});
+        if !item.is_null() {
+            body["item"] = item.as_str().map_or_else(|| item.to_string(), str::to_owned).into();
+        }
+        let headers = [("authorization", self.token.as_str())];
+        let (status, _, said) =
+            self.w.server.json(&format!("/api/v2/commands/{op}"), &headers, &body.to_string()).await;
+        (status.as_u16(), serde_json::from_str(&said).unwrap_or(Value::Null))
+    }
+
+    /// Runs one that has to work.
+    async fn does(&self, screen: &str, op: &str, item: Value, params: Value) -> Value {
+        let (status, said) = self.press(screen, op, item, params).await;
+        assert_eq!(status, 200, "{op}: {said}");
+        assert_eq!(said["errors"], Value::Null, "{op}: {said}");
+        said
+    }
+}
+
+async fn person<'a>(w: &'a World, name: &str) -> Person<'a> {
+    Person { w, token: format!("Bearer {}", w.server.token(name).await.expose()) }
+}
+
+/// The commands a page offers.
+fn offers(page: &Value) -> std::collections::BTreeSet<String> {
+    fn walk(v: &Value, out: &mut std::collections::BTreeSet<String>) {
+        match v {
+            Value::Object(o) => {
+                out.extend(o.get("op").and_then(Value::as_str).map(str::to_owned));
+                o.values().for_each(|v| walk(v, out));
+            }
+            Value::Array(a) => a.iter().for_each(|v| walk(v, out)),
+            _ => {}
+        }
+    }
+    let mut out = std::collections::BTreeSet::new();
+    walk(page, &mut out);
+    out
+}
+
+#[tokio::test]
+async fn the_buttons_of_a_titles_page_work() {
+    let w = world().await;
+    let me = person(&w, "owner").await;
+    let kite = json!({"item": w.ids.kite.to_string()});
+    // It is on Watch later and wasn't watched.
+    let ops = offers(&me.page("detail", kite.clone()).await);
+    assert!(ops.contains("watchLater.remove") && ops.contains("watched.set"), "{ops:?}");
+    // Only what the page offered is carried out.
+    assert_eq!(me.press("detail", "watchLater.add", w.ids.kite.into(), json!({})).await.0, 403);
+    me.does("detail", "watchLater.remove", w.ids.kite.into(), json!({})).await;
+    me.does("detail", "watched.set", w.ids.kite.into(), json!({})).await;
+    let ops = offers(&me.page("detail", kite.clone()).await);
+    assert!(ops.contains("watchLater.add") && ops.contains("watched.clear"), "{ops:?}");
+    assert!(!w.server.library.on_watch_later(&w.ask.viewer, &[w.ids.kite]).await.unwrap().contains(&w.ids.kite));
+    me.does("detail", "watchLater.add", w.ids.kite.into(), json!({})).await;
+    me.does("detail", "watched.clear", w.ids.kite.into(), json!({})).await;
+    let ops = offers(&me.page("detail", kite).await);
+    assert!(ops.contains("watchLater.remove") && ops.contains("watched.set"), "{ops:?}");
+}
+
+#[tokio::test]
+async fn lists_playlists_and_comments_are_made_from_their_forms() {
+    let w = world().await;
+    let me = person(&w, "owner").await;
+    let pie = json!({"item": w.ids.kite.to_string()});
+    me.page("save-to", pie.clone()).await;
+    let (status, said) = me.press("save-to", "collection.create", Value::Null, json!({"name": ""})).await;
+    assert_eq!(status, 200, "{said}");
+    assert!(said["errors"]["name"].is_string(), "what is wrong is shown at its field: {said}");
+    me.does("save-to", "collection.create", Value::Null, json!({"name": "For Sunday"})).await;
+    let page = me.page("save-to", pie.clone()).await.to_string();
+    assert!(page.contains("For Sunday"));
+    let list = json!({"collection": w.ids.list.to_string()});
+    me.does("save-to", "collection.add", w.ids.kite.into(), list.clone()).await;
+    let held = async || {
+        let held = ask_source(&w, &w.ask, json!({"type": "collection", "collection": w.ids.list})).await;
+        names(&held).into_iter().map(str::to_owned).collect::<Vec<_>>()
+    };
+    assert_eq!(held().await, ["Paper Lantern", "Night Heron", "Kite Flyers"]);
+    me.page("save-to", pie.clone()).await;
+    me.does("save-to", "collection.remove", w.ids.kite.into(), list).await;
+    assert_eq!(held().await, ["Paper Lantern", "Night Heron"]);
+
+    let form = me.page("smart-list", json!({})).await.to_string();
+    assert!(form.contains("rule.libraryTypes[]") && form.contains("rule.watched"), "{form}");
+    let rule = json!({"name": "Good dramas", "rule": {"genres": ["Drama"], "ratingMin": "7", "search": ""}});
+    me.does("smart-list", "collection.createSmart", Value::Null, rule).await;
+    let wrong = json!({"name": "When?", "rule": {"yearFrom": "soon"}});
+    let (_, said) = me.press("smart-list", "collection.createSmart", Value::Null, wrong).await;
+    assert_eq!(said["errors"]["rule.yearFrom"], "Give a number.", "{said}");
+    let lists = ask_source(&w, &w.ask, json!({"type": "collections"})).await;
+    assert!(names(&lists).contains(&"Good dramas"), "{:?}", names(&lists));
+
+    let page = me.page("comments", pie.clone()).await.to_string();
+    assert!(page.contains("Say something kind"), "the page has a field to write in: {page}");
+    let (_, said) = me.press("comments", "comment.add", w.ids.kite.into(), json!({"text": "  "})).await;
+    assert!(said["errors"]["text"].is_string(), "{said}");
+    me.does("comments", "comment.add", w.ids.kite.into(), json!({"text": "The kites were lovely"})).await;
+    let rows = ask_source(&w, &w.ask, json!({"type": "comments", "item": w.ids.kite})).await;
+    assert_eq!(rows.items[0].subtitle, "The kites were lovely");
+    let id = rows.items[0].id.clone();
+    assert!(offers(&me.page("comments", pie).await).contains("comment.delete"));
+    me.does("comments", "comment.delete", id.into(), json!({})).await;
+    assert_eq!(ask_source(&w, &w.ask, json!({"type": "comments", "item": w.ids.kite})).await.items.len(), 0);
+}
+
+#[tokio::test]
+async fn devices_searches_and_history_are_the_persons_own_to_clear() {
+    let w = world().await;
+    let me = person(&w, "owner").await;
+    let other = person(&w, "owner").await;
+    let third = person(&w, "owner").await;
+    let page = me.page("devices", json!({})).await;
+    let (shown, ops) = (page.to_string(), offers(&page));
+    assert!(shown.contains("This device") && ops.contains("session.end") && ops.contains("sessions.endOthers"));
+    // One of the others by name, then all that are left.
+    let here = w.server.core.sessions(&w.ask.viewer).await.unwrap();
+    let newest = here[0].id.to_string();
+    me.does("devices", "session.end", newest.clone().into(), json!({"session": newest})).await;
+    assert_eq!(third.press("devices", "refresh", Value::Null, json!({})).await.0, 401, "it is signed out");
+    me.page("devices", json!({})).await;
+    me.does("devices", "sessions.endOthers", Value::Null, json!({})).await;
+    assert_eq!(other.press("devices", "refresh", Value::Null, json!({})).await.0, 401);
+    let left = w.server.core.sessions(&w.ask.viewer).await.unwrap();
+    assert_eq!(left.len(), 1, "only this device is left");
+
+    w.server.library.note_search(&w.ask.viewer, "lantern").await.unwrap();
+    assert!(offers(&me.page("search", json!({})).await).contains("search.forgetRecent"));
+    me.does("search", "search.forgetRecent", Value::Null, json!({})).await;
+    assert!(w.server.library.recent_searches(&w.ask.viewer).await.unwrap().is_empty());
+
+    assert!(offers(&me.page("year", json!({})).await).contains("history.clear"));
+    me.does("year", "history.clear", Value::Null, json!({})).await;
+    assert_eq!(ask_source(&w, &w.ask, json!({"type": "statistics", "period": "all"})).await.items.len(), 0);
+
+    // Signing this one out leads to the start.
+    me.page("devices", json!({})).await;
+    let session = left[0].id.to_string();
+    let (status, said) = me.press("devices", "session.end", session.into(), json!({})).await;
+    if status == 200 {
+        assert_eq!((said["go"]["type"].as_str(), said["go"]["to"].as_str()), (Some("navigate"), Some("/")));
+    } else {
+        assert_eq!(status, 403, "with no other device the page has nothing to sign out: {said}");
+    }
+}
+
+#[tokio::test]
+async fn an_administrator_looks_after_the_libraries_from_the_pages() {
+    let w = world().await;
+    let me = person(&w, "owner").await;
+    let dir = tempfile::tempdir().unwrap();
+    let page = me.page("manage-libraries", json!({})).await;
+    let shown = page.to_string();
+    assert!(shown.contains("Movies \u{b7} 4 titles") && shown.contains("Music videos and concerts"), "{shown}");
+    let folder = |path: String| json!({"name": "Shorts", "type": "shorts", "path": path});
+    let nowhere = dir.path().join("nowhere").display().to_string();
+    let (status, said) = me.press("manage-libraries", "library.create", Value::Null, folder(nowhere)).await;
+    assert_eq!(status, 200, "{said}");
+    assert!(said["errors"]["path"].is_string(), "{said}");
+    me.does("manage-libraries", "library.create", Value::Null, folder(dir.path().display().to_string())).await;
+    let library = w.server.core.libraries(&w.ask.viewer).await.unwrap().into_iter().find(|l| l.name == "Shorts");
+    let library = library.unwrap().id.to_string();
+    // Its first scan ends, and the page offers both kinds of scan.
+    let item = json!({"item": library});
+    let mut ops = std::collections::BTreeSet::new();
+    for _ in 0..200 {
+        ops = offers(&me.page("manage-library", item.clone()).await);
+        if ops.contains("library.rescan") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(ops.contains("library.scan") && ops.contains("library.rescan"), "{ops:?}");
+    assert!(me.page("manage-library", item).await.to_string().contains("Last scanned"));
+    me.does("manage-library", "library.scan", library.clone().into(), json!({})).await;
+
+    // Everyone else is shown none of it, and can't press it either.
+    let owner = w.server.sign_in("owner").await;
+    let adult =
+        NewAccount { name: "Aunt".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
+    let aunt = person(&w, "Aunt").await;
+    let page = aunt.page("manage-library", json!({"item": library})).await;
+    assert!(offers(&page).is_empty(), "{page}");
+    assert_eq!(aunt.press("manage-library", "library.scan", library.into(), json!({})).await.0, 403);
+}
+
+#[tokio::test]
+async fn the_servers_own_pages_say_what_it_is_doing() {
+    let w = world().await;
+    let me = person(&w, "owner").await;
+    // The rows of the page, on either of its tabs.
+    let rows = async |tab: &str| {
+        let page = me.page("activity", json!({"query": {"tab": tab}})).await;
+        let refresh = page["meta"]["refreshSec"].as_i64().unwrap_or_default();
+        let mut found = Vec::new();
+        let tabs = page["root"]["children"][0]["children"].as_array().unwrap();
+        let shown = tabs.iter().find(|t| t["id"] == tab).unwrap_or_else(|| panic!("no tab {tab}: {page}"));
+        collect(shown, "Counting kites", &mut found);
+        (found, refresh)
+    };
+    let gate = std::sync::Arc::new(tokio::sync::Notify::new());
+    let wait = std::sync::Arc::clone(&gate);
+    let spec = wms_core::TaskSpec::new("demo", "Counting kites".to_owned());
+    w.server
+        .core
+        .start_task(spec, move |progress| async move {
+            progress.report(Some(40), "Over the hill");
+            wait.notified().await;
+            Ok("12 kites".to_owned())
+        })
+        .await
+        .unwrap();
+    let mut now = rows("now").await;
+    for _ in 0..100 {
+        if now.0.first().is_some_and(|i| i["trailing"] == "40%") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        now = rows("now").await;
+    }
+    assert!(!now.0.is_empty(), "nothing is running: {}", me.page("activity", json!({})).await);
+    assert_eq!((&now.0[0]["subtitle"], &now.0[0]["trailing"]), (&json!("Over the hill"), &json!("40%")));
+    assert!(now.1 > 0, "the page asks again while it goes on");
+    gate.notify_one();
+    for _ in 0..100 {
+        if now.0.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        now = rows("now").await;
+    }
+    assert_eq!((now.0.len(), now.1), (0, 0), "it is over, and the page rests");
+    let done = rows("history").await;
+    assert_eq!(done.0[0]["subtitle"], "12 kites \u{b7} Just now");
+    let canvas = me.page("canvas", json!({"item": w.ids.kite.to_string()})).await.to_string();
+    assert!(canvas.contains("Canvas video") && canvas.contains("None"), "{canvas}");
+}
+
+/// The properties of every node with this title.
+fn collect(node: &Value, title: &str, out: &mut Vec<Value>) {
+    if node["props"]["title"] == title {
+        out.push(node["props"].clone());
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        collect(child, title, out);
+    }
+}
+
+/// LAY-177: the Top Shelf has the person's own films and what is new, at the size of the television.
+#[tokio::test]
+async fn the_top_shelf_has_real_titles() {
+    let w = world().await;
+    let token = format!("Bearer {}", w.server.token("owner").await.expose());
+    let get = async |class: &str| {
+        let path = format!("/api/v2/topshelf?deviceClass={class}");
+        let (status, _, body) = w.server.send("GET", &path, &[("authorization", token.as_str())]).await;
+        assert_eq!(status, http::StatusCode::OK, "{body}");
+        serde_json::from_str::<Value>(&body).unwrap()
+    };
+    let shelf = get("4k").await;
+    let titles: Vec<_> = shelf["sections"].as_array().unwrap().iter().map(|s| s["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["Continue watching", "New in Books", "New in Films", "New in Music"]);
+    let first = &shelf["sections"][0]["items"][0];
+    assert_eq!(first["title"], "Paper Lantern", "{first}");
+    assert_eq!(first["playRoute"], format!("/watch/{}", w.ids.lantern));
+    assert!(first["progress"].as_f64().unwrap() > 0.0);
+}
+
+/// LAY-154: what is chosen in the filter bar is in the page's address, and the page follows it.
+#[tokio::test]
+async fn a_page_follows_the_filters_order_and_tab_of_its_address() {
+    let w = world().await;
+    let me = person(&w, "owner").await;
+    let films = async |query: Value| {
+        let page = me.page("library", json!({"library": "1", "query": query})).await;
+        outline(&page).into_iter().find(|l| l.starts_with("all ")).unwrap_or_default()
+    };
+    let of = |titles: &str| format!("all Grid \"\" poster: {titles}");
+    let table = [
+        (json!({}), "Kite Flyers, Moon Pie, Night Heron, Paper Lantern"),
+        (json!({"sort": "title", "desc": "1"}), "Paper Lantern, Night Heron, Moon Pie, Kite Flyers"),
+        (json!({"sort": "released", "desc": "1"}), "Night Heron, Moon Pie, Kite Flyers, Paper Lantern"),
+        (json!({"sort": "released", "desc": "0"}), "Paper Lantern, Kite Flyers, Moon Pie, Night Heron"),
+        (json!({"genre": "Drama", "minRating": "7", "sort": "rating"}), "Night Heron, Paper Lantern"),
+        (json!({"nothing": "known"}), "Kite Flyers, Moon Pie, Night Heron, Paper Lantern"),
+    ];
+    for (query, titles) in table {
+        assert_eq!(films(query.clone()).await, of(titles), "{query}");
+    }
+    // What the page is about isn't changed from the rest of its address.
+    assert!(films(json!({"library": "2"})).await.contains("Kite Flyers"));
+}
+
+/// The rest of a filtered list is filtered too.
+#[tokio::test]
+async fn the_next_items_keep_the_filters_of_the_page() {
+    let w = world().await;
+    w.server
+        .db
+        .write(|tx| {
+            for n in 0..150 {
+                let genre = if n % 2 == 0 { r#"["Kites & strings"]"# } else { r#"["Drama"]"# };
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, genres, added_at, updated_at)
+                     VALUES (1, 'movie', ?1, ?1, ?1, ?2, 0, 0)",
+                    wms_db::rusqlite::params![format!("many {n:03}"), genre],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let me = person(&w, "owner").await;
+    let query = json!({"genre": "Kites & strings", "sort": "title", "desc": "1"});
+    let page = me.page("library", json!({"library": "1", "query": query})).await;
+    let grid = page["root"]["children"].as_array().unwrap().iter().find(|n| n["type"] == "Grid").unwrap();
+    let mut seen: Vec<String> = Vec::new();
+    let take = |nodes: &Value, seen: &mut Vec<String>| {
+        seen.extend(nodes.as_array().unwrap().iter().map(|n| n["props"]["title"].as_str().unwrap().to_owned()));
+    };
+    take(&grid["children"], &mut seen);
+    let mut next = grid["props"]["more"]["url"].as_str().map(str::to_owned);
+    assert!(next.is_some(), "there is more than one screen of them");
+    while let Some(url) = next {
+        let (status, _, said) = w.server.send("GET", &url, &[("authorization", me.token.as_str())]).await;
+        assert_eq!(status, http::StatusCode::OK, "{url}: {said}");
+        let more: Value = serde_json::from_str(&said).unwrap();
+        take(&more["items"], &mut seen);
+        next = more["next"].as_str().or(more["next"]["url"].as_str()).map(str::to_owned);
+        assert!(seen.len() <= 75, "it ends");
+    }
+    let want: Vec<String> = (0..75).rev().map(|n| format!("many {:03}", n * 2)).collect();
+    assert_eq!(seen, want);
+}
+
+/// LAY-119: every part of the person's own year.
+#[tokio::test]
+async fn a_persons_year_has_its_totals_months_and_favourites() {
+    let w = world().await;
+    let me = w.ask.viewer.account.id;
+    let plays = [
+        (w.ids.lantern, 20_240_105, 5400.0),
+        (w.ids.kite, 20_240_106, 600.0),
+        (w.ids.episodes[0], 20_240_310, 1200.0),
+        (w.ids.tracks[0], 20_240_311, 7200.0),
+        // Another year's.
+        (w.ids.heron, 20_230_311, 9000.0),
+    ];
+    w.server
+        .db
+        .write(move |tx| {
+            for (item, day, seconds) in plays {
+                tx.execute(
+                    "INSERT INTO play_log (account_id, item_id, day, seconds) VALUES (?1, ?2, ?3, ?4)",
+                    wms_db::rusqlite::params![me, item, day, seconds],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let part = async |part: &str| {
+        let got = ask_source(&w, &w.ask, json!({"type": "year", "year": 2024, "part": part})).await;
+        got.items.iter().map(|i| format!("{}: {}", i.title, i.trailing)).collect::<Vec<_>>()
+    };
+    assert_eq!(part("months").await, ["January: 1 hr 40 min", "March: 2 hr 20 min"]);
+    assert_eq!(part("shows").await, ["Moon Garden: 20 min"]);
+    assert_eq!(part("artists").await, ["Paper Birds: 2 hr"]);
+    let titles = part("titles").await;
+    assert!(titles.contains(&"Paper Lantern: 1 hr 30 min".to_owned()), "{titles:?}");
+    assert!(!titles.iter().any(|t| t.starts_with("Night Heron")), "another year's: {titles:?}");
+    assert!(part("genres").await.iter().any(|g| g.starts_with("Drama: ")));
+    let totals = part("totals").await;
+    assert_eq!(totals[1..3], ["Days you came by: 4", "Longest streak: 2 days"], "{totals:?}");
+}
+
+/// A child makes no lists and writes no comments, as in the API, whether or not a page shows them the form.
+#[tokio::test]
+async fn a_child_is_held_to_the_same_rules_by_a_pages_buttons() {
+    let w = world().await;
+    let owner = w.server.sign_in("owner").await;
+    let child =
+        NewAccount { name: "Child".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    owner.create_account(&child).await.unwrap();
+    let child = person(&w, "Child").await;
+    let kite = json!({"item": w.ids.kite.to_string()});
+    let tries = [
+        ("comments", "comment.add", kite.clone(), json!({"text": "Hello"})),
+        ("save-to", "collection.create", kite, json!({"name": "Mine"})),
+        ("smart-list", "collection.createSmart", json!({}), json!({"name": "Mine", "rule": {}})),
+    ];
+    for (page, op, params, form) in tries {
+        let offered = offers(&child.page(page, params).await).contains(op);
+        let (status, said) = child.press(page, op, w.ids.kite.into(), form).await;
+        assert_eq!(status, 403, "{op}, offered: {offered}: {said}");
+    }
+}
+
+/// The orders a page's filter bar offers, and the one it is in.
+fn orders(page: &Value, bar: &str) -> (Vec<String>, String, bool) {
+    fn find<'a>(v: &'a Value, bar: &str) -> Option<&'a Value> {
+        if v["id"] == bar {
+            return Some(v);
+        }
+        match v {
+            Value::Object(o) => o.values().find_map(|v| find(v, bar)),
+            Value::Array(a) => a.iter().find_map(|v| find(v, bar)),
+            _ => None,
+        }
+    }
+    let sort = &find(page, bar).unwrap_or_else(|| panic!("no {bar}: {page}"))["props"]["sort"];
+    let list = sort["options"].as_array().into_iter().flatten().filter_map(|o| o["value"].as_str());
+    (list.map(str::to_owned).collect(), sort["value"].as_str().unwrap_or_default().into(), sort["desc"] == true)
+}
+
+#[tokio::test]
+async fn a_studios_page_and_a_networks_can_be_put_in_order() {
+    let w = world().await;
+    let studio = async |more: Value| {
+        let mut params = json!({"name": "Small Pictures"});
+        params.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let page = page_on(&w, "web", "studio", params).await;
+        let all = outline(&page).into_iter().find(|l| l.starts_with("all Grid")).unwrap();
+        (all.split("poster: ").nth(1).unwrap_or_default().to_owned(), orders(&page, "filters"))
+    };
+    let (titles, (list, now, down)) = studio(json!({})).await;
+    assert_eq!(list, ["title", "released", "added", "rating", "quality"]);
+    assert_eq!((now.as_str(), down), ("title", false));
+    assert_eq!(titles, "Kite Flyers, Moon Pie, Night Heron, Paper Lantern");
+    let newest = studio(json!({"sort": "released", "desc": "1"})).await.0;
+    let oldest = studio(json!({"sort": "released", "desc": "0"})).await.0;
+    assert_eq!(newest, "Night Heron, Moon Pie, Kite Flyers, Paper Lantern");
+    assert_eq!(oldest, "Paper Lantern, Kite Flyers, Moon Pie, Night Heron");
+    assert!(studio(json!({"sort": "rating"})).await.0.starts_with("Night Heron, Paper Lantern"));
+    assert!(studio(json!({"sort": "quality"})).await.0.starts_with("Night Heron"), "the 4K film first");
+    let network = page_on(&w, "web", "network", json!({"name": "Lantern TV"})).await;
+    assert_eq!(orders(&network, "filters").0.len(), 5);
+}
+
+#[tokio::test]
+async fn music_has_its_own_orders_and_views_of_the_songs() {
+    let w = world().await;
+    let (lamps, kites, album) = (w.ids.tracks[0], w.ids.tracks[1], w.ids.album);
+    let me = w.ask.viewer.clone();
+    let songs = async |more: Value| {
+        let mut source = json!({"type": "songs", "library": "3"});
+        source.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let got = ask_source(&w, &w.ask, source).await;
+        got.items.iter().map(|i| i.title.clone()).collect::<Vec<_>>()
+    };
+    // Nothing was played or liked yet.
+    for view in ["liked", "played", "recent"] {
+        assert!(songs(json!({"view": view})).await.is_empty(), "{view}");
+    }
+    let albums = async |sort: &str| {
+        let got = ask_source(&w, &w.ask, json!({"type": "albums", "library": "3", "sort": sort})).await;
+        got.items.iter().map(|i| i.title.clone()).collect::<Vec<_>>()
+    };
+    assert!(albums("played").await.is_empty(), "an album nobody played wasn't played last");
+    // One is heard twice, then the other once.
+    for (song, watched) in [(kites, true), (kites, false), (kites, true), (lamps, true)] {
+        let heard = ProgressInput { position_ms: 0, watched: Some(watched) };
+        w.library.save_progress(&me, song, heard).await.unwrap();
+    }
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE progress SET updated_at = item_id = ?1", [lamps])?;
+            tx.execute("UPDATE items SET runtime_ms = 1000 * id WHERE kind = 'track'", [])?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(songs(json!({"view": "played"})).await, ["Slow Kites", "Soft Lamps"]);
+    assert_eq!(songs(json!({"view": "recent"})).await, ["Soft Lamps", "Slow Kites"]);
+    assert_eq!(songs(json!({"sort": "title"})).await, ["Slow Kites", "Soft Lamps"]);
+    assert_eq!(
+        songs(json!({"sort": "album", "desc": true})).await,
+        ["Soft Lamps", "Slow Kites"],
+        "in the album's order"
+    );
+    let by_length = if lamps < kites { ["Soft Lamps", "Slow Kites"] } else { ["Slow Kites", "Soft Lamps"] };
+    assert_eq!(songs(json!({"sort": "length"})).await, by_length);
+    for sort in ["added", "artist", "year"] {
+        assert_eq!(songs(json!({"sort": sort})).await.len(), 2, "{sort}");
+    }
+    assert_eq!(albums("played").await, ["Quiet Rooms"]);
+    assert_eq!(albums("plays").await, ["Quiet Rooms"]);
+    assert_eq!(albums("artist").await.len(), 2);
+    let artists = ask_source(&w, &w.ask, json!({"type": "artists", "library": "3", "sort": "albums"})).await;
+    assert_eq!(
+        artists.items.len(),
+        ask_source(&w, &w.ask, json!({"type": "artists", "library": "3"})).await.items.len()
+    );
+    assert_ne!(album, 0);
+
+    // The page: a tab of songs with the views in it, each with its own list.
+    let page = async |params: Value| page_on(&w, "web", "library", params).await;
+    let albums = page(json!({"library": "3"})).await;
+    assert_eq!(orders(&albums, "albums-filters").0, ["title", "artist", "year", "added", "plays"]);
+    let artists = page(json!({"library": "3", "tab": "artists"})).await;
+    assert_eq!(orders(&artists, "artists-filters").0, ["title", "albums"]);
+    let all = page(json!({"library": "3", "tab": "songs"})).await;
+    assert_eq!(orders(&all, "all-songs-filters").0, ["added", "title", "artist", "album", "year", "length"]);
+    assert_eq!(orders(&all, "all-songs-filters").1, "added");
+    // A view is opened by its own name, and the tab that holds it opens with it.
+    let most = page(json!({"library": "3", "tab": "most-played"})).await.to_string();
+    assert!(most.contains("most-played-list") && most.contains("Slow Kites"), "{most}");
+    assert!(!most.contains("albums-grid"), "only the open tab is sent");
+    // An order of another tab's does nothing here.
+    let kept = page(json!({"library": "3", "tab": "albums", "sort": "length", "desc": "1"})).await;
+    assert!(outline(&kept).iter().any(|l| l.ends_with("Loud Rooms, Quiet Rooms")), "{:?}", outline(&kept));
+    let found = page(json!({"library": "3", "tab": "songs", "search": "kites"})).await.to_string();
+    assert!(found.contains("Slow Kites") && !found.contains("Soft Lamps"));
+}
+
+#[tokio::test]
+async fn an_administrator_arranges_the_categories_from_their_pages() {
+    let w = world().await;
+    let me = person(&w, "owner").await;
+    let list = async || {
+        let page = me.page("manage-categories", json!({"item": "1"})).await;
+        let got = ask_source(&w, &w.ask, json!({"type": "libraryCategories", "item": "1"})).await;
+        assert!(offers(&page).contains("categories.reset"));
+        got.items.iter().map(|i| (i.title.clone(), i.subtitle.clone())).collect::<Vec<_>>()
+    };
+    let names = |l: &[(String, String)]| l.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
+    let before = list().await;
+    assert!(before.len() > 2, "{before:?}");
+    let (first, last) = (before[0].0.clone(), before[before.len() - 1].0.clone());
+    let key = last.to_lowercase();
+    let at = json!({"item": "1", "name": key});
+    let page = me.page("manage-category", at.clone()).await;
+    assert!(offers(&page).contains("category.save") && page.to_string().contains(&last), "{page}");
+    let save = async |params: Value| {
+        let mut all = json!({"category": key});
+        all.as_object_mut().unwrap().extend(params.as_object().unwrap().clone());
+        me.page("manage-category", at.clone()).await;
+        me.does("manage-category", "category.save", json!("1"), all).await
+    };
+    // The whole form: another name, the first place, hidden.
+    let said = save(json!({"name": "Late nights", "place": "1", "hidden": true, "mergeInto": ""})).await;
+    assert_eq!(said["go"]["to"], "/manage/categories/1", "{said}");
+    let now = list().await;
+    assert_eq!(now[0], ("Late nights".to_owned(), "Hidden".to_owned()));
+    assert_eq!(now[1].0, first);
+    // Folded into another it has no row; it can be taken out again.
+    save(json!({"mergeInto": first.to_lowercase(), "hidden": false})).await;
+    let now = list().await;
+    assert_eq!(now.len(), before.len() - 1);
+    assert!(now.contains(&(first.clone(), "1 folded into it".to_owned())), "{now:?}");
+    let part =
+        ask_source(&w, &w.ask, json!({"type": "categoryParts", "item": "1", "name": first.to_lowercase()})).await;
+    assert_eq!(part.items.len(), 1);
+    save(json!({"mergeInto": ""})).await;
+    assert_eq!(list().await.len(), before.len());
+    // Into itself is said at the control.
+    me.page("manage-category", at.clone()).await;
+    let itself = json!({"category": key, "mergeInto": key});
+    let (status, said) = me.press("manage-category", "category.save", json!("1"), itself).await;
+    assert_eq!(status, 200);
+    assert!(said["errors"]["mergeInto"].is_string(), "{said}");
+    me.page("manage-categories", json!({"item": "1"})).await;
+    me.does("manage-categories", "categories.reset", json!("1"), json!({})).await;
+    assert_eq!(names(&list().await), names(&before));
+    // Nobody else is shown them.
+    let sprout = ask_for(viewer_of(&w.server, "Little").await, &[]);
+    assert!(ask_source(&w, &sprout, json!({"type": "libraryCategories", "item": "1"})).await.items.is_empty());
+}
+
+#[tokio::test]
+async fn a_persons_choices_are_switches_that_save_as_they_change() {
+    let w = world().await;
+    let me = person(&w, "owner").await;
+    let page = me.page("your-choices", json!({})).await;
+    assert!(offers(&page).contains("interface.save"), "{page}");
+    let value = async |name: &str| {
+        let got = ask_source(&w, &w.ask, json!({"type": "interface"})).await;
+        let row = got.items.into_iter().find(|i| i.id == name).unwrap();
+        row.control.unwrap().value.unwrap()
+    };
+    assert_eq!(value("keyLegend").await, true);
+    me.does("your-choices", "interface.save", Value::Null, json!({"values": {"keyLegend": false}})).await;
+    me.page("your-choices", json!({})).await;
+    me.does("your-choices", "interface.save", Value::Null, json!({"values": {"legalNotes": "folded"}})).await;
+    assert_eq!((value("keyLegend").await, value("legalNotes").await), (json!(false), json!("folded")));
+    assert_eq!(value("posterTilt").await, true);
 }

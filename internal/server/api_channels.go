@@ -29,6 +29,11 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/livetv"
 )
 
+// maxLogoBytes and logoTypes are what a channel's logo sent here may be.
+const maxLogoBytes = 2 << 20
+
+var logoTypes = map[string]string{"png": "image/png", "jpeg": "image/jpeg"}
+
 // TV channels: the library channels' API, the guide shared with tuner
 // channels, and tuning in. See docs/CHANNELS.md.
 

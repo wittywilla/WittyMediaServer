@@ -167,6 +167,7 @@ impl App {
                 secure: false,
                 proxied: false,
             },
+            home_host: None,
             token: None,
             page: None,
             last_event: None,
@@ -190,7 +191,7 @@ impl App {
         let backend: Arc<dyn Backend> = Arc::new(self.clone());
         let admin = Admin::new(backend.clone());
         let people = People::new(backend.clone());
-        let mut builder = crate::library_screens(&self.core, &self.library, &self.scan)
+        let mut builder = self.page_screens()
             .pages(admin.clone())
             .pages(PeoplePages::you(backend.clone()))
             .pages(PeoplePages::profiles(backend));

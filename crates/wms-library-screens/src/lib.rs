@@ -10,6 +10,8 @@ mod sources;
 mod titles;
 pub mod transcode;
 
+pub use shown::{encode, kinds_for};
+
 use std::sync::Arc;
 
 use wms_core::Core;
@@ -37,12 +39,19 @@ pub trait WatchLookup: std::fmt::Debug + Send + Sync {
     fn offers<'a>(&'a self, target: wms_library::ListingTarget) -> BoxFuture<'a, Option<(String, Vec<WatchOffer>)>>;
 }
 
+/// Whether a library is being scanned, which only the server's scan knows.
+pub trait Scanning: std::fmt::Debug + Send + Sync {
+    /// Whether a scan of this library is queued or under way.
+    fn scanning(&self, library: i64) -> bool;
+}
+
 /// What answers for the library.
 #[derive(Debug, Clone)]
 pub struct LibrarySources {
     pub(crate) library: Library,
     pub(crate) core: Core,
     pub(crate) watch: Option<Arc<dyn WatchLookup>>,
+    pub(crate) scanning: Option<Arc<dyn Scanning>>,
 }
 
 /// A failure of the library, told to the page without the details: they are for the log.
@@ -59,13 +68,20 @@ pub(crate) fn failed(error: wms_library::Error) -> SourceError {
 impl LibrarySources {
     /// Answers for this library, for people of this server's rules.
     pub fn new(library: Library, core: Core) -> LibrarySources {
-        LibrarySources { library, core, watch: None }
+        LibrarySources { library, core, watch: None, scanning: None }
     }
 
     /// Says how to ask where a title can be watched. Without it `watchOptions` is empty.
     #[must_use]
     pub fn with_watch(mut self, watch: Arc<dyn WatchLookup>) -> LibrarySources {
         self.watch = Some(watch);
+        self
+    }
+
+    /// Says how to tell whether a library is being scanned. Without it, none is.
+    #[must_use]
+    pub fn with_scanning(mut self, scanning: Arc<dyn Scanning>) -> LibrarySources {
+        self.scanning = Some(scanning);
         self
     }
 

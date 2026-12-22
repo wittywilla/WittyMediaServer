@@ -6,6 +6,7 @@
 #![allow(dead_code, clippy::unwrap_used)]
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use bytes::Bytes;
 use http::{Request, Response, StatusCode, header};
@@ -222,13 +223,26 @@ impl Server {
         Server::start_opts(Opts { scanning: true, tools, offline_look: Some(look), ..Opts::default() }).await
     }
 
+    /// With these data sources answering pages.
+    pub async fn start_with_sources(sources: Vec<Arc<dyn wms_screens::Source>>) -> Server {
+        Server::start_opts(Opts { sources, ..Opts::default() }).await
+    }
+
+    /// With these pages' titles and data sources.
+    pub async fn start_with_titles(
+        titles: Arc<dyn wms_screens::Titles>,
+        sources: Vec<Arc<dyn wms_screens::Source>>,
+    ) -> Server {
+        Server::start_opts(Opts { sources, titles: Some(titles), ..Opts::default() }).await
+    }
+
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
     }
 
     /// Reaching a transcode manager through `transport`.
-    pub async fn start_managing(transport: std::sync::Arc<dyn wms_play::convert::manager::Transport>) -> Server {
+    pub async fn start_managing(transport: Arc<dyn wms_play::convert::manager::Transport>) -> Server {
         Server::start_opts(Opts { manager: Some(transport), ..Opts::default() }).await
     }
 
@@ -334,6 +348,8 @@ impl Server {
             closed,
             bare,
             checkers,
+            sources,
+            titles,
         } = opts;
         let turn = tools.is_some().then(Turn::take);
         let folder = tempfile::tempdir().unwrap();
@@ -470,6 +486,13 @@ impl Server {
         };
         if let Some(idle) = idle {
             app = app.playback_idle(idle);
+        }
+        if !sources.is_empty() {
+            let mut screens = sources.into_iter().fold(wms_screens::Screens::builder(core.clone()), |b, s| b.source(s));
+            if let Some(titles) = titles {
+                screens = screens.titles(titles);
+            }
+            app = app.screens(screens.build());
         }
         let app = build(app);
         let limits = app.connections();
@@ -760,7 +783,7 @@ pub async fn bare_app(core: Core, db: Db, folder: &std::path::Path, instance: &s
         pacing: wms_metadata::config::Pacing::off(),
         ..Default::default()
     };
-    let fetch = std::sync::Arc::new(wms_metadata::FixtureFetch::default());
+    let fetch = Arc::new(wms_metadata::FixtureFetch::default());
     let scan = wms_http::Scan::build(core.clone(), library.clone(), folder, &folder.join("artwork"), fetch, None, base);
     App::new(core, library, folder.join("logos"), instance.into(), network, scan)
 }
@@ -834,7 +857,7 @@ struct Opts {
     small: bool,
     roomy: bool,
     offline_look: Option<std::time::Duration>,
-    manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
+    manager: Option<Arc<dyn wms_play::convert::manager::Transport>>,
     module_command: Option<Vec<String>>,
     /// Remote access is off, as on a new server.
     closed: bool,
@@ -842,4 +865,8 @@ struct Opts {
     bare: bool,
     /// The modules that check discs, for WittyDiagnoser.
     checkers: Option<std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>>,
+    /// Data sources answering pages, in place of the library's.
+    sources: Vec<Arc<dyn wms_screens::Source>>,
+    /// What the pages are about, with `sources`.
+    titles: Option<Arc<dyn wms_screens::Titles>>,
 }

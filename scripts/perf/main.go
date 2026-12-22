@@ -651,7 +651,7 @@ func (s *server) waitScan(sc *Scan, before vars, t0 time.Time, was int64) {
 // routes asks each route in turn, one request at a time, so that what the process
 // allocates meanwhile is that route's.
 func (s *server) routes() []Route {
-	paths := []string{"/api/status", "/api/me", "/api/libraries", "/api/home", "/api/sdui/pages/home", "/api/settings", "/api/modules", "/api/system", "/api/media-types", "/api/views", "/api/prefs",
+	paths := []string{"/api/status", "/api/me", "/api/libraries", "/api/home", "/api/settings", "/api/modules", "/api/system", "/api/media-types", "/api/views", "/api/prefs",
 		"/api/items?search=film&limit=60", "/api/shows?search=film", "/api/items?search=zzzz&limit=60", "/api/channels/suggestions"}
 	_, b := s.call("GET", "/api/libraries", nil)
 	var ls []struct {
@@ -661,7 +661,7 @@ func (s *server) routes() []Route {
 	_ = json.Unmarshal(b, &ls)
 	for _, l := range ls {
 		q := "?library=" + strconv.FormatInt(l.ID, 10)
-		paths = append(paths, "/api/sdui/pages/library?library="+strconv.FormatInt(l.ID, 10), "/api/items"+q+"&limit=60", "/api/items"+q+"&limit=60&sort=added&desc=1", "/api/items"+q+"&search=a&limit=60", "/api/genres"+q)
+		paths = append(paths, "/api/items"+q+"&limit=60", "/api/items"+q+"&limit=60&sort=added&desc=1", "/api/items"+q+"&search=a&limit=60", "/api/genres"+q)
 		switch l.Type {
 		case "movies", "anime", "videos", "musicvideos", "commercials":
 			paths = append(paths, "/api/browse"+q, "/api/browse/shelves"+q, "/api/browse/facets"+q)

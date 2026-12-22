@@ -54,6 +54,7 @@ async fn identify(cx: Cx, f: Identify) -> Result<Identified, Problem> {
             title: Some("Quiet Quay".into()),
             group: Some("quiet-quay".into()),
             files: vec![format!("{stem}.CUE")],
+            ..Default::default()
         }),
         // A sheet looks like a thing of its own until its disc says otherwise.
         (_, "cue") => Ok(Identified { claim: true, kind: Some("sheet".into()), ..Default::default() }),

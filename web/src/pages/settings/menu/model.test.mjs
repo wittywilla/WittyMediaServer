@@ -5,9 +5,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { holds, menuGroups, rowFor, rowLevel, rowSummary } from './model.ts'
 
-const read = (f) => JSON.parse(readFileSync(new URL('../../../../../pkg/sdui/data/' + f, import.meta.url), 'utf8'))
-const menu = read('settingsmenu.json')
-const tv = read('tvlevels.json')
+const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8'))
+const menu = read('./settingsmenu.json')
+const tv = read('../../../tvmode/tvlevels.json')
 const who = (over = {}) => ({
   admin: true, adult: true, tv: false, twoStep: true, games: true, app: false, servers: false, fromAway: false,
   looks: true, layoutEditor: true, moduleSettings: true, remote: true, parties: true, off: new Set(), ...over,

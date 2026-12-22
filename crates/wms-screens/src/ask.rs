@@ -61,11 +61,6 @@ pub(crate) fn library_kind(kind: LibraryKind) -> &'static str {
     kind.word()
 }
 
-/// The look in force: the first of the catalogue's. Choosing one comes with `PUT /looks/current`.
-pub(crate) fn look() -> Option<&'static ws::Experience> {
-    ws::catalogue::catalogue().experiences.iter().min_by_key(|e| e.order)
-}
-
 /// The device's profile: a television's 4K one when its window is that many pixels across.
 fn layout(ask: &Ask) -> ws::Layout {
     let pixels = ask.width * ask.scale_percent / 100;
@@ -97,7 +92,7 @@ pub(crate) fn context<'a>(ask: &Ask, settings: &Settings, libraries: &[Library])
         cannot: FEATURES.into_iter().filter(|f| !ask.viewer.limits.can(*f)).map(|f| f.word().to_owned()).collect(),
         library_kinds: kinds,
         now: wms_settings::clock::now(),
-        can_personalise: wms_core::may_arrange(&ask.viewer),
+        can_personalise: settings.page_personalisation && wms_core::may_arrange(&ask.viewer),
         base_path: "/api/v2".into(),
         source: "builtin".into(),
         ..ws::RenderContext::default()

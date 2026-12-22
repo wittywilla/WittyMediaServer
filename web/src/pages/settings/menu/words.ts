@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 import { tk } from '../../../i18n'
 
-// The words of the server's settings menu (pkg/sdui/data/settingsmenu.json), written out so the translation check
+// The words of the server's settings menu (web/src/pages/settings/menu/settingsmenu.json), written out so the translation check
 // finds them; the menu shows them with tx(). model.test.mjs checks this list against the menu.
 export const SETTINGS_MENU_WORDS = [
   tk('Account'),

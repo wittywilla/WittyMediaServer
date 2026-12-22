@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use witty_screens::{self as ws, Props, PropsExt};
-use wms_library::{Browse, BrowseSort, Found, ItemKind};
+use wms_library::{Browse, BrowseSort, Found, ItemKind, WatchBy, WatchQuery};
 use wms_screens::Ask;
 
 use crate::shown::{Shown, encode, kinds_for};
@@ -54,6 +54,8 @@ pub(crate) const TYPES: &[&str] = &[
     "markers",
     "search",
     "recentSearches",
+    "savedView",
+    "statistics",
 ];
 
 /// The groups a search's results come in, as (key, label, kinds, the kinds of library they are in, when it is not any).
@@ -126,12 +128,18 @@ fn want(req: &ws::SourceRequest) -> usize {
 
 fn sort_of(word: &str) -> BrowseSort {
     match word {
-        "added" | "played" => BrowseSort::Added,
-        "newest" | "year" => BrowseSort::Newest,
+        "added" => BrowseSort::Added,
+        "played" => BrowseSort::Played,
+        "plays" => BrowseSort::Plays,
+        "albums" => BrowseSort::Albums,
+        "album" => BrowseSort::Album,
+        "length" => BrowseSort::Length,
+        "newest" | "released" | "year" => BrowseSort::Newest,
         "oldest" => BrowseSort::Oldest,
         "rating" => BrowseSort::Rating,
         "shuffle" => BrowseSort::Shuffle,
-        "author" | "artist" => BrowseSort::Artist,
+        "quality" => BrowseSort::Quality,
+        "author" | "creator" | "artist" => BrowseSort::Artist,
         "series" => BrowseSort::Series,
         _ => BrowseSort::Title,
     }
@@ -139,20 +147,45 @@ fn sort_of(word: &str) -> BrowseSort {
 
 /// A shuffle that changes every hour, day or week, and differs for each profile.
 fn seed(reshuffle: &str, ask: &Ask) -> i64 {
-    let hours = jiff::Timestamp::now().as_second() / 3600;
+    seed_at(reshuffle, jiff::Timestamp::now().as_second(), ask.viewer.account.id)
+}
+
+/// The shuffle of a moment, in seconds since 1970.
+fn seed_at(reshuffle: &str, second: i64, account: i64) -> i64 {
+    let hours = second / 3600;
     let step = match reshuffle {
         "hourly" => hours,
         "weekly" => hours / 24 / 7,
         _ => hours / 24,
     };
-    step + ask.viewer.account.id
+    step + account
+}
+
+/// Whether a source has this order: the catalogue says which a source of music has.
+fn has_sort(source: &str, sort: &str) -> bool {
+    !matches!(source, "albums" | "artists" | "songs")
+        || ws::source(source)
+            .and_then(|s| s.params.iter().find(|p| p.name == "sort"))
+            .is_some_and(|p| p.options.iter().any(|o| o.value == sort))
 }
 
 /// Words the filters of a page say, over the source's own: the page's filter bar wins.
 fn merged(source: &Props, filter: &std::collections::BTreeMap<String, String>) -> Props {
     let mut all = source.clone();
     for (k, v) in filter {
+        // An order the source doesn't have is another tab's of the page: its own stands.
+        if k == "sort" && !has_sort(source.text("type"), v) {
+            continue;
+        }
         all.insert(k.clone(), serde_json::Value::String(v.clone()));
+    }
+    // The page says which way the list runs (1 is descending); a source says whether its order is turned around.
+    if let Some(way) = filter.get("desc") {
+        let falls = matches!(
+            all.text("sort"),
+            "added" | "played" | "plays" | "albums" | "released" | "newest" | "year" | "rating" | "quality"
+        );
+        all.insert("desc".into(), ((way == "1") != falls).into());
     }
     all
 }
@@ -187,6 +220,7 @@ impl LibrarySources {
             "books" => Box::pin(self.books(ask, req)),
             "formats" => Box::pin(self.formats(ask, req)),
             "albums" | "artists" => Box::pin(self.music(ask, req, kind.clone())),
+            "songs" => Box::pin(self.songs(ask, req)),
             "tracks" => Box::pin(self.tracks(ask, req)),
             "continuePlaying" => Box::pin(async { Ok(ws::SourceResult::default()) }),
             "credits" => Box::pin(self.credits(ask, req)),
@@ -199,6 +233,8 @@ impl LibrarySources {
                 Ok(cut(vec![field_row()], &ws::SourceRequest { limit: 1, ..ws::SourceRequest::default() }))
             }),
             "year" => Box::pin(self.year(ask, req)),
+            "savedView" => Box::pin(self.saved_view(ask, req)),
+            "statistics" => Box::pin(self.statistics(ask, req)),
             "creators" => Box::pin(self.creators(ask, req)),
             "comments" => Box::pin(self.comments(ask, req)),
             "markers" => Box::pin(self.markers(ask, req)),
@@ -415,18 +451,24 @@ impl LibrarySources {
             tag: text("tag"),
             film_series: text("series"),
             service: text("service"),
+            audio: text("audio"),
+            subtitles: text("subtitle"),
+            audio_format: text("audioFormat"),
+            edition: text("edition"),
+            reading: text("reading"),
+            format: text("format"),
             content: text("content"),
             resolution: text("resolution"),
             year: number(&all, "year"),
             decade: number(&all, "decade"),
-            min_rating: Some(all.int("minRating", 0) as f64).filter(|r| *r > 0.0),
+            min_rating: Some(all.loose_int("minRating") as f64).filter(|r| *r > 0.0),
             watched: match all.text("watched") {
                 "yes" => Some(true),
                 "no" => Some(false),
                 _ => None,
             },
             sort: sort_of(all.text("sort")),
-            descending: all.flag("desc", false) || all.text("desc") == "1",
+            descending: all.flag("desc", false),
             seed: seed("daily", ask),
             offset: req.offset,
             limit: want(&req),
@@ -439,6 +481,18 @@ impl LibrarySources {
             };
             query.library = Some(id);
             query.kinds = kinds_for(kind);
+        }
+        // What the page's own source holds, then what the filter bar chose of it.
+        match all.text("kind") {
+            "video" => {
+                query.kinds = vec![ItemKind::Movie, ItemKind::Video];
+                query.on_disc = Some(wms_library::OnDisc::No);
+            }
+            "dvd" => query.on_disc = Some(wms_library::OnDisc::Dvd),
+            "bluray" => query.on_disc = Some(wms_library::OnDisc::Bluray),
+            "disc" => query.on_disc = Some(wms_library::OnDisc::Any),
+            "show" => query.kinds = vec![ItemKind::Show],
+            _ => {}
         }
         match all.text("titles") {
             "video" => query.kinds = vec![ItemKind::Movie, ItemKind::Video],
@@ -566,19 +620,59 @@ impl LibrarySources {
         req: ws::SourceRequest,
         kind: String,
     ) -> Result<ws::SourceResult, ws::SourceError> {
-        let Some((library, _)) = self.library_of(ask, &req.source).await else {
+        let all = merged(&req.source, &req.filter);
+        let Some((library, _)) = self.library_of(ask, &all).await else {
             return Ok(ws::SourceResult::default());
         };
         let artists = kind == "artists";
-        let text = |key: &str| Some(req.source.text(key).to_owned()).filter(|t| !t.is_empty());
-        let exclude = ask.params.get("item").and_then(|s| s.parse().ok());
+        let text = |key: &str| Some(all.text(key).to_owned()).filter(|t| !t.is_empty());
+        // An album's own page doesn't list it again, whether it was opened by its number or by its names.
+        let mut exclude = ask.params.get("item").and_then(|s| s.parse().ok());
+        if let (None, false, Some(album)) = (exclude, artists, ask.params.get("album")) {
+            let by = ask.params.get("artist").map(String::as_str);
+            let own = self.library.named(&ask.viewer, library, ItemKind::Album, album, by).await;
+            exclude = own.ok().map(|a| a.id);
+        }
+        let sort = sort_of(all.text_or("sort", if artists { "title" } else { "added" }));
         let query = Browse {
             library: Some(library),
             kinds: vec![if artists { ItemKind::Artist } else { ItemKind::Album }],
             artist: text("artist"),
             genre: text("genre"),
-            sort: if artists { BrowseSort::Title } else { sort_of(req.source.text_or("sort", "added")) },
+            search: text("search"),
+            sort,
+            descending: all.flag("desc", false),
+            // What was never played has no place among what was.
+            played: matches!(sort, BrowseSort::Played | BrowseSort::Plays),
             exclude,
+            offset: req.offset,
+            limit: want(&req),
+            ..Browse::default()
+        };
+        self.browsed(ask, query, &req).await
+    }
+
+    /// A music library's songs: every one, those the person liked, and what they play.
+    async fn songs(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let all = merged(&req.source, &req.filter);
+        let Some((library, _)) = self.library_of(ask, &all).await else { return Ok(ws::SourceResult::default()) };
+        let text = |key: &str| Some(all.text(key).to_owned()).filter(|t| !t.is_empty());
+        let view = all.text_or("view", "all");
+        let own = match view {
+            "played" => Some(BrowseSort::Plays),
+            "recent" => Some(BrowseSort::Played),
+            "newest" => Some(BrowseSort::Added),
+            _ => None,
+        };
+        let query = Browse {
+            library: Some(library),
+            kinds: vec![ItemKind::Track],
+            genre: text("genre"),
+            search: text("search"),
+            liked: view == "liked",
+            played: matches!(view, "played" | "recent"),
+            sort: own.unwrap_or_else(|| sort_of(all.text_or("sort", "added"))),
+            descending: own.is_none() && all.flag("desc", false),
             offset: req.offset,
             limit: want(&req),
             ..Browse::default()
@@ -778,18 +872,72 @@ impl LibrarySources {
         Ok(cut(all, &req))
     }
 
+    /// What one of the viewer's saved views finds now: its filter, over the library it is of.
+    async fn saved_view(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let Some(id) = number(&req.source, "view") else { return Ok(ws::SourceResult::default()) };
+        let views = self.core.saved_views(&ask.viewer).await.map_err(|e| ws::SourceError::Failed(e.to_string()))?;
+        let Some(view) = views.into_iter().find(|v| v.id == id) else { return Ok(ws::SourceResult::default()) };
+        // It keeps the words of the page it was saved from.
+        let mut source = Props::new();
+        source.insert("library".into(), view.library.to_string().into());
+        self.browse(ask, ws::SourceRequest { source, filter: view.filter.into_iter().collect(), ..req }).await
+    }
+
+    /// What had the most time: titles, shows or libraries, each saying how long.
+    async fn statistics(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
+        let days = match req.source.text_or("period", "month") {
+            "week" => 7,
+            "year" => 365,
+            "all" => 0,
+            _ => 30,
+        };
+        let by = match req.source.text_or("stat", "titles") {
+            "shows" => WatchBy::Show,
+            "libraries" => WatchBy::Library,
+            _ => WatchBy::Title,
+        };
+        let first = jiff::Zoned::now().date().checked_sub(jiff::Span::new().days(days)).ok().filter(|_| days > 0);
+        let query = WatchQuery {
+            // Everyone's is an administrator's to see; anyone else asking gets nothing.
+            account: (req.source.text("who") != "everyone").then_some(ask.viewer.account.id),
+            by,
+            from_day: first.map_or(0, wms_library::day_number),
+            library: number(&req.source, "library"),
+            limit: u32::try_from(req.offset + want(&req) + 1).unwrap_or(500),
+        };
+        let totals = self.library.most_watched(&ask.viewer, query).await.map_err(failed)?;
+        let mut all = Vec::with_capacity(totals.len());
+        if by == WatchBy::Library {
+            let mut whole = ws::SourceRequest { offset: 0, limit: usize::MAX - 1, ..req.clone() };
+            whole.source.remove("kind");
+            let libraries = self.libraries(ask, whole).await?.items;
+            for t in totals {
+                let id = format!("lib{}", t.id);
+                if let Some(library) = libraries.iter().find(|l| l.id == id) {
+                    all.push(ws::Item { subtitle: hours(t.seconds), ..library.clone() });
+                }
+            }
+        } else {
+            let mut found = Vec::with_capacity(totals.len());
+            let mut times = Vec::with_capacity(totals.len());
+            for t in totals {
+                // One that went since it was counted is left out.
+                if let Ok(item) = self.library.item(&ask.viewer, t.id).await {
+                    found.push(item);
+                    times.push(t.seconds);
+                }
+            }
+            let shown = self.shown(ask).items(found).await.map_err(failed)?;
+            all.extend(shown.into_iter().zip(times).map(|(i, t)| ws::Item { subtitle: hours(t), ..i }));
+        }
+        Ok(cut(all, &req))
+    }
+
     /// The viewer's year: the headline numbers, or the top of one part of it.
     async fn year(&self, ask: &Ask, req: ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let year =
             Some(req.source.int("year", 0)).filter(|y| *y > 0).unwrap_or_else(|| i64::from(jiff::Zoned::now().year()));
         let review = self.library.year_in_review(&ask.viewer, year).await.map_err(failed)?;
-        let hours = |sec: f64| {
-            if sec >= 36_000.0 {
-                format!("{:.0} hr", sec / 3600.0)
-            } else {
-                runtime_words(sec as i64).unwrap_or_default()
-            }
-        };
         let top = |list: &[wms_library::ReviewEntry], icon: &str| -> Vec<ws::Item> {
             list.iter()
                 .enumerate()
@@ -843,15 +991,39 @@ impl LibrarySources {
         let query =
             wms_library::CreatorQuery { library: None, search: None, subscribed: req.source.flag("subscribed", false) };
         let list = self.library.creators(&ask.viewer, query).await.map_err(failed)?;
+        let one = number(&req.source, "item");
+        // A guest follows nobody.
+        let follows = ask.viewer.account.role != wms_core::Role::Guest;
         let all = list
             .into_iter()
-            .map(|c| ws::Item {
-                id: c.id.to_string(),
-                kind: "person".into(),
-                subtitle: format!("{} videos", c.videos),
-                route: format!("/item/{}", c.id),
-                title: c.name,
-                ..ws::Item::default()
+            .filter(|c| one.is_none_or(|id| id == c.id))
+            .map(|c| {
+                let mut images = std::collections::BTreeMap::new();
+                if c.has_avatar {
+                    images.insert("square".to_owned(), format!("/api/v2/creators/{}/art/avatar", c.id));
+                }
+                let videos = format!("{} video{}", c.videos, if c.videos == 1 { "" } else { "s" });
+                let subtitle = [videos, c.platform].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>();
+                ws::Item {
+                    id: c.id.to_string(),
+                    kind: "person".into(),
+                    subtitle: subtitle.join(" \u{b7} "),
+                    icon: "user".into(),
+                    overview: c.description,
+                    images,
+                    // Its own page doesn't lead to itself.
+                    route: if one.is_some() { String::new() } else { format!("/creator/{}", c.id) },
+                    trailing: if follows { "Subscribe".into() } else { String::new() },
+                    action: follows
+                        .then(|| ws::Action::command("creator.subscribe", c.id.to_string()).with("on", !c.subscribed)),
+                    control: follows.then(|| ws::Control {
+                        kind: "switch".into(),
+                        value: Some(serde_json::Value::Bool(c.subscribed)),
+                        ..ws::Control::default()
+                    }),
+                    title: c.name,
+                    ..ws::Item::default()
+                }
             })
             .collect();
         Ok(cut(all, &req))
@@ -862,15 +1034,27 @@ impl LibrarySources {
         let asked = u32::try_from(want(&req)).unwrap_or(50);
         let offset = u32::try_from(req.offset).unwrap_or(0);
         let (found, total) = self.library.comments(&ask.viewer, id, asked, offset).await.map_err(failed)?;
+        let me = &ask.viewer;
         let items: Vec<ws::Item> = found
             .into_iter()
-            .map(|c| ws::Item {
-                id: c.id.to_string(),
-                kind: "view".into(),
-                title: c.author,
-                subtitle: c.body,
-                icon: "comment".into(),
-                ..ws::Item::default()
+            .map(|c| {
+                // Its writer, or an administrator, may take it away.
+                let mine = me.is_admin() || c.account_id == Some(me.account.id);
+                let action = mine.then(|| {
+                    let mut delete = ws::Action::command("comment.delete", c.id.to_string());
+                    delete.confirm = "Delete this comment?".into();
+                    delete
+                });
+                ws::Item {
+                    id: c.id.to_string(),
+                    kind: "view".into(),
+                    title: c.author,
+                    subtitle: c.body,
+                    icon: "comment".into(),
+                    trailing: if mine { "Delete".into() } else { String::new() },
+                    action,
+                    ..ws::Item::default()
+                }
             })
             .collect();
         let total = usize::try_from(total).unwrap_or(0);
@@ -929,7 +1113,7 @@ impl LibrarySources {
         let mut query = Browse {
             search: Some(term.clone()),
             year: number(&all, "year"),
-            min_rating: Some(all.int("minRating", 0) as f64).filter(|r| *r > 0.0),
+            min_rating: Some(all.loose_int("minRating") as f64).filter(|r| *r > 0.0),
             sort: BrowseSort::Title,
             offset: req.offset,
             limit: want(&req),
@@ -1140,17 +1324,14 @@ pub(crate) fn collection_card(c: &wms_library::Collection) -> ws::Item {
     }
 }
 
-/// A length as the pages write it: 1 h 38 min.
+/// Time watched as the pages write it.
+fn hours(seconds: f64) -> String {
+    if seconds >= 36_000.0 { format!("{:.0} hr", seconds / 3600.0) } else { ws::format_runtime(seconds) }
+}
+
+/// A length as every card writes it: 1 hr 38 min.
 pub(crate) fn runtime_words(seconds: i64) -> Option<String> {
-    if seconds <= 0 {
-        return None;
-    }
-    let minutes = (seconds + 30) / 60;
-    Some(match (minutes / 60, minutes % 60) {
-        (0, m) => format!("{m} min"),
-        (h, 0) => format!("{h} h"),
-        (h, m) => format!("{h} h {m} min"),
-    })
+    Some(ws::format_runtime(seconds as f64)).filter(|w| !w.is_empty())
 }
 
 /// A size in bytes as the pages write it.
@@ -1168,5 +1349,34 @@ fn clock(ms: i64) -> String {
         format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
     } else {
         format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pages_way_is_the_way_the_list_runs() {
+        let source = Props::from_iter([("sort".to_owned(), "released".into())]);
+        let turned = |filter: &[(&str, &str)]| {
+            let filter = filter.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+            merged(&source, &filter).flag("desc", false)
+        };
+        assert!(!turned(&[]) && !turned(&[("desc", "1")]) && turned(&[("desc", "0")]), "a date starts with the latest");
+        assert!(!turned(&[("sort", "title"), ("desc", "0")]) && turned(&[("sort", "title"), ("desc", "1")]));
+    }
+
+    #[test]
+    fn a_shuffle_stays_for_its_hour_day_or_week() {
+        const HOUR: i64 = 3600;
+        // The start of a week as the shuffle counts them.
+        let start = 2_900 * 7 * 24 * HOUR;
+        for (word, lasts) in [("hourly", HOUR), ("daily", 24 * HOUR), ("", 24 * HOUR), ("weekly", 7 * 24 * HOUR)] {
+            let first = seed_at(word, start, 1);
+            assert_eq!(seed_at(word, start + lasts - 1, 1), first, "{word:?} stays until its time is up");
+            assert_ne!(seed_at(word, start + lasts, 1), first, "{word:?} changes then");
+            assert_ne!(seed_at(word, start, 2), first, "{word:?} differs for each profile");
+        }
     }
 }

@@ -26,7 +26,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/hls"
 	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/livetv"
-	"github.com/wittywilla/wittymediaserver/internal/themes"
 )
 
 // testServer is a real server with its own data folder, no FFmpeg, and a
@@ -63,7 +62,7 @@ func newTestServerAt(t *testing.T, dir string, tools *ffmpeg.Tools) *testServer 
 		Cfg: &config.Config{DataDir: dir, ImagesDir: filepath.Join(dir, "images"), CacheDir: filepath.Join(dir, "cache"), MaxTranscode: 2}, DB: d, Log: log, Tools: tools, Store: store,
 		Scanner: library.NewScanner(store, tools, filepath.Join(dir, "cache"), func() string { return "" }, log),
 		Auth:    &auth.Service{DB: d}, HLS: h,
-		Themes: &themes.Manager{Dir: filepath.Join(dir, "themes")}, Web: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, Version: "test",
+		Web: fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, Version: "test",
 	}
 	s.Scanner.ImagesDir = s.Cfg.ImagesDir // as the server's own start has it
 	t.Cleanup(s.Close)                    // before the database closes: work a request started may still be using it

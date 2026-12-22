@@ -21,8 +21,13 @@ http-body-util.workspace = true
 http.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+# The server's addresses on the home network, for a television's QR code.
+if-addrs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The query of a saved view's link.
+url.workspace = true
+sha2.workspace = true
 socket2.workspace = true
 jiff.workspace = true
 wms-notify.workspace = true
@@ -52,6 +57,7 @@ wms-modules.workspace = true
 wms-pictures.workspace = true
 wms-scan.workspace = true
 wms-screens.workspace = true
+# The SVG cleaner and the picture sniffer, for the server's logo.
 witty-screens.workspace = true
 wms-remote.workspace = true
 wms-together.workspace = true

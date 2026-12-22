@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { specFor, specFromWire } from './layoutSpecs.ts'
 
-const table = JSON.parse(readFileSync(fileURLToPath(new URL('../../../pkg/sdui/conformance/experience-wire-table.json', import.meta.url)), 'utf8'))
+const table = JSON.parse(readFileSync(fileURLToPath(new URL('./experience-wire-table.json', import.meta.url)), 'utf8'))
 
 test('every experience in the server\'s wire table has a wireframe on every form factor', () => {
   assert.ok(table.experiences.length >= 14)

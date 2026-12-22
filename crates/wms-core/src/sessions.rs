@@ -560,8 +560,12 @@ impl Core {
         Ok(())
     }
 
-    /// Signs the account out everywhere except on the device asking, and says how many it ended.
+    /// Signs the account out everywhere except on the device asking, and says how many it ended. A child's account
+    /// that's kept on its device can't.
     pub async fn sign_out_others(&self, viewer: &Viewer) -> Result<usize, Error> {
+        if self.kept(viewer).await? {
+            return Err(Error::PinNeeded);
+        }
         let (account, session) = (viewer.account.id, viewer.session);
         let write = self.inner.db.write(move |tx| {
             let ids: Vec<i64> = tx

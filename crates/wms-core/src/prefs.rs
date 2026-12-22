@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Core, Error, Viewer,
+    Core, Error, Role, Viewer,
     events::Change,
     now,
     settings::{OWNER_CONTACT, OWNER_NOTICE},
@@ -23,8 +23,11 @@ pub const WHATS_NEW_HIDDEN: &str = "whatsNewHidden.";
 /// Prefix of an account's streaming choices; the account's id follows.
 pub const STREAMING: &str = "streaming.";
 
+/// Prefix of what an account chose about how the app looks, on every device; the account's id follows.
+pub const INTERFACE: &str = "interface.";
+
 /// Every prefix an account has rows under, so they go when the account does.
-const ACCOUNT_ROWS: [&str; 2] = [WHATS_NEW_HIDDEN, STREAMING];
+const ACCOUNT_ROWS: [&str; 3] = [WHATS_NEW_HIDDEN, STREAMING, INTERFACE];
 
 /// That the legal notice was read.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,7 +141,7 @@ impl Core {
         Ok(ack)
     }
 
-    /// One of the account's own choices: `prefix` is [`WHATS_NEW_HIDDEN`] or [`STREAMING`].
+    /// One of the account's own choices: `prefix` is [`WHATS_NEW_HIDDEN`], [`STREAMING`] or [`INTERFACE`].
     pub async fn my_choice(&self, viewer: &Viewer, prefix: &'static str) -> Result<Option<String>, Error> {
         let key = format!("{prefix}{}", viewer.account.id);
         self.inner.db.read(move |c| get(c, &key)).await
@@ -150,6 +153,29 @@ impl Core {
         self.inner.db.write(move |tx| set(tx, &format!("{prefix}{account}"), &value)).await?;
         self.tell(Change::Me(account));
         Ok(())
+    }
+
+    /// Changes one of the account's own choices from what is kept, so two devices never undo each other's change.
+    pub async fn change_my_choice(
+        &self,
+        viewer: &Viewer,
+        prefix: &'static str,
+        change: impl FnOnce(Option<String>) -> Result<String, Error> + Send + 'static,
+    ) -> Result<String, Error> {
+        // A guest's account is whoever is visiting, so it keeps nothing.
+        if viewer.account.role == Role::Guest {
+            return Err(Error::NotAllowed("A guest can't keep choices."));
+        }
+        let account = viewer.account.id;
+        let write = self.inner.db.write(move |tx| {
+            let key = format!("{prefix}{account}");
+            let value = change(get(tx, &key)?)?;
+            set(tx, &key, &value)?;
+            Ok::<_, Error>(value)
+        });
+        let value = write.await?;
+        self.tell(Change::Me(account));
+        Ok(value)
     }
 }
 

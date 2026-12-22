@@ -134,7 +134,7 @@ func TestPostUpdateGate(t *testing.T) {
 	ts, _, adminTok, userTok := updatedServer(t)
 	// Everyone but an administrator gets the plain 503 on every app route.
 	for _, tok := range []string{userTok, ""} {
-		for _, path := range []string{"/api/libraries", "/api/v1/libraries", "/api/sdui/pages/home", "/api/settings", "/api/modules", "/api/modulestore"} {
+		for _, path := range []string{"/api/libraries", "/api/v1/libraries", "/api/home", "/api/settings", "/api/modules", "/api/modulestore"} {
 			w := ts.do(t, "GET", path, tok, nil)
 			var b map[string]string
 			_ = json.Unmarshal(w.Body.Bytes(), &b)

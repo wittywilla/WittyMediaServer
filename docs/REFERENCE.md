@@ -214,7 +214,7 @@ Release archives for every platform come from `scripts/build-release.sh <version
 
 - A system's programs are built on that system: cargo can't make the Windows or Mac ones anywhere else.
 - FreeBSD has no public static FFmpeg. `scripts/build-ffmpeg-static.sh` builds one in CI, for amd64.
-- `scripts/genicon` draws every logo, icon and background of the family from code: see [BRAND.md](BRAND.md).
+- `crates/witty-icons` draws every logo, icon and background of the family from code: see [BRAND.md](BRAND.md).
 
 See `CONTRIBUTING.md` in the source before sending changes.
 

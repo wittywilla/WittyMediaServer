@@ -35,14 +35,14 @@ var uiLanguagePattern = regexp.MustCompile(`^[a-z]{2}(-[A-Z]{2})?$`)
 var settingKeys = []string{"tmdbKey", "tvdbKey", "tvdbPin", "guideKey", "maxHeight", "audioLanguage", "subtitleLanguage", "uiLanguage",
 	"serverName", "audioCodec", "lowPower", "saveMetadata", "saveWittyinfo", "episodeView",
 	"hwEncoders", "gpuPathsOff", "directPlay", "qualityMode", "qualityProfile", "x264Preset", "crf", "maxBitrate", "audioBitrate",
-	"ffmpegVideoArgs", "ffmpegOutputArgs", "timeZone", "theme", "brandName", "brandColouring", "brandSpans", "brandMark", "maxSpeed",
+	"ffmpegVideoArgs", "ffmpegOutputArgs", "timeZone", "brandName", "brandColouring", "brandSpans", "brandMark", "maxSpeed",
 	"loginStyle", "profilesRemote", "setupDone", "kidsManagedBy", "tvmaze", "wikidata", "musicbrainz", "animeIn", "animeTitles",
 	"libraryGrouping", "updateCheck", "moduleUpdateCheck", "moduleAutoInstall", "uploads", "uploadMaxMb", "uploadAccountMb", "shareLinks", "lanDiscovery", "radioDirectory", "radioChecks",
 	"legalOwnerNotice", "legalOwnerContact", "noPoster", "pairRequirePin", "ratingCountry"}
 
 // settingDefaults are returned when a key has never been saved.
 var settingDefaults = map[string]string{"saveMetadata": "1", "saveWittyinfo": "1", "brandMark": brandname.DefaultMark, "noPoster": library.NoPosterFrame, "episodeView": "cards",
-	"theme": "default", "brandColouring": brandname.Auto, "directPlay": "1", "hwEncoders": "auto", "qualityMode": "easy", "qualityProfile": "balanced", "x264Preset": "veryfast", "crf": "21", "maxSpeed": "4",
+	"brandColouring": brandname.Auto, "directPlay": "1", "hwEncoders": "auto", "qualityMode": "easy", "qualityProfile": "balanced", "x264Preset": "veryfast", "crf": "21", "maxSpeed": "4",
 	"loginStyle": "profiles", "profilesRemote": "0", "kidsManagedBy": "adults", "tvmaze": "1", "wikidata": "1", "musicbrainz": "1", "animeIn": "both", "animeTitles": "english",
 	// libraryGrouping: another folder of a kind joins that kind's library
 	// ("combine"), or becomes a library of its own ("separate").
@@ -133,10 +133,9 @@ func (s *Server) serverSettingsView(r *http.Request) (map[string]string, int) {
 		}
 		out[k] = v
 	}
-	out["theme"] = s.serverTheme(r.Context()) // the look's own until one is chosen
-	out["timeZoneNow"] = time.Local.String()  // the zone the server runs in, which is timeZone's, else the computer's
+	out["timeZoneNow"] = time.Local.String() // the zone the server runs in, which is timeZone's, else the computer's
 	out["timeZoneComputer"] = computerZone
-	if len(s.wittyTVLookPending(r.Context())) > 0 {
+	if s.wittyTVLookPending(r.Context()) {
 		out[settingWittyTVLookAsk] = "1" // WittyTuner was just installed: the guide's look is to be asked (wittytv_look.go)
 	}
 	if s.timeZoneWaiting(r.Context()) {
@@ -179,12 +178,6 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	// Choosing the theme the server already wears (the look's own) doesn't pin it: the server's
-	// theme follows the look until the administrator picks a different one. "" goes back to
-	// following the look. PUT /api/theme/global {id} pins any theme, this one included.
-	if v, ok := in["theme"]; ok && !s.themeChosen(r.Context()) && strings.TrimSpace(v) == s.serverTheme(r.Context()) {
-		delete(in, "theme")
-	}
 	for _, k := range settingKeys {
 		v, ok := in[k]
 		if !ok {
@@ -219,44 +212,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	if s.Discovery != nil {
 		s.Discovery.Refresh() // it may have been switched off, or the server renamed
 	}
-	s.writeSettings(w, r, brandChanged(in))
-}
-
-// brandChanged: the request set the server's name, how it is coloured or its badge.
-func brandChanged(in map[string]string) bool {
-	for _, k := range []string{"brandName", "brandColouring", "brandSpans", "brandMark"} {
-		if _, ok := in[k]; ok {
-			return true
-		}
-	}
-	return false
-}
-
-// writeSettings answers a settings change. After a change to the server's name it also says
-// where a fixed colour of the name is under 4.5:1 on the surfaces it sits on, in the server's
-// theme: brandWarnings is [{text, surface, where, ratio, need, variant?}], empty when it reads
-// everywhere, for the name editor and apps to show as "Check:" notes.
-func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request, brand bool) {
-	if !brand {
-		s.handleGetSettings(w, r)
-		return
-	}
-	out, status := s.serverSettingsView(r)
-	if status != 0 {
-		writeErr(w, status, "could not read the settings")
-		return
-	}
-	res := map[string]any{}
-	for k, v := range out {
-		res[k] = v
-	}
-	warn := []BrandWarning{}
-	if st, err := s.uiStore(); err == nil {
-		t := s.resolveThemeWith(r, st.Current(), s.moduleSet(nil), themeChoices{})
-		warn = t.Brand.Warnings
-	}
-	res["brandWarnings"] = warn
-	writeJSON(w, 200, res)
+	s.handleGetSettings(w, r)
 }
 
 // checkSetting refuses values that would reach FFmpeg's command line or build
@@ -608,4 +564,12 @@ func (s *Server) webTag(p string, st fs.FileInfo) string {
 	tag := `"` + hex.EncodeToString(sum[:16]) + `"`
 	webTags.Store(key, tag)
 	return tag
+}
+
+// adminName is who is asking, for the log and the audit trail.
+func adminName(r *http.Request) string {
+	if u := userFrom(r); u != nil {
+		return u.Name
+	}
+	return ""
 }

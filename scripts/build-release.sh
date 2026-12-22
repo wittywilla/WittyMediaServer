@@ -9,7 +9,7 @@
 # What a package holds, and what everything is called, is in crates/wms-update/src/layout.rs.
 #
 # Runs on Linux, macOS, FreeBSD and Windows (Git Bash). Needs Rust, Node.js, curl, unzip and tar (with xz
-# support). No zip tool is needed. Go is needed only to draw the icons (scripts/genicon).
+# support). No zip tool is needed. The icons are drawn by crates/witty-icons.
 #
 # A system's programs are built on that system: cargo can't make the Windows or Mac ones anywhere else.
 # So CI builds them on each system (BUILD_ONLY=1) and puts the packages together on one machine (BIN_DIR=).
@@ -29,7 +29,7 @@
 #   BIN_DIR=              programs already built, as <dir>/<os>-<arch>/: nothing is compiled for those targets
 #   SKIP_WEB=1            reuse web/dist-app
 #   SKIP_FFMPEG=1         do not bundle FFmpeg (archives then use ffmpeg from PATH)
-#   SKIP_ICONS=1          no icons, on a machine without Go: for trying a build, never for a release
+#   SKIP_ICONS=1          no icons: for trying a build, never for a release
 #   STRICT_FFMPEG=1       fail if any archive could not get its FFmpeg
 #   FFMPEG_FREEBSD_DIR=   static FreeBSD ffmpeg/ffprobe: <dir>/<arch>/, <dir>/ffmpeg-freebsd-<arch>/
 #                         or (amd64 only) <dir>/ (see scripts/build-ffmpeg-static.sh)
@@ -72,16 +72,15 @@ fi
 # Windows wants four numbers.
 NUMERIC_VERSION="$(printf '%s' "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
 case "$NUMERIC_VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) NUMERIC_VERSION=0.0.0 ;; esac
-ICON_ICO="$CACHE/icon.ico"
+ICON_ICO="$CACHE/brand/icon.ico"
+ICONS_DRAWN=""
 
-# icons <genicon arguments>: the icon drawer, which is still Go.
+# icons: the brand pictures (docs/BRAND.md) for every platform, drawn once into $CACHE/brand.
 icons() {
   if [ "${SKIP_ICONS:-}" = "1" ]; then return 1; fi
-  command -v go >/dev/null || { echo "error: Go is needed to draw the icons (SKIP_ICONS=1 to try a build without)" >&2; exit 1; }
-  if ! [ -x "$TOOLS/genicon$HOSTEXE" ]; then
-    env -u GOOS -u GOARCH go build -o "$TOOLS/genicon$HOSTEXE" ./scripts/genicon
-  fi
-  "$TOOLS/genicon$HOSTEXE" "$@"
+  [ -z "$ICONS_DRAWN" ] || return 0
+  CARGO_TARGET_DIR="$TOOLS/cargo" cargo run --locked --release -q -p witty-icons -- --target server-package -o "$CACHE/brand" >/dev/null || exit 1
+  ICONS_DRAWN=1
 }
 
 # The web app is part of the server program, so it's built before anything is compiled.
@@ -178,7 +177,7 @@ build_programs() {
   if [ "$os" = windows ]; then
     # Nothing to install first: the C runtime is inside each program.
     export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static"
-    icons "$ICON_ICO" || true
+    icons || true
     for p in "${programs[@]}"; do
       read -r pkg bin <<<"$p"
       features=()
@@ -327,7 +326,7 @@ make_app_bundle() {
   # A starter set goes with the app, so whatever copies the app has it too (layout.Modules).
   if [ -d "$out/modules" ]; then mv "$out/modules" "$app/Resources/modules"; fi
   # The icon, from the brand drawings (docs/BRAND.md): every size macOS asks for, on its grid.
-  if icons -target server-package -o "$CACHE/brand" >/dev/null; then
+  if icons; then
     cp "$CACHE/brand/icon.icns" "$app/Resources/WittyMediaServer.icns"
     cp "$CACHE/brand/icon.png" "$app/Resources/icon.png"
   fi
@@ -386,7 +385,7 @@ EOF
   fi
 }
 
-icons "$ICON_ICO" || true
+icons || true
 
 ARCHIVES=()
 for t in "${TARGETS[@]}"; do
@@ -442,7 +441,8 @@ for t in "${TARGETS[@]}"; do
   case "$os" in
     windows) ;;
     darwin)  make_app_bundle "$out" "$programs" ;;
-    *)       cp packaging/install.sh "$out/"; mkdir -p "$out/share"; icons "$out/share/wittymediaserver.png" 256 || true
+    *)       cp packaging/install.sh "$out/"; mkdir -p "$out/share"
+             if icons; then cp "$CACHE/brand/wittymediaserver.png" "$out/share/wittymediaserver.png"; fi
              cp packaging/linux/wittymediaserver.desktop "$out/share/"
              if [ "$os" = freebsd ]; then cp packaging/freebsd/wittymediaserver.rc "$out/share/"; fi ;;
   esac

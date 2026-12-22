@@ -1,0 +1,20 @@
+{
+  "wittybluray": "discs",
+  "wittycd": "discs",
+  "wittycomics": "read",
+  "wittycouch": "games",
+  "wittycouchhost": "games",
+  "wittydisc": "discs",
+  "wittydvd": "discs",
+  "wittyebook": "read",
+  "wittyink": "read",
+  "wittyintegratedfilebrowser": "system",
+  "wittymodule": "system",
+  "wittypdf": "read",
+  "wittyphotos": "photos",
+  "wittyplay": "games",
+  "wittyrigs": "games",
+  "wittystats": "system",
+  "wittytuner": "tv",
+  "wittyvisualizer": "listen"
+}

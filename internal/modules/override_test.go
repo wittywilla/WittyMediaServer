@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/update"
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 	"github.com/wittywilla/wittymodule"
 )
 
@@ -56,14 +55,10 @@ func archiveOf(t *testing.T, dir string, man wittymodule.Manifest, files map[str
 	return path, sums, sig
 }
 
-const newUI = `{"format":"wittymodule-sdui","formatVersion":1,"module":"wittynew","catalog":2,"theme":{"scope":"wittynew"},
-"pages":[{"id":"wittynew","kind":"custom","title":"New things","sections":[{"id":"recent","component":"Shelf","source":{"type":"recentlyAdded"}}]}],
-"navigation":[{"id":"wittynew","type":"page","page":"wittynew"}]}`
-
 func newBundle() (wittymodule.Manifest, map[string][]byte) {
 	man := wittymodule.Manifest{ID: "wittynew", Name: "Witty New", Version: "0.1.0", Repo: "someone/WittyNew", Delivery: wittymodule.DeliveryWeb,
 		Entry: "index.js", API: API, Status: wittymodule.StatusStable, MinServer: "0.4.0", MaxServer: "0.5.x", Permissions: []string{wittymodule.PermissionNetwork}}
-	return man, map[string][]byte{"index.js": []byte("export default 1"), sdui.ModuleFile: []byte(newUI)}
+	return man, map[string][]byte{"index.js": []byte("export default 1")}
 }
 
 func stage(t *testing.T, m *Manager, path string, sums, sig []byte, key string) *UploadInfo {
@@ -115,12 +110,6 @@ func TestAnUnsignedModuleFromAFile(t *testing.T) {
 	s := statusOf(t, m, "wittynew")
 	if s.Version != "0.1.0" || s.Override == nil || !slices.Equal(s.Override.Kinds, want) || !slices.Equal(s.Override.Grants, []string{wittymodule.PermissionNetwork}) || s.Override.Source != "upload" {
 		t.Fatalf("installed: %+v %+v", s, s.Override)
-	}
-	if s.UIAdds == nil || len(s.UIAdds.Pages) != 1 || s.UIAdds.Navigation[0] != "New things" {
-		t.Errorf("what it adds: %+v", s.UIAdds)
-	}
-	if uis, _ := m.UIs(); len(uis) != 1 || uis[0].Module != "wittynew" {
-		t.Errorf("its SDUI isn't in use: %v", uis)
 	}
 	m.Close()
 

@@ -66,8 +66,7 @@ func (s *Server) versioned(next http.Handler) http.Handler {
 }
 
 // serverFeatures names the optional parts of a 0.9 server: those that come with a module, the
-// hardware or a switch, and that a profile's own switches can take out of its pages
-// (sdui_limits.go). Everything else every 0.9 server has, and apiRevision 20 says so: an app
+// hardware or a switch. Everything else every 0.9 server has, and apiRevision 20 says so: an app
 // tests a name here only to hide what may be missing. A new optional area adds its name here
 // along with its routes.
 var serverFeatures = []string{

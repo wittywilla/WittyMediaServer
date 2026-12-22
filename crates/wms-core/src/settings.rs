@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::atomic::Ordering};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Core, Error, clean_name,
+    Core, EpisodeLayout, Error, clean_name,
     events::Change,
     name::{self, MAX_NAME, Mark, Part, Span},
     play_settings::{PlaybackSettings, PlaybackSettingsChange},
@@ -21,6 +21,7 @@ const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const RATING_COUNTRY: &str = "rating-country";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
+const PAGE_PERSONALISATION: &str = "page-personalisation";
 const PAIRING_PIN: &str = "pairing-pin";
 // These are kept under the names and texts the settings table has for them (`1` or `0`, and words), so that a value
 // saved by name through the table and one saved through its own field are the same value, and the crates that read the
@@ -43,6 +44,7 @@ const AGENTS: &str = "agents";
 pub const MAX_OWNER_NOTICE: usize = 4000;
 /// The most characters of the owner's contact details.
 pub const MAX_OWNER_CONTACT: usize = 300;
+const EPISODE_LAYOUT: &str = "episode-layout";
 /// Whether folders join the library of their kind.
 pub(crate) const LIBRARY_GROUPING: &str = "libraryGrouping";
 /// The playback settings, as JSON.
@@ -168,6 +170,11 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator
+    /// arranged them for everyone; what a profile arranged is kept for when it's turned back on.
+    pub page_personalisation: bool,
+    /// How a show's episodes are listed, unless an administrator chose otherwise for the show.
+    pub episode_layout: EpisodeLayout,
     /// Whether apps on the home network can find this server.
     pub lan_discovery: bool,
     /// The language the server and its apps speak, whatever a device asks for: a code of [`wms_words::LANGUAGES`], or
@@ -259,6 +266,10 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::page_personalisation`].
+    pub page_personalisation: Option<bool>,
+    /// See [`Settings::episode_layout`].
+    pub episode_layout: Option<EpisodeLayout>,
     /// See [`Settings::lan_discovery`].
     pub lan_discovery: Option<bool>,
     /// See [`Settings::ui_language`].
@@ -354,6 +365,8 @@ impl Settings {
             ui_language: get(c, UI_LANGUAGE)?.and_then(|v| wms_words::language_for(&v)).unwrap_or_default(),
             owner_notice: get(c, OWNER_NOTICE)?.unwrap_or_default(),
             owner_contact: get(c, OWNER_CONTACT)?.unwrap_or_default(),
+            page_personalisation: get(c, PAGE_PERSONALISATION)?.is_none_or(|v| v == "true"),
+            episode_layout: get(c, EPISODE_LAYOUT)?.as_deref().and_then(EpisodeLayout::from_word).unwrap_or_default(),
             playback: {
                 let away = prefs::away_limits(c)?;
                 let kept = get(c, PLAYBACK)?.and_then(|v| serde_json::from_str::<PlaybackSettings>(&v).ok());
@@ -622,6 +635,12 @@ impl Core {
                     SyncplayCreate::Admins => "admins",
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
+            }
+            if let Some(on) = change.page_personalisation {
+                set(tx, PAGE_PERSONALISATION, yes(on))?;
+            }
+            if let Some(layout) = change.episode_layout {
+                set(tx, EPISODE_LAYOUT, layout.word())?;
             }
             if let Some(on) = change.lan_discovery {
                 set(tx, LAN_DISCOVERY, one(on))?;

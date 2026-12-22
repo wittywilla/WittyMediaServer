@@ -32,7 +32,6 @@ import (
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/update"
-	"github.com/wittywilla/wittymediaserver/pkg/sdui"
 	"github.com/wittywilla/wittymodule"
 )
 
@@ -290,31 +289,24 @@ func (w *world) publish(ver string, man []byte) map[string]string {
 	return w.publishWith(ver, man, nil)
 }
 
-// minimalUI and minimalIntegration are the least sdui.json and integration.json a module carries.
-func minimalUI(id string) string {
-	return `{"format":"wittymodule-sdui","formatVersion":1,"module":"` + id + `","catalog":2,"theme":{"scope":"` + id + `"}}`
-}
-
+// minimalIntegration is the least integration.json a module carries.
 func minimalIntegration(id string) string {
 	return `{"format":"wittymodule-integration","formatVersion":2,"module":"` + id + `","host":{"http":">=1","web":">=1","host":">=1"}}`
 }
 
-// withModuleFiles adds the least sdui.json and integration.json to a release's files, as its
-// manifest needs them, unless it has its own.
+// withModuleFiles adds the least integration.json to a release's files, as its manifest
+// needs it, unless it has its own.
 func withModuleFiles(files map[string][]byte) {
 	var m wittymodule.Manifest
 	if json.Unmarshal(files[wittymodule.ManifestFile], &m) != nil {
 		return
-	}
-	if _, ok := files[sdui.ModuleFile]; !ok && needsUI(&m) {
-		files[sdui.ModuleFile] = []byte(minimalUI(m.ID))
 	}
 	if _, ok := files[wittymodule.IntegrationFile]; !ok && m.NeedsIntegration() {
 		files[wittymodule.IntegrationFile] = []byte(minimalIntegration(m.ID))
 	}
 }
 
-// publishWith publishes a version with more files in its archive, such as its own sdui.json
+// publishWith publishes a version with more files in its archive, such as its own integration.json
 // in place of the least one (a nil file leaves one out).
 func (w *world) publishWith(ver string, man []byte, extra map[string][]byte) map[string]string {
 	w.t.Helper()

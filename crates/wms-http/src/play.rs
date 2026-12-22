@@ -674,6 +674,11 @@ impl Playbacks {
         drop(old);
     }
 
+    /// How many titles are being played now: what only writes a file isn't one.
+    pub(crate) fn playing(&self) -> usize {
+        self.map().values().filter(|e| e.playing.is_some()).count()
+    }
+
     /// Adds one. Ones nobody has used lately go now, so nothing needs a timer.
     pub(crate) fn insert(&self, id: String, mut entry: Entry) {
         if let (Some(item), How::Hls) = (entry.item, &entry.how) {

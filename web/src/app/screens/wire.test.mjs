@@ -22,6 +22,10 @@ const server = () => {
   return { asked, wire: appWire(connect({ fetch }), () => 'u1', () => size) }
 }
 
+test('the rest of a page’s address goes as query, whatever a page reads from it', () => {
+  assert.deepEqual(screenRequest(device, { library: '3', sort: 'released', desc: '0', search: 'or', at: '1794425400', channel: '7', genre: '' }, size).params, { library: '3', query: { sort: 'released', desc: '0', search: 'or', at: '1794425400', channel: '7' } })
+})
+
 test('a page is asked for with renderScreen and what this window is', () => {
   const { wire } = server()
   const call = wire.page('movie', device, { item: 'a b', other: 'x' }, '')
@@ -30,11 +34,12 @@ test('a page is asked for with renderScreen and what this window is', () => {
   assert.equal(call.body.width, 1280)
   assert.deepEqual(screenRequest(device, { item: 'a b', other: 'x' }, size), {
     platform: 'web', formFactor: 'desktop', width: 1280, height: 720, scalePercent: 125, locale: 'en-GB',
-    capabilities: ['touch'], nativeViews: ['player'], params: { item: 'a b' },
+    capabilities: ['touch'], nativeViews: ['player'], params: { item: 'a b', query: { other: 'x' } },
   })
   assert.equal('params' in screenRequest(device, {}, size), false)
   assert.equal(wire.menu(device, '').path, '/menu')
   assert.equal(wire.diff, null)
+  assert.deepEqual(wire.items(device), { platform: 'web', formFactor: 'desktop', width: '1280', height: '720', scalePercent: '125', locale: 'en-GB' }, 'only what getSectionItems takes')
   assert.deepEqual(wire.personalBody({ hidden: ['a'] }), { personal: { hidden: ['a'] } })
 })
 

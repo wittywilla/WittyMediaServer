@@ -19,29 +19,6 @@ import (
 	"github.com/wittywilla/wittymediaserver/internal/library"
 )
 
-// A file in a theme, opened on its own, is on this site: it mustn't be a form that
-// sends what's typed into it elsewhere, which a policy without a sandbox allows.
-func TestThemeFileIsSandboxed(t *testing.T) {
-	ts := newTestServer(t)
-	if err := os.MkdirAll(ts.Themes.Dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var b bytes.Buffer
-	zw := zip.NewWriter(&b)
-	for name, body := range map[string]string{"theme.json": `{"name":"x"}`, "theme.css": "a{}", "logo.svg": `<svg xmlns="http://www.w3.org/2000/svg"/>`} {
-		w, _ := zw.Create(name)
-		_, _ = w.Write([]byte(body))
-	}
-	zw.Close()
-	if err := os.WriteFile(filepath.Join(ts.Themes.Dir, "mine.zip"), b.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	w := ts.do(t, "GET", "/api/themes/mine/logo.svg", "", nil)
-	if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") {
-		t.Errorf("%d, policy %q", w.Code, w.Header().Get("Content-Security-Policy"))
-	}
-}
-
 // script-src 'self' means anything this site serves with a script's type can be run by a
 // page here. What comes out of a book or off a station never has that type.
 func TestBookFileIsNeverAScript(t *testing.T) {

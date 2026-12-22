@@ -222,6 +222,13 @@ impl LibrarySources {
                 "network" => out.push(facet("Network", list(&found.networks, 60))),
                 "tag" => out.push(facet("Tag", list(&found.tags, 60))),
                 "service" => out.push(facet("Streaming on", list(&found.services, 60))),
+                "audio" => out.push(facet("Spoken language", list(&found.audio, 60))),
+                "subtitle" => out.push(facet("Subtitles", list(&found.subtitles, 60))),
+                "audioFormat" => out.push(facet("Sound", list(&found.audio_formats, 30))),
+                "edition" => out.push(facet("Edition", list(&found.editions, 60))),
+                "series" => out.push(facet("Film series", list(&found.series, 60))),
+                // One kind is no choice.
+                "kind" if found.kinds.len() > 1 => out.push(facet("Type", list(&found.kinds, 8))),
                 "reading" if kind.word() == "books" => out.push(facet(
                     "Reading",
                     vec![option("reading", "Reading"), option("finished", "Finished"), option("unread", "Not started")],
@@ -282,6 +289,10 @@ impl LibrarySources {
                     Err(e) => return Err(failed(e)),
                 };
                 names.into_iter().map(|n| each(&n, &n)).collect()
+            }
+            "pinnedViews" => {
+                let views = self.core.saved_views(viewer).await.map_err(|e| SourceError::Failed(e.to_string()))?;
+                views.into_iter().filter(|v| v.pinned).map(|v| each(&v.id.to_string(), &v.name)).collect()
             }
             "searchGroups" => self.search_groups(ask, &kinds).await?,
             _ => return Err(SourceError::Failed(format!("This server doesn't answer {over} yet."))),
@@ -360,6 +371,21 @@ impl Titles for LibrarySources {
 
     fn facets<'a>(&'a self, ask: &'a Ask, library: String, fields: Vec<String>) -> Answer<'a, Vec<Facet>> {
         Box::pin(self.facets_of(ask, library, fields))
+    }
+
+    fn flags<'a>(&'a self, ask: &'a Ask, page: &'a str) -> wms_screens::BoxFuture<'a, Vec<&'static str>> {
+        Box::pin(async move {
+            let mut flags = Vec::new();
+            if let Some(scan) = &self.scanning
+                && self.shown(ask).library_kinds().await.keys().any(|id| scan.scanning(*id))
+            {
+                flags.push("scanning");
+            }
+            if page == "search" && self.library.recent_searches(&ask.viewer).await.is_ok_and(|r| !r.is_empty()) {
+                flags.push("hasRecentSearches");
+            }
+            flags
+        })
     }
 
     fn each<'a>(&'a self, ask: &'a Ask, over: String, kinds: Vec<String>, limit: usize) -> Answer<'a, Vec<ws::Each>> {

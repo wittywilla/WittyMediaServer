@@ -27,7 +27,7 @@ export const STD: Record<number, string> = {
 // options of the thing or screen, Y is search, LB and RB switch tabs (Ctrl+[ and Ctrl+]), LT and RT page a long
 // list, Start opens the screen's Dock (F6), a click of the right stick jumps to the top (Home), and Back and Start
 // together ask for help (?). Key names are what tv.ts's key handler already answers to from a keyboard, so a pad
-// and a keyboard take one path. `themes/tokens.json` `input.gamepad` carries the same table for the apps.
+// and a keyboard take one path. `web/src/tokens.json` `input.gamepad` carries the same table for the apps.
 export const UI: Record<number, string> = {
   0: 'Enter', 1: 'Escape', 2: 'ContextMenu', 3: '/',
   4: 'Ctrl+[', 5: 'Ctrl+]', 6: 'PageUp', 7: 'PageDown',

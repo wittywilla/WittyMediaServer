@@ -118,7 +118,7 @@ func resolveFeatures(cands []candidate) featureState {
 
 // features is the registry for the modules in use now. m.mu is held.
 func (m *Manager) featuresLocked() featureState {
-	if m.featGen == m.uiGen+1 && m.feat.offers != nil {
+	if m.featGen == m.useGen+1 && m.feat.offers != nil {
 		return m.feat
 	}
 	var cands []candidate
@@ -128,7 +128,7 @@ func (m *Manager) featuresLocked() featureState {
 			cands = append(cands, candidate{id: id, name: e.man.Name, in: e.integ})
 		}
 	}
-	m.feat, m.featGen = resolveFeatures(cands), m.uiGen+1
+	m.feat, m.featGen = resolveFeatures(cands), m.useGen+1
 	return m.feat
 }
 

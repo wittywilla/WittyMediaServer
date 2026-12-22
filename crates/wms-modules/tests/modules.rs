@@ -666,8 +666,6 @@ async fn a_disc_title_plays_its_range_in_one_session() {
         .collect();
     let said = start.as_ref().map(|_| ()).map_err(ToString::to_string);
     assert!(matches!(start, Ok(Served::File(_))), "the start of the stream: {said:?}, beside {made:?}");
-        start.as_ref().map(|_| ()).map_err(ToString::to_string)
-    );
     assert_eq!(times(&disc, "media").await, 1, "asked once, and the module's stream never opened");
 
     // A start and a length straight from the request, on the disc's main title.

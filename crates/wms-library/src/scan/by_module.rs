@@ -313,11 +313,17 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
         }
     }
     let library = r.library;
+    let mut offered: Vec<PathBuf> = Vec::new();
     let said = |e: String| Error::invalid("module", format!("{} couldn't say what the files are: {e}", m.name));
     for (folder, mut batch) in calls(files, m.batch, &r.roots) {
         r.point().await?;
         hash(r, m, &mut batch).await?;
         let n = batch.len() as u64;
+        for f in &batch {
+            let module = m.id.as_str();
+            tracing::debug!(module, file = %f.path.display(), outcome = "asked", "a file was shown to a module");
+        }
+        offered.extend(batch.iter().map(|f| f.path.clone()));
         let notes = Notes { r, module: &m.name, left: &left };
         Box::pin(r.raced(modules.identify(&m.id, library, &folder, batch, false, &notes))).await?.map_err(said)?;
         r.done += n;
@@ -332,6 +338,16 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
         let roots = r.roots.clone();
         Box::pin(r.blocking(move || ready(super::modules::apply_claims(items, &roots), &roots))).await?
     };
+    // One line for each file: the module took it, failed on it, or said nothing of it, which leaves it out.
+    let claimed: std::collections::HashSet<&PathBuf> = items.iter().flat_map(|it| it.item.files.iter()).collect();
+    for file in &offered {
+        let outcome = match (left.contains(file), claimed.contains(file)) {
+            (true, _) => "refused",
+            (false, true) => "claimed",
+            (false, false) => "left out",
+        };
+        tracing::debug!(module = m.id.as_str(), file = %file.display(), outcome, "a module answered about a file");
+    }
     let (run, module) = (r.run, m.id.clone());
     r.write(move |tx| {
         let items: Vec<_> = items.into_iter().map(|it| (draft(&it, "video"), it.item)).collect();

@@ -264,8 +264,9 @@ impl Scanner {
         let kind = Kind::parse(word).unwrap_or(Kind::Videos);
         let module = inner.scan_module(word).await?;
         match &module {
-            // A kind a module scans, with no module at all: nothing can tell what its files are, and they are kept.
-            None if kind.info().profile == ScanProfile::None || !super::modules::own_scan(word) => {
+            // A kind the server knows, with nothing in folders to scan. A kind a module scans, with no module at all,
+            // is scanned all the same: the scan says what is missing, and what the library has is kept.
+            None if kind.info().profile == ScanProfile::None && super::modules::own_scan(word) => {
                 return Ok(Started::NothingToScan);
             }
             Some(m) if !m.on => return Ok(Started::ModuleOff { id: m.id.clone(), name: m.name.clone() }),
@@ -829,6 +830,10 @@ impl Runner {
         } else if let Some(m) = self.module.clone() {
             // Without the module nothing can be told to be one, which isn't everything being gone.
             self.problem("", &format!("{} isn't installed or is turned off, so nothing here can tell what these files are. The library's items are kept as they are.", m.name));
+            return Ok(());
+        } else if !super::modules::own_scan(self.word) {
+            // Never walked by the server: what it would make of a game's file is a video.
+            self.problem("", &format!("No installed module scans {} libraries, so nothing here can tell what these files are. Install a module that scans {}, then scan again. The library's items are kept as they are.", self.word, self.word));
             return Ok(());
         } else {
             Box::pin(super::claims::scan(self)).await?;

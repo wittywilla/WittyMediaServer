@@ -196,7 +196,7 @@ pub enum Started {
     Started,
     /// This library is being scanned already.
     AlreadyRunning,
-    /// This kind of library has nothing in folders to scan, such as a radio, or no installed module scans it.
+    /// This kind of library has nothing in folders to scan, such as a radio.
     NothingToScan,
     /// The module that scans this kind of library is off, so nothing was scanned and the items are kept as they are.
     ModuleOff {

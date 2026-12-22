@@ -14,7 +14,7 @@ use std::io::Write;
 use tempfile::NamedTempFile;
 use witty_client_api::types::*;
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
-use wms_core::{KindAges, Viewer};
+use wms_core::{Feature, KindAges, Viewer};
 use wms_modules as modules;
 
 use crate::{App, Caller};
@@ -162,6 +162,12 @@ impl App {
                 return self.signed_route(&id, &format!("/{path}{query}"), &ticket, parts, body).await;
             }
             let caller = self.caller(&parts, Auth::Public).await?;
+            // A module that scans games is games: with those off for a profile, none of its routes answer.
+            if caller.viewer.as_ref().is_some_and(|v| !v.limits.can(Feature::Games))
+                && self.running_modules()?.scans(&id, "games").await.map_err(trouble)?
+            {
+                return Err(super::problem(wms_core::Error::FeatureOff(Feature::Games)));
+            }
             let person = caller.viewer.as_ref().map(person);
             let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
             let uri: Uri = format!("/{path}{query}").parse().map_err(|_| Problem::not_found())?;

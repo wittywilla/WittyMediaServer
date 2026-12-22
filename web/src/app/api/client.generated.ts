@@ -2404,6 +2404,10 @@ export interface Item {
   libraryId: string
   parentId?: string
   kind: ItemKind
+  /** The id of the module that said what this title is, or described it. Left out when the server did. */
+  module?: string
+  /** That module's own word for what the title is, such as game or cd. kind stays one of the server's own words, so this is what tells a game from a video. */
+  moduleKind?: string
   title: string
   /** Its number inside its parent, such as an episode's. */
   index?: number
@@ -3252,7 +3256,7 @@ export interface ScanRequest {
   mode?: ScanMode
 }
 
-/** nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on. */
+/** nothingToScan is a kind of library with nothing in folders to scan, such as a radio. A kind of library a module scans, with no such module installed, is started: the scan makes no titles and its problems say which kind of module is missing. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on. */
 export type ScanOutcome = 'started' | 'alreadyRunning' | 'nothingToScan' | 'moduleOff' | (string & {})
 
 /** The module that scans a kind of library. */
@@ -4894,6 +4898,10 @@ export interface NextUp {
   subtitle?: string
   picture?: string
   kind: ItemKind
+  /** The id of the module that said what the title is, or described it. */
+  module?: string
+  /** That module's own word for what the title is, such as game or cd. */
+  moduleKind?: string
   reason: NextReason
   /** Whether to go on to it without being asked. */
   autoplay: boolean
@@ -5161,6 +5169,10 @@ export interface QueueEntry {
   /** An id for getPicture, as in an item's pictures. */
   picture?: string
   kind: ItemKind
+  /** The id of the module that said what the title is, or described it. */
+  module?: string
+  /** That module's own word for what the title is, such as game or cd. */
+  moduleKind?: string
   /** Whether it has a picture to play and not sound alone. */
   hasVideo: boolean
   /** 0 when it isn't known. */
@@ -8288,6 +8300,10 @@ export interface ListItemsQuery {
   library?: string
   /** Only this kind. */
   kind?: ItemKind
+  /** Only titles of this module, by its id. */
+  module?: string
+  /** Only what a module calls this, such as game. */
+  moduleKind?: string
   /** What is inside this item, such as a season's episodes. */
   parent?: string
   /** Words from the title, the original title or the people in it. */
@@ -8314,6 +8330,10 @@ export interface SearchItemsQuery {
   library?: string
   /** Only this kind. */
   kind?: ItemKind
+  /** Only titles of this module, by its id. */
+  module?: string
+  /** Only what a module calls this, such as game. */
+  moduleKind?: string
   /** 50 when left out. */
   limit?: number
   /** The last page's nextCursor. */

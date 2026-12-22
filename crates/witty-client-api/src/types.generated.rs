@@ -8516,6 +8516,13 @@ pub struct Item {
     pub parent_id: Option<String>,
     /// `kind`
     pub kind: ItemKind,
+    /// The id of the module that said what this title is, or described it. Left out when the server did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// That module's own word for what the title is, such as game or cd. kind stays one of the server's own words, so this is what tells a game from a video.
+    #[serde(rename = "moduleKind")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_kind: Option<String>,
     /// `title`
     pub title: String,
     /// Its number inside its parent, such as an episode's.
@@ -12073,7 +12080,7 @@ impl Validate for ScanRequest {
     }
 }
 
-/// nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on.
+/// nothingToScan is a kind of library with nothing in folders to scan, such as a radio. A kind of library a module scans, with no such module installed, is started: the scan makes no titles and its problems say which kind of module is missing. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScanOutcome {
     /// `started`
@@ -18723,6 +18730,13 @@ pub struct NextUp {
     pub picture: Option<String>,
     /// `kind`
     pub kind: ItemKind,
+    /// The id of the module that said what the title is, or described it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// That module's own word for what the title is, such as game or cd.
+    #[serde(rename = "moduleKind")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_kind: Option<String>,
     /// `reason`
     pub reason: NextReason,
     /// Whether to go on to it without being asked.
@@ -19804,6 +19818,13 @@ pub struct QueueEntry {
     pub picture: Option<String>,
     /// `kind`
     pub kind: ItemKind,
+    /// The id of the module that said what the title is, or described it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// That module's own word for what the title is, such as game or cd.
+    #[serde(rename = "moduleKind")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_kind: Option<String>,
     /// Whether it has a picture to play and not sound alone.
     #[serde(rename = "hasVideo")]
     pub has_video: bool,
@@ -28027,6 +28048,13 @@ pub struct ListItemsQuery {
     /// Only this kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ItemKind>,
+    /// Only titles of this module, by its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// Only what a module calls this, such as game.
+    #[serde(rename = "moduleKind")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_kind: Option<String>,
     /// What is inside this item, such as a season's episodes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
@@ -28051,6 +28079,12 @@ impl Validate for ListItemsQuery {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         if let Some(v) = &self.kind {
             v.validate(&format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.module {
+            check::length(v, None, Some(100), &format!("{at}/module"))?;
+        }
+        if let Some(v) = &self.module_kind {
+            check::length(v, None, Some(100), &format!("{at}/moduleKind"))?;
         }
         if let Some(v) = &self.search {
             check::length(v, None, Some(200), &format!("{at}/search"))?;
@@ -28098,6 +28132,13 @@ pub struct SearchItemsQuery {
     /// Only this kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ItemKind>,
+    /// Only titles of this module, by its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    /// Only what a module calls this, such as game.
+    #[serde(rename = "moduleKind")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module_kind: Option<String>,
     /// 50 when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<i32>,
@@ -28113,6 +28154,12 @@ impl Validate for SearchItemsQuery {
 
         if let Some(v) = &self.kind {
             v.validate(&format!("{at}/kind"))?;
+        }
+        if let Some(v) = &self.module {
+            check::length(v, None, Some(100), &format!("{at}/module"))?;
+        }
+        if let Some(v) = &self.module_kind {
+            check::length(v, None, Some(100), &format!("{at}/moduleKind"))?;
         }
         if let Some(v) = &self.limit {
             check::range(i64::from(*v), Some(1), Some(200), &format!("{at}/limit"))?;

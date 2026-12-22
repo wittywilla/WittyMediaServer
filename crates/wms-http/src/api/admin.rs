@@ -272,7 +272,15 @@ impl App {
                 Ok(json!(found))
             }
             Read::Find(q) => {
-                let query = SearchItemsQuery { q, library: None, kind: None, limit: Some(50), cursor: None };
+                let query = SearchItemsQuery {
+                    q,
+                    library: None,
+                    kind: None,
+                    module: None,
+                    module_kind: None,
+                    limit: Some(50),
+                    cursor: None,
+                };
                 value(self.search_items(c, query).await)
             }
             Read::Libraries => value(self.list_libraries(c).await),

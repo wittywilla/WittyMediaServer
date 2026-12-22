@@ -788,6 +788,8 @@ impl PlaybackApi for App {
                 subtitle: next.subtitle,
                 picture: next.picture,
                 kind: super::items::kind(next.kind),
+                module: next.module,
+                module_kind: next.module_kind,
                 reason: match next.reason {
                     lib::Reason::Queue => NextReason::Queue,
                     lib::Reason::Episode => NextReason::Episode,

@@ -2611,8 +2611,33 @@ export interface Item {
   attachedTo?: AttachedTo
   source?: ItemSourceKind
   disc?: ItemDisc
+  /** The network a show is on. */
+  network?: string
+  /** Its id at TMDB. A film's and a show's ids are separate there: kind says which it is. */
+  tmdbId?: string
+  /** Its ids at every service it is known at, TMDB included. Left out when there are none. */
+  serviceIds?: ItemServiceId[]
+  describedBy?: ItemDescribedBy
+  /** What this account said of it with setReaction: 1 likes, -1 dislikes, 0 neither. Only getItem tells it. */
+  reaction?: number
+  /** Where its first file is, on the server's computer. Only getItem tells it, and only an administrator is told. */
+  path?: string
   /** The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one. */
   motion?: string
+}
+
+export interface ItemServiceId {
+  /** Such as tmdb, imdb or tvdb. */
+  service: string
+  id: string
+}
+
+/** The metadata provider its details come from. An episode or a season is described by its show's. Only getItem tells it. Left out when none did. */
+export interface ItemDescribedBy {
+  /** Such as tmdb, tvdb, tvmaze, anilist or wikidata. agent for a custom one. */
+  provider: string
+  /** What to call it on a page. */
+  name: string
 }
 
 /** Where its file comes from: a plain file, a disc image, or a disc's folder. */
@@ -2621,7 +2646,7 @@ export type ItemSourceKind = 'file' | 'disc-image' | 'disc-folder' | (string & {
 /** Set when the title comes off a disc, also when it is a file ripped from one. */
 export interface ItemDisc {
   kind: DiscKind
-  /** The folder that holds the disc, for a disc folder. */
+  /** The folder that holds the disc, for a disc folder. Only an administrator is told. */
   root?: string
 }
 
@@ -8480,6 +8505,9 @@ export const LIMITS = {
   },
   ProgressInput: {
     positionMs: { minimum: 0 },
+  },
+  Item: {
+    reaction: { minimum: -1, maximum: 1 },
   },
   LinkInput: {
     label: { maxLength: 80 },

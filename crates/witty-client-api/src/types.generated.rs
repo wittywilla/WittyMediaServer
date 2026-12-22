@@ -9131,6 +9131,27 @@ pub struct Item {
     /// `disc`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disc: Option<ItemDisc>,
+    /// The network a show is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<String>,
+    /// Its id at TMDB. A film's and a show's ids are separate there: kind says which it is.
+    #[serde(rename = "tmdbId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tmdb_id: Option<String>,
+    /// Its ids at every service it is known at, TMDB included. Left out when there are none.
+    #[serde(rename = "serviceIds")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_ids: Option<Vec<ItemServiceId>>,
+    /// `describedBy`
+    #[serde(rename = "describedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub described_by: Option<ItemDescribedBy>,
+    /// What this account said of it with setReaction: 1 likes, -1 dislikes, 0 neither. Only getItem tells it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<i32>,
+    /// Where its first file is, on the server's computer. Only getItem tells it, and only an administrator is told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub motion: Option<String>,
@@ -9164,6 +9185,50 @@ impl Validate for Item {
         if let Some(v) = &self.disc {
             v.validate(&format!("{at}/disc"))?;
         }
+        if let Some(v) = &self.service_ids {
+            {
+                let at = &format!("{at}/serviceIds");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.described_by {
+            v.validate(&format!("{at}/describedBy"))?;
+        }
+        if let Some(v) = &self.reaction {
+            check::range(i64::from(*v), Some(-1), Some(1), &format!("{at}/reaction"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `ItemServiceId`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ItemServiceId {
+    /// Such as tmdb, imdb or tvdb.
+    pub service: String,
+    /// `id`
+    pub id: String,
+}
+
+impl Validate for ItemServiceId {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The metadata provider its details come from. An episode or a season is described by its show's. Only getItem tells it. Left out when none did.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ItemDescribedBy {
+    /// Such as tmdb, tvdb, tvmaze, anilist or wikidata. agent for a custom one.
+    pub provider: String,
+    /// What to call it on a page.
+    pub name: String,
+}
+
+impl Validate for ItemDescribedBy {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -9211,7 +9276,7 @@ impl Validate for ItemSourceKind {
 pub struct ItemDisc {
     /// `kind`
     pub kind: DiscKind,
-    /// The folder that holds the disc, for a disc folder.
+    /// The folder that holds the disc, for a disc folder. Only an administrator is told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<String>,
 }

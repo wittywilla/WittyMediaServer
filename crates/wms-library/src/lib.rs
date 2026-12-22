@@ -45,6 +45,7 @@ mod rules;
 mod scan;
 mod search;
 mod songs;
+mod told;
 mod upload;
 mod videos;
 mod watch;
@@ -118,6 +119,7 @@ pub use scan::{
     Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};

@@ -540,11 +540,16 @@ async fn stopped(h: &HostClient) -> std::collections::BTreeMap<String, String> {
 async fn a_play_goes_on_only_while_its_person_may() {
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
-    let house = Arc::new(House::default());
-    m.set_server(house.clone()).unwrap();
     let hears = json!({"events": {"subscribe": [{"type": "session.stopped", "wake": true}]}});
     let games = manifest("games", &[("sessions", false), ("store", false)], hears);
-    let h = on(&m, dir.path(), &games, &[]).await;
+    on(&m, dir.path(), &games, &[]).await;
+    m.stop().await;
+    drop(m);
+    // Started again: it was turned on before, so nothing has started its process.
+    let (_, m) = open(dir.path()).await;
+    let house = Arc::new(House::default());
+    m.set_server(house.clone()).unwrap();
+    let h = m.host_client("games", None).unwrap();
     let play = |title: &str, person| PlayStart { kind: PlayStartKind::Game, item: None, title: title.into(), person };
     assert_eq!(code(h.start_session(&play("Blocks", 2)).await), "WM5004", "its process doesn't run");
     let hello = Request::get("/hello").body(Body::empty()).unwrap();

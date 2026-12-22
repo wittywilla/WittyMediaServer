@@ -41,8 +41,8 @@ fn earlier(now: &str, before: &str) -> bool {
 }
 
 impl Inner {
-    /// Tells a module that runs a step, through its main process. A module without one has nobody to tell.
-    async fn tell(&self, id: &str, step: Step) -> Result<(), Problem> {
+    /// Tells a module that runs of a step, through its main process. A module without one has nobody to tell.
+    async fn take_step(&self, id: &str, step: Step) -> Result<(), Problem> {
         let running = self.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
         let Some(m) = running else { return Ok(()) };
         let Some((name, process)) = m.manifest.main().and_then(|n| m.processes.get(n).map(|p| (n, p))) else {
@@ -71,7 +71,7 @@ impl Inner {
 
     /// The same, where a module that can't be told changes nothing: the log has why.
     async fn mention(&self, id: &str, step: Step) {
-        if let Err(p) = self.tell(id, step.clone()).await {
+        if let Err(p) = self.take_step(id, step.clone()).await {
             tracing::warn!(module = id, ?step, code = p.code, why = p.detail, "a module couldn't be told");
         }
     }
@@ -97,7 +97,7 @@ impl Modules {
         };
         if let Some(step) = step {
             tracing::info!(module = id, version, ?step, "a module sets itself up");
-            self.0.tell(id, step).await.map_err(|p| {
+            self.0.take_step(id, step).await.map_err(|p| {
                 let why = if p.detail.is_empty() { p.title } else { p.detail };
                 Error::Invalid(format!("{id} {version} couldn't set itself up: {why}"))
             })?;

@@ -1781,6 +1781,23 @@ export interface IntroStarted {
   seasons: number
 }
 
+export interface SuggestRequest {
+  /** Only this library. Left out, every library. */
+  library?: string
+}
+
+export interface SuggestRun {
+  running: boolean
+  /** The library asked for. Left out when it is every library. */
+  library?: string
+  /** Titles looked at. */
+  done: number
+  /** Titles that needed a look when it began. 0 until they are counted. */
+  total: number
+  /** Titles that got suggestions. */
+  found: number
+}
+
 /** How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again. */
 export type ScanMode = 'changes' | 'full' | (string & {})
 
@@ -3269,6 +3286,11 @@ export const LIMITS = {
   IntroRequest: {
     season: { minimum: 0, maximum: 10000 },
   },
+  SuggestRun: {
+    done: { minimum: 0 },
+    total: { minimum: 0 },
+    found: { minimum: 0 },
+  },
   ScanProgress: {
     done: { minimum: 0 },
     total: { minimum: 0 },
@@ -4534,6 +4556,15 @@ export const startScan = (http: Http, libraryId: string, body: ScanRequest, opti
 /** How a library's scan is, or what the last one said. */
 export const getScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('GET', `/libraries/${segment(libraryId)}/scan`, undefined, options)
 
+/** End a library's scan. */
+export const cancelScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('DELETE', `/libraries/${segment(libraryId)}/scan`, undefined, options)
+
+/** Hold a library's scan where it is. */
+export const pauseScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('POST', `/libraries/${segment(libraryId)}/scan/pause`, undefined, options)
+
+/** Carry on a paused scan. */
+export const resumeScan = (http: Http, libraryId: string, options?: Options): Promise<ScanStatus> => http.json('POST', `/libraries/${segment(libraryId)}/scan/resume`, undefined, options)
+
 /** Choose whether NFO files this server did not write are used. */
 export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)
 
@@ -4575,6 +4606,15 @@ export const setMatchRules = (http: Http, body: MatchRulesInput, options?: Optio
 
 /** What some rules would do to the files of a library, changing nothing. */
 export const tryMatchRules = (http: Http, body: MatchRulesInput, options?: Options): Promise<MatchRulesTried> => http.json('POST', '/match/rules/try', body, options)
+
+/** Look for suggested matches for every title that needs a look. */
+export const startSuggesting = (http: Http, body: SuggestRequest, options?: Options): Promise<SuggestRun> => http.json('POST', '/match/suggest-all', body, options)
+
+/** How far the search for suggested matches is, or how the last one ended. */
+export const getSuggesting = (http: Http, options?: Options): Promise<SuggestRun> => http.json('GET', '/match/suggest-all', undefined, options)
+
+/** Stop the search for suggested matches. */
+export const stopSuggesting = (http: Http, options?: Options): Promise<SuggestRun> => http.json('DELETE', '/match/suggest-all', undefined, options)
 
 /** Whether logos are downloaded, from where, and how far the server has got. */
 export const getLogoService = (http: Http, options?: Options): Promise<LogoService> => http.json('GET', '/logos/status', undefined, options)
@@ -4666,7 +4706,7 @@ export const getCanvas = (http: Http, itemId: string, options?: Options): Promis
 /** Cut a canvas from a video, as a task that can be watched and cancelled. */
 export const makeCanvas = (http: Http, itemId: string, body: CanvasRequest, options?: Options): Promise<Task> => http.json('POST', `/items/${segment(itemId)}/canvas`, body, options)
 
-/** Remove a title's canvas. */
+/** Remove the canvas cut here for a title. A file beside the media is never removed. */
 export const deleteCanvas = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/canvas`, undefined, options)
 
 /**

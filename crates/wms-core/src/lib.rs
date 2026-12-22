@@ -33,7 +33,7 @@ pub use accounts::{Account, COLOURS, Role, SHAPES};
 pub use arrangements::{ArrangedFor, may_arrange};
 pub use events::{Change, Events};
 pub use happened::Happened;
-pub use libraries::{Library, LibraryDraft, LibraryKind};
+pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use metadata_settings::{
     AnimeTitles, MAX_AGENTS, MetadataAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange,

@@ -130,7 +130,7 @@ components:
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, playback, metadata]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, libraryGrouping, playback, metadata]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -160,6 +160,7 @@ components:
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        libraryGrouping: { $ref: '#/components/schemas/LibraryGrouping' }
         playback: { $ref: '#/components/schemas/PlaybackSettings' }
         metadata: { $ref: '#/components/schemas/MetadataSettings' }
     SignInScreen:
@@ -201,6 +202,7 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        libraryGrouping: { $ref: '#/components/schemas/LibraryGrouping' }
         playback: { $ref: '#/components/schemas/PlaybackSettingsChange' }
         metadata: { $ref: '#/components/schemas/MetadataSettingsChange' }
     PlaybackSettings:

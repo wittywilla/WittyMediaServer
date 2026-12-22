@@ -49,6 +49,10 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
             core::RemoteStreaming::Standard => RemoteStreaming::Standard,
             core::RemoteStreaming::Robust => RemoteStreaming::Robust,
         },
+        library_grouping: match s.library_grouping {
+            core::LibraryGrouping::Combine => LibraryGrouping::Combine,
+            core::LibraryGrouping::Separate => LibraryGrouping::Separate,
+        },
         syncplay_create: match s.syncplay_create {
             core::SyncplayCreate::Everyone => SyncplayCreate::Everyone,
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
@@ -132,6 +136,14 @@ fn playback_change(body: &PlaybackSettingsChange) -> Result<core::PlaybackSettin
     same(body).ok_or_else(|| Problem::internal(&"the playback settings can't be read"))
 }
 
+/// What happens to a folder of a kind there is a library of already.
+pub(super) fn grouping(g: LibraryGrouping) -> core::LibraryGrouping {
+    match g {
+        LibraryGrouping::Separate => core::LibraryGrouping::Separate,
+        LibraryGrouping::Combine | LibraryGrouping::Unknown => core::LibraryGrouping::Combine,
+    }
+}
+
 impl SettingsApi for App {
     async fn get_settings(&self, _: Caller) -> Outcome<Settings> {
         Ok(settings(self.core.settings().await.map_err(problem)?)?.into())
@@ -183,6 +195,7 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            library_grouping: body.library_grouping.map(grouping),
             playback: body.playback.as_ref().map(playback_change).transpose()?,
             metadata: body.metadata.map(metadata_change).transpose()?,
         };

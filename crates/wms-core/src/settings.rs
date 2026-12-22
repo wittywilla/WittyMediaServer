@@ -8,6 +8,7 @@ use wms_db::rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     Core, Error, clean_name,
     events::Change,
+    libraries::LibraryGrouping,
     metadata_settings::{
         AnimeTitles, KeptAgent, MetadataAgentChange, MetadataSettings, MetadataSettingsChange, header_to_try,
         kept_agents, shown,
@@ -32,6 +33,8 @@ const HW_ENCODERS: &str = "hwEncoders";
 const REMOTE_CONTROL: &str = "remoteControl";
 const REMOTE_STREAMING: &str = "remoteStreaming";
 const SYNCPLAY_CREATE: &str = "syncplayCreate";
+/// Whether folders join the library of their kind.
+pub(crate) const LIBRARY_GROUPING: &str = "libraryGrouping";
 /// The playback settings, as JSON.
 const PLAYBACK: &str = "playback";
 /// The switches of the metadata sources, under the names and texts the settings table has always had for them.
@@ -145,6 +148,8 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// What happens to a folder of a kind there is a library of already.
+    pub library_grouping: LibraryGrouping,
     /// Direct play, the limits on streams, and how video is converted.
     pub playback: PlaybackSettings,
     /// Which sources titles are looked up in.
@@ -228,6 +233,8 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::library_grouping`].
+    pub library_grouping: Option<LibraryGrouping>,
     /// See [`Settings::playback`].
     pub playback: Option<PlaybackSettingsChange>,
     /// See [`Settings::metadata`].
@@ -243,7 +250,7 @@ fn clean_key(key: String, field: &str) -> Result<String, Error> {
     Ok(key)
 }
 
-fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
+pub(crate) fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
     let mut query = c.prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
     Ok(query.query_row([key], |r| r.get(0)).optional()?)
 }
@@ -298,6 +305,7 @@ impl Settings {
                 Some("robust") => RemoteStreaming::Robust,
                 _ => RemoteStreaming::Standard,
             },
+            library_grouping: LibraryGrouping::of(get(c, LIBRARY_GROUPING)?.as_deref()),
             syncplay_create: match get(c, SYNCPLAY_CREATE)?.as_deref() {
                 Some("adults") => SyncplayCreate::Adults,
                 Some("admins") => SyncplayCreate::Admins,
@@ -513,6 +521,9 @@ impl Core {
             }
             if let Some(mode) = change.remote_streaming {
                 set(tx, REMOTE_STREAMING, if mode == RemoteStreaming::Robust { "robust" } else { "standard" })?;
+            }
+            if let Some(grouping) = change.library_grouping {
+                set(tx, LIBRARY_GROUPING, grouping.word())?;
             }
             if let Some(who) = change.syncplay_create {
                 let who = match who {

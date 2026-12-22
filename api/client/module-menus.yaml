@@ -28,7 +28,11 @@ paths:
       operationId: listModuleActions
       tags: [moduleMenus]
       summary: The buttons modules add to titles and libraries, and the controls they add to the player, for this person.
-      description: By the same rules as listModuleMenus, offering the commands of actions and player controls alike.
+      description: >-
+        By the same rules as listModuleMenus, offering the commands of actions and player controls alike. To run the
+        command of an action on a library, say which library in params.library: its number (a string of digits is read
+        too). It has to be a library this person may open (404 otherwise), of one of the action's libraryKinds (400
+        otherwise); the module gets it as a number.
       x-witty-auth: user
       responses:
         '200':

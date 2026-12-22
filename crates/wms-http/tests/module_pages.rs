@@ -18,7 +18,8 @@ use witty::{
 };
 use witty_api::module::{CommandRequest, SourceAnswer, SourceRequest};
 use witty_client_api::types::{
-    AgeLimit, LimitFeature, Limits, ModuleSwitchChoice, ModuleSwitches, ModuleSwitchesChange, NewAccount, Role,
+    AgeLimit, LibraryInput, LibraryKind, LimitFeature, Limits, ModuleSwitchChoice, ModuleSwitches,
+    ModuleSwitchesChange, NewAccount, Role,
 };
 
 const WEB: &str =
@@ -617,6 +618,15 @@ async fn a_listed_command_runs_for_the_session_it_was_listed_to_and_no_other() {
     let child =
         NewAccount { name: "kit".into(), password: Some(PASSWORD.into_secret()), role: Role::Child, picture: None };
     owner.create_account(&child).await.unwrap();
+    let (films, songs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let library = |name: &str, kind, dir: &tempfile::TempDir| LibraryInput {
+        name: name.into(),
+        kind,
+        folders: vec![dir.path().to_str().unwrap().to_owned()],
+    };
+    let films = owner.create_library(&library("Films", LibraryKind::Movies, &films)).await.unwrap().id.to_string();
+    let songs = owner.create_library(&library("Songs", LibraryKind::Music, &songs)).await.unwrap().id.to_string();
+    let shelve = |id: &str| json!({"library": id});
     let (boss, sam, kit) =
         (App::of(&server, "owner").await, App::of(&server, "sam").await, App::of(&server, "kit").await);
     let list = async |app: &App<'_>, what: &str| {
@@ -627,13 +637,18 @@ async fn a_listed_command_runs_for_the_session_it_was_listed_to_and_no_other() {
     };
 
     // Nothing is offered before it is listed.
-    let (status, refused) = sam.press("home", "echo:shelf", json!({})).await;
+    let (status, refused) = sam.press("home", "echo:shelf", shelve(&films)).await;
     assert_eq!((status, &refused["code"]), (403, &json!("not_offered")), "{refused}");
     assert!(list(&sam, "actions").await.contains("echo:shelf"));
-    let (status, answer) = sam.press("home", "echo:shelf", json!({})).await;
-    assert_eq!(status, 200, "{answer}");
+    let (status, answer) = sam.press("home", "echo:shelf", shelve(&films)).await;
+    assert_eq!((status, &answer["message"]), (200, &json!(format!("Shelved {films}"))), "{answer}");
     // Listed to one person, it is offered to no other.
-    assert_eq!(kit.press("home", "echo:shelf", json!({})).await.0, 403);
+    assert_eq!(kit.press("home", "echo:shelf", shelve(&films)).await.0, 403);
+
+    // The library has to be there, and of a kind the action is for.
+    assert_eq!(sam.press("home", "echo:shelf", shelve(&songs)).await.0, 400);
+    assert_eq!(sam.press("home", "echo:shelf", shelve("999999")).await.0, 404);
+    assert_eq!(sam.press("home", "echo:shelf", shelve("films")).await.0, 400);
 
     // An administrator's entry is neither listed to nor offered to anyone else.
     for app in [&sam, &kit] {
@@ -645,11 +660,18 @@ async fn a_listed_command_runs_for_the_session_it_was_listed_to_and_no_other() {
     let (status, answer) = boss.press("home", "echo:wipe", json!({})).await;
     assert_eq!((status, &answer["refresh"]), (200, &json!(true)), "{answer}");
 
+    // A child kept from the library can't act on it, listed or not.
+    let kit_id = server.sign_in("kit").await.get_me().await.unwrap().id;
+    owner.set_limits(&kit_id, &Limits { library_ids: Some(vec![]), ..Limits::default() }).await.unwrap();
+    let kit = App::of(&server, "kit").await;
+    list(&kit, "actions").await;
+    assert_eq!(kit.press("home", "echo:shelf", shelve(&films)).await.0, 404);
+
     // Signed out, the offer goes with the session.
     let headers = [("authorization", sam.auth.as_str())];
     let (status, _, body) = server.send("DELETE", "/api/v2/sessions/current", &headers).await;
     assert!(status.is_success(), "{status} {body}");
-    assert_eq!(sam.press("home", "echo:shelf", json!({})).await.0, 401);
+    assert_eq!(sam.press("home", "echo:shelf", shelve(&films)).await.0, 401);
     let again = App::of(&server, "sam").await;
-    assert_eq!(again.press("home", "echo:shelf", json!({})).await.0, 403);
+    assert_eq!(again.press("home", "echo:shelf", shelve(&films)).await.0, 403);
 }

@@ -267,7 +267,10 @@ impl App {
         }
         let name = op.split_once(':').map_or(op, |(_, name)| name);
         let CommandRequest { screen, section, item, params } = body;
-        let params = params.unwrap_or_default();
+        let mut params = params.unwrap_or_default();
+        // A module this person is kept from says nothing about libraries either.
+        self.modules_for(viewer, module)?;
+        self.about_library(caller, op, &mut params).await?;
         if let Some((method, path)) = route {
             return self.routed_command(caller, module, (&method, &path), item, params).await;
         }

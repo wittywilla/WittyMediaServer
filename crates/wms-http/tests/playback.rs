@@ -2702,6 +2702,8 @@ async fn a_canvas_over_a_minute_is_not_shown_and_the_answer_says_why() {
     assert_eq!((&info["available"], &info["width"]), (&json!(true), &json!(128)), "{info}");
 }
 
+/// On Windows making a link takes a right that a test does not have.
+#[cfg(unix)]
 #[tokio::test]
 async fn a_canvas_that_leads_out_of_the_library_is_not_shown() {
     let Some(server) = Server::start_media().await else { return };

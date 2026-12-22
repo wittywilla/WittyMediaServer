@@ -239,6 +239,19 @@ impl Sources {
         }
     }
 
+    /// What an agent knows about a title, cleaned, as a scan asks it.
+    pub async fn ask_agent(
+        &self,
+        agent: &crate::agents::Agent,
+        title: &str,
+        year: Option<i32>,
+        lib_word: &str,
+    ) -> Result<Details> {
+        let found = self.agent_search(agent, title, year, lib_word).await?;
+        let first = found.first().ok_or(Error::NotFound)?;
+        Ok(clean_details(self.agent_details(agent, &first.id)?))
+    }
+
     /// Uses this store for kept where-to-watch answers (the library keeps them in its database).
     pub fn with_watch_store(mut self, store: Arc<dyn crate::listings::WatchStore>) -> Self {
         self.watch = store;

@@ -485,6 +485,7 @@ async fn listings_are_turned_on_once_accepted_and_asked_for_in_the_background() 
     let providers =
         serde_json::json!({"results": {"US": {"flatrate": [{"provider_id": 1, "provider_name": "Lantern Plus"}]}}});
     let listed = wms_metadata::FixtureFetch::new()
+        .json("Kite", serde_json::json!({"results": []}))
         .json("/movie/11/watch/providers", providers)
         .json(
             "/search/movie",

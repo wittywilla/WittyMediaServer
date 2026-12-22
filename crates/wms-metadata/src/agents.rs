@@ -111,6 +111,23 @@ impl Agent {
         })
     }
 
+    /// The request for a picture this agent named. One on the agent's own server is asked for as the agent is, key and
+    /// all, even on the home network; any other comes from the internet only and never sees the key.
+    pub fn picture(&self, address: &str) -> Request {
+        let theirs = url::Url::parse(address).ok().and_then(|u| {
+            let host = u.host_str()?.to_ascii_lowercase();
+            Some(u.port().map_or(host.clone(), |p| format!("{host}:{p}")))
+        });
+        let mut r = Request::get(address);
+        if theirs.is_some() && theirs == self.host() {
+            r.trusted_host = true;
+            if let Some((k, v)) = self.header.split_once(':') {
+                r = r.header(k.trim(), v.trim());
+            }
+        }
+        r
+    }
+
     /// The `Source` its answers carry.
     pub fn source(&self) -> Source {
         Source::Agent(self.id.clone())

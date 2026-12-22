@@ -19,7 +19,7 @@ use wms_scan::names::rules::RuleSet;
 
 use super::local::{self, Where};
 use super::store::{self, ART_FIELDS, Title};
-use super::{LibCtx, Sources, art, credits};
+use super::{LibCtx, Sources, agents, art, credits};
 use crate::{Error, ItemKind, Library};
 
 /// What a describe pass did.
@@ -260,6 +260,8 @@ fn lookup_applies(inp: &Inputs) -> bool {
 /// What the lookups of one item found, ready to be written.
 #[derive(Default)]
 pub(crate) struct Found {
+    /// What the owner's own agents answered, in their order. They go before the services.
+    pub agents: Vec<Details>,
     pub details: Option<Details>,
     pub only: Option<BTreeSet<String>>,
     pub art_credits: BTreeMap<String, Value>,
@@ -273,10 +275,20 @@ pub(crate) struct Found {
 pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found {
     let mut out = Found::default();
     let t = &inp.title.state;
-    if !lookup_applies(inp) || matches!(t.meta.match_state, MatchState::None | MatchState::Manual) && !full {
+    if t.meta.match_state == MatchState::None || t.meta.match_state == MatchState::Manual && !full {
         return out;
     }
-    if t.meta.match_state == MatchState::None {
+    // The services fill what the agents left.
+    let asked = Box::pin(agents::ask(s, inp, full)).await;
+    out.asked = asked.asked;
+    out.failure = asked.failure;
+    out.agents = asked.answers;
+    let t = &asked.state;
+    if !lookup_applies(inp) {
+        return out;
+    }
+    let has = |f| !t.field(f).is_empty();
+    if matches!(t.provider, Some((Source::Agent(_), _))) && has("overview") && has("poster") {
         return out;
     }
     let provider = t
@@ -347,6 +359,11 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
     for (f, p) in &loc.art {
         local::put(&mut t.state, f, &p.to_string_lossy(), &Source::Local);
     }
+    for d in &found.agents {
+        if let Some(m) = agents::apply(&mut t.state, d) {
+            t.runtime_ms = t.runtime_ms.or(Some(i64::from(m) * 60_000));
+        }
+    }
     let mut out = Applied { changed: false, credits: None, air: None };
     if let Some(d) = &found.details {
         let prev = t.state.clone();
@@ -354,6 +371,7 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
             Some(o) => merge::apply_details(&mut t.state, d, Some(o)),
             None => merge::apply_refresh(&mut t.state, d, None),
         };
+        agents::keep(&mut t.state, &prev);
         // A lookup must never move what a person owns.
         t.state.keep_locked(&prev);
         art::set_art_credits(&mut t.extra, &rep.applied, &found.art_credits);

@@ -10,6 +10,8 @@ paths:
       parameters:
         - { name: library, in: query, schema: { type: string }, description: Only this library. }
         - { name: kind, in: query, schema: { $ref: '#/components/schemas/ItemKind' }, description: Only this kind. }
+        - { name: module, in: query, schema: { type: string, maxLength: 100 }, description: 'Only titles of this module, by its id.' }
+        - { name: moduleKind, in: query, schema: { type: string, maxLength: 100 }, description: 'Only what a module calls this, such as game.' }
         - { name: parent, in: query, schema: { type: string }, description: 'What is inside this item, such as a season''s episodes.' }
         - { name: search, in: query, schema: { type: string, maxLength: 200 }, description: 'Words from the title, the original title or the people in it.' }
         - { name: sort, in: query, schema: { $ref: '#/components/schemas/ItemSort' } }
@@ -255,6 +257,8 @@ paths:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
         - { name: library, in: query, schema: { type: string }, description: Only this library. }
         - { name: kind, in: query, schema: { $ref: '#/components/schemas/ItemKind' }, description: Only this kind. }
+        - { name: module, in: query, schema: { type: string, maxLength: 100 }, description: 'Only titles of this module, by its id.' }
+        - { name: moduleKind, in: query, schema: { type: string, maxLength: 100 }, description: 'Only what a module calls this, such as game.' }
         - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1, maximum: 200 }, description: 50 when left out. }
         - { name: cursor, in: query, schema: { type: string, maxLength: 500 }, description: The last page's nextCursor. }
       responses:
@@ -344,6 +348,8 @@ components:
         libraryId: { type: string }
         parentId: { type: string }
         kind: { $ref: '#/components/schemas/ItemKind' }
+        module: { type: string, description: 'The id of the module that said what this title is, or described it. Left out when the server did.' }
+        moduleKind: { type: string, description: 'That module''s own word for what the title is, such as game or cd. kind stays one of the server''s own words, so this is what tells a game from a video.' }
         title: { type: string }
         index: { type: integer, format: int32, description: 'Its number inside its parent, such as an episode''s.' }
         year: { type: integer, format: int32 }

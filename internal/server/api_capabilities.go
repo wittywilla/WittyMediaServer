@@ -71,14 +71,14 @@ func (s *Server) versioned(next http.Handler) http.Handler {
 // along with its routes.
 var serverFeatures = []string{
 	// What comes from services on the internet, which an owner can leave unset or turn off:
-	// the radio directory, streaming listings, where else a title can be watched, lyrics.
-	"radio-directory", "streaming-listings", "where-to-watch-xref", "lyrics",
+	// streaming listings, where else a title can be watched, lyrics.
+	"streaming-listings", "where-to-watch-xref", "lyrics",
 	// Games, with WittyPlay and the modules beside it; hidden from a profile without games.
 	"game-metadata", "game-controller-profiles", "game-settings", "custom-game-cores", "standalone-emulators",
 	// Live TV, with a tuner or a playlist; hidden from a profile without it.
 	"live-tv", "recordings",
 	// Karaoke, canvases and intros, with their helpers.
-	"karaoke-stems", "karaoke-auto", "canvas-generate", "intro-detection",
+	"canvas-generate", "intro-detection",
 	// Switches the owner or a profile's limits turn off: peer to peer, remote control, watch parties.
 	"p2p", "p2p-join", "remote-protocol", "syncplay",
 }

@@ -7,9 +7,9 @@
 
 use std::io::Write;
 
-/// The version that last finished starting up (or finished setup): what an update is measured from.
+/// The setting with the version that last served everyone: what an update is measured from.
 pub const LAST_RUN_VERSION: &str = "lastRunVersion";
-/// The version updated from while post-update setup waits; empty when it doesn't.
+/// The setting with the version updated from, while administrators have something to choose.
 pub const POST_UPDATE_FROM: &str = "postUpdateFrom";
 
 /// What a module needs a choice about.

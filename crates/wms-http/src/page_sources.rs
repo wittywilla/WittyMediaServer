@@ -46,6 +46,7 @@ pub(crate) struct ServerSources {
     pub(crate) scan: Arc<Scan>,
     pub(crate) playbacks: Arc<play::Playbacks>,
     pub(crate) engine: Arc<OnceLock<Arc<play::Engine>>>,
+    pub(crate) canvases: Arc<crate::api::Canvases>,
     pub(crate) updater: Arc<OnceLock<wms_update::Updater>>,
     pub(crate) started: Instant,
 }
@@ -617,7 +618,9 @@ impl ServerSources {
     async fn canvas(&self, ask: &Ask, id: &str) -> Rows {
         let Ok(id) = id.parse::<i64>() else { return Ok((Vec::new(), false)) };
         let engine = self.engine.get().map(Arc::as_ref);
-        let Ok(found) = crate::api::find_canvas(&self.library, &self.scan, engine, &ask.viewer, id).await else {
+        let Ok(found) =
+            crate::api::find_canvas(&self.library, &self.scan, engine, &self.canvases, &ask.viewer, id).await
+        else {
             return Ok((Vec::new(), false));
         };
         let title = self.library.item(&ask.viewer, id).await.map_err(failed)?.title;
@@ -686,6 +689,7 @@ mod tests {
             admin_only: false,
             can_pause: false,
             can_retry: false,
+            private: false,
         };
         let going = task_row(task(TaskState::Running, "Over the hill"), 1500);
         assert_eq!(going.subtitle, "Over the hill \u{b7} 1,200 of 3,000 kites \u{b7} Films");

@@ -152,6 +152,7 @@ setup_server() {
   tok=$(api "$tag" POST /setup/account "{\"name\":\"owner\",\"password\":\"$PW\",\"device\":\"Pairing lab\",\"setupCode\":\"$code\"}" | jget "d['token']")
   [ -n "$tok" ] || return 1
   printf -v "TOK_$tag" '%s' "$tok"
+  api "$tag" POST /setup/finish >/dev/null # until then no device is let in
   [ "$ONLY" = off ] && only=false
   [ "$WAY" = code ] && dht=true
   [ -n "$RELAY" ] && relays="[{\"addr\":\"$RELAY\",\"key\":\"$KEY\"}]"

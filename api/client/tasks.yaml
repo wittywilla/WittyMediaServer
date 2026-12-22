@@ -129,7 +129,7 @@ paths:
     post:
       operationId: pauseTask
       tags: [tasks]
-      summary: Pause a task, where it next waits for something. 409 when it can't be paused.
+      summary: Pause a task, where it next can. A scan stops at its next file, and a conversion where it is, with every file as it was. 409 when it can't be paused.
       x-witty-auth: admin
       parameters:
         - { name: taskId, in: path, required: true, schema: { type: string } }

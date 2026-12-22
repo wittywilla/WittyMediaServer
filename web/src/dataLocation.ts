@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // Where the server keeps its settings and data: what first-time setup asks, and Settings, Data folder
-// changes. The server moves the folder while it starts again (internal/datahome).
+// changes. The server moves the folder while it starts again (crates/wms-instance).
 import { api } from './api'
 import { t, tk, tn } from './i18n'
 
@@ -46,7 +46,7 @@ export function size(n: number): string {
 export const syncedWords = (who: string) =>
   t("{program} keeps this folder in step with the cloud. The server's database is open all the time it runs, and a sync program copying it, or another computer changing it, can damage it. Choose a folder on this computer that isn't synced.", { program: who })
 
-// What the server says about places, exactly as it sends them (internal/datahome, internal/server/api_datalocation.go),
+// What the server says about places, exactly as it sends them (crates/wms-http),
 // marked here so they're translated where shown with tx(). Messages it fills in with a path or a size stay in English.
 export const SERVER_WORDS = [
   tk('This account has no Documents folder.'),

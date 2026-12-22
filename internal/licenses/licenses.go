@@ -100,14 +100,12 @@ var written = []Component{
 	{Group: GroupServices, Name: "Wikipedia", License: "CC BY-SA 4.0", URL: "https://en.wikipedia.org/wiki/Wikipedia:Text_of_the_Creative_Commons_Attribution-ShareAlike_4.0_International_License",
 		Note: "Plot summaries, credited where they're shown."},
 	{Group: GroupServices, Name: "AniList", License: "AniList's terms", URL: "https://anilist.co/terms", Note: "Anime information."},
-	{Group: GroupServices, Name: i18n.T("Apple Podcasts search"), License: "Apple's terms", URL: "https://www.apple.com/legal/internet-services/itunes/", Note: "Finding podcasts to add."},
 	{Group: GroupServices, Name: i18n.T("Free Dictionary API"), License: i18n.T("The service's terms"), URL: "https://dictionaryapi.dev", Note: "Looking up a word while reading."},
 	{Group: GroupServices, Name: "MusicBrainz", License: "CC0 (core data)", URL: "https://musicbrainz.org/doc/About/Data_License", Note: "Album and track names for audio CD images."},
 	{Group: GroupServices, Name: i18n.T("Cover Art Archive"), License: i18n.T("Each picture's own"), URL: "https://coverartarchive.org", Note: "Album covers for audio CD images."},
 	{Group: GroupServices, Name: "LRCLIB", License: i18n.T("A free, open database; each song's words belong to its writers"), URL: "https://lrclib.net", Note: "Timed lyrics, only if the owner turns online lyrics on. Kept in this server's cache, never shared."},
 	{Group: GroupServices, Name: "Musixmatch", License: "Musixmatch's terms", URL: "https://developer.musixmatch.com", Note: "Used with your own key, if you add one. Lyrics."},
 	{Group: GroupServices, Name: i18n.T("Wikipedia and Wikimedia Commons"), License: i18n.T("CC BY-SA 4.0 (text); each picture's own"), URL: "https://en.wikipedia.org/wiki/Wikipedia:Copyrights", Note: "Artist biographies and photos, only if the owner turns online music information on."},
-	{Group: GroupServices, Name: "Radio Browser", License: i18n.T("Public domain data"), URL: "https://www.radio-browser.info", Note: "Finding internet radio stations. The stations themselves belong to whoever runs them."},
 }
 
 var (

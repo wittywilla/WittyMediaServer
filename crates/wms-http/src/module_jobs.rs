@@ -40,7 +40,7 @@ pub(crate) async fn start<H: Send + 'static>(
 ) -> Result<Task, Error> {
     let (modules, module, id) = (modules.clone(), job.module.clone(), job.id.clone());
     let title = format!("{}: {}", job.module_name, job.label);
-    core.start_task(wms_core::TaskSpec::new(kind(job), title), move |mut progress| async move {
+    core.start_task(wms_core::TaskSpec::new(kind(job), title), move |progress| async move {
         let _held = held;
         let told = progress.clone();
         let report = move |share: Option<f64>, detail: Option<String>| {

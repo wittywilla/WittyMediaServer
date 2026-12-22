@@ -74,6 +74,8 @@ pub struct LibraryInfo {
     pub kind: String,
     /// Its folders.
     pub folders: Vec<String>,
+    /// How many titles it holds.
+    pub titles: u64,
 }
 
 /// What a check of an archive found: all a person needs to decide, and what's needed to carry on. Nothing has been
@@ -487,7 +489,9 @@ fn describe_database(c: &Connection, inn: &mut Inspection) -> Result<(), Error> 
     for (id, name, kind) in libs {
         let mut q = c.prepare("SELECT path FROM library_folders WHERE library_id = ?1 ORDER BY position")?;
         let folders = q.query_map([id], |r| r.get(0))?.collect::<Result<_, _>>()?;
-        inn.libraries.push(LibraryInfo { name, kind, folders });
+        // Shows, albums and the like only hold titles.
+        let titles: i64 = c.query_row("SELECT count(*) FROM items WHERE library_id = ?1 AND kind NOT IN ('show', 'season', 'artist', 'album')", [id], |r| r.get(0)).unwrap_or(0);
+        inn.libraries.push(LibraryInfo { name, kind, folders, titles: titles as u64 });
     }
     let mut counts: HashMap<&str, u64> = HashMap::new();
     for (table, part) in parts::TABLE_PARTS {

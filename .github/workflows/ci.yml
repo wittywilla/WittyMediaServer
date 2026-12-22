@@ -1,9 +1,9 @@
 name: ci
 on:
   push:
-    branches: [master, main, 'v0.*']
+    branches: [nightly, alpha]
   pull_request:
-    branches-ignore: [rust-server-0.10]
+    branches: [nightly, alpha]
   workflow_dispatch:
 
 # Nothing in CI needs to write to the repository.
@@ -19,12 +19,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && format('push-{0}', github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
-# The jobs run side by side, each well under half an hour (#395). Go's build and module caches are
-# kept per job, and only from a push to the main branch: a pull request reads them and never writes
-# its own, so pull requests can't push the main branch's caches out of the repository's 10 GB.
-#
-# Every platform's programs and the container image are built by build.yml, on every pull request
-# too; this workflow tests.
+# The jobs run side by side. This workflow tests the web app and the documents; rust.yml tests the server, e2e.yml
+# runs its journeys.
 
 jobs:
   # What the pull request changes (scripts/ci/changes.sh): one that changes only documentation runs the docs job
@@ -38,6 +34,7 @@ jobs:
       go: ${{ steps.changes.outputs.go }}
       web: ${{ steps.changes.outputs.web }}
       docs: ${{ steps.changes.outputs.docs }}
+      rust: ${{ steps.changes.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -97,27 +94,11 @@ jobs:
       # Every *.test.mjs under web/src and web/scripts, found by the script: a new test is run without editing this file (#940).
       - name: Web unit tests
         run: node web/scripts/test-unit.mjs
-      - name: Controller presses on a simulated machine
-        run: cd web && npm run test:pads
-      - name: Module screens are drawn once, inside their card Provider
-        run: cd web && npm run test:cards
-      - name: Cast and crew are rows of person cards, the same on a film's page and a show's
-        run: cd web && npm run test:credits
-      - name: The player keeps its picture while it steps down (handover)
-        run: node --experimental-strip-types --test web/src/player/handover.test.mjs
-      - name: A sign-in stays out of media addresses
-        run: cd web && npm run test:links
       - name: Every button has a name a screen reader can say
         run: cd web && npm run test:names
       # What a first visit to each route downloads, against web/bundle-budget.json (#643).
       - name: Web download budget per route
         run: cd web && node scripts/bundle-budget.mjs
-      # The runner's Chrome, headless, on the build above and a stand-in for the API: no Go, no data folder.
-      - name: Standalone pages are one centred card with the server's name, and don't scroll
-        run: cd web && WV_BROWSER=$(command -v google-chrome) npm run test:standalone
-      # Post-update setup walked end to end (#741): the admin's Modules and What's new steps, and everyone else's waiting page.
-      - name: Post-update setup, end to end on the web
-        run: cd web && WV_BROWSER=$(command -v google-chrome) npm run test:post-update
       - name: Changelog entries are one to a file, and nothing is written into CHANGELOG.md's Unreleased section
         run: node scripts/changelog.mjs --check && node --test scripts/changelog.test.mjs
       - name: Every source file has its licence header
@@ -155,231 +136,73 @@ jobs:
       - name: Every golden case, drawn by the browser
         run: cd web && WV_BROWSER=$(command -v google-chrome) WITTY_MODULE="$GITHUB_WORKSPACE/wittymodule" WITTY="$GITHUB_WORKSPACE/wittymodule/target/release/witty" npm run test:screens
 
-  # Go's checks that run no tests: formatting, vet, vulnerabilities, what the modules may bring in,
-  # and the list of modules the server is built with.
-  checks:
+  # The legal words, licences, media types and uninstall texts are still checked by the Go tests beside them, which
+  # read the web app and the documents; and the guides and Help by scripts/docs-check.py. The docs job runs the same.
+  words:
     needs: changes
-    if: needs.changes.outputs.go == 'true'
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+          cache: false
+      - name: The guides and Help agree, and no other media server is named
+        run: python3 scripts/docs-check.py
+      - name: The Go tests that still build
+        run: go test -count=1 ./internal/legal/ ./internal/licenses/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
+
+  # A pull request that changes only documentation (scripts/ci/changes.sh) runs this instead of the jobs above:
+  # the tests that read the docs, the licence headers, and the web app's build, since in-app Help bundles the guides
+  # and its download budget counts them.
+  docs:
+    needs: changes
+    if: needs.changes.outputs.code == 'false' && needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # The newest patch release, not the minimum go.mod names: every Go patch
-      # fixes security problems in the standard library that binaries ship with.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.27.x"
           check-latest: true
           cache: false
-      - name: Restore the Go caches
-        id: go-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
-      - name: gofmt
-        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - run: go vet ./...
-      # The race detector runs in the race job, in shares on machines of their own. This
-      # checks that the shares hold every package and test exactly once.
-      - name: Race shares hold every test
-        run: go run ./scripts/testshard -shards 4 -split ./internal/server,./internal/brandart -check -- ./internal/...
-      # Fails on every vulnerability this code can reach, except the few scripts/vulncheck
-      # accepts by name and module, each with its reason, and only while no fix exists.
-      - name: Known vulnerabilities in Go code
-        run: |
-          set -o pipefail
-          go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -format json ./internal/... ./cmd/... | go run ./scripts/vulncheck
-      - name: Downloaded modules are what go.sum says
-        run: go mod verify
-      - name: Static analysis (reported, does not stop the build)
-        continue-on-error: true
-        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./internal/... ./cmd/...
-      # The server has no module's code in it: each is a program of its own, fetched and verified
-      # at run time. What they share is WittyModule and the core libraries: shared code with no
-      # program of its own, pinned by go.mod. docs/plans/module-isolation.md.
-      - name: Nothing but WittyModule and core libraries from the modules
-        run: |
-          found="$(for goos in linux windows darwin freebsd; do GOOS=$goos go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... ; done | sort -u | grep '^github.com/wittywilla/' | grep -vE '/(wittymodule|wittydisc|wittymediaserver)$' || true)"
-          [ -z "$found" ] || { echo "$found"; exit 1; }
-      # A server shows the modules it was built with until it has read a catalogue; an old copy
-      # once had every icon wrong (#384). Versions may differ, nothing else (#396).
-      - name: The built-in list of modules is the published catalogue's
-        run: go run ./scripts/knowncheck
-      - name: Keep the Go caches
-        if: github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
-
-  # Every Go test, without the race detector (the race job has that).
-  test:
-    needs: changes
-    if: needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      - name: Restore the Go caches
-        id: go-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: ./.github/actions/frame-wasm
-      # The server embeds web/dist, and some tests read what it serves.
-      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
-      # Before the tests: those that stream through a real FFmpeg skip without it,
-      # and WittyPlay's run a real game runner through it. man-db re-indexes after
-      # every package, which made this step take minutes; nothing here reads a manual.
-      - name: Install FFmpeg
+      - name: Web app with the guides, and its download budget
+        run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build && node scripts/bundle-budget.mjs
+      - name: In-app Help reads the guides
+        run: node --experimental-strip-types --test web/src/help/markdown.test.mjs
+      # The Python port of internal/docscheck, which the Go copy leaves with the rest of the Go.
+      - name: The guides and Help agree (links, listing, pictures, footers)
+        run: python3 scripts/docs-check.py
+      - name: Every test that reads the docs
         run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq ffmpeg
-      - name: Tests
-        run: |
-          WMS_TEST_LAN=1 go test ./... -count=1 -timeout 25m -json > "$RUNNER_TEMP/go-test.json" || failed=1
-          python3 scripts/ci-test-report.py "$RUNNER_TEMP/go-test.json"
-          exit ${failed:-0}
-      - name: Keep the Go caches
-        if: github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
-
-  # The server's budget (#643): scripts/perf on a small library, held to two processors like a
-  # small machine, against scripts/perf/budget.json: memory while idle after the scans, the
-  # scans' floor in items a second, what the main routes allocate and how many statements they
-  # run, and how long a transcode takes to start. docs/PERFORMANCE.md says how to read a failure.
-  perf-budget:
-    needs: changes
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      - name: Restore the Go caches
-        id: go-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
-      - name: Install FFmpeg
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq ffmpeg
-      - name: Build the measured server and the benchmark
-        run: |
-          go build -tags wmsprofile -o "$RUNNER_TEMP/wms-prof" ./cmd/wittymediaserver
-          go build -o "$RUNNER_TEMP/perf" ./scripts/perf
-      - name: Make the test library (300 films, 200 songs)
-        run: scripts/perf/make-media.sh "$RUNNER_TEMP/media" 300 20
-      # taskset holds the server, FFmpeg and Go's own processor count to two processors.
-      - name: Measure against the budget
-        run: |
-          taskset -c 0,1 "$RUNNER_TEMP/perf" -exe "$RUNNER_TEMP/wms-prof" -ffmpeg "$(command -v ffmpeg)" -ffprobe "$(command -v ffprobe)" \
-            -lib "movies=$RUNNER_TEMP/media/movies" -lib "music=$RUNNER_TEMP/media/music" -out "$RUNNER_TEMP/perf-out" \
-            -starts 1 -settle 15s -idle 30s -repeat 10 -transcodes 3 -budget scripts/perf/budget.json
-      - name: Keep the Go caches
-        if: github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
-
-  # Arabic and Hebrew pages in a headless browser, on a server of its own with a small library that FFmpeg makes: Latin
-  # titles, file names and "2 hr 10 min" keep their order and show their start (web/scripts/test-rtl.mjs). The
-  # screenshots are kept.
-  rtl:
-    needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      - name: Restore the Go caches
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ runner.arch }}-test-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-test-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - uses: ./.github/actions/frame-wasm
-      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
-      - name: Install FFmpeg
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq ffmpeg
-      - name: Right-to-left pages
-        run: |
-          go build -o "$RUNNER_TEMP/wms-rtl" ./cmd/wittymediaserver
-          cd web && WMS_BIN="$RUNNER_TEMP/wms-rtl" node scripts/test-rtl.mjs "$RUNNER_TEMP/rtl-shots"
-      - name: Right-to-left screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: rtl-shots
-          path: ${{ runner.temp }}/rtl-shots
-          if-no-files-found: ignore
-          retention-days: 14
+          go test -count=1 ./internal/legal/ ./internal/licenses/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
+      # Here as well as in web: a pull request that only adds a changelog entry, or writes into CHANGELOG.md, is
+      # documentation, and the web job doesn't run for it.
+      - name: Changelog entries are one to a file, and nothing is written into CHANGELOG.md's Unreleased section
+        run: node scripts/changelog.mjs --check && node --test scripts/changelog.test.mjs
+      - name: Every source file has its licence header
+        run: python3 scripts/license-headers.py
 
   # What scripts/build-release.sh puts in a package, for Linux, Windows and FreeBSD, without downloading FFmpeg.
   # Only the Linux programs are built here: a system's programs are built on that system, which build.yml does.
   # Stand-ins take their place in the other two folders.
   package:
     needs: changes
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
+    if: (needs.changes.outputs.go == 'true' || needs.changes.outputs.rust == 'true') && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -436,67 +259,18 @@ jobs:
             ~/.cache/go-build
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
-  # Transcodes, disc sessions and scans run concurrently; only this finds data races. Every
-  # test under ./internal/..., shared out over four machines by scripts/testshard: the whole set
-  # took nearly an hour on one, internal/server alone 46 minutes (#395). internal/server and
-  # internal/brandart are shared out test by test, the others go whole.
-  race:
-    needs: changes
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    name: race (${{ matrix.shard }} of 4)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      # The four shares build the same packages, so they share one cache, kept by the first.
-      - name: Restore the Go caches
-        id: go-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
-      # Tests that stream through a real FFmpeg skip without it.
-      - name: Install FFmpeg
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq ffmpeg
-      - name: Race detector
-        run: CGO_ENABLED=1 go run ./scripts/testshard -shards 4 -shard ${{ matrix.shard }} -split ./internal/server,./internal/brandart -- -race -count=1 -timeout 40m ./internal/...
-      - name: Keep the Go caches
-        if: matrix.shard == 1 && github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
-
-  # The same checks on a Mac: Apple silicon (macos-latest) and Intel (macos-15-intel). The tests
-  # run on Apple silicon only; both build the app and the .pkg, install it, see the service answer,
-  # and uninstall it. Nothing here is signed. docs/MACOS.md says what this can't show.
+  # The app on a Mac: Apple silicon (macos-latest) and Intel (macos-15-intel). Both build the app and the .pkg, install
+  # it, see the service answer, and uninstall it. rust.yml runs the tests. Nothing here is signed. docs/MACOS.md says
+  # what this can't show.
   macos:
     needs: changes
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
+    if: (needs.changes.outputs.go == 'true' || needs.changes.outputs.rust == 'true') && needs.changes.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-latest, arch: arm64, tests: true }
-          - { runner: macos-15-intel, arch: amd64, tests: false }
+          - { runner: macos-latest, arch: arm64 }
+          - { runner: macos-15-intel, arch: amd64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -523,20 +297,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: ./.github/actions/frame-wasm
-      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build && npm run build:app
-      - run: go vet ./...
-      - name: Install FFmpeg
-        if: matrix.tests
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-          HOMEBREW_NO_INSTALL_CLEANUP: 1
-        run: brew install ffmpeg && ffmpeg -hide_banner -encoders | grep -i videotoolbox
-      - name: Tests
-        if: matrix.tests
-        run: |
-          WMS_TEST_LAN=1 go test ./... -count=1 -timeout 35m -json > "$RUNNER_TEMP/go-test.json" || failed=1
-          python3 scripts/ci-test-report.py "$RUNNER_TEMP/go-test.json"
-          exit ${failed:-0}
+      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build
       - name: Build the app, with its FFmpeg
         run: |
           SKIP_WEB=1 scripts/build-release.sh 0.0.0-ci darwin/${{ matrix.arch }}
@@ -589,122 +350,9 @@ jobs:
             ~/Library/Caches/go-build
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
-  # What the server does with real modules: each is built from its own repository into a catalogue
-  # with a throwaway key that only a test build trusts. On a pull request each module comes from the
-  # branch the pull request goes into (v0.8.3-alpha, say) where it has one, and from its main branch
-  # otherwise. Only the packages whose tests use real modules run here; the test job runs the rest,
-  # where these skip. Here none may skip, so a test that needs modules can't pass by skipping.
-  with-modules:
-    needs: changes
-    if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      - name: Restore the Go caches
-        id: go-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Install FFmpeg
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          sudo apt-get -o Acquire::Retries=3 update -qq && sudo apt-get -o Acquire::Retries=3 install -y -qq ffmpeg
-      - uses: ./.github/actions/frame-wasm
-      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
-      - name: A catalogue from every module's own repository
-        env:
-          # A PR's base; on a push, a tag or a run by hand, this release line by name: the modules' main is
-          # whatever was released last, which this branch may be ahead of.
-          BASE: ${{ github.base_ref || 'v0.9.0-alpha' }}
-        run: |
-          scripts/test/clone-modules.sh "$RUNNER_TEMP/repos" WittyModule WittyPhotos WittyIntegratedFileBrowser WittyDVD WittyBluray WittyCD WittyTuner WittyPlay WittyCouch WittyCouchHost WittyRigs WittyInk WittyEbook WittyPDF WittyComics WittyVisualizer WittyStats
-          scripts/make-test-catalog.sh "$RUNNER_TEMP/catalog" "$RUNNER_TEMP/repos"
-      - name: Tests, with them
-        env:
-          WMS_TEST_CATALOG: ${{ runner.temp }}/catalog
-        run: |
-          pkgs="$(go list -test -f '{{.ImportPath}} {{join .Deps " "}}' ./... | awk '/ github.com\/wittywilla\/wittymediaserver\/internal\/modules\/modtest( |$)/ {print $1}' | sed -E 's/\.test$//' | sort -u)"
-          [ -n "$pkgs" ] || { echo "no package's tests use real modules: the search for them is wrong"; exit 1; }
-          echo "$pkgs"
-          go test $pkgs -count=1 -timeout 25m -json > "$RUNNER_TEMP/go-test.json" || failed=1
-          python3 scripts/ci-test-report.py "$RUNNER_TEMP/go-test.json" --no-skip "this needs real modules" || failed=1
-          exit ${failed:-0}
-      - name: Keep the Go caches
-        if: github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.go-cache.outputs.cache-primary-key }}
-
-  # A pull request that changes only documentation (scripts/ci/changes.sh) runs this instead of the jobs above:
-  # the tests that read the docs, the licence headers, and the web app's build, since in-app Help bundles the guides
-  # and its download budget counts them.
-  docs:
-    needs: changes
-    if: needs.changes.outputs.code == 'false' && needs.changes.outputs.docs == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version: "1.27.x"
-          check-latest: true
-          cache: false
-      # The test job's caches: the packages below are a few of the ones it builds.
-      - name: Restore the Go caches
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ runner.arch }}-test-${{ hashFiles('go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ runner.arch }}-test-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - uses: ./.github/actions/frame-wasm
-      - name: Web app with the guides, and its download budget
-        run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build && node scripts/bundle-budget.mjs
-      - name: In-app Help reads the guides
-        run: node --experimental-strip-types --test web/src/help/markdown.test.mjs
-      - name: Every test that reads the docs
-        run: |
-          go test -count=1 ./internal/docscheck/ ./internal/legal/ ./internal/remote/ ./internal/mediatypes/ ./internal/uninstall/ ./pkg/wittyinfo/
-          go test -count=1 -run 'TestEveryRouteIsDocumented|TestDocumentedSignInMatchesTheCode|TestDocsNameNoOtherServers|TestLegalWordsNameNoOtherServers' ./internal/server/
-      # Here as well as in web: a pull request that only adds a changelog entry, or writes into CHANGELOG.md, is
-      # documentation, and the web job doesn't run for it.
-      - name: Changelog entries are one to a file, and nothing is written into CHANGELOG.md's Unreleased section
-        run: node scripts/changelog.mjs --check && node --test scripts/changelog.test.mjs
-      - name: Every source file has its licence header
-        run: python3 scripts/license-headers.py
-
   # One result for the whole workflow, whichever jobs ran: what failed, or that everything that ran passed.
   summary:
-    needs: [changes, docs, dependencies, executable-bits, web, web-screens, checks, test, perf-budget, rtl, package, race, macos, with-modules]
+    needs: [changes, docs, dependencies, executable-bits, web, web-screens, words, package, macos]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions: {}

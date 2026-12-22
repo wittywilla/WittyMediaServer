@@ -5,7 +5,7 @@ use std::net::IpAddr;
 
 use subtle::ConstantTimeEq;
 
-use crate::{Core, Error, Origin, Role, SignedIn, accounts, sessions};
+use crate::{Core, Error, Origin, Role, SignedIn, Turn, accounts, sessions};
 
 /// Letters and digits that aren't mistaken for one another.
 const LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -93,7 +93,7 @@ impl Core {
         }
         accounts::check_password(Role::Admin, &password, "/password")?;
         let weak = accounts::is_weak_password(name, &password);
-        let hash = self.inner.passwords.hash(password).await?;
+        let hash = self.inner.passwords.hash(Turn::from_home(code.is_none()), password).await?;
         let new = accounts::New::check(name, Role::Admin, Some(hash), None)?.weak(Some(weak));
         let write = self.inner.db.write(move |tx| {
             // Asked again inside the write: two people may have got this far at once.

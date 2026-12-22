@@ -24,6 +24,7 @@ mod page_sources;
 mod pages;
 mod place;
 mod play;
+mod play_tasks;
 mod reach;
 mod scan;
 mod scan_modules;
@@ -116,6 +117,8 @@ pub struct App {
     midi: Arc<std::sync::OnceLock<midi::Midi>>,
     /// How routes of modules are read, for the streams that come from one.
     module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
+    /// What is known of the canvases found, so a page that asks again costs nothing.
+    canvases: Arc<api::Canvases>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
     scan: Arc<Scan>,
     /// Looks for and installs new releases. Without it, the update operations answer 503.
@@ -283,12 +286,14 @@ impl App {
         let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
         let playbacks: Arc<play::Playbacks> = Arc::default();
         let page_updater = Arc::default();
+        let canvases: Arc<api::Canvases> = Arc::default();
         let page_sources = PageSources(Arc::new(page_sources::ServerSources {
             core: core.clone(),
             library: library.clone(),
             scan: Arc::clone(&scan),
             playbacks: Arc::clone(&playbacks),
             engine: Arc::clone(&engine),
+            canvases: Arc::clone(&canvases),
             updater: Arc::clone(&page_updater),
             started: std::time::Instant::now(),
         }));
@@ -311,6 +316,7 @@ impl App {
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine,
             module_reader: Arc::default(),
+            canvases,
             modules: None,
             after_update: None,
             screens,
@@ -529,11 +535,11 @@ impl App {
         }
     }
 
-    /// FFmpeg and the sessions that convert, once [`App::enable_playback`] was given them. Modules convert with the
-    /// same ones, so that one limit holds for everything and nobody clears another's folder.
+    /// What converts video, once playback is enabled: modules' streams are made by it too, so that one limit counts for
+    /// both.
     #[must_use]
-    pub fn converter(&self) -> Option<(wms_media::Tools, wms_play::hls::Sessions)> {
-        self.engine.get().map(|e| (e.tools.clone(), e.sessions.clone()))
+    pub fn conversions(&self) -> Option<wms_play::hls::Sessions> {
+        self.engine.get().map(|e| e.sessions.clone())
     }
 
     /// Told when a title starts or stops playing (not for live streams or recordings). The server announces them to

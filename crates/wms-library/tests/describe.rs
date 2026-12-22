@@ -14,8 +14,9 @@ use serde_json::json;
 use wms_core::Core;
 use wms_db::Db;
 use wms_library::{DescribeSettings, Library, Sources};
-use wms_library::{ForgetWhat, HealthQuery, StopFlag};
+use wms_library::{ForgetWhat, HealthQuery, NoOffers, StopFlag, TmdbTitle};
 use wms_metadata::config::{Config, Pacing, Secret};
+use wms_metadata::listings::OfferKind;
 use wms_metadata::merge::EpisodeNumber;
 use wms_metadata::{FixtureFetch, Source};
 use wms_pictures::ImageCache;
@@ -34,17 +35,20 @@ pub struct World {
     pub core: Core,
     pub library: Library,
     pub media: PathBuf,
+    pub owner: wms_core::Viewer,
 }
 
 pub async fn world() -> World {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(&dir.path().join("data")).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
-    core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
+    let signed =
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
+    let owner = core.viewer(&signed.token).await.unwrap().unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
     let media = dir.path().join("media");
     std::fs::create_dir_all(&media).unwrap();
-    World { dir, db, core, library, media }
+    World { dir, db, core, library, media, owner }
 }
 
 pub fn png() -> Vec<u8> {
@@ -1402,4 +1406,146 @@ async fn a_json_file_beside_a_film_gives_its_details() {
     w.library.describe_items(1, &[id], false, &s).await.unwrap();
     let got = fields(&w, id).await;
     assert_eq!((got["title"].as_str(), got["year"].as_str()), ("Harbour Lights", "2004"));
+}
+
+/// Another source of offers: what it says about any title, or that it can't be asked.
+struct Second(Option<Vec<(&'static str, OfferKind, i64)>>);
+
+impl wms_library::OfferProvider for Second {
+    fn name(&self) -> &str {
+        "second"
+    }
+    fn offers<'a>(
+        &'a self,
+        _: &'a TmdbTitle,
+        _: &'a str,
+    ) -> wms_metadata::fetch::BoxFuture<'a, wms_metadata::Result<wms_metadata::listings::WatchOffers>> {
+        let offers = self.0.iter().flatten().map(|(name, kind, priority)| wms_metadata::listings::WatchOffer {
+            provider_id: 0,
+            key: wms_metadata::logos::brand_key(name),
+            name: (*name).into(),
+            kind: *kind,
+            logo: String::new(),
+            priority: *priority,
+        });
+        let found =
+            wms_metadata::listings::WatchOffers { link: "https://second.example/".into(), offers: offers.collect() };
+        let answer = if self.0.is_some() { Ok(found) } else { Err(wms_metadata::Error::NotFound) };
+        Box::pin(async move { answer })
+    }
+}
+
+#[tokio::test]
+async fn another_source_of_offers_adds_to_the_first() {
+    let w = world().await;
+    let providers = json!({"results": {"US": {"link": "https://www.themoviedb.org/movie/11/watch?locale=US",
+        "flatrate": [{"provider_id": 1, "provider_name": "Lantern Plus", "display_priority": 4}]}}});
+    let (first, _) = sources(&w, FixtureFetch::new().json("/movie/11/watch/providers", providers), config());
+    let all: Vec<String> = wms_metadata::listings::ACKNOWLEDGEMENTS.iter().map(|x| (*x).to_string()).collect();
+    w.library.set_listings(true, "US", &all, &first).await.unwrap();
+    let film = || TmdbTitle { show: false, id: "11".into() };
+    let ask = async |s: &Sources| {
+        let got = w.library.watching_elsewhere(&w.owner, film(), "", s).await.unwrap();
+        (got.offers.into_iter().map(|o| (o.name, o.kind)).collect::<Vec<_>>(), got.link, got.reason)
+    };
+
+    // What both name is said once. The page linked to is the first one's.
+    let more =
+        [("Lantern Plus", OfferKind::Stream, 1), ("Shop", OfferKind::Buy, 1), ("Third Light", OfferKind::Stream, 9)];
+    let (offers, link, reason) = ask(&first.clone().with_offers(Arc::new(Second(Some(more.into()))))).await;
+    let want = [("Lantern Plus", OfferKind::Stream), ("Third Light", OfferKind::Stream), ("Shop", OfferKind::Buy)];
+    assert_eq!(offers, want.map(|(n, k)| (n.to_owned(), k)));
+    assert!(link.starts_with("https://www.themoviedb.org/") && reason.is_none());
+
+    // One that can't say changes nothing.
+    let (offers, _, reason) = ask(&first.clone().with_offers(Arc::new(Second(None)))).await;
+    assert_eq!((offers.len(), reason), (1, None));
+
+    // Without a key for the first, the other still answers, in a region nobody asked about before.
+    let (bare, _) = sources(&w, FixtureFetch::new(), Config { tmdb_key: None, ..config() });
+    let bare = bare.with_offers(Arc::new(Second(Some(vec![("Shop", OfferKind::Rent, 1)]))));
+    let got = w.library.watching_elsewhere(&w.owner, film(), "FR", &bare).await.unwrap();
+    assert_eq!((got.offers.len(), got.link.as_str(), got.reason), (1, "https://second.example/", None));
+}
+
+#[tokio::test]
+async fn a_title_says_which_copies_are_here_and_who_else_has_it() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let copy = add_film(&w, "The Paper Lantern (2011) 4K.mkv").await;
+    let provider =
+        |id: i64, name: &str, rank: i64| json!({"provider_id": id, "provider_name": name, "display_priority": rank});
+    let providers = json!({"results": {
+        "US": {"link": "https://www.themoviedb.org/movie/11/watch?locale=US",
+            "buy": [provider(2, "Shop", 1)], "rent": [provider(2, "Shop", 1)],
+            "flatrate": [provider(3, "Lantern Two", 9), provider(1, "Lantern Plus", 4)]},
+        "GB": {"link": "https://elsewhere.example/watch", "free": [provider(4, "Open Channel", 1)]}}});
+    let f = FixtureFetch::new()
+        .json("/movie/11/watch/providers", providers)
+        .json("/search/movie", lantern_search())
+        .json("/search/tv", json!({"results": []}))
+        .json("/movie/11", lantern());
+    let (s, f) = sources(&w, f, config());
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    w.db.write(move |tx| {
+        for (id, width, height) in [(id, 1920, 1080), (copy, 3840, 2160)] {
+            tx.execute(
+                "UPDATE items SET extra = json_set(coalesce(extra, '{}'), '$.width', ?2, '$.height', ?3) WHERE id = ?1",
+                wms_db::rusqlite::params![id, width, height],
+            )?;
+        }
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    w.library.make_versions(&[id, copy]).await.unwrap();
+    let who = w.owner.clone();
+
+    // Off until the owner turned listings on: what is here is still said, and nothing is asked.
+    let got = w.library.watching(&who, id, "", &s).await.unwrap();
+    assert_eq!((got.reason, got.region.as_str()), (Some(NoOffers::Off), "US"));
+    let here = got.here.unwrap();
+    assert_eq!((here.id, here.quality, here.copies.len()), (id, "4K", 2));
+    assert_eq!((here.copies[0].quality, here.copies[1].quality), ("1080p", "4K"));
+    assert_eq!(f.count("watch/providers"), 0);
+
+    let all: Vec<String> = wms_metadata::listings::ACKNOWLEDGEMENTS.iter().map(|x| (*x).to_string()).collect();
+    w.library.set_listings(true, "US", &all, &s).await.unwrap();
+    // The other copy answers for the same film. What someone pays for already comes first, as the service ranks it.
+    let got = w.library.watching(&who, copy, "", &s).await.unwrap();
+    let names: Vec<_> = got.offers.iter().map(|o| (o.name.as_str(), o.kind)).collect();
+    assert_eq!(
+        names,
+        [
+            ("Lantern Plus", OfferKind::Stream),
+            ("Lantern Two", OfferKind::Stream),
+            ("Shop", OfferKind::Rent),
+            ("Shop", OfferKind::Buy)
+        ]
+    );
+    assert!(got.link.starts_with("https://www.themoviedb.org/") && got.reason.is_none());
+    assert_eq!(got.here.unwrap().id, id);
+    // Another region is asked for by name, and a link that leads elsewhere is left out.
+    let got = w.library.watching(&who, id, "gb", &s).await.unwrap();
+    assert_eq!((got.region.as_str(), got.offers.len(), got.link.as_str()), ("GB", 1, ""));
+    assert!(w.library.watching(&who, id, "Britain", &s).await.is_err());
+    // A second look asks nobody.
+    let asked = f.count("watch/providers");
+    w.library.watching(&who, id, "GB", &s).await.unwrap();
+    assert_eq!(f.count("watch/providers"), asked);
+
+    // By its number: the same film here, and one that isn't.
+    let film = |n: &str| TmdbTitle { show: false, id: n.into() };
+    let got = w.library.watching_elsewhere(&who, film("11"), "", &s).await.unwrap();
+    assert_eq!(got.here.unwrap().id, id);
+    let got = w.library.watching_elsewhere(&who, film("99"), "", &s).await.unwrap();
+    assert!(got.here.is_none() && got.offers.is_empty() && got.reason.is_some());
+    assert!(w.library.watching_elsewhere(&who, film("11/../x"), "", &s).await.is_err());
+
+    // Without a key there is a reason, not a failure; a title nobody matched says so.
+    let (bare, _) = sources(&w, FixtureFetch::new(), Config { tmdb_key: None, ..config() });
+    let got = w.library.watching(&who, id, "FR", &bare).await.unwrap();
+    assert_eq!(got.reason, Some(NoOffers::NoKey));
+    let unknown = add_film(&w, "Nobody Knows This.mkv").await;
+    assert_eq!(w.library.watching(&who, unknown, "", &s).await.unwrap().reason, Some(NoOffers::NotMatched));
 }

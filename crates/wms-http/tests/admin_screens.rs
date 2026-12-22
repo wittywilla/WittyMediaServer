@@ -153,6 +153,15 @@ async fn every_page_renders_for_an_administrator_and_passes_the_page_checker() {
     }
 }
 
+/// The administrator's pages are added to the library's, not put in their place.
+#[tokio::test]
+async fn the_librarys_pages_are_there_beside_them() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let (status, body) = page(&server, &token, "transcode-manager").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 #[tokio::test]
 async fn nobody_but_an_administrator_has_these_pages() {
     let (server, _) = Server::start_admin(true, true).await;
@@ -614,7 +623,7 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
     let (_, body) = page(&server, &token, "admin/tasks").await;
     assert!(body.contains("Nothing is running.") && body.contains("Housekeeping"), "{body}");
 
-    let work = |mut progress: wms_core::Progress| async move {
+    let work = |progress: wms_core::Progress| async move {
         progress.report(Some(40), "Shelf 4 of 10");
         progress.stopped().await;
         Err::<String, _>(wms_core::Unfinished::Cancelled)
@@ -653,7 +662,7 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
 async fn work_is_held_done_again_and_forgotten_from_the_pages_of_tasks() {
     let (server, _) = Server::start_admin(true, true).await;
     let token = owner_token(&server).await;
-    let work = |mut progress: wms_core::Progress| async move {
+    let work = |progress: wms_core::Progress| async move {
         progress.stopped().await;
         Err::<String, _>(wms_core::Unfinished::Cancelled)
     };

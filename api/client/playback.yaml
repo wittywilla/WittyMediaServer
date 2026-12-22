@@ -71,12 +71,151 @@ paths:
     delete:
       operationId: deleteCanvas
       tags: [playback]
-      summary: Remove the canvas cut here for a title. A file beside the media is never removed.
+      summary: Remove the canvas this server keeps for a title, made or uploaded.
+      description: >-
+        One that lies beside the media or in the metadata folder stays and is shown from then on: it is removed from its
+        folder. 404 when the server keeps none.
       x-witty-auth: admin
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
         '204': { description: Removed. }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: uploadCanvas
+      tags: [playback]
+      summary: Give a title a canvas of your own, an MP4 or WebM of at most 30 MB and 60 seconds.
+      description: It replaces one made or uploaded before. What it is, is told from the file itself.
+      x-witty-auth: admin
+      x-witty-max-body: 31457280
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '200':
+          description: The canvas as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Canvas' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/canvas/source:
+    post:
+      operationId: cutCanvasFromUpload
+      tags: [playback]
+      summary: Cut a canvas from a video that is sent, as a task that can be watched and cancelled.
+      description: >-
+        For a video the library doesn't have, such as a clip on a phone. It is written to the disk as it arrives, at most
+        2 GB, and removed once the canvas is cut.
+      x-witty-auth: admin
+      x-witty-max-body: 2147483647
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: startMs, in: query, schema: { type: integer, format: int64, minimum: 0 }, description: 'Where in the video the clip starts. Left out, a quarter of the way in.' }
+        - { name: durationMs, in: query, schema: { type: integer, format: int32, minimum: 2000, maximum: 15000 }, description: 'How long the clip is. Left out, what this machine makes.' }
+        - { name: crossfade, in: query, schema: { type: boolean }, description: 'Blend the end into the start. On when left out.' }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream: {}
+      responses:
+        '201':
+          description: The task that makes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/canvas/loop:
+    put:
+      operationId: setCanvasLoop
+      tags: [playback]
+      summary: Set the part of a title's canvas that loops.
+      description: At least half a second, inside the clip. It belongs to the clip there is now; another clip starts whole.
+      x-witty-auth: admin
+      x-witty-max-body: 4096
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CanvasLoop' }
+      responses:
+        '200':
+          description: The canvas as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Canvas' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: clearCanvasLoop
+      tags: [playback]
+      summary: Loop all of a title's canvas again.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The canvas as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Canvas' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/markers:
+    get:
+      operationId: getMarkers
+      tags: [playback]
+      summary: Where a title's intro, recap, credits, adverts and other marked parts are.
+      description: >-
+        Each kind comes from the most trusted source that has it: the title's .wittyinfo, what an administrator set, a
+        .skip.json or .edl beside the file, the season's or show's .wittyinfo, the file's chapters, then what listening
+        found. startPlayback answers the same.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The marked parts, in order of time.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemMarkers' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setMarkers
+      tags: [playback]
+      summary: Mark a title's parts by hand, in place of what was set by hand before.
+      description: No scan changes them. A kind that isn't given still comes from the other sources.
+      x-witty-auth: admin
+      x-witty-max-body: 65536
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarkersEdit' }
+      responses:
+        '200':
+          description: The marked parts as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemMarkers' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetMarkers
+      tags: [playback]
+      summary: Forget what was marked by hand, so the title's other sources speak again.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The marked parts as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ItemMarkers' }
         default: { $ref: '#/components/responses/Problem' }
   /items/{itemId}/canvas/file:
     get:
@@ -84,8 +223,8 @@ paths:
       tags: [playback]
       summary: The canvas clip, in pieces when a Range header asks for them.
       description: >-
-        An MP4 or a WebM. One cut here is H.264 with no sound. It has a tag and is kept by the person's device for a day,
-        so a changed one is fetched again.
+        An MP4 or a WebM. The device keeps it and asks with its tag before showing it again, so a changed one is seen at
+        once and an unchanged one costs no data.
       x-witty-auth: user
       x-witty-raw: true
       parameters:
@@ -94,8 +233,7 @@ paths:
         '200':
           description: The clip, or with a Range header the piece asked for (206), or 304 when the one held is current.
           content:
-            video/mp4: {}
-            video/webm: {}
+            video/*: {}
         default: { $ref: '#/components/responses/Problem' }
   /playbacks/{playbackId}:
     delete:
@@ -272,7 +410,7 @@ paths:
     get:
       operationId: listPlaybackProfiles
       tags: [playback]
-      summary: The devices this server knows how to play for, to start from when an app says nothing more about itself.
+      summary: The devices this server knows how to play for, to start from when an app says nothing more about itself, and the picture sizes to choose from.
       x-witty-auth: user
       responses:
         '200':
@@ -438,6 +576,8 @@ components:
         subtitle: { type: string, description: 'The artist, or the show and number.' }
         picture: { type: string }
         kind: { $ref: '#/components/schemas/ItemKind' }
+        module: { type: string, description: 'The id of the module that said what the title is, or described it.' }
+        moduleKind: { type: string, description: 'That module''s own word for what the title is, such as game or cd.' }
         reason: { $ref: '#/components/schemas/NextReason' }
         autoplay: { type: boolean, description: Whether to go on to it without being asked. }
         countdownSec: { type: integer, format: int32, minimum: 0, description: How many seconds to count down first. }
@@ -484,11 +624,55 @@ components:
       required: [available]
       properties:
         available: { type: boolean }
+        source: { $ref: '#/components/schemas/CanvasSource' }
+        mime: { type: string, description: 'video/mp4 or video/webm.' }
         sizeBytes: { type: integer, format: int64 }
         durationMs: { type: integer, format: int64 }
         width: { type: integer, format: int32 }
         height: { type: integer, format: int32 }
         url: { type: string, description: 'Where the clip is, for getCanvasFile.' }
+        loopStartMs: { type: integer, format: int64, description: 'Where the part to loop starts. Left out, all of it loops.' }
+        loopEndMs: { type: integer, format: int64 }
+        refused: { $ref: '#/components/schemas/CanvasRefusal' }
+        limited: { type: boolean, description: 'This device is away from home and the owner limits what is sent there. The clip is still served, but it is decoration: leave it out rather than spend the person''s data on it.' }
+        canMake: { type: boolean, description: 'For an administrator: this server can cut one (makeCanvas, cutCanvasFromUpload).' }
+    CanvasSource:
+      type: string
+      description: 'made was cut by this server, uploaded was sent by an administrator, beside lies beside the media, and folder was put in the metadata folder.'
+      enum: [made, uploaded, beside, folder]
+    CanvasRefusal:
+      type: string
+      description: 'Why a clip that was found isn''t used: tooBig is over 64 MB, tooLong over 60 seconds, and notVideo isn''t an MP4 or a WebM.'
+      enum: [tooBig, tooLong, notVideo]
+    CanvasLoop:
+      type: object
+      additionalProperties: false
+      required: [startMs, endMs]
+      properties:
+        startMs: { type: integer, format: int64, minimum: 0 }
+        endMs: { type: integer, format: int64, minimum: 500 }
+    ItemMarkers:
+      type: object
+      required: [segments, manual]
+      properties:
+        segments: { type: array, items: { $ref: '#/components/schemas/PlaybackSegment' } }
+        manual: { type: boolean, description: 'Some of them were set by hand, so resetMarkers changes something.' }
+    MarkersEdit:
+      type: object
+      additionalProperties: false
+      required: [segments]
+      properties:
+        segments: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/MarkerEdit' } }
+    MarkerEdit:
+      type: object
+      additionalProperties: false
+      required: [kind, startMs]
+      properties:
+        kind: { $ref: '#/components/schemas/SegmentKind' }
+        startMs: { type: integer, format: int64, minimum: 0 }
+        endMs: { type: integer, format: int64, minimum: 1, description: 'Left out, it runs to the end of the title.' }
+        action: { $ref: '#/components/schemas/SegmentAction' }
+        label: { type: string, maxLength: 200 }
     CanvasRequest:
       type: object
       properties:

@@ -1116,6 +1116,9 @@ async fn a_disc_folder_plays_through_the_same_routes_and_can_start_past_a_seam()
     assert!(headers["content-length"].to_str().unwrap().parse::<u32>().unwrap() > 0);
     let (status, ..) = server.raw("GET", &format!("{base}segments/oops.m4s"), None, None).await;
     assert_eq!(status, 404);
+    // It is in the list of tasks while it plays.
+    let task = conversions_when(&server, token, |t| t.len() == 1).await;
+    assert_eq!(task[0]["title"], "Converting Made Film");
     // It is a playback like the others: stopped, it is gone.
     let (status, ..) =
         server.raw("DELETE", &format!("/api/v2/playbacks/{}", played["id"].as_str().unwrap()), Some(token), None).await;
@@ -1952,6 +1955,14 @@ async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     }
     choose(&owner, lines(0)).await;
 
+    // What one account may stream holds for that account alone, whatever its player asks for.
+    let me = owner.get_me().await.unwrap().id;
+    owner.set_stream_limits(&me, &StreamLimits { max_height: 48, max_kbps: 0 }).await.unwrap();
+    let (_, played) = start(json!({ "device": device, "quality": "original" })).await;
+    assert_eq!(played["method"], "transcode", "{played}");
+    assert!(codes(&played).contains(&"video-height".to_owned()), "{played}");
+    owner.set_stream_limits(&me, &StreamLimits { max_height: 0, max_kbps: 0 }).await.unwrap();
+
     // The viewer's own choice, written as the header was (LIB2-018, LIB2-022), and 3D shown flat.
     let (_, played) = start(json!({ "device": device, "quality": "original" })).await;
     assert_eq!(played["method"], "direct", "{played}");
@@ -2271,7 +2282,7 @@ async fn the_owners_quality_settings_reach_ffmpeg() {
     };
     let line = command(advanced).await;
     has(&line, &["-preset faster -crf 27", "-maxrate 1234k -bufsize 1234k", "-b:a 96k"]);
-    assert!(!line.contains("-tune film") && !line.contains("777"), "{line}");
+    assert!(!line.contains("-tune film") && !line.contains("-max_muxing_queue_size"), "{line}");
 
     let expert = PlaybackSettingsChange { quality_mode: Some(QualityMode::Expert), ..Default::default() };
     let line = command(expert).await;
@@ -2712,8 +2723,8 @@ async fn a_3d_film_is_flattened_to_one_eye_when_asked() {
     assert_eq!((picture.width, picture.height), (320, 180));
 }
 
-/// Puts a title's library over a folder, so that what lies beside its file is inside it.
-async fn keep_in(server: &Server, folder: &Path) {
+/// Says where the library's folder is, so files beside the media count.
+async fn library_folder(server: &Server, folder: &Path) {
     let folder = folder.to_string_lossy().into_owned();
     server
         .db
@@ -2725,87 +2736,427 @@ async fn keep_in(server: &Server, folder: &Path) {
         .unwrap();
 }
 
-async fn canvas_of(server: &Server, token: &str, film: i64) -> Value {
-    let (status, _, text) = server.raw("GET", &format!("/api/v2/items/{film}/canvas"), Some(token), None).await;
-    assert_eq!(status, 200, "{text}");
-    serde_json::from_str(&text).unwrap()
+/// A short silent clip.
+fn make_clip(ff: &Path, to: &Path, size: &str, seconds: &str) {
+    let source = format!("testsrc=size={size}:rate=10");
+    let codec: &[&str] = if to.extension().is_some_and(|e| e == "webm") {
+        &["-c:v", "libvpx", "-f", "webm"]
+    } else {
+        &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "mp4"]
+    };
+    let mut args = vec!["-f", "lavfi", "-i", &source, "-t", seconds, "-an"];
+    args.extend(codec);
+    args.push(to.to_str().unwrap());
+    ffmpeg(ff, &args);
+}
+
+async fn json_of(server: &Server, method: &str, path: &str, token: &str) -> (u16, Value) {
+    let (status, _, text) = server.raw(method, path, Some(token), None).await;
+    (status.as_u16(), serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+async fn send_file(server: &Server, method: &str, path: &str, token: &str, file: &Path) -> (u16, Value) {
+    let body = bytes::Bytes::from(std::fs::read(file).unwrap());
+    let kind = [("content-type", "application/octet-stream")];
+    let (status, _, body) = server.bytes(method, path, Some(token), &kind, body).await;
+    (status.as_u16(), serde_json::from_slice(&body).unwrap_or(Value::Null))
 }
 
 #[tokio::test]
-async fn a_canvas_beside_the_media_is_offered_and_wins_over_a_cut_one() {
-    let server = Server::start().await;
-    let _owner = server.owner().await;
+async fn a_canvas_is_found_beside_the_media_then_in_the_metadata_folder_and_one_that_was_sent_comes_first() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
     let token = server.token("owner").await;
     let token = token.expose();
-    let outside = tempfile::tempdir().unwrap();
     let folder = tempfile::tempdir().unwrap();
-    let film_file = folder.path().join("Made Film.mkv");
-    std::fs::write(&film_file, b"film").unwrap();
+    let ff = ffmpeg_path().await;
+    let film_file = folder.path().join("films").join("long film.mp4");
+    std::fs::create_dir_all(film_file.parent().unwrap()).unwrap();
+    make_film(&ff, &film_file, "320x180", "12", &[]);
     let film = seed_film(&server, 12_000, &[&film_file]).await;
-    keep_in(&server, folder.path()).await;
-    let url = format!("/api/v2/items/{film}/canvas/file");
-    let fetch =
-        async |range: &str| server.bytes("GET", &url, Some(token), &[("range", range)], bytes::Bytes::new()).await;
-    assert_eq!(canvas_of(&server, token, film).await["available"], false);
+    library_folder(&server, folder.path()).await;
+    let canvas = format!("/api/v2/items/{film}/canvas");
 
-    // The folder's own, then the title's own, which is wanted more.
-    std::fs::write(folder.path().join("canvas.webm"), b"the folder's clip").unwrap();
-    let info = canvas_of(&server, token, film).await;
-    assert_eq!((info["available"].clone(), info["sizeBytes"].clone()), (json!(true), json!(17)), "{info}");
-    let (status, headers, body) = fetch("bytes=4-11").await;
-    assert_eq!((status.as_u16(), &body[..]), (206, &b"folder's"[..]));
-    assert_eq!(headers["content-type"], "video/webm");
-    std::fs::write(folder.path().join("Made Film.canvas.mp4"), b"the film's own clip").unwrap();
-    let (status, headers, body) = fetch("bytes=4-9").await;
-    assert_eq!((status.as_u16(), &body[..]), (206, &b"film's"[..]));
-    assert_eq!(headers["content-type"], "video/mp4");
-    let tag = headers["etag"].to_str().unwrap().to_owned();
-    let (status, ..) = server.bytes("GET", &url, Some(token), &[("if-none-match", &tag)], bytes::Bytes::new()).await;
-    assert_eq!(status.as_u16(), 304);
-    // Removing is only for a cut one: the file beside the media stays.
-    let (status, ..) = server.raw("DELETE", &format!("/api/v2/items/{film}/canvas"), Some(token), None).await;
-    assert_eq!(status.as_u16(), 404);
-    assert!(folder.path().join("Made Film.canvas.mp4").exists());
+    // One put in the metadata folder by hand, known by the title's number.
+    let dir = film_file.parent().unwrap();
+    let by_hand = server.data.join("metadata").join(wms_scan::metafolder::folder::DIR_NAME).join("Films");
+    std::fs::create_dir_all(&by_hand).unwrap();
+    make_clip(&ff, &by_hand.join(format!("Long film [item-{film}]-canvas.mp4")), "120x68", "2");
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!((info["source"].as_str(), info["width"].as_i64()), (Some("folder"), Some(120)), "{info}");
 
-    // A link that leads out of the library is not followed.
-    std::fs::remove_file(folder.path().join("Made Film.canvas.mp4")).unwrap();
-    std::fs::remove_file(folder.path().join("canvas.webm")).unwrap();
-    #[cfg(unix)]
-    {
-        std::fs::write(outside.path().join("secret.mp4"), b"not the library's").unwrap();
-        std::os::unix::fs::symlink(outside.path().join("secret.mp4"), folder.path().join("canvas.mp4")).unwrap();
-        assert_eq!(canvas_of(&server, token, film).await["available"], false);
-        let (status, ..) = fetch("bytes=0-1").await;
-        assert_eq!(status.as_u16(), 404);
-    }
-    let _ = &outside;
+    // The clip of the media's folder counts before that one, and the film's own before both.
+    make_clip(&ff, &dir.join("canvas.mp4"), "160x90", "2");
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!((info["source"].as_str(), info["width"].as_i64()), (Some("beside"), Some(160)), "{info}");
+    make_clip(&ff, &dir.join("long film.canvas.webm"), "200x100", "2");
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!((info["mime"].as_str(), info["width"].as_i64()), (Some("video/webm"), Some(200)), "{info}");
+    let (status, headers, body) =
+        server.bytes("GET", info["url"].as_str().unwrap(), Some(token), &[], bytes::Bytes::new()).await;
+    assert_eq!((status.as_u16(), headers["content-type"].to_str().unwrap()), (200, "video/webm"));
+    assert_eq!(body.len() as i64, info["sizeBytes"].as_i64().unwrap());
+
+    // Away from home, where the owner limits what is sent, the app is told to do without it.
+    assert_eq!(info.get("limited"), None);
+    let rate = PlaybackSettingsChange { remote_max_kbps: Some(4000), ..Default::default() };
+    owner.change_settings(&SettingsChange { playback: Some(rate), ..Default::default() }).await.unwrap();
+    let away = server.away().with_token(server.token("owner").await).get_canvas(&film.to_string()).await.unwrap();
+    assert!(away.available && away.limited == Some(true));
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!(info.get("limited"), None, "{info}");
+
+    // One the server doesn't keep isn't the server's to remove.
+    assert_eq!(json_of(&server, "DELETE", &canvas, token).await.0, 404);
+    assert!(dir.join("long film.canvas.webm").exists());
+
+    // One that is sent comes first; removing it shows the one beside the media again.
+    let own = folder.path().join("own.mp4");
+    make_clip(&ff, &own, "240x136", "3");
+    let (status, info) = send_file(&server, "PUT", &canvas, token, &own).await;
+    assert_eq!((status, info["source"].as_str(), info["width"].as_i64()), (200, Some("uploaded"), Some(240)), "{info}");
+    assert_eq!(json_of(&server, "DELETE", &canvas, token).await.0, 204);
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!(info["source"], "beside", "{info}");
+    // What isn't a video is refused by what it holds, whatever it's called, and nothing of it stays.
+    let text = folder.path().join("notes.mp4");
+    std::fs::write(&text, "not a video").unwrap();
+    assert_eq!(send_file(&server, "PUT", &canvas, token, &text).await.0, 415);
+    let kept = std::fs::read_dir(server.data.join("canvases")).unwrap().count();
+    assert_eq!(kept, 0, "a refused upload leaves nothing");
+    // A longer one isn't a canvas.
+    let long = folder.path().join("long.mp4");
+    make_clip(&ff, &long, "64x36", "61");
+    let (status, refused) = send_file(&server, "PUT", &canvas, token, &long).await;
+    assert_eq!((status, refused["code"].as_str()), (400, Some("too_long")), "{refused}");
+
+    // A long clip beside the media is found, refused, said so, and never sent.
+    std::fs::remove_file(dir.join("long film.canvas.webm")).unwrap();
+    std::fs::copy(&long, dir.join("long film.canvas.mp4")).unwrap();
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!((info["available"].as_bool(), info["refused"].as_str()), (Some(false), Some("tooLong")), "{info}");
+    assert_eq!(json_of(&server, "GET", &format!("{canvas}/file"), token).await.0, 404);
 }
 
+#[cfg(unix)]
 #[tokio::test]
-async fn a_cut_canvas_gives_way_to_one_beside_the_media_and_a_long_one_is_not_taken() {
+async fn a_canvas_over_a_minute_is_not_shown_and_the_answer_says_why() {
     let Some(server) = Server::start_media().await else { return };
     let _owner = server.owner().await;
     let token = server.token("owner").await;
     let token = token.expose();
     let folder = tempfile::tempdir().unwrap();
     let ff = ffmpeg_path().await;
-    let film_file = folder.path().join("Made Film.mp4");
+    let film_file = folder.path().join("films").join("long film.mp4");
+    std::fs::create_dir_all(film_file.parent().unwrap()).unwrap();
     make_film(&ff, &film_file, "320x180", "12", &[]);
     let film = seed_film(&server, 12_000, &[&film_file]).await;
-    keep_in(&server, folder.path()).await;
-    let task = canvas_task(&server, token, film, &json!({ "startMs": 2000, "durationMs": 3000 })).await;
-    assert_eq!(task["state"], "done", "{task} {}", logged());
-    assert_eq!(canvas_of(&server, token, film).await["width"], 320);
+    library_folder(&server, folder.path()).await;
+    let canvas = format!("/api/v2/items/{film}/canvas");
+    let beside = film_file.with_file_name("long film.canvas.mp4");
+    make_clip(&ff, &beside, "160x90", "61");
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!((&info["available"], &info["refused"]), (&json!(false), &json!("tooLong")), "{info}");
+    assert_eq!(json_of(&server, "GET", &format!("{canvas}/file"), token).await.0, 404);
+    make_clip(&ff, &beside, "128x72", "2");
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!((&info["available"], &info["width"]), (&json!(true), &json!(128)), "{info}");
+}
 
-    // Too long to be a canvas: the cut one stays.
-    let beside = folder.path().join("Made Film.canvas.mp4");
-    make_film(&ff, &beside, "160x90", "61", &[]);
-    assert_eq!(canvas_of(&server, token, film).await["width"], 320);
-    make_film(&ff, &beside, "128x72", "2", &[]);
-    let info = canvas_of(&server, token, film).await;
-    assert_eq!((info["width"].clone(), info["height"].clone()), (json!(128), json!(72)), "{info}");
-    let url = info["url"].as_str().unwrap();
-    let (status, _, body) = server.bytes("GET", url, Some(token), &[], bytes::Bytes::new()).await;
-    assert_eq!(status.as_u16(), 200);
-    assert_eq!(body.len() as u64, std::fs::metadata(&beside).unwrap().len());
+/// On Windows making a link takes a right that a test does not have.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_canvas_that_leads_out_of_the_library_is_not_shown() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let (folder, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let ff = ffmpeg_path().await;
+    let film_file = folder.path().join("film.mp4");
+    make_film(&ff, &film_file, "64x36", "3", &[]);
+    let film = seed_film(&server, 3000, &[&film_file]).await;
+    library_folder(&server, folder.path()).await;
+    let private = outside.path().join("private.mp4");
+    make_clip(&ff, &private, "64x36", "2");
+    std::os::unix::fs::symlink(&private, folder.path().join("film.canvas.mp4")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), folder.path().join(".canvas")).unwrap();
+    std::fs::copy(&private, outside.path().join("film.mp4")).unwrap();
+    let (_, info) = json_of(&server, "GET", &format!("/api/v2/items/{film}/canvas"), token.expose()).await;
+    assert_eq!(info["available"], false, "{info}");
+}
+
+#[tokio::test]
+async fn a_canvas_is_cut_from_another_title_or_a_video_that_is_sent_and_loops_where_it_is_told() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let ff = ffmpeg_path().await;
+    let (song, film) = seed(&server, folder.path(), 100).await;
+    let canvas = format!("/api/v2/items/{song}/canvas");
+    // A song has no picture of its own to cut from; a video of the library, named, will do.
+    let (status, refused) = post(&server, &canvas, token, &json!({})).await;
+    assert_eq!((status.as_u16(), refused["code"].as_str()), (409, Some("no_video")), "{refused}");
+    let film_file = folder.path().join("a film.mp4");
+    make_film(&ff, &film_file, "320x180", "8", &[]);
+    let made = film_file.to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            tx.execute("UPDATE items SET runtime_ms = 8000 WHERE id = ?1", [film])?;
+            tx.execute("UPDATE media_files SET path = ?2 WHERE item_id = ?1", wms_db::rusqlite::params![film, made])?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let task = canvas_task(&server, token, song, &json!({ "fromId": film.to_string(), "durationMs": 2000 })).await;
+    assert_eq!(task["state"], "done", "{task} {}", logged());
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!((info["source"].as_str(), info["width"].as_i64()), (Some("made"), Some(320)), "{info}");
+    assert_eq!(json_of(&server, "DELETE", &canvas, token).await.0, 204);
+    // There is nothing to loop yet.
+    let part = format!("{canvas}/loop");
+    let put = async |body: Value| {
+        let (status, _, text) =
+            server.raw("PUT", &part, Some(token), Some(("application/json", &body.to_string()))).await;
+        (status.as_u16(), serde_json::from_str::<Value>(&text).unwrap_or(Value::Null))
+    };
+    assert_eq!(put(json!({ "startMs": 0, "endMs": 1000 })).await.0, 404);
+
+    let phone = folder.path().join("phone.mp4");
+    make_film(&ff, &phone, "320x180", "8", &[]);
+    let (status, task) =
+        send_file(&server, "POST", &format!("{canvas}/source?startMs=1000&durationMs=3000"), token, &phone).await;
+    assert_eq!(status, 201, "{task}");
+    let id = task["id"].as_str().unwrap().to_owned();
+    let mut done = Value::Null;
+    for _ in 0..600 {
+        done = json_of(&server, "GET", &format!("/api/v2/tasks/{id}"), token).await.1;
+        if done["state"] != "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(done["state"], "done", "{done} {}", logged());
+    let (_, info) = json_of(&server, "GET", &canvas, token).await;
+    assert_eq!((info["source"].as_str(), info["canMake"].as_bool()), (Some("made"), Some(true)), "{info}");
+    // The video that was sent is gone; only the canvas is kept.
+    let kept: Vec<_> =
+        std::fs::read_dir(server.data.join("canvases")).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(kept, [std::ffi::OsString::from(format!("{song}.mp4"))]);
+
+    let (status, info) = put(json!({ "startMs": 500, "endMs": 2000 })).await;
+    assert_eq!((status, info["loopStartMs"].as_i64(), info["loopEndMs"].as_i64()), (200, Some(500), Some(2000)));
+    assert_eq!(put(json!({ "startMs": 500, "endMs": 800 })).await.0, 400, "too short");
+    assert_eq!(put(json!({ "startMs": 500, "endMs": 60_000 })).await.0, 400, "past the end");
+    // The part belongs to that clip: another one loops whole.
+    let own = folder.path().join("own.mp4");
+    make_clip(&ff, &own, "240x136", "3");
+    let (_, info) = send_file(&server, "PUT", &canvas, token, &own).await;
+    assert_eq!((info["source"].as_str(), info.get("loopStartMs")), (Some("uploaded"), None), "{info}");
+    put(json!({ "startMs": 0, "endMs": 1000 })).await;
+    let (status, info) = json_of(&server, "DELETE", &part, token).await;
+    assert_eq!((status, info.get("loopEndMs")), (200, None), "{info}");
+}
+
+#[tokio::test]
+async fn markers_come_from_the_most_trusted_source_and_an_administrator_can_set_them() {
+    let Some(server) = Server::start_media().await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film_file = folder.path().join("film.mkv");
+    std::fs::write(&film_file, "x").unwrap();
+    let film = seed_film(&server, 1_000_000, &[&film_file]).await;
+    let markers = format!("/api/v2/items/{film}/markers");
+    let said = |v: &Value| -> Vec<(String, i64, i64, String)> {
+        let text = |s: &Value| s.as_str().unwrap().to_owned();
+        let list = v["segments"].as_array().unwrap();
+        list.iter()
+            .map(|s| {
+                (text(&s["kind"]), s["startMs"].as_i64().unwrap(), s["endMs"].as_i64().unwrap(), text(&s["source"]))
+            })
+            .collect()
+    };
+    let one = |k: &str, a: i64, b: i64, s: &str| (k.to_owned(), a, b, s.to_owned());
+    server
+        .db
+        .write(move |tx| {
+            for (kind, source, start, end) in
+                [("intro", "chapters", 1000, 2000), ("credits", "detected", 800_000, 900_000)]
+            {
+                tx.execute(
+                    "INSERT INTO markers (item_id, kind, source, start_ms, end_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    wms_db::rusqlite::params![film, kind, source, start, end],
+                )?;
+            }
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    // An edit list is trusted over chapters, a skip file over an edit list.
+    std::fs::write(folder.path().join("film.edl"), "10 20 3 intro\n100 160 3\n").unwrap();
+    let (_, got) = json_of(&server, "GET", &markers, token).await;
+    let advert = one("commercial", 100_000, 160_000, "edl");
+    let credits = one("credits", 800_000, 900_000, "detected");
+    assert_eq!(said(&got), [one("intro", 10_000, 20_000, "edl"), advert.clone(), credits.clone()]);
+    assert_eq!(got["manual"], false);
+    std::fs::write(folder.path().join("film.mkv.skip.json"), r#"{"intro":{"start":30,"end":40}}"#).unwrap();
+    let (_, got) = json_of(&server, "GET", &markers, token).await;
+    assert_eq!(said(&got)[0], one("intro", 30_000, 40_000, "skip.json"));
+
+    // What a person sets comes before them all, with its name and what the player does; the rest still speaks.
+    let put = async |body: Value| {
+        let (status, _, text) =
+            server.raw("PUT", &markers, Some(token), Some(("application/json", &body.to_string()))).await;
+        (status.as_u16(), serde_json::from_str::<Value>(&text).unwrap_or(Value::Null))
+    };
+    let (status, got) = put(json!({ "segments": [
+        { "kind": "intro", "startMs": 5000, "endMs": 9000, "action": "auto", "label": "Opening" },
+        { "kind": "credits", "startMs": 950_000 },
+    ] }))
+    .await;
+    assert_eq!(status, 200, "{got}");
+    let mine = one("intro", 5000, 9000, "manual");
+    assert_eq!(said(&got), [mine.clone(), advert, one("credits", 950_000, 1_000_000, "manual")]);
+    assert_eq!(
+        (got["segments"][0]["action"].as_str(), got["segments"][0]["label"].as_str()),
+        (Some("auto"), Some("Opening"))
+    );
+    // What makes no sense is refused and changes nothing.
+    for bad in [
+        json!([{ "kind": "intro", "startMs": 9000, "endMs": 5000 }]),
+        json!([{ "kind": "intro", "startMs": 2_000_000 }]),
+        json!([{ "kind": "intro", "startMs": 1, "endMs": 2 }, { "kind": "intro", "startMs": 3, "endMs": 4 }]),
+    ] {
+        assert_eq!(put(json!({ "segments": bad })).await.0, 400);
+    }
+    let (_, got) = json_of(&server, "GET", &markers, token).await;
+    assert_eq!(said(&got)[0], mine);
+    // Forgetting them lets the others speak again.
+    let (status, got) = json_of(&server, "DELETE", &markers, token).await;
+    assert_eq!((status, got["manual"].as_bool()), (200, Some(false)));
+    assert_eq!(said(&got).last(), Some(&credits));
+}
+
+/// The conversions that are in the list of tasks for whoever signed in with this token.
+async fn conversions(server: &Server, token: &str) -> Vec<Value> {
+    let (status, _, text) = server.raw("GET", "/api/v2/tasks", Some(token), None).await;
+    assert_eq!(status, 200, "{text}");
+    let all: Value = serde_json::from_str(&text).unwrap();
+    all["tasks"].as_array().unwrap().iter().filter(|t| t["kind"] == "transcode").cloned().collect()
+}
+
+/// The same, asked again until `right` likes them.
+async fn conversions_when(server: &Server, token: &str, right: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+    let mut last = Vec::new();
+    for _ in 0..400 {
+        last = conversions(server, token).await;
+        if right(&last) {
+            return last;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the tasks never were right: {last:?} {}", logged());
+}
+
+async fn see_tasks(owner: &witty_client_api::Client<support::Wire>, who: ActivityViewers) {
+    let change = SettingsChange { activity_viewers: Some(who), ..Default::default() };
+    assert_eq!(owner.change_settings(&change).await.unwrap().activity_viewers, who);
+}
+
+/// RT4-078: what is converted while it plays is a task, for administrators and the viewer it belongs to.
+#[tokio::test]
+async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_playback() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    for name in ["viewer", "other"] {
+        adult(&owner, name).await;
+    }
+    let (admin, viewer, other) =
+        (server.token("owner").await, server.token("viewer").await, server.token("other").await);
+    // Without this only administrators see tasks.
+    let (status, ..) = server.raw("GET", "/api/v2/tasks", Some(viewer.expose()), None).await;
+    assert_eq!(status, 403);
+    see_tasks(&owner, ActivityViewers::Adults).await;
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("made film.mp4");
+    make_film(&ffmpeg_path().await, &file, "320x180", "20", &[]);
+    let film = seed_film(&server, 20_000, &[&file]).await;
+
+    // Played as it is, it is no conversion.
+    let device = web_device(&server, viewer.expose()).await;
+    assert_eq!(start_with(&server, viewer.expose(), film, &device).await["method"], "direct");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(conversions(&server, admin.expose()).await.is_empty());
+
+    let base = converted(&server, film, viewer.expose(), json!({})).await;
+    let listed = conversions_when(&server, viewer.expose(), |t| t.len() == 1).await;
+    let id = listed[0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        (&listed[0]["title"], &listed[0]["adminOnly"], &listed[0]["canRetry"], &listed[0]["state"]),
+        (&json!("Converting Made Film"), &json!(false), &json!(false), &json!("running"))
+    );
+    // It goes as far as the pieces are made, and says what makes them.
+    let (status, ..) = server.raw("GET", &format!("{base}segments/0.m4s"), None, None).await;
+    assert_eq!(status, 200, "{}", logged());
+    let told = conversions_when(&server, admin.expose(), |t| {
+        t.len() == 1 && t[0]["done"].as_i64().is_some_and(|n| n > 0) && t[0]["detail"] != Value::Null
+    })
+    .await;
+    assert_eq!((told[0]["id"].as_str(), &told[0]["unit"]), (Some(&*id), &json!("pieces")));
+    assert_eq!(told[0]["total"], 5, "20 seconds in pieces of 4: {told:?}");
+    let ready = conversions_when(&server, viewer.expose(), |t| t[0]["detail"] == "Converted to the end").await;
+    assert_eq!(ready[0]["percent"], 100);
+    let me = server.raw("GET", "/api/v2/me", Some(viewer.expose()), None).await.2;
+    assert_eq!(ready[0]["by"], serde_json::from_str::<Value>(&me).unwrap()["id"], "whose it is");
+
+    // Someone else sees nothing of it. Only administrators stop tasks: a viewer stops their playback.
+    assert!(conversions(&server, other.expose()).await.is_empty());
+    let cancel = format!("/api/v2/tasks/{id}/cancel");
+    assert_eq!(server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(other.expose()), None).await.0, 404);
+    for token in [&viewer, &other] {
+        assert_eq!(server.raw("POST", &cancel, Some(token.expose()), None).await.0, 403);
+    }
+
+    // The setting is taken back, and with it the viewer's look at their own.
+    see_tasks(&owner, ActivityViewers::Admins).await;
+    assert_eq!(server.raw("GET", "/api/v2/tasks", Some(viewer.expose()), None).await.0, 403);
+    assert_eq!(server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(viewer.expose()), None).await.0, 404);
+
+    // An administrator stops it: the playback is over, and so is the task, which leaves no history.
+    logged();
+    assert_eq!(server.raw("POST", &cancel, Some(admin.expose()), None).await.0, 204);
+    assert!(logged().contains(&format!("a task was asked to stop task={id} by=")), "who stopped it is in the log");
+    conversions_when(&server, admin.expose(), <[Value]>::is_empty).await;
+    assert_eq!(server.raw("GET", &format!("{base}master.m3u8"), None, None).await.0, 404);
+
+    let (_, _, history) = server.raw("GET", "/api/v2/tasks/history?kind=transcode", Some(admin.expose()), None).await;
+    assert_eq!(serde_json::from_str::<Value>(&history).unwrap()["tasks"], json!([]), "{history}");
+
+    // A playback that is stopped takes its task along.
+    let base = converted(&server, film, viewer.expose(), json!({})).await;
+    conversions_when(&server, admin.expose(), |t| t.len() == 1).await;
+    let playback = base.trim_end_matches('/').to_owned();
+    assert_eq!(server.raw("DELETE", &playback, Some(viewer.expose()), None).await.0, 204);
+    conversions_when(&server, admin.expose(), <[Value]>::is_empty).await;
+}
+
+/// A conversion nobody asks for any more ends by itself, and its task with it.
+#[tokio::test]
+async fn the_task_of_a_conversion_nobody_asks_for_ends_with_it() {
+    let Some(server) = Server::start_media_idle(Duration::from_secs(2)).await else { return };
+    let _owner = server.owner().await;
+    let token = server.token("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("made film.mp4");
+    make_film(&ffmpeg_path().await, &file, "320x180", "3", &[]);
+    let film = seed_film(&server, 3000, &[&file]).await;
+    let base = converted(&server, film, token.expose(), json!({})).await;
+    conversions_when(&server, token.expose(), |t| t.len() == 1).await;
+    // Nothing asks for the playback here: only the list of tasks is read.
+    conversions_when(&server, token.expose(), <[Value]>::is_empty).await;
+    assert_eq!(server.raw("GET", &format!("{base}master.m3u8"), None, None).await.0, 404);
 }

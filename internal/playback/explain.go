@@ -203,8 +203,5 @@ func ExplainAudio(direct bool, container, codec string) Explanation {
 		return Explanation{Summary: "Playing the file as it is.", Source: source, Sound: i18n.T("Passed on untouched."), Reasons: []string{}, Load: "none"}
 	}
 	why := ReasonText(ReasonAudioCodec)
-	if codec == "midi" {
-		return Explanation{Summary: "The server's synthesiser plays this file once, and keeps the sound.", Source: source, Sound: i18n.T("Made into FLAC."), Reasons: []string{i18n.T("A MIDI file holds notes rather than sound.")}, Load: "light"}
-	}
 	return Explanation{Summary: "Converting the sound on the way to your player.", Source: source, Sound: i18n.T("Converted to AAC."), Reasons: []string{why}, Load: "light"}
 }

@@ -40,6 +40,7 @@ impl World {
         let library = Library::start(db.clone(), core.clone()).await.unwrap();
         let shares = Shares::start(db.clone(), core.clone(), library, folder.path().join("images")).await.unwrap();
         core.create_first_account("owner", PASSWORD.into(), "test".into(), None, HERE).await.unwrap();
+        core.finish_first_run("0.10.0").await.unwrap();
         let owner = viewer(&core, "owner").await;
         let ids = db
             .write(|tx| {

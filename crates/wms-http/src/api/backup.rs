@@ -143,7 +143,12 @@ fn inspection(i: &backup::Inspection) -> BackupInspection {
         libraries: i
             .libraries
             .iter()
-            .map(|l| BackupLibrary { name: l.name.clone(), kind: l.kind.clone(), folders: l.folders.clone() })
+            .map(|l| BackupLibrary {
+                name: l.name.clone(),
+                kind: l.kind.clone(),
+                folders: l.folders.clone(),
+                titles: size(l.titles),
+            })
             .collect(),
         addresses: i.addresses.clone(),
         dropped: i.dropped.clone(),
@@ -398,7 +403,11 @@ impl BackupApi for App {
     async fn set_backup_folder(&self, caller: Caller, body: BackupFolder) -> Outcome<BackupView> {
         let service = self.backups()?;
         caller.viewer()?.confirmed().map_err(problem)?;
-        self.admin_path(&caller, &body.folder, "/folder")?;
+        // The folder it has already stays: it was chosen where that was allowed.
+        let now = service.folders().store.map(|f| f.to_string_lossy().into_owned());
+        if now.as_deref().map(str::trim) != Some(body.folder.trim()) {
+            self.admin_path(&caller, &body.folder, "/folder")?;
+        }
         service.set_folder(&body.folder).await.map_err(|e| match e {
             backup::Error::Failed(_) => {
                 Problem::new(StatusCode::BAD_REQUEST, "folder_refused", "That folder can't be used")
@@ -458,7 +467,6 @@ impl BackupApi for App {
         let task = self
             .run_job("Restoring a backup", slot, move |slot, observer| async move {
                 service.restore(slot, body.parts, Some(observer)).await?;
-                service.restarting();
                 app.restart_soon(wms_instance::StopReason::RestartSetting, "restoring a backup");
                 Ok("Ready. The server restarts to bring it in.".into())
             })

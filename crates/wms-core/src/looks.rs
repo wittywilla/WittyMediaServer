@@ -2,19 +2,17 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! How the apps look: the look and theme each profile (and the server) chose, colour overrides, where the frame's
-//! regions go, the themes people added and the server's logo. What each choice holds is the page
-//! renderer's business, as JSON it checked; the core keeps it and says who may change which.
+//! regions go, and the themes people added. What each choice holds is the page renderer's business, as JSON it
+//! checked; the core keeps it and says who may change which.
 
 use std::time::SystemTime;
 
-use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{OptionalExtension, params};
 
 use crate::{
     Core, Error, Viewer,
     arrangements::{ArrangedFor, allowed, owner},
     events::Change,
-    now,
 };
 
 /// What kind of choice.
@@ -70,22 +68,9 @@ const MOST_KEYS: i64 = 64;
 pub const MOST_THEMES: usize = 200;
 /// The most all the themes' packages take, in bytes: they're in the database, and in every backup of it.
 const MOST_THEME_BYTES: i64 = 256 << 20;
-/// The largest logo, in bytes.
-pub const MOST_LOGO: usize = 2 << 20;
 
 /// Where the administrator's look policy is kept in the settings table.
 const LOOK_POLICY: &str = "look-policy";
-
-/// The server's logo.
-#[derive(Debug, Clone)]
-pub struct Logo {
-    /// Its content type.
-    pub kind: String,
-    /// The picture.
-    pub picture: Vec<u8>,
-    /// Its entity tag.
-    pub etag: String,
-}
 
 impl Core {
     /// Every choice of a kind this person's pages are drawn with: their own and the server's.
@@ -329,64 +314,6 @@ impl Core {
             .write(move |tx| Ok::<_, Error>(tx.execute("DELETE FROM themes WHERE id = ?1", [kept.id])?))
             .await?;
         self.told(viewer, whose);
-        Ok(())
-    }
-
-    /// The logo's entity tag, without reading the picture.
-    pub async fn logo_tag(&self) -> Result<Option<String>, Error> {
-        self.inner
-            .db
-            .read(|c| {
-                c.query_row("SELECT etag FROM server_logo WHERE id = 1", [], |r| r.get(0))
-                    .optional()
-                    .map_err(Error::from)
-            })
-            .await
-    }
-
-    /// The server's logo, when it has one.
-    pub async fn logo(&self) -> Result<Option<Logo>, Error> {
-        self.inner
-            .db
-            .read(|c| {
-                c.query_row("SELECT kind, picture, etag FROM server_logo WHERE id = 1", [], |r| {
-                    Ok(Logo { kind: r.get(0)?, picture: r.get(1)?, etag: r.get(2)? })
-                })
-                .optional()
-                .map_err(Error::from)
-            })
-            .await
-    }
-
-    /// Keeps a logo the caller checked, in place of the one kept. Takes an administrator.
-    pub async fn set_logo(&self, viewer: &Viewer, kind: &str, picture: Vec<u8>) -> Result<String, Error> {
-        admin(viewer)?;
-        if picture.len() > MOST_LOGO {
-            return Err(Error::invalid("", "is larger than 2 MiB"));
-        }
-        let sum = Sha256::new().chain_update(kind.as_bytes()).chain_update(&picture).finalize();
-        let etag = format!("\"logo-{}\"", sum.iter().take(12).map(|b| format!("{b:02x}")).collect::<String>());
-        let (kind, tag) = (kind.to_owned(), etag.clone());
-        self.inner
-            .db
-            .write(move |tx| {
-                tx.execute(
-                    "INSERT INTO server_logo (id, kind, picture, etag, set_at) VALUES (1, ?1, ?2, ?3, ?4)
-                     ON CONFLICT (id) DO UPDATE SET kind = ?1, picture = ?2, etag = ?3, set_at = ?4",
-                    params![kind, picture, tag, now()],
-                )?;
-                Ok::<_, Error>(())
-            })
-            .await?;
-        self.tell(Change::Server);
-        Ok(etag)
-    }
-
-    /// Takes the logo away. Takes an administrator.
-    pub async fn remove_logo(&self, viewer: &Viewer) -> Result<(), Error> {
-        admin(viewer)?;
-        self.inner.db.write(|tx| Ok::<_, Error>(tx.execute("DELETE FROM server_logo", [])?)).await?;
-        self.tell(Change::Server);
         Ok(())
     }
 }

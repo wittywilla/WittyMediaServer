@@ -215,6 +215,7 @@ mod tests {
         let owner = first.await.unwrap();
         let viewer = core.viewer(&owner.token).await.unwrap().unwrap();
         core.create_account(&viewer, "-dash", Role::Kids, Some("1234".into()), None).await.unwrap();
+        core.finish_first_run("0.10.0").await.unwrap();
         (folder, db, core)
     }
 

@@ -971,6 +971,8 @@ export interface BackupLibrary {
   name: string
   kind: string
   folders: string[]
+  /** How many titles it holds. */
+  titles: number
 }
 
 export interface BackupInspection {
@@ -1723,6 +1725,16 @@ export interface LogHealth {
   /** Lines lost because the queue was full. */
   dropped: number
   waiting: number
+  /** Lines that could not be written. */
+  lost: number
+  /** Lines left out while the disk was nearly full. */
+  quieted: number
+  /** The disk is nearly full: only warnings and errors are written. */
+  lowDisk: boolean
+  /** The most bytes of log files kept. */
+  maxSize: number
+  /** The most days of log files kept. */
+  keepDays: number
 }
 
 /** One log file. */
@@ -1732,27 +1744,32 @@ export interface LogFile {
   modified: string
 }
 
-/** Something a module can log in more detail. */
-export interface LogTopic {
-  id: string
-  label: string
-  description?: string
-}
-
 /** How one module is logged, and what it wrote lately. */
 export interface LogModule {
   id: string
-  /** What it is called, while it is on. */
-  name?: string
   /** Its own level, when it has one. */
   level?: string
   /** The advanced options that are on. */
   topics: string[]
-  /** The advanced options it has, while it is on. */
-  offers?: LogTopic[]
   lines: number
   warnings: number
   errors: number
+  name: string
+  /** Empty for one that is not installed. */
+  version: string
+  /** Appeared since an administrator last looked. */
+  new: boolean
+  /** Was installed once and is not now. */
+  missing: boolean
+  /** The advanced options it has; topics says which are on. */
+  offers: LogTopic[]
+}
+
+/** A kind of detail that can be turned on without making the rest of a module detailed. */
+export interface LogTopic {
+  id: string
+  label: string
+  description: string
 }
 
 /** A kind of work whose lines can be followed from start to end. */
@@ -1853,6 +1870,15 @@ export interface LogEntry {
   session?: string
   module?: string
   audit: boolean
+  explain?: LogExplanation
+}
+
+/** A known failure in plain words, on warnings and errors. */
+export interface LogExplanation {
+  id: string
+  title: string
+  what: string
+  fix: string
 }
 
 /** What a search of the log found. */
@@ -1861,6 +1887,8 @@ export interface LogPage {
   health: LogHealth
   /** The newest number in memory, to ask after with next time. */
   newest: number
+  /** More lines matched than were returned. */
+  more: boolean
 }
 
 /** One file in a support bundle. */
@@ -1893,6 +1921,10 @@ export interface BundlePreview {
   leftOut: number
   /** A few of the newest lines that change. */
   changed: BundleChanged[]
+  /** A few lines as they will read. */
+  sample: string[]
+  /** How many lines the counts come from. */
+  scanned: number
 }
 
 /** One thing that went wrong in an app. */
@@ -2560,6 +2592,10 @@ export interface Item {
   libraryId: string
   parentId?: string
   kind: ItemKind
+  /** The id of the module that said what this title is, or described it. Left out when the server did. */
+  module?: string
+  /** That module's own word for what the title is, such as game or cd. kind stays one of the server's own words, so this is what tells a game from a video. */
+  moduleKind?: string
   title: string
   /** Its number inside its parent, such as an episode's. */
   index?: number
@@ -2814,6 +2850,12 @@ export interface LibraryFoldersInput {
   /** What a new library is called. Needed when one is made; a library that is there keeps its name. */
   name?: string
   grouping?: LibraryGrouping
+}
+
+/** What it was done to: every part of a title is dealt with together. */
+export interface ConversionParts {
+  /** One, or the parts of a split film in order, as they are now. */
+  files: ConversionFile[]
 }
 
 export type ConversionCodec = 'keep' | 'h264' | 'hevc' | 'av1' | (string & {})
@@ -3464,6 +3506,52 @@ export interface ListedService {
   titles: number
 }
 
+export interface WatchOffers {
+  here?: WatchHere
+  /** The region that was asked about, two letters. */
+  region: string
+  /** What someone may already pay for first, then free, with adverts, to rent and to buy. */
+  groups: WatchGroup[]
+  /** The page that lists the offers, to open in a browser. */
+  link?: string
+  /** The credit the source asks for. Show it wherever the offers are. */
+  credit?: string
+  reason?: WatchReason
+}
+
+/** Why there are no offers: the owner has listings off, there is no key for the service, the title isn't matched, or the service couldn't be asked now. */
+export type WatchReason = 'off' | 'noKey' | 'notMatched' | 'unavailable' | (string & {})
+
+export interface WatchHere {
+  /** The film, or the show. */
+  itemId: string
+  title: string
+  /** The best of the copies, such as 1080p or Blu-ray. */
+  quality?: string
+  copies: WatchCopy[]
+}
+
+export interface WatchCopy {
+  itemId: string
+  label?: string
+  quality?: string
+  sizeBytes: number
+}
+
+export interface WatchGroup {
+  kind: WatchKind
+  services: WatchService[]
+}
+
+export type WatchKind = 'subscription' | 'free' | 'ads' | 'rent' | 'buy' | (string & {})
+
+export interface WatchService {
+  key: string
+  name: string
+  /** Its logo at the source. */
+  logo?: string
+}
+
 export interface ListingStatus {
   enabled: boolean
   /** Two letters. */
@@ -3532,7 +3620,7 @@ export interface ScanRequest {
   mode?: ScanMode
 }
 
-/** nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on. */
+/** nothingToScan is a kind of library with nothing in folders to scan, such as a radio. A kind of library a module scans, with no such module installed, is started: the scan makes no titles and its problems say which kind of module is missing. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on. */
 export type ScanOutcome = 'started' | 'alreadyRunning' | 'nothingToScan' | 'moduleOff' | (string & {})
 
 /** The module that scans a kind of library. */
@@ -4792,6 +4880,142 @@ export interface ModuleSettingsChange {
   values: Record<string, unknown>
 }
 
+export type MusicAlbumSort = 'title' | 'artist' | 'year' | 'added' | 'played' | (string & {})
+
+export type MusicSongSort = 'title' | 'artist' | 'album' | 'year' | 'added' | 'runtime' | 'released' | 'random' | (string & {})
+
+export type MusicSongView = 'all' | 'liked' | 'mostPlayed' | 'recent' | 'added' | (string & {})
+
+export type MusicExtraKind = 'booklet' | 'text' | (string & {})
+
+export interface MusicSong {
+  id: string
+  libraryId: string
+  albumId?: string
+  artistId?: string
+  title: string
+  artist?: string
+  album?: string
+  albumArtist?: string
+  number?: number
+  disc?: number
+  year?: number
+  genres: string[]
+  runtimeMs?: number
+  addedAt: string
+  liked: boolean
+  playCount: number
+  /** Where this account stopped, when it did. */
+  positionMs?: number
+  pictures?: Pictures
+}
+
+export interface MusicAlbum {
+  id: string
+  libraryId: string
+  artistId?: string
+  title: string
+  artist?: string
+  year?: number
+  songs: number
+  runtimeMs: number
+  addedAt: string
+  pictures?: Pictures
+}
+
+export interface MusicArtist {
+  id: string
+  libraryId: string
+  name: string
+  albums: number
+  songs: number
+}
+
+export interface MusicSongPage {
+  items: MusicSong[]
+  /** How many in all. Only on the first page. */
+  total?: number
+  /** Left out on the last page. */
+  nextCursor?: string
+}
+
+export interface MusicAlbumPage {
+  items: MusicAlbum[]
+  /** How many in all. Only on the first page. */
+  total?: number
+  /** Left out on the last page. */
+  nextCursor?: string
+}
+
+export interface MusicArtistPage {
+  items: MusicArtist[]
+  /** How many in all. Only on the first page. */
+  total?: number
+  /** Left out on the last page. */
+  nextCursor?: string
+}
+
+export interface MusicHome {
+  hero: MusicAlbum[]
+  albums: MusicAlbum[]
+  artists: MusicArtist[]
+  songs: MusicSong[]
+  recent: MusicSong[]
+  albumCount: number
+  artistCount: number
+  songCount: number
+  likedCount: number
+}
+
+export interface MusicLikes {
+  ids: string[]
+}
+
+/** From Wikipedia, under CC BY-SA 4.0. */
+export interface MusicFacts {
+  title: string
+  bio: string
+  /** The article, to credit it with. */
+  url: string
+}
+
+export interface MusicArtistDetail {
+  artist: MusicArtist
+  albums: MusicAlbum[]
+  topSongs: MusicSong[]
+  songs: MusicSong[]
+  genres: string[]
+  facts?: MusicFacts
+  /** Whether facts are looked up online. */
+  online: boolean
+}
+
+export interface MusicExtra {
+  name: string
+  kind: MusicExtraKind
+  size: number
+}
+
+export interface MusicExtraList {
+  files: MusicExtra[]
+}
+
+export interface MusicExtraText {
+  text: string
+}
+
+/** What is not known is left out. */
+export interface MusicLoudness {
+  trackGainDb?: number
+  albumGainDb?: number
+  trackPeak?: number
+  albumPeak?: number
+}
+
+export interface MusicSongList {
+  items: MusicSong[]
+}
+
 /** What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares. */
 export type NotificationKind = 'episodes' | 'recordings' | 'scans' | 'modules' | 'server' | 'messages' | (string & {})
 
@@ -5249,6 +5473,54 @@ export interface P2pAttemptList {
   steps: P2pStep[]
 }
 
+export interface PeopleMatch {
+  id: string
+  name: string
+  hasPhoto: boolean
+  titles: number
+}
+
+export interface PeopleList {
+  items: PeopleMatch[]
+}
+
+export interface PersonCredit {
+  itemId: string
+  kind: ItemKind
+  title: string
+  year?: number
+  character?: string
+  job?: string
+  episodes: number
+  guest: boolean
+  pictures?: Pictures
+}
+
+export interface PersonPart {
+  /** acting, or a crew department. */
+  part: string
+  titles: PersonCredit[]
+}
+
+export interface PersonDetail {
+  id: string
+  name: string
+  sortName: string
+  hasPhoto: boolean
+  birthday?: string
+  deathday?: string
+  birthplace?: string
+  biography?: string
+  knownFor?: string
+  ids: PersonServiceId[]
+  filmography: PersonPart[]
+}
+
+export interface PersonServiceId {
+  service: string
+  id: string
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -5393,6 +5665,10 @@ export interface NextUp {
   subtitle?: string
   picture?: string
   kind: ItemKind
+  /** The id of the module that said what the title is, or described it. */
+  module?: string
+  /** That module's own word for what the title is, such as game or cd. */
+  moduleKind?: string
   reason: NextReason
   /** Whether to go on to it without being asked. */
   autoplay: boolean
@@ -5445,12 +5721,53 @@ export type PlaybackKind = 'music' | 'film' | 'episode' | 'clip' | 'recording' |
 
 export interface Canvas {
   available: boolean
+  source?: CanvasSource
+  /** video/mp4 or video/webm. */
+  mime?: string
   sizeBytes?: number
   durationMs?: number
   width?: number
   height?: number
   /** Where the clip is, for getCanvasFile. */
   url?: string
+  /** Where the part to loop starts. Left out, all of it loops. */
+  loopStartMs?: number
+  loopEndMs?: number
+  refused?: CanvasRefusal
+  /** This device is away from home and the owner limits what is sent there. The clip is still served, but it is decoration: leave it out rather than spend the person's data on it. */
+  limited?: boolean
+  /** For an administrator: this server can cut one (makeCanvas, cutCanvasFromUpload). */
+  canMake?: boolean
+}
+
+/** made was cut by this server, uploaded was sent by an administrator, beside lies beside the media, and folder was put in the metadata folder. */
+export type CanvasSource = 'made' | 'uploaded' | 'beside' | 'folder' | (string & {})
+
+/** Why a clip that was found isn't used: tooBig is over 64 MB, tooLong over 60 seconds, and notVideo isn't an MP4 or a WebM. */
+export type CanvasRefusal = 'tooBig' | 'tooLong' | 'notVideo' | (string & {})
+
+export interface CanvasLoop {
+  startMs: number
+  endMs: number
+}
+
+export interface ItemMarkers {
+  segments: PlaybackSegment[]
+  /** Some of them were set by hand, so resetMarkers changes something. */
+  manual: boolean
+}
+
+export interface MarkersEdit {
+  segments: MarkerEdit[]
+}
+
+export interface MarkerEdit {
+  kind: SegmentKind
+  startMs: number
+  /** Left out, it runs to the end of the title. */
+  endMs?: number
+  action?: SegmentAction
+  label?: string
 }
 
 export interface CanvasRequest {
@@ -5667,6 +5984,10 @@ export interface QueueEntry {
   /** An id for getPicture, as in an item's pictures. */
   picture?: string
   kind: ItemKind
+  /** The id of the module that said what the title is, or described it. */
+  module?: string
+  /** That module's own word for what the title is, such as game or cd. */
+  moduleKind?: string
   /** Whether it has a picture to play and not sound alone. */
   hasVideo: boolean
   /** 0 when it isn't known. */
@@ -6568,6 +6889,11 @@ export interface IdentityProof {
   signature: string
 }
 
+export interface ServerTime {
+  /** Milliseconds since 1970-01-01 UTC, read when the answer was made. */
+  ms: number
+}
+
 export interface ServerInfo {
   /** Always WittyMediaServer. */
   product: string
@@ -6665,6 +6991,8 @@ export interface Settings {
   saveWittyinfo: boolean
   /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
   lyricsOnline: boolean
+  /** Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set. */
+  findCredits: boolean
   noPoster: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb: number
@@ -6676,6 +7004,8 @@ export interface Settings {
   tvdbPinSet: boolean
   /** Whether there is a programme guide key. The key itself is never shown. */
   guideKeySet: boolean
+  /** Whether what is known online about artists is looked up, which tells that service their names. Off unless turned on. */
+  musicInfoOnline: boolean
   /** Whether the server looks for new releases by itself, twice a day. Checking by hand always works. */
   updateCheck: boolean
   /** Which hardware encoders may be used: auto for every working one, encoder names with commas between them such as h264_nvenc,h264_qsv, or empty for none. */
@@ -6684,6 +7014,7 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  activityViewers: ActivityViewers
   /** Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them. */
   lanDiscovery: boolean
   /** The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own. */
@@ -6769,6 +7100,9 @@ export type RemoteStreaming = 'standard' | 'robust' | (string & {})
 /** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. */
 export type SyncplayCreate = 'everyone' | 'adults' | 'admins' | (string & {})
 
+/** Who may see what the server is doing: admins, adults (and administrators), or everyone. Only administrators pause, stop or start anything, and see what is for them alone. Anyone else sees the work on libraries they may open, and their own playbacks being converted. */
+export type ActivityViewers = 'admins' | 'adults' | 'everyone' | (string & {})
+
 export interface SettingsChange {
   /** A new name needs its colours chosen again, in the same change, when they were picked by hand. */
   serverName?: string
@@ -6789,6 +7123,8 @@ export interface SettingsChange {
   saveWittyinfo?: boolean
   /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
   lyricsOnline?: boolean
+  /** Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set. */
+  findCredits?: boolean
   noPoster?: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb?: number
@@ -6800,12 +7136,14 @@ export interface SettingsChange {
   tvdbPin?: string
   /** A programme guide key. Empty takes it away. */
   guideKey?: string
+  musicInfoOnline?: boolean
   updateCheck?: boolean
   /** auto, empty, or up to 16 encoder names with commas between them. */
   hwEncoders?: string
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  activityViewers?: ActivityViewers
   lanDiscovery?: boolean
   /** One of the languages the server speaks, or empty for each device's own. */
   uiLanguage?: string
@@ -8479,6 +8817,18 @@ export const LIMITS = {
     countdownSec: { minimum: 0 },
     showAtMs: { minimum: 0 },
   },
+  CanvasLoop: {
+    startMs: { minimum: 0 },
+    endMs: { minimum: 500 },
+  },
+  MarkersEdit: {
+    segments: { maxItems: 200 },
+  },
+  MarkerEdit: {
+    startMs: { minimum: 0 },
+    endMs: { minimum: 1 },
+    label: { maxLength: 200 },
+  },
   CanvasRequest: {
     startMs: { minimum: 0 },
     durationMs: { minimum: 2000, maximum: 15000 },
@@ -9068,6 +9418,8 @@ export interface PublishScreenDraftQuery {
 export interface ListFolderQuery {
   /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
   path?: string
+  /** Also list names that start with a dot. */
+  hidden?: boolean
   /** List only folders and disc images, and mark the discs, to pick one for checkDisc. */
   discs?: boolean
 }
@@ -9078,6 +9430,10 @@ export interface ListItemsQuery {
   library?: string
   /** Only this kind. */
   kind?: ItemKind
+  /** Only titles of this module, by its id. */
+  module?: string
+  /** Only what a module calls this, such as game. */
+  moduleKind?: string
   /** What is inside this item, such as a season's episodes. */
   parent?: string
   /** Words from the title, the original title or the people in it. */
@@ -9114,6 +9470,10 @@ export interface SearchItemsQuery {
   library?: string
   /** Only this kind. */
   kind?: ItemKind
+  /** Only titles of this module, by its id. */
+  module?: string
+  /** Only what a module calls this, such as game. */
+  moduleKind?: string
   /** 50 when left out. */
   limit?: number
   /** The last page's nextCursor. */
@@ -9151,6 +9511,21 @@ export interface ListConversionFilesQuery {
 export interface ListConversionLeftoversQuery {
   /** Only this library's. */
   library?: string
+}
+
+/** What `getWatchOffers` can be asked. */
+export interface GetWatchOffersQuery {
+  /** Two letters. Left out, the region of the listings. */
+  region?: string
+}
+
+/** What `findWatchOffers` can be asked. */
+export interface FindWatchOffersQuery {
+  tmdbId: string
+  /** The number is a show's. Left out, a film's. */
+  show?: boolean
+  /** Two letters. Left out, the region of the listings. */
+  region?: string
 }
 
 /** What `listMusicVideos` can be asked. */
@@ -9455,6 +9830,81 @@ export interface SaveModuleSettingsQuery {
   scope: ModuleSettingsScope
 }
 
+/** What `listMusicAlbums` can be asked. */
+export interface ListMusicAlbumsQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+  /** Only this artist's. */
+  artist?: string
+  search?: string
+  genre?: string
+  /** title when left out. */
+  sort?: MusicAlbumSort
+  /** 100 when left out. */
+  limit?: number
+  /** The last page's nextCursor. */
+  cursor?: string
+}
+
+/** What `listMusicArtists` can be asked. */
+export interface ListMusicArtistsQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+  /** 100 when left out. */
+  limit?: number
+  /** The last page's nextCursor. */
+  cursor?: string
+}
+
+/** What `listMusicSongs` can be asked. */
+export interface ListMusicSongsQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+  album?: string
+  artist?: string
+  genre?: string
+  search?: string
+  /** all when left out. */
+  view?: MusicSongView
+  /** The view's own order, track order for an album or artist, newest first for podcasts, and by name otherwise. */
+  sort?: MusicSongSort
+  descending?: boolean
+  /** 100 when left out. */
+  limit?: number
+  /** The last page's nextCursor. */
+  cursor?: string
+}
+
+/** What `getMusicHome` can be asked. */
+export interface GetMusicHomeQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+}
+
+/** What `listLikedSongs` can be asked. */
+export interface ListLikedSongsQuery {
+  /** Only this library; every music library when left out. */
+  library?: string
+}
+
+/** What `getMusicArtistPhoto` can be asked. */
+export interface GetMusicArtistPhotoQuery {
+  /** The widest it may be, in real pixels, as for getPicture. Left out, the picture as it is kept. */
+  w?: number
+}
+
+/** What `getSongExtra` can be asked. */
+export interface GetSongExtraQuery {
+  /** A name from listSongExtras. */
+  name: string
+}
+
+/** What `getSongRadio` can be asked. */
+export interface GetSongRadioQuery {
+  /** 50 when left out; kept between 2 and 200. */
+  limit?: number
+}
+
 /** What `listNotifications` can be asked. */
 export interface ListNotificationsQuery {
   /** The id of the oldest one you have, to get the ones before it. */
@@ -9479,6 +9929,30 @@ export interface ListP2pDevicesQuery {
 export interface ListP2pAttemptsQuery {
   /** Only this device's tries. */
   device?: string
+}
+
+/** What `searchPeople` can be asked. */
+export interface SearchPeopleQuery {
+  /** Fewer than two letters find nobody. */
+  search?: string
+  /** 20 when left out. */
+  limit?: number
+}
+
+/** What `getPersonPhoto` can be asked. */
+export interface GetPersonPhotoQuery {
+  /** The widest it may be, in real pixels, as for getPicture. Left out, the picture as it is kept. */
+  w?: number
+}
+
+/** What `cutCanvasFromUpload` can be asked. */
+export interface CutCanvasFromUploadQuery {
+  /** Where in the video the clip starts. Left out, a quarter of the way in. */
+  startMs?: number
+  /** How long the clip is. Left out, what this machine makes. */
+  durationMs?: number
+  /** Blend the end into the start. On when left out. */
+  crossfade?: boolean
 }
 
 /** What `stopPlayback` can be asked. */
@@ -10502,16 +10976,22 @@ export const listConversionFiles = (http: Http, runId: string, query?: ListConve
 export const listConversionLeftovers = (http: Http, query?: ListConversionLeftoversQuery, options?: Options): Promise<ConversionLeftovers> => http.json('GET', `/libtranscode/leftovers${search(query)}`, undefined, options)
 
 /** Put the original of a converted file back. */
-export const undoConversion = (http: Http, fileId: string, options?: Options): Promise<void> => http.none('POST', `/libtranscode/files/${segment(fileId)}/undo`, undefined, options)
+export const undoConversion = (http: Http, fileId: string, options?: Options): Promise<ConversionParts> => http.json('POST', `/libtranscode/files/${segment(fileId)}/undo`, undefined, options)
 
 /** Use the converted copy in place of the original it lies beside. */
-export const useConvertedCopy = (http: Http, fileId: string, options?: Options): Promise<void> => http.none('POST', `/libtranscode/files/${segment(fileId)}/use-copy`, undefined, options)
+export const useConvertedCopy = (http: Http, fileId: string, options?: Options): Promise<ConversionParts> => http.json('POST', `/libtranscode/files/${segment(fileId)}/use-copy`, undefined, options)
 
 /** Delete the original a conversion kept, or the copy that waits beside its original. */
-export const deleteConversionLeftover = (http: Http, fileId: string, options?: Options): Promise<void> => http.none('DELETE', `/libtranscode/files/${segment(fileId)}/leftover`, undefined, options)
+export const deleteConversionLeftover = (http: Http, fileId: string, options?: Options): Promise<ConversionParts> => http.json('DELETE', `/libtranscode/files/${segment(fileId)}/leftover`, undefined, options)
 
 /** Whether streaming listings are on, for which region, and which services list titles here. */
 export const getListings = (http: Http, options?: Options): Promise<ListingStatus> => http.json('GET', '/listings/status', undefined, options)
+
+/** Where a title can be watched: its copies here, and the services that have it. */
+export const getWatchOffers = (http: Http, itemId: string, query?: GetWatchOffersQuery, options?: Options): Promise<WatchOffers> => http.json('GET', `/items/${segment(itemId)}/watch-offers${search(query)}`, undefined, options)
+
+/** Where a title that may not be here can be watched, by its TMDB number. */
+export const findWatchOffers = (http: Http, query: FindWatchOffersQuery, options?: Options): Promise<WatchOffers> => http.json('GET', `/listings/offers${search(query)}`, undefined, options)
 
 /** Turn streaming listings on or off, or change the region. */
 export const setListings = (http: Http, body: ListingChoice, options?: Options): Promise<ListingStatus> => http.json('PUT', '/listings/settings', body, options)
@@ -11049,6 +11529,53 @@ export const getModuleSettings = (http: Http, moduleId: string, query: GetModule
 /** Change the settings given, all or none of them. null puts a default back. */
 export const saveModuleSettings = (http: Http, moduleId: string, body: ModuleSettingsChange, query: SaveModuleSettingsQuery, options?: Options): Promise<ModuleSettings> => http.json('PUT', `/modules/${segment(moduleId)}/settings${search(query)}`, body, options)
 
+/** Albums, filtered and sorted. */
+export const listMusicAlbums = (http: Http, query?: ListMusicAlbumsQuery, options?: Options): Promise<MusicAlbumPage> => http.json('GET', `/music/albums${search(query)}`, undefined, options)
+
+/** Artists, by name. */
+export const listMusicArtists = (http: Http, query?: ListMusicArtistsQuery, options?: Options): Promise<MusicArtistPage> => http.json('GET', `/music/artists${search(query)}`, undefined, options)
+
+/** Songs of an album, an artist, a view or everything, a page at a time. */
+export const listMusicSongs = (http: Http, query?: ListMusicSongsQuery, options?: Options): Promise<MusicSongPage> => http.json('GET', `/music/songs${search(query)}`, undefined, options)
+
+/** The music front page: its shelves and counts. */
+export const getMusicHome = (http: Http, query?: GetMusicHomeQuery, options?: Options): Promise<MusicHome> => http.json('GET', `/music/home${search(query)}`, undefined, options)
+
+/** The ids of the songs this account likes, newest first. */
+export const listLikedSongs = (http: Http, query?: ListLikedSongsQuery, options?: Options): Promise<MusicLikes> => http.json('GET', `/music/likes${search(query)}`, undefined, options)
+
+/** An artist's page. */
+export const getMusicArtist = (http: Http, artistId: string, options?: Options): Promise<MusicArtistDetail> => http.json('GET', `/music/artists/${segment(artistId)}`, undefined, options)
+
+/**
+ * An artist's picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getMusicArtistPhotoPath = (artistId: string, query?: GetMusicArtistPhotoQuery): string => `/music/artists/${segment(artistId)}/photo${search(query)}`
+
+/** An artist's picture. */
+export const getMusicArtistPhoto = (http: Http, artistId: string, query?: GetMusicArtistPhotoQuery, options?: Options): Promise<Response> => http.raw('GET', getMusicArtistPhotoPath(artistId, query), undefined, options)
+
+/** Booklets and notes kept beside a song. */
+export const listSongExtras = (http: Http, songId: string, options?: Options): Promise<MusicExtraList> => http.json('GET', `/music/songs/${segment(songId)}/extras`, undefined, options)
+
+/**
+ * One of those files.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getSongExtraPath = (songId: string, query: GetSongExtraQuery): string => `/music/songs/${segment(songId)}/extras/file${search(query)}`
+
+/** One of those files. */
+export const getSongExtra = (http: Http, songId: string, query: GetSongExtraQuery, options?: Options): Promise<Response> => http.raw('GET', getSongExtraPath(songId, query), undefined, options)
+
+/** How to play a song at the same level as others. */
+export const getSongLoudness = (http: Http, songId: string, options?: Options): Promise<MusicLoudness> => http.json('GET', `/music/songs/${segment(songId)}/loudness`, undefined, options)
+
+/** A song and others like it. */
+export const getSongRadio = (http: Http, songId: string, query?: GetSongRadioQuery, options?: Options): Promise<MusicSongList> => http.json('GET', `/music/songs/${segment(songId)}/radio${search(query)}`, undefined, options)
+
 /** Your notifications, the newest first, with how many you haven't read. */
 export const listNotifications = (http: Http, query?: ListNotificationsQuery, options?: Options): Promise<NotificationList> => http.json('GET', `/me/notifications${search(query)}`, undefined, options)
 
@@ -11140,6 +11667,22 @@ export const checkP2pRelay = (http: Http, body: P2pRelayCheck, options?: Options
 /** The tries devices made at connecting from away, the newest first, with the step where each failed. */
 export const listP2pAttempts = (http: Http, query?: ListP2pAttemptsQuery, options?: Options): Promise<P2pAttemptList> => http.json('GET', `/p2p/attempts${search(query)}`, undefined, options)
 
+/** Find people in the cast and crew by name. */
+export const searchPeople = (http: Http, query?: SearchPeopleQuery, options?: Options): Promise<PeopleList> => http.json('GET', `/people${search(query)}`, undefined, options)
+
+/** A person and what they were in. */
+export const getPerson = (http: Http, personId: string, options?: Options): Promise<PersonDetail> => http.json('GET', `/people/${segment(personId)}`, undefined, options)
+
+/**
+ * A person's picture.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getPersonPhotoPath = (personId: string, query?: GetPersonPhotoQuery): string => `/people/${segment(personId)}/photo${search(query)}`
+
+/** A person's picture. */
+export const getPersonPhoto = (http: Http, personId: string, query?: GetPersonPhotoQuery, options?: Options): Promise<Response> => http.raw('GET', getPersonPhotoPath(personId, query), undefined, options)
+
 /** Say what this device can play, and get the best way to play the title on it. */
 export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest, options?: Options): Promise<Playback> => http.json('POST', `/items/${segment(itemId)}/playback`, body, options)
 
@@ -11149,8 +11692,29 @@ export const getCanvas = (http: Http, itemId: string, options?: Options): Promis
 /** Cut a canvas from a video, as a task that can be watched and cancelled. */
 export const makeCanvas = (http: Http, itemId: string, body: CanvasRequest, options?: Options): Promise<Task> => http.json('POST', `/items/${segment(itemId)}/canvas`, body, options)
 
-/** Remove the canvas cut here for a title. A file beside the media is never removed. */
+/** Remove the canvas this server keeps for a title, made or uploaded. */
 export const deleteCanvas = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/items/${segment(itemId)}/canvas`, undefined, options)
+
+/** Give a title a canvas of your own, an MP4 or WebM of at most 30 MB and 60 seconds. */
+export const uploadCanvas = (http: Http, itemId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', options?: Options): Promise<Canvas> => http.upload('PUT', `/items/${segment(itemId)}/canvas`, body, contentType, options).then(async (r) => (await r.json()) as Canvas)
+
+/** Cut a canvas from a video that is sent, as a task that can be watched and cancelled. */
+export const cutCanvasFromUpload = (http: Http, itemId: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'application/octet-stream', query?: CutCanvasFromUploadQuery, options?: Options): Promise<Task> => http.upload('POST', `/items/${segment(itemId)}/canvas/source${search(query)}`, body, contentType, options).then(async (r) => (await r.json()) as Task)
+
+/** Set the part of a title's canvas that loops. */
+export const setCanvasLoop = (http: Http, itemId: string, body: CanvasLoop, options?: Options): Promise<Canvas> => http.json('PUT', `/items/${segment(itemId)}/canvas/loop`, body, options)
+
+/** Loop all of a title's canvas again. */
+export const clearCanvasLoop = (http: Http, itemId: string, options?: Options): Promise<Canvas> => http.json('DELETE', `/items/${segment(itemId)}/canvas/loop`, undefined, options)
+
+/** Where a title's intro, recap, credits, adverts and other marked parts are. */
+export const getMarkers = (http: Http, itemId: string, options?: Options): Promise<ItemMarkers> => http.json('GET', `/items/${segment(itemId)}/markers`, undefined, options)
+
+/** Mark a title's parts by hand, in place of what was set by hand before. */
+export const setMarkers = (http: Http, itemId: string, body: MarkersEdit, options?: Options): Promise<ItemMarkers> => http.json('PUT', `/items/${segment(itemId)}/markers`, body, options)
+
+/** Forget what was marked by hand, so the title's other sources speak again. */
+export const resetMarkers = (http: Http, itemId: string, options?: Options): Promise<ItemMarkers> => http.json('DELETE', `/items/${segment(itemId)}/markers`, undefined, options)
 
 /**
  * The canvas clip, in pieces when a Range header asks for them.
@@ -11221,7 +11785,7 @@ export const setPlaybackRate = (http: Http, playbackId: string, body: PlaybackRa
 /** What a playback's conversion is using, and how it is keeping up. */
 export const getPlaybackWork = (http: Http, playbackId: string, options?: Options): Promise<PlaybackWork> => http.json('GET', `/playbacks/${segment(playbackId)}/work`, undefined, options)
 
-/** The devices this server knows how to play for, to start from when an app says nothing more about itself. */
+/** The devices this server knows how to play for, to start from when an app says nothing more about itself, and the picture sizes to choose from. */
 export const listPlaybackProfiles = (http: Http, options?: Options): Promise<PlaybackProfiles> => http.json('GET', '/playback/profiles', undefined, options)
 
 /**
@@ -11481,6 +12045,9 @@ export const uploadForCommand = (http: Http, query: UploadForCommandQuery, optio
 
 /** Whether the server is up. */
 export const getHealth = (http: Http, options?: Options): Promise<Health> => http.json('GET', '/health', undefined, options)
+
+/** The server's clock. */
+export const getTime = (http: Http, options?: Options): Promise<ServerTime> => http.json('GET', '/time', undefined, options)
 
 /** What this server is. The first thing an app asks. */
 export const getServer = (http: Http, options?: Options): Promise<ServerInfo> => http.json('GET', '/server', undefined, options)
@@ -11813,7 +12380,7 @@ export const getTask = (http: Http, taskId: string, options?: Options): Promise<
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
 
-/** Pause a task, where it next waits for something. 409 when it can't be paused. */
+/** Pause a task, where it next can. A scan stops at its next file, and a conversion where it is, with every file as it was. 409 when it can't be paused. */
 export const pauseTask = (http: Http, taskId: string, options?: Options): Promise<Task> => http.json('POST', `/tasks/${segment(taskId)}/pause`, undefined, options)
 
 /** Let a paused task go on. 409 when it isn't paused. */

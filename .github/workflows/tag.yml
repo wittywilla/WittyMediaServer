@@ -20,7 +20,7 @@ on:
       branch:
         description: The branch to release from
         required: true
-        default: main
+        default: alpha
         type: string
       commit:
         description: The commit to tag (default the branch's newest); it has to be on the branch

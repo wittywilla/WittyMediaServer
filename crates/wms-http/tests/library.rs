@@ -81,7 +81,15 @@ async fn child(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
 
 /// A search for these words.
 fn words(q: &str) -> SearchItemsQuery {
-    SearchItemsQuery { q: q.into(), library: None, kind: None, limit: None, cursor: None }
+    SearchItemsQuery {
+        q: q.into(),
+        library: None,
+        kind: None,
+        module: None,
+        module_kind: None,
+        limit: None,
+        cursor: None,
+    }
 }
 
 fn titles(page: &ItemPage) -> Vec<&str> {

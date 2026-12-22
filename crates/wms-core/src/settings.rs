@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, sync::atomic::Ordering};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Core, EpisodeLayout, Error, clean_name,
+    Core, EpisodeLayout, Error, Turn, clean_name,
     events::Change,
     name::{self, MAX_NAME, Mark, Part, Span},
     play_settings::{PlaybackSettings, PlaybackSettingsChange},
@@ -19,6 +19,8 @@ const NAME_SPANS: &str = "name-spans";
 const NAME_MARK: &str = "name-mark";
 const ADULTS_MANAGE_KIDS: &str = "adults-manage-kids";
 const RATING_COUNTRY: &str = "rating-country";
+/// Whether artists are looked up online. Off until the owner turns it on.
+const MUSIC_INFO_ONLINE: &str = "musicInfoOnline";
 const SIGN_IN_SCREEN: &str = "sign-in-screen";
 const PROFILES_AWAY: &str = "profiles-away";
 const PAGE_PERSONALISATION: &str = "page-personalisation";
@@ -45,6 +47,7 @@ pub const MAX_OWNER_NOTICE: usize = 4000;
 /// The most characters of the owner's contact details.
 pub const MAX_OWNER_CONTACT: usize = 300;
 const EPISODE_LAYOUT: &str = "episode-layout";
+pub(crate) const ACTIVITY_VIEWERS: &str = "activityViewers";
 /// Whether folders join the library of their kind.
 pub(crate) const LIBRARY_GROUPING: &str = "libraryGrouping";
 /// The playback settings, as JSON.
@@ -60,6 +63,8 @@ const SAVE_METADATA: &str = "saveMetadata";
 const SAVE_WITTYINFO: &str = "saveWittyinfo";
 /// Whether lyrics a song has none of its own are looked up online.
 const LYRICS_ONLINE: &str = "lyricsOnline";
+/// Whether new episodes are listened to after a scan.
+const FIND_CREDITS: &str = "findCredits";
 const NO_POSTER: &str = "noPoster";
 const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
 /// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
@@ -115,6 +120,38 @@ pub enum SyncplayCreate {
     Admins,
 }
 
+/// Who may see what the server is doing, and only see it. Everyone but an administrator sees only what isn't for
+/// administrators, in the libraries they may open, and of what is one person's own only their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActivityViewers {
+    /// Administrators only.
+    Admins,
+    /// Adults and administrators.
+    Adults,
+    /// Every profile.
+    Everyone,
+}
+
+impl ActivityViewers {
+    /// The word it is kept as.
+    fn word(self) -> &'static str {
+        match self {
+            ActivityViewers::Admins => "admins",
+            ActivityViewers::Adults => "adults",
+            ActivityViewers::Everyone => "everyone",
+        }
+    }
+
+    /// Reads that word. Anything else is the usual choice.
+    pub(crate) fn of(word: Option<&str>) -> ActivityViewers {
+        match word {
+            Some("adults") => ActivityViewers::Adults,
+            Some("everyone") => ActivityViewers::Everyone,
+            _ => ActivityViewers::Admins,
+        }
+    }
+}
+
 /// The server's settings. What it must know before it opens the database is in its config file instead.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -145,6 +182,8 @@ pub struct Settings {
     pub save_wittyinfo: bool,
     /// Whether a song with no lyrics of its own is looked up on a free lyrics service (default off). Kept on this server.
     pub lyrics_online: bool,
+    /// Whether new episodes are listened to after a scan, to find their intros and credits.
+    pub find_credits: bool,
     /// What a title with no poster gets: `frame` (a frame of the video), `title` (its name made into a poster) or
     /// `none` (apps draw their own).
     pub no_poster: &'static str,
@@ -166,6 +205,8 @@ pub struct Settings {
     pub guide_key_set: bool,
     /// Whether the server looks for new releases by itself, twice a day.
     pub update_check: bool,
+    /// Whether what is known online about artists is looked up. It tells that service their names.
+    pub music_info_online: bool,
     /// Which hardware encoders may be used: `auto` for every working one, a comma-separated list of encoder names, or
     /// empty for none. The encoder code decides which names exist.
     pub hw_encoders: String,
@@ -175,6 +216,8 @@ pub struct Settings {
     pub remote_streaming: RemoteStreaming,
     /// Who may start a watch party.
     pub syncplay_create: SyncplayCreate,
+    /// Who may see what the server is doing.
+    pub activity_viewers: ActivityViewers,
     /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator
     /// arranged them for everyone; what a profile arranged is kept for when it's turned back on.
     pub page_personalisation: bool,
@@ -272,6 +315,8 @@ pub struct SettingsChange {
     pub save_wittyinfo: Option<bool>,
     /// See [`Settings::lyrics_online`].
     pub lyrics_online: Option<bool>,
+    /// See [`Settings::find_credits`].
+    pub find_credits: Option<bool>,
     /// See [`Settings::no_poster`]: `frame`, `title` or `none`.
     pub no_poster: Option<String>,
     /// See [`Settings::offline_cache_gb`]: 1 to 100000.
@@ -286,6 +331,8 @@ pub struct SettingsChange {
     pub guide_key: Option<String>,
     /// See [`Settings::update_check`].
     pub update_check: Option<bool>,
+    /// See [`Settings::music_info_online`].
+    pub music_info_online: Option<bool>,
     /// See [`Settings::hw_encoders`].
     pub hw_encoders: Option<String>,
     /// See [`Settings::remote_control`].
@@ -294,6 +341,8 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// See [`Settings::activity_viewers`].
+    pub activity_viewers: Option<ActivityViewers>,
     /// See [`Settings::page_personalisation`].
     pub page_personalisation: Option<bool>,
     /// See [`Settings::episode_layout`].
@@ -353,6 +402,7 @@ impl Settings {
             save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "1"),
             save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "1"),
             lyrics_online: get(c, LYRICS_ONLINE)?.is_some_and(|v| v == "1"),
+            find_credits: get(c, FIND_CREDITS)?.is_none_or(|v| v == "1"),
             no_poster: match get(c, NO_POSTER)?.as_deref() {
                 Some("title") => "title",
                 Some("none") => "none",
@@ -376,6 +426,7 @@ impl Settings {
             tvdb_pin_set: has(c, TVDB_PIN)?,
             guide_key_set: has(c, GUIDE_KEY)?,
             update_check: get(c, UPDATE_CHECK)?.is_none_or(|v| v != "0"),
+            music_info_online: get(c, MUSIC_INFO_ONLINE)?.is_some_and(|v| v == "1"),
             hw_encoders: get(c, HW_ENCODERS)?.unwrap_or_else(|| "auto".into()),
             remote_control: get(c, REMOTE_CONTROL)?.is_none_or(|v| v != "0"),
             remote_streaming: match get(c, REMOTE_STREAMING)?.as_deref() {
@@ -388,6 +439,7 @@ impl Settings {
                 Some("admins") => SyncplayCreate::Admins,
                 _ => SyncplayCreate::Everyone,
             },
+            activity_viewers: ActivityViewers::of(get(c, ACTIVITY_VIEWERS)?.as_deref()),
             // On unless it says 0, as finding the server reads it.
             lan_discovery: get(c, LAN_DISCOVERY)?.is_none_or(|v| v.trim() != "0"),
             ui_language: get(c, UI_LANGUAGE)?.and_then(|v| wms_words::language_for(&v)).unwrap_or_default(),
@@ -551,7 +603,7 @@ impl Core {
         let pin = match change.parents_pin {
             Some(pin) if pin.is_empty() => Some(String::new()),
             Some(pin) if (4..=12).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit()) => {
-                Some(self.inner.passwords.hash(pin).await?)
+                Some(self.inner.passwords.hash(Turn::SignedIn, pin).await?)
             }
             Some(_) => return Err(Error::invalid("/parentsPin", "The PIN is four to twelve digits.")),
             None => None,
@@ -623,6 +675,9 @@ impl Core {
             if let Some(on) = change.lyrics_online {
                 set(tx, LYRICS_ONLINE, one(on))?;
             }
+            if let Some(on) = change.find_credits {
+                set(tx, FIND_CREDITS, one(on))?;
+            }
             if let Some(what) = change.no_poster {
                 if !matches!(what.as_str(), "frame" | "title" | "none") {
                     return Err(Error::invalid(
@@ -655,6 +710,9 @@ impl Core {
             if let Some(on) = change.update_check {
                 set(tx, UPDATE_CHECK, one(on))?;
             }
+            if let Some(on) = change.music_info_online {
+                set(tx, MUSIC_INFO_ONLINE, one(on))?;
+            }
             if let Some(list) = change.hw_encoders {
                 if !valid_encoders(&list) {
                     return Err(Error::invalid(
@@ -678,6 +736,9 @@ impl Core {
                     SyncplayCreate::Admins => "admins",
                 };
                 set(tx, SYNCPLAY_CREATE, who)?;
+            }
+            if let Some(who) = change.activity_viewers {
+                set(tx, ACTIVITY_VIEWERS, who.word())?;
             }
             if let Some(on) = change.page_personalisation {
                 set(tx, PAGE_PERSONALISATION, yes(on))?;

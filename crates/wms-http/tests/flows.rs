@@ -160,6 +160,19 @@ async fn a_new_password_signs_out_the_other_devices() {
 }
 
 #[tokio::test]
+async fn one_press_signs_out_every_other_device() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let ada = add(&owner, "Ada", Role::Adult).await;
+    let (here, there) = (server.sign_in("Ada").await, server.sign_in("Ada").await);
+    here.delete_other_sessions().await.unwrap();
+    assert_eq!(code(there.get_me().await), "signed_out");
+    assert_eq!(here.get_me().await.unwrap().id, ada.id);
+    assert_eq!(here.list_sessions().await.unwrap().sessions.len(), 1);
+    owner.get_me().await.unwrap();
+}
+
+#[tokio::test]
 async fn accounts_come_and_go() {
     let server = Server::start().await;
     let owner = server.owner().await;
@@ -1171,6 +1184,7 @@ async fn switching_profile() {
     let device = tapped(&server, "kid").await;
     assert_eq!(code(device.switch_profile(&to("sis", None, None)).await), "parents_pin");
     assert_eq!(code(device.delete_session("current").await), "parents_pin", "nor by signing out");
+    assert_eq!(code(device.delete_other_sessions().await), "parents_pin");
     assert_eq!(code(device.switch_profile(&to("sis", None, Some("1357"))).await), "wrong_pin");
     device.get_me().await.expect("still the child's");
     device.switch_profile(&to("sis", None, Some("2468"))).await.unwrap();
@@ -1355,10 +1369,15 @@ async fn what_is_written_beside_the_media_is_on_until_it_is_turned_off() {
     assert!(now.save_metadata && !now.save_wittyinfo);
     assert!(!owner.get_settings().await.unwrap().save_wittyinfo, "kept");
     assert!(!server.core.settings().await.unwrap().writes_wittyinfo());
+    // So is listening to new episodes after a scan.
+    assert!(now.find_credits);
+    let quiet = SettingsChange { find_credits: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&quiet).await.unwrap().find_credits);
+    assert!(!owner.get_settings().await.unwrap().find_credits, "kept");
 }
 
 fn at(path: &std::path::Path) -> ListFolderQuery {
-    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()), discs: None }
+    ListFolderQuery { path: Some(path.to_str().unwrap().to_owned()), discs: None, hidden: None }
 }
 
 #[tokio::test]
@@ -1392,6 +1411,8 @@ async fn an_administrator_looks_into_folders() {
     assert_eq!(entries, [("A-folder", true), ("b-folder", true), ("C.txt", false), ("z.txt", false)]);
     assert_eq!(found.entries[0].path, canonical.join("A-folder").to_str().unwrap());
     assert!(found.places.iter().any(|p| p.name == "Films" && p.path == canonical.to_str().unwrap()));
+    let all = owner.list_folder(&ListFolderQuery { hidden: Some(true), ..at(&canonical) }).await.unwrap();
+    assert!(all.entries.iter().any(|e| e.name == ".hidden" && e.dir));
 
     // Everyone else is refused, and so is nobody.
     let adult = server.sign_in("adult").await;
@@ -1413,7 +1434,8 @@ async fn without_a_path_there_are_places_to_start_from() {
     let library = LibraryInput { name: "Shows".into(), kind: LibraryKind::Shows, folders: vec![path.clone()] };
     owner.create_library(&library).await.unwrap();
 
-    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()), discs: None }] {
+    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()), discs: None, hidden: None }]
+    {
         let found = owner.list_folder(&query).await.unwrap();
         assert_eq!(found.path, "");
         assert_eq!(found.parent, None);
@@ -1431,7 +1453,7 @@ async fn paths_that_cant_be_looked_into_are_refused_in_words() {
     let file = folder.path().join("file.txt");
     std::fs::write(&file, "x").unwrap();
 
-    let relative = ListFolderQuery { path: Some("some/where".into()), discs: None };
+    let relative = ListFolderQuery { path: Some("some/where".into()), discs: None, hidden: None };
     assert_eq!(code(owner.list_folder(&relative).await), "invalid");
     assert_eq!(code(owner.list_folder(&at(&folder.path().join("missing"))).await), "not_found");
     assert_eq!(code(owner.list_folder(&at(&file)).await), "invalid");
@@ -1443,6 +1465,18 @@ async fn paths_that_cant_be_looked_into_are_refused_in_words() {
 
 async fn owner_token(server: &Server) -> witty_client_api::Secret {
     server.token("owner").await
+}
+
+/// A player reads the server's clock to keep in step with other devices; only someone signed in can.
+#[tokio::test]
+async fn the_server_tells_its_clock_to_those_signed_in() {
+    let server = Server::start().await;
+    let before = jiff::Timestamp::now().as_millisecond();
+    let time = server.owner().await.get_time().await.unwrap();
+    let after = jiff::Timestamp::now().as_millisecond();
+    assert!((before..=after).contains(&time.ms), "{before} <= {} <= {after}", time.ms);
+    let (status, _, _) = server.raw("GET", "/api/v2/time", None, None).await;
+    assert_eq!(status.as_u16(), 401);
 }
 
 /// An app that starts with HTTP/2 is answered in it, several requests on one connection.
@@ -1498,6 +1532,50 @@ async fn the_server_proves_it_holds_the_key_an_app_pinned() {
         }
     }
     assert!(refused, "the asks past thirty in a minute are refused");
+}
+
+/// A folder on another machine can't be chosen from another device: opening it would sign the server in there with
+/// its own account, which a stolen session mustn't be able to make it do.
+#[tokio::test]
+async fn folders_on_another_machine_are_chosen_only_at_the_server() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let away = server.home().with_token(server.token("owner").await);
+    let share = r"\\nas\films".to_owned();
+    let input = |folders: Vec<String>| LibraryInput { name: "Films".into(), kind: LibraryKind::Movies, folders };
+
+    // Every spelling Windows takes to another machine or a device.
+    for path in
+        [r"\\nas\films", "//nas/films", r"\\?\UNC\nas\films", r"\\.\pipe\x", r"\??\UNC\nas\films", r" \\nas\films"]
+    {
+        let refused = away.create_library(&input(vec![path.to_owned()])).await;
+        assert_eq!(code(refused), "other_machine", "{path}");
+        let query = ListFolderQuery { path: Some(path.to_owned()), ..Default::default() };
+        assert_eq!(code(away.list_folder(&query).await), "other_machine", "{path}");
+    }
+    let body = BackupFolder { folder: share.clone() };
+    assert_eq!(code(away.set_backup_folder(&body).await), "confirm_needed", "the password comes first");
+    away.confirm_me(&Confirmation { password: PASSWORD.into_secret(), code: None }).await.unwrap();
+    assert_eq!(code(away.set_backup_folder(&body).await), "other_machine");
+
+    // At the server's own computer it's looked at like any other folder. A device's path asks no other machine.
+    let pipe = r"\\.\pipe\nothing-here".to_owned();
+    assert_eq!(code(owner.create_library(&input(vec![pipe.clone()])).await), "invalid");
+    let looked = code(owner.list_folder(&ListFolderQuery { path: Some(pipe.clone()), ..Default::default() }).await);
+    assert_ne!(looked, "other_machine");
+
+    // A folder a library already has stays when it's changed from elsewhere; a new one is refused.
+    let folder = tempfile::tempdir().unwrap();
+    let here = folder.path().to_str().unwrap().to_owned();
+    let made = owner.create_library(&input(vec![here.clone()])).await.unwrap();
+    away.update_library(&made.id, &LibraryInput { name: "Renamed".into(), ..input(vec![here.clone()]) }).await.unwrap();
+    assert_eq!(code(away.update_library(&made.id, &input(vec![here, share.clone()])).await), "other_machine");
+
+    // An owner who said so in the config file may, from anywhere.
+    let open = Server::start_network_paths().await;
+    open.owner().await;
+    let away = open.home().with_token(open.token("owner").await);
+    assert_eq!(code(away.create_library(&input(vec![pipe])).await), "invalid");
 }
 
 /// An account's number is never given to another, so nothing kept under it passes to someone new.

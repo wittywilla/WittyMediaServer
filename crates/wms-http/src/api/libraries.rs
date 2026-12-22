@@ -32,9 +32,9 @@ fn draft(l: LibraryInput) -> Result<core::LibraryDraft, Problem> {
 }
 
 impl App {
-    /// Refuses folders on another machine, unless the library has them already.
+    /// Refuses folders on another machine, unless the library has them already: those were chosen where it was allowed.
     fn new_folders(&self, caller: &Caller, folders: &[String], already: &[String]) -> Result<(), Problem> {
-        let mut new = folders.iter().enumerate().filter(|(_, f)| !already.contains(f));
+        let mut new = folders.iter().enumerate().filter(|(_, f)| !already.iter().any(|a| a.trim() == f.trim()));
         new.try_for_each(|(i, f)| self.admin_path(caller, f, &format!("/folders/{i}")))
     }
 
@@ -114,8 +114,8 @@ impl LibrariesApi for App {
         Ok(().into())
     }
 
-    async fn start_scan(&self, _: Caller, library_id: String, body: ScanRequest) -> Outcome<ScanStarted> {
-        Ok(self.start_scan_of(&library_id, body).await?.into())
+    async fn start_scan(&self, caller: Caller, library_id: String, body: ScanRequest) -> Outcome<ScanStarted> {
+        Ok(self.start_scan_of(&caller, &library_id, body).await?.into())
     }
 
     async fn get_scan(&self, caller: Caller, library_id: String) -> Outcome<ScanStatus> {
@@ -166,6 +166,26 @@ impl LibrariesApi for App {
 
     async fn set_listings(&self, _: Caller, body: ListingChoice) -> Outcome<ListingStatus> {
         Ok(self.choose_listings(body).await?.into())
+    }
+
+    async fn get_watch_offers(
+        &self,
+        caller: Caller,
+        item_id: String,
+        query: GetWatchOffersQuery,
+    ) -> Outcome<WatchOffers> {
+        let sources = self.describing().await?;
+        let region = query.region.unwrap_or_default();
+        let found = self.library.watching(caller.viewer()?, number(&item_id)?, &region, &sources).await;
+        Ok(super::scan::watch_offers(found.map_err(library_problem)?).into())
+    }
+
+    async fn find_watch_offers(&self, caller: Caller, query: FindWatchOffersQuery) -> Outcome<WatchOffers> {
+        let sources = self.describing().await?;
+        let title = wms_library::TmdbTitle { show: query.show.unwrap_or(false), id: query.tmdb_id };
+        let region = query.region.unwrap_or_default();
+        let found = self.library.watching_elsewhere(caller.viewer()?, title, &region, &sources).await;
+        Ok(super::scan::watch_offers(found.map_err(library_problem)?).into())
     }
 
     async fn refresh_listings(&self, _: Caller) -> Outcome<ListingStatus> {

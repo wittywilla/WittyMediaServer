@@ -47,12 +47,6 @@ pub enum Error {
         /// What went wrong.
         source: std::io::Error,
     },
-    /// The folder belongs to a 0.9 server.
-    #[error(
-        "{0} holds the data of a WittyMediaServer from before 0.10, which this version can't use. Nothing in it was \
-         changed. Choose another folder with --data."
-    )]
-    OldServer(PathBuf),
     /// The file is some other program's.
     #[error("{0} is a database, but not one of WittyMediaServer's. Nothing in it was changed.")]
     Foreign(PathBuf),
@@ -98,12 +92,9 @@ struct Inner {
     _lock: std::fs::File,
 }
 
-/// Makes the data folder, closed to other accounts, if it isn't there. Refuses one that belongs to a 0.9 server.
-/// Nothing may be written in the folder before this.
+/// Makes the data folder, closed to other accounts, if it isn't there. Nothing may be written in the folder before
+/// this.
 pub fn prepare_folder(folder: &Path) -> Result<(), Error> {
-    if folder.join("wms.db").exists() {
-        return Err(Error::OldServer(folder.into()));
-    }
     private_folder(folder)
 }
 
@@ -436,10 +427,5 @@ mod tests {
         let before = std::fs::read(&path).expect("read");
         assert!(matches!(Db::open(dir.path()), Err(Error::Foreign(_))));
         assert_eq!(std::fs::read(&path).expect("read"), before);
-
-        let old = tempfile::tempdir().expect("folder");
-        std::fs::write(old.path().join("wms.db"), "0.9").expect("write");
-        assert!(matches!(Db::open(old.path()), Err(Error::OldServer(_))));
-        assert_eq!(std::fs::read_dir(old.path()).expect("list").count(), 1, "nothing was added");
     }
 }

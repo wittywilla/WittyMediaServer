@@ -9,7 +9,7 @@ use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
-pub(crate) use canvas::find_canvas;
+pub(crate) use canvas::{Canvases, find_canvas};
 pub(crate) use me::{chosen, interface};
 pub(crate) use metafolder::Meta;
 
@@ -44,16 +44,19 @@ mod libraries;
 mod logos;
 mod looks;
 mod lyrics;
+mod markers;
 mod me;
 mod meta;
 mod metafolder;
 pub(crate) mod module_pages;
 mod modules;
 mod music;
+mod music_browse;
 mod name;
 mod notifications;
 mod offline;
 mod p2p;
+mod people;
 mod playback;
 mod player_settings;
 mod providers;
@@ -120,6 +123,9 @@ pub(crate) fn problem(error: core::Error) -> Problem {
                 .detail(words)
                 .retry_after(wait)
         }
+        core::Error::Busy => Problem::new(StatusCode::TOO_MANY_REQUESTS, "busy", "Too many at once")
+            .detail(words)
+            .retry_after(std::time::Duration::from_secs(5)),
         core::Error::ScreenTime(_) => {
             Problem::new(StatusCode::FORBIDDEN, "screen_time", "This profile's screen time is over").detail(words)
         }
@@ -131,6 +137,10 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         }
         core::Error::Conflict(_) => {
             Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
+        }
+        core::Error::SetupUnfinished => {
+            Problem::new(StatusCode::SERVICE_UNAVAILABLE, "setup_unfinished", "This server isn't set up yet")
+                .detail(words)
         }
         core::Error::Invalid { field, .. } => {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right").detail(words).field(field)

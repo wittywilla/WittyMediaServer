@@ -33,8 +33,9 @@ impl FsApi for App {
         let path = query.path.filter(|p| !p.is_empty());
         self.admin_path(&caller, path.as_deref().unwrap_or_default(), "/path")?;
         let mode = if query.discs.unwrap_or(false) { folders::Mode::Discs } else { folders::Mode::All };
+        let hidden = query.hidden.unwrap_or(false);
         let (listing, mut places) = tokio::task::spawn_blocking(move || {
-            let listing = path.as_deref().map(|p| folders::list(p, mode)).transpose();
+            let listing = path.as_deref().map(|p| folders::list(p, mode, hidden)).transpose();
             (listing, folders::places())
         })
         .await

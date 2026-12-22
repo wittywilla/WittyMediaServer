@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use tokio::sync::broadcast;
 
-use crate::{Error, Library};
+use crate::{Error, Library, items::TOLD_KIND};
 
 /// How many events a listener may fall behind by before it misses some.
 const BEHIND: usize = 1024;
@@ -29,7 +29,7 @@ pub enum ItemChange {
 pub struct ChangedItem {
     /// Its id, as text.
     pub id: String,
-    /// What it is, such as `movie`. A module's own library may hold kinds the server doesn't know.
+    /// What it is, such as `movie`. What a module identified or holds may be of kinds the server doesn't know.
     pub kind: String,
 }
 
@@ -109,12 +109,13 @@ impl Library {
             return;
         }
         let kinds = self.db.read(move |c| {
-            let sql = "SELECT i.id, i.kind FROM json_each(?1) j JOIN items i ON i.id = j.value ORDER BY j.key";
+            let sql =
+                format!("SELECT i.id, {TOLD_KIND} FROM json_each(?1) j JOIN items i ON i.id = j.value ORDER BY j.key");
             let one = |r: &wms_db::rusqlite::Row<'_>| {
                 Ok(ChangedItem { id: r.get::<_, i64>(0)?.to_string(), kind: r.get(1)? })
             };
             let ids = serde_json::json!(ids).to_string();
-            Ok::<_, Error>(c.prepare_cached(sql)?.query_map([ids], one)?.collect::<Result<Vec<_>, _>>()?)
+            Ok::<_, Error>(c.prepare_cached(&sql)?.query_map([ids], one)?.collect::<Result<Vec<_>, _>>()?)
         });
         match kinds.await {
             Ok(items) => self.emit_known(library, change, items),

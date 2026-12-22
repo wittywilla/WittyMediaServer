@@ -11,9 +11,10 @@ use sha2::{Digest, Sha256};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    Account, Core, Error, Limits, Role, Settings, accounts,
+    Account, Core, Error, Limits, Role, Settings, Turn, accounts,
     accounts::name_key,
     events::Change,
+    first_run,
     happened::{Happened, end_sessions},
     now, settings, token, two_factor,
 };
@@ -295,12 +296,15 @@ impl Core {
         let (account, stored) = found.unzip();
         let right = match password {
             // An empty hash is no password, and nothing typed matches it.
-            Some(password) => self.inner.passwords.check(password, stored.clone().filter(|s| !s.is_empty())).await?,
+            Some(password) => {
+                let stored = stored.clone().filter(|s| !s.is_empty());
+                self.inner.passwords.check(Turn::from_home(origin.home), password, stored).await?
+            }
             None => {
                 let tap = stored.as_deref() == Some("") && origin.home && settings.shows_profiles(true);
                 if !tap {
                     // As long as checking a password, so a refusal doesn't say whether the account has one.
-                    self.inner.passwords.check(String::new(), None).await?;
+                    self.inner.passwords.check(Turn::from_home(origin.home), String::new(), None).await?;
                 }
                 tap
             }
@@ -315,6 +319,9 @@ impl Core {
             let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND password_hash = ?2)";
             if !tx.query_row(sql, params![account.id, stored], |r| r.get::<_, bool>(0))? {
                 return Err(Error::WrongPassword);
+            }
+            if account.role != Role::Admin && !first_run::complete(tx)? {
+                return Err(Error::SetupUnfinished);
             }
             if two_factor::is_on(tx, account.id)? {
                 let code = code.ok_or(Error::CodeNeeded)?;
@@ -383,7 +390,7 @@ impl Core {
         let key = format!("pin:{}", viewer.account.id);
         self.inner.guessing.begin(address, Some(&key))?;
         let stored = self.inner.db.read(settings::parents_pin).await?;
-        if !self.inner.passwords.check(pin, stored).await? {
+        if !self.inner.passwords.check(Turn::SignedIn, pin, stored).await? {
             tracing::warn!(account = viewer.account.id, %address, "a wrong parents' PIN");
             return Err(Error::WrongPin);
         }
@@ -692,13 +699,13 @@ impl Core {
             Ok::<Option<String>, Error>(c.query_row(sql, [account], |r| r.get(0)).optional()?)
         });
         let stored = read.await?;
-        if !self.inner.passwords.check(current, stored.clone()).await? {
+        if !self.inner.passwords.check(Turn::SignedIn, current, stored.clone()).await? {
             return Err(Error::WrongPassword);
         }
         self.inner.guessing.right(address, Some(&key));
         accounts::check_password(viewer.account.role, &new, "/new")?;
         let weak = accounts::is_weak_password(&viewer.account.name, &new);
-        let hash = self.inner.passwords.hash(new).await?;
+        let hash = self.inner.passwords.hash(Turn::SignedIn, new).await?;
         let write = self.inner.db.write(move |tx| {
             let sql = "UPDATE accounts SET password_hash = ?1, password_weak = ?4 WHERE id = ?2 AND password_hash = ?3";
             if tx.execute(sql, params![hash, account, stored, weak])? == 0 {
@@ -727,7 +734,7 @@ impl Core {
         }
         accounts::check_password(target.role, &new, "/password")?;
         let weak = accounts::is_weak_password(&target.name, &new);
-        let hash = self.inner.passwords.hash(new).await?;
+        let hash = self.inner.passwords.hash(Turn::SignedIn, new).await?;
         let write = self.inner.db.write(move |tx| {
             let sql = "UPDATE accounts SET password_hash = ?1, password_weak = ?3 WHERE id = ?2";
             if tx.execute(sql, params![hash, id, weak])? == 0 {

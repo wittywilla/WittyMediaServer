@@ -197,7 +197,7 @@ impl Library {
                     &region,
                 )
                 .await;
-            let Ok((_, _, offers)) = r else { continue }; // not asked again until it answers
+            let Ok((tmdb_kind, tmdb_id, offers)) = r else { continue }; // not asked again until it answers
             asked += 1;
             let region = region.clone();
             self.db
@@ -211,9 +211,10 @@ impl Library {
                         )?;
                     }
                     tx.execute(
-                        "INSERT INTO listing_checks (item_id, region, checked_at) VALUES (?1, ?2, ?3)
-                         ON CONFLICT (item_id) DO UPDATE SET region = ?2, checked_at = ?3",
-                        params![id, region, now()],
+                        "INSERT INTO listing_checks (item_id, region, checked_at, tmdb_kind, tmdb_id)
+                         VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (item_id) DO UPDATE
+                         SET region = ?2, checked_at = ?3, tmdb_kind = ?4, tmdb_id = ?5",
+                        params![id, region, now(), tmdb_kind, tmdb_id],
                     )?;
                     Ok::<_, Error>(())
                 })

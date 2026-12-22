@@ -274,7 +274,15 @@ impl App {
                 Ok(json!(found))
             }
             Read::Find(q) => {
-                let query = SearchItemsQuery { q, library: None, kind: None, limit: Some(50), cursor: None };
+                let query = SearchItemsQuery {
+                    q,
+                    library: None,
+                    kind: None,
+                    module: None,
+                    module_kind: None,
+                    limit: Some(50),
+                    cursor: None,
+                };
                 value(self.search_items(c, query).await)
             }
             Read::Libraries => value(self.list_libraries(c).await),
@@ -617,7 +625,7 @@ impl App {
                     let level = asked.clone().map_or(module.level, |l| Some(l).filter(|l| l != "usual"));
                     let mut topics = module.topics;
                     let mut said = asked.is_some();
-                    for t in module.offers.into_iter().flatten() {
+                    for t in module.offers {
                         if let Some(on) = form.flag(&wms_admin_screens::module_topic(&module.id, &t.id)) {
                             said = true;
                             topics.retain(|had| !had.eq_ignore_ascii_case(&t.id));

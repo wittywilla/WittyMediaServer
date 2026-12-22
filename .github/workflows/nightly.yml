@@ -1,0 +1,27 @@
+# The nightly run. A scheduled workflow only ever runs from the default branch (alpha), so this file starts the
+# repository's own checks (rust.yml: the server; ci.yml: the web app, the documents and the packages) on the `nightly`
+# branch, which is where nightly builds come from. Every push to `nightly` runs them too (their own triggers). Nothing
+# here makes a tag: only the Release workflow (tag.yml) makes a v* tag.
+#
+# From WittyModule's kit (kit/module-kit.sh), changed here to start rust.yml as well.
+name: nightly
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Run the server's checks on the nightly branch
+        run: gh workflow run rust.yml --repo "$GITHUB_REPOSITORY" --ref nightly
+      - name: Run the web app's and the documents' checks on the nightly branch
+        if: ${{ !cancelled() }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref nightly

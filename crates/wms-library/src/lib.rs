@@ -7,8 +7,10 @@
 
 mod activity;
 mod among;
+mod artist_facts;
 mod beside;
 mod browse;
+mod browse_music;
 mod categories;
 mod collections;
 mod comments;
@@ -20,6 +22,7 @@ mod creators;
 mod credits;
 mod describe;
 mod events;
+mod extras;
 mod facets;
 mod figures;
 mod for_modules;
@@ -29,9 +32,11 @@ mod logos;
 mod matching;
 mod module_describe;
 mod modules;
+mod music_files;
 mod music_links;
 mod next;
 mod options;
+mod people;
 mod playing;
 mod progress;
 mod queue;
@@ -49,17 +54,21 @@ mod wittyinfo_play;
 use std::time::SystemTime;
 
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
+pub use artist_facts::{ArtistFacts, Online};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use browse::{
     Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, Person, SeasonRow, credit_group,
     credit_in_part,
+};
+pub use browse_music::{
+    Album, AlbumQuery, AlbumSort, Artist, ArtistPage, Listing, MusicHome, Song, SongQuery, SongSort, SongView,
 };
 pub use categories::{Category, CategoryChange};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use convert_auto::ConvertHooks;
-pub use convert_runs::{ConvertBlock, ConvertItem, ConvertLook, ConvertedFile, RunAsk, RunNews};
+pub use convert_runs::{ConvertBlock, ConvertItem, ConvertLook, ConvertStarted, ConvertedFile, RunAsk, RunNews};
 pub use convert_store::SavedReport;
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
@@ -74,6 +83,7 @@ pub use describe::listings::{ListedService, ListingSettings, ListingTarget};
 pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
+pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
@@ -89,8 +99,10 @@ pub use matching::{
 };
 pub use module_describe::{Description, ToDescribe};
 pub use modules::ItemModules;
+pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;
+pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
@@ -248,6 +260,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0015_convert_files.sql"),
     include_str!("../migrations/0016_categories.sql"),
     include_str!("../migrations/0017_videos.sql"),
+    include_str!("../migrations/0018_canvas_markers.sql"),
+    include_str!("../migrations/0019_browse.sql"),
 ];
 
 /// Seconds since 1970.

@@ -41,6 +41,9 @@ paths:
       operationId: finishFirstRun
       tags: [setup]
       summary: Finish first-run setup. Once finished, asking again changes nothing.
+      description: >-
+        Until then only administrators can sign in, and no device can ask to be let in with a code: both answer 503
+        with the code setup_unfinished. getFirstRun gives the address to finish at.
       x-witty-auth: admin
       responses:
         '200':

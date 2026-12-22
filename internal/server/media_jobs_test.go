@@ -34,7 +34,7 @@ func (l *jobLogBuffer) String() string {
 }
 
 // A media job's session reaches what it runs (ffmpeg.Run takes it from the context), its own
-// lines are in "extras", and a song that is mono is no error of the server's.
+// lines are in "extras".
 func TestMediaJobSessions(t *testing.T) {
 	ts := newTestServer(t)
 	buf := &jobLogBuffer{}
@@ -58,7 +58,7 @@ func TestMediaJobSessions(t *testing.T) {
 		}
 		return ""
 	}
-	for key, kind := range map[string]string{"stems-separate:1": "sep-", "canvas:1": "canvas-", "stems-approx:1": "job-"} {
+	for key, kind := range map[string]string{"canvas:1": "canvas-", "intro:1": "intro-", "other:1": "job-"} {
 		id := run(key, nil)
 		if !strings.HasPrefix(id, kind) {
 			t.Errorf("%s: session %q, want %s…", key, id, kind)
@@ -66,9 +66,5 @@ func TestMediaJobSessions(t *testing.T) {
 		if out := buf.String(); !strings.Contains(out, `msg="media job started" cat=extras session=`+id) || !strings.Contains(out, `msg="media job finished" cat=extras session=`+id) {
 			t.Errorf("%s: %s", key, out)
 		}
-	}
-	run("stems-approx:2", errNotStereo)
-	if out := buf.String(); strings.Contains(out, "level=ERROR") || !strings.Contains(out, `msg="a media job could not be done"`) {
-		t.Errorf("a mono song: %s", out)
 	}
 }

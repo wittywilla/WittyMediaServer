@@ -9,13 +9,13 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"github.com/wittywilla/wittymediaserver/internal/archive"
 	"github.com/wittywilla/wittymediaserver/internal/mediatypes"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -38,12 +38,7 @@ func ArtPaths(it *Item) (poster, backdrop, nfo string) {
 	dir := filepath.Dir(it.Path)
 	if it.Kind == "game" {
 		// A folder of games has no one game to call its poster.jpg after.
-		base := filepath.Base(it.Path)
-		if archive.IsArchive(base) {
-			base = archive.BaseName(base) // "Game (USA).tar.gz" is "Game (USA)"
-		} else {
-			base = strings.TrimSuffix(base, filepath.Ext(base))
-		}
+		base := gameBaseName(filepath.Base(it.Path))
 		return filepath.Join(dir, base+"-poster.jpg"), filepath.Join(dir, base+"-fanart.jpg"), filepath.Join(dir, base+".nfo")
 	}
 	base := strings.TrimSuffix(filepath.Base(it.Path), filepath.Ext(it.Path))
@@ -55,6 +50,28 @@ func ArtPaths(it *Item) (poster, backdrop, nfo string) {
 		return filepath.Join(dir, "poster.jpg"), filepath.Join(dir, "fanart.jpg"), nfo
 	}
 	return filepath.Join(dir, base+"-poster.jpg"), filepath.Join(dir, base+"-fanart.jpg"), nfo
+}
+
+// Endings an archived game has that are more than the last extension, and what
+// marks the first part of a split RAR.
+var (
+	gameArchiveSuffixes = []string{".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst", ".7z.001"}
+	firstPartRe         = regexp.MustCompile(`(?i)\.part0*1\.rar$`)
+)
+
+// gameBaseName is a game file's name without its ending: "Game (USA).tar.gz",
+// "Game (USA).part1.rar" and "Game (USA).7z" are all "Game (USA)".
+func gameBaseName(name string) string {
+	low := strings.ToLower(name)
+	for _, s := range gameArchiveSuffixes {
+		if strings.HasSuffix(low, s) {
+			return name[:len(name)-len(s)]
+		}
+	}
+	if at := firstPartRe.FindStringIndex(name); at != nil {
+		return name[:at[0]]
+	}
+	return strings.TrimSuffix(name, filepath.Ext(name))
 }
 
 // soleMedia reports whether p is the only video/disc file in dir.

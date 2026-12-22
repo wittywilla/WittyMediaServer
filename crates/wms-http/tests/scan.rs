@@ -1244,3 +1244,270 @@ async fn new_episodes_are_told_to_who_may_open_the_show_and_failed_scans_to_admi
     assert!(!failed[0].1.is_empty());
     assert!(told(&server, "Sam", Scans).await.is_empty());
 }
+
+/// Waits until a task has ended.
+async fn task_ended(client: &Client<Wire>, id: &str) -> Task {
+    for _ in 0..200 {
+        let task = client.get_task(id).await.unwrap();
+        if task.state != TaskState::Running {
+            return task;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the task did not end");
+}
+
+/// The scan of a library that is in the list of tasks as running.
+async fn running_scan(client: &Client<Wire>) -> Option<Task> {
+    let tasks = client.list_tasks().await.unwrap().tasks;
+    tasks.into_iter().find(|t| t.kind == "scan" && t.state == TaskState::Running)
+}
+
+#[tokio::test]
+async fn a_scan_is_a_task_that_is_cancelled_and_started_again() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let kid = child(&server, &owner).await;
+    let me = owner.get_me().await.unwrap().id;
+
+    // Adding the library scanned it, which the server did by itself: its task is in the history, with what it did.
+    let first = owner.list_tasks().await.unwrap().tasks.into_iter().find(|t| t.kind == "scan").unwrap();
+    let first = task_ended(&owner, &first.id).await;
+    assert_eq!((first.state, first.title.as_str(), first.by), (TaskState::Done, "Scanning Films", None));
+    assert_eq!(first.library.as_ref().map(|l| (l.id.as_str(), l.name.as_str())), Some((library.as_str(), "Films")));
+    assert!(first.detail.is_some_and(|d| d.contains('2')) && !first.can_retry && !first.admin_only);
+
+    // Every scan waits while this is held, so that one can be caught before its first file.
+    let held = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+    let scan = running_scan(&owner).await.expect("the scan is a task");
+    assert_eq!((scan.title.as_str(), scan.by.as_deref()), ("Full rescan of Films", Some(me.as_str())));
+    for _ in 0..100 {
+        if owner.get_task(&scan.id).await.unwrap().detail.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(owner.get_task(&scan.id).await.unwrap().detail.as_deref(), Some("Waiting for its turn"));
+    // Where the owner lets everyone see tasks, someone who may open the library sees that it is scanned, not who asked
+    // for it, and may not touch it.
+    let everyone = SettingsChange { activity_viewers: Some(ActivityViewers::Everyone), ..Default::default() };
+    owner.change_settings(&everyone).await.unwrap();
+    let seen = running_scan(&kid).await.expect("the library is theirs to see");
+    assert_eq!((seen.id.as_str(), seen.by, seen.detail), (scan.id.as_str(), None, None));
+    assert_eq!(code(kid.cancel_task(&scan.id).await), "forbidden");
+    assert_eq!(code(kid.retry_task(&scan.id).await), "forbidden");
+    assert_eq!(code(owner.retry_task(&scan.id).await), "conflict", "it is still running");
+
+    // Stopping the task is cancelling the scan.
+    owner.cancel_task(&scan.id).await.unwrap();
+    let ended = task_ended(&owner, &scan.id).await;
+    assert_eq!((ended.state, ended.can_retry), (TaskState::Cancelled, true));
+    assert!(finished(&owner, &library).await.result.unwrap().contains("cancelled"));
+    assert_eq!(code(owner.cancel_task(&scan.id).await), "conflict");
+
+    // Again: the same library and the same kind of scan, for whoever asked this time. The scan's own route pauses it.
+    let again = owner.retry_task(&scan.id).await.unwrap();
+    assert_ne!(again.id, scan.id);
+    assert_eq!((again.title.as_str(), again.by.as_deref()), ("Full rescan of Films", Some(me.as_str())));
+    assert_eq!(code(owner.retry_task(&scan.id).await), "conflict", "that library is being scanned already");
+    owner.pause_scan(&library).await.unwrap();
+    drop(held);
+    in_state(&owner, &library, ScanState::Paused).await;
+    assert_eq!(owner.get_task(&again.id).await.unwrap().detail.as_deref(), Some("Paused"));
+    let paused = owner.get_task(&again.id).await.unwrap();
+    assert_eq!((paused.state, paused.can_pause), (TaskState::Paused, true), "the task says so, whichever way it was");
+    owner.resume_scan(&library).await.unwrap();
+    let done = task_ended(&owner, &again.id).await;
+    assert_eq!((done.state, done.unit.as_deref(), done.can_retry), (TaskState::Done, Some("files"), false));
+    assert_eq!(code(owner.retry_task(&done.id).await), "conflict", "there is nothing to do again");
+
+    // The route that cancels a scan ends its task too, and who may not open the library sees none of this.
+    let held = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    let scan = running_scan(&owner).await.unwrap();
+    owner.cancel_scan(&library).await.unwrap();
+    assert_eq!(task_ended(&owner, &scan.id).await.state, TaskState::Cancelled);
+    drop(held);
+    let kid_id = kid.get_me().await.unwrap().id;
+    let none = Limits { library_ids: Some(vec![]), ..owner.get_limits(&kid_id).await.unwrap() };
+    owner.set_limits(&kid_id, &none).await.unwrap();
+    assert!(kid.list_tasks().await.unwrap().tasks.is_empty());
+    assert_eq!(code(kid.get_task(&scan.id).await), "not_found");
+
+    assert_eq!(code(owner.retry_task("9999").await), "not_found");
+    assert_eq!(code(owner.cancel_task("9999").await), "not_found");
+}
+
+/// Pausing a scan's task is pausing the scan.
+#[tokio::test]
+async fn a_scan_is_paused_and_goes_on_from_its_task() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let held = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+    let scan = running_scan(&owner).await.expect("the scan is a task");
+    assert!(scan.can_pause);
+    assert_eq!(code(owner.resume_task(&scan.id).await), "conflict", "it isn't paused");
+    assert_eq!(owner.pause_task(&scan.id).await.unwrap().state, TaskState::Paused);
+    drop(held);
+    in_state(&owner, &library, ScanState::Paused).await;
+    let paused = owner.get_task(&scan.id).await.unwrap();
+    assert_eq!((paused.state, paused.detail.as_deref()), (TaskState::Paused, Some("Paused")));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(owner.get_task(&scan.id).await.unwrap(), paused, "nothing is done meanwhile");
+    assert_eq!(owner.resume_task(&scan.id).await.unwrap().state, TaskState::Running);
+    let done = task_ended(&owner, &scan.id).await;
+    assert_eq!((done.state, done.can_pause), (TaskState::Done, false));
+    assert_eq!(code(owner.pause_task(&scan.id).await), "conflict", "it is over");
+
+    // One that is paused can be stopped.
+    let held = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    let scan = running_scan(&owner).await.unwrap();
+    owner.pause_task(&scan.id).await.unwrap();
+    drop(held);
+    in_state(&owner, &library, ScanState::Paused).await;
+    owner.cancel_task(&scan.id).await.unwrap();
+    in_state(&owner, &library, ScanState::Idle).await;
+    assert_eq!(task_ended(&owner, &scan.id).await.state, TaskState::Cancelled);
+}
+
+#[tokio::test]
+async fn a_scan_says_how_many_files_it_has_done() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let films_folder = folder.path().join("films");
+    let library = films(&server, &owner, &films_folder).await;
+    for n in 0..30 {
+        let name = format!("Made Film {n} (2015).mkv");
+        std::fs::File::create(films_folder.join(name)).unwrap().set_len(6 * 1024 * 1024).unwrap();
+    }
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    let scan = owner.list_tasks().await.unwrap().tasks.into_iter().find(|t| t.kind == "scan").unwrap();
+    let done = task_ended(&owner, &scan.id).await;
+    assert_eq!((done.state, done.unit.as_deref()), (TaskState::Done, Some("files")));
+    assert!(done.detail.is_some_and(|d| d.contains("32")), "what it did, in a sentence");
+    assert!(done.done.is_some_and(|n| n > 0), "{:?}", done.done);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn episodes_are_listened_to_one_run_at_a_time_and_a_cancelled_run_leaves_the_next_free() {
+    let Ok(mut tools) = wms_media::Tools::locate(wms_media::Locate::from_env()).await else { return };
+    // An FFmpeg that waits to be let go before it hears an episode, says which it was given, and can read none.
+    let bin = tempfile::tempdir().unwrap();
+    let (log, go) = (bin.path().join("heard"), bin.path().join("go"));
+    tools.ffmpeg = bin.path().join("ffmpeg");
+    wms_media::proc::write_program(
+        &tools.ffmpeg,
+        &format!(
+            "#!/bin/sh\ncase \"$*\" in *5512*) echo \"$*\" >> '{}'; n=0; while [ ! -e '{}' ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done;; esac\nexit 1\n",
+            log.display(),
+            go.display()
+        ),
+    )
+    .unwrap();
+    let server = Server::start_describing_with(wms_metadata::FixtureFetch::default(), Some(tools)).await;
+    let owner = server.sign_in("owner").await;
+    let listen = |on: bool| SettingsChange { find_credits: Some(on), ..Default::default() };
+    assert!(!owner.change_settings(&listen(false)).await.unwrap().find_credits);
+
+    let folder = tempfile::tempdir().unwrap();
+    let season = folder.path().join("Harbour Tales").join("Season 1");
+    std::fs::create_dir_all(&season).unwrap();
+    let episode = |n: u32| {
+        let file = std::fs::File::create(season.join(format!("Harbour Tales S01E0{n}.mkv"))).unwrap();
+        file.set_len(6 * 1024 * 1024).unwrap();
+    };
+    episode(1);
+    episode(2);
+    let folders = vec![folder.path().to_string_lossy().into_owned()];
+    let library = LibraryInput { name: "Shows".into(), kind: LibraryKind::Shows, folders };
+    let library = owner.create_library(&library).await.unwrap().id;
+    finished(&owner, &library).await;
+    let query = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let show = owner.list_items(&query).await.unwrap().items[0].id.clone();
+    let heard = || std::fs::read_to_string(&log).unwrap_or_default();
+    let until = async |what: &str, done: &dyn Fn() -> bool| {
+        for _ in 0..600 {
+            if done() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("{what}");
+    };
+    let ended = async || {
+        for _ in 0..600 {
+            let tasks = owner.list_tasks().await.unwrap().tasks;
+            let task = tasks.into_iter().find(|t| t.kind == "intros").unwrap();
+            if task.state != TaskState::Running {
+                return task;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the run did not end");
+    };
+
+    let all = IntroRequest { season: None };
+    let started = owner.detect_intros(&show, &all).await.unwrap();
+    assert_eq!((started.episodes, started.seasons), (2, 1));
+    until("nothing was listened to", &|| !heard().is_empty()).await;
+    assert_eq!(code(owner.detect_intros(&show, &all).await), "conflict", "one run at a time");
+    let running = owner.list_tasks().await.unwrap().tasks.into_iter().find(|t| t.kind == "intros").unwrap();
+    owner.cancel_task(&running.id).await.unwrap();
+    std::fs::write(&go, "").unwrap();
+    assert_eq!(ended().await.state, TaskState::Cancelled);
+
+    // Another run starts as if nothing happened, and episodes that can't be read don't end it.
+    owner.detect_intros(&show, &all).await.unwrap();
+    let task = ended().await;
+    assert_eq!(task.state, TaskState::Done, "{task:?}");
+    assert!(task.detail.as_deref().is_some_and(|d| d.starts_with("2 episodes heard")), "{task:?}");
+
+    // With the setting on, a scan that finds a new episode has it listened to.
+    owner.change_settings(&listen(true)).await.unwrap();
+    assert!(!heard().contains("S01E03"));
+    episode(3);
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    until("the new episode was not listened to", &|| heard().contains("S01E03")).await;
+}
+
+#[tokio::test]
+async fn where_a_title_can_be_watched_is_answered_for_what_a_viewer_may_see() {
+    let services = serde_json::json!({"results": {"US": {"link": "https://www.themoviedb.org/movie/77/watch",
+        "flatrate": [{"provider_id": 1, "provider_name": "Kite Plus", "display_priority": 1}],
+        "rent": [{"provider_id": 2, "provider_name": "Shop", "display_priority": 2}]}}});
+    let fetch = wms_metadata::FixtureFetch::default().json("/movie/77/watch/providers", services);
+    let server = Server::start_describing(fetch).await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let film = owner.list_items(&query).await.unwrap().items[0].id.clone();
+    let here = GetWatchOffersQuery::default();
+    let by_number = |n: &str| FindWatchOffersQuery { tmdb_id: n.into(), show: None, region: None };
+
+    // Listings are off: what is here is still said.
+    let got = owner.get_watch_offers(&film, &here).await.unwrap();
+    assert_eq!((got.reason, got.groups.len()), (Some(WatchReason::Off), 0));
+    assert_eq!(got.here.unwrap().item_id, film);
+    assert_eq!(code(kid.get_watch_offers(&film, &here).await), "not_found", "what a child may not see is not there");
+
+    let key = SettingsChange { tmdb_key: Some("a-key-for-the-test".into_secret()), ..Default::default() };
+    owner.change_settings(&key).await.unwrap();
+    let accepted = Some(owner.get_listings().await.unwrap().statements);
+    owner.set_listings(&ListingChoice { enabled: true, region: "US".into(), accepted }).await.unwrap();
+    let got = owner.find_watch_offers(&by_number("77")).await.unwrap();
+    let kinds: Vec<_> = got.groups.iter().map(|g| (g.kind, g.services[0].name.as_str())).collect();
+    assert_eq!(kinds, [(WatchKind::Subscription, "Kite Plus"), (WatchKind::Rent, "Shop")]);
+    assert!(got.here.is_none() && got.reason.is_none() && got.credit.is_some());
+    assert_eq!(code(owner.find_watch_offers(&by_number("7x")).await), "invalid");
+}

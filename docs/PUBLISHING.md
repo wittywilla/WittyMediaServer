@@ -51,7 +51,7 @@ Before it, a soak run of at least 4 hours on Linux, and on Windows when a machin
 
 A tag with a suffix such as `-alpha` is published as a pre-release, and its Docker image is tagged `alpha`. Only a tag with no suffix moves `latest`.
 
-**The tracking issue.** Making a release branch (`v0.8.0-alpha`), or starting the **release tracking** workflow by hand with a version, opens an issue called "Release <version> tracking", labelled `release`, with the checklist in `.github/release-checklist.md`. Starting it again brings the issue up to date and keeps its ticks. Once the release is published, the workflow ticks every line whose files the release has, says in a comment what's left, and closes the issue when nothing is. `scripts/release-tracking.sh` does the same from your own computer, and `DRY_RUN=1` only says what it would do.
+**The tracking issue.** Starting the **release tracking** workflow by hand with a version opens an issue called "Release <version> tracking", labelled `release`, with the checklist in `.github/release-checklist.md`. Starting it again brings the issue up to date and keeps its ticks. Once the release is published, the workflow ticks every line whose files the release has, says in a comment what's left, and closes the issue when nothing is. `scripts/release-tracking.sh` does the same from your own computer, and `DRY_RUN=1` only says what it would do.
 
 **To retry,** fix what failed and run the release workflow again on the same tag from the **Actions** tab (**Re-run jobs**). A tag can't be moved or deleted, and a published version number is never used again: if the fix needs a new commit, release the next version.
 

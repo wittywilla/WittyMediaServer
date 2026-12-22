@@ -29,8 +29,8 @@ use subtle::ConstantTimeEq;
 use wms_db::rusqlite::OptionalExtension;
 
 use crate::{
-    Account, Core, Error, SignedIn, Viewer, accounts, clean_name, guessing::one_caller, now, sessions, setup::letters,
-    token, two_factor,
+    Account, Core, Error, SignedIn, Viewer, accounts, clean_name, first_run, guessing::one_caller, now, sessions,
+    setup::letters, token, two_factor,
 };
 
 const LIFETIME: Duration = Duration::from_secs(10 * 60);
@@ -326,10 +326,13 @@ impl Core {
         }
     }
 
-    /// A code for a device that wants to sign in.
-    pub fn start_pairing(&self, device: &str, platform: &str, address: IpAddr) -> Result<Pairing, Error> {
+    /// A code for a device that wants to sign in. None is given before first-run setup is finished.
+    pub async fn start_pairing(&self, device: &str, platform: &str, address: IpAddr) -> Result<Pairing, Error> {
         // Someone will read these to decide, so nothing in them may hide.
         let (device, platform) = (clean_name(device, "/device")?, clean_name(platform, "/platform")?);
+        if !self.first_run().await?.complete {
+            return Err(Error::SetupUnfinished);
+        }
         let (id, secret) = (token(12)?, token(32)?);
         let expires_at = now() + LIFETIME.as_secs() as i64;
         let (code, pin) = self.inner.pairings.with(|waiting| {
@@ -423,6 +426,9 @@ impl Core {
     /// look after. A new one for the same account replaces the one before.
     pub async fn invite_device(&self, viewer: &Viewer, account: Option<i64>) -> Result<Invite, Error> {
         let approval = self.let_in(viewer, account).await?;
+        if !self.first_run().await?.complete {
+            return Err(Error::SetupUnfinished);
+        }
         // Whoever types it is signed in, with nobody asked again, so it's longer than one that is approved.
         let (id, code) = (token(12)?, letters(10)?);
         let keys = self.inner.passwords.code_keys(code.clone()).await?;
@@ -565,6 +571,10 @@ impl Core {
         let write = self.inner.db.write(move |tx| {
             let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", Account::COLUMNS);
             let account = tx.query_row(&sql, [id], Account::read).optional()?.ok_or(Error::NotFound)?;
+            // However it was let in: no device pairs with a server that is half set up.
+            if !first_run::complete(tx)? {
+                return Err(Error::SetupUnfinished);
+            }
             sessions::issue(tx, account, &device, None)
         });
         let signed_in = write.await?;

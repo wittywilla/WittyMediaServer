@@ -266,7 +266,7 @@ pub struct Facts<'a> {
     pub show: Option<i64>,
     /// The library it's in.
     pub library: i64,
-    /// Which kind's age limit applies.
+    /// Which kind's age limit applies. A game is what a module calls one, and everything in a games library.
     pub kind: MediaKind,
     /// The age it's fit for, when it has a rating. An episode with none takes its show's.
     pub age: Option<u8>,
@@ -287,7 +287,8 @@ pub struct Columns<'a> {
     pub show: &'a str,
     /// The library's id.
     pub library: &'a str,
-    /// The kind, as [`MediaKind::as_str`] writes it.
+    /// The kind, as [`MediaKind::as_str`] writes it. `game` is for what a module calls a game and for everything in a
+    /// games library, whatever kind the item is kept as: the games switch and the games age limit go by this.
     pub kind: &'a str,
     /// The age it's fit for, or `NULL`.
     pub age: &'a str,

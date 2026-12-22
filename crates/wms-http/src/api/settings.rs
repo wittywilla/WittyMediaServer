@@ -66,9 +66,11 @@ fn settings(
         pairing_pin: s.pairing_pin,
         parents_pin_set: s.parents_pin_set,
         rating_country: s.rating_country.into(),
+        music_info_online: s.music_info_online,
         save_metadata: s.save_metadata,
         save_wittyinfo: s.save_wittyinfo,
         lyrics_online: s.lyrics_online,
+        find_credits: s.find_credits,
         offline_cache_gb: i32::try_from(s.offline_cache_gb).unwrap_or(i32::MAX),
         no_poster: match s.no_poster {
             "title" => NoPosterChoice::Title,
@@ -90,6 +92,11 @@ fn settings(
             core::SyncplayCreate::Everyone => SyncplayCreate::Everyone,
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
+        },
+        activity_viewers: match s.activity_viewers {
+            core::ActivityViewers::Admins => ActivityViewers::Admins,
+            core::ActivityViewers::Adults => ActivityViewers::Adults,
+            core::ActivityViewers::Everyone => ActivityViewers::Everyone,
         },
         lan_discovery: s.lan_discovery,
         ui_language: s.ui_language.into(),
@@ -198,6 +205,11 @@ impl SettingsApi for App {
             }
             stored.push((def.key.to_owned(), text));
         }
+        let activity_viewers = body.activity_viewers.map(|s| match s {
+            ActivityViewers::Adults => core::ActivityViewers::Adults,
+            ActivityViewers::Everyone => core::ActivityViewers::Everyone,
+            ActivityViewers::Admins | ActivityViewers::Unknown => core::ActivityViewers::Admins,
+        });
         let change = core::SettingsChange {
             server_name: body.server_name,
             name_colouring: body.name_colouring,
@@ -209,9 +221,11 @@ impl SettingsApi for App {
             pairing_pin: body.pairing_pin,
             parents_pin: body.parents_pin.map(text),
             rating_country: body.rating_country,
+            music_info_online: body.music_info_online,
             save_metadata: body.save_metadata,
             save_wittyinfo: body.save_wittyinfo,
             lyrics_online: body.lyrics_online,
+            find_credits: body.find_credits,
             offline_cache_gb: body.offline_cache_gb.and_then(|gb| u32::try_from(gb).ok()),
             no_poster: body.no_poster.map(|n| {
                 match n {
@@ -230,6 +244,7 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
+            activity_viewers,
             lan_discovery: body.lan_discovery,
             ui_language: body.ui_language,
             owner_notice: body.owner_notice,

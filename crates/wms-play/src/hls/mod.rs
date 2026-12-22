@@ -32,7 +32,7 @@ pub use names::{clean_root, is_session_dir, session_dir_name, valid_id};
 pub use pace::Pace;
 pub use playlist::{LadderEntry, rewrite_growing};
 pub use session::{
-    Config, DEFAULT_MAX_TRANSCODES, MAX_GROWING, MAX_SESSIONS, Session, Sessions, StillAllowed, Timings,
+    Config, DEFAULT_MAX_TRANSCODES, MAX_GROWING, MAX_SESSIONS, News, Session, Sessions, StillAllowed, Timings,
     max_transcodes, readrate_burst_supported,
 };
 pub use spec::{AudioCodec, AudioSpec, Burn, HdrRange, Hole, Input, InputKind, Quality, Rendition, Spec, Variant};

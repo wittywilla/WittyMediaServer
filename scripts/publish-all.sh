@@ -447,7 +447,7 @@ if should_run "$SERVER"; then
   say "$SERVER"
   prepare "$SERVER"
   pin "$SERVER"
-  mkdir -p "$dir/web/dist" && touch "$dir/web/dist/.gitkeep"
+  mkdir -p "$dir/web/dist-app" && touch "$dir/web/dist-app/.gitkeep"
   found=$(cd "$dir" && for goos in linux windows darwin freebsd; do GOOS=$goos go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... 2>/dev/null; done | sort -u | grep "^github.com/$OWNER/" | grep -vE '/(wittymodule|wittydisc|wittymediaserver)$' || true)
   [ -z "$found" ] || die "the server builds with a module, not only WittyModule and core libraries: $found"
   note "built from nothing but WittyModule and core libraries"

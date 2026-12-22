@@ -1883,7 +1883,7 @@ and a remote access guide written around security.
 - **Pausing a station hangs up**, so the server isn't relaying it for nobody. A stream that drops reconnects by itself,
   and stations have a sleep timer.
 - For apps: `/items/{id}/playback` plays stations, and new routes under `/radio` (see
-  [CLIENT-API.md](docs/CLIENT-API.md#internet-radio)).
+  [CLIENT-API.md](docs/CLIENT-API.md)).
 - **Fixed:** listeners who weren't administrators were sent each station's address, which can hold a private key.
 ### WittyPlay: make a game yours
 

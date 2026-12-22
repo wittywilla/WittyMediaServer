@@ -100,7 +100,8 @@ async fn first_run_is_saved_and_finished_by_administrators_only() {
     let server = Server::start().await;
     let [owner, adult, kid] = household(&server).await;
     use SetupStep::{Account, Media, Modules, Ready, Welcome};
-    assert!(!owner.get_first_run().await.unwrap().complete, "making the account doesn't finish it");
+    server.set_setting("setupDone", "0").await;
+    server.set_setting("setupVersion", "").await;
 
     let next = progress(Media, &[Modules, Welcome, Account, Welcome]);
     assert_eq!(code(server.client().save_first_run(&next).await), "signed_out");
@@ -130,9 +131,35 @@ async fn first_run_is_saved_and_finished_by_administrators_only() {
 }
 
 #[tokio::test]
+async fn nobody_but_an_administrator_gets_in_before_first_run_is_finished() {
+    let server = Server::start().await;
+    let owner = server.founder().await;
+    assert!(!owner.get_first_run().await.unwrap().complete, "making the account doesn't finish it");
+    let adult =
+        NewAccount { name: "adult".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
+    let credentials = |name: &str, password: &str| Credentials {
+        name: name.into(),
+        password: Some(password.into_secret()),
+        code: None,
+        device: "television".into(),
+    };
+    let pairing = NewPairing { device: "television".into(), platform: "tv".into() };
+    assert_eq!(code(server.client().start_pairing(&pairing).await), "setup_unfinished");
+    assert_eq!(code(server.client().create_session(&credentials("adult", PASSWORD)).await), "setup_unfinished");
+    let wrong = server.client().create_session(&credentials("adult", "not the password")).await;
+    assert_eq!(code(wrong), "wrong_password", "it says nothing more to someone guessing");
+    server.client().create_session(&credentials("owner", PASSWORD)).await.unwrap();
+
+    owner.finish_first_run().await.unwrap();
+    server.client().start_pairing(&pairing).await.unwrap();
+    server.client().create_session(&credentials("adult", PASSWORD)).await.unwrap();
+}
+
+#[tokio::test]
 async fn accounts_with_no_record_of_first_run_count_as_set_up() {
     let server = Server::start().await;
-    let owner = server.owner().await;
+    let owner = server.founder().await;
     assert_eq!(kept(&server, "setupDone").await.as_deref(), Some("0"));
     server
         .db

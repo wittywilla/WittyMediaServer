@@ -192,15 +192,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/items/{id}/play` | Signed-in | limits. Item is a video inside a library |
 | `GET /api/items/{id}/file` | Signed-in; ticket; address token | limits. Video or book. Plain file inside a library once links are followed. Type from a fixed list. Limit for viewers away from home |
 | `GET /api/items/{id}/stream` | Signed-in; ticket; address token | limits. Audio item. Plain file inside a library, or a feed address through the internet-only client. Limit for viewers away from home |
-| `GET /api/items/{id}/book` | Signed-in | limits. Book, plain file inside a library |
-| `GET /api/items/{id}/page/{n}` | Signed-in; address token | limits. Book inside a library. Page exists. Restrictive content policy |
-| `GET /api/items/{id}/epub/{file...}` | Signed-in; address token | limits. EPUB inside a library. Name cleaned and looked up in the archive. Restrictive content policy |
-| `GET /api/items/{id}/annotations` | Signed-in | limits. Book inside a library. own |
-| `POST /api/items/{id}/annotations` | Signed-in | limits. Book inside a library. Kind, colour, sizes, per-book count |
-| `PUT /api/annotations/{aid}` | Signed-in | own. Colour and note only |
-| `DELETE /api/annotations/{aid}` | Signed-in | own |
-| `GET /api/items/{id}/search` | Signed-in | limits. Book inside a library |
-| `GET /api/dictionary` | Signed-in | One word of up to 40 characters. Internet-only client |
 | `GET /api/music/albums` | Signed-in | limits, in the query |
 | `GET /api/music/artists` | Signed-in | limits, in the query |
 | `GET /api/music/tracks` | Signed-in | limits, in the query. Paths for admins only |
@@ -213,12 +204,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `GET /api/music/extras/{id}/file` | Signed-in | limits. Name is one the listing gave. Opened inside a library, plain files only. Text up to 512 KB, as JSON. A PDF is sent as a PDF for the browser's own viewer, without the script-free policy, within the limit for viewers away from home |
 | `GET /api/music/artist` | Signed-in | limits, in the query. Name of up to 300 characters. Online biography only when the owner turned it on, its credit a Wikipedia address |
 | `GET /api/music/artist-photo` | Signed-in | limits: an artist with a song the account may see. Name of up to 300 characters. Opened inside a library. Pictures only |
-| `GET /api/music/lyrics/{id}` | Signed-in | limits. An audio item, or a music video, which shares its song's when the account may see the song. own timing. Asks online only when the owner turned it on |
-| `PUT /api/music/lyrics/{id}/offset` | Signed-in | limits. An audio item or a music video. own. Up to two minutes either way of where it starts |
-| `POST /api/music/lyrics/{id}/search` | Admin | limits. An audio item, or a music video, which shares its song's when the account may see the song. Online lyrics turned on. Query length |
-| `PUT /api/music/lyrics/{id}` | Admin | limits. An audio item, or a music video, which shares its song's when the account may see the song. At most 256 KB, or a search result from a source that is turned on. Nothing is written beside the music |
-| `DELETE /api/music/lyrics/{id}` | Admin | limits. An audio item, or a music video, which shares its song's when the account may see the song |
-| `DELETE /api/music/lyrics-cache` | Admin | Nothing further |
 | `GET /api/music/links/{id}` | Signed-in | limits. A song or a music video. Only links whose two ends the account may see. Suggestions for admins only |
 | `GET /api/music/videos` | Signed-in | limits. Music video libraries only. A tied song shown only when the account may see it. Query length |
 | `GET /api/music/links/{id}/candidates` | Admin | limits. A song or a music video. Query length. At most 50 |
@@ -226,13 +211,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `PUT /api/music/links` | Admin | limits. Both ends seen by the admin: a song of a music library and a video of a music video library. Offset up to ten minutes |
 | `DELETE /api/music/links` | Admin | limits. Both ends seen by the admin: a song of a music library and a video of a music video library |
 | `POST /api/music/links/match` | Admin | One round at a time |
-| `GET /api/podcasts` | Signed-in | Library within the account's allowed libraries. Feed addresses for admins only |
-| `GET /api/podcasts/search` | Admin | Query length |
-| `POST /api/podcasts` | Admin | A podcasts library. Feed address checked by the scanner |
-| `PUT /api/podcasts/{id}` | Admin | Podcast exists. Count held to 0 to 50 |
-| `POST /api/podcasts/{id}/refresh` | Admin | Podcast exists |
-| `DELETE /api/podcasts/{id}` | Admin | Podcast exists |
-| `POST /api/items/{id}/download` | Admin | Audio item |
 | `GET /api/hls/{id}/master.m3u8` | Signed-in; ticket; address token | Stream exists, and for a ticket is of the ticket's item. An account with limits is checked against what it plays |
 | `GET /api/hls/{id}/subs/{file}` | Signed-in; ticket; address token | Stream exists, and for a ticket is of the ticket's item. Name is 'n.m3u8' or 'n.vtt' and the track exists. An account with limits is checked against what it plays |
 | `GET /api/hls/{id}/playlist.m3u8` | Signed-in; ticket; address token | Stream exists, and for a ticket is of the ticket's item. An account with limits is checked against what it plays |
@@ -433,20 +411,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `DELETE /api/collections/{id}` | Signed-in | Collection's owner or an admin. Not a system list |
 | `POST /api/collections/{id}/items` | Signed-in | Collection's owner or an admin. Not a smart list. limits on each title. 1 to 2000 |
 | `DELETE /api/collections/{id}/items` | Signed-in | Collection's owner or an admin. 1 to 2000 |
-| `GET /api/radio` | Signed-in | A radio library the account may open. limits. Stream addresses for admins only |
-| `POST /api/radio` | Admin | A radio library. Station fields |
-| `POST /api/radio/import` | Admin | A radio library. Playlist parsed |
-| `POST /api/radio/check` | Admin | A radio library |
-| `GET /api/radio/directory/search` | Admin | Directory turned on |
-| `GET /api/radio/directory/browse` | Admin | Directory turned on |
-| `POST /api/radio/directory/add` | Admin | Directory turned on. A radio library |
-| `GET /api/radio/{id}` | Signed-in | limits. A station. Stream address for admins only |
-| `DELETE /api/radio/{id}` | Admin | Numeric id |
-| `GET /api/radio/{id}/now` | Signed-in | limits. A station |
-| `POST /api/radio/{id}/check` | Admin | A station |
-| `POST /api/radio/{id}/lookup` | Admin | Directory turned on. A station |
-| `GET /api/radio/{id}/stream` | Signed-in; ticket; address token | limits. A station with a valid address. Limits on streams at once. Type checked. Internet-only client |
-| `GET /api/radio/{id}/hls` | Signed-in; ticket; address token | limits. A station. Address sealed by this server for this station. Type checked. Internet-only client |
 | `GET /api/me/review` | Signed-in | own. Year from 2000 to 3000 |
 | `DELETE /api/me/history` | Signed-in | own |
 | `GET /api/me/recommended` | Signed-in | own record. limits. Count up to 50 |
@@ -548,16 +512,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `PUT /api/media/{id}/canvas/source` | Admin | Song, video or disc. A clip of at most 512 MB, MP4/MOV or WebM by its first bytes, written into the server's images folder only until the canvas is cut from it (one FFmpeg job, as generate), then deleted |
 | `PUT /api/media/{id}/canvas/loop` | Admin | The item has a canvas. Start and end in milliseconds, at least half a second apart, inside the canvas; kept beside the upload with the canvas's ETag, and ignored once the canvas changes |
 | `DELETE /api/media/{id}/canvas/loop` | Admin | Removes only the loop file in the server's own folder |
-| `GET /api/media/{id}/stems` | Signed-in | limits. A song. Uploads in the server's own folder, and files beside the song inside a library once links are followed, plain files only, 5000 entries a folder at most |
-| `GET /api/media/{id}/stems/{stem}` | Signed-in; ticket; address token | limits. Stem is one of a fixed list of names, never used as a path. Only a file the listing would name, or for `full` the song itself opened through the library. Type from its name. Inert content policy. Limit for viewers away from home |
-| `PUT /api/media/{id}/stems/{stem}` | Admin | A song. Stem is one of a fixed list of names. At most 200 MB, audio by its first bytes (an MP4 for multitrack). Written whole into the server's images folder, never beside the media; links on the way refused |
-| `DELETE /api/media/{id}/stems/{stem}` | Admin | Stem is one of a fixed list of names. Removes only an upload, a plain file in the server's own folder |
-| `GET /api/media/{id}/karaoke` | Signed-in | limits. A song. Lists only stems the stems listing would, and the song itself; starts nothing |
-| `POST /api/media/{id}/karaoke/prepare` | Signed-in | limits. A song that is a file inside a library. Follows the owner's switch (anyone, administrators only, never). Queues at most one FFmpeg job and one run of the separator found on or named on the machine (never one named in a request or a setting) per song, 16 waiting at most on the whole server; so many an hour per account; no separator on a tiny machine or a busy small one. Results kept in the server's own folder under a size cap |
-| `GET /api/karaoke/status` | Admin | What separator the machine has (its name and version, never its path), the switch, and how much is kept. look=1 looks again |
-| `GET /api/karaoke/separator` | Admin | Whether Demucs can be installed and is; its version and size, never a path |
-| `POST /api/karaoke/separator/install` | Admin | Never by itself. One at a time. Downloads only from fixed addresses in the code (GitHub for uv, checked against a SHA-256 the server carries; uv's own checked Python; pinned package versions from PyPI and download.pytorch.org; on 64-bit Windows two PyPI wheels, ONNX Runtime's DirectML build and onnx, each checked against a SHA-256 the server carries; Demucs's model from its makers, converted to ONNX on the machine and never fetched converted), into the data folder's separator/ only, which backups leave out. Refused on tiny machines. A failure removes the folder |
-| `DELETE /api/karaoke/separator` | Admin | Deletes only the data folder's separator/ (the path is fixed, never from the request) |
 | `GET /api/media/{id}/markers` | Signed-in | limits. Sidecars (.skip.json, .edl) beside the media, inside a library, at most 256 KB, at most 200 ranges; ranges that don't make sense are dropped. Also what comparing the season's episodes found |
 | `PUT /api/media/{id}/markers` | Admin | JSON of at most 64 KB. Every range starts at 0 or later and ends after it starts, at most 200 breaks. Kept apart from what scans read, which never replace it |
 | `POST /api/shows/{id}/detect-intros` | Admin | A show. Season by form. One run at a time on the server; at most 60 episodes a season, 10 minutes of each one's sound, FFmpeg at low priority. Writes only detected markers, never ones a person set |

@@ -2,9 +2,9 @@
 name: rust
 on:
   push:
-    branches: [testing, nightly, alpha]
+    branches: [nightly, alpha]
   pull_request:
-    branches-ignore: [rust-server-0.10]
+    branches: [nightly, alpha]
     paths:
       - "api/**"
       - "crates/**"
@@ -121,6 +121,29 @@ jobs:
           name: test
       - run: cargo test --locked --workspace
         shell: bash
+
+  # Live television as a viewer gets it, measured: what comes out of the server is decoded into numbers, and nothing is
+  # played. The tests above leave it out where a machine has no FFmpeg; this job brings one, so it always runs.
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/smoke-ffmpeg
+          key: smoke-ffmpeg-${{ hashFiles('scripts/ffmpeg.lock') }}
+      - name: FFmpeg
+        timeout-minutes: 8
+        run: bash scripts/smoke/ffmpeg.sh "$RUNNER_TEMP/smoke-ffmpeg"
+      - name: Picture and sound of live television
+        run: cargo test --locked -p wms-http --test live_check
+        env:
+          WMS_FFMPEG: ${{ runner.temp }}/smoke-ffmpeg/bin/ffmpeg
+          WMS_FFPROBE: ${{ runner.temp }}/smoke-ffmpeg/bin/ffprobe
 
   # The program as it ships on Linux, held to one processor core and 256 MB of memory.
   budgets:

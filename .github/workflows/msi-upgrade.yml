@@ -6,13 +6,13 @@ name: msi-upgrade
 
 on:
   pull_request:
-    branches-ignore: [rust-server-0.10]
+    branches: [nightly, alpha]
     paths:
       - packaging/windows/**
       - scripts/test/installers-windows.ps1
       - .github/workflows/msi-upgrade.yml
   push:
-    branches: ['v0.*', 'rust-server-0.10']
+    branches: [nightly, alpha]
     paths:
       - packaging/windows/**
       - scripts/test/installers-windows.ps1

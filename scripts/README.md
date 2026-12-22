@@ -7,8 +7,8 @@ Nothing in this folder ships to people, apart from what a build makes. What does
 | Folder | What's in it |
 |---|---|
 | `cmd/wittymediaserver` | The server and its command line: `bin/wittymediaserver` in a package |
-| `cmd/wittymediaserver-tray` | The app people open: `WittyMediaServer` in a package |
-| `cmd/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
+| `crates/wittymediaserver-tray` | The app people open: `WittyMediaServer` in a package |
+| `crates/wittymediaserver-uninstall` | The uninstaller with windows and buttons, on Windows and macOS |
 | `packaging/windows` | The `.msi`, made with the WiX Toolset |
 | `packaging/linux` | The `.deb` and `.rpm`, made with nFPM. Their service, scripts and repository layout |
 | `packaging/linux/appimage`, `flatpak`, `snap` | The AppImage, the Flatpak and the snap, each made from the same folder by a script of its own. `launcher.sh` is what the first two run. None has been built or run yet |
@@ -55,7 +55,6 @@ What a package holds, and the name of everything in it, is in one place: `crates
 | `test/` | Really installs, upgrades and removes each installer on a throwaway machine: [its README](test/README.md). Not run by CI, as they take a while: run them before a release |
 | `design-check.py`, `design-check-baseline.json`, `design-tokens.py` | Hold the web app to its design standards. CI runs them. See [docs/DESIGN.md](../docs/DESIGN.md) |
 | `theme-contrast.py` | Checks the themes' contrast |
-| `ci-test-report.py` | Turns a failed test run into a short report in CI |
 | `check-executable.sh` | Fails when a script is in git without its executable bit, which commits from Windows lose. CI runs it |
 | `soak.py` | A long soak run: keeps a test server busy for hours and fails on slow leaks or slow answers. See [Soak runs](#soak-runs) |
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! What the server gives its modules: answers about itself, news of what happened, and FFmpeg to transcode with.
+//! What the server gives its modules: answers about itself, and news of what happened.
 
 use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc};
 
@@ -11,7 +11,7 @@ use wms_config::Config;
 use wms_core::{Core, Feature, Happened, Limits, Playing, Showing};
 use wms_diag::service::{self as diag, Diag};
 use wms_modules::{
-    Answer, ModuleProblem, Modules, Person, Play, Server, Transcoding,
+    Answer, ModuleProblem, Modules, Person, Play, Server,
     host_api::{
         ActivityPut, Library, PlayStartKind, RatingValue, ServerInfo, StatsAccess, StatsCatalog, StatsDrives,
         StatsHistory, StatsNow, StatsReport, StatsReportLibrary, User,
@@ -329,14 +329,6 @@ pub fn locate(config: &Config) -> wms_media::Locate {
     wms_media::Locate { ffprobe: config.ffprobe.clone().or(found.ffprobe.clone()), ..found }
 }
 
-/// Gives the modules the HLS engine the library plays with, once FFmpeg was found. Without it modules can't transcode.
-pub fn transcoding(modules: &Modules, app: &wms_http::App) {
-    let Some((tools, sessions)) = app.converter() else { return };
-    if let Err(error) = modules.set_transcoding(Transcoding { tools, sessions }) {
-        tracing::error!(%error, "modules can't transcode");
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[path = "../../wms-modules/tests/support/package.rs"]
@@ -360,7 +352,7 @@ mod tests {
     };
     use wms_core::{LibraryDraft, LibraryKind, Origin, Role};
     use wms_modules::{
-        Watcher,
+        Transcoding, Watcher,
         host_api::{
             AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename,
             ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, TranscodeRequest,
@@ -427,6 +419,7 @@ mod tests {
             .await
             .unwrap();
         let ada = core.viewer(&ada.token).await.unwrap().unwrap();
+        core.finish_first_run("0.10.0").await.unwrap();
         let kim = core.create_account(&ada, "Kim", Role::Kids, None, Some("star:red".into())).await.unwrap();
         let folder = || vec![media.to_string_lossy().into_owned()];
         let draft = |name: &str| LibraryDraft { name: name.into(), kind: LibraryKind::Videos, folders: folder() };
@@ -561,6 +554,7 @@ mod tests {
         let ada =
             core.create_first_account("Ada", "a long password".into(), "tests".into(), code, home()).await.unwrap();
         let ada = core.viewer(&ada.token).await.unwrap().unwrap();
+        core.finish_first_run("0.10.0").await.unwrap();
         let kim = core.create_account(&ada, "Kim", Role::Kids, None, None).await.unwrap();
 
         let asks = ["library.read", "library.write", "history.read", "history.write", "media.read"];

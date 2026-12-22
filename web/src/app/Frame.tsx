@@ -31,6 +31,8 @@ const ConnectDevice = lazy(() => import('./Away').then((m) => ({ default: m.Conn
 const PlayRoute = lazy(() => import('./player/PlayRoute'))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
+// Making a link to a title for someone without an account.
+const ShareRoute = lazy(() => import('./share/ShareRoute'))
 // A module's view (API 7): a game's player, a dialog that gives folders, a module's own page.
 const ViewRoute = lazy(() => import('./views/ViewRoute'))
 // A module's dialog views, over the page: loaded only once one opens.
@@ -99,6 +101,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="play/disc/:module/:item" element={<DiscRoute />} />
               <Route path="play/:item" element={<PlayRoute />} />
               <Route path="stream/:url" element={<StreamRoute />} />
+              <Route path="share/:items" element={<ShareRoute />} />
               <Route path="views/:module/:view" element={<ViewRoute />} />
               <Route path="*" element={<ScreenRoute fallback={<NotFound />} />} />
             </Routes>

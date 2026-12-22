@@ -10,6 +10,8 @@ use std::{
     time::Duration,
 };
 
+use wms_media::MediaInfo;
+
 use crate::host_media::Backoff;
 
 /// What the host does when a module starts a live stream: the extension point of a module that makes live television
@@ -136,13 +138,39 @@ pub struct LiveSpec {
     pub max_height: Option<u32>,
     /// Whether there is a picture.
     pub has_video: bool,
+    /// Whether there is sound. Where there is none, silence is made, so that every run has both.
+    pub has_sound: bool,
     /// The picture is high dynamic range.
     pub hdr: bool,
+    /// Each picture is two halves of different instants.
+    pub interlaced: bool,
     /// The stream comes on its own clock (a tuner), not from files read as fast as needed.
     pub feed: bool,
 }
 
 impl LiveSpec {
+    /// Files whose streams are not known yet: a picture and sound.
+    pub fn new(options: LiveOptions) -> LiveSpec {
+        LiveSpec {
+            max_height: options.max_height,
+            options,
+            has_video: true,
+            has_sound: true,
+            hdr: false,
+            interlaced: false,
+            feed: false,
+        }
+    }
+
+    /// Takes in what a probe shows of the source. One that couldn't be probed is taken to have a picture and sound.
+    pub fn look(&mut self, info: Option<&MediaInfo>) {
+        let picture = info.and_then(|i| i.video()?.video.as_ref());
+        self.has_video = info.is_none_or(|i| i.video().is_some());
+        self.has_sound = info.is_none_or(|i| i.audio().next().is_some());
+        self.hdr = picture.is_some_and(|p| !p.hdr.is_empty());
+        self.interlaced = picture.is_some_and(|p| p.interlaced);
+    }
+
     fn small(&self) -> Option<&SmallMachine> {
         self.options.small_machine.as_ref()
     }
@@ -210,29 +238,39 @@ pub fn feed_input() -> Vec<OsString> {
     ["-f", "mpegts", "-probesize", "500000", "-analyzeduration", "1000000"].map(Into::into).into()
 }
 
+/// The same for a stream that is watched. A broadcaster sends the picture up to a second and a half ahead of its sound,
+/// so FFmpeg looks far enough to find both, and what arrives damaged is left out.
+fn watched_input() -> Vec<OsString> {
+    ["-fflags", "+genpts+discardcorrupt", "-f", "mpegts", "-probesize", "5M", "-analyzeduration", "3M"]
+        .map(Into::into)
+        .into()
+}
+
 /// The command line of one run: `input` ends in `-i` and its place. `restart` is a run that follows another, which goes
-/// on with the same playlist and marks the break.
-pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: bool) -> Vec<OsString> {
+/// on with the same playlist and marks the break. A file is read `burst_sec` ahead of real time at first, then at it.
+pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: bool, burst_sec: u32) -> Vec<OsString> {
     let mut a: Vec<OsString> = ["-nostdin", "-hide_banner", "-loglevel", "error"].map(Into::into).into();
     if spec.feed {
-        put(&mut a, feed_input());
-    } else if !restart {
-        // Files are read ahead of real time at first, then at it (LIB2-084).
-        put(
-            &mut a,
-            [
-                "-readrate".to_owned(),
-                "1".into(),
-                "-readrate_initial_burst".into(),
-                spec.options.start_burst_sec.to_string(),
-            ],
-        );
+        put(&mut a, watched_input());
     } else {
         put(&mut a, ["-readrate", "1"]);
+        if burst_sec > 0 {
+            put(&mut a, ["-readrate_initial_burst".to_owned(), burst_sec.to_string()]);
+        }
     }
     a.extend(input);
+    if !spec.has_sound {
+        put(&mut a, ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]);
+    }
     if spec.has_video {
         let mut filters: Vec<String> = Vec::new();
+        if spec.feed || spec.interlaced {
+            // A tuner's stream may change between whole and interlaced pictures at a break: only those that say they are
+            // interlaced are touched.
+            filters.push("bwdif=mode=send_frame:parity=auto:deint=interlaced".into());
+        }
+        // Square pixels, and an even size: H.264 takes no other.
+        filters.push("scale=trunc(iw*sar/2)*2:trunc(ih/2)*2".into());
         if spec.tone_map() == ToneMap::Processor {
             filters.push(
                 "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv"
@@ -242,7 +280,7 @@ pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: boo
         if let Some(h) = spec.height() {
             filters.push(format!("scale=-2:'min(ih,{h})'"));
         }
-        filters.push("format=yuv420p".into());
+        filters.push("setsar=1,format=yuv420p".into());
         put(&mut a, ["-map", "0:v:0?", "-vf"]);
         a.push(filters.join(",").into());
         let preset = spec.small().map_or(spec.options.preset.as_str(), |s| s.preset.as_str());
@@ -269,7 +307,7 @@ pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: boo
         &mut a,
         [
             "-map".to_owned(),
-            "0:a:0?".into(),
+            if spec.has_sound { "0:a:0?" } else { "1:a:0" }.into(),
             "-c:a".into(),
             audio.codec.clone(),
             "-ac".into(),
@@ -282,13 +320,18 @@ pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: boo
             af.into(),
         ],
     );
-    let mut flags = String::from("independent_segments+omit_endlist");
+    if !spec.has_sound {
+        // The silence has no end of its own.
+        a.push("-shortest".into());
+    }
+    // The playlist is replaced whole, so nobody reads half of one.
+    let mut flags = String::from("independent_segments+omit_endlist+temp_file");
     if !spec.options.start_over {
         flags.push_str("+delete_segments");
     }
     if restart {
-        // The list goes on from where it was, and counts the break (LIB2-091).
-        flags.push_str("+append_list+discont_start");
+        // The list goes on from where it was, with the break marked (LIB2-091).
+        flags.push_str("+append_list");
     }
     put(
         &mut a,
@@ -312,43 +355,43 @@ pub fn live_args(spec: &LiveSpec, input: Vec<OsString>, dir: &Path, restart: boo
 /// The command line of the stand-in picture that is shown while a stream is away: the slate, at the frame rate of the
 /// stream, with silence.
 pub fn slate_args(spec: &LiveSpec, slate: &Path, dir: &Path) -> Vec<OsString> {
-    let input: Vec<OsString> = [
-        "-re",
-        "-loop",
-        "1",
-        "-framerate",
-        "25",
-        "-i",
-        &slate.to_string_lossy(),
-        "-f",
-        "lavfi",
-        "-i",
-        "anullsrc=r=48000:cl=stereo",
-    ]
-    .map(Into::into)
-    .into();
-    let mut spec = spec.clone();
-    spec.feed = false;
-    spec.has_video = true;
-    spec.hdr = false;
-    let mut a = live_args(&spec, input, dir, true);
-    // The silence is the second input, and this run has no source of its own to read at its own rate.
-    let at = a.iter().position(|x| x == "-readrate").unwrap_or(0);
-    if at > 0 {
-        a.drain(at..at + 2);
-    }
-    for (i, x) in a.iter().enumerate() {
-        if x == "0:a:0?" {
-            a[i] = "1:a:0".into();
-            break;
+    let input = ["-loop", "1", "-framerate", "25", "-i", &slate.to_string_lossy()].map(Into::into).into();
+    let spec =
+        LiveSpec { feed: false, has_video: true, has_sound: false, hdr: false, interlaced: false, ..spec.clone() };
+    live_args(&spec, input, dir, true, 0)
+}
+
+/// How many pieces a playlist has named so far, whether or not they are still in it, and the length of those at its end
+/// that are numbered `from` or later. Pieces that have left the list were `segment` seconds long: only the last one of a
+/// run is shorter.
+pub fn made_since(text: &str, from: u32, segment: u32) -> (u32, f64) {
+    let (mut length, mut next, mut secs, mut listed) = (0.0, 0, 0.0, 0);
+    for line in text.lines() {
+        if let Some(l) = line.strip_prefix("#EXTINF:") {
+            length = l.trim_end_matches(',').parse().unwrap_or(0.0);
+        } else if let Some(n) = line.strip_prefix("seg").and_then(|l| l.strip_suffix(".ts")?.parse::<u32>().ok()) {
+            next = n + 1;
+            if n >= from {
+                secs += length;
+                listed += 1;
+            }
         }
     }
-    a
+    let gone = next.saturating_sub(from).saturating_sub(listed);
+    (next, secs + f64::from(gone * segment))
+}
+
+/// How far ahead of real time a file is read at first, so that the stream is as far ahead as it should be (LIB2-084):
+/// `made` seconds of it are there, `playing` seconds after it began.
+pub fn burst(options: &LiveOptions, made: f64, playing: f64) -> u32 {
+    let most = f64::from(options.start_burst_sec);
+    (most + playing - made).clamp(0.0, most).ceil() as u32
 }
 
 /// What a player reads: the pieces under their own folder, and where to start, three target durations from the end
-/// (LIB2-085).
-pub fn player_playlist(text: &str, hold_back_sec: u32) -> String {
+/// (LIB2-085). `breaks` are the first pieces of the runs that followed another: a break that has left the list is counted,
+/// or a player that reads the list again would take the breaks after it for others.
+pub fn player_playlist(text: &str, hold_back_sec: u32, breaks: &[u32]) -> String {
     let mut out = Vec::new();
     for line in text.lines() {
         if line.ends_with(".ts") && !line.starts_with('#') {
@@ -358,6 +401,10 @@ pub fn player_playlist(text: &str, hold_back_sec: u32) -> String {
         }
         if line.starts_with("#EXT-X-VERSION") {
             out.push(format!("#EXT-X-START:TIME-OFFSET=-{hold_back_sec},PRECISE=NO"));
+        }
+        if let Some(first) = line.strip_prefix("#EXT-X-MEDIA-SEQUENCE:").and_then(|n| n.parse::<u32>().ok()) {
+            let gone = breaks.iter().filter(|n| **n < first).count();
+            out.push(format!("#EXT-X-DISCONTINUITY-SEQUENCE:{gone}"));
         }
     }
     out.join("\n") + "\n"
@@ -378,7 +425,7 @@ mod tests {
     use super::*;
 
     fn spec() -> LiveSpec {
-        LiveSpec { options: LiveOptions::default(), max_height: None, has_video: true, hdr: false, feed: false }
+        LiveSpec::new(LiveOptions::default())
     }
 
     fn with(f: impl FnOnce(&mut LiveOptions)) -> LiveSpec {
@@ -396,7 +443,13 @@ mod tests {
     }
 
     fn run(spec: &LiveSpec, restart: bool) -> String {
-        line(&live_args(spec, vec!["-i".into(), "in.mkv".into()], Path::new("/w"), restart))
+        line(&live_args(
+            spec,
+            vec!["-i".into(), "in.mkv".into()],
+            Path::new("/w"),
+            restart,
+            burst(&spec.options, 0.0, 0.0),
+        ))
     }
 
     #[test]
@@ -404,8 +457,32 @@ mod tests {
         let o = LiveOptions::default();
         assert_eq!((o.start_burst_sec, o.copy_burst_sec, o.head_start_sec), (12, 24, 12));
         assert!(run(&spec(), false).contains("-readrate 1 -readrate_initial_burst 12"));
-        assert!(!run(&spec(), true).contains("initial_burst"));
         assert!(run(&with(|o| o.start_burst_sec = 5), false).contains("-readrate_initial_burst 5"));
+        // Later titles make up what was lost, and no more.
+        assert_eq!((burst(&o, 30.0, 18.0), burst(&o, 30.0, 20.0), burst(&o, 10.0, 0.5)), (0, 2, 3));
+        assert_eq!(burst(&o, 0.0, 500.0), 12);
+        assert!(!line(&live_args(&spec(), Vec::new(), Path::new("/w"), true, 0)).contains("initial_burst"));
+    }
+
+    #[test]
+    fn lib2_091_breaks_that_have_left_the_list_are_counted() {
+        let text =
+            "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-MEDIA-SEQUENCE:7\n#EXT-X-DISCONTINUITY\n#EXTINF:4.0,\nseg00007.ts\n";
+        let counted = |breaks: &[u32]| {
+            let list = player_playlist(text, 12, breaks);
+            list.lines().find_map(|l| l.strip_prefix("#EXT-X-DISCONTINUITY-SEQUENCE:")?.parse::<u32>().ok())
+        };
+        assert_eq!((counted(&[]), counted(&[7]), counted(&[3, 5, 7, 9])), (Some(0), Some(0), Some(2)));
+    }
+
+    #[test]
+    fn what_was_made_counts_pieces_that_have_left_the_list() {
+        let list = "#EXTM3U\n#EXT-X-VERSION:6\n";
+        assert_eq!(made_since(list, 0, 4), (0, 0.0));
+        let list = "#EXTINF:4.000000,\nseg00007.ts\n#EXTINF:4.000000,\nseg00008.ts\n#EXTINF:1.500000,\nseg00009.ts\n";
+        assert_eq!(made_since(list, 0, 4), (10, 37.5));
+        assert_eq!(made_since(list, 8, 4), (10, 5.5));
+        assert_eq!(made_since(list, 10, 4), (10, 0.0));
     }
 
     #[test]
@@ -413,7 +490,7 @@ mod tests {
         let o = LiveOptions::default();
         assert_eq!((o.hold_back_pieces, o.idle_stop), (3, Duration::from_secs(45)));
         let text = "#EXTM3U\n#EXT-X-VERSION:6\n#EXTINF:4.0,\nseg00001.ts\n";
-        let got = player_playlist(text, spec().hold_back_sec());
+        let got = player_playlist(text, spec().hold_back_sec(), &[]);
         assert!(got.contains("#EXT-X-START:TIME-OFFSET=-12,PRECISE=NO"), "{got}");
         assert!(got.contains("segments/seg00001.ts"));
         assert_eq!(with(|o| o.hold_back_pieces = 2).hold_back_sec(), 8);
@@ -499,7 +576,8 @@ mod tests {
     #[test]
     fn lib2_091_a_run_after_a_break_goes_on_with_the_list_and_the_sound_keeps_in_step() {
         let args = run(&spec(), true);
-        assert!(args.contains("append_list+discont_start"), "{args}");
+        assert!(args.contains("+append_list "), "{args}");
+        assert!(!args.contains("discont_start"), "it marks the start of the list, where no break is: {args}");
         assert!(args.contains("aresample=async=1:min_hard_comp=0.01:first_pts=0"));
         // A tuner's sound keeps its own times.
         let mut feed = spec();
@@ -524,6 +602,6 @@ mod tests {
         assert!(args.contains("-loop 1 -framerate 25"), "{args}");
         assert!(args.contains("anullsrc=r=48000"), "{args}");
         assert!(args.contains("-map 1:a:0"), "{args}");
-        assert!(args.contains("append_list+discont_start"));
+        assert!(args.contains("+append_list "));
     }
 }

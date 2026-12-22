@@ -1,15 +1,15 @@
 # 0.10.0 leaves no Go in the server (docs/plans/GO-REMOVAL.md). This counts the Go files left by folder and by the
-# session that deletes them, on every pull request and push. It fails when:
+# session that deletes them, on pull requests and pushes to nightly and alpha, and on every tag. It fails when:
 # - a pull request adds a .go file;
 # - the count goes over the ceiling in scripts/rust/go-left.json (it only comes down);
-# - a release or alpha tag of 0.10.0 or later is pushed while any Go is left.
+# - any tag but a 0.9 one is pushed while any Go is left: a dated testing or nightly build, 0.10.0-alpha or later.
 name: go-left
 on:
   push:
-    branches: [testing, nightly, alpha]
+    branches: [nightly, alpha]
     tags: ["v*"]
   pull_request:
-    branches-ignore: [rust-server-0.10]
+    branches: [nightly, alpha]
   workflow_dispatch:
 
 permissions:
@@ -37,17 +37,20 @@ jobs:
         run: |
           args=()
           if [ "$EVENT" = pull_request ]; then args+=(--added "$BASE"); fi
-          # A tag of 0.10.0 or later (v0.10.0-alpha, v0.11.2, ...) is a release of the Rust server: no Go may be left.
-          if [ "$REF_TYPE" = tag ] && python3 -c 'import re,sys; m=re.match(r"v(\d+)\.(\d+)", sys.argv[1]); sys.exit(0 if m and (int(m[1]), int(m[2])) >= (0, 10) else 1)' "$TAG"; then
-            args+=(--release)
+          # Every tag but a 0.9 one is a build of the Rust server (v2026.12.22-testing.1, v0.10.0-alpha, v0.11.2, ...):
+          # no Go may be left.
+          if [ "$REF_TYPE" = tag ]; then
+            case "$TAG" in v0.[0-9].*) ;; *) args+=(--release) ;; esac
           fi
           python3 scripts/rust/go-left.py "${args[@]}"
+      - name: The release gate works
+        run: python3 -m unittest discover -s scripts/rust -p 'test_*.py'
       - name: The ledger, and no Go deleted before its abilities are in Rust (docs/plans/GO-REMOVAL.md)
         if: github.ref_type != 'tag'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD~1' }}
         run: python3 scripts/rust/go-removal.py --ci "$BASE"
-      # Here because this runs for every pull request, whatever it changes.
+      # Here because this runs for every pull request into nightly or alpha, whatever it changes.
       - name: Every source file has its licence header, and scripts can be run
         if: ${{ !cancelled() }}
         run: python3 scripts/license-headers.py && bash scripts/check-executable.sh

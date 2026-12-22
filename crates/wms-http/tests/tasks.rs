@@ -36,6 +36,34 @@ async fn keep(owner: &Client<Wire>, key: &str, value: serde_json::Value) {
     owner.change_settings(&change).await.unwrap();
 }
 
+async fn see(owner: &Client<Wire>, who: ActivityViewers) {
+    let change = SettingsChange { activity_viewers: Some(who), ..Default::default() };
+    assert_eq!(owner.change_settings(&change).await.unwrap().activity_viewers, who);
+}
+
+#[tokio::test]
+async fn only_an_administrator_chooses_who_sees_tasks() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    assert_eq!(owner.get_settings().await.unwrap().activity_viewers, ActivityViewers::Admins);
+    let password = Some(PASSWORD.into_secret());
+    let new = NewAccount { name: "adult".into(), password, role: Role::Adult, picture: None };
+    owner.create_account(&new).await.unwrap();
+    let adult = server.sign_in("adult").await;
+    let everyone = SettingsChange { activity_viewers: Some(ActivityViewers::Everyone), ..Default::default() };
+    assert_eq!(code(adult.change_settings(&everyone).await), "forbidden");
+    let token = server.token("owner").await;
+    let body = Some(("application/json", r#"{"activityViewers":"friends"}"#));
+    let (status, ..) = server.raw("PATCH", "/api/v2/settings", Some(token.expose()), body).await;
+    assert_eq!(status, 400, "there is no such choice");
+    assert_eq!(owner.get_settings().await.unwrap().activity_viewers, ActivityViewers::Admins);
+    for who in [ActivityViewers::Everyone, ActivityViewers::Adults, ActivityViewers::Admins] {
+        see(&owner, who).await;
+        assert_eq!(owner.get_settings().await.unwrap().activity_viewers, who);
+        assert_eq!(adult.list_tasks().await.is_ok(), who != ActivityViewers::Admins);
+    }
+}
+
 #[tokio::test]
 async fn who_sees_the_history_is_chosen() {
     let server = Server::start().await;
@@ -59,19 +87,19 @@ async fn who_sees_the_history_is_chosen() {
     assert_eq!(code(adult.list_tasks().await), "not_allowed");
     assert_eq!(code(adult.get_task(&id).await), "not_found");
 
-    keep(&owner, "activityViewers", "adults".into()).await;
+    see(&owner, ActivityViewers::Adults).await;
     let seen = adult.list_task_history(&all).await.unwrap().tasks;
     assert_eq!(seen.len(), 1, "never what is for administrators");
     assert_eq!((seen[0].title.as_str(), &seen[0].detail, &seen[0].by), ("Tidying pictures", &None, &None));
     assert_eq!(code(kid.list_task_history(&all).await), "not_allowed");
-    keep(&owner, "activityViewers", "everyone".into()).await;
+    see(&owner, ActivityViewers::Everyone).await;
     assert_eq!(kid.list_task_history(&all).await.unwrap().tasks.len(), 1);
     keep(&owner, "activityEnabled", false.into()).await;
     assert_eq!(code(owner.list_task_history(&all).await), "not_allowed");
     assert_eq!(code(owner.list_tasks().await), "not_allowed");
     owner.get_task(&id).await.unwrap();
     keep(&owner, "activityEnabled", true.into()).await;
-    keep(&owner, "activityViewers", "admins".into()).await;
+    see(&owner, ActivityViewers::Admins).await;
 
     let running = ListTaskHistoryQuery { state: Some(TaskState::Running), ..Default::default() };
     assert_eq!(code(owner.list_task_history(&running).await), "invalid");

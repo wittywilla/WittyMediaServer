@@ -4,7 +4,8 @@
 """Counts the Go files left, which 0.10.0-alpha takes to none (docs/plans/PARITY.md).
 
     scripts/rust/go-left.py            this repository: fails if there are more than go-left.json allows
-    scripts/rust/go-left.py --release  fails unless there are none (every 0.10.0 or later release or alpha tag)
+    scripts/rust/go-left.py --release  fails unless there are none and every check in GO-REMOVAL.md's "Required
+                                       before 0.10.0" is closed (every tag but a 0.9 one: dated testing and nightly builds too)
     scripts/rust/go-left.py --added BASE  also fails if this branch adds a .go file that BASE doesn't have
     scripts/rust/go-left.py --all      every repository in go-left.json, as GitHub has it on its default branch
 
@@ -17,6 +18,7 @@ import fnmatch
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -56,6 +58,27 @@ def on_github(repo: str) -> int:
     return int(out.stdout)
 
 
+def open_checks(page: str) -> list[str]:
+    """What still stands between the page's "Required before 0.10.0" table and the release, a line each. A row is
+    closed when it's `done` and names what covers it, or `dropped`. No table at all is itself a failure."""
+    section = re.search(r"^## Required before 0\.10\.0$(.*?)(?=^## |\Z)", page, re.M | re.S)
+    rows = [line for line in section[1].splitlines() if line.startswith("| GATE-")] if section else []
+    if not rows:
+        return ['docs/plans/GO-REMOVAL.md has no "Required before 0.10.0" rows: they are closed, never deleted']
+    out = []
+    for line in rows:
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) != 5:
+            out.append(f"{cells[0]}: the row doesn't have its five cells")
+            continue
+        ident, what, owner, status, covered = cells
+        if status == "dropped" or status == "done" and covered:
+            continue
+        why = "done, but Covered by names nothing" if status == "done" else status or "no status"
+        out.append(f"{ident} ({owner}, {why}): {what}")
+    return out
+
+
 def main() -> int:
     plan = json.loads((HERE / "go-left.json").read_text())
     if "--all" in sys.argv:
@@ -91,12 +114,20 @@ def main() -> int:
                      for top, n in sorted(by_folder.items(), key=lambda kv: (-kv[1], kv[0])))
         if added:
             s.write("\n**Go files added by this change (not allowed):** " + ", ".join(f"`{a}`" for a in added) + "\n")
+    waiting = open_checks((ROOT / "docs/plans/GO-REMOVAL.md").read_text(encoding="utf-8")) if "--release" in sys.argv else []
+    if waiting:
+        print(f"{len(waiting)} check(s) required before 0.10.0 are open (docs/plans/GO-REMOVAL.md):\n  "
+              + "\n  ".join(waiting), file=sys.stderr)
+        with summary.open("a") as s:
+            s.write("\n**Required before 0.10.0, still open:**\n\n" + "".join(f"- {w}\n" for w in waiting))
     if added:
         print("This change adds Go files, and 0.10.0 removes Go: write it in Rust instead.\n  " + "\n  ".join(added),
               file=sys.stderr)
         return 1
     if len(files) > ceiling:
         print("More Go than allowed. 0.10.0-alpha replaces Go with Rust: write it in Rust instead.", file=sys.stderr)
+        return 1
+    if waiting:
         return 1
     if len(files) < ceiling and "--release" not in sys.argv:
         print(f"Fewer than the ceiling: lower it to {len(files)} in scripts/rust/go-left.json, so they can't come back.")

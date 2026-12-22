@@ -156,6 +156,9 @@ async fn a_release_is_found_and_its_installer_is_downloaded_checked_and_sent() {
     assert_eq!(latest.changes, changes);
     assert!(found.checked_at.is_some() && found.check_error.is_none(), "{found:?}");
     assert_eq!(found.method, Some(UpdateMethod::Installer));
+    let here = server.client().get_health().await.unwrap();
+    assert_eq!(here.update.as_deref(), Some("0.10.0"));
+    assert_eq!(server.away().get_health().await.unwrap().update, None, "nobody else is told");
 
     // A copy that can't replace its own files says why, and nothing starts.
     assert_eq!(code(owner.apply_update().await), "conflict");

@@ -268,8 +268,9 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
                     select(&format!("area-{}", c.id), now, &LEVELS),
                 ));
             }
-            for m in v.modules.iter().filter(|m| m.name.is_some()) {
-                let name = m.name.as_deref().unwrap_or(&m.id);
+            // Only what is installed: one that is gone, or only has lines in the log, has nothing to set.
+            for m in v.modules.iter().filter(|m| !m.missing && !(m.version.is_empty() && m.offers.is_empty())) {
+                let name = &m.name;
                 let now = m.level.as_deref().unwrap_or("usual");
                 let levels = [&[("usual", "As modules are")][..], &LEVELS].concat();
                 let id = module_level(&m.id);
@@ -277,14 +278,11 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, source: 
                     item(&id, name, "How much is written down about this module"),
                     select(&id, now, &levels),
                 ));
-                for t in m.offers.iter().flatten() {
+                for t in &m.offers {
                     let id = module_topic(&m.id, &t.id);
                     let label = format!("{name}: {}", t.label);
                     let on = m.topics.iter().any(|on| on.eq_ignore_ascii_case(&t.id));
-                    rows.push(with_control(
-                        item(&id, &label, t.description.as_deref().unwrap_or_default()),
-                        switch(&id, on),
-                    ));
+                    rows.push(with_control(item(&id, &label, &t.description), switch(&id, on)));
                 }
             }
             if let Some(until) = &v.recording_until {

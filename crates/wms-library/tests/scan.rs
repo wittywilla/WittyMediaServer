@@ -6,16 +6,17 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use wms_core::{Core, LibraryDraft, LibraryKind};
+use wms_core::{AgeLimit, Core, Feature, KindAges, LibraryDraft, LibraryKind, Limits, Role};
 use wms_db::Db;
 use wms_library::{
-    Boxed, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes,
-    Scanner, Started, State,
+    Boxed, ItemKind, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode, ScanModules,
+    ScanNotes, Scanner, Started, State,
 };
 
 const HERE: wms_core::Origin = wms_core::Origin {
@@ -59,6 +60,7 @@ async fn world() -> World {
     let signed =
         core.create_first_account("Owner", "a long password here".into(), "test".into(), None, HERE).await.unwrap();
     let admin = core.viewer(&signed.token).await.unwrap().unwrap();
+    core.finish_first_run("0.10.0").await.unwrap();
     let library = Library::start(db.clone(), core.clone()).await.unwrap();
     World { dir, db, core, library, rec: Arc::new(Rec::default()), admin }
 }
@@ -718,8 +720,7 @@ async fn episodes_of_a_season_are_listened_to_and_what_they_share_is_kept_once()
     let lib = w.library.clone();
     assert_eq!(lib.shows_to_listen(id).await.unwrap(), vec![100]);
     assert_eq!(lib.listenable(100, None).await.unwrap(), (2, 1));
-    let run =
-        wms_library::Listening { stop: Arc::new(std::sync::atomic::AtomicBool::new(false)), busy: Arc::new(|| false) };
+    let run = wms_library::Listening { stop: Arc::new(|| false), busy: Arc::new(|| false) };
     let heard = lib.find_intros(100, None, script, &run, &|| {}).await.unwrap();
     assert_eq!((heard.episodes, heard.intros), (2, 2));
     let rows = w.rows("SELECT item_id, kind, source, start_ms / 1000 FROM markers ORDER BY item_id").await;
@@ -908,6 +909,298 @@ async fn a_library_a_module_scans_is_kept_as_the_module_says_and_only_inside_its
     assert_eq!(w.rows("SELECT count(*) FROM items WHERE missing = 0").await, vec![vec!["1"]], "kept as they are");
 }
 
+/// A games module that says every file it is shown is a game. It can be on, off, or not installed at all.
+struct Games(Mutex<Option<bool>>, Mutex<Vec<ModuleFile>>);
+
+impl Games {
+    fn on() -> Arc<Games> {
+        Arc::new(Games(Mutex::new(Some(true)), Mutex::default()))
+    }
+
+    /// On, off (`Some(false)`), or removed (`None`).
+    fn set(&self, there: Option<bool>) {
+        *self.0.lock().unwrap() = there;
+    }
+}
+
+impl ScanModules for Games {
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let there = self.0.lock().unwrap().filter(|_| kind == "games");
+        let module = there.map(|on| ModuleInfo {
+            id: "play".into(),
+            name: "The play module".into(),
+            on,
+            ..ModuleInfo::default()
+        });
+        Box::pin(async move { Ok(module) })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        _folder: &'a str,
+        files: Vec<ModuleFile>,
+        done: bool,
+        _heard: &'a dyn ScanNotes,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        let seen = {
+            let mut held = self.1.lock().unwrap();
+            held.extend(files);
+            if done { std::mem::take(&mut *held) } else { Vec::new() }
+        };
+        let items = seen
+            .into_iter()
+            .map(|f| ModuleItem {
+                kind: "game".into(),
+                title: f.path.file_stem().unwrap().to_string_lossy().into_owned(),
+                files: vec![f.path],
+                size: f.size,
+                mtime: f.mtime,
+                ..ModuleItem::default()
+            })
+            .collect();
+        Box::pin(async move { Ok(items) })
+    }
+}
+
+/// Someone with these limits, signed in.
+async fn profile(w: &World, name: &str, limits: Limits) -> wms_core::Viewer {
+    let made = w.core.create_account(&w.admin, name, Role::Adult, None, None).await.unwrap();
+    w.core.set_limits(&w.admin, made.id, limits).await.unwrap();
+    let signed = w.core.sign_in(name, None, None, "test".into(), HERE).await.unwrap();
+    w.core.viewer(&signed.token).await.unwrap().unwrap()
+}
+
+/// The titles a person is listed, and those a search for `words` finds them.
+async fn listed(w: &World, viewer: &wms_core::Viewer, words: &str) -> (Vec<String>, Vec<String>) {
+    let titles = |page: wms_library::Page| page.items.into_iter().map(|i| i.title).collect::<Vec<_>>();
+    let all = w.library.items(viewer, Query::default()).await.unwrap();
+    assert_eq!(all.total as usize, all.items.len());
+    let found = w.library.items(viewer, Query { search: Some(words.into()), ..Query::default() }).await.unwrap();
+    (titles(all), titles(found))
+}
+
+#[tokio::test]
+async fn a_profile_with_games_off_is_never_shown_a_game_a_module_scanned() {
+    let w = world().await;
+    let games = w.folder("games");
+    big(&games.join("Harbour Run.rom"), 100);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let s = w.scanner(ScanConfig { modules: Some(Games::on()), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let game = vec!["Harbour Run".to_owned()];
+    assert_eq!(listed(&w, &w.admin, "harbour").await, (game.clone(), game));
+    let item: i64 = w.rows("SELECT id FROM items").await[0][0].parse().unwrap();
+
+    let off = Limits { off: BTreeSet::from([Feature::Games]), ..Limits::default() };
+    let no_games = profile(&w, "No Games", off).await;
+    assert_eq!(listed(&w, &no_games, "harbour").await, (vec![], vec![]), "games are off for this profile");
+    assert!(matches!(w.library.item(&no_games, item).await, Err(wms_library::Error::NotFound)));
+}
+
+#[tokio::test]
+async fn games_stay_hidden_and_age_limited_while_their_module_is_on_off_and_removed() {
+    let w = world().await;
+    let (games, films) = (w.folder("games"), w.folder("films"));
+    for name in ["Harbour Run.rom", "Kite Club.rom", "Paper Boat.rom"] {
+        big(&games.join(name), 100);
+    }
+    big(&films.join("Quiet Pier (1987).mkv"), MB6);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let film_library = w.add(LibraryKind::Movies, &[&films]).await;
+    let module = Games::on();
+    let s = w.scanner(ScanConfig { modules: Some(module.clone()), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    scan(&s, film_library, ScanMode::Changes).await;
+    // One game for small children, one for adults, one with no rating; and a film for adults.
+    w.exec(
+        "UPDATE items SET min_age = 3 WHERE title = 'Harbour Run';
+         UPDATE items SET min_age = 18 WHERE title = 'Kite Club';
+         UPDATE items SET min_age = 18 WHERE title = 'Quiet Pier';"
+            .into(),
+    )
+    .await;
+    let ids = w.rows("SELECT id FROM items ORDER BY title").await;
+    let ids: Vec<i64> = ids.iter().map(|r| r[0].parse().unwrap()).collect();
+    let of = |module: Option<&str>, word: Option<&str>| Query {
+        module: module.map(Into::into),
+        module_kind: word.map(Into::into),
+        ..Query::default()
+    };
+    let by_module = w.library.items(&w.admin, of(Some("play"), None)).await.unwrap();
+    assert_eq!(
+        by_module.items.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(),
+        ["Harbour Run", "Kite Club", "Paper Boat"]
+    );
+    let first = &by_module.items[0];
+    assert_eq!(
+        (first.kind, first.module.as_deref(), first.module_kind.as_deref()),
+        (ItemKind::Video, Some("play"), Some("game"))
+    );
+    assert_eq!(w.library.items(&w.admin, of(None, Some("game"))).await.unwrap().total, 3);
+    assert_eq!(w.library.items(&w.admin, of(Some("other"), None)).await.unwrap().total, 0);
+    assert_eq!(w.library.items(&w.admin, of(None, Some("rom"))).await.unwrap().total, 0);
+    let film = w.library.item(&w.admin, ids[3]).await.unwrap();
+    assert_eq!((film.module, film.module_kind), (None, None), "the server's own");
+
+    let age = |age, unrated| Some(AgeLimit { age, unrated });
+    let no_games = profile(&w, "No Games", Limits { off: BTreeSet::from([Feature::Games]), ..Limits::default() }).await;
+    // The limit for games is its own: films have none here.
+    let young = Limits { kinds: KindAges { game: age(7, false), ..KindAges::default() }, ..Limits::default() };
+    let young = profile(&w, "Young", young).await;
+    let lenient = Limits { kinds: KindAges { game: age(7, true), ..KindAges::default() }, ..Limits::default() };
+    let lenient = profile(&w, "Lenient", lenient).await;
+    // No limit for games of their own: the limit for everything is theirs too.
+    let plain = profile(&w, "Plain", Limits { ages: age(7, false), ..Limits::default() }).await;
+
+    let people = People { no_games, young, lenient, plain, ids };
+    people.check(&w, "the module is on").await;
+
+    module.set(Some(false));
+    assert!(matches!(s.start(id, ScanMode::Full).await.unwrap(), Started::ModuleOff { .. }));
+    people.check(&w, "the module is off").await;
+
+    module.set(None);
+    scan(&s, id, ScanMode::Full).await;
+    assert!(s.status(id).problems[0].message.starts_with("No installed module scans games libraries"));
+    assert_eq!(w.rows("SELECT count(*) FROM items WHERE missing = 0").await, vec![vec!["4"]], "kept as they are");
+    people.check(&w, "the module is removed").await;
+
+    // A games library holds games, whoever named its items or whatever they are called.
+    w.exec("UPDATE items SET identified_by = NULL, extra = '{}' WHERE title = 'Harbour Run'".into()).await;
+    people.check(&w, "an item no module has").await;
+}
+
+/// People with limits on games, and the titles there are: three games and a film, in the order of their names.
+struct People {
+    no_games: wms_core::Viewer,
+    young: wms_core::Viewer,
+    lenient: wms_core::Viewer,
+    plain: wms_core::Viewer,
+    ids: Vec<i64>,
+}
+
+impl People {
+    /// The titles a person is listed, which are the ones they get by asking for each.
+    async fn seen(&self, w: &World, viewer: &wms_core::Viewer, state: &str) -> Vec<String> {
+        let (all, _) = listed(w, viewer, "run").await;
+        let mut by_id = Vec::new();
+        for id in &self.ids {
+            if let Ok(item) = w.library.item(viewer, *id).await {
+                by_id.push(item.title);
+            }
+        }
+        assert_eq!(all, by_id, "{state}: a list and asking by id agree");
+        all
+    }
+
+    /// Each sees what their limits allow, and no more.
+    async fn check(&self, w: &World, state: &str) {
+        assert_eq!(self.seen(w, &w.admin, state).await.len(), 4, "{state}");
+        assert_eq!(self.seen(w, &self.no_games, state).await, ["Quiet Pier"], "{state}: games are off");
+        let young = self.seen(w, &self.young, state).await;
+        assert_eq!(young, ["Harbour Run", "Quiet Pier"], "{state}: games up to 7, rated only");
+        let lenient = self.seen(w, &self.lenient, state).await;
+        assert_eq!(lenient, ["Harbour Run", "Paper Boat", "Quiet Pier"], "{state}: games up to 7, and unrated ones");
+        assert_eq!(self.seen(w, &self.plain, state).await, ["Harbour Run"], "{state}: everything up to 7, rated only");
+        let none: Vec<String> = Vec::new();
+        assert_eq!(listed(w, &self.no_games, "harbour").await.1, none, "{state}: a search finds no game");
+        assert_eq!(listed(w, &self.young, "kite").await.1, none, "{state}: a search finds no game too old");
+    }
+}
+
+/// A module that takes the files of one ending in film libraries, each as an item it calls by its word.
+struct Calls(&'static str, &'static str, Mutex<Vec<ModuleFile>>);
+
+impl ScanModules for Calls {
+    fn scan_module<'a>(&'a self, _kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn claimers<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Vec<wms_library::Claimer>, String>> {
+        let module = ModuleInfo { id: "taker".into(), name: "The taker".into(), on: true, ..ModuleInfo::default() };
+        let found = (kind == "movies").then(|| wms_library::Claimer { module, endings: vec![self.0.into()] });
+        Box::pin(async move { Ok(found.into_iter().collect()) })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        _folder: &'a str,
+        files: Vec<ModuleFile>,
+        done: bool,
+        _heard: &'a dyn ScanNotes,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        let seen = {
+            let mut held = self.2.lock().unwrap();
+            held.extend(files);
+            if done { std::mem::take(&mut *held) } else { Vec::new() }
+        };
+        let items = seen
+            .into_iter()
+            .map(|f| ModuleItem {
+                kind: self.1.into(),
+                files: vec![f.path],
+                size: f.size,
+                mtime: f.mtime,
+                ..ModuleItem::default()
+            })
+            .collect();
+        Box::pin(async move { Ok(items) })
+    }
+}
+
+#[tokio::test]
+async fn a_game_a_module_takes_among_films_is_a_game_to_the_limits() {
+    let w = world().await;
+    let films = w.folder("films");
+    big(&films.join("Quiet Pier (1987).mkv"), MB6);
+    big(&films.join("Harbour Run.rom"), 100);
+    let id = w.add(LibraryKind::Movies, &[&films]).await;
+    let module = Arc::new(Calls("rom", "game", Mutex::default()));
+    let s = w.scanner(ScanConfig { modules: Some(module), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    let both = vec!["Harbour Run".to_owned(), "Quiet Pier".to_owned()];
+    assert_eq!(listed(&w, &w.admin, "harbour").await.0, both);
+    let game = w.library.items(&w.admin, Query { module_kind: Some("game".into()), ..Query::default() }).await.unwrap();
+    let game = &game.items[0];
+    assert_eq!(
+        (game.kind, game.module.as_deref(), game.module_kind.as_deref()),
+        (ItemKind::Movie, Some("taker"), Some("game"))
+    );
+
+    let off = Limits { off: BTreeSet::from([Feature::Games]), ..Limits::default() };
+    let no_games = profile(&w, "No Games", off).await;
+    assert_eq!(listed(&w, &no_games, "harbour").await, (vec!["Quiet Pier".to_owned()], vec![]));
+    assert!(matches!(w.library.item(&no_games, game.id).await, Err(wms_library::Error::NotFound)));
+    let limit = KindAges { game: Some(AgeLimit { age: 18, unrated: false }), ..KindAges::default() };
+    let rated_only = profile(&w, "Rated Only", Limits { kinds: limit, ..Limits::default() }).await;
+    assert_eq!(listed(&w, &rated_only, "harbour").await.0, ["Quiet Pier"], "a game with no rating, as any title");
+}
+
+#[tokio::test]
+async fn a_disc_image_a_module_takes_is_a_disc_of_the_kind_its_word_names() {
+    let w = world().await;
+    let films = w.folder("films");
+    big(&films.join("Night Songs (1999).img"), 2352 * 4);
+    let id = w.add(LibraryKind::Movies, &[&films]).await;
+    let module = Arc::new(Calls("img", "cd", Mutex::default()));
+    let s = w.scanner(ScanConfig { modules: Some(module), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    assert!(s.status(id).problems.is_empty(), "{:?}", s.status(id).problems);
+    let found = w.library.items(&w.admin, Query::default()).await.unwrap().items;
+    assert_eq!(found.len(), 1, "{found:?}");
+    let disc = &found[0];
+    assert_eq!((disc.title.as_str(), disc.year, disc.kind), ("Night Songs", Some(1999), ItemKind::Movie));
+    assert_eq!((disc.module.as_deref(), disc.module_kind.as_deref()), (Some("taker"), Some("cd")));
+    let from = w.library.item_source(disc.id).await.unwrap();
+    assert_eq!((from.source, from.disc_kind.as_deref()), ("disc-image", Some("cd")));
+    assert_eq!(
+        w.rows("SELECT json_extract(extra, '$.disc.format'), json_extract(extra, '$.disc.source') FROM items").await,
+        vec![vec!["cd", "image"]],
+        "as the server's own scan writes a disc"
+    );
+}
+
 /// A module turned off after the scan was asked for: on the first time it is looked for, off after.
 struct Quits(std::sync::atomic::AtomicBool);
 
@@ -1056,12 +1349,24 @@ async fn nothing_to_scan_for_a_radio() {
 }
 
 #[tokio::test]
-async fn games_come_from_the_rig_not_from_folders() {
+async fn a_games_library_with_no_module_makes_no_items_and_says_which_module_is_missing() {
     let w = world().await;
     let root = w.folder("games");
+    big(&root.join("Harbour Run.rom"), 100);
+    big(&root.join("Kite Club.mkv"), MB6);
     let id = w.add(LibraryKind::Games, &[&root]).await;
-    let s = w.scanner(ScanConfig::default());
-    assert_eq!(s.start(id, ScanMode::Changes).await.unwrap(), Started::NothingToScan);
+    // With no modules at all, and with modules of which none scans games.
+    let none = Games::on();
+    none.set(None);
+    for cfg in [ScanConfig::default(), ScanConfig { modules: Some(none), ..ScanConfig::default() }] {
+        let s = w.scanner(cfg);
+        scan(&s, id, ScanMode::Changes).await;
+        assert_eq!(w.rows("SELECT count(*) FROM items").await, vec![vec!["0"]], "nothing here is the server's to name");
+        let problems = s.status(id).problems;
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].path.is_empty());
+        assert!(problems[0].message.starts_with("No installed module scans games libraries"), "{problems:?}");
+    }
 }
 
 #[tokio::test]
@@ -2512,10 +2817,14 @@ async fn a_module_takes_the_images_in_a_film_library_and_leaves_the_films_to_the
     assert_eq!(taken(&w).await, by_the_module);
     assert_eq!(*module.2.lock().unwrap(), ["Paper Lantern (2011)"], "only what its manifest's endings name is offered");
     assert_eq!(w.rows("SELECT id FROM items ORDER BY id").await, ids, "the same titles, with what is known of them");
+    // The module's word names the disc, kept as the server's own scan keeps one.
     assert_eq!(
         w.rows("SELECT json_extract(extra, '$.disc') FROM items WHERE title = 'Paper Lantern'").await[0][0],
-        "-"
+        r#"{"format":"dvd","source":"image"}"#
     );
+    let lantern = w.rows("SELECT id FROM items WHERE title = 'Paper Lantern'").await[0][0].parse().unwrap();
+    let from = w.library.item_source(lantern).await.unwrap();
+    assert_eq!((from.source, from.disc_kind.as_deref()), ("disc-image", Some("dvd")));
     assert!(with.status(id).problems.is_empty(), "{:?}", with.status(id).problems);
 
     // As it was, a claim isn't described again.

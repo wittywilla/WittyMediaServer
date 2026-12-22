@@ -270,6 +270,7 @@ impl App {
             return Err(Problem::forbidden());
         }
         let viewer = self.holder(&pass).await?;
+        self.may_use_module(&viewer, module).await?;
         self.modules_for(&viewer, module)?;
         let away = self.came_from_away(&parts).await?;
         let came = modules::Came { session: Some(pass.session), away: Some(away), confirmed: false };

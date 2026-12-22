@@ -15,13 +15,10 @@ use std::{
 };
 
 use rusqlite::{OptionalExtension, params};
+use wms_update::post_update::{LAST_RUN_VERSION, POST_UPDATE_FROM};
 
 use crate::{Actor, Error, Modules, manage, manage::Managed};
 
-/// The version that last served everyone: what an update is measured from.
-const LAST_RUN: &str = "lastRunVersion";
-/// The version updated from, while administrators have something to choose.
-const FROM: &str = "postUpdateFrom";
 /// The modules to keep off for now, as a JSON list of ids.
 const KEPT_OFF: &str = "postUpdateKeptOff";
 /// How long an answer of "it still waits" is good for, so that everyone asking doesn't mean everyone looking.
@@ -103,14 +100,14 @@ impl AfterUpdate {
             looked: tokio::sync::Mutex::default(),
         }));
         let now = this.version();
-        let last = this.get(LAST_RUN).await?;
-        let from = match this.get(FROM).await?.filter(|v| !v.is_empty()) {
+        let last = this.get(LAST_RUN_VERSION).await?;
+        let from = match this.get(POST_UPDATE_FROM).await?.filter(|v| !v.is_empty()) {
             Some(from) => Some(from),
             None => last.clone().filter(|last| new_minor(last, now)),
         };
         match from {
             Some(from) => {
-                this.set(vec![(FROM, from.clone())]).await?;
+                this.set(vec![(POST_UPDATE_FROM, from.clone())]).await?;
                 this.0.waiting.store(true, Ordering::Release);
                 if this.standing().await?.left().next().is_some() {
                     tracing::warn!(from, to = now, "modules need a choice before everyone can use the server");
@@ -118,7 +115,7 @@ impl AfterUpdate {
                     this.conclude(&Actor::default()).await?;
                 }
             }
-            None if last.as_deref() != Some(now) => this.set(vec![(LAST_RUN, now.to_owned())]).await?,
+            None if last.as_deref() != Some(now) => this.set(vec![(LAST_RUN_VERSION, now.to_owned())]).await?,
             None => {}
         }
         Ok(this)
@@ -198,7 +195,7 @@ impl AfterUpdate {
                 why,
             });
         }
-        let from = if self.0.waiting.load(Ordering::Acquire) { self.get(FROM).await? } else { None };
+        let from = if self.0.waiting.load(Ordering::Acquire) { self.get(POST_UPDATE_FROM).await? } else { None };
         Ok(Standing { from: from.filter(|v| !v.is_empty()), choices })
     }
 
@@ -214,7 +211,7 @@ impl AfterUpdate {
 
     async fn conclude(&self, by: &Actor) -> Result<(), Error> {
         let (now, by) = (self.version().to_owned(), by.clone());
-        self.set(vec![(LAST_RUN, now.clone()), (FROM, String::new())]).await?;
+        self.set(vec![(LAST_RUN_VERSION, now.clone()), (POST_UPDATE_FROM, String::new())]).await?;
         // Two may get here at once; one of them says so.
         if !self.0.waiting.swap(false, Ordering::AcqRel) {
             return Ok(());

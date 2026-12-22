@@ -62,7 +62,7 @@ in `/capabilities` counts additions. **Revision 20 is the 0.9 baseline**: everyt
 is on every 0.9.0-alpha server unless it names a feature, and apps made for 0.9 (0.7.0 and later)
 need at least 20. `features` names only the optional parts: those that come with a module, the
 hardware, a service on the internet or a switch (discs and audio CDs, games, live TV, karaoke and intros,
-the radio directory, streaming listings, where to watch, lyrics, peer to peer, remote control, watch parties). Look for one of those rather than comparing server
+streaming listings, where to watch, lyrics, peer to peer, remote control, watch parties). Look for one of those rather than comparing server
 version numbers. `/api/...` without a version is the same thing, for the web
 interface that ships with each server. Every API answer carries `X-WMS-API-Version`. A version this
 server doesn't have answers 404 with `apiVersions`.
@@ -107,7 +107,7 @@ seconds. IDs are integers, except session and stream IDs, which are strings to p
 a whole library for a screen. Filtering and sorting always happen on the server.
 
 **Files on the server** are not for apps. An item's `path` is empty for anyone but an administrator, a
-podcast episode's and a radio station's included, as their addresses can hold a key. `poster` and
+web address included, as it can hold a key. `poster` and
 `backdrop` say little. Use the routes for pictures, and `/playback` for media.
 
 **Artwork** is a plain image route. Add `v=<updatedAt>` to the address so it can be cached until the
@@ -456,7 +456,6 @@ Only `profile` is needed. Leave out `audio` and `subtitle` and the server picks 
 | `audio-direct` | `file` | A sound file as it is. | Almost none |
 | `audio-transcode` | `adts` | Sound converted to AAC while streaming. | Little |
 | `cd` | `file` | A whole audio CD image as one stream: see [Audio CDs](#audio-cds). | Depends on the format |
-| `radio` | `stream` or `hls` | An internet radio station. | Little |
 
 The server always tries them in this order. `reasons` are stable names, worth showing in a
 "playback info" screen, and `explain` puts the same thing in plain words to show as they are. The names: `container`, `video-codec`, `video-tag`, `video-height`, `video-bitrate`,
@@ -1782,7 +1781,7 @@ Finding what a disc is is WittyCD's own (module API 5), under `/modules/wittycd/
 | `GET /cds/{id}/matches` | admin | What this disc could be, from MusicBrainz, asked with only its table of contents: `itemId`, `discId`, `matches`, `attribution`. |
 | `POST /cds/{id}/identify` | admin | `{"releaseId": "..."}`: use a release's names and cover; `""` goes back to the disc's own. Answers the disc as `GET /cd/{id}` does. |
 
-### Music, audiobooks and podcasts
+### Music and audiobooks
 
 | Route | Sign-in | What it does |
 |---|---|---|
@@ -1811,13 +1810,6 @@ Finding what a disc is is WittyCD's own (module API 5), under `/modules/wittycd/
 | `PUT /music/links` | admin | Ties a song to a music video for good: `{songId, videoId}`, with `syncMs` (where the song starts in the video) or `noSync`. A video has one song, so its old one is untied. |
 | `DELETE /music/links` | admin | Unties them: `song`, `video`. No match ties them again. |
 | `POST /music/links/match` | admin | Matches every song with every music video again now. Scans of music and music video libraries do this by themselves. |
-| `GET /podcasts` | user | Podcast subscriptions. |
-| `GET /podcasts/search` | admin | Search a podcast directory. |
-| `POST /podcasts` | admin | Subscribe. |
-| `PUT /podcasts/{id}` | admin | How many new episodes to download by themselves. |
-| `POST /podcasts/{id}/refresh` | admin | Check the feed now. |
-| `DELETE /podcasts/{id}` | admin | Unsubscribe; downloaded episodes stay. |
-| `POST /items/{id}/download` | admin | Keep a podcast episode on disk. |
 
 ### Media extras
 
@@ -2163,27 +2155,6 @@ The server keeps the pictures, what each says about itself (EXIF), uploads and s
 | `GET /me/review` | user | Review. |
 | `DELETE /me/history` | user | Clear history. |
 | `GET /me/recommended` | user | Recommended. |
-
-### Internet radio
-
-| Route | Sign-in | What it does |
-|---|---|---|
-| `GET /radio` | user | The stations of a library (`?library=`): `radio` on each has its logo-less details (`homepage`, `country`, `language`, `codec`, `bitrate`, `hls`), `status` (ok, trouble, dead, unknown) with a `reason`, and this account's `favorite` and `lastPlayed`. `path` is empty unless you're an administrator. |
-| `POST /radio` | admin | Adds a station by stream address. |
-| `POST /radio/import` | admin | Adds the stations in an M3U or PLS playlist's text. |
-| `POST /radio/check` | admin | Tries every station of a library, one at a time in the background (202). |
-| `GET /radio/directory/search` | admin | Searches the station directory: `q` (a name or genre), `tag`, `country` (two letters), `language`, `limit`, `offset`, and `library` to mark what's already there. Answers 403 when the owner has turned the directory off, 502 when it can't be reached. |
-| `GET /radio/directory/browse` | admin | The countries, genres and languages the directory can be browsed by. |
-| `POST /radio/directory/add` | admin | Adds a station by its directory `id`; the details are the directory's, not the request's. |
-| `GET /radio/{id}` | user | One station. |
-| `DELETE /radio/{id}` | admin | Removes a station. |
-| `GET /radio/{id}/now` | user | What the station says it is playing, from its own stream: `title`, and `artist` and `track` when the line reads that way; `live` says someone is listening through this server. Poll at most every 15 seconds while playing. |
-| `POST /radio/{id}/check` | admin | Tries a station now, and answers with its status. |
-| `POST /radio/{id}/lookup` | admin | Finds a station added by address in the directory, and fills in its details. An address that may hold a private key is refused, never sent. |
-| `GET /radio/{id}/stream` | user, st | The sound, relayed: endless audio, or an HLS playlist when `radio.hls` is true. Get the address from `POST /items/{id}/playback`, which answers `decision: radio`, `protocol: stream` or `hls`, `seek: none`, and `nowPlayingUrl`. |
-| `GET /radio/{id}/hls` | user, st | A part of an HLS station. These addresses come from this server's playlists and are sealed: only this server can read them, so they can't be built. |
-
-Favourites use `PUT /items/{id}/reaction` with `{"value": 1}`, as for anything else. Station logos are at `/items/{id}/poster`, like any other picture, and may be absent or refused: show generated art when they are.
 
 ### Share links
 

@@ -21,6 +21,7 @@ use wms_scan::sidecars::pictures::FolderPictures;
 use wms_scan::walk::FileEntry;
 
 use super::by_module::{self, Ends, Ready};
+use super::disc::DiscKind;
 use super::job::{R, Runner};
 use super::modules::{Claimer, ModuleFile, ModuleItem, ScanModules, ScanNotes, apply_claims};
 use super::store::{self, Draft};
@@ -122,13 +123,25 @@ pub(crate) async fn scan(r: &mut Runner) -> R<()> {
         if files.is_empty() {
             continue;
         }
+        let module = c.module.id.as_str();
+        let offered: Vec<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
+        for file in &offered {
+            tracing::debug!(module, file = %file.display(), outcome = "asked", "a file was offered to a module");
+        }
         let (items, left) = Box::pin(ask(r, &modules, &c, files)).await?;
-        for file in left {
-            waiting.remove(&file);
+        for file in &left {
+            tracing::debug!(module, file = %file.display(), outcome = "refused", "a module answered about a file");
+            waiting.remove(file);
         }
         for file in Box::pin(save(r, &c, items)).await? {
+            tracing::debug!(module, file = %file.display(), outcome = "claimed", "a module answered about a file");
             waiting.remove(&file);
             r.taken.insert(file);
+        }
+        // What it was offered and neither took nor failed on goes to the next module, and then to the server.
+        for file in offered.iter().filter(|f| waiting.contains_key(*f)) {
+            let outcome = "left to the server";
+            tracing::debug!(module, file = %file.display(), outcome, "a module answered about a file");
         }
     }
     Ok(())
@@ -262,6 +275,10 @@ fn draft(r: &Runner, it: &Ready, pictures: Option<&FolderPictures>) -> Draft {
     // What the server's own scan said of the file when no module had it.
     for key in ["disc", "discSource", "parts", "extraType", "episodeDisc"] {
         d.extra.insert(key.into(), Value::Null);
+    }
+    // A disc's image is one whoever says so, written as the server's own scan writes it.
+    if let Some(disc) = DiscKind::of_word(&it.item.kind) {
+        d.extra.insert("disc".into(), json!({"format": disc.word(), "source": "image"}));
     }
     if let (Some(pictures), Some(own)) = (pictures, &mut d.pictures) {
         let base = first.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();

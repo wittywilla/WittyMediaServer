@@ -87,7 +87,7 @@ impl Library {
         let now = crate::now();
         let library = self.db.write(move |tx| apply(tx, item, &said, now)).await?;
         if let Some(library) = library {
-            self.core.tell(wms_core::Change::Items { library });
+            self.items_changed(library, &[item]).await;
         }
         Ok(())
     }

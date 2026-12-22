@@ -6432,7 +6432,7 @@
           "fs"
         ],
         "summary": "The folders and files in a folder of the server's computer, to pick a library's folders or a disc from.",
-        "description": "Without a path, only the places to start from are answered. Names that start with a dot are left out, and no file is ever read. With discs, only folders and disc images are listed, and each disc is marked: a folder that is or holds VIDEO_TS or BDMV (only whether that name is there is looked at), and a disc image by its extension, with its size.",
+        "description": "Without a path, only the places to start from are answered. Names that start with a dot are left out unless hidden is asked for, and no file is ever read. With discs, only folders and disc images are listed, and each disc is marked: a folder that is or holds VIDEO_TS or BDMV (only whether that name is there is looked at), and a disc image by its extension, with its size.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -6443,6 +6443,14 @@
               "maxLength": 4096
             },
             "description": "An absolute path on the server's computer. Left out, it lists only the places to start from."
+          },
+          {
+            "name": "hidden",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Also list names that start with a dot."
           },
           {
             "name": "discs",
@@ -6520,6 +6528,24 @@
               "$ref": "#/components/schemas/ItemKind"
             },
             "description": "Only this kind."
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Only titles of this module, by its id."
+          },
+          {
+            "name": "moduleKind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Only what a module calls this, such as game."
           },
           {
             "name": "parent",
@@ -7118,6 +7144,24 @@
               "$ref": "#/components/schemas/ItemKind"
             },
             "description": "Only this kind."
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Only titles of this module, by its id."
+          },
+          {
+            "name": "moduleKind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Only what a module calls this, such as game."
           },
           {
             "name": "limit",
@@ -8255,7 +8299,7 @@
           "conversions"
         ],
         "summary": "Put the original of a converted file back.",
-        "description": "With the other parts of a split film. 409, with the reason, while it is played or when the original isn't there. Automatic conversion leaves the file alone from then on.",
+        "description": "With the other parts of a split film: all of them go back, or none does. 409, with the reason, while one is played or when an original isn't there. Automatic conversion leaves the files alone from then on.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -8268,8 +8312,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "It is back."
+          "200": {
+            "description": "It is back: the file, or every part of the split film it belongs to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionParts"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -8284,7 +8335,7 @@
           "conversions"
         ],
         "summary": "Use the converted copy in place of the original it lies beside.",
-        "description": "The original is kept, so this can be undone.",
+        "description": "With the other parts of a split film: all of them or none. The originals are kept, so this can be undone. 409, with the reason, while one is played or when a copy isn't there.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -8297,8 +8348,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "The copy is the library's file now."
+          "200": {
+            "description": "The copy is the library's file now: the file, or every part of the split film it belongs to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionParts"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -8313,6 +8371,7 @@
           "conversions"
         ],
         "summary": "Delete the original a conversion kept, or the copy that waits beside its original.",
+        "description": "With those of the other parts of a split film: all of it goes, or nothing. 409, with the reason, while one is played or when there is nothing.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -8325,8 +8384,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Deleted."
+          "200": {
+            "description": "Deleted: of the file, or of every part of the split film it belongs to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversionParts"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -8350,6 +8416,104 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListingStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/watch-offers": {
+      "get": {
+        "operationId": "getWatchOffers",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Where a title can be watched: its copies here, and the services that have it.",
+        "description": "An episode or a season answers for its show. The services are asked only when the owner turned listings on; what is here is answered either way.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2
+            },
+            "description": "Two letters. Left out, the region of the listings."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where it can be watched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchOffers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/listings/offers": {
+      "get": {
+        "operationId": "findWatchOffers",
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Where a title that may not be here can be watched, by its TMDB number.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "tmdbId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 10
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "The number is a show's. Left out, a film's."
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2
+            },
+            "description": "Two letters. Left out, the region of the listings."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where it can be watched.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchOffers"
                 }
               }
             }
@@ -14459,6 +14623,597 @@
         }
       }
     },
+    "/music/albums": {
+      "get": {
+        "operationId": "listMusicAlbums",
+        "tags": [
+          "music"
+        ],
+        "summary": "Albums, filtered and sorted.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library; every music library when left out."
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this artist's."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/MusicAlbumSort"
+            },
+            "description": "title when left out."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "description": "100 when left out."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "description": "The last page's nextCursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicAlbumPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/artists": {
+      "get": {
+        "operationId": "listMusicArtists",
+        "tags": [
+          "music"
+        ],
+        "summary": "Artists, by name.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library; every music library when left out."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "description": "100 when left out."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "description": "The last page's nextCursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicArtistPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/songs": {
+      "get": {
+        "operationId": "listMusicSongs",
+        "tags": [
+          "music"
+        ],
+        "summary": "Songs of an album, an artist, a view or everything, a page at a time.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library; every music library when left out."
+          },
+          {
+            "name": "album",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/MusicSongView"
+            },
+            "description": "all when left out."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/MusicSongSort"
+            },
+            "description": "The view's own order, track order for an album or artist, newest first for podcasts, and by name otherwise."
+          },
+          {
+            "name": "descending",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 500
+            },
+            "description": "100 when left out."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "description": "The last page's nextCursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicSongPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/home": {
+      "get": {
+        "operationId": "getMusicHome",
+        "tags": [
+          "music"
+        ],
+        "summary": "The music front page: its shelves and counts.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library; every music library when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicHome"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/likes": {
+      "get": {
+        "operationId": "listLikedSongs",
+        "tags": [
+          "music"
+        ],
+        "summary": "The ids of the songs this account likes, newest first.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this library; every music library when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicLikes"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/artists/{artistId}": {
+      "get": {
+        "operationId": "getMusicArtist",
+        "tags": [
+          "music"
+        ],
+        "summary": "An artist's page.",
+        "description": "What is known online about them is looked up the first time, when the owner has turned musicInfoOnline on.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicArtistDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/artists/{artistId}/photo": {
+      "get": {
+        "operationId": "getMusicArtistPhoto",
+        "tags": [
+          "music"
+        ],
+        "summary": "An artist's picture.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "artistId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The widest it may be, in real pixels, as for getPicture. Left out, the picture as it is kept."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/songs/{songId}/extras": {
+      "get": {
+        "operationId": "listSongExtras",
+        "tags": [
+          "music"
+        ],
+        "summary": "Booklets and notes kept beside a song.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "songId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicExtraList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/songs/{songId}/extras/file": {
+      "get": {
+        "operationId": "getSongExtra",
+        "tags": [
+          "music"
+        ],
+        "summary": "One of those files.",
+        "description": "A text file comes as JSON with its words in text; a booklet comes as the PDF itself, to show in the page.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "songId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "description": "A name from listSongExtras."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/songs/{songId}/loudness": {
+      "get": {
+        "operationId": "getSongLoudness",
+        "tags": [
+          "music"
+        ],
+        "summary": "How to play a song at the same level as others.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "songId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicLoudness"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/songs/{songId}/radio": {
+      "get": {
+        "operationId": "getSongRadio",
+        "tags": [
+          "music"
+        ],
+        "summary": "A song and others like it.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "songId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "description": "50 when left out; kept between 2 and 200."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicSongList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/me/notifications": {
       "get": {
         "operationId": "listNotifications",
@@ -15429,6 +16184,158 @@
         }
       }
     },
+    "/people": {
+      "get": {
+        "operationId": "searchPeople",
+        "tags": [
+          "people"
+        ],
+        "summary": "Find people in the cast and crew by name.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Fewer than two letters find nobody."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "description": "20 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/people/{personId}": {
+      "get": {
+        "operationId": "getPerson",
+        "tags": [
+          "people"
+        ],
+        "summary": "A person and what they were in.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "personId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/people/{personId}/photo": {
+      "get": {
+        "operationId": "getPersonPhoto",
+        "tags": [
+          "people"
+        ],
+        "summary": "A person's picture.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "personId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "w",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The widest it may be, in real pixels, as for getPicture. Left out, the picture as it is kept."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/bmp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/playback": {
       "post": {
         "operationId": "startPlayback",
@@ -15561,7 +16468,8 @@
         "tags": [
           "playback"
         ],
-        "summary": "Remove the canvas cut here for a title. A file beside the media is never removed.",
+        "summary": "Remove the canvas this server keeps for a title, made or uploaded.",
+        "description": "One that lies beside the media or in the metadata folder stays and is shown from then on: it is removed from its folder. 404 when the server keeps none.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -15581,6 +16489,313 @@
             "$ref": "#/components/responses/Problem"
           }
         }
+      },
+      "put": {
+        "operationId": "uploadCanvas",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Give a title a canvas of your own, an MP4 or WebM of at most 30 MB and 60 seconds.",
+        "description": "It replaces one made or uploaded before. What it is, is told from the file itself.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 31457280,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The canvas as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Canvas"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/canvas/source": {
+      "post": {
+        "operationId": "cutCanvasFromUpload",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Cut a canvas from a video that is sent, as a task that can be watched and cancelled.",
+        "description": "For a video the library doesn't have, such as a clip on a phone. It is written to the disk as it arrives, at most 2 GB, and removed once the canvas is cut.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 2147483647,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "Where in the video the clip starts. Left out, a quarter of the way in."
+          },
+          {
+            "name": "durationMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 2000,
+              "maximum": 15000
+            },
+            "description": "How long the clip is. Left out, what this machine makes."
+          },
+          {
+            "name": "crossfade",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Blend the end into the start. On when left out."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The task that makes it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/canvas/loop": {
+      "put": {
+        "operationId": "setCanvasLoop",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Set the part of a title's canvas that loops.",
+        "description": "At least half a second, inside the clip. It belongs to the clip there is now; another clip starts whole.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 4096,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CanvasLoop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The canvas as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Canvas"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearCanvasLoop",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Loop all of a title's canvas again.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The canvas as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Canvas"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/markers": {
+      "get": {
+        "operationId": "getMarkers",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Where a title's intro, recap, credits, adverts and other marked parts are.",
+        "description": "Each kind comes from the most trusted source that has it: the title's .wittyinfo, what an administrator set, a .skip.json or .edl beside the file, the season's or show's .wittyinfo, the file's chapters, then what listening found. startPlayback answers the same.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The marked parts, in order of time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMarkers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setMarkers",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Mark a title's parts by hand, in place of what was set by hand before.",
+        "description": "No scan changes them. A kind that isn't given still comes from the other sources.",
+        "x-witty-auth": "admin",
+        "x-witty-max-body": 65536,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkersEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The marked parts as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMarkers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resetMarkers",
+        "tags": [
+          "playback"
+        ],
+        "summary": "Forget what was marked by hand, so the title's other sources speak again.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The marked parts as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMarkers"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     },
     "/items/{itemId}/canvas/file": {
@@ -15590,7 +16805,7 @@
           "playback"
         ],
         "summary": "The canvas clip, in pieces when a Range header asks for them.",
-        "description": "An MP4 or a WebM. One cut here is H.264 with no sound. It has a tag and is kept by the person's device for a day, so a changed one is fetched again.",
+        "description": "An MP4 or a WebM. The device keeps it and asks with its tag before showing it again, so a changed one is seen at once and an unchanged one costs no data.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -15607,8 +16822,7 @@
           "200": {
             "description": "The clip, or with a Range header the piece asked for (206), or 304 when the one held is current.",
             "content": {
-              "video/mp4": {},
-              "video/webm": {}
+              "video/*": {}
             }
           },
           "default": {
@@ -15957,7 +17171,7 @@
         "tags": [
           "playback"
         ],
-        "summary": "The devices this server knows how to play for, to start from when an app says nothing more about itself.",
+        "summary": "The devices this server knows how to play for, to start from when an app says nothing more about itself, and the picture sizes to choose from.",
         "x-witty-auth": "user",
         "responses": {
           "200": {
@@ -18430,6 +19644,32 @@
         }
       }
     },
+    "/time": {
+      "get": {
+        "operationId": "getTime",
+        "tags": [
+          "server"
+        ],
+        "summary": "The server's clock.",
+        "description": "A player times a few of these to work out how far its own clock is from the server's, so that devices playing together stay in step. Nothing else is in the answer.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The time on the server's clock.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerTime"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/server": {
       "get": {
         "operationId": "getServer",
@@ -18895,6 +20135,7 @@
           "setup"
         ],
         "summary": "Finish first-run setup. Once finished, asking again changes nothing.",
+        "description": "Until then only administrators can sign in, and no device can ask to be let in with a code: both answer 503 with the code setup_unfinished. getFirstRun gives the address to finish at.",
         "x-witty-auth": "admin",
         "responses": {
           "200": {
@@ -21479,7 +22720,7 @@
         "tags": [
           "tasks"
         ],
-        "summary": "Pause a task, where it next waits for something. 409 when it can't be paused.",
+        "summary": "Pause a task, where it next can. A scan stops at its next file, and a conversion where it is, with every file as it was. 409 when it can't be paused.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -24811,7 +26052,8 @@
         "required": [
           "name",
           "kind",
-          "folders"
+          "folders",
+          "titles"
         ],
         "properties": {
           "name": {
@@ -24825,6 +26067,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many titles it holds."
           }
         }
       },
@@ -27243,7 +28490,12 @@
         "required": [
           "dir",
           "dropped",
-          "waiting"
+          "waiting",
+          "lost",
+          "quieted",
+          "lowDisk",
+          "maxSize",
+          "keepDays"
         ],
         "properties": {
           "dir": {
@@ -27261,6 +28513,30 @@
           "waiting": {
             "type": "integer",
             "format": "int32"
+          },
+          "lost": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lines that could not be written."
+          },
+          "quieted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lines left out while the disk was nearly full."
+          },
+          "lowDisk": {
+            "type": "boolean",
+            "description": "The disk is nearly full: only warnings and errors are written."
+          },
+          "maxSize": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most bytes of log files kept."
+          },
+          "keepDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most days of log files kept."
           }
         }
       },
@@ -27286,25 +28562,6 @@
           }
         }
       },
-      "LogTopic": {
-        "type": "object",
-        "description": "Something a module can log in more detail.",
-        "required": [
-          "id",
-          "label"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          }
-        }
-      },
       "LogModule": {
         "type": "object",
         "description": "How one module is logged, and what it wrote lately.",
@@ -27313,15 +28570,16 @@
           "topics",
           "lines",
           "warnings",
-          "errors"
+          "errors",
+          "name",
+          "version",
+          "new",
+          "missing",
+          "offers"
         ],
         "properties": {
           "id": {
             "type": "string"
-          },
-          "name": {
-            "type": "string",
-            "description": "What it is called, while it is on."
           },
           "level": {
             "type": "string",
@@ -27334,13 +28592,6 @@
             },
             "description": "The advanced options that are on."
           },
-          "offers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LogTopic"
-            },
-            "description": "The advanced options it has, while it is on."
-          },
           "lines": {
             "type": "integer",
             "format": "int64"
@@ -27352,6 +28603,48 @@
           "errors": {
             "type": "integer",
             "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "Empty for one that is not installed."
+          },
+          "new": {
+            "type": "boolean",
+            "description": "Appeared since an administrator last looked."
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "Was installed once and is not now."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogTopic"
+            },
+            "description": "The advanced options it has; topics says which are on."
+          }
+        }
+      },
+      "LogTopic": {
+        "type": "object",
+        "description": "A kind of detail that can be turned on without making the rest of a module detailed.",
+        "required": [
+          "id",
+          "label",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
           }
         }
       },
@@ -27681,6 +28974,33 @@
           },
           "audit": {
             "type": "boolean"
+          },
+          "explain": {
+            "$ref": "#/components/schemas/LogExplanation"
+          }
+        }
+      },
+      "LogExplanation": {
+        "type": "object",
+        "description": "A known failure in plain words, on warnings and errors.",
+        "required": [
+          "id",
+          "title",
+          "what",
+          "fix"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
           }
         }
       },
@@ -27690,7 +29010,8 @@
         "required": [
           "entries",
           "health",
-          "newest"
+          "newest",
+          "more"
         ],
         "properties": {
           "entries": {
@@ -27706,6 +29027,10 @@
             "type": "integer",
             "description": "The newest number in memory, to ask after with next time.",
             "format": "int64"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More lines matched than were returned."
           }
         }
       },
@@ -27773,7 +29098,9 @@
           "sanitized",
           "replaced",
           "leftOut",
-          "changed"
+          "changed",
+          "sample",
+          "scanned"
         ],
         "properties": {
           "parts": {
@@ -27806,6 +29133,18 @@
               "$ref": "#/components/schemas/BundleChanged"
             },
             "description": "A few of the newest lines that change."
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A few lines as they will read."
+          },
+          "scanned": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many lines the counts come from."
           }
         }
       },
@@ -29933,6 +31272,14 @@
           "kind": {
             "$ref": "#/components/schemas/ItemKind"
           },
+          "module": {
+            "type": "string",
+            "description": "The id of the module that said what this title is, or described it. Left out when the server did."
+          },
+          "moduleKind": {
+            "type": "string",
+            "description": "That module's own word for what the title is, such as game or cd. kind stays one of the server's own words, so this is what tells a game from a video."
+          },
           "title": {
             "type": "string"
           },
@@ -30706,6 +32053,22 @@
           },
           "grouping": {
             "$ref": "#/components/schemas/LibraryGrouping"
+          }
+        }
+      },
+      "ConversionParts": {
+        "type": "object",
+        "description": "What it was done to: every part of a title is dealt with together.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConversionFile"
+            },
+            "description": "One, or the parts of a split film in order, as they are now."
           }
         }
       },
@@ -32880,6 +34243,146 @@
           }
         }
       },
+      "WatchOffers": {
+        "type": "object",
+        "required": [
+          "region",
+          "groups"
+        ],
+        "properties": {
+          "here": {
+            "$ref": "#/components/schemas/WatchHere"
+          },
+          "region": {
+            "type": "string",
+            "description": "The region that was asked about, two letters."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchGroup"
+            },
+            "description": "What someone may already pay for first, then free, with adverts, to rent and to buy."
+          },
+          "link": {
+            "type": "string",
+            "description": "The page that lists the offers, to open in a browser."
+          },
+          "credit": {
+            "type": "string",
+            "description": "The credit the source asks for. Show it wherever the offers are."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/WatchReason"
+          }
+        }
+      },
+      "WatchReason": {
+        "type": "string",
+        "description": "Why there are no offers: the owner has listings off, there is no key for the service, the title isn't matched, or the service couldn't be asked now.",
+        "enum": [
+          "off",
+          "noKey",
+          "notMatched",
+          "unavailable"
+        ]
+      },
+      "WatchHere": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "title",
+          "copies"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "description": "The film, or the show."
+          },
+          "title": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string",
+            "description": "The best of the copies, such as 1080p or Blu-ray."
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchCopy"
+            }
+          }
+        }
+      },
+      "WatchCopy": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "sizeBytes"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "WatchGroup": {
+        "type": "object",
+        "required": [
+          "kind",
+          "services"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WatchKind"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchService"
+            }
+          }
+        }
+      },
+      "WatchKind": {
+        "type": "string",
+        "enum": [
+          "subscription",
+          "free",
+          "ads",
+          "rent",
+          "buy"
+        ]
+      },
+      "WatchService": {
+        "type": "object",
+        "required": [
+          "key",
+          "name"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string",
+            "description": "Its logo at the source."
+          }
+        }
+      },
       "ListingStatus": {
         "type": "object",
         "required": [
@@ -33087,7 +34590,7 @@
           "nothingToScan",
           "moduleOff"
         ],
-        "description": "nothingToScan is a kind of library with nothing in folders to scan, such as a radio, or one that no installed module scans. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on."
+        "description": "nothingToScan is a kind of library with nothing in folders to scan, such as a radio. A kind of library a module scans, with no such module installed, is started: the scan makes no titles and its problems say which kind of module is missing. moduleOff is a kind of library a module scans while that module is off: nothing was scanned, the items are kept as they are, and module says which one to turn on."
       },
       "ScanModule": {
         "type": "object",
@@ -37096,6 +38599,491 @@
           }
         }
       },
+      "MusicAlbumSort": {
+        "type": "string",
+        "enum": [
+          "title",
+          "artist",
+          "year",
+          "added",
+          "played"
+        ]
+      },
+      "MusicSongSort": {
+        "type": "string",
+        "enum": [
+          "title",
+          "artist",
+          "album",
+          "year",
+          "added",
+          "runtime",
+          "released",
+          "random"
+        ]
+      },
+      "MusicSongView": {
+        "type": "string",
+        "enum": [
+          "all",
+          "liked",
+          "mostPlayed",
+          "recent",
+          "added"
+        ]
+      },
+      "MusicExtraKind": {
+        "type": "string",
+        "enum": [
+          "booklet",
+          "text"
+        ]
+      },
+      "MusicSong": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryId",
+          "title",
+          "genres",
+          "addedAt",
+          "liked",
+          "playCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "albumId": {
+            "type": "string"
+          },
+          "artistId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "album": {
+            "type": "string"
+          },
+          "albumArtist": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "disc": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "liked": {
+            "type": "boolean"
+          },
+          "playCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where this account stopped, when it did."
+          },
+          "pictures": {
+            "$ref": "#/components/schemas/Pictures"
+          }
+        }
+      },
+      "MusicAlbum": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryId",
+          "title",
+          "songs",
+          "runtimeMs",
+          "addedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "artistId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "runtimeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pictures": {
+            "$ref": "#/components/schemas/Pictures"
+          }
+        }
+      },
+      "MusicArtist": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryId",
+          "name",
+          "albums",
+          "songs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "albums": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "songs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MusicSongPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicSong"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many in all. Only on the first page."
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Left out on the last page."
+          }
+        }
+      },
+      "MusicAlbumPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicAlbum"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many in all. Only on the first page."
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Left out on the last page."
+          }
+        }
+      },
+      "MusicArtistPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicArtist"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many in all. Only on the first page."
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Left out on the last page."
+          }
+        }
+      },
+      "MusicHome": {
+        "type": "object",
+        "required": [
+          "hero",
+          "albums",
+          "artists",
+          "songs",
+          "recent",
+          "albumCount",
+          "artistCount",
+          "songCount",
+          "likedCount"
+        ],
+        "properties": {
+          "hero": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicAlbum"
+            }
+          },
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicAlbum"
+            }
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicArtist"
+            }
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicSong"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicSong"
+            }
+          },
+          "albumCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artistCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "songCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "likedCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MusicLikes": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MusicFacts": {
+        "type": "object",
+        "description": "From Wikipedia, under CC BY-SA 4.0.",
+        "required": [
+          "title",
+          "bio",
+          "url"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The article, to credit it with."
+          }
+        }
+      },
+      "MusicArtistDetail": {
+        "type": "object",
+        "required": [
+          "artist",
+          "albums",
+          "topSongs",
+          "songs",
+          "genres",
+          "online"
+        ],
+        "properties": {
+          "artist": {
+            "$ref": "#/components/schemas/MusicArtist"
+          },
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicAlbum"
+            }
+          },
+          "topSongs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicSong"
+            }
+          },
+          "songs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicSong"
+            }
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "facts": {
+            "$ref": "#/components/schemas/MusicFacts"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "Whether facts are looked up online."
+          }
+        }
+      },
+      "MusicExtra": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MusicExtraKind"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MusicExtraList": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicExtra"
+            }
+          }
+        }
+      },
+      "MusicExtraText": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "MusicLoudness": {
+        "type": "object",
+        "description": "What is not known is left out.",
+        "properties": {
+          "trackGainDb": {
+            "type": "number"
+          },
+          "albumGainDb": {
+            "type": "number"
+          },
+          "trackPeak": {
+            "type": "number"
+          },
+          "albumPeak": {
+            "type": "number"
+          }
+        }
+      },
+      "MusicSongList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MusicSong"
+            }
+          }
+        }
+      },
       "NotificationKind": {
         "type": "string",
         "description": "What a notification is about. episodes: new episodes of shows you can open. recordings: a recording you set up finished or failed. scans: a library scan failed (administrators). modules: module updates (administrators). server: a new server version (administrators). messages: what a module has to say, of a kind it declares.",
@@ -38489,6 +40477,171 @@
           }
         }
       },
+      "PeopleMatch": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "hasPhoto",
+          "titles"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "hasPhoto": {
+            "type": "boolean"
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PeopleList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeopleMatch"
+            }
+          }
+        }
+      },
+      "PersonCredit": {
+        "type": "object",
+        "required": [
+          "itemId",
+          "kind",
+          "title",
+          "episodes",
+          "guest"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "character": {
+            "type": "string"
+          },
+          "job": {
+            "type": "string"
+          },
+          "episodes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "guest": {
+            "type": "boolean"
+          },
+          "pictures": {
+            "$ref": "#/components/schemas/Pictures"
+          }
+        }
+      },
+      "PersonPart": {
+        "type": "object",
+        "required": [
+          "part",
+          "titles"
+        ],
+        "properties": {
+          "part": {
+            "type": "string",
+            "description": "acting, or a crew department."
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonCredit"
+            }
+          }
+        }
+      },
+      "PersonDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "sortName",
+          "hasPhoto",
+          "ids",
+          "filmography"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortName": {
+            "type": "string"
+          },
+          "hasPhoto": {
+            "type": "boolean"
+          },
+          "birthday": {
+            "type": "string"
+          },
+          "deathday": {
+            "type": "string"
+          },
+          "birthplace": {
+            "type": "string"
+          },
+          "biography": {
+            "type": "string"
+          },
+          "knownFor": {
+            "type": "string"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonServiceId"
+            }
+          },
+          "filmography": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonPart"
+            }
+          }
+        }
+      },
+      "PersonServiceId": {
+        "type": "object",
+        "required": [
+          "service",
+          "id"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "PlaybackRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -38950,6 +41103,14 @@
           "kind": {
             "$ref": "#/components/schemas/ItemKind"
           },
+          "module": {
+            "type": "string",
+            "description": "The id of the module that said what the title is, or described it."
+          },
+          "moduleKind": {
+            "type": "string",
+            "description": "That module's own word for what the title is, such as game or cd."
+          },
           "reason": {
             "$ref": "#/components/schemas/NextReason"
           },
@@ -39116,6 +41277,13 @@
           "available": {
             "type": "boolean"
           },
+          "source": {
+            "$ref": "#/components/schemas/CanvasSource"
+          },
+          "mime": {
+            "type": "string",
+            "description": "video/mp4 or video/webm."
+          },
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
@@ -39135,6 +41303,131 @@
           "url": {
             "type": "string",
             "description": "Where the clip is, for getCanvasFile."
+          },
+          "loopStartMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Where the part to loop starts. Left out, all of it loops."
+          },
+          "loopEndMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refused": {
+            "$ref": "#/components/schemas/CanvasRefusal"
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "This device is away from home and the owner limits what is sent there. The clip is still served, but it is decoration: leave it out rather than spend the person's data on it."
+          },
+          "canMake": {
+            "type": "boolean",
+            "description": "For an administrator: this server can cut one (makeCanvas, cutCanvasFromUpload)."
+          }
+        }
+      },
+      "CanvasSource": {
+        "type": "string",
+        "description": "made was cut by this server, uploaded was sent by an administrator, beside lies beside the media, and folder was put in the metadata folder.",
+        "enum": [
+          "made",
+          "uploaded",
+          "beside",
+          "folder"
+        ]
+      },
+      "CanvasRefusal": {
+        "type": "string",
+        "description": "Why a clip that was found isn't used: tooBig is over 64 MB, tooLong over 60 seconds, and notVideo isn't an MP4 or a WebM.",
+        "enum": [
+          "tooBig",
+          "tooLong",
+          "notVideo"
+        ]
+      },
+      "CanvasLoop": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "startMs",
+          "endMs"
+        ],
+        "properties": {
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 500
+          }
+        }
+      },
+      "ItemMarkers": {
+        "type": "object",
+        "required": [
+          "segments",
+          "manual"
+        ],
+        "properties": {
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackSegment"
+            }
+          },
+          "manual": {
+            "type": "boolean",
+            "description": "Some of them were set by hand, so resetMarkers changes something."
+          }
+        }
+      },
+      "MarkersEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "segments"
+        ],
+        "properties": {
+          "segments": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/MarkerEdit"
+            }
+          }
+        }
+      },
+      "MarkerEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "startMs"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SegmentKind"
+          },
+          "startMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "endMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Left out, it runs to the end of the title."
+          },
+          "action": {
+            "$ref": "#/components/schemas/SegmentAction"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200
           }
         }
       },
@@ -39805,6 +42098,14 @@
           },
           "kind": {
             "$ref": "#/components/schemas/ItemKind"
+          },
+          "module": {
+            "type": "string",
+            "description": "The id of the module that said what the title is, or described it."
+          },
+          "moduleKind": {
+            "type": "string",
+            "description": "That module's own word for what the title is, such as game or cd."
           },
           "hasVideo": {
             "type": "boolean",
@@ -42554,6 +44855,19 @@
           }
         }
       },
+      "ServerTime": {
+        "type": "object",
+        "required": [
+          "ms"
+        ],
+        "properties": {
+          "ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds since 1970-01-01 UTC, read when the answer was made."
+          }
+        }
+      },
       "ServerInfo": {
         "type": "object",
         "required": [
@@ -42772,11 +45086,13 @@
           "pairingPin",
           "parentsPinSet",
           "ratingCountry",
+          "musicInfoOnline",
           "updateCheck",
           "hwEncoders",
           "remoteControl",
           "remoteStreaming",
           "syncplayCreate",
+          "activityViewers",
           "lanDiscovery",
           "uiLanguage",
           "ownerNotice",
@@ -42789,6 +45105,7 @@
           "saveMetadata",
           "saveWittyinfo",
           "lyricsOnline",
+          "findCredits",
           "noPoster",
           "offlineCacheGb",
           "tmdbKeySet",
@@ -42855,6 +45172,10 @@
             "type": "boolean",
             "description": "Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared."
           },
+          "findCredits": {
+            "type": "boolean",
+            "description": "Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set."
+          },
           "noPoster": {
             "$ref": "#/components/schemas/NoPosterChoice"
           },
@@ -42881,6 +45202,10 @@
             "type": "boolean",
             "description": "Whether there is a programme guide key. The key itself is never shown."
           },
+          "musicInfoOnline": {
+            "type": "boolean",
+            "description": "Whether what is known online about artists is looked up, which tells that service their names. Off unless turned on."
+          },
           "updateCheck": {
             "type": "boolean",
             "description": "Whether the server looks for new releases by itself, twice a day. Checking by hand always works."
@@ -42898,6 +45223,9 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "activityViewers": {
+            "$ref": "#/components/schemas/ActivityViewers"
           },
           "lanDiscovery": {
             "type": "boolean",
@@ -43131,6 +45459,15 @@
           "admins"
         ]
       },
+      "ActivityViewers": {
+        "type": "string",
+        "description": "Who may see what the server is doing: admins, adults (and administrators), or everyone. Only administrators pause, stop or start anything, and see what is for them alone. Anyone else sees the work on libraries they may open, and their own playbacks being converted.",
+        "enum": [
+          "admins",
+          "adults",
+          "everyone"
+        ]
+      },
       "SettingsChange": {
         "type": "object",
         "additionalProperties": false,
@@ -43191,6 +45528,10 @@
             "type": "boolean",
             "description": "Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared."
           },
+          "findCredits": {
+            "type": "boolean",
+            "description": "Whether new episodes are listened to after a scan, in the background, to find their intros and credits. On when never set."
+          },
           "noPoster": {
             "$ref": "#/components/schemas/NoPosterChoice"
           },
@@ -43225,6 +45566,9 @@
             "maxLength": 512,
             "description": "A programme guide key. Empty takes it away."
           },
+          "musicInfoOnline": {
+            "type": "boolean"
+          },
           "updateCheck": {
             "type": "boolean"
           },
@@ -43241,6 +45585,9 @@
           },
           "syncplayCreate": {
             "$ref": "#/components/schemas/SyncplayCreate"
+          },
+          "activityViewers": {
+            "$ref": "#/components/schemas/ActivityViewers"
           },
           "lanDiscovery": {
             "type": "boolean"

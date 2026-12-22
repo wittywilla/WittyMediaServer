@@ -477,11 +477,15 @@ async fn start(
         async move {
             let found = match wms_media::Tools::locate(find).await {
                 Ok(tools) => {
-                    app.enable_playback(
-                        wms_http::Playback::new(tools.clone(), transcode_dir, max_transcodes).with_all_hardware(),
-                    );
-                    if let Some(m) = &modules {
-                        module_host::transcoding(m, &app);
+                    let burst = wms_play::hls::readrate_burst_supported(&tools.ffmpeg).await;
+                    let playback = wms_http::Playback::new(tools.clone(), transcode_dir, max_transcodes);
+                    app.enable_playback(playback.with_all_hardware().with_readrate_burst(burst));
+                    // Modules' streams are made by the same engine.
+                    if let (Some(m), Some(sessions)) = (&modules, app.conversions()) {
+                        let shared = wms_modules::Transcoding { tools: tools.clone(), sessions };
+                        if let Err(error) = m.set_transcoding(shared) {
+                            tracing::error!(%error, "modules can't transcode");
+                        }
                     }
                     Some(tools)
                 }

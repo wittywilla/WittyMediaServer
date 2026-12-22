@@ -164,10 +164,11 @@ async fn a_modules_lines_reach_the_log_with_what_an_administrator_wants_of_them(
         settings.modules.into_iter().find(|m| m.id == "echo").unwrap()
     };
     let before = echo().await;
-    assert_eq!((before.name.as_deref(), before.topics.len()), (Some("Echo"), 0));
-    let offers = before.offers.unwrap();
-    let offered: Vec<_> = offers.iter().map(|t| (t.id.as_str(), t.label.as_str(), t.description.as_deref())).collect();
-    assert_eq!(offered, [("shelves", "Shelves", Some("Every shelf looked at."))]);
+    assert_eq!((before.name.as_str(), before.topics.len()), ("Echo", 0));
+    let offered: Vec<_> =
+        before.offers.iter().map(|t| (t.id.as_str(), t.label.as_str(), t.description.as_str())).collect();
+    assert_eq!(offered[0].0, "calls", "what the server offers for every module comes first");
+    assert_eq!(offered[1..], [("shelves", "Shelves", "Every shelf looked at.")]);
 
     let runs = async || {
         let task = owner.start_module_job("echo", "fails").await.unwrap();

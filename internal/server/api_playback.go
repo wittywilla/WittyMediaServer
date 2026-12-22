@@ -115,11 +115,10 @@ type playbackIntro struct {
 
 type playbackResponse struct {
 	ItemID int64 `json:"itemId"`
-	// Decision: direct | remux | transcode | audio-direct | audio-transcode | radio.
+	// Decision: direct | remux | transcode | audio-direct | audio-transcode.
 	Decision string   `json:"decision"`
 	Reasons  []string `json:"reasons"`
-	// Protocol: file (a plain file with byte ranges) | hls | adts |
-	// stream (an endless audio stream, for radio).
+	// Protocol: file (a plain file with byte ranges) | hls | adts.
 	Protocol string `json:"protocol"`
 	URL      string `json:"url,omitempty"`
 	// StreamToken is already in URL and in the track addresses; add it as
@@ -131,7 +130,7 @@ type playbackResponse struct {
 	DurationSec float64 `json:"durationSec"`
 	Container   string  `json:"container,omitempty"`
 	// Seek: native (seek in the player, anywhere) | restart (the stream is a
-	// growing remux: past what has been made, ask again with startSec) | none (live radio).
+	// growing remux: past what has been made, ask again with startSec).
 	Seek string `json:"seek"`
 	// StartAtSec: seek the player here before it starts. TimeOffsetSec: add
 	// this to the player's clock to get the position in the film.
@@ -156,13 +155,9 @@ type playbackResponse struct {
 	Segments []mediaextras.Segment `json:"segments,omitempty"`
 	// Info: what the video's .wittyinfo adds beyond the times (content filters, where to
 	// start), and whether one is in use.
-	Info *playbackInfo `json:"info,omitempty"`
-	// Stems: a song's separated parts for karaoke, ready to play (stream token included).
-	Stems  []stemView `json:"stems,omitempty"`
-	NextID *int64     `json:"nextId,omitempty"`
-	// NowPlayingURL: radio only. What the station says it is playing right now.
-	NowPlayingURL string `json:"nowPlayingUrl,omitempty"`
-	ProgressURL   string `json:"progressUrl"`
+	Stems       []stemView `json:"stems,omitempty"`
+	NextID      *int64     `json:"nextId,omitempty"`
+	ProgressURL string     `json:"progressUrl"`
 	// Chapters are named points in a video, from the file.
 	Chapters []chapter `json:"chapters,omitempty"`
 	// Explain says in words how it plays and why, for the player's information.
@@ -402,8 +397,6 @@ func (s *Server) handlePlayback(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case it.Kind == "audio":
 		s.playbackAudio(r, it, p, b, &out)
-	case it.Kind == "radio":
-		s.playbackRadio(r, it, &out)
 	case it.Kind == "video":
 		if err := s.playbackVideo(r, it, p, b, &out); err != nil {
 			code := 500
@@ -440,13 +433,6 @@ func (s *Server) playbackAudio(r *http.Request, it *library.Item, p playback.Pro
 	// container is judged by the codec alone, as apps that open anything do.
 	direct := library.PlaysDirect(it) && slices.Contains(p.AudioCodecs, it.VideoCodec)
 	switch {
-	case it.VideoCodec == "midi":
-		// Made once on the server, and then a plain FLAC file: seeking just works.
-		out.Decision = "audio-transcode"
-		out.Reasons = append(out.Reasons, playback.ReasonAudioCodec)
-		if b.StartSec != nil {
-			out.StartAtSec = *b.StartSec
-		}
 	case !direct || b.ForceTranscode:
 		u += "?transcode=1"
 		out.Decision, out.Protocol, out.Seek = "audio-transcode", "adts", "restart"
@@ -461,9 +447,6 @@ func (s *Server) playbackAudio(r *http.Request, it *library.Item, p playback.Pro
 		}
 	}
 	out.URL = withStream(u, out.StreamToken)
-	if stems := s.stemsOf(r.Context(), it); len(stems) > 0 {
-		out.Stems = stemViews(it, stems, out.StreamToken)
-	}
 	ex := playback.ExplainAudio(out.Decision == "audio-direct", container, it.VideoCodec)
 	out.Explain = &ex
 	s.Log.InfoContext(r.Context(), "playback started", "cat", "playback", "item", it.ID, "title", it.Title, "profile", p.ID, "mode", out.Decision, "codec", it.VideoCodec)

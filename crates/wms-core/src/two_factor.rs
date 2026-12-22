@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{Core, Error, Role, Settings, Viewer, accounts, accounts::name_key, happened::end_sessions, now};
+use crate::{Core, Error, Role, Settings, Turn, Viewer, accounts, accounts::name_key, happened::end_sessions, now};
 
 /// Seconds a code lasts.
 const STEP: i64 = 30;
@@ -197,7 +197,7 @@ impl Core {
             return Err(Error::CodeNeeded);
         }
         self.inner.guessing.begin(address, Some(&key))?;
-        if !self.inner.passwords.check(password, stored).await? {
+        if !self.inner.passwords.check(Turn::SignedIn, password, stored).await? {
             tracing::warn!(account, %address, "a confirmation was refused");
             return Err(Error::WrongPassword);
         }

@@ -57,7 +57,7 @@ pub use first_run::{FirstRun, SetupStep, StepOutcome};
 pub use happened::Happened;
 pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
-pub use looks::{Choice, Chosen, Logo, MOST_LOGO, MOST_THEMES, ThemeKept};
+pub use looks::{Choice, Chosen, MOST_THEMES, ThemeKept};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pagestore::{MOST_PAGE, NEVER_SAVED, PageHead, PageToSave, PageVersion};
 pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Proof, code_keys, prove};
@@ -69,19 +69,21 @@ pub use prefs::{Acknowledged, INTERFACE, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{
-    LyricsKeys, MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen,
-    SyncplayCreate, follow_time_zone,
+    ActivityViewers, LyricsKeys, MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange,
+    SignInScreen, SyncplayCreate, follow_time_zone,
 };
 pub use setup::temporary_password;
 pub use stream::{STREAM_LIFETIME, media_path};
-pub use tasks::{Again, HISTORY_PAGE, Job, Progress, Showing, Task, TaskQuery, TaskSpec, TaskState, Unfinished};
+pub use tasks::{
+    Again, HISTORY_PAGE, Job, Pauses, Progress, Showing, Task, TaskQuery, TaskSpec, TaskState, Unfinished,
+};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use views::{MOST_VIEWS, SavedView, VIEW_KEYS, ViewChange, ViewDraft};
 pub use wms_db::Db;
 
 use guessing::Guessing;
 pub use guessing::Lockout;
-use password::Passwords;
+use password::{Passwords, Turn};
 
 /// Why something can't be done. Each has words fit to show.
 #[derive(Debug, thiserror::Error)]
@@ -116,6 +118,9 @@ pub enum Error {
         /// How long to wait.
         wait: std::time::Duration,
     },
+    /// Too many passwords are waiting to be checked.
+    #[error("Too many are signing in at once. Try again in a moment.")]
+    Busy,
     /// This person may not do that.
     #[error("{0}")]
     NotAllowed(&'static str),
@@ -128,6 +133,9 @@ pub enum Error {
     /// It clashes with how things are.
     #[error("{0}")]
     Conflict(&'static str),
+    /// First-run setup isn't finished, so only its administrator gets in.
+    #[error("This server isn't set up yet. Its owner finishes setup in a web browser first.")]
+    SetupUnfinished,
     /// A value can't be used.
     #[error("{message}")]
     Invalid {
@@ -222,7 +230,7 @@ impl Core {
         Ok(Core {
             inner: Arc::new(Inner {
                 db,
-                passwords: Passwords::new().await?,
+                passwords: Passwords::new(),
                 guessing: Guessing::default(),
                 links: Guessing::default(),
                 hub: events::Hub::new(token(6)?),

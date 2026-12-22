@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/wittywilla/wittymediaserver/internal/ffmpeg"
@@ -101,19 +100,11 @@ func (s *Server) handleAudioStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "not found")
 		return
 	}
-	if strings.HasPrefix(it.Path, "http://") || strings.HasPrefix(it.Path, "https://") {
-		s.proxyEpisode(w, r, it) // a podcast episode that was not downloaded
-		return
-	}
 	if !s.Store.LibraryFile(r.Context(), it.Path) {
 		writeErr(w, 404, "not found")
 		return
 	}
 	w = s.capWriter(w, r)
-	if it.VideoCodec == "midi" {
-		s.streamMIDI(w, r, it)
-		return
-	}
 	if library.PlaysDirect(it) && !qBool(r, "transcode") {
 		f, st, err := s.Store.OpenLibraryFile(r.Context(), it.Path)
 		if err != nil {
@@ -167,26 +158,4 @@ func audioType(it *library.Item) string {
 		m = mediatypes.MIME(it.Path)
 	}
 	return m
-}
-
-// streamMIDI sends the sound the server's synthesiser makes of a MIDI file. It's made
-// once, and then it's a plain file.
-func (s *Server) streamMIDI(w http.ResponseWriter, r *http.Request, it *library.Item) {
-	select {
-	case s.audioSlots <- struct{}{}:
-	default:
-		w.Header().Set("Retry-After", "5")
-		writeErr(w, 503, "the server is busy with other streams")
-		return
-	}
-	p, err := s.Scanner.MIDIAudio(r.Context(), it)
-	<-s.audioSlots
-	if err != nil {
-		s.Log.WarnContext(r.Context(), "could not play a MIDI file", "cat", "playback", "item", it.ID, "err", err)
-		writeErr(w, 422, "this MIDI file can't be played")
-		return
-	}
-	w.Header().Set("Content-Type", "audio/flac")
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	http.ServeFile(w, r, p)
 }

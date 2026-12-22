@@ -1210,23 +1210,33 @@ impl<T: Transport> Client<T> {
     }
 
     /// Put the original of a converted file back.
-    pub async fn undo_conversion(&self, file_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::POST, path(&["libtranscode", "files", file_id, "undo"])?, None::<&()>).await
+    pub async fn undo_conversion(&self, file_id: &str) -> Result<ConversionParts, Error> {
+        self.send(Method::POST, path(&["libtranscode", "files", file_id, "undo"])?, None::<&()>).await
     }
 
     /// Use the converted copy in place of the original it lies beside.
-    pub async fn use_converted_copy(&self, file_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::POST, path(&["libtranscode", "files", file_id, "use-copy"])?, None::<&()>).await
+    pub async fn use_converted_copy(&self, file_id: &str) -> Result<ConversionParts, Error> {
+        self.send(Method::POST, path(&["libtranscode", "files", file_id, "use-copy"])?, None::<&()>).await
     }
 
     /// Delete the original a conversion kept, or the copy that waits beside its original.
-    pub async fn delete_conversion_leftover(&self, file_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["libtranscode", "files", file_id, "leftover"])?, None::<&()>).await
+    pub async fn delete_conversion_leftover(&self, file_id: &str) -> Result<ConversionParts, Error> {
+        self.send(Method::DELETE, path(&["libtranscode", "files", file_id, "leftover"])?, None::<&()>).await
     }
 
     /// Whether streaming listings are on, for which region, and which services list titles here.
     pub async fn get_listings(&self) -> Result<ListingStatus, Error> {
         self.send(Method::GET, path(&["listings", "status"])?, None::<&()>).await
+    }
+
+    /// Where a title can be watched: its copies here, and the services that have it.
+    pub async fn get_watch_offers(&self, item_id: &str, query: &GetWatchOffersQuery) -> Result<WatchOffers, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "watch-offers"])?, query)?, None::<&()>).await
+    }
+
+    /// Where a title that may not be here can be watched, by its TMDB number.
+    pub async fn find_watch_offers(&self, query: &FindWatchOffersQuery) -> Result<WatchOffers, Error> {
+        self.send(Method::GET, with_query(path(&["listings", "offers"])?, query)?, None::<&()>).await
     }
 
     /// Turn streaming listings on or off, or change the region.
@@ -2144,6 +2154,69 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, with_query(path(&["modules", module_id, "settings"])?, query)?, Some(body)).await
     }
 
+    /// Albums, filtered and sorted.
+    pub async fn list_music_albums(&self, query: &ListMusicAlbumsQuery) -> Result<MusicAlbumPage, Error> {
+        self.send(Method::GET, with_query(path(&["music", "albums"])?, query)?, None::<&()>).await
+    }
+
+    /// Artists, by name.
+    pub async fn list_music_artists(&self, query: &ListMusicArtistsQuery) -> Result<MusicArtistPage, Error> {
+        self.send(Method::GET, with_query(path(&["music", "artists"])?, query)?, None::<&()>).await
+    }
+
+    /// Songs of an album, an artist, a view or everything, a page at a time.
+    pub async fn list_music_songs(&self, query: &ListMusicSongsQuery) -> Result<MusicSongPage, Error> {
+        self.send(Method::GET, with_query(path(&["music", "songs"])?, query)?, None::<&()>).await
+    }
+
+    /// The music front page: its shelves and counts.
+    pub async fn get_music_home(&self, query: &GetMusicHomeQuery) -> Result<MusicHome, Error> {
+        self.send(Method::GET, with_query(path(&["music", "home"])?, query)?, None::<&()>).await
+    }
+
+    /// The ids of the songs this account likes, newest first.
+    pub async fn list_liked_songs(&self, query: &ListLikedSongsQuery) -> Result<MusicLikes, Error> {
+        self.send(Method::GET, with_query(path(&["music", "likes"])?, query)?, None::<&()>).await
+    }
+
+    /// An artist's page.
+    pub async fn get_music_artist(&self, artist_id: &str) -> Result<MusicArtistDetail, Error> {
+        self.send(Method::GET, path(&["music", "artists", artist_id])?, None::<&()>).await
+    }
+
+    /// An artist's picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_music_artist_photo_path(
+        &self,
+        artist_id: &str,
+        query: &GetMusicArtistPhotoQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["music", "artists", artist_id, "photo"])?, query)
+    }
+
+    /// Booklets and notes kept beside a song.
+    pub async fn list_song_extras(&self, song_id: &str) -> Result<MusicExtraList, Error> {
+        self.send(Method::GET, path(&["music", "songs", song_id, "extras"])?, None::<&()>).await
+    }
+
+    /// One of those files.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_song_extra_path(&self, song_id: &str, query: &GetSongExtraQuery) -> Result<String, Error> {
+        with_query(path(&["music", "songs", song_id, "extras", "file"])?, query)
+    }
+
+    /// How to play a song at the same level as others.
+    pub async fn get_song_loudness(&self, song_id: &str) -> Result<MusicLoudness, Error> {
+        self.send(Method::GET, path(&["music", "songs", song_id, "loudness"])?, None::<&()>).await
+    }
+
+    /// A song and others like it.
+    pub async fn get_song_radio(&self, song_id: &str, query: &GetSongRadioQuery) -> Result<MusicSongList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "songs", song_id, "radio"])?, query)?, None::<&()>).await
+    }
+
     /// Your notifications, the newest first, with how many you haven't read.
     pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
         self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await
@@ -2289,6 +2362,23 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["p2p", "attempts"])?, query)?, None::<&()>).await
     }
 
+    /// Find people in the cast and crew by name.
+    pub async fn search_people(&self, query: &SearchPeopleQuery) -> Result<PeopleList, Error> {
+        self.send(Method::GET, with_query(path(&["people"])?, query)?, None::<&()>).await
+    }
+
+    /// A person and what they were in.
+    pub async fn get_person(&self, person_id: &str) -> Result<PersonDetail, Error> {
+        self.send(Method::GET, path(&["people", person_id])?, None::<&()>).await
+    }
+
+    /// A person's picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_person_photo_path(&self, person_id: &str, query: &GetPersonPhotoQuery) -> Result<String, Error> {
+        with_query(path(&["people", person_id, "photo"])?, query)
+    }
+
     /// Say what this device can play, and get the best way to play the title on it.
     pub async fn start_playback(&self, item_id: &str, body: &PlaybackRequest) -> Result<Playback, Error> {
         self.send(Method::POST, path(&["items", item_id, "playback"])?, Some(body)).await
@@ -2304,9 +2394,56 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["items", item_id, "canvas"])?, Some(body)).await
     }
 
-    /// Remove the canvas cut here for a title. A file beside the media is never removed.
+    /// Remove the canvas this server keeps for a title, made or uploaded.
     pub async fn delete_canvas(&self, item_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "canvas"])?, None::<&()>).await
+    }
+
+    /// Give a title a canvas of your own, an MP4 or WebM of at most 30 MB and 60 seconds.
+    pub async fn upload_canvas(&self, item_id: &str, content_type: &str, body: bytes::Bytes) -> Result<Canvas, Error> {
+        self.upload(Method::PUT, path(&["items", item_id, "canvas"])?, content_type, body).await
+    }
+
+    /// Cut a canvas from a video that is sent, as a task that can be watched and cancelled.
+    pub async fn cut_canvas_from_upload(
+        &self,
+        item_id: &str,
+        query: &CutCanvasFromUploadQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<Task, Error> {
+        self.upload(
+            Method::POST,
+            with_query(path(&["items", item_id, "canvas", "source"])?, query)?,
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    /// Set the part of a title's canvas that loops.
+    pub async fn set_canvas_loop(&self, item_id: &str, body: &CanvasLoop) -> Result<Canvas, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "canvas", "loop"])?, Some(body)).await
+    }
+
+    /// Loop all of a title's canvas again.
+    pub async fn clear_canvas_loop(&self, item_id: &str) -> Result<Canvas, Error> {
+        self.send(Method::DELETE, path(&["items", item_id, "canvas", "loop"])?, None::<&()>).await
+    }
+
+    /// Where a title's intro, recap, credits, adverts and other marked parts are.
+    pub async fn get_markers(&self, item_id: &str) -> Result<ItemMarkers, Error> {
+        self.send(Method::GET, path(&["items", item_id, "markers"])?, None::<&()>).await
+    }
+
+    /// Mark a title's parts by hand, in place of what was set by hand before.
+    pub async fn set_markers(&self, item_id: &str, body: &MarkersEdit) -> Result<ItemMarkers, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "markers"])?, Some(body)).await
+    }
+
+    /// Forget what was marked by hand, so the title's other sources speak again.
+    pub async fn reset_markers(&self, item_id: &str) -> Result<ItemMarkers, Error> {
+        self.send(Method::DELETE, path(&["items", item_id, "markers"])?, None::<&()>).await
     }
 
     /// The canvas clip, in pieces when a Range header asks for them.
@@ -2380,7 +2517,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["playbacks", playback_id, "work"])?, None::<&()>).await
     }
 
-    /// The devices this server knows how to play for, to start from when an app says nothing more about itself.
+    /// The devices this server knows how to play for, to start from when an app says nothing more about itself, and the picture sizes to choose from.
     pub async fn list_playback_profiles(&self) -> Result<PlaybackProfiles, Error> {
         self.send(Method::GET, path(&["playback", "profiles"])?, None::<&()>).await
     }
@@ -2760,6 +2897,11 @@ impl<T: Transport> Client<T> {
     /// Whether the server is up.
     pub async fn get_health(&self) -> Result<Health, Error> {
         self.send(Method::GET, path(&["health"])?, None::<&()>).await
+    }
+
+    /// The server's clock.
+    pub async fn get_time(&self) -> Result<ServerTime, Error> {
+        self.send(Method::GET, path(&["time"])?, None::<&()>).await
     }
 
     /// What this server is. The first thing an app asks.
@@ -3236,7 +3378,7 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
     }
 
-    /// Pause a task, where it next waits for something. 409 when it can't be paused.
+    /// Pause a task, where it next can. A scan stops at its next file, and a conversion where it is, with every file as it was. 409 when it can't be paused.
     pub async fn pause_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::POST, path(&["tasks", task_id, "pause"])?, None::<&()>).await
     }

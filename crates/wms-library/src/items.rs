@@ -5,15 +5,11 @@
 //! for it by id finds nothing.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use wms_core::{Columns, Limits, Refused, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, ToSql, params_from_iter, types::Value};
 
-use wms_scan::music::{MAX_CANVAS_SIDECAR, canvas_candidates};
-
-use crate::describe::run::show_dir_of;
 use crate::{Error, Library};
 
 /// What an item is.
@@ -171,6 +167,10 @@ pub struct Item {
     pub network: Option<String>,
     /// A book's file format.
     pub format: Option<String>,
+    /// The module that said what it is, or described it. None: the server did.
+    pub module: Option<String>,
+    /// That module's own word for what it is, such as `game` or `cd`. The kind stays the server's word.
+    pub module_kind: Option<String>,
 }
 
 /// How a list is sorted.
@@ -212,6 +212,10 @@ pub struct Query {
     pub search: Option<String>,
     /// Only these kinds.
     pub kinds: Vec<ItemKind>,
+    /// Only what this module said what it is, or described.
+    pub module: Option<String>,
+    /// Only what a module calls this, such as `game`.
+    pub module_kind: Option<String>,
     /// The order.
     pub sort: Sort,
     /// Reversed.
@@ -238,7 +242,7 @@ pub(crate) const COLUMNS: &str = "i.id, i.library_id, i.parent_id, i.kind, i.tit
     (SELECT group_concat(role) FROM item_pictures p WHERE p.item_id = i.id), \
     i.tagline, i.artist, i.album_artist, i.album, i.studios, i.disc_number, \
     CAST(json_extract(i.extra, '$.width') AS INTEGER), CAST(json_extract(i.extra, '$.height') AS INTEGER), json_extract(i.extra, '$.network'), \
-    json_extract(i.extra, '$.format')";
+    json_extract(i.extra, '$.format'), i.identified_by, json_extract(i.extra, '$.moduleKind')";
 
 fn json<T: for<'de> Deserialize<'de> + Default>(text: Option<String>) -> T {
     text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -276,6 +280,8 @@ pub(crate) fn item(r: &Row<'_>) -> wms_db::rusqlite::Result<Item> {
         height: r.get(25)?,
         network: r.get(26)?,
         format: r.get(27)?,
+        module: r.get(28)?,
+        module_kind: r.get(29)?,
     })
 }
 
@@ -285,12 +291,15 @@ pub(crate) const FROM: &str = "items i LEFT JOIN items p ON p.id = i.parent_id L
 
 /// Where the viewer's limits find what they look at, over [`FROM`]. A title is limited by what holds it too: an
 /// episode of a show rated 15 is rated 15 whatever the episode says, and it has its show's genres.
-const LIMIT_COLUMNS: Columns<'static> = Columns {
+pub(crate) const LIMIT_COLUMNS: Columns<'static> = Columns {
     item: "CASE WHEN i.kind = 'show' THEN NULL ELSE i.id END",
     show: "CASE WHEN i.kind = 'show' THEN i.id WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END",
     library: "i.library_id",
-    // As MediaKind::of has it; an extra is of the kind of what holds it.
-    kind: "CASE WHEN i.kind IN ('show', 'season', 'episode') \
+    // As MediaKind::of has it; an extra is of the kind of what holds it. A game is what a module calls one, and
+    // everything in a games library, so that what is left there when its module is off or gone stays a game.
+    kind: "CASE WHEN json_extract(i.extra, '$.moduleKind') = 'game' \
+             OR i.library_id IN (SELECT id FROM libraries WHERE kind = 'games') THEN 'game' \
+           WHEN i.kind IN ('show', 'season', 'episode') \
              OR (i.kind = 'extra' AND p.kind IN ('show', 'season', 'episode')) THEN 'tv' \
            WHEN i.kind IN ('artist', 'album', 'track') \
              OR (i.kind = 'extra' AND p.kind IN ('artist', 'album', 'track')) THEN 'music' \
@@ -309,6 +318,10 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
 pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
     limits_of(&viewer.limits)
 }
+
+/// An item's kind as modules are told it, over an `items` called `i`: the word of the module that identified it when it
+/// has one, so that a module meets its own kinds, and else the server's.
+pub(crate) const TOLD_KIND: &str = "coalesce(nullif(json_extract(i.extra, '$.moduleKind'), ''), i.kind)";
 
 /// Someone's limits as SQL over [`FROM`], with its values.
 pub(crate) fn limits_of(limits: &Limits) -> (String, Vec<Value>) {
@@ -408,6 +421,14 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
         let marks = vec!["?"; query.kinds.len()].join(", ");
         filters.push(format!("i.kind IN ({marks})"));
         args.extend(query.kinds.iter().map(|k| Value::Text(k.word().to_owned())));
+    }
+    if let Some(module) = &query.module {
+        filters.push("i.identified_by = ?".into());
+        args.push(Value::Text(module.clone()));
+    }
+    if let Some(word) = &query.module_kind {
+        filters.push("json_extract(i.extra, '$.moduleKind') = ?".into());
+        args.push(Value::Text(word.clone()));
     }
     let base = filters.join(" AND ");
     let total: i64 =
@@ -709,6 +730,8 @@ pub struct ItemPicture {
     pub location: String,
     /// The role it was kept as (a backdrop that falls back to the poster says `poster`).
     pub role: String,
+    /// Whether it is inside the file at `location`, a song, and has to be taken out of it ([`crate::song_cover`]).
+    pub embedded: bool,
 }
 
 /// The file a title is played from, for taking a frame of it.
@@ -780,55 +803,6 @@ impl Library {
             .await
     }
 
-    /// The canvas lying beside the media of a title the viewer may see (LIB-104): the first of the usual names that is
-    /// a file, no bigger than a canvas may be, and inside the library's folders as the disk has them now.
-    pub async fn canvas_beside(&self, viewer: &Viewer, id: i64) -> Result<Option<PathBuf>, Error> {
-        let viewer = viewer.clone();
-        let found = self
-            .db
-            .read(move |c| {
-                let item = get(c, &viewer, id)?;
-                let media: Option<String> = c
-                    .query_row(
-                        "SELECT path FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part LIMIT 1",
-                        [id],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(media) = media else { return Ok::<_, Error>(None) };
-                let mut roots: Vec<PathBuf> = Vec::new();
-                let mut q = c.prepare("SELECT path FROM library_folders WHERE library_id = ?1")?;
-                for r in q.query_map([item.library_id], |r| r.get::<_, String>(0))? {
-                    roots.push(PathBuf::from(r?));
-                }
-                // An episode may also have its show's.
-                let show: Option<(i64, String)> = c
-                    .query_row(
-                        "SELECT s.id, s.key FROM items e JOIN items p ON p.id = e.parent_id
-                         JOIN items s ON s.id = p.parent_id WHERE e.id = ?1 AND e.kind = 'episode'",
-                        [id],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )
-                    .optional()?;
-                let show_dir = match show {
-                    Some((show, key)) => show_dir_of(c, show, &key, &roots)?,
-                    None => None,
-                };
-                Ok(Some((PathBuf::from(media), show_dir, roots)))
-            })
-            .await?;
-        let Some((media, show_dir, roots)) = found else { return Ok(None) };
-        let looked = tokio::task::spawn_blocking(move || {
-            let roots: Vec<PathBuf> = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).collect();
-            canvas_candidates(&media, media.is_dir(), show_dir.as_deref()).into_iter().find(|path| {
-                *path != media
-                    && std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_CANVAS_SIDECAR)
-                    && std::fs::canonicalize(path).is_ok_and(|real| roots.iter().any(|r| real.starts_with(r)))
-            })
-        });
-        Ok(looked.await.ok().flatten())
-    }
-
     /// A picture of a title the viewer may see, by role (`poster`, `backdrop`, `logo` or `thumbnail`). A backdrop
     /// falls back to the poster, as the first server did. One beside the media is given only when it lies inside the
     /// library's own folders. Nothing for a title the viewer may not see, as for one with no such picture.
@@ -851,21 +825,22 @@ impl Library {
                     roots.push(r?);
                 }
                 for want in wanted {
-                    let found: Option<String> = c
+                    let found: Option<(String, String)> = c
                         .query_row(
-                            "SELECT location FROM item_pictures WHERE item_id = ?1 AND role = ?2",
+                            "SELECT location, source FROM item_pictures WHERE item_id = ?1 AND role = ?2",
                             wms_db::rusqlite::params![id, want],
-                            |r| r.get(0),
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
                         .optional()?;
-                    let Some(location) = found else { continue };
+                    let Some((location, source)) = found else { continue };
                     // Inside the library's folders as the disk has them now: a link out of them leads nowhere.
                     let inside = location.starts_with("cache:")
                         || std::fs::canonicalize(&location).is_ok_and(|real| {
                             roots.iter().any(|root| std::fs::canonicalize(root).is_ok_and(|r| real.starts_with(r)))
                         });
                     if inside {
-                        return Ok(Some(ItemPicture { location, role: (*want).to_owned() }));
+                        let embedded = source == "embedded" && !location.starts_with("cache:");
+                        return Ok(Some(ItemPicture { location, role: (*want).to_owned(), embedded }));
                     }
                 }
                 Ok(None)
@@ -915,8 +890,13 @@ mod tests {
     #[test]
     fn the_kind_a_limit_looks_at_is_the_cores() {
         let c = Connection::open_in_memory().expect("a database");
-        c.execute_batch("CREATE TABLE items (id INTEGER PRIMARY KEY, parent_id INTEGER, kind TEXT NOT NULL);")
-            .expect("a table");
+        c.execute_batch(
+            "CREATE TABLE libraries (id INTEGER PRIMARY KEY, kind TEXT NOT NULL);
+             INSERT INTO libraries VALUES (1, 'movies'), (2, 'games');
+             CREATE TABLE items (id INTEGER PRIMARY KEY, library_id INTEGER NOT NULL DEFAULT 1, parent_id INTEGER,
+               kind TEXT NOT NULL, extra TEXT);",
+        )
+        .expect("tables");
         let kind_of = |id: i64| -> String {
             let sql = format!("SELECT {} FROM {FROM} WHERE i.id = ?1", LIMIT_COLUMNS.kind);
             c.query_row(&sql, [id], |r| r.get(0)).expect("a kind")
@@ -933,6 +913,17 @@ mod tests {
                 _ => MediaKind::Film,
             };
             assert_eq!(kind_of(c.last_insert_rowid()), held.as_str(), "an extra of a {}", kind.word());
+        }
+        // A game is what a module calls one, wherever it is, and whatever is in a games library.
+        for (library, extra, kind) in [
+            (1, r#"{"moduleKind":"game"}"#, MediaKind::Game),
+            (1, r#"{"moduleKind":"dvd-iso"}"#, MediaKind::Film),
+            (2, r#"{"moduleKind":"rom"}"#, MediaKind::Game),
+            (2, "{}", MediaKind::Game),
+        ] {
+            c.execute("INSERT INTO items (library_id, kind, extra) VALUES (?1, 'video', ?2)", (library, extra))
+                .expect("a row");
+            assert_eq!(kind_of(c.last_insert_rowid()), kind.as_str(), "{extra} in library {library}");
         }
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! How the apps look: looks, themes, colours, where the frame's regions go, the server's logo and the setup preview.
+//! How the apps look: looks, themes, colours, where the frame's regions go and the setup preview.
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};

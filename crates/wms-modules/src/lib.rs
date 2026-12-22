@@ -1159,7 +1159,19 @@ impl Modules {
         let p = m.processes.get(name).ok_or_else(off)?;
         let within = calls::timeout(op).unwrap_or(ROUTE_TIME);
         let asked = asked(&self.0, id, &m, person, came, name, within);
-        calls::forward(p.acquire().await?, &asked, r).await
+        // "Every call" in the log settings: without it, this line costs a level check.
+        let (method, path, began) = (r.method().clone(), r.uri().path().to_owned(), std::time::Instant::now());
+        let answer = calls::forward(p.acquire().await?, &asked, r).await;
+        tracing::debug!(
+            module = id,
+            topic = "calls",
+            %method,
+            path,
+            status = answer.as_ref().map_or_else(|p| p.status, |a| a.status().as_u16()),
+            took_ms = began.elapsed().as_millis() as u64,
+            "a call to the module"
+        );
+        answer
     }
 }
 

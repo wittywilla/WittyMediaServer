@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, typ
 use serde_json::Value;
 use wms_core::Limits;
 
-use crate::{ChangedItem, Error, ItemChange, Library, items, search};
+use crate::{ChangedItem, Error, ItemChange, Library, items, items::TOLD_KIND, search};
 
 /// Where module fields are kept in an item's `extra`.
 const FIELDS: &str = "fields";
@@ -138,7 +138,8 @@ fn json<T: for<'de> serde::Deserialize<'de> + Default>(text: &str) -> T {
     serde_json::from_str(text).unwrap_or_default()
 }
 
-const COLUMNS: &str = "i.id, i.library_id, i.kind, i.title, i.sort_title, i.year, i.parent_id, i.added_at, \
+/// What [`told`] reads. `{TOLD_KIND}` is put in by [`list`].
+const COLUMNS: &str = "i.id, i.library_id, {TOLD_KIND}, i.title, i.sort_title, i.year, i.parent_id, i.added_at, \
     i.updated_at, i.tags, i.extra, i.play_route, i.identified_by, i.missing, i.genres, i.studios, i.released, \
     i.content_rating, i.min_age, i.rating, i.runtime_ms, i.ids, i.number, i.number_end, \
     CASE WHEN p.kind = 'season' THEN p.number END, \
@@ -201,7 +202,7 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
         args.push(Sql::Integer(library));
     }
     if let Some(kind) = &asked.kind {
-        filters.push("i.kind = ?".into());
+        filters.push(format!("{TOLD_KIND} = ?"));
         args.push(Sql::Text(kind.clone()));
     }
     if let Some(words) = asked.words.as_deref().filter(|w| !w.trim().is_empty()) {
@@ -214,7 +215,8 @@ fn list(c: &Connection, asked: &Asked) -> Result<Vec<Told>, Error> {
         args.push(Sql::Integer(after));
     }
     args.push(Sql::Integer(i64::try_from(asked.limit).unwrap_or(i64::MAX)));
-    let sql = format!("SELECT {COLUMNS} FROM {} WHERE {} ORDER BY i.id LIMIT ?", items::FROM, filters.join(" AND "));
+    let columns = COLUMNS.replace("{TOLD_KIND}", TOLD_KIND);
+    let sql = format!("SELECT {columns} FROM {} WHERE {} ORDER BY i.id LIMIT ?", items::FROM, filters.join(" AND "));
     let mut all: Vec<Told> =
         c.prepare_cached(&sql)?.query_map(params_from_iter(&args), told)?.collect::<Result<_, _>>()?;
     let mut files =
@@ -374,8 +376,8 @@ impl Library {
     /// Takes one item out of its library, with what it holds. Files stay.
     pub async fn take_out(&self, id: i64) -> Result<(), Error> {
         let write = move |tx: &Connection| -> Result<(i64, String), Error> {
-            let sql = "SELECT library_id, kind FROM items WHERE id = ?1";
-            let it = tx.prepare_cached(sql)?.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+            let sql = format!("SELECT i.library_id, {TOLD_KIND} FROM items i WHERE i.id = ?1");
+            let it = tx.prepare_cached(&sql)?.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
             take_out(tx, &[id])?;
             it.ok_or(Error::NotFound)
         };

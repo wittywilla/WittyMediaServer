@@ -166,7 +166,7 @@ async fn every_route_is_for_administrators_only() {
     let storage = StorageCheck { targets: vec!["data".into()], read_test: None, write_test: None, walk: None };
     assert_eq!(code(bea.check_storage(&storage).await), "forbidden");
     assert_eq!(code(bea.check_disc(&disc(&dvd, false, false)).await), "forbidden");
-    let discs = ListFolderQuery { path: Some(text(&dvd)), discs: Some(true) };
+    let discs = ListFolderQuery { path: Some(text(&dvd)), discs: Some(true), hidden: None };
     assert_eq!(code(bea.list_folder(&discs).await), "forbidden");
 
     let text_path = format!("/api/v2/diagnoser/jobs/{id}/report/text");
@@ -203,7 +203,10 @@ async fn browsing_marks_discs_and_images_anywhere_and_refuses_what_list_folder_r
     std::fs::write(root_path.join("songs.cue"), "FILE").unwrap();
     std::fs::write(root_path.join("notes.txt"), "x").unwrap();
 
-    let found = owner.list_folder(&ListFolderQuery { path: Some(text(&root_path)), discs: Some(true) }).await.unwrap();
+    let found = owner
+        .list_folder(&ListFolderQuery { path: Some(text(&root_path)), discs: Some(true), hidden: None })
+        .await
+        .unwrap();
     assert_eq!(found.path, text(&root_path));
     let entries: Vec<_> = found.entries.iter().map(|e| (e.name.as_str(), e.dir, e.disc, e.size)).collect();
     assert_eq!(
@@ -217,17 +220,18 @@ async fn browsing_marks_discs_and_images_anywhere_and_refuses_what_list_folder_r
         ]
     );
     let inside = owner
-        .list_folder(&ListFolderQuery { path: Some(text(&root_path.join("Trip"))), discs: Some(true) })
+        .list_folder(&ListFolderQuery { path: Some(text(&root_path.join("Trip"))), discs: Some(true), hidden: None })
         .await
         .unwrap();
     assert_eq!(inside.entries[0].disc, Some(DiscShape::Dvd));
     // Without discs, nothing is marked.
-    let plain = owner.list_folder(&ListFolderQuery { path: Some(text(&root_path)), discs: None }).await.unwrap();
+    let plain =
+        owner.list_folder(&ListFolderQuery { path: Some(text(&root_path)), discs: None, hidden: None }).await.unwrap();
     assert!(plain.entries.iter().all(|e| e.disc.is_none() && e.size.is_none()));
     assert!(plain.entries.iter().any(|e| e.name == "notes.txt"));
 
     // The same refusals as listFolder's.
-    let at = |path: String| ListFolderQuery { path: Some(path), discs: Some(true) };
+    let at = |path: String| ListFolderQuery { path: Some(path), discs: Some(true), hidden: None };
     assert_eq!(code(owner.list_folder(&at("some/where".into())).await), "invalid");
     assert_eq!(code(owner.list_folder(&at(text(&root_path.join("missing")))).await), "not_found");
     assert_eq!(code(owner.list_folder(&at(text(&root_path.join("notes.txt")))).await), "invalid");

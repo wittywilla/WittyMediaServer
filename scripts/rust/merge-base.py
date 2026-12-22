@@ -216,11 +216,11 @@ def merge_page(old, ours, theirs):
     return line_merge(old, ours, theirs)
 
 
-KINDS = {"parity-rows": merge_parity, "go-map": merge_map, "plan-page": merge_page,
-         "made": lambda old, ours, theirs: (theirs, True)}
+KINDS = {"parity-rows": merge_parity, "go-map": merge_map, "plan-page": merge_page}
 MADE = ["Cargo.lock", "crates/witty-client-api/src/calls.generated.rs",
         "crates/witty-client-api/src/types.generated.rs", "crates/wms-api/src/contract.generated.json",
         "crates/wms-api/src/server.generated.rs", "crates/wms-diag/data/libraries.json",
+        "crates/wms-diag/data/license-texts.json.gz",
         "web/src/app/api/client.generated.ts"]
 # In this order: the contract's program needs a Cargo.lock that fits, which cargo makes from the base's.
 GENERATORS = [["cargo", "metadata", "--format-version", "1"], ["cargo", "run", "-q", "-p", "wms-contract"],
@@ -234,10 +234,14 @@ docs/plans/GO-REMOVAL.md merge=plan-page
 
 def driver(kind, old, ours, theirs):
     """Called by git for one file: the result goes into `ours`; the exit code says whether it is clean."""
+    if kind == "made":
+        # As bytes: one of them is packed.
+        pathlib.Path(ours).write_bytes(pathlib.Path(theirs).read_bytes())
+        if os.environ.get("MERGE_BASE_MADE"):
+            pathlib.Path(os.environ["MERGE_BASE_MADE"]).touch()
+        return 0
     text, clean = KINDS[kind](*(pathlib.Path(p).read_bytes().decode() for p in (old, ours, theirs)))
     pathlib.Path(ours).write_bytes(text.encode())
-    if kind == "made" and os.environ.get("MERGE_BASE_MADE"):
-        pathlib.Path(os.environ["MERGE_BASE_MADE"]).touch()
     return 0 if clean else 1
 
 
@@ -256,7 +260,7 @@ def generate():
 
 
 def commit_made(amend):
-    changed = [f for f in MADE if subprocess.run(["git", "diff", "--quiet", "--", f]).returncode]
+    changed = [f for f in MADE if pathlib.Path(f).exists() and subprocess.run(["git", "diff", "--quiet", "--", f]).returncode]
     if changed:
         how = ["--amend", "--no-edit"] if amend else ["-m", "Generated files made again after a merge"]
         subprocess.run(["git", "commit", "-q", *how, "--", *changed], check=True)
@@ -277,7 +281,7 @@ def main(args):
         me.write_bytes(pathlib.Path(__file__).read_bytes())
         attributes.write_text(ATTRIBUTES)
         settings = ["-c", f"core.attributesFile={attributes.as_posix()}"]
-        for kind in KINDS:
+        for kind in [*KINDS, "made"]:
             command = f'"{pathlib.Path(sys.executable).as_posix()}" "{me.as_posix()}" --driver {kind} %O %A %B'
             settings += ["-c", f"merge.{kind}.name={kind}", "-c", f"merge.{kind}.driver={command}"]
         note = pathlib.Path(d, "made")

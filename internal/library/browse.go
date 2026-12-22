@@ -1242,3 +1242,10 @@ func (s *Store) DeleteView(ctx context.Context, userID, id int64) error {
 	_, err := s.DB.ExecContext(ctx, `DELETE FROM saved_views WHERE id = ? AND user_id = ?`, id, userID)
 	return err
 }
+
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}

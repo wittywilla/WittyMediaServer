@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 WittyWilla and contributors
-# A small signed catalogue for the module store's end-to-end test (web/scripts/test-module-store.mjs),
-# in three states, with a throwaway key. Two small web modules only, so it builds in a minute:
+# A small signed catalogue for an end-to-end test of the module store in a browser (GATE-004 in
+# docs/plans/GO-REMOVAL.md; the old web app's test is gone), in three states, with a throwaway key.
+# Two small web modules only, so it builds in a minute:
 #
 #   <out>/a  WittyStats at its version, and WittyVisualizer with that version withdrawn.
 #   <out>/b  the same, plus a newer WittyStats, for the update.
 #   <out>/c  b with a malformed entry, signed: the server refuses it, and the store must say so
-#            plainly while the rest keeps working. The test also serves a garbled file as a catalogue.
+#            plainly while the rest keeps working.
 #
 #   scripts/store-e2e/catalog.sh <out> <folder with the module repositories>
 #

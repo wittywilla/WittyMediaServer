@@ -246,6 +246,11 @@ impl Server {
         Server::start_opts(Opts { scanning: true, lyrics_sources: Some(sources), tools, ..Opts::default() }).await
     }
 
+    /// Whose owner said folders on other machines may be chosen from anywhere.
+    pub async fn start_network_paths() -> Server {
+        Server::start_opts(Opts { network_paths: true, ..Opts::default() }).await
+    }
+
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
@@ -342,6 +347,7 @@ impl Server {
     async fn start_with_app(opts: Opts, build: impl FnOnce(App) -> App) -> Server {
         let Opts {
             setup_from_home,
+            network_paths,
             fake,
             scanning,
             fetch,
@@ -423,6 +429,7 @@ impl Server {
                 .reset(reset)
                 .after_update(after)
                 .setup_from_home(setup_from_home)
+                .allow_network_paths(network_paths)
                 .backup(backups)
                 .modules(modules.clone())
                 .shares(shares)
@@ -570,8 +577,15 @@ impl Server {
         Client::new(Wire { extra: vec![("host", "media.example.com")], ..self.wire() })
     }
 
-    /// Makes the first account, `owner`, and a client signed in as it.
+    /// Makes the first account, `owner`, finishes first-run setup, and gives a client signed in as it.
     pub async fn owner(&self) -> Client<Wire> {
+        let owner = self.founder().await;
+        owner.finish_first_run().await.unwrap();
+        owner
+    }
+
+    /// The same, with first-run setup still going on.
+    pub async fn founder(&self) -> Client<Wire> {
         let first = FirstAccount {
             name: "owner".into(),
             password: PASSWORD.into_secret(),
@@ -750,11 +764,16 @@ pub fn run_timed(mut command: std::process::Command, secs: u64) -> std::process:
     let mut child =
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("the program starts");
     let (mut out, mut err) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
-    let readers = std::thread::spawn(move || {
-        let (mut o, mut e) = (Vec::new(), Vec::new());
-        let _ = out.read_to_end(&mut o);
-        let _ = err.read_to_end(&mut e);
-        (o, e)
+    // Each is read on its own: a program that fills one while the other is waited for would never end.
+    let out = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = out.read_to_end(&mut bytes);
+        bytes
+    });
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = err.read_to_end(&mut bytes);
+        bytes
     });
     let started = std::time::Instant::now();
     let status = loop {
@@ -768,7 +787,7 @@ pub fn run_timed(mut command: std::process::Command, secs: u64) -> std::process:
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    let (stdout, stderr) = readers.join().unwrap();
+    let (stdout, stderr) = (out.join().unwrap(), err.join().unwrap());
     std::process::Output { status, stdout, stderr }
 }
 
@@ -867,6 +886,7 @@ async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
 struct Opts {
     lyrics_sources: Option<wms_metadata::FixtureFetch>,
     setup_from_home: bool,
+    network_paths: bool,
     fake: Option<wms_http::Fake>,
     scanning: bool,
     fetch: Option<wms_metadata::FixtureFetch>,

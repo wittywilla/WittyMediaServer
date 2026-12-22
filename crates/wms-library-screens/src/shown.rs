@@ -148,7 +148,10 @@ impl Shown<'_> {
         let id = i.id.to_string();
         let library_kind = known.kinds.get(&i.library_id).copied();
         let disc = known.sources.get(&i.id).is_some_and(|s| s.disc_kind.is_some() && s.source != "file");
+        // As the limits have it: what a module calls a game, and everything in a games library.
+        let game = i.module_kind.as_deref() == Some("game") || library_kind == Some(LibraryKind::Games);
         let kind = match i.kind {
+            _ if game => "game",
             ItemKind::Movie if disc => "disc",
             ItemKind::Movie => "movie",
             ItemKind::Video | ItemKind::Extra => "video",

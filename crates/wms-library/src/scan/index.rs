@@ -300,8 +300,14 @@ impl Runner {
             })
             .await?;
         self.cache = cache;
+        self.took_in(saved.clone());
+        Ok(saved)
+    }
+
+    /// Counts what a save added and changed, and tells those listening in one go.
+    pub(crate) fn took_in(&mut self, saved: Vec<Saved>) {
         self.found += saved.len() as u64;
-        // What this folder's save added and changed, told in one go.
+        let library = self.library;
         if self.inner.library.listened_to() {
             let lib = self.inner.library.clone();
             let added = saved.iter().filter(|s| s.is_new).count() as u64;
@@ -311,7 +317,6 @@ impl Runner {
             lib.emit_items(library, ItemChange::Added, saved.iter().filter(|s| s.is_new).map(|s| s.id));
             lib.emit_items(library, ItemChange::Changed, saved.iter().filter(|s| !s.is_new && s.changed).map(|s| s.id));
         }
-        Ok(saved)
     }
 }
 

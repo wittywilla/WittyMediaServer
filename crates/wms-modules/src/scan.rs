@@ -4,7 +4,7 @@
 //! Modules that scan kinds of library (`extends.scan` with `identify`): which one scans a kind, and asking it what a
 //! file is.
 
-use crate::{Error, Modules, Running, asked, rows};
+use crate::{Error, Folders, Modules, Running, asked, rows};
 use std::{
     sync::{Arc, PoisonError},
     time::Duration,
@@ -25,6 +25,15 @@ pub struct ScannedBy {
     /// Whether it can be asked: turned on, and neither stopped for crashing too often nor waiting for a permission an
     /// administrator refused. One whose process starts with the next call can.
     pub on: bool,
+}
+
+/// A module that takes files inside libraries the server scans itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Claims {
+    /// The module, which can be asked.
+    pub by: ScannedBy,
+    /// The name endings its manifest lists (`extends.scan.extensions`), in lower case and without the dot.
+    pub endings: Vec<String>,
 }
 
 /// Why a module didn't say what a file is.
@@ -76,10 +85,10 @@ async fn noticed(p: &Process) {
 }
 
 impl Modules {
-    /// The installed module whose manifest says it identifies the files of this kind of library. Of several, the first
-    /// by id that can be asked, else the first by id.
-    pub async fn scanned_by(&self, kind: &str) -> Result<Option<ScannedBy>, Error> {
-        let mut off = None;
+    /// The installed modules whose manifests say they identify the files of this kind of library, by id, each with
+    /// the name endings it lists.
+    async fn identifying(&self, kind: &str) -> Result<Vec<(ScannedBy, Vec<String>)>, Error> {
+        let mut found = Vec::new();
         for row in self.0.db.read(|c| rows(c, None)).await? {
             let manifest = match self.manifest(&row.id, &row.version) {
                 Ok(m) => m,
@@ -88,23 +97,44 @@ impl Modules {
                     continue;
                 }
             };
-            let scan = manifest.extends.scan.as_ref();
-            if !scan.is_some_and(|s| s.identify && s.library_kinds.iter().any(|k| k == kind)) {
-                continue;
+            let Some(scan) = manifest.extends.scan else { continue };
+            if scan.identify && scan.library_kinds.iter().any(|k| k == kind) {
+                let on = self.running(&row.id).is_some_and(|m| m.scans());
+                found.push((ScannedBy { id: row.id, name: manifest.name, on }, scan.extensions));
             }
-            let on = self.running(&row.id).is_some_and(|m| m.scans());
-            let found = ScannedBy { id: row.id, name: manifest.name, on };
-            if on {
-                return Ok(Some(found));
-            }
-            off.get_or_insert(found);
         }
-        Ok(off)
+        Ok(found)
+    }
+
+    /// The installed module whose manifest says it identifies the files of this kind of library. Of several, the first
+    /// by id that can be asked, else the first by id.
+    pub async fn scanned_by(&self, kind: &str) -> Result<Option<ScannedBy>, Error> {
+        let mut found: Vec<ScannedBy> = self.identifying(kind).await?.into_iter().map(|(by, _)| by).collect();
+        let at = found.iter().position(|by| by.on).unwrap_or(0);
+        Ok((!found.is_empty()).then(|| found.swap_remove(at)))
+    }
+
+    /// The modules to offer files of a kind of library the server scans itself: those that can be asked and list name
+    /// endings for it, by id. One that lists none is offered nothing.
+    pub async fn claims(&self, kind: &str) -> Result<Vec<Claims>, Error> {
+        let found = self.identifying(kind).await?.into_iter().filter(|(by, _)| by.on);
+        let found = found.map(|(by, endings)| {
+            let endings = endings.iter().map(|e| e.trim().trim_start_matches('.').to_lowercase());
+            Claims { by, endings: endings.filter(|e| !e.is_empty()).collect() }
+        });
+        Ok(found.filter(|c| !c.endings.is_empty()).collect())
     }
 
     /// Asks a module what a file is (`scanIdentify`), and waits no longer than `within`, starting its process
-    /// included.
-    pub async fn identify(&self, id: &str, file: &Identify, within: Duration) -> Result<Identified, Unidentified> {
+    /// included. From then on the module may read the file, and those beside it, until [`Modules::scan_ended`] or
+    /// for ten minutes (`readScanFile`).
+    pub async fn identify(
+        &self,
+        id: &str,
+        file: &Identify,
+        at: Folders<'_>,
+        within: Duration,
+    ) -> Result<Identified, Unidentified> {
         let off = || {
             let why = format!("{id} isn't installed, or is turned off");
             Unidentified::Off(Problem::new(404, "WM5004", "The module is off", why))
@@ -119,6 +149,7 @@ impl Modules {
             })?;
             let asked = asked(&self.0, id, &m, None, None, process, within);
             let c = ModuleClient(l.client(&asked).map_err(Unidentified::Refused)?.0.within(within));
+            self.0.scan_files.send(id, &file.library, &file.path, at);
             match c.scan_identify(file).await {
                 Ok(said) => Ok(said),
                 // The connection broke, or the time was up.
@@ -131,6 +162,11 @@ impl Modules {
         };
         let late = |_| Unidentified::Silent(Problem::unreachable(format!("{id} took more than {within:?}")));
         tokio::time::timeout(within, ask).await.map_err(late)?
+    }
+
+    /// A library's scan ended: the files modules were asked about in it can't be read any more.
+    pub fn scan_ended(&self, library: &str) {
+        self.0.scan_files.ended(library);
     }
 
     fn running(&self, id: &str) -> Option<Arc<Running>> {

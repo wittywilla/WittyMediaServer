@@ -17,7 +17,7 @@ use wms_core::{Change, Core};
 use wms_media::Budget;
 use wms_scan::names::LibraryKind as Kind;
 use wms_scan::names::{RuleSet, ScanProfile};
-use wms_scan::walk::{FileStamp, WalkItem, WalkOptions, Walker};
+use wms_scan::walk::{FileEntry, FileStamp, WalkItem, WalkOptions, Walker};
 
 use super::hooks::ScanHooks;
 use super::store::{self, Options, Run};
@@ -411,7 +411,7 @@ pub(crate) struct Runner {
     handle: Arc<Handle>,
     pub(crate) library: i64,
     /// The library's kind, as modules' manifests name it.
-    word: &'static str,
+    pub(crate) word: &'static str,
     pub(crate) kind: Kind,
     pub(crate) roots: Vec<PathBuf>,
     pub(crate) run: Run,
@@ -433,6 +433,8 @@ pub(crate) struct Runner {
     module: Option<super::modules::ModuleInfo>,
     /// The part of the library this scan is kept to. `None` is all of it.
     pub(crate) scope: Option<Vec<Scope>>,
+    /// Files a module took, which the server's own walk leaves out.
+    pub(crate) taken: HashSet<PathBuf>,
 }
 
 impl Runner {
@@ -460,6 +462,7 @@ impl Runner {
             told_at: std::sync::atomic::AtomicU64::new(0),
             module: None,
             scope: None,
+            taken: HashSet::new(),
         }
     }
 
@@ -799,6 +802,7 @@ impl Runner {
             self.problem("", &format!("{} isn't installed or is turned off, so nothing here can tell what these files are. The library's items are kept as they are.", m.name));
             return Ok(());
         } else {
+            Box::pin(super::claims::scan(self)).await?;
             Box::pin(self.walk_roots()).await?;
         }
         Box::pin(self.tidy()).await?;
@@ -841,9 +845,10 @@ impl Runner {
     }
 
     /// Walks each folder of the library, one directory at a time, so what is in memory is a folder, never a library.
-    async fn walk_roots(&mut self) -> R<()> {
-        // What to walk: each library folder, or the parts of them a scope names, each with the library folder it is in.
-        let targets: Vec<(PathBuf, PathBuf, bool)> = match &self.scope {
+    /// What to walk: each library folder, or the parts of them a scope names, each with the library folder it is in
+    /// and whether only its own files are meant.
+    fn targets(&self) -> Vec<(PathBuf, PathBuf, bool)> {
+        match &self.scope {
             None => self.roots.iter().map(|r| (r.clone(), r.clone(), false)).collect(),
             Some(scope) => scope
                 .iter()
@@ -852,7 +857,52 @@ impl Runner {
                     (root, s.path().to_path_buf(), matches!(s, Scope::Files(_)))
                 })
                 .collect(),
-        };
+        }
+    }
+
+    fn walk_options(&self, start: PathBuf, files_only: bool) -> WalkOptions {
+        let mut options = WalkOptions::new(self.kind, start);
+        if files_only {
+            options.max_depth = 0;
+        }
+        options.roots = self.roots.clone();
+        options
+    }
+
+    /// The files this scan looks at whose names end in one of `endings`, for modules that take such files. A folder
+    /// that can't be read is left to the walk that follows to say so.
+    pub(crate) async fn offered(&self, endings: Vec<String>) -> R<Vec<FileEntry>> {
+        let walks: Vec<WalkOptions> = self
+            .targets()
+            .into_iter()
+            .map(|(_, start, files_only)| WalkOptions {
+                endings: endings.clone(),
+                ..self.walk_options(start, files_only)
+            })
+            .collect();
+        let handle = Arc::clone(&self.handle);
+        self.blocking(move || {
+            let mut out = Vec::new();
+            for options in walks {
+                let mut walker = Walker::new(options);
+                while let Some(found) = walker.next_folder() {
+                    if handle.ctl.stopped().is_some() {
+                        return out;
+                    }
+                    handle.ctl.moved();
+                    out.extend(found.into_iter().filter_map(|i| match i {
+                        WalkItem::File(f) => Some(f),
+                        _ => None,
+                    }));
+                }
+            }
+            out
+        })
+        .await
+    }
+
+    async fn walk_roots(&mut self) -> R<()> {
+        let targets = self.targets();
         let mut reachable: HashMap<PathBuf, bool> = HashMap::new();
         for (root, start, files_only) in targets {
             self.point().await?;
@@ -883,11 +933,7 @@ impl Runner {
                     continue;
                 }
             }
-            let mut walk_opts = WalkOptions::new(self.kind, start.clone());
-            if files_only {
-                walk_opts.max_depth = 0;
-            }
-            walk_opts.roots = self.roots.clone();
+            let mut walk_opts = self.walk_options(start.clone(), files_only);
             walk_opts.playlists = self.kind.is_audio();
             let (tx, mut rx) = mpsc::channel::<WalkItem>(256);
             let walker = tokio::task::spawn_blocking(move || {
@@ -969,8 +1015,9 @@ impl Runner {
     }
 
     /// One folder's worth of what the walk found.
-    async fn group(&mut self, dir: &std::path::Path, items: Vec<WalkItem>) -> R<()> {
+    async fn group(&mut self, dir: &std::path::Path, mut items: Vec<WalkItem>) -> R<()> {
         self.point().await?;
+        items.retain(|i| !matches!(i, WalkItem::File(f) if self.taken.contains(&f.path)));
         self.progress(|p| p.current = dir.to_string_lossy().into_owned());
         match self.kind.info().profile {
             ScanProfile::Video | ScanProfile::Clips if self.kind.is_episodic() => {

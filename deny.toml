@@ -24,6 +24,11 @@ allow = [
 ]
 # Not every licence in the list is in use at any one time.
 unused-allowed-license = "allow"
+# The router's UPnP client (igd-next, which libp2p's port mapping and the IPv6 pinholes use) talks HTTP through
+# attohttpc. MPL-2.0 is copyleft per file and fits this AGPL program; it is allowed for that crate only.
+[[licenses.exceptions]]
+crate = "attohttpc"
+allow = ["MPL-2.0"]
 
 [bans]
 wildcards = "deny"

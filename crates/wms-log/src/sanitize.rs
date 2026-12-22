@@ -624,10 +624,18 @@ impl Sanitizer {
         match value {
             Value::Object(m) => {
                 for (k, v) in m.iter_mut() {
-                    if let Value::String(s) = v {
-                        *s = self.field(k, &s.clone(), plain);
-                    } else {
-                        self.json(v, plain);
+                    match v {
+                        Value::String(s) => *s = self.field(k, &s.clone(), plain),
+                        // The texts of a list are what its name says they are.
+                        Value::Array(list) => {
+                            for v in list {
+                                match v {
+                                    Value::String(s) => *s = self.field(k, &s.clone(), plain),
+                                    v => self.json(v, plain),
+                                }
+                            }
+                        }
+                        v => self.json(v, plain),
                     }
                 }
             }
@@ -649,6 +657,14 @@ mod tests {
             hosts: vec!["mediabox".into()],
             titles: vec!["The Long Night Returns".into(), "The Long Night".into(), "Error".into()],
         })
+    }
+
+    #[test]
+    fn texts_in_a_list_are_hidden_like_any_other() {
+        let mut v = serde_json::json!({"steps": ["Look in /mnt/media/Films/a.mkv"], "deep": [{"path": "/srv/x/y"}]});
+        s().json(&mut v, &["steps"]);
+        let text = v.to_string();
+        assert!(text.contains("Look in") && !text.contains("a.mkv") && !text.contains("/srv/x"), "{text}");
     }
 
     #[test]

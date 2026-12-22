@@ -3,23 +3,59 @@
 
 //! The server's settings.
 
+use serde_json::{Map, Value};
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::SettingsApi};
 use wms_core as core;
 use wms_media::hw;
-use wms_metadata::agents::Agent;
 
 use super::{name::*, *};
 use crate::{App, Caller};
 
-fn settings(s: core::Settings) -> Result<Settings, Problem> {
+/// The plain stored settings, as the settings page lists them, with their secrets left out.
+struct Table {
+    values: Map<String, Value>,
+    secrets_set: Vec<String>,
+}
+
+/// The zone the server's times are shown in, and the computer's own.
+fn zone_facts(chosen: &str) -> (String, String) {
+    let computer = jiff::tz::TimeZone::system();
+    let computer_name = computer.iana_name().unwrap_or("UTC").to_owned();
+    let zone = if chosen.is_empty() { computer } else { jiff::tz::TimeZone::get(chosen).unwrap_or(computer) };
+    (jiff::Timestamp::now().to_zoned(zone).to_string(), computer_name)
+}
+
+async fn table(core: &core::Core) -> Result<Table, core::Error> {
+    let keys = wms_settings::TABLE.iter().map(|d| d.key.to_owned()).collect();
+    let (mut values, secrets_set) = wms_settings::show_all(&core.stored(keys).await?);
+    // Nobody has chosen a look for the server: it wears the default one.
+    if values.get("theme").and_then(Value::as_str) == Some("") {
+        values.insert("theme".into(), "default".into());
+    }
+    Ok(Table { values, secrets_set })
+}
+
+async fn view(core: &core::Core) -> Result<Settings, Problem> {
+    let s = core.settings().await.map_err(problem)?;
+    let table = table(core).await.map_err(problem)?;
+    let chosen = table.values.get("timeZone").and_then(Value::as_str).unwrap_or("").to_owned();
+    let (now, computer) = zone_facts(&chosen);
+    settings(s, table, now, computer)
+}
+
+fn settings(
+    s: core::Settings,
+    table: Table,
+    time_zone_now: String,
+    time_zone_computer: String,
+) -> Result<Settings, Problem> {
     let sign_in_screen = match s.sign_in_screen {
         core::SignInScreen::Profiles => SignInScreen::Profiles,
         core::SignInScreen::Names => SignInScreen::Names,
     };
     Ok(Settings {
         playback: same(&s.playback).ok_or_else(|| Problem::internal(&"the playback settings can't be shown"))?,
-        metadata: metadata(s.metadata).ok_or_else(|| Problem::internal(&"the metadata settings can't be shown"))?,
         name_colouring: s.name_colouring,
         name_spans: s.name_spans.into_iter().map(span).collect(),
         name_mark: NameMark { kind: mark_kind(s.name_mark.kind), text: s.name_mark.text },
@@ -27,6 +63,7 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
         adults_manage_kids: s.adults_manage_kids,
         sign_in_screen,
         profiles_away: s.profiles_away,
+        pairing_pin: s.pairing_pin,
         parents_pin_set: s.parents_pin_set,
         rating_country: s.rating_country.into(),
         save_metadata: s.save_metadata,
@@ -49,72 +86,33 @@ fn settings(s: core::Settings) -> Result<Settings, Problem> {
             core::RemoteStreaming::Standard => RemoteStreaming::Standard,
             core::RemoteStreaming::Robust => RemoteStreaming::Robust,
         },
-        library_grouping: match s.library_grouping {
-            core::LibraryGrouping::Combine => LibraryGrouping::Combine,
-            core::LibraryGrouping::Separate => LibraryGrouping::Separate,
-        },
         syncplay_create: match s.syncplay_create {
             core::SyncplayCreate::Everyone => SyncplayCreate::Everyone,
             core::SyncplayCreate::Adults => SyncplayCreate::Adults,
             core::SyncplayCreate::Admins => SyncplayCreate::Admins,
         },
+        lan_discovery: s.lan_discovery,
+        ui_language: s.ui_language.into(),
+        owner_notice: s.owner_notice,
+        owner_contact: s.owner_contact,
+        values: table.values,
+        secrets_set: table.secrets_set,
+        time_zone_now,
+        time_zone_computer,
+        time_zone_restart: false,
     })
 }
 
-fn metadata(m: core::MetadataSettings) -> Option<MetadataSettings> {
-    let agents = m.agents.into_iter().map(|a| {
-        let kinds = same(&a.kinds)?;
-        Some(MetadataAgent {
-            id: a.id,
-            name: a.name,
-            url: a.url,
-            header_name: a.header_name,
-            kinds,
-            enabled: a.enabled,
-        })
-    });
-    Some(MetadataSettings {
-        tvmaze: m.tvmaze,
-        wikidata: m.wikidata,
-        anime_titles: same(&m.anime_titles)?,
-        agents: agents.collect::<Option<_>>()?,
-    })
-}
-
-/// An agent someone sent, checked and tidied by the code that asks agents. `at` is where it is in the request.
-fn agent_change(sent: MetadataAgentInput, at: &str) -> Result<core::MetadataAgentChange, Problem> {
-    let refuse = |message: String| problem(core::Error::Invalid { field: at.to_owned(), message });
-    let header = sent.header.map(text);
-    let mut agent = Agent {
-        id: sent.id,
-        name: sent.name,
-        url: sent.url,
-        header: header.clone().unwrap_or_default(),
-        kinds: same(&sent.kinds).ok_or_else(|| refuse("Choose which libraries it is for.".into()))?,
-        enabled: sent.enabled,
-    };
-    agent.validate().map_err(|e| refuse(format!("{e}.")))?;
-    Ok(core::MetadataAgentChange {
-        header: header.map(|_| agent.header),
-        id: agent.id,
-        name: agent.name,
-        url: agent.url,
-        kinds: agent.kinds,
-        enabled: agent.enabled,
-    })
-}
-
-fn metadata_change(body: MetadataSettingsChange) -> Result<core::MetadataSettingsChange, Problem> {
-    let agents = body.agents.map(|list| {
-        let each = list.into_iter().enumerate();
-        each.map(|(i, a)| agent_change(a, &format!("/metadata/agents/{i}"))).collect::<Result<_, _>>()
-    });
-    Ok(core::MetadataSettingsChange {
-        tvmaze: body.tvmaze,
-        wikidata: body.wikidata,
-        anime_titles: body.anime_titles.as_ref().and_then(same),
-        agents: agents.transpose()?,
-    })
+fn rated_kind(kind: &str) -> RatedKind {
+    use core::ratings;
+    match kind {
+        ratings::KIND_FILM => RatedKind::Film,
+        ratings::KIND_TV => RatedKind::Tv,
+        ratings::KIND_GAME => RatedKind::Game,
+        ratings::KIND_MUSIC => RatedKind::Music,
+        ratings::KIND_BOOK => RatedKind::Book,
+        _ => RatedKind::Unknown,
+    }
 }
 
 /// The playback settings to change, with the parts only FFmpeg's side knows checked: its options are held to the list
@@ -146,7 +144,26 @@ pub(super) fn grouping(g: LibraryGrouping) -> core::LibraryGrouping {
 
 impl SettingsApi for App {
     async fn get_settings(&self, _: Caller) -> Outcome<Settings> {
-        Ok(settings(self.core.settings().await.map_err(problem)?)?.into())
+        Ok(view(&self.core).await?.into())
+    }
+
+    async fn get_app_choices(&self, _: Caller) -> Outcome<AppChoices> {
+        let s = self.core.settings().await.map_err(problem)?;
+        let kept = self.core.stored(vec!["insertFx".into(), "insertSound".into()]).await.map_err(problem)?;
+        let on = |key: &str| {
+            let kept = kept.get(key).map(String::as_str);
+            wms_settings::find(key).is_some_and(|d| d.show(kept) == Value::Bool(true))
+        };
+        Ok(AppChoices {
+            insert_fx: on("insertFx"),
+            insert_sound: on("insertSound"),
+            max_speed_percent: i32::try_from(s.playback.max_speed_percent).unwrap_or(i32::MAX),
+            share_links: s.share_links,
+            uploads: s.uploads,
+            upload_max_mb: i32::try_from(s.upload_max_mb).unwrap_or(i32::MAX),
+            client_logs: self.diag.as_ref().is_some_and(wms_diag::service::Diag::keeps_client_reports),
+        }
+        .into())
     }
 
     async fn change_settings(&self, _: Caller, body: SettingsChange) -> Outcome<Settings> {
@@ -164,6 +181,17 @@ impl SettingsApi for App {
             SyncplayCreate::Admins => core::SyncplayCreate::Admins,
             SyncplayCreate::Everyone | SyncplayCreate::Unknown => core::SyncplayCreate::Everyone,
         });
+        // Every plain setting is checked before anything is saved, so one refused leaves the rest unsaved.
+        let mut stored = Vec::new();
+        for (key, value) in body.values.iter().flatten() {
+            let field = format!("/values/{key}");
+            let Some(def) = wms_settings::find(key) else {
+                let message = "There is no setting by that name.".to_owned();
+                return Err(problem(core::Error::Invalid { field, message }));
+            };
+            let text = def.check(value).map_err(|message| problem(core::Error::Invalid { field, message }))?;
+            stored.push((def.key.to_owned(), text));
+        }
         let change = core::SettingsChange {
             server_name: body.server_name,
             name_colouring: body.name_colouring,
@@ -172,6 +200,7 @@ impl SettingsApi for App {
             adults_manage_kids: body.adults_manage_kids,
             sign_in_screen,
             profiles_away: body.profiles_away,
+            pairing_pin: body.pairing_pin,
             parents_pin: body.parents_pin.map(text),
             rating_country: body.rating_country,
             save_metadata: body.save_metadata,
@@ -195,47 +224,36 @@ impl SettingsApi for App {
             remote_control: body.remote_control,
             remote_streaming,
             syncplay_create,
-            library_grouping: body.library_grouping.map(grouping),
+            lan_discovery: body.lan_discovery,
+            ui_language: body.ui_language,
+            owner_notice: body.owner_notice,
+            owner_contact: body.owner_contact,
+            stored,
             playback: body.playback.as_ref().map(playback_change).transpose()?,
-            metadata: body.metadata.map(metadata_change).transpose()?,
         };
-        Ok(settings(self.core.change_settings(change).await.map_err(problem)?)?.into())
+        let zoned = body.values.iter().flatten().any(|(key, _)| key == "timeZone");
+        self.core.change_settings(change).await.map_err(problem)?;
+        if let Some(backups) = self.backup.as_ref().filter(|_| zoned) {
+            backups.clock_changed();
+        }
+        Ok(view(&self.core).await?.into())
     }
 
-    async fn try_metadata_agent(&self, _: Caller, body: MetadataAgentTry) -> Outcome<MetadataAgentAnswer> {
-        let change = agent_change(body.agent, "/agent")?;
-        let header = self.core.agent_header(change.clone()).await.map_err(problem)?;
-        let kind = change.kinds.first().cloned().unwrap_or_default();
-        let agent =
-            Agent { id: change.id, name: change.name, url: change.url, header, kinds: change.kinds, enabled: true };
-        let title = body.title.trim();
-        if title.is_empty() {
-            let message = "Type a title to look up.".into();
-            return Err(problem(core::Error::Invalid { field: "/title".into(), message }));
-        }
-        let failed = |words: String| library_problem(wms_library::Error::Source(words));
-        let sources = self.scan.sources().await.map_err(problem)?;
-        let found = match sources.meta.ask_agent(&agent, title, body.year, &kind).await {
-            Ok(found) => found,
-            Err(wms_metadata::Error::NotFound) => {
-                return Err(failed("The agent found nothing for that title.".into()));
-            }
-            Err(e) => return Err(failed(e.to_string())),
+    async fn get_ratings(&self, _: Caller) -> Outcome<RatingGuide> {
+        use core::ratings;
+        let countries = ratings::RATING_COUNTRIES;
+        let systems = ratings::SYSTEMS.iter().map(|s| RatingSystem {
+            id: s.id.into(),
+            name: s.name.into(),
+            country: (!s.country.is_empty()).then(|| s.country.into()),
+            kinds: s.kinds.iter().map(|k| rated_kind(k)).collect(),
+            ratings: s.ratings.iter().map(|r| RatingStep { label: r.label.into(), age: r.age.into() }).collect(),
+        });
+        let guide = RatingGuide {
+            country: self.core.settings().await.map_err(problem)?.rating_country.into(),
+            countries: countries.iter().map(|c| RatingCountry { code: c.code.into(), name: c.name.into() }).collect(),
+            systems: systems.collect(),
         };
-        Ok(MetadataAgentAnswer {
-            id: found.id,
-            title: found.title,
-            year: (found.year != 0).then_some(found.year),
-            overview: found.overview,
-            tagline: found.tagline,
-            genres: found.genres,
-            rating: (found.rating != 0.0).then_some(found.rating),
-            content_rating: found.content_rating,
-            studio: found.studio,
-            runtime_minutes: (found.runtime_minutes != 0).then_some(found.runtime_minutes),
-            poster: found.poster,
-            backdrop: found.backdrop,
-        }
-        .into())
+        Ok(guide.into())
     }
 }

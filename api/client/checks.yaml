@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /network/check:
+    post:
+      operationId: checkPort
+      tags: [checks]
+      summary: Whether the server could answer on a port. Nothing is saved.
+      x-witty-auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PortCheckRequest' }
+      responses:
+        '200':
+          description: What is wrong with it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PortCheck' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    PortCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [port]
+      properties:
+        port: { type: integer, format: int64 }
+    PortCheck:
+      type: object
+      required: [problems, warnings]
+      properties:
+        problems: { type: array, items: { type: string }, description: 'Why the server couldn''t answer there. Empty when it could.' }
+        warnings: { type: array, items: { type: string }, description: 'Worth knowing, though it would work.' }

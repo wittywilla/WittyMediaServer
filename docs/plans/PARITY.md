@@ -61,6 +61,7 @@ This page is the index. The rows are on one page per area, listed under "The are
 - [TV mode, remote, audio and canvas](parity/tv-mode.md)
 - [Layouts, views and appearance](parity/layouts.md)
 - [System](parity/system.md)
+- [Client rows the server's pages provide](parity/client-pages.md)
 - [Module features built into the server](parity/built-in-modules.md)
 - [WittyPlay](parity/wittyplay.md)
 - [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md)

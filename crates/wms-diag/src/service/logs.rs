@@ -95,6 +95,8 @@ pub struct BundlePreview {
     pub replaced: Vec<Replaced>,
     /// Log files left out because the size limit was reached.
     pub left_out: usize,
+    /// A few lines, before and after.
+    pub changed: Vec<bundle::ChangedLine>,
 }
 
 fn preview_of(s: bundle::BundleSummary) -> BundlePreview {
@@ -108,6 +110,7 @@ fn preview_of(s: bundle::BundleSummary) -> BundlePreview {
         sanitized: s.sanitized,
         replaced: s.replaced.into_iter().map(|(kind, count)| Replaced { kind, count }).collect(),
         left_out: s.left_out,
+        changed: s.changed,
     }
 }
 
@@ -326,6 +329,8 @@ pub struct BundleAsked {
     pub sanitize: bool,
     /// What the server can name exactly, from the parts that know it.
     pub known: Known,
+    /// More files, from the parts of the server that keep them.
+    pub extra: Vec<bundle::BundleFile>,
 }
 
 /// One event an app reports.
@@ -840,13 +845,16 @@ impl Diag {
             known.hosts.extend(sysinfo::System::host_name());
         }
         let summary = self.summary(BTreeMap::new()).await;
-        let extra = vec![bundle::BundleFile {
+        let mut extra = vec![bundle::BundleFile {
             name: "summary.json".into(),
             description: "Version, system, disk space and settings that matter, with no secrets".into(),
             data: serde_json::to_vec_pretty(&summary).unwrap_or_default(),
             plain: Vec::new(),
         }];
-        let opts = bundle::BundleOptions { days: a.days, sanitize: a.sanitize, known, extra, ..Default::default() };
+        extra.extend(a.extra);
+        let earlier = crate::logs_cmd::earlier_logs(&setup.data_dir, &self.log_dir());
+        let opts =
+            bundle::BundleOptions { days: a.days, sanitize: a.sanitize, known, extra, earlier, ..Default::default() };
         (self.log_dir(), setup.crash_dir.clone(), opts)
     }
 
@@ -892,10 +900,14 @@ impl Diag {
         }
     }
 
+    /// Whether what apps report is written down at all, as the log settings say.
+    pub fn keeps_client_reports(&self) -> bool {
+        self.inner().setup.logger.accepts("clients", Level::Warn)
+    }
+
     /// Records what an app reports, within the limits: 60 an account and 600 overall each minute, and 8 MB a day.
     pub fn client_report(&self, account: i64, who: &str, agent: &str, r: &ClientReport) -> Result<(), Error> {
-        let logger = &self.inner().setup.logger;
-        if !logger.accepts("clients", Level::Warn) {
+        if !self.keeps_client_reports() {
             return Ok(());
         }
         let device = format!("account-{account}");

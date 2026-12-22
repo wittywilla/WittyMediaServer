@@ -20,7 +20,13 @@ use wms_metadata::merge::EpisodeNumber;
 use wms_metadata::{FixtureFetch, Source};
 use wms_pictures::ImageCache;
 
-const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const HERE: wms_core::Origin = wms_core::Origin {
+    address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+    here: true,
+    home: true,
+    secure: false,
+    proxied: false,
+};
 
 pub struct World {
     pub dir: tempfile::TempDir,
@@ -292,6 +298,36 @@ async fn a_failed_source_leaves_the_title_unmatched_not_broken() {
     let rep = w.library.describe_items(1, &[id], false, &s).await.unwrap();
     assert_eq!(rep.matched, 0);
     assert_eq!(fields(&w, id).await["title"], "The Paper Lantern");
+}
+
+/// The owner's own agents go first and services fill what they left, never what they said (LIB-032).
+#[tokio::test]
+async fn the_owners_agents_are_asked_before_the_services() {
+    let w = world().await;
+    let id = add_film(&w, "The Paper Lantern (2011).mkv").await;
+    let agent = |id: &str, kinds: &str| {
+        let raw = json!([{ "id": id, "name": id, "url": format!("http://{id}.example.test/?t={{title}}"),
+            "header": "X-Key: agent-key", "kinds": [kinds], "enabled": true }]);
+        wms_metadata::agents::parse_agents(&raw.to_string()).remove(0)
+    };
+    let f = lantern_fetch()
+        .json("club.example.test", json!({"id": "7", "title": "Another name", "overview": "From the club."}))
+        .json("books.example.test", json!({"id": "8", "title": "A book", "tagline": "Not for films."}));
+    let agents = vec![agent("books", "books"), agent("club", "movies")];
+    let (s, asked) = sources(&w, f, Config { agents, ..config() });
+    w.library.describe_items(1, &[id], false, &s).await.unwrap();
+    let told = fields(&w, id).await;
+    assert_eq!(told["overview"], "From the club.");
+    assert_eq!(told["tagline"], "Lit.", "the service fills what the agent left");
+    assert_ne!(told["title"], "Another name", "an agent doesn't rename a title");
+    assert!(told["poster"].starts_with("cache:"));
+    assert_eq!((asked.count("club.example.test"), asked.count("books.example.test")), (1, 0));
+    let to_others = asked.requests().into_iter().filter(|r| !r.url.contains("club.example.test"));
+    assert!(to_others.flat_map(|r| r.headers).all(|(_, v)| v != "agent-key"), "only the agent sees its key");
+
+    // A full rescan refreshes the match, and what the agent said stays.
+    w.library.describe_items(1, &[id], true, &s).await.unwrap();
+    assert_eq!(fields(&w, id).await["overview"], "From the club.");
 }
 
 #[tokio::test]
@@ -615,7 +651,7 @@ async fn an_edited_metadata_file_applies_and_undoes_by_batch() {
     assert_eq!(p.total, 1);
     assert!(p.changes[0].fields.iter().any(|f| f.field == "tagline" && f.new == "Edited in bulk"));
     assert_eq!(fields(&w, id).await["tagline"], "Lit.", "preview writes nothing");
-    let a = w.library.metafolder_apply(&out, &s, None, &stop).await.unwrap();
+    let a = w.library.metafolder_apply(&out, &s.images, None, &stop).await.unwrap();
     assert_eq!((a.result.applied, a.result.skipped), (1, 0));
     assert!(!a.batch.is_empty());
     let f = fields(&w, id).await;
@@ -647,7 +683,7 @@ async fn a_bad_metadata_file_is_listed_and_left_out() {
     let mut doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     doc["year"] = json!("not a year");
     std::fs::write(&file, doc.to_string()).unwrap();
-    let a = w.library.metafolder_apply(&out, &s, None, &stop).await.unwrap();
+    let a = w.library.metafolder_apply(&out, &s.images, None, &stop).await.unwrap();
     assert_eq!((a.result.applied, a.result.skipped), (0, 1));
     assert!(!a.result.problems.is_empty());
     assert!(a.batch.is_empty());
@@ -1161,7 +1197,7 @@ async fn a_stop_flag_ends_a_metadata_folder_apply() {
     // Stopped before it starts: nothing is applied, and the edit is still waiting.
     let stop = StopFlag::default();
     stop.stop();
-    let r = w.library.metafolder_apply(&out, &s, None, &stop).await.unwrap();
+    let r = w.library.metafolder_apply(&out, &s.images, None, &stop).await.unwrap();
     assert_eq!((r.result.applied, r.batch.as_str()), (0, ""));
     assert_eq!(fields(&w, a).await["tagline"], "Lit.");
     assert_eq!(w.library.metafolder_preview(&out).await.unwrap().total, 1);
@@ -1171,7 +1207,7 @@ async fn a_stop_flag_ends_a_metadata_folder_apply() {
     let e = w.library.metafolder_export(Some(1), &stopped_out, &stop).await.unwrap();
     assert_eq!(e.written, 0);
     // Not stopped: it goes through.
-    assert_eq!(w.library.metafolder_apply(&out, &s, None, &go).await.unwrap().result.applied, 1);
+    assert_eq!(w.library.metafolder_apply(&out, &s.images, None, &go).await.unwrap().result.applied, 1);
 }
 
 fn real_ffmpeg() -> Option<std::path::PathBuf> {

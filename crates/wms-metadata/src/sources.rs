@@ -190,32 +190,6 @@ pub struct Sources {
 }
 
 impl Sources {
-    /// Asks one custom agent about a title, and keeps nothing. Also how the settings page tries an agent.
-    pub async fn ask_agent(
-        &self,
-        a: &crate::agents::Agent,
-        title: &str,
-        year: Option<i32>,
-        lib_word: &str,
-    ) -> Result<crate::agents::AgentResult> {
-        let res = self.http.fetch(a.request(title, year, lib_word)).await?;
-        crate::agents::read_answer(a, &res)
-    }
-
-    /// The custom agents that serve a type of library, in the owner's order.
-    pub fn agents_for<'a>(&'a self, lib_word: &'a str) -> impl Iterator<Item = &'a crate::agents::Agent> {
-        self.cfg.agents.iter().filter(move |a| a.serves(lib_word))
-    }
-
-    /// The request for a picture this source named. One on a custom agent's own server is asked for as the agent is,
-    /// with its key, and may be on the home network. Any other comes from the internet only.
-    pub fn picture_request(&self, source: Option<&Source>, url: &str) -> Request {
-        source
-            .and_then(|s| self.svc_named(s))
-            .and_then(|svc| if let Svc::Agent(a) = svc { a.picture_request(url) } else { None })
-            .unwrap_or_else(|| Request::get(url))
-    }
-
     /// Asks a custom agent about a title; its answer is kept ten minutes, so choosing it is quick.
     pub(crate) async fn agent_search(
         &self,
@@ -224,7 +198,7 @@ impl Sources {
         year: Option<i32>,
         lib_word: &str,
     ) -> Result<Vec<Candidate>> {
-        let r = self.ask_agent(a, q, year, lib_word).await?;
+        let r = self.try_agent(a, q, year, lib_word).await?;
         let id = if r.id.is_empty() { q.to_string() } else { r.id.clone() };
         let mut c = Candidate::new(a.source(), id.clone(), Kind::Movie, r.title.clone());
         c.year = (r.year > 1800 && r.year < 3000).then_some(r.year);
@@ -271,6 +245,19 @@ impl Sources {
         Sources { cfg, http, kept: Arc::default(), watch: Arc::new(crate::listings::MemoryWatchStore::default()) }
     }
 
+    /// What an agent knows about a title, cleaned, as a scan asks it.
+    pub async fn ask_agent(
+        &self,
+        agent: &crate::agents::Agent,
+        title: &str,
+        year: Option<i32>,
+        lib_word: &str,
+    ) -> Result<Details> {
+        let found = self.agent_search(agent, title, year, lib_word).await?;
+        let first = found.first().ok_or(Error::NotFound)?;
+        Ok(clean_details(self.agent_details(agent, &first.id)?))
+    }
+
     /// Uses this store for kept where-to-watch answers (the library keeps them in its database).
     pub fn with_watch_store(mut self, store: Arc<dyn crate::listings::WatchStore>) -> Self {
         self.watch = store;
@@ -281,6 +268,17 @@ impl Sources {
     pub fn with_kept(mut self, kept: Arc<Kept>) -> Self {
         self.kept = kept;
         self
+    }
+
+    /// Asks one agent about a title and answers what it says, for trying it out: nothing is kept.
+    pub async fn try_agent(
+        &self,
+        agent: &crate::agents::Agent,
+        title: &str,
+        year: Option<i32>,
+        lib_word: &str,
+    ) -> Result<crate::agents::AgentResult> {
+        crate::agents::read_answer(agent, &self.http.fetch(agent.request(title, year, lib_word)).await?)
     }
 
     /// The settings it was built from.

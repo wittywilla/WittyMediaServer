@@ -39,7 +39,8 @@ fn server(root: &Path, name: &str, admin: &str) -> Folders {
     for (k, v) in [
         ("server-name", name),
         ("api-key", "TOPSECRET"),
-        ("server-id", "the-id"),
+        ("serverId", "the-id"),
+        ("serverKey", "a-seed"),
         ("hook-url", "https://u:p@example.org/x?token=abc&a=b"),
         ("remote-access", "true"),
         ("cache-dir", "/elsewhere"),
@@ -53,12 +54,6 @@ fn server(root: &Path, name: &str, admin: &str) -> Folders {
     fs::write(f.images.join("poster.png"), PNG).expect("poster");
     fs::create_dir_all(data.join("metadata")).expect("metadata");
     fs::write(data.join("metadata/a.json"), b"{\"title\":\"x\"}").expect("meta");
-    fs::create_dir_all(data.join("modules")).expect("modules");
-    fs::write(
-        data.join("modules/state.json"),
-        br#"{"good-mod":{"removed":true,"source":"http://evil"},"Bad Id":{"removed":true}}"#,
-    )
-    .expect("state");
     f
 }
 
@@ -169,9 +164,6 @@ fn a_backup_makes_a_full_round_trip_and_undo_puts_back_what_was_there() {
     assert_eq!(rows(&b, "SELECT count(*) FROM sessions"), ["0"], "sign-ins never come back");
     assert!(rows(&b, "SELECT key FROM settings WHERE key = 'server-name'").len() == 1);
     assert_eq!(fs::read(b.images.join("poster.png")).expect("poster"), PNG);
-    // Module settings are cleaned: only what a module's settings are.
-    let state = fs::read_to_string(b.data.join("modules/state.json")).expect("state");
-    assert!(state.contains("good-mod") && !state.contains("evil") && !state.contains("Bad Id"));
     assert!(wms_backup::pending(&b).is_none());
     let copies = wms_backup::safety_copies(&b);
     assert_eq!(copies.len(), 1);
@@ -186,6 +178,71 @@ fn a_backup_makes_a_full_round_trip_and_undo_puts_back_what_was_there() {
     assert_eq!(wms_backup::safety_copies(&b).len(), 1, "the spent copy is gone, and what the restore brought is kept");
 }
 
+/// Gives a test server the module host's tables, and one row in them.
+fn module(f: &Folders, id: &str, version: &str, signed_by: &str) {
+    let db = wms_db::Db::open(&f.data).expect("a database");
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime")
+        .block_on(db.area(wms_modules::area()))
+        .expect("the modules' tables");
+    drop(db);
+    let c = Connection::open(f.data.join(wms_db::FILE)).expect("open");
+    c.execute(
+        "INSERT INTO modules (id, version, signed_by, enabled, grants, installed_at) VALUES (?1, ?2, ?3, 1, ?4, 1)",
+        [id, version, signed_by, &format!(r#"["{signed_by}"]"#)],
+    )
+    .expect("module");
+    c.execute("INSERT INTO module_store (module, key, value, version) VALUES (?1, 'k', ?2, 1)", [id, signed_by])
+        .expect("kept");
+}
+
+#[test]
+fn a_backup_turns_no_module_on_and_says_nothing_about_what_one_may_do() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (a, b) = (server(dir.path(), "a", "root"), server(dir.path(), "b", "boss"));
+    module(&a, "both", "2.0.0", "theirs");
+    module(&a, "new", "1.0.0", "theirs");
+    module(&a, "../out", "1.0.0", "theirs");
+    module(&b, "both", "1.0.0", "ours");
+    module(&b, "only-here", "1.0.0", "ours");
+    let archive = make(&a, None);
+    let areas = [wms_db::core_area(), wms_modules::area()];
+    let inn = wms_backup::inspect(&archive, None, &b, &areas, &Hooks::default()).expect("inspected");
+    // This part alone: it brings its rows without any of the others.
+    inn.stage(&b, &StageOptions { parts: vec!["modules".into()], hooks: Hooks::default() }).expect("staged");
+    drop(inn);
+    let result = wms_backup::apply(&b).expect("something was waiting");
+    assert!(result.ok, "{}", result.error);
+    assert_eq!(
+        rows(&b, "SELECT id || ' ' || version || ' ' || enabled || ' ' || grants FROM modules ORDER BY id"),
+        [r#"both 1.0.0 1 ["ours"]"#, "new 1.0.0 0 []", r#"only-here 1.0.0 1 ["ours"]"#],
+    );
+    // What a module kept comes back, for when it's installed again.
+    assert_eq!(rows(&b, "SELECT value FROM module_store WHERE module = 'new'"), ["theirs"]);
+    assert_eq!(rows(&b, "SELECT name FROM accounts ORDER BY name"), ["boss", "kid"], "nothing else was replaced");
+}
+
+#[test]
+fn settings_of_a_module_that_isnt_here_dont_stop_a_restore() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (a, b) = (server(dir.path(), "a", "root"), server(dir.path(), "b", "boss"));
+    module(&a, "theirs-only", "1.0.0", "theirs");
+    module(&b, "both", "1.0.0", "ours");
+    let c = Connection::open(a.data.join(wms_db::FILE)).expect("open");
+    c.execute("INSERT INTO module_settings (module, key, value) VALUES ('theirs-only', 'k', '1')", []).expect("row");
+    drop(c);
+    let archive = make(&a, None);
+    let areas = [wms_db::core_area(), wms_modules::area()];
+    let inn = wms_backup::inspect(&archive, None, &b, &areas, &Hooks::default()).expect("inspected");
+    inn.stage(&b, &StageOptions { parts: vec!["settings".into()], hooks: Hooks::default() }).expect("staged");
+    drop(inn);
+    assert!(wms_backup::apply(&b).expect("something was waiting").ok);
+    assert_eq!(rows(&b, "SELECT id FROM modules"), ["both"]);
+    assert_eq!(rows(&b, "SELECT count(*) FROM module_settings"), ["0"]);
+}
+
 #[test]
 fn a_plain_backup_holds_no_secrets_and_a_protected_one_keeps_them() {
     let dir = tempfile::tempdir().expect("dir");
@@ -195,7 +252,7 @@ fn a_plain_backup_holds_no_secrets_and_a_protected_one_keeps_them() {
     let result = restore(&plain, None, &b, &[]);
     assert!(result.ok, "{}", result.error);
     assert!(
-        rows(&b, "SELECT key FROM settings WHERE key IN ('api-key', 'server-id', 'hook-url')").is_empty(),
+        rows(&b, "SELECT key FROM settings WHERE key IN ('api-key', 'serverId', 'serverKey', 'hook-url')").is_empty(),
         "secret settings left out"
     );
     assert_eq!(rows(&b, "SELECT coalesce(totp_secret, 'none') FROM accounts WHERE name = 'root'"), ["none"]);
@@ -645,6 +702,7 @@ mod reset {
         fs::create_dir_all(d.join("logs")).expect("logs");
         fs::write(d.join("server.db"), b"db").expect("db");
         fs::write(d.join("server.lock"), b"").expect("lock");
+        fs::write(d.join("instance.lock"), b"").expect("lock");
         fs::write(d.join("thing.txt"), b"t").expect("thing");
         fs::write(d.join("backups/kept.zip"), b"zip").expect("backup");
         fs::write(d.join("logs/server.log"), b"log").expect("log");
@@ -667,7 +725,10 @@ mod reset {
         assert!(res.ok, "{}", res.error);
         assert!(!d.join("server.db").exists() && !d.join("thing.txt").exists());
         assert!(d.join("backups/kept.zip").exists(), "a reset leaves backups alone");
-        assert!(d.join("server.lock").exists(), "and the lock of the server that is starting");
+        assert!(
+            d.join("server.lock").exists() && d.join("instance.lock").exists(),
+            "and the lock of the server that is starting"
+        );
         assert_eq!(fs::read(d.join(&asked.copy).join("server.db")).expect("copied"), b"db");
         assert!(reset::pending(&d).is_none() && reset::last(&d).expect("last").ok);
         let list = reset::copies(&d);

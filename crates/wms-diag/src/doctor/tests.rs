@@ -18,7 +18,6 @@ use wms_db::rusqlite::{Connection, Transaction, params};
 use super::*;
 use crate::doctor::{
     cmd::{EXIT_CLEAN, EXIT_FAILED, EXIT_PROBLEMS, run_with},
-    env::{FileModules, ModuleProblem, ModuleProblemKind, ModuleVersions},
     proc::{ProcInfo, ffmpegs_of, helpers_of},
     remap::remapped,
 };
@@ -262,22 +261,28 @@ fn a_damaged_database_is_rebuilt_and_the_old_file_kept() {
     assert!((2000..3001).contains(&n), "{n} rows saved");
     drop(c);
     assert!(fx.run(&["data"]).healthy());
-    assert!(last_repair(&fx.env.data).is_some_and(|r| r.ok));
+    assert!(wms_backup::repair::last(&fx.env.data).is_some_and(|r| r.ok));
 }
 
 #[test]
 fn recovery_in_a_server_waits_for_its_next_start() {
     let mut fx = fixture();
+    // Tables another part of the server keeps come through too.
+    let area = wms_db::Area::new("extra", &["CREATE TABLE extra_things (name TEXT);"]);
+    fx.sql("CREATE TABLE extra_things (name TEXT); INSERT INTO extra_things (name) VALUES ('kept')");
+    fx.env.areas = vec![area];
     fx.corrupt();
     fx.env.in_server = true;
     let r = fx.run(&["database"]);
     let res = fx.fix_all(&r);
     assert!(res[0].restart, "{res:?}");
-    assert!(pending_repair(&fx.env.data).is_some(), "nothing is waiting");
-    let applied = apply_repair(&fx.env.data).expect("a request");
+    assert!(wms_backup::repair::pending(&fx.env.data).is_some(), "nothing is waiting");
+    let applied = wms_backup::repair::apply(&fx.env.data).expect("a request");
     assert!(applied.ok, "{applied:?}");
     wms_db::Db::open(&fx.env.data).expect("opens");
-    assert!(pending_repair(&fx.env.data).is_none());
+    let kept: String = fx.conn().query_row("SELECT name FROM extra_things", [], |r| r.get(0)).expect("row");
+    assert_eq!(kept, "kept");
+    assert!(wms_backup::repair::pending(&fx.env.data).is_none());
 }
 
 #[test]
@@ -463,73 +468,186 @@ fn an_exclusive_fix_is_refused_while_a_server_runs() {
 
 // ------------------------------------------------------------ modules
 
+/// The module host's tables, made once.
+fn module_tables(fx: &Fx) {
+    if fx.conn().prepare("SELECT 1 FROM modules").is_ok() {
+        return;
+    }
+    // A program another test starts holds this one's lock too, for the moment before it runs.
+    let db = (0..1000)
+        .find_map(|_| wms_db::Db::open(&fx.env.data).map_err(|_| std::thread::sleep(Duration::from_millis(20))).ok())
+        .expect("a database");
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime")
+        .block_on(db.area(wms_modules::area()))
+        .expect("the modules' tables");
+    drop(db);
+    // The module manager's columns, where the area doesn't have them yet.
+    for column in ["previous TEXT", "pending TEXT", "removed INTEGER NOT NULL DEFAULT 0"] {
+        let _ = fx.conn().execute_batch(&format!("ALTER TABLE modules ADD COLUMN {column}"));
+    }
+}
+
+/// Installs a version as the module host does: its files, the list of digests its publisher signed, and its row. The
+/// first one installed is the version in use.
+fn install(fx: &Fx, id: &str, version: &str, server: &str) -> PathBuf {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use ed25519_dalek::{Signer, SigningKey};
+    use sha2::{Digest, Sha256};
+    module_tables(fx);
+    let folder = fx.env.modules_dir().join(id).join(version);
+    let manifest = serde_json::json!({
+        "id": id, "name": "Test", "version": version, "publisher": "someone", "license": "MIT", "status": "stable",
+        "summary": "Says hello.", "api": "7", "server": server, "permissions": [],
+    });
+    let mut list = String::new();
+    for (name, text) in [("bin/helper", format!("{id} {version}")), ("witty.json", manifest.to_string())] {
+        let path = folder.join(name);
+        fs::create_dir_all(path.parent().expect("a folder")).expect("dir");
+        fs::write(path, &text).expect("file");
+        let digest: String = Sha256::digest(&text).iter().map(|b| format!("{b:02x}")).collect();
+        list.push_str(&format!("{digest}  {name}\n"));
+    }
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let by = format!("ed25519:{}", STANDARD.encode(key.verifying_key().as_bytes()));
+    let line = format!("{by} {}\n", STANDARD.encode(key.sign(list.as_bytes()).to_bytes()));
+    fs::create_dir_all(folder.join("META-INF")).expect("dir");
+    fs::write(folder.join("META-INF/DIGESTS"), list).expect("list");
+    fs::write(folder.join("META-INF/SIGNATURE"), line).expect("signature");
+    fx.conn()
+        .execute(
+            "INSERT INTO modules (id, version, signed_by, enabled, grants, installed_at) VALUES (?1, ?2, ?3, 1, '[\"x\"]', 1)
+             ON CONFLICT (id) DO NOTHING",
+            params![id, version, by],
+        )
+        .expect("row");
+    folder
+}
+
+/// The version in use, whether it's on, and what it was agreed to.
+fn in_use(fx: &Fx, id: &str) -> (String, bool, String) {
+    let read = |r: &wms_db::rusqlite::Row<'_>| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
+    fx.conn().query_row("SELECT version, enabled, grants FROM modules WHERE id = ?1", [id], read).expect("a row")
+}
+
 #[test]
-fn modules_with_leftovers_and_an_incomplete_version() {
+fn a_whole_module_is_healthy_and_so_is_a_server_with_none() {
     let fx = fixture();
-    let dir = fx.env.modules_dir();
-    let module = dir.join("wittydvd");
-    fs::create_dir_all(module.join("versions").join("1.2.3")).expect("dir");
-    fs::create_dir_all(module.join("versions").join("1.0.0")).expect("dir");
-    let work = module.join(".work-123");
-    fs::create_dir(&work).expect("dir");
-    make_old(&work, Duration::from_secs(7200));
-    make_old(&module.join("versions").join("1.0.0"), Duration::from_secs(7200));
-    fs::write(dir.join("state.json"), r#"{"wittydvd":{"active":"1.2.3"}}"#).expect("file");
-    let r = fx.run(&["modules"]);
+    assert!(fx.run(&["modules"]).healthy(), "no module was ever installed");
+    install(&fx, "wittydvd", "1.2.3", ">=0.10.0-alpha");
+    let r = fx.run(&["module-state", "module-versions", "module-updates"]);
+    assert!(r.issues.is_empty(), "{}", r.text());
+}
+
+#[test]
+fn a_changed_module_makes_way_for_the_one_before_and_is_off() {
+    let fx = fixture();
+    let now = install(&fx, "wittydvd", "1.2.3", ">=0.10.0-alpha");
+    let before = install(&fx, "wittydvd", "1.0.0", ">=0.10.0-alpha");
+    fx.sql("UPDATE modules SET previous = '1.0.0'");
+    fs::write(now.join("bin/helper"), "something else").expect("file");
+    let r = fx.run(&["module-versions"]);
     let i = fx.issue(&r, "module-versions:wittydvd:1.2.3");
     assert!(i.severity == Severity::Problem && i.safety == Safety::Safe && i.exclusive, "{i:?}");
+    assert!(i.what.contains("bin/helper was changed"), "{}", i.what);
     assert!(i.options.len() == 1 && i.options[0].network);
-    assert_eq!(fx.issue(&r, "module-updates").count, 2);
-    fx.fix_all(&r);
-    assert!(!work.exists() && !module.join("versions").join("1.2.3").exists());
-    let state = fs::read_to_string(dir.join("state.json")).expect("state");
-    assert!(!state.contains("\"active\": \"1.2.3\""), "{state}");
-    assert!(fx.run(&["modules"]).healthy());
-}
-
-#[test]
-fn a_corrupt_module_list_is_moved_aside() {
-    let fx = fixture();
-    let dir = fx.env.modules_dir();
-    fs::create_dir_all(&dir).expect("dir");
-    fs::write(dir.join("state.json"), r#"{"truncated":"#).expect("file");
-    let r = fx.run(&["modules"]);
-    assert_eq!(fx.issue(&r, "module-state").safety, Safety::Safe);
     let res = fx.fix_all(&r);
-    assert!(!dir.join("state.json").exists());
-    assert!(Path::new(&res[0].copy).join("files").join("modules").join("state.json").exists(), "no safety copy of it");
-}
-
-struct SignedStore;
-impl ModuleStore for SignedStore {
-    fn read_state(&self, dir: &Path) -> Result<std::collections::BTreeMap<String, ModuleVersions>, String> {
-        FileModules.read_state(dir)
-    }
-    fn check_installed(&self, _: &Path, _: &str, version: &str, _: &str, _: &ModuleVersions) -> Option<ModuleProblem> {
-        Some(ModuleProblem {
-            kind: if version == "2.0.0" { ModuleProblemKind::Signature } else { ModuleProblemKind::Version },
-            message: "it was changed".into(),
-        })
-    }
-    fn forget_version(&self, dir: &Path, id: &str, v: &str) -> Result<String, String> {
-        FileModules.forget_version(dir, id, v)
-    }
+    assert!(!now.exists() && before.exists());
+    assert!(Path::new(&res[0].copy).join("removed/modules/wittydvd/1.2.3/bin/helper").exists(), "no safety copy of it");
+    // What it may do is agreed to again.
+    assert_eq!(in_use(&fx, "wittydvd"), ("1.0.0".into(), false, "[]".into()));
+    assert!(fx.run(&["module-versions"]).issues.is_empty());
 }
 
 #[test]
-fn a_module_store_can_say_a_version_fails_its_signature() {
-    let mut fx = fixture();
-    fs::create_dir_all(fx.env.modules_dir()).expect("dir");
-    fs::write(
-        fx.env.modules_dir().join("state.json"),
-        r#"{"m":{"active":"2.0.0","previous":"1.0.0","blocked":{"0.1.0":"too old"}}}"#,
-    )
-    .expect("file");
-    fx.env.module_store = Arc::new(SignedStore);
+fn what_can_be_wrong_with_a_module_is_said() {
+    let fx = fixture();
+    let ours = ">=0.10.0-alpha";
+    fs::write(install(&fx, "added", "1.0.0", ours).join("bin/more"), "x").expect("file");
+    fs::remove_file(install(&fx, "gone", "1.0.0", ours).join("bin/helper")).expect("removed");
+    fs::write(install(&fx, "resigned", "1.0.0", ours).join("META-INF/DIGESTS"), "").expect("file");
+    install(&fx, "stranger", "1.0.0", ours);
+    fx.sql("UPDATE modules SET signed_by = 'ed25519:someone' WHERE id = 'stranger'");
+    fs::remove_dir_all(install(&fx, "missing", "1.0.0", ours)).expect("removed");
+    install(&fx, "later", "1.0.0", ">=0.10.5");
     let r = fx.run(&["module-versions"]);
-    assert!(fx.issue(&r, "module-versions:m:2.0.0").title.contains("signature"));
-    assert_eq!(fx.issue(&r, "module-versions:m:1.0.0").severity, Severity::Info);
-    fx.issue(&r, "module-versions:m:blocked:0.1.0");
+    for (id, severity, said) in [
+        ("added", Severity::Problem, "bin/more isn't one of its files"),
+        ("gone", Severity::Problem, "bin/helper has gone"),
+        ("resigned", Severity::Problem, "the signature doesn't match"),
+        ("stranger", Severity::Problem, "signed with another key"),
+        ("missing", Severity::Problem, "its folder has gone"),
+        ("later", Severity::Warn, "It runs on servers >=0.10.5"),
+    ] {
+        let i = fx.issue(&r, &format!("module-versions:{id}:1.0.0"));
+        assert!(i.severity == severity && i.what.contains(said), "{id}: {} {}", i.title, i.what);
+    }
+    fx.fix_all(&r);
+    // With no version before it, a module stays on the list with its settings, off.
+    assert_eq!(in_use(&fx, "gone"), ("1.0.0".into(), false, "[\"x\"]".into()));
+    assert!(fx.run(&["module-versions"]).issues.is_empty());
+}
+
+#[test]
+fn a_version_before_that_cant_read_the_data_isnt_gone_back_to() {
+    let fx = fixture();
+    let now = install(&fx, "m", "2.0.0", ">=0.10.0-alpha");
+    install(&fx, "m", "1.0.0", ">=0.10.0-alpha");
+    fx.sql(
+        "CREATE TABLE IF NOT EXISTS module_data_format (module TEXT PRIMARY KEY, format INTEGER, moving INTEGER DEFAULT 0);
+         INSERT INTO module_data_format (module, format) VALUES ('m', 2); UPDATE modules SET previous = '1.0.0';",
+    );
+    fs::remove_file(now.join("bin/helper")).expect("removed");
+    fx.fix_all(&fx.run(&["module-versions"]));
+    assert_eq!((in_use(&fx, "m").0.as_str(), in_use(&fx, "m").1), ("2.0.0", false));
+}
+
+#[test]
+fn a_module_accepted_for_another_server_is_left_alone() {
+    let fx = fixture();
+    let folder = install(&fx, "later", "1.0.0", ">=0.10.5");
+    assert_eq!(fx.run(&["module-versions"]).issues.len(), 1, "nobody accepted it");
+    fx.sql("UPDATE modules SET accepted = '[\"server\"]'");
+    assert!(fx.run(&["module-versions"]).issues.is_empty(), "an administrator accepted that");
+    // Only that was accepted: a changed file is still found.
+    fs::write(folder.join("bin/helper"), "something else").expect("file");
+    let r = fx.run(&["module-versions"]);
+    assert!(fx.issue(&r, "module-versions:later:1.0.0").what.contains("bin/helper was changed"));
+}
+
+#[test]
+fn installs_that_stopped_partway_are_tidied() {
+    let fx = fixture();
+    let used = install(&fx, "wittydvd", "1.2.3", ">=0.10.0-alpha");
+    let own = fx.env.modules_dir().join("wittydvd");
+    let (staged, unused, fresh) = (own.join(".new-123"), own.join("1.0.0"), own.join(".new-456"));
+    let package = fx.env.modules_dir().join("upload.tmp");
+    let (work, working) = (fx.env.modules_dir().join(".in-123"), fx.env.modules_dir().join(".in-456"));
+    for d in [&staged, &unused, &fresh, &work, &working] {
+        fs::create_dir(d).expect("dir");
+    }
+    fs::write(work.join("witty.json"), "{}").expect("file");
+    fs::write(&package, "x").expect("file");
+    for old in [&staged, &unused, &package, &used, &work] {
+        make_old(old, Duration::from_secs(7200));
+    }
+    let r = fx.run(&["module-updates"]);
+    assert_eq!(fx.issue(&r, "module-updates").count, 4);
+    fx.fix_all(&r);
+    assert!(!staged.exists() && !unused.exists() && !package.exists() && !work.exists());
+    assert!(used.exists() && fresh.exists() && working.exists(), "one in use, and one that may still be going on");
+}
+
+#[test]
+fn a_module_list_that_cant_be_believed_is_said_and_followed_nowhere() {
+    let fx = fixture();
+    install(&fx, "m", "1.0.0", ">=0.10.0-alpha");
+    fx.sql("UPDATE modules SET version = '../../../media'");
+    let r = fx.run(&["module-state", "module-versions", "module-updates"]);
+    assert_eq!(fx.issue(&r, "module-state").safety, Safety::Manual);
+    assert_eq!(r.issues.len(), 1, "{}", r.text());
 }
 
 struct FakeOps(std::sync::Mutex<Vec<String>>);
@@ -538,8 +656,8 @@ impl ModuleOps for FakeOps {
         self.0.lock().expect("lock").push(format!("rollback {id}"));
         Ok(())
     }
-    fn use_builtin(&self, id: &str) -> Result<(), String> {
-        self.0.lock().expect("lock").push(format!("builtin {id}"));
+    fn turn_off(&self, id: &str) -> Result<(), String> {
+        self.0.lock().expect("lock").push(format!("off {id}"));
         Ok(())
     }
     fn install(&self, id: &str) -> Result<(), String> {
@@ -551,9 +669,7 @@ impl ModuleOps for FakeOps {
 #[test]
 fn a_running_server_changes_modules_in_memory_and_can_reinstall() {
     let mut fx = fixture();
-    let dir = fx.env.modules_dir();
-    fs::create_dir_all(&dir).expect("dir");
-    fs::write(dir.join("state.json"), r#"{"m":{"active":"1.0.0"}}"#).expect("file");
+    fs::remove_file(install(&fx, "m", "1.0.0", ">=0.10.0-alpha").join("bin/helper")).expect("removed");
     let ops = Arc::new(FakeOps(Default::default()));
     fx.env.modules = Some(ops.clone());
     let r = fx.run(&["module-versions"]);
@@ -572,7 +688,7 @@ fn proc(pid: u32, exe: &str, cmd: &str) -> ProcInfo {
 fn only_our_processes_are_recognised() {
     let dir = Path::new("/data/modules");
     let list = [
-        proc(10, "/data/modules/wittydvd/versions/1.0.0/helper", "helper"),
+        proc(10, "/data/modules/wittydvd/1.0.0/helper", "helper"),
         proc(11, "/usr/bin/helper", "/data/modules/wittydvd"),
         proc(12, "/data/modules2/helper", ""),
     ];
@@ -593,7 +709,7 @@ fn only_our_processes_are_recognised() {
 #[test]
 fn a_leftover_helper_is_ended() {
     let fx = fixture();
-    let dir = fx.env.modules_dir().join("wittydvd").join("versions").join("1.0.0");
+    let dir = fx.env.modules_dir().join("wittydvd").join("1.0.0");
     fs::create_dir_all(&dir).expect("dir");
     let Ok(sleep) = which_sleep() else { return };
     let exe = dir.join("helper");
@@ -781,8 +897,7 @@ impl AppControl for FakeControl {
 fn smart_app_control_through_the_hook() {
     let mut fx = fixture();
     assert!(fx.run(&["smart-app-control"]).issues.is_empty(), "not Windows: nothing to say");
-    fs::create_dir_all(fx.env.modules_dir()).expect("dir");
-    fs::write(fx.env.modules_dir().join("state.json"), r#"{"m":{"active":"1.0.0"}}"#).expect("file");
+    install(&fx, "m", "1.0.0", ">=0.10.0-alpha");
     fx.env.app_control = Some(Arc::new(FakeControl(Some(AppControlState::On), vec!["helper.exe".into()])));
     let r = fx.run(&["smart-app-control"]);
     assert_eq!(fx.issue(&r, "smart-app-control").severity, Severity::Problem);
@@ -906,6 +1021,7 @@ fn features_on_a_healthy_server_and_with_none_running() {
 
 // ------------------------------------------------------------ metadata, against a source with tables of its own
 
+#[derive(Debug)]
 struct FakeMeta;
 
 impl FakeMeta {
@@ -1166,6 +1282,7 @@ fn invalid_nfo_and_json_name_the_line() {
 
 #[test]
 fn metadata_folder_problems_come_from_the_source() {
+    #[derive(Debug)]
     struct Folder;
     impl MetadataSource for Folder {
         fn folder_problems(&self, dir: &Path) -> Vec<String> {

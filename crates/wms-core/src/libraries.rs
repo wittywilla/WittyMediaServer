@@ -88,6 +88,11 @@ impl LibraryKind {
         }
     }
 
+    /// Whether such a library can do without a folder: what it holds may come from feeds, stations or other libraries.
+    pub fn needs_no_folder(self) -> bool {
+        matches!(self, LibraryKind::Anime | LibraryKind::Podcasts | LibraryKind::Radio)
+    }
+
     /// The kind a word names.
     pub fn from_word(word: &str) -> Option<LibraryKind> {
         LibraryKind::ALL.into_iter().find(|k| k.word() == word)
@@ -120,15 +125,7 @@ pub enum LibraryGrouping {
 }
 
 impl LibraryGrouping {
-    /// The word it is kept as.
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            LibraryGrouping::Combine => "combine",
-            LibraryGrouping::Separate => "separate",
-        }
-    }
-
-    /// Reads that word. Anything else is the usual choice.
+    /// Reads the word the setting holds. Anything else is the usual choice.
     pub(crate) fn of(word: Option<&str>) -> LibraryGrouping {
         match word {
             Some("separate") => LibraryGrouping::Separate,
@@ -165,10 +162,8 @@ impl LibraryDraft {
     /// Looks at the disk, so it runs where waiting is allowed.
     fn check(self) -> Result<LibraryDraft, Error> {
         let name = clean_name(&self.name, "/name")?;
-        // Podcasts and radio come from the network, and an anime library may show what the show libraries hold.
-        let may_be_empty = matches!(self.kind, LibraryKind::Anime | LibraryKind::Podcasts | LibraryKind::Radio);
-        if self.folders.is_empty() && !may_be_empty {
-            return Err(Error::invalid("/folders", "Give at least one folder."));
+        if self.folders.is_empty() && !self.kind.needs_no_folder() {
+            return Err(Error::invalid("/folders", "Give the full path of at least one folder."));
         }
         for (i, folder) in self.folders.iter().enumerate() {
             let wrong = |message: &str| Err(Error::invalid(format!("/folders/{i}"), message));

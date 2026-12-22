@@ -13,7 +13,7 @@ pub mod rt;
 #[path = "server.generated.rs"]
 pub mod server;
 
-pub use rt::{Auth, Host, Operation, Outcome, Problem, Reply};
+pub use rt::{Auth, Host, Operation, Outcome, Problem, Reply, Written};
 pub use server::{OPERATIONS, router};
 
 /// The contract, as one OpenAPI 3.1 document.

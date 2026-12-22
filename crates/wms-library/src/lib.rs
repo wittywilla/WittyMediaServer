@@ -6,6 +6,7 @@
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
 mod activity;
+mod among;
 mod beside;
 mod browse;
 mod categories;
@@ -20,6 +21,7 @@ mod credits;
 mod describe;
 mod events;
 mod facets;
+mod figures;
 mod items;
 mod links;
 mod logos;
@@ -32,9 +34,11 @@ mod options;
 mod playing;
 mod progress;
 mod queue;
+mod repair;
 mod rules;
 mod scan;
 mod search;
+mod upload;
 mod videos;
 mod watch;
 mod wittyinfo;
@@ -71,6 +75,7 @@ pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use events::{ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
+pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};
 pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -92,6 +97,7 @@ pub use queue::{
     Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
     Reason, Repeat, Start as QueueStart,
 };
+pub use repair::Repair;
 pub use rules::TRY_FILES;
 pub use scan::{
     Boxed, Claimer, DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile,
@@ -100,6 +106,7 @@ pub use scan::{
     Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
@@ -139,6 +146,9 @@ pub enum Error {
     /// The database's work was cut off.
     #[error(transparent)]
     Db(#[from] wms_db::Error),
+    /// The account couldn't be read.
+    #[error(transparent)]
+    Core(#[from] wms_core::Error),
 }
 
 impl From<wms_db::rusqlite::Error> for Error {
@@ -164,6 +174,8 @@ pub struct Library {
     pub(crate) state: std::sync::Arc<describe::State>,
     /// Told when titles have been removed, so what is kept for them elsewhere can go too.
     removed: std::sync::Arc<tokio::sync::Notify>,
+    /// Scans that wait for uploads to settle.
+    pub(crate) uploads: std::sync::Arc<upload::Waiting>,
     /// What listeners are told (`events.rs`).
     pub(crate) events: events::Sender,
 }
@@ -174,7 +186,14 @@ impl Library {
         db.area(area()).await?;
         let state = std::sync::Arc::new(describe::State::new(db.clone()));
         state.watch.load().await?;
-        Ok(Library { db, core, state, removed: std::sync::Arc::default(), events: events::channel() })
+        Ok(Library {
+            db,
+            core,
+            state,
+            removed: std::sync::Arc::default(),
+            uploads: std::sync::Arc::default(),
+            events: events::channel(),
+        })
     }
 
     /// Wakes when titles have been removed. What is kept for a title (a canvas, say) is looked over then.

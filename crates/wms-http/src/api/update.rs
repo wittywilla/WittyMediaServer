@@ -5,10 +5,8 @@
 
 use std::time::Duration;
 
-use axum::{body::Body, response::Response};
-use bytes::Bytes;
+use axum::response::Response;
 use http::{HeaderValue, StatusCode, header};
-use tokio::io::AsyncReadExt;
 use witty_client_api::types::*;
 use wms_api::{Outcome, Problem, server::UpdateApi};
 use wms_update as up;
@@ -18,12 +16,25 @@ use crate::{App, Caller};
 
 /// An answer to a check is reused for this long, so the button can't be used to flood GitHub.
 const REUSE_CHECK: Duration = Duration::from_secs(60);
-/// The installer is sent in pieces this big.
-const PIECE: usize = 64 << 10;
 
 impl App {
     fn updating(&self) -> Result<&up::Updater, Problem> {
         self.updater.as_ref().ok_or_else(|| unavailable("Updates aren't available on this server."))
+    }
+
+    /// The status, with the modules the new version would turn off.
+    async fn update_status(&self, s: up::Status) -> UpdateStatus {
+        let before = match (&self.modules, &s.latest) {
+            (Some(m), Some(latest)) => match m.turned_off_by(&latest.version).await {
+                Ok(off) => up::before_update::before_update(off, &latest.version),
+                Err(error) => {
+                    tracing::warn!(%error, "it isn't known which modules an update would turn off");
+                    None
+                }
+            },
+            _ => None,
+        };
+        status(s, before)
     }
 }
 
@@ -88,11 +99,12 @@ fn before_update(b: up::before_update::BeforeUpdate) -> BeforeUpdate {
     }
 }
 
-fn status(s: up::Status) -> UpdateStatus {
+fn status(s: up::Status, before: Option<up::before_update::BeforeUpdate>) -> UpdateStatus {
     let release = |i: up::Info| UpdateRelease {
         version: i.version,
         title: i.title,
         notes: i.notes,
+        changes: i.changes.into_iter().map(|c| UpdateChange { version: c.version, notes: c.notes }).collect(),
         url: i.url,
         published_at: i.published.map(at),
         prerelease: i.prerelease,
@@ -119,7 +131,7 @@ fn status(s: up::Status) -> UpdateStatus {
         }),
         installer: s.installer.map(installer),
         image: s.image,
-        before_update: s.before_update.map(before_update),
+        before_update: before.map(before_update),
     }
 }
 
@@ -130,12 +142,12 @@ fn refused(error: up::Error) -> Problem {
 
 impl UpdateApi for App {
     async fn get_update(&self, _: Caller) -> Outcome<UpdateStatus> {
-        Ok(status(self.updating()?.status()).into())
+        Ok(self.update_status(self.updating()?.status()).await.into())
     }
 
     async fn check_for_update(&self, _: Caller) -> Outcome<UpdateStatus> {
         // A check that failed says why in the status, and is in the log.
-        Ok(status(self.updating()?.check(REUSE_CHECK).await).into())
+        Ok(self.update_status(self.updating()?.check(REUSE_CHECK).await).await.into())
     }
 
     async fn apply_update(&self, caller: Caller) -> Outcome<UpdateStatus> {
@@ -145,7 +157,7 @@ impl UpdateApi for App {
             return Err(refused(error));
         }
         tracing::info!(cat = "update", by = caller.viewer()?.account.id, "an update was asked for");
-        Ok(status(updater.status()).into())
+        Ok(self.update_status(updater.status()).await.into())
     }
 
     async fn fetch_update_installer(&self, caller: Caller) -> Outcome<UpdateStatus> {
@@ -155,32 +167,21 @@ impl UpdateApi for App {
             return Err(refused(error));
         }
         tracing::info!(cat = "update", by = caller.viewer()?.account.id, "an installer download was asked for");
-        Ok(status(updater.status()).into())
+        Ok(self.update_status(updater.status()).await.into())
     }
 
-    async fn get_update_installer(&self, _: Caller) -> Outcome<Response> {
+    async fn get_update_installer(&self, caller: Caller) -> Outcome<Response> {
         let nothing = || Problem::not_found().detail("No installer has been downloaded and checked yet.");
         let Some((path, name)) = self.updating()?.installer_file() else { return Err(nothing()) };
-        let file = tokio::fs::File::open(&path).await.map_err(|_| nothing())?;
-        let size = file.metadata().await.map_err(|_| nothing())?.len();
-        let pieces = futures_util::stream::unfold(file, |mut file| async move {
-            let mut piece = vec![0; PIECE];
-            match file.read(&mut piece).await {
-                Ok(0) => None,
-                Ok(n) => {
-                    piece.truncate(n);
-                    Some((Ok::<Bytes, std::io::Error>(Bytes::from(piece)), file))
-                }
-                Err(error) => Some((Err(error), file)),
-            }
-        });
+        let mut response = crate::files::send(path, caller.range.as_deref(), 0).await.map_err(|_| nothing())?;
+        if !response.status().is_success() {
+            return Ok(response.into());
+        }
         let quoted = name.replace(['"', '\\', '\r', '\n'], "_");
         let disposition =
             HeaderValue::from_str(&format!("attachment; filename=\"{quoted}\"")).map_err(|_| nothing())?;
-        let mut response = Response::new(Body::from_stream(pieces));
         let headers = response.headers_mut();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-        headers.insert(header::CONTENT_LENGTH, HeaderValue::from(size));
         headers.insert(header::CONTENT_DISPOSITION, disposition);
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));

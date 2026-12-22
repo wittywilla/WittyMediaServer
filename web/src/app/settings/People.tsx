@@ -8,8 +8,8 @@ import { Field, Input, Select, Switch, Textarea } from '../../ui/Field'
 import { Dialog, ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import {
-  createAccount, deleteAccount, getLimits, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
-  type Account, type LimitFeature, type Limits, type Picture, type Role,
+  createAccount, deleteAccount, getLimits, getRatings, LIMITS, listAccounts, listLibraries, removePassword, resetPassword, resetTwoFactor, setLimits, updateAccount,
+  type Account, type LimitFeature, type Limits, type Picture, type Role, type RatedKind, type RatingGuide
 } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useFormState, useReload } from '../forms'
@@ -229,14 +229,21 @@ const AGES = Array.from({ length: LIMITS.AgeLimit.age.maximum - LIMITS.AgeLimit.
 const ageOf = (limit: Limits['ages'], unrated: boolean): Age => ({ on: !!limit, age: String(limit?.age ?? 12), unrated: limit?.unrated ?? unrated })
 const linesOf = (text: string) => [...new Set(text.split(/\r?\n|,/).map((line) => line.trim()).filter(Boolean))]
 
+// The ratings an age lets through, as the server's country writes them: "G, PG, TV-Y". Empty when that country's aren't known.
+function passes(guide: RatingGuide | undefined, kinds: RatedKind[], age: number): string {
+  const boards = guide?.systems.filter((s) => (!s.country || s.country === guide.country) && s.kinds.some((k) => kinds.includes(k))) ?? []
+  return [...new Set(boards.flatMap((s) => s.ratings.filter((r) => r.age <= age).map((r) => r.label)))].join(', ')
+}
+
 // An age limit: whether there is one, the highest age, and whether titles with no rating pass.
-function AgeRows({ title, desc, value, set }: { title: string; desc: string; value: Age; set: (a: Age) => void }) {
+function AgeRows({ title, desc, value, set, guide, kinds }: { title: string; desc: string; value: Age; set: (a: Age) => void; guide?: RatingGuide; kinds: RatedKind[] }) {
+  const through = passes(guide, kinds, Number(value.age))
   return (
     <>
       <Row label={title} desc={desc}><Switch label={title} checked={value.on} onChange={(on) => set({ ...value, on })} /></Row>
       {value.on && (
         <>
-          <Row label={t('Highest age rating')} desc={t('A rating for a higher age is hidden.')}>
+          <Row label={t('Highest age rating')} desc={through ? t('Lets through {ratings}. A rating for a higher age is hidden.', { ratings: through }) : t('A rating for a higher age is hidden.')}>
             <Select value={value.age} onChange={(e) => set({ ...value, age: e.target.value })} options={AGES.map((a) => ({ value: a, label: a }))} />
           </Row>
           <Row label={t('Allow titles with no rating')} desc={t('Off hides what has no rating, since nobody has said it is fit.')}>
@@ -276,6 +283,8 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
   const { http } = useSession()
   const loaded = useReload(() => getLimits(http, account.id))
   const libraries = useReload(() => listLibraries(http))
+  // Only explains the ages, so the page does without when it can't be read.
+  const ratings = useReload(() => getRatings(http))
   const name = account.displayName || account.name
   const ready = loaded.value && libraries.value
   return (
@@ -283,12 +292,12 @@ function LimitsDialog({ account, close }: Close & { account: Account }) {
       {loaded.failed ? <LoadFailed what={t('Limits')} why={why(loaded.failed)} retry={loaded.reload} />
         : libraries.failed && !libraries.value ? <LoadFailed what={t('Your libraries')} why={why(libraries.failed)} retry={libraries.reload} />
         : !ready ? <Spinner />
-        : <LimitsForm account={account} base={loaded.value!} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
+        : <LimitsForm account={account} guide={ratings.value ?? undefined} base={loaded.value!} libraries={libraries.value!.libraries.map((l) => ({ id: l.id, name: l.name }))} close={close} />}
     </Dialog>
   )
 }
 
-function LimitsForm({ account, base, libraries, close }: Close & { account: Account; base: Limits; libraries: { id: string; name: string }[] }) {
+function LimitsForm({ account, guide, base, libraries, close }: Close & { account: Account; guide?: RatingGuide; base: Limits; libraries: { id: string; name: string }[] }) {
   const { http } = useSession()
   const [ages, setAges] = useState(ageOf(base.ages, false))
   // Songs have almost no rating, so a limit for music lets them through unless told not to.
@@ -348,8 +357,8 @@ function LimitsForm({ account, base, libraries, close }: Close & { account: Acco
   return (
     <form ref={f.form} className="ui-dialog-form" noValidate onSubmit={submit}>
       {group(t('Age rating'), <>
-        <AgeRows title={t('Limit by age rating')} desc={t('Hides titles rated for an older age.')} value={ages} set={setAges} />
-        <AgeRows title={t('A separate limit for music')} desc={t('Most songs have no rating, so music can have a limit of its own.')} value={music} set={setMusic} />
+        <AgeRows title={t('Limit by age rating')} desc={t('Hides titles rated for an older age.')} value={ages} set={setAges} guide={guide} kinds={['film', 'tv', 'game', 'book']} />
+        <AgeRows title={t('A separate limit for music')} desc={t('Most songs have no rating, so music can have a limit of its own.')} value={music} set={setMusic} guide={guide} kinds={['music']} />
       </>)}
       {group(t('Libraries'), <>
         <Row label={t('Only some libraries')} desc={t('Off, every library can be opened. On, only the ones ticked, and none if none is.')}>

@@ -24,10 +24,13 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
+jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+toml.workspace = true
 wms-config.workspace = true
+wms-instance.workspace = true
 
 # Windows and macOS draw the icon from a event loop that winit runs. Linux needs none: the StatusNotifierItem
 # backend (ksni, over D-Bus) keeps its own thread, so no GTK and no system packages are needed to build it.
@@ -37,6 +40,10 @@ winit = { workspace = true, optional = true }
 
 [target.'cfg(not(any(target_os = "macos", target_os = "windows")))'.dependencies]
 tray-icon = { workspace = true, optional = true, features = ["ksni"] }
+
+# Windows' own question and folder dialogs. The other systems' come from the tools they bring.
+[target.'cfg(windows)'.dependencies]
+rfd.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

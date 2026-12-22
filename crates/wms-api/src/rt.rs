@@ -53,12 +53,12 @@ pub struct Operation {
     /// Whether it's agreed but not built.
     pub planned: bool,
     /// The largest body it takes, when the contract sets one.
-    pub max_body: Option<usize>,
+    pub max_body: Option<u64>,
 }
 
 impl Operation {
     /// The largest body it takes. Someone who isn't signed in gets little room.
-    pub fn body_limit(&self) -> usize {
+    pub fn body_limit(&self) -> u64 {
         self.max_body.unwrap_or(if self.auth == Auth::Public { 16 << 10 } else { 1 << 20 })
     }
 
@@ -130,6 +130,26 @@ impl Problem {
             errors: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
+    }
+
+    /// The status it answers with.
+    pub fn status(&self) -> u16 {
+        u16::try_from(self.body.status).unwrap_or(500)
+    }
+
+    /// Its stable code.
+    pub fn code(&self) -> &str {
+        &self.body.code
+    }
+
+    /// What it says, fit to show: the more, when there is more, else the title.
+    pub fn words(&self) -> String {
+        self.body.detail.clone().unwrap_or_else(|| self.body.title.clone())
+    }
+
+    /// The fields of the request that are wrong, each with what is wrong with it; empty when it isn't about a field.
+    pub fn errors(&self) -> &[types::FieldError] {
+        self.body.errors.as_deref().unwrap_or_default()
     }
 
     /// A write to the play queue that was based on a version that has been replaced since: the queue as it is now.
@@ -220,12 +240,18 @@ impl From<Invalid> for Problem {
     }
 }
 
+/// The error an answer carries, kept beside its body (in the response's extensions) so that the server can say it in the
+/// language of whoever asked without reading the body back.
+#[derive(Debug, Clone)]
+pub struct Written(pub Box<types::Problem>);
+
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
         let status = u16::try_from(self.body.status).ok().and_then(|s| StatusCode::from_u16(s).ok());
         let mut response = write_json(status.unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), &self.body);
         response.headers_mut().extend(self.headers);
         response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/problem+json"));
+        response.extensions_mut().insert(Written(self.body));
         response
     }
 }
@@ -270,7 +296,7 @@ impl Call {
     pub async fn upload(mut self, types: &[&str]) -> Result<Upload, Problem> {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
-        if !types.iter().any(|t| t.eq_ignore_ascii_case(&kind)) {
+        if !types.iter().any(|t| *t == "*/*" || t.eq_ignore_ascii_case(&kind)) {
             let problem =
                 Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "wrong_type", "This kind of file isn't taken here")
                     .detail(format!("Send one of: {}.", types.join(", ")));
@@ -278,7 +304,7 @@ impl Call {
         }
         let limit = self.operation.body_limit();
         let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
-        if length.is_some_and(|n| n > limit as u64) {
+        if length.is_some_and(|n| n > limit) {
             return Err(refused(too_large(limit), &mut self.body).await);
         }
         Ok(Upload {
@@ -286,6 +312,8 @@ impl Call {
             body: self.body,
             limit,
             read: 0,
+            length,
+            wait: self.operation.body_time(),
             by: tokio::time::Instant::now() + self.operation.body_time(),
         })
     }
@@ -307,7 +335,7 @@ impl Call {
     #[inline(never)]
     async fn read(self) -> Result<bytes::Bytes, Problem> {
         let limit = self.operation.body_limit();
-        let read = Limited::new(self.body, limit).collect();
+        let read = Limited::new(self.body, usize::try_from(limit).unwrap_or(usize::MAX)).collect();
         match tokio::time::timeout(self.operation.body_time(), read).await {
             Err(_) => Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The request took too long to arrive")),
             // What is left of a body that was too big is not read: the connection ends with the answer.
@@ -329,8 +357,12 @@ const DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(2);
 /// before the sender has read it. So the body is read first, as far as the limits above; if more is left than that,
 /// the answer says the connection ends with it, so the sender isn't left mid-send.
 async fn refused(problem: Problem, body: &mut Body) -> Problem {
-    let mut left = DRAIN_BYTES;
-    let finished = tokio::time::timeout(DRAIN_TIME, async {
+    if drained(body, DRAIN_BYTES).await { problem } else { closing(problem) }
+}
+
+/// Reads and drops what is left of a body, up to `left` bytes and a second. Whether it all went.
+async fn drained(body: &mut Body, mut left: usize) -> bool {
+    tokio::time::timeout(DRAIN_TIME, async {
         loop {
             match body.frame().await {
                 None => return true,
@@ -345,8 +377,7 @@ async fn refused(problem: Problem, body: &mut Body) -> Problem {
         }
     })
     .await
-    .unwrap_or(false);
-    if finished { problem } else { closing(problem) }
+    .unwrap_or(false)
 }
 
 /// An answer after which the connection ends.
@@ -375,12 +406,35 @@ pub struct Upload {
     /// Its type, from the request's Content-Type, in lower case.
     pub kind: String,
     body: Body,
-    limit: usize,
-    read: usize,
+    limit: u64,
+    read: u64,
+    /// What the request said it would send, if it said.
+    length: Option<u64>,
+    /// How long it may go without sending anything.
+    wait: Duration,
     by: tokio::time::Instant,
 }
 
 impl Upload {
+    /// A file read from a body a router didn't hand over (one served before it), with no limit but the time it may be
+    /// silent. [`Upload::at_most`] then sets the limit.
+    pub fn of(kind: String, body: Body, length: Option<u64>, wait: Duration) -> Self {
+        Upload { kind, body, limit: u64::MAX, read: 0, length, wait, by: tokio::time::Instant::now() + wait }
+    }
+
+    /// Takes no more than this, when it's less than the limit it has. A length it was told that is already over is
+    /// refused here, before any of the body is read.
+    pub fn at_most(&mut self, bytes: usize) -> Result<(), Problem> {
+        self.limit = self.limit.min(u64::try_from(bytes).unwrap_or(u64::MAX));
+        let said = self.length.unwrap_or(0);
+        if self.read.max(said) > self.limit { Err(too_large(self.limit)) } else { Ok(()) }
+    }
+
+    /// A refusal of this upload, once a little of what is still arriving is read, so that the sender reads the answer.
+    pub async fn refuse(&mut self, problem: Problem) -> Problem {
+        refused(problem, &mut self.body).await
+    }
+
     /// All of it at once, for the small files that are read whole (pictures, `.wittyinfo` files).
     pub async fn all(mut self) -> Result<Bytes, Problem> {
         let mut all = Vec::new();
@@ -402,10 +456,11 @@ impl Upload {
                 Ok(Some(Ok(frame))) => frame,
             };
             if let Ok(data) = frame.into_data() {
-                self.read += data.len();
+                self.read += data.len() as u64;
                 if self.read > self.limit {
                     return Err(too_large(self.limit));
                 }
+                self.by = tokio::time::Instant::now() + self.wait;
                 return Ok(Some(data));
             }
         }
@@ -413,7 +468,7 @@ impl Upload {
 }
 
 #[inline(never)]
-fn too_large(limit: usize) -> Problem {
+fn too_large(limit: u64) -> Problem {
     Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large")
         .detail(format!("At most {limit} bytes."))
 }
@@ -553,8 +608,38 @@ fn write_json(status: StatusCode, value: &impl Serialize) -> Response {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    fn sent(bytes: usize, said: Option<u64>) -> Upload {
+        Upload::of("application/zip".into(), Body::from(vec![7u8; bytes]), said, Duration::from_secs(5))
+    }
+
+    #[tokio::test]
+    async fn an_upload_over_its_size_is_refused_up_front_when_its_length_is_known() {
+        let mut up = sent(100, Some(100));
+        assert_eq!(up.at_most(50).unwrap_err().status(), 413);
+        let mut up = sent(100, Some(100));
+        assert!(up.at_most(100).is_ok());
+    }
+
+    #[tokio::test]
+    async fn an_upload_over_its_size_stops_as_it_streams_in() {
+        let mut up = sent(100, None);
+        assert!(up.at_most(50).is_ok(), "nothing said, so nothing to refuse yet");
+        assert_eq!(up.chunk().await.unwrap_err().status(), 413);
+        let mut up = sent(40, None);
+        up.at_most(50).unwrap();
+        assert_eq!(up.chunk().await.unwrap().map(|c| c.len()), Some(40));
+        assert!(up.chunk().await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn what_is_left_of_a_refused_body_is_read_up_to_a_cap() {
+        assert!(drained(&mut sent(100, None).body, 1000).await);
+        assert!(!drained(&mut sent(100, None).body, 10).await);
+    }
 
     #[test]
     fn a_problem_lists_every_wrong_field_and_names_the_first() {

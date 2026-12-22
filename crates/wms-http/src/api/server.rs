@@ -6,32 +6,105 @@
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, header};
 use witty_client_api::types::*;
-use wms_api::{Outcome, server::ServerApi};
+use wms_api::{Outcome, rt::Upload, server::ServerApi};
 
 use super::{name::*, *};
 use crate::{App, Caller, events};
 
 impl ServerApi for App {
-    async fn get_health(&self, _: Caller) -> Outcome<Health> {
-        Ok(Health { ok: true, instance: self.instance.clone() }.into())
+    async fn get_health(&self, caller: Caller) -> Outcome<Health> {
+        // Which version a server lacks is nobody's business on the network.
+        let update = self.updater.as_ref().filter(|_| caller.origin.here).and_then(wms_update::Updater::available);
+        Ok(Health { ok: true, instance: self.instance.clone(), update }.into())
     }
 
     async fn get_server(&self, caller: Caller) -> Outcome<ServerInfo> {
         let settings = self.core.settings().await.map_err(problem)?;
+        let setup_required = self.core.setup_required().await.map_err(problem)?;
+        let admin = caller.viewer.as_ref().is_some_and(wms_core::Viewer::is_admin);
+        let open = admin
+            && self.remote.as_ref().is_some_and(|remote| {
+                let state = remote.state();
+                state.on && state.cfg.allow_plain_away
+            });
+        let picture = match settings.name_mark.kind {
+            wms_core::MarkKind::Image => self.brand_address().await?,
+            _ => None,
+        };
         let info = ServerInfo {
             product: "WittyMediaServer".into(),
             name_parts: settings.name_parts().into_iter().map(name_part).collect(),
             mark: NameBadge {
                 kind: mark_kind(settings.name_mark.kind),
                 shown: settings.name_mark.shown(&settings.server_name),
+                picture,
             },
             name: settings.server_name,
             id: self.core.server_id().into(),
+            fingerprint: Some(self.core.fingerprint()),
             api: CONTRACT_VERSION.into(),
-            version: caller.viewer.map(|_| env!("CARGO_PKG_VERSION").into()),
-            setup_required: self.core.setup_required().await.map_err(problem)?,
+            version: caller.viewer.as_ref().map(|_| env!("CARGO_PKG_VERSION").into()),
+            setup_required,
+            setup_code_required: (setup_required && !self.sets_up_freely(&caller)).then_some(true),
+            unencrypted: caller.origin.plain_away().then_some(true),
+            open_unencrypted: open.then_some(true),
+            ui_language: settings.ui_language.into(),
+            after_update: self.held_up().await.then_some(true),
         };
         Ok(info.into())
+    }
+
+    async fn get_server_logo(&self, _: Caller, _: GetServerLogoQuery) -> Outcome<Response> {
+        Ok(self.brand_picture().await?.into())
+    }
+
+    async fn upload_server_logo(&self, _: Caller, body: Upload) -> Outcome<()> {
+        self.set_brand_picture(body.all().await?.to_vec()).await?;
+        Ok(().into())
+    }
+
+    async fn remove_server_logo(&self, _: Caller) -> Outcome<()> {
+        self.remove_brand_picture().await?;
+        Ok(().into())
+    }
+
+    async fn get_about(&self, _: Caller) -> Outcome<About> {
+        let installed = match &self.modules {
+            Some(modules) => modules.list().await.map_err(|e| wms_api::Problem::internal(&e))?,
+            None => Vec::new(),
+        };
+        let modules = installed.into_iter().filter(|m| m.enabled).map(|m| AboutModule {
+            id: m.id,
+            name: m.name,
+            version: m.version,
+            summary: m.summary,
+        });
+        Ok(About { version: env!("CARGO_PKG_VERSION").into(), modules: modules.collect() }.into())
+    }
+
+    async fn prove_identity(&self, caller: Caller, body: IdentityChallenge) -> Outcome<IdentityProof> {
+        if !self.asks.allow(caller.origin.address) {
+            return Err(wms_api::Problem::new(
+                http::StatusCode::TOO_MANY_REQUESTS,
+                "too_many",
+                "Too many asks. Wait a minute.",
+            ));
+        }
+        let signature = self.core.prove(&body.nonce).ok_or_else(|| {
+            wms_api::Problem::new(
+                http::StatusCode::BAD_REQUEST,
+                "invalid",
+                "The nonce must be base64 of 16 to 64 bytes",
+            )
+            .field("/nonce")
+        })?;
+        Ok(IdentityProof {
+            server_id: self.core.server_id().into(),
+            public_key: self.core.public_key(),
+            fingerprint: self.core.fingerprint(),
+            signature,
+        }
+        .into())
     }
 
     async fn get_contract(&self, _: Caller) -> Outcome<Response> {
@@ -56,7 +129,7 @@ impl ServerApi for App {
 
     async fn restart_server(&self, caller: Caller) -> Outcome<()> {
         tracing::warn!(by = caller.viewer()?.account.id, "the server is restarting, as an administrator asked");
-        self.network.ask_restart();
+        self.network.ask_restart(wms_instance::StopReason::Api, "asked for in Settings");
         Ok(().into())
     }
 }

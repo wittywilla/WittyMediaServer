@@ -38,9 +38,8 @@ trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 stage="$work/stage"
 mkdir -p "$stage"
 cp -R "$STAGE_DIR/." "$stage/"
-# Only for archives and for updating from older copies. And no settings.ini beside the program:
-# /app is read-only, so Settings, Network saves in the data folder.
-rm -f "$stage/wms" "$stage/install.sh" "$stage/settings.ini"
+# Only for archives.
+rm -f "$stage/install.sh"
 # Which kind of copy this is: one Flatpak looks after, and the server must not try to replace.
 printf '{"product":"WittyMediaServer","kind":"flatpak"}\n' > "$stage/package-info.json"
 cp packaging/linux/launcher.sh "$stage/launcher.sh"

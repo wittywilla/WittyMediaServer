@@ -11,7 +11,7 @@ use super::*;
 use crate::{App, Caller};
 
 impl App {
-    async fn owner_notice(&self) -> Result<OwnerNotice, Problem> {
+    pub(super) async fn owner_notice(&self) -> Result<OwnerNotice, Problem> {
         let (notice, contact) = self.core.owner_notice().await.map_err(problem)?;
         Ok(OwnerNotice { notice, contact })
     }
@@ -40,6 +40,30 @@ impl AboutApi for App {
             link_text: short.link_text.clone(),
             ack: short.ack.clone(),
             notices: notices.collect(),
+            page: "/legal".into(),
+            owner: self.owner_notice().await?,
+        }
+        .into())
+    }
+
+    async fn get_legal(&self, _: Caller) -> Outcome<LegalText> {
+        let full = legal::full();
+        let sections = full.sections.iter().map(|s| LegalSection {
+            id: s.id.clone(),
+            title: s.title.clone(),
+            body: s.body.clone(),
+        });
+        let services = full.services.iter().map(|s| LegalService {
+            name: s.name.clone(),
+            hosts: s.hosts.clone(),
+            gets: s.gets.clone(),
+            when: s.when.clone(),
+            control: s.control.clone(),
+        });
+        Ok(LegalText {
+            updated: full.updated.clone(),
+            sections: sections.collect(),
+            services: services.collect(),
             page: "/legal".into(),
             owner: self.owner_notice().await?,
         }

@@ -1112,5 +1112,7 @@
   "Logos here were downloaded from Wikimedia Commons because this server's owner asked for them, were named by a channel list the owner added, or were uploaded by the owner, and they stay on this server. They're trademarks of their owners, shown only to name who made something. They, and the companies they belong to, aren't associated with, endorsed by or checked by the WittyMediaServer project, its contributors or affiliates.": "这里的标志是应此服务器所有者的要求从 Wikimedia Commons 下载的、由所有者添加的频道列表命名的，或由所有者上传的，并且保存在此服务器上。它们是各自所有者的商标，仅用于标明制作方。这些标志及其所属公司与 WittyMediaServer 项目、其贡献者或关联方无关，也未经其认可或检查。",
   "Logos are their owners' trademarks, shown only to name who made something, and the owners have no part in this.": "标志是其所有者的商标，仅用于标明制作方，所有者与此无关。",
   "Nothing here streams from these services, and no account with them is used. This only sorts the media already on this server by public listings from JustWatch, through TMDB, which can be out of date or wrong. These services aren't associated with, endorsed by or checked by the WittyMediaServer project, its contributors or affiliates.": "这里的任何内容都不会从这些服务在线播放，也不会使用你在这些服务上的任何账户。这只是根据 JustWatch 通过 TMDB 提供的公开上架信息，对此服务器上已有的媒体进行分类，这些信息可能已过时或有误。这些服务与 WittyMediaServer 项目、其贡献者或关联方无关，也未经其认可或检查。",
-  "This can show flashing lights and fast-changing patterns, which may affect people with photosensitive conditions.": "这可能会显示闪光和快速变化的图案，可能会对光敏感人群造成影响。"
+  "This can show flashing lights and fast-changing patterns, which may affect people with photosensitive conditions.": "这可能会显示闪光和快速变化的图案，可能会对光敏感人群造成影响。",
+  "{server} was just updated. An admin needs to finish setting it up before you can use it.": "{server} 刚刚更新。管理员需要先完成设置，你才能使用。",
+  "Sign in as someone else": "以其他人身份登录"
 }

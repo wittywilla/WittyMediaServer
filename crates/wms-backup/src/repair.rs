@@ -135,6 +135,9 @@ fn recover_into(old: &Path, dir: &Path, areas: &[wms_db::Area]) -> Result<Recove
             new.query_row(&format!("SELECT count(*) FROM {schema}.\"{table}\""), [], |r| r.get::<_, i64>(0))
                 .map_or(0, |n| n as u64)
         };
+        // The rows a new database starts with give way to the old one's.
+        let _ =
+            new.execute_batch(&format!("DELETE FROM main.\"{table}\" WHERE EXISTS (SELECT 1 FROM old.\"{table}\")"));
         if new
             .execute(&format!("INSERT OR IGNORE INTO main.\"{table}\"({list}) SELECT {list} FROM old.\"{table}\""), [])
             .is_err()
@@ -166,6 +169,17 @@ fn recover_into(old: &Path, dir: &Path, areas: &[wms_db::Area]) -> Result<Recove
     }
     new.pragma_update(None, "journal_mode", "DELETE")?;
     Ok(found)
+}
+
+/// The tables a database derives from others (a search index, and what SQLite keeps in it): they are filled again,
+/// never copied.
+pub fn derived_tables(c: &wms_db::rusqlite::Connection) -> Result<std::collections::BTreeSet<String>, Error> {
+    crate::stage_db::derived_tables(c)
+}
+
+/// Fills the derived tables of a database again from the rows it holds.
+pub fn rebuild_derived(c: &wms_db::rusqlite::Connection, areas: &[wms_db::Area]) -> Result<(), Error> {
+    crate::stage_db::rebuild_derived(c, areas)
 }
 
 /// Writes the request for the next start. It must pass checks: the stage has its database, and the old files are kept

@@ -21,6 +21,7 @@ use super::{ranged, stream::sound_type, *};
 use crate::{
     App, Caller,
     play::{DISC_SEGMENT_SEC, DiscRun, Engine, Entry, How, PlayRules, Source, Stopper, Subtitle, new_id},
+    watching::{self, Counting, Shown},
 };
 
 const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
@@ -63,7 +64,7 @@ fn track(index: usize, s: &StreamInfo, url: Option<String>) -> Track {
 }
 
 /// An answer's headers for a playlist or a piece of one: never kept, since it is about one moment of one stream.
-fn text_answer(kind: &'static str, body: impl Into<Body>) -> Response {
+pub(super) fn text_answer(kind: &'static str, body: impl Into<Body>) -> Response {
     let mut response = Response::new(body.into());
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
@@ -72,7 +73,7 @@ fn text_answer(kind: &'static str, body: impl Into<Body>) -> Response {
 }
 
 /// What the player is to do about a conversion that couldn't give a piece.
-fn hls_problem(error: HlsError) -> Problem {
+pub(super) fn hls_problem(error: HlsError) -> Problem {
     let words = error.to_string();
     match error.meaning() {
         Meaning::Retry => busy().detail(words),
@@ -90,7 +91,7 @@ fn hls_problem(error: HlsError) -> Problem {
 }
 
 /// Asked too early: nothing has failed, ask again.
-fn busy() -> Problem {
+pub(super) fn busy() -> Problem {
     Problem::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "The server is still making this part")
         .retry_after(Duration::from_secs(2))
 }
@@ -207,6 +208,48 @@ impl App {
             return Err(Problem::not_found());
         }
         Ok(got)
+    }
+
+    /// Tells the statistics what a playback that just started is. What can't be found out is left out.
+    async fn show_stream(&self, caller: &Caller, item: i64, playback: &Playback) {
+        let (Ok(viewer), Some(stream)) = (caller.viewer(), self.playbacks.stream(&playback.id)) else { return };
+        let method = match playback.method {
+            PlaybackMethod::Direct => watching::DIRECT,
+            PlaybackMethod::Remux => watching::REMUX,
+            _ => watching::TRANSCODE,
+        };
+        let mut shown = self.stream_facts(caller, viewer, item, playback.runtime_ms).await;
+        shown.method = method;
+        shown.reasons = playback.reasons.iter().map(|r| r.code.clone()).collect();
+        stream.show(shown);
+    }
+
+    /// What the statistics say of a title someone plays.
+    pub(super) async fn stream_facts(
+        &self,
+        caller: &Caller,
+        viewer: &wms_core::Viewer,
+        item: i64,
+        runtime_ms: Option<i64>,
+    ) -> Shown {
+        let title = self.library.item(viewer, item).await.map(|i| i.title).unwrap_or_default();
+        let files = self.library.media_files(viewer, item).await.unwrap_or_default();
+        let info = files.first().and_then(|f| f.info.as_ref());
+        let picture = info.and_then(|i| i.video()).and_then(|v| v.video.as_ref());
+        let bytes: i64 = files.iter().map(|f| f.size).sum();
+        let runtime = runtime_ms.or_else(|| info.and_then(|i| i.duration_ms)).unwrap_or(0);
+        let sessions = self.core.sessions(viewer).await.unwrap_or_default();
+        Shown {
+            title,
+            method: watching::DIRECT,
+            reasons: Vec::new(),
+            width: picture.map(|p| p.width),
+            height: picture.map(|p| p.height),
+            // Bits in a millisecond are kilobits in a second.
+            file_kbps: (runtime > 0 && bytes > 0).then(|| u64::try_from(bytes * 8 / runtime).unwrap_or(0)),
+            device: sessions.into_iter().find(|s| s.id == viewer.session).map(|s| s.device).unwrap_or_default(),
+            home: caller.origin.home,
+        }
     }
 
     /// The media playlist of a disc title, once FFmpeg has made its first piece.
@@ -382,6 +425,7 @@ impl App {
             audio_tracks: Vec::new(),
             subtitle_tracks: Vec::new(),
             chapters: Vec::new(),
+            max_speed_percent: None,
         }
         .into())
     }
@@ -511,8 +555,47 @@ impl App {
         });
     }
 
+    /// What the stream `id` is made from: the file, or a list that joins the parts of a title stored in several. Every
+    /// file is looked at by the guard. The list, when there is one, is for the caller to take away in the end.
+    pub(super) async fn stream_input(
+        &self,
+        engine: &Engine,
+        id: &str,
+        files: &[lib::MediaFile],
+        info: &MediaInfo,
+    ) -> Result<(Input, Option<std::path::PathBuf>), Problem> {
+        let first = files.first().ok_or_else(Problem::not_found)?;
+        let checked = wms_guard::check(&first.path, Some(info)).map_err(protected)?;
+        if files.len() < 2 {
+            return Ok((Input::file(checked), None));
+        }
+        let mut text = String::from("ffconcat version 1.0\n");
+        for part in files {
+            let part_info = self.info_of(part).await?;
+            let ok = wms_guard::check(&part.path, Some(&part_info)).map_err(protected)?;
+            // A name with a line break would start a line of its own in the list FFmpeg reads.
+            if ok.as_path().to_string_lossy().contains(['\n', '\r']) {
+                return Err(Problem::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "unreadable_file",
+                    "A part of that title has a name that can't be played",
+                ));
+            }
+            let name = ok.as_path().to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
+            text.push_str(&format!("file '{name}'\n"));
+        }
+        let folder = engine.dir.join("lists");
+        let path = folder.join(format!("{id}.ffconcat"));
+        let wrote = async {
+            tokio::fs::create_dir_all(&folder).await?;
+            tokio::fs::write(&path, text).await
+        };
+        wrote.await.map_err(|e| Problem::internal(&e))?;
+        Ok((Input::parts(wms_guard::check(&path, None).map_err(protected)?), Some(path)))
+    }
+
     /// What a file holds, from the scan or, when the scan never read it, from FFmpeg now.
-    async fn info_of(&self, file: &lib::MediaFile) -> Result<MediaInfo, Problem> {
+    pub(super) async fn info_of(&self, file: &lib::MediaFile) -> Result<MediaInfo, Problem> {
         if let Some(info) = &file.info {
             return Ok(info.clone());
         }
@@ -525,7 +608,7 @@ impl App {
 }
 
 /// The hardware encoders a stream may use: `have` narrowed by the owner's setting, which is `auto` or a list, best first.
-fn allowed_hardware(setting: &str, have: &[String]) -> Vec<String> {
+pub(super) fn allowed_hardware(setting: &str, have: &[String]) -> Vec<String> {
     if setting.trim() == "auto" {
         return have.to_vec();
     }
@@ -533,7 +616,7 @@ fn allowed_hardware(setting: &str, have: &[String]) -> Vec<String> {
 }
 
 /// What is done to a converted picture before it is sized: deinterlacing, then one eye of a 3D picture when asked for.
-fn picture_filter(v: &wms_media::VideoFacts, flatten: bool) -> Option<String> {
+pub(super) fn picture_filter(v: &wms_media::VideoFacts, flatten: bool) -> Option<String> {
     let deinterlace = v.interlaced.then_some("bwdif=mode=send_frame:parity=auto:deint=interlaced");
     let one_eye = v.stereo.filter(|_| flatten).and_then(|m| wms_media::flatten_filter(m, v.width, v.height));
     let chain: Vec<&str> = deinterlace.into_iter().chain(one_eye).collect();
@@ -625,8 +708,13 @@ impl PlaybackApi for App {
         let item = number(&item_id)?;
         // What the title's own .wittyinfo says: where to start the first time, its scenes, its filters.
         let info = self.library.wittyinfo_playback(item).await.map_err(library_problem)?;
-        let mut playback =
-            self.start_one(caller, item_id.clone(), body, info.start_at_ms, FilePrefs::of(&info)).await?.into_value();
+        let mut playback = self
+            .start_one(caller.clone(), item_id.clone(), body, info.start_at_ms, FilePrefs::of(&info))
+            .await?
+            .into_value();
+        self.show_stream(&caller, item, &playback).await;
+        let settings = self.core.settings().await.map_err(problem)?;
+        playback.max_speed_percent = i32::try_from(settings.playback.max_speed_percent).ok();
         // The stretches the title has marked: its intro, the credits and so on, from the most trusted source of each.
         let stored = self.library.markers(item).await.map_err(library_problem)?;
         let merged = merge_markers(&info, &stored, playback.runtime_ms);
@@ -749,6 +837,7 @@ impl PlaybackApi for App {
             login: Some((self.core.clone(), entry.login)),
             cut: Some(entry.cut.subscribe()),
             touch: Some(entry.used.clone()),
+            counting: entry.stream.as_ref().map(Counting::new),
         };
         Ok(ranged::serve(path, mime, caller.range(), entry.playing.clone(), Some(hold)).await?.into())
     }
@@ -822,13 +911,17 @@ impl PlaybackApi for App {
         let entry = self.playback(&playback_id).await?;
         if let How::Disc(run) = &entry.how {
             let path = self.disc_segment(&entry, run, &segment).await?;
-            let mut response = ranged::serve(&path, "video/mp4", caller.range(), None, None).await?;
+            let mut response =
+                ranged::serve(&path, "video/mp4", caller.range(), None, ranged::Hold::counting(entry.stream.as_ref()))
+                    .await?;
             response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             return Ok(response.into());
         }
         if let How::Live(run) = &entry.how {
             let path = live_segment(run, &segment)?;
-            let mut response = ranged::serve(&path, "video/mp2t", caller.range(), None, None).await?;
+            let mut response =
+                ranged::serve(&path, "video/mp2t", caller.range(), None, ranged::Hold::counting(entry.stream.as_ref()))
+                    .await?;
             response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             return Ok(response.into());
         }
@@ -849,7 +942,9 @@ impl PlaybackApi for App {
             path = wait => path.map_err(hls_problem)?,
             () = entry.ended() => return Err(hls_problem(HlsError::NotAllowed)),
         };
-        let mut response = ranged::serve(&path, "video/mp4", caller.range(), None, None).await?;
+        let mut response =
+            ranged::serve(&path, "video/mp4", caller.range(), None, ranged::Hold::counting(entry.stream.as_ref()))
+                .await?;
         response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         Ok(response.into())
     }
@@ -916,7 +1011,15 @@ impl PlaybackApi for App {
                 Some(PlaybackProfile { id: p.id.to_owned(), name: p.name.to_owned(), device: same(&p.device)? })
             })
             .collect();
-        Ok(PlaybackProfiles { profiles }.into())
+        let qualities = plan::QUALITY_PRESETS
+            .iter()
+            .map(|q| PictureQuality {
+                name: q.name.into(),
+                height: i32::try_from(q.height).unwrap_or(i32::MAX),
+                kbps: i32::try_from(q.kbps).unwrap_or(i32::MAX),
+            })
+            .collect();
+        Ok(PlaybackProfiles { profiles, qualities }.into())
     }
 
     async fn get_speed_test(&self, _: Caller, query: GetSpeedTestQuery) -> Outcome<Response> {
@@ -936,7 +1039,6 @@ impl PlaybackApi for App {
         headers.insert(header::CONTENT_LENGTH, HeaderValue::from(total));
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         // Zeros would shrink to nothing, and that would measure nothing.
-        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("identity"));
         Ok(response.into())
     }
 }
@@ -1005,9 +1107,11 @@ impl App {
         let from_seg = (start_sec.max(0.0) / DISC_SEGMENT_SEC).floor() as u32;
         let shown = listed.first().map(|f| f.path.clone()).unwrap_or_default();
         // Where the viewer is isn't known here, so only the limits for everyone hold.
-        let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?);
-        let (height, quality) = rules.for_disc(false, u32::try_from(media.max_height).unwrap_or(0));
-        let media = wms_play::disc::Media { max_height: i64::from(height), ..media.clone() };
+        let theirs = self.core.my_stream_limits(viewer).await.map_err(problem)?;
+        let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?).held_to(theirs);
+        let asked = plan::Limits { max_height: u32::try_from(media.max_height).unwrap_or(0), max_kbps: 0 };
+        let (height, quality) = rules.for_disc(false, asked);
+        let media = rules.disc_media(media, height);
         let (login, account) = (viewer.session, viewer.account.id);
         self.launch_disc(account, login, playing, &media, listed, from_seg, &shown, &id, quality).await?;
         let url = address(&id, "master.m3u8");
@@ -1061,6 +1165,7 @@ impl App {
                 audio_tracks: Vec::new(),
                 subtitle_tracks: Vec::new(),
                 chapters: Vec::new(),
+                max_speed_percent: None,
             }
             .into());
         }
@@ -1103,14 +1208,19 @@ impl App {
                 audio_tracks: audio,
                 subtitle_tracks: Vec::new(),
                 chapters: chapters(info.as_ref()),
+                max_speed_percent: None,
             }
             .into());
         }
 
         let settings = self.core.settings().await.map_err(problem)?;
-        let rules = PlayRules::of(&settings);
+        let theirs = self.core.my_stream_limits(viewer).await.map_err(problem)?;
+        let rules = PlayRules::of(&settings).held_to(theirs);
+        // What the player's menu says, or else what this person chose for home or for away.
+        let choice = self.streaming_choice(&caller, body.quality.as_deref()).await?;
         if file.path.is_dir() {
-            let disc = rules.for_disc(!caller.origin.home, 0);
+            let asked = plan::Limits { max_height: choice.max_height, max_kbps: choice.max_kbps };
+            let disc = rules.for_disc(!caller.origin.home, asked);
             let start = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime));
             return self
                 .start_disc(viewer.account.id, viewer.session, &file.path, runtime, start, kind, playing, id, disc)
@@ -1126,6 +1236,7 @@ impl App {
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
         let mut wished = body.subtitle_track;
+        let prefs = prefs.or_the_servers(&settings.playback, &body);
         let (wish, mut sidecar_chosen) = subtitle_wish(wished, embedded.len());
         let mut request = PlanRequest {
             // The first time, where the title's file says to start (past a studio logo).
@@ -1163,7 +1274,7 @@ impl App {
                 StreamingMode::Robust => Some(StreamMode::Robust),
                 _ => None,
             }),
-            choice: self.streaming_choice(&caller, body.quality.as_deref()).await?,
+            choice,
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             allow_direct: rules.allow_direct,
@@ -1175,7 +1286,7 @@ impl App {
         };
         let mut chosen = plan::plan(&info, &device, &request);
         // The title's own file may say when to show subtitles, for a viewer who didn't pick a track (LIB2-033 neighbours: Go's subtitleByMode).
-        if wished.is_none() && !prefs.subtitle_mode.is_empty() {
+        if wished.is_none() && !(prefs.subtitle_mode.is_empty() && prefs.foreign_subtitles.is_empty()) {
             let audio_language = chosen
                 .audio_track
                 .and_then(|t| info.audio().nth(t.ordinal as usize))
@@ -1261,37 +1372,7 @@ impl App {
                 )
                 .detail("The server can't tell how long it is, so it can't convert it."));
             }
-            let checked = wms_guard::check(&file.path, Some(&info)).map_err(protected)?;
-            // The parts of a film, each looked at by the guard, are joined by a list that FFmpeg reads.
-            let mut list = None;
-            let input = if files.len() > 1 {
-                let mut text = String::from("ffconcat version 1.0\n");
-                for part in &files {
-                    let part_info = self.info_of(part).await?;
-                    let ok = wms_guard::check(&part.path, Some(&part_info)).map_err(protected)?;
-                    // A name with a line break would start a line of its own in the list FFmpeg reads.
-                    if ok.as_path().to_string_lossy().contains(['\n', '\r']) {
-                        return Err(Problem::new(
-                            StatusCode::UNPROCESSABLE_ENTITY,
-                            "unreadable_file",
-                            "A part of that title has a name that can't be played",
-                        ));
-                    }
-                    let name = ok.as_path().to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
-                    text.push_str(&format!("file '{name}'\n"));
-                }
-                let folder = engine.dir.join("lists");
-                let path = folder.join(format!("{id}.ffconcat"));
-                let wrote = async {
-                    tokio::fs::create_dir_all(&folder).await?;
-                    tokio::fs::write(&path, text).await
-                };
-                wrote.await.map_err(|e| Problem::internal(&e))?;
-                list = Some(path.clone());
-                Input::parts(wms_guard::check(&path, None).map_err(protected)?)
-            } else {
-                Input::file(checked)
-            };
+            let (input, list) = self.stream_input(engine, &id, &files, &info).await?;
             let hdr = if info.video().and_then(|v| v.video.as_ref()).and_then(|v| v.color_transfer.as_deref())
                 == Some("arib-std-b67")
             {
@@ -1464,6 +1545,7 @@ impl App {
                 audio_tracks,
                 subtitle_tracks,
                 chapters: chapters(Some(&info)),
+                max_speed_percent: None,
             }
             .into());
         };
@@ -1493,6 +1575,7 @@ impl App {
             audio_tracks,
             subtitle_tracks,
             chapters: chapters(Some(&info)),
+            max_speed_percent: None,
         }
         .into())
     }
@@ -1563,14 +1646,29 @@ struct FilePrefs {
     subtitle_language: String,
     /// off, forced or always.
     subtitle_mode: String,
+    /// The language of subtitles for sound in another one: the server's own choice, where nobody has a wish.
+    foreign_subtitles: String,
 }
 
 impl FilePrefs {
+    /// These, and the server's own languages where neither the title nor the viewer has a wish.
+    fn or_the_servers(mut self, server: &wms_core::PlaybackSettings, body: &PlaybackRequest) -> Self {
+        let said = |l: &Option<String>| l.as_ref().is_some_and(|l| !l.is_empty());
+        if self.audio_language.is_empty() && !said(&body.audio_language) {
+            self.audio_language.clone_from(&server.audio_language);
+        }
+        if self.subtitle_language.is_empty() && self.subtitle_mode.is_empty() && !said(&body.subtitle_language) {
+            self.foreign_subtitles.clone_from(&server.subtitle_language);
+        }
+        self
+    }
+
     fn of(info: &wms_library::InfoPlayback) -> Self {
         Self {
             audio_language: info.audio_language.clone(),
             subtitle_language: info.subtitle_language.clone(),
             subtitle_mode: info.subtitle_mode.clone(),
+            foreign_subtitles: String::new(),
         }
     }
 }
@@ -1607,7 +1705,11 @@ fn subtitle_by_mode(prefs: &FilePrefs, tracks: &[(String, bool)], audio_language
             })
             .or_else(|| (!tracks.is_empty()).then_some(0))
             .map_or(now, index),
-        _ => now,
+        _ if now >= 0 || wms_play::plan::same_language(audio_language, &prefs.foreign_subtitles) => now,
+        _ => tracks
+            .iter()
+            .position(|(l, forced)| !forced && wms_play::plan::same_language(l, &prefs.foreign_subtitles))
+            .map_or(now, index),
     }
 }
 
@@ -1656,7 +1758,12 @@ mod tests {
     use super::{FilePrefs, subtitle_by_mode};
 
     fn prefs(mode: &str, language: &str) -> FilePrefs {
-        FilePrefs { audio_language: String::new(), subtitle_language: language.into(), subtitle_mode: mode.into() }
+        FilePrefs {
+            audio_language: String::new(),
+            subtitle_language: language.into(),
+            subtitle_mode: mode.into(),
+            ..FilePrefs::default()
+        }
     }
 
     /// A file's own say about subtitles, for a viewer who picked none: off, forced in the sound's language, always.

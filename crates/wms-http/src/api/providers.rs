@@ -25,7 +25,7 @@ fn words(error: &Error) -> String {
 }
 
 impl App {
-    fn metadata_source(&self) -> Result<(Arc<dyn Fetch>, Urls), Problem> {
+    pub(super) fn metadata_source(&self) -> Result<(Arc<dyn Fetch>, Urls), Problem> {
         if let Some(p) = &self.metadata {
             return Ok((p.fetch.clone(), p.urls.clone()));
         }
@@ -59,5 +59,17 @@ impl ProvidersApi for App {
             Err(_) => Some(NO_ANSWER.into()),
         };
         Ok(ProviderCheck { ok: error.is_none(), error }.into())
+    }
+
+    async fn list_metadata_agents(&self, _: Caller) -> Outcome<MetadataAgentList> {
+        Ok(self.agents().await?.into())
+    }
+
+    async fn set_metadata_agents(&self, _: Caller, body: MetadataAgentsInput) -> Outcome<MetadataAgentList> {
+        Ok(self.save_agents(body).await?.into())
+    }
+
+    async fn test_metadata_agent(&self, _: Caller, body: MetadataAgentTest) -> Outcome<MetadataAgentFinding> {
+        Ok(self.try_agent(body).await?.into())
     }
 }

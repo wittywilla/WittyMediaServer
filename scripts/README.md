@@ -19,14 +19,14 @@ Nothing in this folder ships to people, apart from what a build makes. What does
 | `Dockerfile`, `docker-compose.yml` | The Docker image, and how to run it |
 | `scripts/` | This folder |
 
-What a package holds, and the name of everything in it, is in one place: `internal/layout`. Removing all of it is in `internal/uninstall`.
+What a package holds, and the name of everything in it, is in one place: `crates/wms-update/src/layout.rs`. Removing all of it is in `crates/wms-update/src/uninstall/`.
 
 ## How programs are named
 
 - What a person opens is named for the product, with capitals, in the top folder: `WittyMediaServer`.
 - The command line is the product's name in lower case, on every system: `wittymediaserver`.
 - Everything else goes in `bin/`, named `<product or module>-<job>`, in lower case: `wittyplay-game-runner`.
-- On Windows each program also says what it is in its Properties and in Task Manager: `winres` in `build-release.sh` puts that in.
+- On Windows each program also says what it is in its Properties and in Task Manager: `win_resource` in `build-release.sh` puts that in.
 - Developer tools never go in a package.
 
 ## Building
@@ -39,13 +39,12 @@ What a package holds, and the name of everything in it, is in one place: `intern
 | `dev-modules.mjs` | Run once in each checkout: makes `go.work` and links the module repositories beside it. See [docs/REPOSITORIES.md](../docs/REPOSITORIES.md) |
 | `genicon/` | Draws every logo, icon and background of the family (apps, installers, modules, website), from `internal/brandart`. See [docs/BRAND.md](../docs/BRAND.md) |
 | `sync-brand.sh` | Brings `web/public`'s icons and `docs/brand` up to date with genicon (`--check` only checks) |
-| `pack/` | Writes `.zip` and `.tar.gz` with the right permissions from any system |
 
 ## Signing
 
 | Script | What it does |
 |---|---|
-| `sign/` | Makes and uses the key that signs a release's checksum list: `go run ./scripts/sign`. See [docs/PUBLISHING.md](../docs/PUBLISHING.md) |
+| `witty-release` (`crates/witty-release`) | Packs the archives, and makes and uses the key that signs a release’s checksum list: `cargo run -p witty-release -- --help`. See [docs/PUBLISHING.md](../docs/PUBLISHING.md) |
 | `new-module-key.sh` | Makes the separate key that signs modules |
 | `set-module-secret.sh` | Gives the module repositories that key on GitHub |
 

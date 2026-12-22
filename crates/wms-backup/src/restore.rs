@@ -304,9 +304,6 @@ impl Inspection {
             done += size;
             hooks.step("Unpacking", done, total, &name);
         }
-        if chosen.contains(&MODULES) {
-            clean_module_settings(&staged.join("modules"))?;
-        }
         Ok(())
     }
 
@@ -352,6 +349,18 @@ impl Inspection {
                 c.execute_batch(&format!("DELETE FROM {q}"))?;
                 if have_current {
                     copy_from_current(&c, &t)?;
+                }
+            } else if t == "modules" && chosen.contains(&MODULES) {
+                // Programs are never in a backup. A module installed here keeps its row, which goes with its files
+                // and with what an administrator agreed to. The others are off until they're installed again: a file
+                // can't turn a program on, or say what it may do.
+                c.execute_batch(
+                    "UPDATE modules SET enabled = 0, grants = '[]';
+                     DELETE FROM modules WHERE id = '' OR id GLOB '*[^a-z0-9._-]*' OR id GLOB '.*'
+                        OR version = '' OR version GLOB '*[^A-Za-z0-9.+-]*' OR version GLOB '.*'",
+                )?;
+                if have_current {
+                    copy_from_current(&c, &t, "")?;
                 }
             } else if part.is_some_and(|p| chosen.contains(&p)) {
                 // From the archive, as it is.
@@ -419,51 +428,6 @@ fn safe_target(root: &Path, sub: &str, rel: &str) -> Result<PathBuf, &'static st
         return Err("its path tries to leave its folder");
     }
     Ok(root.join(sub).join(local))
-}
-
-/// Keeps only what a module's settings are: whether it's off, and who chooses its updates. Which version was in use,
-/// and where it came from, can't be taken from a file: the program isn't here, and a source would be a place to
-/// install from.
-fn clean_module_settings(dir: &Path) -> Result<(), Error> {
-    use serde_json::{Map, Value};
-    let id_ok = |id: &str| {
-        id.len() <= 64
-            && id.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-            && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c))
-    };
-    let state = dir.join("state.json");
-    if let Ok(bytes) = fs::read(&state) {
-        let saved: Map<String, Value> =
-            serde_json::from_slice(&bytes).map_err(|_| refused("modules/state.json", "it isn't valid"))?;
-        let mut clean = Map::new();
-        for (id, st) in saved {
-            if !id_ok(&id) {
-                continue;
-            }
-            let mut keep = Map::new();
-            for flag in ["removed", "noAuto"] {
-                if st.get(flag) == Some(&Value::Bool(true)) {
-                    keep.insert(flag.into(), Value::Bool(true));
-                }
-            }
-            if !keep.is_empty() {
-                clean.insert(id, Value::Object(keep));
-            }
-        }
-        fs::write(&state, serde_json::to_vec_pretty(&clean).map_err(|e| Error::Failed(e.to_string()))?)?;
-    }
-    let names = dir.join("library-names.json");
-    if let Ok(bytes) = fs::read(&names) {
-        let saved: Map<String, Value> =
-            serde_json::from_slice(&bytes).map_err(|_| refused("modules/library-names.json", "it isn't valid"))?;
-        let clean: Map<String, Value> = saved
-            .into_iter()
-            .filter(|(k, _)| id_ok(k))
-            .filter_map(|(k, v)| v.as_str().map(|s| (k, Value::String(crate::text::line(s, 200)))))
-            .collect();
-        fs::write(&names, serde_json::to_vec_pretty(&clean).map_err(|e| Error::Failed(e.to_string()))?)?;
-    }
-    Ok(())
 }
 
 /// Asks the next start to put a safety copy back.
@@ -542,8 +506,8 @@ fn plan_swaps(f: &Folders, safety: &Path, req: &Request) -> Vec<Swap> {
             continue;
         }
         let (name, root, st) = (s.name(), s.root(f), staged.join(s.name()));
-        if name == "themes" || name == "modules" {
-            // These folders hold more than a backup does: only the files it has are swapped.
+        if name == "themes" {
+            // This folder holds more than a backup does: only the files it has are swapped.
             let _ = walk_regular(&st, |rel, _| {
                 add(root.join(rel), st.join(rel), Path::new(name).join(rel));
                 Ok(())

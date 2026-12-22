@@ -18,7 +18,13 @@ use wms_library::{
     Scanner, Started, State,
 };
 
-const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const HERE: wms_core::Origin = wms_core::Origin {
+    address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+    here: true,
+    home: true,
+    secure: false,
+    proxied: false,
+};
 
 #[derive(Default)]
 struct Rec {
@@ -432,6 +438,14 @@ async fn commercials_keep_small_files_and_stay_hidden() {
     let browsed = w.library.items(&w.admin, Query::default()).await.unwrap();
     let searched = w.library.items(&w.admin, Query { search: Some("Hearthside".into()), ..Query::default() }).await;
     assert_eq!((browsed.total, searched.unwrap().total), (0, 0));
+    // The owner can show them with the rest: those that are there at once, and those a scan finds later.
+    w.library.show_commercials(id, true).await.unwrap();
+    assert_eq!(w.library.items(&w.admin, Query::default()).await.unwrap().total, 1);
+    big(&root.join("2001 Lantern Fair.mp4"), 2000);
+    scan(&s, id, ScanMode::Full).await;
+    assert_eq!(w.library.items(&w.admin, Query::default()).await.unwrap().total, 2);
+    w.library.show_commercials(id, false).await.unwrap();
+    assert_eq!(w.library.items(&w.admin, Query::default()).await.unwrap().total, 0);
 }
 
 #[tokio::test]

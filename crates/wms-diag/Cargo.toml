@@ -17,15 +17,23 @@ flate2.workspace = true
 regex-lite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sysinfo.workspace = true
 thiserror.workspace = true
 jiff.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+witty-hostkit.workspace = true
+witty-manifest.workspace = true
+wms-backup.workspace = true
 wms-config.workspace = true
 wms-db.workspace = true
 wms-log.workspace = true
+wms-words.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
+ed25519-dalek.workspace = true
 tempfile.workspace = true
+wms-modules.workspace = true
 zip.workspace = true

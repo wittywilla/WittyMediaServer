@@ -192,7 +192,8 @@ paths:
         The body is the raw ZIP (Content-Type application/zip), streamed to a file in the backups folder and never held
         in memory. It stops at the drive's free space less what the server keeps for itself (507). While the server has
         no account, at most 3 wait (409). Administrators, or whoever may restore then (X-Setup-Code). The answer is
-        {"file": name, "size": bytes}: give the name to inspectBackup. This one is served before the router, as the
+        {"file": name, "size": bytes}: give the name to inspectBackup. A refusal is answered after reading what is left
+        of the body (up to 1 MiB), or with the connection closed. This one is served before the router, as the
         generated code can't hand a handler a body that isn't JSON.
       x-witty-auth: public
       x-witty-raw: true

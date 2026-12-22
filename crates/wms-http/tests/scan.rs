@@ -73,6 +73,27 @@ async fn child(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
 }
 
 #[tokio::test]
+async fn a_scan_is_one_of_the_servers_tasks_and_stays_in_the_history() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let scans = ListTaskHistoryQuery { kind: Some("scan".into()), ..Default::default() };
+    let mut found = Vec::new();
+    for _ in 0..100 {
+        found = owner.list_task_history(&scans).await.unwrap().tasks;
+        if !found.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let [scan] = &found[..] else { panic!("{found:?}") };
+    assert_eq!((scan.title.as_str(), scan.state), ("Scanning Films", TaskState::Done));
+    assert_eq!((scan.done, scan.unit.as_deref()), (Some(2), Some("files")));
+    assert_eq!(scan.detail, owner.get_scan(&library).await.unwrap().result, "in the scan's own words");
+}
+
+#[tokio::test]
 async fn a_scan_finds_the_files_and_anyone_may_ask_how_it_went() {
     let server = Server::start_scanning().await;
     let owner = server.sign_in("owner").await;
@@ -125,6 +146,32 @@ async fn the_switches_of_a_library_and_what_a_purge_may_touch() {
     owner.set_library_read_only(&library, &ReadOnlyChoice { read_only: false }).await.unwrap();
     let purged = owner.purge_library_metadata(&library).await.unwrap();
     assert_eq!(purged.deleted, 0, "nothing was written beside these files");
+    // How they are now, for the page that has the switches.
+    assert_eq!(code(kid.get_library_switches(&library).await), "forbidden");
+    assert_eq!(code(owner.get_library_switches("999").await), "not_found");
+    let now = owner.get_library_switches(&library).await.unwrap();
+    assert_eq!((now.read_only, now.use_nfo, now.watch, now.show_main), (false, false, true, true));
+}
+
+#[tokio::test]
+async fn a_library_of_commercials_is_shown_only_when_the_owner_says_so() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let kid = child(&server, &owner).await;
+    let input = LibraryInput {
+        name: "Adverts".into(),
+        kind: LibraryKind::Commercials,
+        folders: vec![folder.path().to_string_lossy().into_owned()],
+    };
+    let adverts = owner.create_library(&input).await.unwrap().id;
+    let films = films(&server, &owner, &folder.path().join("films")).await;
+    assert_eq!(code(kid.set_library_main(&adverts, &MainChoice { show: true }).await), "forbidden");
+    assert_eq!(code(owner.set_library_main("999", &MainChoice { show: true }).await), "not_found");
+    assert_eq!(code(owner.set_library_main(&films, &MainChoice { show: false }).await), "invalid", "always shown");
+    assert!(!owner.get_library_switches(&adverts).await.unwrap().show_main);
+    owner.set_library_main(&adverts, &MainChoice { show: true }).await.unwrap();
+    assert!(owner.get_library_switches(&adverts).await.unwrap().show_main);
 }
 
 #[tokio::test]
@@ -288,9 +335,179 @@ async fn what_a_scan_finds_is_described_with_the_keys_from_the_settings() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(told.as_deref(), Some("A lamp that was lit."));
+    // The others are kept the same way.
+    let more = SettingsChange {
+        tvdb_key: Some("another-key".into_secret()),
+        tvdb_pin: Some("a-pin".into_secret()),
+        guide_key: Some("a-guide-key".into_secret()),
+        ..Default::default()
+    };
+    let settings = owner.change_settings(&more).await.unwrap();
+    assert!(settings.tmdb_key_set && settings.tvdb_key_set && settings.tvdb_pin_set && settings.guide_key_set);
+    let shown = serde_json::to_string(&owner.get_settings().await.unwrap()).unwrap();
+    assert!(!["another-key", "a-pin", "a-guide-key"].iter().any(|secret| shown.contains(secret)));
     // A key is taken away with an empty one.
     let none = SettingsChange { tmdb_key: Some("".into_secret()), ..Default::default() };
     assert!(!owner.change_settings(&none).await.unwrap().tmdb_key_set);
+}
+
+fn by_name(pairs: &[(&str, serde_json::Value)]) -> SettingsChange {
+    let values = pairs.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect();
+    SettingsChange { values: Some(values), ..Default::default() }
+}
+
+#[tokio::test]
+async fn thetvdb_is_signed_in_to_with_the_saved_key_and_pin() {
+    use std::sync::{Arc, Mutex};
+    let sent: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = Arc::clone(&sent);
+    let services = wms_metadata::FixtureFetch::new().reply(None, "http", move |request| {
+        let body = request.body.as_deref().map(String::from_utf8_lossy).unwrap_or_default();
+        log.lock().unwrap().push(format!("{} {body}", request.url));
+        Err(wms_metadata::FetchError::Network("nobody answers".into()))
+    });
+    let server = Server::start_describing(services).await;
+    let owner = server.sign_in("owner").await;
+    let keys = [("tvdbKey", serde_json::json!("the-tvdb-key")), ("tvdbPin", serde_json::json!("2468"))];
+    owner.change_settings(&by_name(&keys)).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let season = folder.path().join("Harbour Nights/Season 01");
+    std::fs::create_dir_all(&season).unwrap();
+    std::fs::File::create(season.join("Harbour Nights S01E01.mkv")).unwrap().set_len(6 * 1024 * 1024).unwrap();
+    let input = LibraryInput {
+        name: "Shows".into(),
+        kind: LibraryKind::Shows,
+        folders: vec![folder.path().to_string_lossy().into_owned()],
+    };
+    let shows = owner.create_library(&input).await.unwrap().id;
+    finished(&owner, &shows).await;
+    // Describing goes on after a scan has ended.
+    let signed_in = || {
+        sent.lock()
+            .unwrap()
+            .iter()
+            .any(|s| s.contains("thetvdb.com") && s.contains("the-tvdb-key") && s.contains("2468"))
+    };
+    for _ in 0..200 {
+        if signed_in() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(signed_in(), "{:?}", sent.lock().unwrap());
+}
+
+/// Whether there is a file whose name ends like this in a folder.
+fn has_file(folder: &std::path::Path, ending: &str) -> bool {
+    std::fs::read_dir(folder).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().ends_with(ending))
+}
+
+/// Whether an NFO is beside the films once a scan has matched them, with "saveMetadata" at this.
+async fn nfo_after_a_scan(save: bool) -> bool {
+    let server = Server::start_describing(lantern_services()).await;
+    let owner = server.sign_in("owner").await;
+    let choice = [("saveMetadata", serde_json::json!(save)), ("tmdbKey", serde_json::json!("a-test-key"))];
+    owner.change_settings(&by_name(&choice)).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let films_dir = folder.path().join("films");
+    let library = films(&server, &owner, &films_dir).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let mut described = false;
+    for _ in 0..200 {
+        described = owner.list_items(&query).await.unwrap().items.iter().any(|i| i.overview.is_some());
+        if described {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(described, "nothing was learned about the film");
+    // Writing follows the title's details by a moment.
+    for _ in 0..if save { 200 } else { 10 } {
+        if has_file(&films_dir, ".nfo") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    has_file(&films_dir, ".nfo")
+}
+
+#[tokio::test]
+async fn details_are_written_beside_the_media_only_while_saving_is_on() {
+    assert!(!nfo_after_a_scan(false).await, "saving beside the media is off");
+    assert!(nfo_after_a_scan(true).await, "written once saving is on");
+}
+
+#[tokio::test]
+async fn a_companion_file_is_written_beside_the_media_only_while_both_saving_settings_are_on() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let films_dir = folder.path().join("films");
+    let library = films(&server, &owner, &films_dir).await;
+    let query = ListItemsQuery { library: Some(library.clone()), ..Default::default() };
+    let film =
+        owner.list_items(&query).await.unwrap().items.iter().find(|i| i.title == "Paper Lantern").unwrap().id.clone();
+    let beside = films_dir.join("Paper Lantern (2011).wittyinfo");
+    let manifest = serde_json::json!({"format": "wittyinfo", "version": 1, "scope": "item",
+        "metadata": {"title": "The Paper Lantern"}});
+    let edit = WittyInfoEdit { info: manifest.as_object().unwrap().clone() };
+    for (metadata, companion) in [(true, false), (false, true), (true, true)] {
+        let choice = [("saveMetadata", serde_json::json!(metadata)), ("saveWittyinfo", serde_json::json!(companion))];
+        owner.change_settings(&by_name(&choice)).await.unwrap();
+        let saved = owner.put_wittyinfo("item", &film, &PutWittyinfoQuery::default(), &edit).await.unwrap();
+        let writes = metadata && companion;
+        assert_eq!(saved.can_write, writes, "{metadata} {companion}");
+        assert_eq!(beside.is_file(), writes, "{metadata} {companion}");
+    }
+}
+
+#[tokio::test]
+async fn a_service_is_asked_only_while_its_setting_is_on() {
+    use std::sync::{Arc, Mutex};
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = Arc::clone(&asked);
+    let services = wms_metadata::FixtureFetch::new().reply(None, "http", move |request| {
+        log.lock().unwrap().push(request.url.clone());
+        Err(wms_metadata::FetchError::Network("nobody answers".into()))
+    });
+    let server = Server::start_describing(services).await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let films = films(&server, &owner, &folder.path().join("films")).await;
+    let shows = folder.path().join("shows");
+    let season = shows.join("Harbour Nights/Season 01");
+    std::fs::create_dir_all(&season).unwrap();
+    std::fs::File::create(season.join("Harbour Nights S01E01.mkv")).unwrap().set_len(6 * 1024 * 1024).unwrap();
+    let input = LibraryInput {
+        name: "Shows".into(),
+        kind: LibraryKind::Shows,
+        folders: vec![shows.to_string_lossy().into_owned()],
+    };
+    let shows = owner.create_library(&input).await.unwrap().id;
+    finished(&owner, &shows).await;
+
+    for (key, library, host) in [("wikidata", &films, "wikidata.org"), ("tvmaze", &shows, "tvmaze.com")] {
+        for on in [false, true] {
+            let value = if on { "1" } else { "0" };
+            let write = server.db.write(move |tx| {
+                let sql = "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)";
+                tx.execute(sql, [key, value]).map_err(wms_library::Error::from)
+            });
+            write.await.unwrap();
+            asked.lock().unwrap().clear();
+            owner.start_scan(library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+            finished(&owner, library).await;
+            // Describing goes on after a scan has ended.
+            let was_asked = || asked.lock().unwrap().iter().any(|url| url.contains(host));
+            for _ in 0..if on { 200 } else { 10 } {
+                if was_asked() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            assert_eq!(was_asked(), on, "{key} set to {value}");
+        }
+    }
 }
 
 #[tokio::test]
@@ -445,6 +662,145 @@ async fn listings_networks_and_listening_answer_as_the_old_server_did() {
     // Listening needs a show that is here.
     assert_eq!(code(owner.detect_intros("999", &IntroRequest { season: None }).await), "not_found");
     assert_eq!(code(kid.detect_intros("1", &IntroRequest { season: None }).await), "forbidden");
+}
+
+#[tokio::test]
+async fn a_scan_asks_the_owners_own_agents() {
+    let list = wms_metadata::FixtureFetch::new().status("Kite", 404, "{}").json(
+        "films.example.test",
+        serde_json::json!({"id": "7", "title": "Paper Lantern", "year": 2011, "overview": "From the club's list."}),
+    );
+    let server = Server::start_describing(list).await;
+    let owner = server.sign_in("owner").await;
+    let agent = MetadataAgentInput {
+        id: "club".into(),
+        name: "Film club".into(),
+        url: "http://films.example.test/find?t={title}&y={year}".into(),
+        header: None,
+        kinds: vec![MetadataAgentKind::Movies],
+        enabled: true,
+    };
+    owner.set_metadata_agents(&MetadataAgentsInput { agents: vec![agent] }).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let mut told = None;
+    for _ in 0..200 {
+        let page = owner.list_items(&query).await.unwrap();
+        told = page.items.iter().find(|i| i.title == "Paper Lantern").and_then(|i| i.overview.clone());
+        if told.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let page = owner.list_items(&query).await.unwrap();
+    assert_eq!(told.as_deref(), Some("From the club's list."), "{page:?}");
+}
+
+#[tokio::test]
+async fn listings_are_turned_on_once_accepted_and_asked_for_in_the_background() {
+    let providers =
+        serde_json::json!({"results": {"US": {"flatrate": [{"provider_id": 1, "provider_name": "Lantern Plus"}]}}});
+    let listed = wms_metadata::FixtureFetch::new()
+        .json("Kite", serde_json::json!({"results": []}))
+        .json("/movie/11/watch/providers", providers)
+        .json(
+            "/search/movie",
+            serde_json::json!({"results": [{"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01"}]}),
+        )
+        .json("/search/tv", serde_json::json!({"results": []}))
+        .json("/movie/11", serde_json::json!({"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01"}));
+    let server = Server::start_describing(listed).await;
+    let owner = server.sign_in("owner").await;
+    let key = SettingsChange { tmdb_key: Some("a-test-key".into_secret()), ..Default::default() };
+    owner.change_settings(&key).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    films(&server, &owner, &folder.path().join("films")).await;
+
+    let off = owner.get_listings().await.unwrap();
+    let yes = ListingChoice { enabled: true, region: "us".into(), accepted: Some(off.statements.clone()) };
+    let on = owner.set_listings(&yes).await.unwrap();
+    assert!(on.enabled && on.region == "US" && !on.accepted.is_empty(), "{on:?}");
+    // A film found is matched after its scan, so it's asked about until it's listed.
+    let mut services = Vec::new();
+    for _ in 0..200 {
+        owner.refresh_listings().await.unwrap();
+        services = owner.get_listings().await.unwrap().services;
+        if !services.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let page = owner.list_items(&ListItemsQuery::default()).await.unwrap();
+    let seen: Vec<_> = services.iter().map(|s| (s.name.as_str(), s.titles)).collect();
+    assert_eq!(seen, [("Lantern Plus", 1)], "{page:?}");
+    // What was accepted stays accepted: another region, or off, asks for nothing more.
+    let there = ListingChoice { enabled: true, region: "NL".into(), accepted: None };
+    let moved = owner.set_listings(&there).await.unwrap();
+    assert!(moved.enabled && moved.region == "NL" && moved.services.is_empty(), "{moved:?}");
+    let none = ListingChoice { enabled: false, region: "NL".into(), accepted: None };
+    assert!(!owner.set_listings(&none).await.unwrap().enabled);
+}
+
+#[tokio::test]
+async fn nfo_files_are_gathered_and_spread_with_counts_and_a_report() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path().join("films");
+    std::fs::create_dir_all(&dir).unwrap();
+    let nfo = dir.join("Paper Lantern (2011).nfo");
+    std::fs::write(&nfo, "<movie><title>The Paper Lantern</title><plot>A lamp.</plot></movie>").unwrap();
+    let library = films(&server, &owner, &dir).await;
+    let number: i64 = library.parse().unwrap();
+
+    let of_library = GetConvertCountsQuery { libraries: Some(library.clone()) };
+    assert_eq!(code(kid.get_convert_counts(&of_library).await), "forbidden");
+    let wrong = GetConvertCountsQuery { libraries: Some("one".into()) };
+    assert_eq!(code(owner.get_convert_counts(&wrong).await), "bad_libraries");
+    let before = owner.get_convert_counts(&of_library).await.unwrap();
+    assert_eq!((before.counts.titles, before.counts.with_nfo, before.counts.with_info), (2, 1, 0));
+    assert!(before.can_write && before.save_metadata);
+
+    let start = |direction: &str| ConvertStart {
+        direction: direction.into(),
+        libraries: Some(vec![number]),
+        subtitles: None,
+        retire: None,
+        format: Some("wittyinfo".into()),
+    };
+    assert_eq!(code(kid.convert_wittyinfo(&start("gather")).await), "forbidden");
+    assert_eq!(code(owner.convert_wittyinfo(&start("sideways")).await), "bad_direction");
+    let odd = ConvertStart { format: Some("zip".into()), ..start("gather") };
+    assert_eq!(code(owner.convert_wittyinfo(&odd).await), "bad_format");
+    let report = async |task: &str| {
+        for _ in 0..200 {
+            if let Ok(report) = owner.get_convert_report(&GetConvertReportQuery { task: task.into() }).await {
+                return report;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the conversion left no report");
+    };
+    let started = owner.convert_wittyinfo(&start("gather")).await.unwrap();
+    assert_eq!((started.libraries.as_slice(), started.format.as_str()), ([number].as_slice(), "wittyinfo"));
+    let gathered = report(&started.task).await;
+    assert_eq!((gathered.titles_converted, gathered.failed), (1, 0), "{gathered:?}");
+    assert!(dir.join("Paper Lantern (2011).wittyinfo").is_file());
+    assert_eq!(owner.get_convert_counts(&of_library).await.unwrap().counts.with_info, 1);
+
+    // And back out again, which writes beside the media: only with that turned on.
+    std::fs::remove_file(&nfo).unwrap();
+    let saving = |on| SettingsChange { save_metadata: Some(on), ..Default::default() };
+    owner.change_settings(&saving(false)).await.unwrap();
+    assert_eq!(code(owner.convert_wittyinfo(&start("spread")).await), "saving_off");
+    owner.change_settings(&saving(true)).await.unwrap();
+    let started = owner.convert_wittyinfo(&start("spread")).await.unwrap();
+    assert_eq!(report(&started.task).await.failed, 0);
+    assert!(std::fs::read_to_string(&nfo).unwrap().contains("The Paper Lantern"));
+    // A run that never was has no report.
+    assert_eq!(code(owner.get_convert_report(&GetConvertReportQuery { task: "999".into() }).await), "not_found");
 }
 
 #[tokio::test]
@@ -723,6 +1079,21 @@ async fn an_administrator_pauses_resumes_and_cancels_a_scan() {
     drop(held);
     assert_eq!(titles(&owner, &library).await, 3);
     assert_eq!(code(owner.cancel_scan(&library).await), "conflict");
+
+    // Taking the library off the server ends its scan, paused or not.
+    let held = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    owner.delete_library(&library).await.unwrap();
+    let id = library.parse().unwrap();
+    for _ in 0..200 {
+        if !server.app.scanner().running(id) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!server.app.scanner().running(id));
+    drop(held);
+    assert!(films_folder.join("Glass Orchard (2018).mkv").is_file(), "the files stay");
 }
 
 /// Waits until the search for suggested matches has ended.
@@ -786,4 +1157,90 @@ async fn an_administrator_starts_stops_and_follows_the_search_for_suggested_matc
     let done = suggested(&owner).await;
     assert_eq!((done.done, done.total, done.found), (2, 2, 2), "{done:?}");
     assert!(server.library.suggestion_count(id).await.unwrap() >= 2);
+}
+
+/// What an account was told of one kind, newest first: title, body and link.
+async fn told(server: &Server, name: &'static str, kind: wms_notify::Kind) -> Vec<(String, String, String)> {
+    let id = server
+        .db
+        .read(move |c| {
+            c.query_row("SELECT id FROM accounts WHERE name = ?1", [name], |r| r.get::<_, i64>(0))
+                .map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let all = wms_notify::Notifications::new(server.db.clone()).list(id, 0, 100).await.unwrap();
+    let all = all.into_iter().map(|n| n.said(&wms_words::Words::of("en")));
+    all.filter(|n| n.kind == kind).map(|n| (n.title, n.body, n.link)).collect()
+}
+
+#[tokio::test]
+async fn new_episodes_are_told_to_who_may_open_the_show_and_failed_scans_to_administrators() {
+    use wms_notify::Kind::{Episodes, Scans};
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let _little = child(&server, &owner).await;
+    for (name, role) in [("Sam", Role::Adult), ("Visitor", Role::Guest)] {
+        let account = NewAccount { name: name.into(), password: Some(PASSWORD.into_secret()), role, picture: None };
+        owner.create_account(&account).await.unwrap();
+    }
+    let root = tempfile::tempdir().unwrap();
+    let season = root.path().join("Moon Garden").join("Season 1");
+    std::fs::create_dir_all(&season).unwrap();
+    let add = |episode: &str| {
+        let file = std::fs::File::create(season.join(format!("Moon Garden {episode}.mkv"))).unwrap();
+        file.set_len(6 * 1024 * 1024).unwrap();
+    };
+    add("S01E01");
+    let input = LibraryInput {
+        name: "Shows".into(),
+        kind: LibraryKind::Shows,
+        folders: vec![root.path().to_string_lossy().into_owned()],
+    };
+    let library = owner.create_library(&input).await.unwrap().id;
+    finished(&owner, &library).await;
+    assert!(told(&server, "Sam", Episodes).await.is_empty(), "a first scan finds everything, which is no news");
+
+    // Scans again, and waits for the one asked for rather than the one before.
+    let again = async || {
+        owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        finished(&owner, &library).await
+    };
+    add("S01E02");
+    again().await;
+    let sam = told(&server, "Sam", Episodes).await;
+    let scan = owner.get_scan(&library).await.unwrap();
+    assert_eq!(sam.len(), 1, "{sam:?} {scan:?}");
+    assert_eq!(sam[0].0, "New episode of Moon Garden");
+    assert!(sam[0].1.starts_with("S1 E2") && sam[0].2.starts_with("/show/"), "{sam:?}");
+    assert_eq!(told(&server, "owner", Episodes).await.len(), 1);
+    assert!(told(&server, "Little", Episodes).await.is_empty(), "the show isn't for their age");
+    assert!(told(&server, "Visitor", Episodes).await.is_empty(), "guests are told nothing");
+
+    again().await;
+    assert_eq!(told(&server, "Sam", Episodes).await.len(), 1, "nothing new, nothing said");
+    add("S01E03");
+    add("S01E04");
+    again().await;
+    assert_eq!(told(&server, "Sam", Episodes).await[0].0, "2 new episodes of Moon Garden");
+
+    server
+        .db
+        .write(|tx| tx.execute_batch("ALTER TABLE media_files RENAME TO gone").map_err(wms_db::Error::from))
+        .await
+        .unwrap();
+    again().await;
+    let mut failed = Vec::new();
+    for _ in 0..100 {
+        failed = told(&server, "owner", Scans).await;
+        if !failed.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].0, "The scan of Shows failed");
+    assert!(!failed[0].1.is_empty());
+    assert!(told(&server, "Sam", Scans).await.is_empty());
 }

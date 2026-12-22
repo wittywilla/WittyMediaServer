@@ -17,6 +17,7 @@ import { why } from './words'
 
 // Only someone setting a server up for the first time needs these.
 const Setup = lazy(() => import('./setup/Setup'))
+const AfterUpdate = lazy(() => import('./AfterUpdate'))
 
 // The first thing a visit sees: the server isn't known yet, or can't be reached.
 function Waiting({ failed, retry }: { failed: unknown; retry: () => void }) {
@@ -50,12 +51,19 @@ function Root() {
   const arrived = useRef(false)
   if (setup || !me) arrived.current = true
   setSiteName(server.name)
+  // After an update nobody else gets in until an administrator has seen to the modules, so that comes first for them.
+  const held = !!server.afterUpdate
+  const first = held && me?.role === 'admin'
+  useEffect(() => { if (first) navigate('/page/admin%2Fafter-update', { replace: true }) }, [first, navigate])
   if (setup) {
     return (
       <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}>
         <Setup onFinish={() => { setSetup(false); navigate('/', { replace: true }) }} />
       </Suspense>
     )
+  }
+  if (me && held && me.role !== 'admin') {
+    return <Suspense fallback={<StandaloneCard server={server}><Spinner /></StandaloneCard>}><AfterUpdate /></Suspense>
   }
   return me ? <Frame arrived={arrived.current} /> : <SignIn />
 }

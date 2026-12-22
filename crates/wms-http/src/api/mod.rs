@@ -14,15 +14,22 @@ pub(crate) use metafolder::Meta;
 mod about;
 mod accounts;
 mod activity;
+pub(crate) mod admin;
+pub(crate) mod after_update;
+mod agents;
 pub(crate) mod backup;
 mod browse;
 mod canvas;
+mod checks;
 mod collections;
 mod comments;
 mod convert;
 mod convert_library;
 mod creators;
+mod data_location;
 mod diag;
+mod diagnoser;
+pub(crate) use diag::KeptFigures;
 mod fs;
 mod health;
 mod items;
@@ -35,22 +42,33 @@ mod metafolder;
 mod modules;
 mod music;
 mod name;
+mod notifications;
 mod offline;
+mod p2p;
 mod playback;
 mod providers;
 mod queue;
-pub use playback::StartedDisc;
-pub(crate) use playback::{address, protected};
 mod ranged;
+pub(crate) mod remote;
+mod remote_control;
+mod repair;
+mod reset;
 mod scan;
 mod screens;
 mod server;
 mod settings;
+mod share;
+mod store;
 mod stream;
+mod syncplay;
+pub use playback::StartedDisc;
+pub(crate) use playback::{address, protected};
 mod tasks;
 mod transcode_manager;
 mod update;
+mod uploads;
 mod wittyinfo;
+mod you;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {
@@ -105,6 +123,7 @@ pub(crate) fn problem(error: core::Error) -> Problem {
 /// An error from the library, as the contract says it.
 pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
     match error {
+        wms_library::Error::Core(error) => problem(error),
         wms_library::Error::NotFound => Problem::not_found(),
         wms_library::Error::Stale(current) => Problem::stale_queue(queue::queue(*current)),
         wms_library::Error::Full => Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "queue_full", "The queue is full")
@@ -190,6 +209,7 @@ fn account(a: core::Account) -> Account {
         role: role(a.role),
         has_password: a.has_password,
         two_factor: a.two_factor,
+        show_username: a.show_username,
         created_at: when(a.created_at),
     }
 }
@@ -197,6 +217,7 @@ fn account(a: core::Account) -> Account {
 pub(crate) fn task(t: core::Task) -> Task {
     let state = match t.state {
         core::TaskState::Running => TaskState::Running,
+        core::TaskState::Paused => TaskState::Paused,
         core::TaskState::Done => TaskState::Done,
         core::TaskState::Failed => TaskState::Failed,
         core::TaskState::Cancelled => TaskState::Cancelled,
@@ -217,6 +238,8 @@ pub(crate) fn task(t: core::Task) -> Task {
         by: t.by.map(|a| a.to_string()),
         library: t.library.map(|(id, name)| TaskLibrary { id: id.to_string(), name }),
         admin_only: t.admin_only,
+        can_pause: t.can_pause,
+        can_retry: t.can_retry,
     }
 }
 

@@ -16,7 +16,13 @@ use wms_core::{Core, LibraryDraft, LibraryKind};
 use wms_db::Db;
 use wms_library::{Fallback, Library, NoHooks, ScanConfig, ScanMode, Scanner, Started, Watch, WatchConfig, WatchState};
 
-const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const HERE: wms_core::Origin = wms_core::Origin {
+    address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+    here: true,
+    home: true,
+    secure: false,
+    proxied: false,
+};
 const MB6: u64 = 6 << 20;
 const SETTLE: Duration = Duration::from_millis(400);
 

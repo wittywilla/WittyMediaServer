@@ -11,7 +11,7 @@ import { formValues, saveAction, withValue } from '../formsModel'
 import type { ViewOf } from '../model'
 import type { Action, Control, Node } from '../screens'
 import { drawn, focusOf, usePage } from './context'
-import { t, tx } from '../../i18n'
+import { t, said } from '../../i18n'
 
 // What a Form is holding: values by control name, and whether it is in one.
 type FormState = { values: Record<string, unknown>; set: (name: string, v: unknown) => void } | null
@@ -40,7 +40,7 @@ export function ControlView({ control, label, about, action, focus }: { control:
   const id = 'sdui-c-' + name
   const shownError = error && errorFor === value ? error : ''
   const why = shownError ? <span className="sdui-control-error" role="alert" id={id + 'w'}>{shownError}</span>
-    : control.disabled && control.why ? <span className="muted sdui-control-why" id={id + 'w'}>{tx(control.why)}</span> : null
+    : control.disabled && control.why ? <span className="muted sdui-control-why" id={id + 'w'}>{said(control.why)}</span> : null
   const described = [about, why && id + 'w'].filter(Boolean).join(' ') || undefined
   const at = focus && focusOf(focus)
   // What the row's control is and how it stands, for the golden layout's reader (tests/screens/read.ts).
@@ -52,14 +52,14 @@ export function ControlView({ control, label, about, action, focus }: { control:
     case 'check': case 'radio': return <span {...box}>{why}<input {...at} type={control.type === 'check' ? 'checkbox' : 'radio'} className="sdui-tick" aria-label={label} aria-describedby={described} disabled={off} checked={value === true} onChange={(e) => change(e.target.checked, true)} /></span>
     case 'colour': return <span {...box}>{why}<input {...at} type="color" className="sdui-colour" aria-label={label} aria-describedby={described} disabled={off} value={String(value || '#000000')} onChange={(e) => typed(e.target.value)} onBlur={send} /></span>
     case 'switch': return <span {...box}>{why}<Switch {...at} aria-describedby={described} label={label} checked={value === true} disabled={off} onChange={(v) => change(v, true)} /></span>
-    case 'select': return <span {...box}>{why}<Select {...at} inputSize="sm" aria-label={label} aria-describedby={described} disabled={off} value={String(value ?? '')} options={(control.options || []).map((o) => ({ value: o.value, label: tx(o.label) }))} onChange={(e) => change(e.target.value, true)} /></span>
+    case 'select': return <span {...box}>{why}<Select {...at} inputSize="sm" aria-label={label} aria-describedby={described} disabled={off} value={String(value ?? '')} options={(control.options || []).map((o) => ({ value: o.value, label: said(o.label) }))} onChange={(e) => change(e.target.value, true)} /></span>
     case 'field': case 'path':
-      if (control.multiline) return <span {...box}>{why}<Textarea {...at} aria-label={label} aria-describedby={described} disabled={off} placeholder={tx(control.placeholder) || undefined} maxLength={control.maxLength} value={String(value ?? '')} onChange={(e) => typed(e.target.value)} onBlur={send} /></span>
+      if (control.multiline) return <span {...box}>{why}<Textarea {...at} aria-label={label} aria-describedby={described} disabled={off} placeholder={said(control.placeholder) || undefined} maxLength={control.maxLength} value={String(value ?? '')} onChange={(e) => typed(e.target.value)} onBlur={send} /></span>
       return <span {...box}>{why}<Input {...at} inputSize="sm" aria-label={label} aria-describedby={described} disabled={off} type={control.type === 'field' && control.input && FIELD_TYPES.has(control.input) ? control.input : 'text'}
-      placeholder={tx(control.placeholder) || undefined} maxLength={control.maxLength} value={String(value ?? '')} onChange={(e) => typed(e.target.value)} spellCheck={control.type === 'path' ? false : undefined}
+      placeholder={said(control.placeholder) || undefined} maxLength={control.maxLength} value={String(value ?? '')} onChange={(e) => typed(e.target.value)} spellCheck={control.type === 'path' ? false : undefined}
       onBlur={send} onKeyDown={(e) => { if (e.key === 'Enter' && !form) page.act(withValue(action, control, value)) }} /></span>
     case 'slider': return <span {...box}>{why}<input {...at} type="range" className="sdui-slider" aria-label={label} aria-describedby={described} disabled={off} min={control.min ?? 0} max={control.max ?? 100} step={control.step ?? 1} value={Number(value ?? control.min ?? 0)}
-      onChange={(e) => change(Number(e.target.value), false)} onPointerUp={() => { if (!form && !page.inert) page.act(withValue(action, control, value)) }} onKeyUp={() => { if (!form && !page.inert) page.act(withValue(action, control, value)) }} />{control.unit && <span className="muted">{Number(value ?? 0)} {tx(control.unit)}</span>}</span>
+      onChange={(e) => change(Number(e.target.value), false)} onPointerUp={() => { if (!form && !page.inert) page.act(withValue(action, control, value)) }} onKeyUp={() => { if (!form && !page.inert) page.act(withValue(action, control, value)) }} />{control.unit && <span className="muted">{Number(value ?? 0)} {said(control.unit)}</span>}</span>
   }
 }
 
@@ -78,7 +78,7 @@ function SecretInput({ at, label, described, off, control, value, typed, send }:
   return <>
     <Input {...at} inputSize="sm" type={shown ? 'text' : 'password'} aria-label={label} aria-describedby={[described, stored && setId].filter(Boolean).join(' ') || undefined} disabled={off}
       inputMode={pin ? 'numeric' : undefined} pattern={pin ? '[0-9]*' : undefined} maxLength={control.maxLength} autoComplete={control.autocomplete || 'off'}
-      spellCheck={false} autoCorrect="off" autoCapitalize="off" placeholder={stored ? '••••••••' : tx(control.placeholder) || undefined}
+      spellCheck={false} autoCorrect="off" autoCapitalize="off" placeholder={stored ? '••••••••' : said(control.placeholder) || undefined}
       value={value} onChange={(e) => typed(pin ? e.target.value.replace(/\D/g, '') : e.target.value)} onCopy={no} onCut={no}
       onBlur={() => { if (value) send() }} onKeyDown={(e) => { if (e.key === 'Enter' && value) send() }} />
     {stored && <span id={setId} className="sr-only">{t('Set')}</span>}
@@ -108,8 +108,8 @@ export function FormView({ view, children }: { view: ViewOf<'Form'>; children: R
         {title && <h2 id={id} className="sdui-form-title" data-part="title">{title}</h2>}
         {children}
         <div className="sdui-form-actions">
-          <Button type="submit" variant="primary" data-button="main" busy={busy} disabled={!changed || page.inert}>{tx(submitLabel) || t('Save')}</Button>
-          {cancelLabel && <Button variant="ghost" data-button="" onClick={() => !page.inert && page.act({ type: 'back' })}>{tx(cancelLabel)}</Button>}
+          <Button type="submit" variant="primary" data-button="main" busy={busy} disabled={!changed || page.inert}>{said(submitLabel) || t('Save')}</Button>
+          {cancelLabel && <Button variant="ghost" data-button="" onClick={() => !page.inert && page.act({ type: 'back' })}>{said(cancelLabel)}</Button>}
         </div>
       </form>
     </FormCtx.Provider>

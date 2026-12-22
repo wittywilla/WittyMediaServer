@@ -256,9 +256,14 @@ fn held(on: impl Fn(&str) -> String) -> String {
 
 /// The values titles have in a list, of one library or of all, as they are written.
 fn written(c: &Connection, library: Option<i64>, list: &str) -> Result<Vec<String>, Error> {
+    // `?1` is there either way, so that there is one thing to bind.
+    let place = match library {
+        Some(l) => items::listed_in(c, l)?.replace('?', "?1"),
+        None => "?1 IS NULL".to_owned(),
+    };
     let sql = format!(
         "SELECT DISTINCT v.value FROM items i, json_each({list}) v \
-         WHERE (?1 IS NULL OR i.library_id = ?1) AND v.type = 'text'"
+         WHERE {place} AND v.type = 'text'"
     );
     Ok(c.prepare(&sql)?.query_map([library], |r| r.get(0))?.collect::<Result<_, _>>()?)
 }
@@ -291,7 +296,7 @@ fn clauses(viewer: &Viewer, b: &Browse, c: &Connection) -> Result<(String, Vec<V
             return Err(Error::NotFound);
         }
         let n = a.push(library);
-        filters.push(format!("i.library_id = {n}"));
+        filters.push(items::listed_in(c, library)?.replace('?', &n));
     }
     if !b.libraries.is_empty() {
         let marks: Vec<String> =

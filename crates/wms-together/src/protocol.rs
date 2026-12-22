@@ -17,7 +17,7 @@ pub const KINDS: [&str; 6] = ["web", "tv", "phone", "tablet", "desktop", "other"
 /// Features a device can say it has. One it doesn't name is never asked of it.
 pub const FEATURES: [&str; 7] = ["seek", "volume", "queue", "audio", "subtitles", "navigate", "rate"];
 
-/// The kinds of item a device can say it plays: the library's own item kinds.
+/// The kinds of item a device can say it plays. Films, episodes and extras are all videos, and music is audio.
 pub const MEDIA_KINDS: [&str; 11] = [
     "video",
     "audio",

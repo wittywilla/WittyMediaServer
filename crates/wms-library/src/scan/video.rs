@@ -138,7 +138,7 @@ impl Runner {
         let mut d = Draft::new(kind, first.key(), title);
         d.sort_title = if p.sort_title.is_empty() { d.sort_title } else { p.sort_title.clone() };
         d.year = p.year.map(i64::from);
-        d.hidden = commercials;
+        d.hidden = commercials && !self.opts.show_main;
         d.describe = true;
         d.reidentify = true;
         let base = if first.folder.is_some() {

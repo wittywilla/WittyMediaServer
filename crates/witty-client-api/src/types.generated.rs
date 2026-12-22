@@ -12442,6 +12442,41 @@ impl Validate for NfoChoice {
     }
 }
 
+/// `LibrarySwitches`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LibrarySwitches {
+    /// Nothing is ever written into its folders.
+    #[serde(rename = "readOnly")]
+    pub read_only: bool,
+    /// NFO files this server did not write are used.
+    #[serde(rename = "useNfo")]
+    pub use_nfo: bool,
+    /// Its folders are watched, and changes are scanned as they happen.
+    pub watch: bool,
+    /// It is shown in the menus, on Home and in searches. Only a library of commercials can be kept off them.
+    #[serde(rename = "showMain")]
+    pub show_main: bool,
+}
+
+impl Validate for LibrarySwitches {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `MainChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MainChoice {
+    /// `show`
+    pub show: bool,
+}
+
+impl Validate for MainChoice {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `ReadOnlyChoice`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReadOnlyChoice {

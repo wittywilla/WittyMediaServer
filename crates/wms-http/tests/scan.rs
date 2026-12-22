@@ -125,6 +125,32 @@ async fn the_switches_of_a_library_and_what_a_purge_may_touch() {
     owner.set_library_read_only(&library, &ReadOnlyChoice { read_only: false }).await.unwrap();
     let purged = owner.purge_library_metadata(&library).await.unwrap();
     assert_eq!(purged.deleted, 0, "nothing was written beside these files");
+    // How they are now, for the page that has the switches.
+    assert_eq!(code(kid.get_library_switches(&library).await), "forbidden");
+    assert_eq!(code(owner.get_library_switches("999").await), "not_found");
+    let now = owner.get_library_switches(&library).await.unwrap();
+    assert_eq!((now.read_only, now.use_nfo, now.watch, now.show_main), (false, false, true, true));
+}
+
+#[tokio::test]
+async fn a_library_of_commercials_is_shown_only_when_the_owner_says_so() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let kid = child(&server, &owner).await;
+    let input = LibraryInput {
+        name: "Adverts".into(),
+        kind: LibraryKind::Commercials,
+        folders: vec![folder.path().to_string_lossy().into_owned()],
+    };
+    let adverts = owner.create_library(&input).await.unwrap().id;
+    let films = films(&server, &owner, &folder.path().join("films")).await;
+    assert_eq!(code(kid.set_library_main(&adverts, &MainChoice { show: true }).await), "forbidden");
+    assert_eq!(code(owner.set_library_main("999", &MainChoice { show: true }).await), "not_found");
+    assert_eq!(code(owner.set_library_main(&films, &MainChoice { show: false }).await), "invalid", "always shown");
+    assert!(!owner.get_library_switches(&adverts).await.unwrap().show_main);
+    owner.set_library_main(&adverts, &MainChoice { show: true }).await.unwrap();
+    assert!(owner.get_library_switches(&adverts).await.unwrap().show_main);
 }
 
 #[tokio::test]

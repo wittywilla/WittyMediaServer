@@ -1342,6 +1342,16 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::PUT, path(&["libraries", library_id, "nfo"])?, Some(body)).await
     }
 
+    /// How a library is read and shown, for the switches of its settings.
+    pub async fn get_library_switches(&self, library_id: &str) -> Result<LibrarySwitches, Error> {
+        self.send(Method::GET, path(&["libraries", library_id, "switches"])?, None::<&()>).await
+    }
+
+    /// Show a library of commercials in the menus, on Home and in searches, or keep it to itself.
+    pub async fn set_library_main(&self, library_id: &str, body: &MainChoice) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["libraries", library_id, "main"])?, Some(body)).await
+    }
+
     /// Mark a library read-only or writable.
     pub async fn set_library_read_only(&self, library_id: &str, body: &ReadOnlyChoice) -> Result<(), Error> {
         self.send_empty(Method::PUT, path(&["libraries", library_id, "read-only"])?, Some(body)).await

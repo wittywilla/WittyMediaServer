@@ -123,6 +123,38 @@ paths:
       responses:
         '204': { description: Saved. }
         default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/switches:
+    get:
+      operationId: getLibrarySwitches
+      tags: [libraries]
+      summary: How a library is read and shown, for the switches of its settings.
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: How its switches are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LibrarySwitches' }
+        default: { $ref: '#/components/responses/Problem' }
+  /libraries/{libraryId}/main:
+    put:
+      operationId: setLibraryMain
+      tags: [libraries]
+      summary: Show a library of commercials in the menus, on Home and in searches, or keep it to itself.
+      description: 'Commercials are kept to themselves unless this is on. Every other kind of library is always shown, so for those this is refused.'
+      x-witty-auth: admin
+      parameters:
+        - { name: libraryId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MainChoice' }
+      responses:
+        '204': { description: Saved. }
+        default: { $ref: '#/components/responses/Problem' }
   /libraries/{libraryId}/read-only:
     put:
       operationId: setLibraryReadOnly
@@ -518,6 +550,19 @@ components:
       required: [use]
       properties:
         use: { type: boolean }
+    LibrarySwitches:
+      type: object
+      required: [readOnly, useNfo, watch, showMain]
+      properties:
+        readOnly: { type: boolean, description: 'Nothing is ever written into its folders.' }
+        useNfo: { type: boolean, description: 'NFO files this server did not write are used.' }
+        watch: { type: boolean, description: 'Its folders are watched, and changes are scanned as they happen.' }
+        showMain: { type: boolean, description: 'It is shown in the menus, on Home and in searches. Only a library of commercials can be kept off them.' }
+    MainChoice:
+      type: object
+      required: [show]
+      properties:
+        show: { type: boolean }
     ReadOnlyChoice:
       type: object
       required: [readOnly]

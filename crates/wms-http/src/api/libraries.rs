@@ -425,6 +425,24 @@ impl LibrariesApi for App {
         Ok(self.choose_watch(&library_id, body.watch).await?.into())
     }
 
+    async fn get_library_switches(&self, _: Caller, library_id: String) -> Outcome<LibrarySwitches> {
+        let id = number(&library_id)?;
+        let kind = self.core.library_for_server(id).await.map_err(problem)?.kind;
+        let now = self.library.switches(id).await.map_err(library_problem)?;
+        Ok(LibrarySwitches {
+            read_only: now.read_only,
+            use_nfo: now.read_nfo,
+            watch: now.watch,
+            show_main: now.show_main || kind != core::LibraryKind::Commercials,
+        }
+        .into())
+    }
+
+    async fn set_library_main(&self, _: Caller, library_id: String, body: MainChoice) -> Outcome<()> {
+        self.library.show_commercials(number(&library_id)?, body.show).await.map_err(library_problem)?;
+        Ok(().into())
+    }
+
     async fn set_library_read_only(&self, _: Caller, library_id: String, body: ReadOnlyChoice) -> Outcome<()> {
         self.choose_read_only(&library_id, body.read_only).await?;
         Ok(().into())

@@ -3321,6 +3321,21 @@ export interface NfoChoice {
   use: boolean
 }
 
+export interface LibrarySwitches {
+  /** Nothing is ever written into its folders. */
+  readOnly: boolean
+  /** NFO files this server did not write are used. */
+  useNfo: boolean
+  /** Its folders are watched, and changes are scanned as they happen. */
+  watch: boolean
+  /** It is shown in the menus, on Home and in searches. Only a library of commercials can be kept off them. */
+  showMain: boolean
+}
+
+export interface MainChoice {
+  show: boolean
+}
+
 export interface ReadOnlyChoice {
   readOnly: boolean
 }
@@ -9501,6 +9516,12 @@ export const uploadToLibrary = (http: Http, libraryId: string, body: Blob | Arra
 
 /** Choose whether NFO files this server did not write are used. */
 export const setLibraryNfo = (http: Http, libraryId: string, body: NfoChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/nfo`, body, options)
+
+/** How a library is read and shown, for the switches of its settings. */
+export const getLibrarySwitches = (http: Http, libraryId: string, options?: Options): Promise<LibrarySwitches> => http.json('GET', `/libraries/${segment(libraryId)}/switches`, undefined, options)
+
+/** Show a library of commercials in the menus, on Home and in searches, or keep it to itself. */
+export const setLibraryMain = (http: Http, libraryId: string, body: MainChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/main`, body, options)
 
 /** Mark a library read-only or writable. */
 export const setLibraryReadOnly = (http: Http, libraryId: string, body: ReadOnlyChoice, options?: Options): Promise<void> => http.none('PUT', `/libraries/${segment(libraryId)}/read-only`, body, options)

@@ -10,12 +10,10 @@ use crate::{App, Caller};
 
 impl MeExtraApi for App {
     async fn renew_recovery_codes(&self, caller: Caller, body: RecoveryCodesRequest) -> Outcome<RecoveryCodes> {
-        let proof = match (body.password, body.code) {
-            (Some(password), None) => core::OwnProof::Password(text(password)),
-            (None, Some(code)) => core::OwnProof::Code(code),
-            _ => return Err(Invalid::new("/password", "Give your password or a code, one of the two.").into()),
-        };
-        let codes = self.core.renew_recovery_codes(caller.viewer()?, proof, caller.origin.address).await;
+        let password = body.password.ok_or_else(|| Invalid::new("/password", "is needed"))?;
+        let code = body.code.ok_or_else(|| Invalid::new("/code", "is needed"))?;
+        let viewer = caller.viewer()?;
+        let codes = self.core.renew_recovery_codes(viewer, text(password), code, caller.origin.address).await;
         Ok(RecoveryCodes { codes: codes.map_err(problem)? }.into())
     }
 

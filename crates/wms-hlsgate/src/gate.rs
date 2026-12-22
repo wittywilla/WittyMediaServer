@@ -45,6 +45,9 @@ pub const MAX_GATE_PLAYLIST: usize = 2 << 20;
 /// How much of a segment is looked at before any of it is passed on.
 pub const GATE_SNIFF: usize = 32 << 10;
 
+/// How long the stream's server has to answer a request as far as the gate reads it: its headers, the start of what it
+/// sends, and the whole of a playlist. A playlist that trickles in, or never ends, is given up.
+const ANSWER_TIME: Duration = Duration::from_secs(45);
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HEADER_BYTES: usize = 16 << 10;
 
@@ -56,6 +59,7 @@ pub struct GateOptions {
     home: bool,
     refuse: Refuse,
     upstream: Option<Arc<dyn Upstream>>,
+    answer_time: Duration,
 }
 
 impl GateOptions {
@@ -63,7 +67,14 @@ impl GateOptions {
     /// lead to the home network; anything else stays on the internet. `refuse` hears why a stream is
     /// refused.
     pub fn new(home: bool, refuse: impl Fn(&str) + Send + Sync + 'static) -> GateOptions {
-        GateOptions { home, refuse: Arc::new(refuse), upstream: None }
+        GateOptions { home, refuse: Arc::new(refuse), upstream: None, answer_time: ANSWER_TIME }
+    }
+
+    /// Gives the stream's server this long to answer, rather than the usual time.
+    #[cfg(test)]
+    pub(crate) fn answer_time(mut self, time: Duration) -> GateOptions {
+        self.answer_time = time;
+        self
     }
 
     /// Reaches the stream's server some other way than the checked client of its [`Reach`].
@@ -92,6 +103,7 @@ pub(crate) struct Shared {
     pub local: SocketAddr,
     pub secret: String,
     pub entry: String,
+    pub answer_time: Duration,
     pub names: Mutex<Names>,
 }
 
@@ -126,6 +138,7 @@ impl HlsGate {
         let mut names = Names::default();
         let entry = names.name(addr, Kind::Entry);
         let shared = Arc::new(Shared {
+            answer_time: options.answer_time,
             upstream: options.upstream.unwrap_or_else(|| Arc::new(NetClient::new(reach))),
             ua,
             headers,
@@ -338,7 +351,9 @@ impl Shared {
         };
         let range = req.headers().get(header::RANGE).cloned();
         let head = req.method() == Method::HEAD;
-        match self.pass(range, head, a).await {
+        let passed = tokio::time::timeout(self.answer_time, self.pass(range, head, a)).await;
+        let passed = passed.unwrap_or_else(|_| Err((StatusCode::GATEWAY_TIMEOUT, "it took too long".to_owned())));
+        match passed {
             Ok(r) => r,
             Err((status, why)) => {
                 // What the stream's server gave that wasn't passed on, for the log, without its address.

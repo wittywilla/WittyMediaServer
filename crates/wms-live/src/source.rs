@@ -218,7 +218,8 @@ pub async fn open_address(url: Url, home: bool) -> Result<Origin, End> {
             }
         }
         // All of a manifest, which says further on whether it is protected.
-        while home && looks_like_dash(&head) && head.len() < MOST_MANIFEST {
+        let dash = home && looks_like_dash(&head);
+        while dash && head.len() < MOST_MANIFEST {
             match body.frame().await {
                 Some(Ok(f)) => head.extend(f.into_data().unwrap_or_default()),
                 Some(Err(_)) | None => break,

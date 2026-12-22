@@ -45,6 +45,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(60);
 /// When the server first looks for updates after it starts, and how often after that.
 const FIRST_LOOK: Duration = Duration::from_secs(3 * 60);
 const EVERY: Duration = Duration::from_secs(12 * 3600);
+/// The looks before that, in minutes, while a module that is on waits for a version made for this server.
+const SOON: [u64; 5] = [15, 15, 30, 60, 120];
 /// How many times administrators' browsers may say a version fails, within a day, before it makes way.
 const REPORTS: usize = 3;
 const REPORTS_WITHIN: Duration = Duration::from_secs(24 * 3600);
@@ -118,6 +120,8 @@ pub enum Refusal {
     OlderServer,
     /// Its makers took it back because it isn't safe.
     Withdrawn,
+    /// It's by someone else than the maker this server knows, and whoever runs this computer allows no forks.
+    Fork,
 }
 
 impl Refusal {
@@ -127,6 +131,9 @@ impl Refusal {
             Refusal::NewerServer => "It needs a newer version of the server.",
             Refusal::OlderServer => "It was made for an older server, and doesn't run on this one.",
             Refusal::Withdrawn => "Its makers took it back because it isn't safe.",
+            Refusal::Fork => {
+                "It's by someone else than the maker this server knows, and whoever runs this computer allows no such modules."
+            }
         }
     }
 }
@@ -552,6 +559,8 @@ impl Modules {
         let unsafe_now = taken_back.as_ref().is_some_and(|e| e.severity == Severity::Security);
         let refused = if unsafe_now {
             Some(Refusal::Withdrawn)
+        } else if self.0.no_forks && !store.official() && installed.is_some_and(|(_, by)| by != module.publisher) {
+            Some(Refusal::Fork)
         } else {
             api_refusal(&v.api).or_else(|| package.is_none().then_some(Refusal::NoBuild))
         };
@@ -1243,6 +1252,11 @@ impl Modules {
         if self.0.still {
             return Ok(());
         }
+        if let Some(k) = self.kept(&row.id).await?
+            && self.is_kept_out(&row.id, &k.signed_by).await?
+        {
+            return Err(Error::Invalid(Refusal::Fork.words().into()));
+        }
         let now = self.build(row)?;
         if let Err(e) = self.move_data(row, &now).await {
             now.stop().await;
@@ -1287,6 +1301,16 @@ impl Modules {
         }
     }
 
+    /// Whether a package signed by `by` is a fork that is kept out: the maker this project's own store names comes
+    /// first, and then whoever made what this server has, or had.
+    async fn is_fork(&self, id: &str, by: &str) -> Result<bool, Error> {
+        if !self.0.no_forks || self.is_kept_out(id, by).await? {
+            return Ok(self.0.no_forks);
+        }
+        let ours = |c: &(Store, catalog::Catalog)| c.0.official() && c.1.modules.iter().any(|m| m.id == id);
+        Ok(!self.catalogs().await?.iter().any(ours) && self.kept(id).await?.is_some_and(|k| k.signed_by != by))
+    }
+
     // Files an administrator sends.
 
     /// Checks a package someone sent, and holds it for an hour while they decide.
@@ -1303,6 +1327,14 @@ impl Modules {
             .or((!platforms.is_empty() && !platforms.contains(&platform())).then_some(Refusal::NoBuild))
         {
             return Err(Error::Package(format!("{} {} can't be installed. {}", m.name, m.version, r.words())));
+        }
+        if self.is_fork(&m.id, &by).await? {
+            return Err(Error::Package(format!(
+                "{} {} can't be installed. {}",
+                m.name,
+                m.version,
+                Refusal::Fork.words()
+            )));
         }
         let mut warnings = Vec::new();
         let mut warn = |risk, words| warnings.push(Warning { risk, words });
@@ -1395,6 +1427,9 @@ impl Modules {
         if let Some(k) = self.kept(id).await? {
             if k.signed_by != staged.0.by && !accepted.contains(&Risk::Key) {
                 return Err(Error::Package("it's signed by someone else than the one this server has, or had".into()));
+            }
+            if self.is_fork(id, &staged.0.by).await? {
+                return Err(Error::Package(Refusal::Fork.words().into()));
             }
             let there = self.get(id).await.map(|t| t.version).unwrap_or_default();
             if newer(&there, version) && !accepted.contains(&Risk::Older) {
@@ -1732,7 +1767,10 @@ impl Modules {
     /// Updates every module that has a newer version and isn't pinned: all of them, or those that update themselves.
     pub async fn update_all(&self, only_auto: bool, by: &Actor, report: &Report<'_>) -> Result<Run, Error> {
         let names = self.list().await?;
-        let due = self.managed().await?.into_iter().filter(|(_, m)| !m.pinned && (m.auto_update || !only_auto));
+        let all = only_auto && self.setting("moduleAutoInstall").await?.as_deref() == Some("1");
+        let due = self.managed().await?.into_iter();
+        let due = due
+            .filter(|(_, m)| !m.pinned && (m.auto_update || !only_auto || (all && !m.accepted.contains(&Risk::Key))));
         let steps = due.filter_map(|(id, m)| {
             let to = m.latest?;
             // It waits for an administrator already.
@@ -1851,17 +1889,56 @@ impl Modules {
         Ok(())
     }
 
-    /// Looks for updates a few minutes after the server starts and twice a day after that, while `on` says so, and
-    /// installs those of modules that update themselves. It sleeps in between.
-    pub async fn look_after(&self, on: impl Fn() -> bool) {
+    async fn setting(&self, key: &'static str) -> Result<Option<String>, Error> {
+        let sql = "SELECT value FROM settings WHERE key = ?1";
+        let read = self.0.db.read(move |c| Ok::<_, Error>(c.query_row(sql, [key], |r| r.get(0)).optional()?));
+        read.await
+    }
+
+    /// Whether the server looks for modules' updates by itself: `server` is what it does for its own, which counts
+    /// until modules have a choice of their own.
+    pub async fn looks(&self, server: bool) -> Result<bool, Error> {
+        Ok(match self.setting("moduleUpdateCheck").await?.as_deref() {
+            Some("1") => true,
+            Some("0") => false,
+            _ => server,
+        })
+    }
+
+    /// Whether a module that is on doesn't run on this server, and no version that does is known.
+    pub async fn waits_for_a_version(&self) -> Result<bool, Error> {
+        let managed = self.managed().await?;
+        for m in self.list().await?.into_iter().filter(|m| m.enabled) {
+            let there = managed.iter().find(|(id, _)| *id == m.id);
+            if there.is_some_and(|(_, k)| k.latest.is_none())
+                && !self.runs_here(&self.manifest(&m.id, &m.version)?, &self.accepted(&m.id).await?)
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Looks for updates a few minutes after the server starts and twice a day after that, and installs those of
+    /// modules that update themselves. It looks more often at first while a module waits for a version made for this
+    /// server, and sleeps in between. `server` says whether the server looks for its own updates.
+    pub async fn look_after(&self, server: impl Fn() -> bool) {
         let mut wait = FIRST_LOOK;
+        let mut soon = SOON.into_iter();
         loop {
             tokio::time::sleep(wait).await;
             wait = EVERY;
-            if on()
-                && let Err(error) = self.look_once().await
-            {
-                tracing::warn!(%error, "looking for modules' updates failed");
+            let look = async {
+                if !self.looks(server()).await? {
+                    return Ok(false);
+                }
+                self.look_once().await?;
+                self.waits_for_a_version().await
+            };
+            match look.await {
+                Ok(true) => wait = soon.next().map_or(EVERY, |m| Duration::from_secs(m * 60)),
+                Ok(false) => soon = SOON.into_iter(),
+                Err(error) => tracing::warn!(%error, "looking for modules' updates failed"),
             }
         }
     }

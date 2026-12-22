@@ -184,7 +184,13 @@ async fn start(
     let diag = commands::diag::start(&config, &db, kept).await;
     let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
-    let modules = match wms_modules::Modules::open(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION")).await {
+    let version = env!("CARGO_PKG_VERSION");
+    let modules = if config.started.no_module_forks {
+        wms_modules::Modules::open_without_forks(db.clone(), &config.data_dir, version).await
+    } else {
+        wms_modules::Modules::open(db.clone(), &config.data_dir, version).await
+    };
+    let modules = match modules {
         Ok(m) => Some(m),
         Err(error) => {
             tracing::error!(%error, "modules can't run");

@@ -212,9 +212,13 @@ fn by() -> Actor {
 }
 
 async fn open(db: &wms_db::Db, data: &Path, version: &str) -> Modules {
+    open_as(db, data, version, false).await
+}
+
+async fn open_as(db: &wms_db::Db, data: &Path, version: &str, no_forks: bool) -> Modules {
     let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
     let command = [&exe, "--exact", "child", "--nocapture"].map(Into::into).to_vec();
-    Modules::open_running(db.clone(), data, version, Some(command)).await.unwrap()
+    Modules::open_running(db.clone(), data, version, Some(command), no_forks).await.unwrap()
 }
 
 impl Server {
@@ -808,4 +812,73 @@ async fn a_damaged_module_is_installed_again_with_no_server_running() {
     assert_eq!((got.version.as_str(), got.off), ("1.0.0", false));
     assert!(manifest.is_file() && m.get("one").await.unwrap().enabled, "it's whole, and on as it was");
     assert!(matches!(m.renew("nothing-here", &by()).await, Err(Error::Invalid(_))));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_fork_gets_in_where_they_are_kept_out() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    let other = Key::new(s.data.path(), "other.key");
+    let send = |version: &'static str, key: &Key| {
+        let f = NamedTempFile::new_in(s.data.path()).unwrap();
+        made("one", version).pack(f.path(), key);
+        f
+    };
+    // Their store offers it too.
+    let theirs = Shop { maker: Key::new(s.data.path(), "third.key"), ..Shop::open().await };
+    theirs.offer(&[made("one", "3.0.0")]);
+    let store = s.m.add_store(new_store(&theirs), by()).await.unwrap().id;
+    let offered = async |m: &Modules| {
+        let offer = m.offers().await.unwrap().into_iter().find(|o| o.store == store).unwrap();
+        offer.versions[0].refused
+    };
+    assert_eq!(offered(&s.m).await, None, "a risk to accept, and no more");
+    s.m.stop().await;
+
+    let m = open_as(&s.db, s.data.path(), SERVER, true).await;
+    assert_eq!(offered(&m).await, Some(Refusal::Fork));
+    let everything: BTreeSet<_> = Risk::ALL.into();
+    let wanted = Wanted { accept: everything.clone(), store: Some(store.clone()), ..want_version("one", "3.0.0", &[]) };
+    assert!(m.plan(wanted).await.is_err(), "nothing makes up for that");
+    let refused = m.hold(send("2.0.0", &other)).await.unwrap_err();
+    assert!(refused.to_string().contains("someone else than the maker"), "{refused}");
+    let held = m.hold(send("1.1.0", &s.shop.maker)).await.unwrap();
+    assert_eq!(
+        m.install_held(&held.token, everything, &by()).await.unwrap().version,
+        "1.1.0",
+        "its own maker's goes in"
+    );
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn modules_follow_the_settings_for_looking_and_installing() {
+    let s = Server::with(&[made("one", "1.0.0")]).await;
+    s.install_on("one").await;
+    let set = async |key: &'static str, value: &'static str| {
+        let sql = "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2";
+        s.db.write(move |tx| Ok::<_, Error>(tx.execute(sql, [key, value])?)).await.unwrap();
+    };
+    assert!(s.m.looks(true).await.unwrap() && !s.m.looks(false).await.unwrap(), "as the server does for its own");
+    set("moduleUpdateCheck", "0").await;
+    assert!(!s.m.looks(true).await.unwrap());
+    set("moduleUpdateCheck", "1").await;
+    assert!(s.m.looks(false).await.unwrap());
+
+    s.shop.offer(&[made("one", "1.1.0"), made("one", "1.0.0")]);
+    s.m.look_once().await.unwrap();
+    assert_eq!(s.version("one").await, "1.0.0", "nobody asked for it");
+    set("moduleAutoInstall", "1").await;
+    s.m.set_updates("one", Some(true), None, &by()).await.unwrap();
+    s.m.look_once().await.unwrap();
+    assert_eq!(s.version("one").await, "1.0.0", "a version that was pinned stays");
+    s.m.set_updates("one", Some(false), None, &by()).await.unwrap();
+    s.m.look_once().await.unwrap();
+    assert_eq!(s.version("one").await, "1.1.0");
+    assert!(!s.m.waits_for_a_version().await.unwrap());
+    s.m.stop().await;
+
+    let m = open(&s.db, s.data.path(), "0.11.0").await;
+    assert!(m.waits_for_a_version().await.unwrap(), "it isn't made for this server, and nothing newer is");
+    m.stop().await;
 }

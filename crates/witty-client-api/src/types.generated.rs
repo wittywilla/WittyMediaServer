@@ -11080,6 +11080,9 @@ pub enum ModuleRefusal {
     /// `withdrawn`
     #[serde(rename = "withdrawn")]
     Withdrawn,
+    /// `fork`
+    #[serde(rename = "fork")]
+    Fork,
     /// A value from a newer server.
     #[serde(other, rename = "unknown")]
     Unknown,
@@ -11093,6 +11096,7 @@ impl ModuleRefusal {
             Self::NewerServer => "newer-server",
             Self::OlderServer => "older-server",
             Self::Withdrawn => "withdrawn",
+            Self::Fork => "fork",
             Self::Unknown => "unknown",
         }
     }
@@ -11101,7 +11105,9 @@ impl ModuleRefusal {
 impl Validate for ModuleRefusal {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
-            Self::Unknown => Err(Invalid::new(at, "must be one of no-build, newer-server, older-server, withdrawn")),
+            Self::Unknown => {
+                Err(Invalid::new(at, "must be one of no-build, newer-server, older-server, withdrawn, fork"))
+            }
             _ => Ok(()),
         }
     }

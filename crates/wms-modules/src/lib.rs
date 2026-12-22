@@ -219,6 +219,16 @@ pub(crate) struct Inner {
     eager: bool,
     /// Whether modules only change on disk, as the server isn't running.
     still: bool,
+    /// Whether a module by someone else than the maker this server knows is kept out.
+    no_forks: bool,
+}
+
+/// How the modules are opened.
+#[derive(Default)]
+struct How {
+    command: Option<Vec<String>>,
+    still: bool,
+    no_forks: bool,
 }
 
 /// A module that is on.
@@ -301,12 +311,18 @@ impl Modules {
     /// Opens the modules in the data folder, and starts those that are on. One that can't start is logged and left
     /// off, so the server still starts.
     pub async fn open(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
-        Self::open_with(db, folder, version, None, false).await
+        Self::open_with(db, folder, version, How::default()).await
+    }
+
+    /// The same, on a computer whose owner allows no fork: a module by someone else than the maker this server knows
+    /// is neither offered, nor installed, nor started.
+    pub async fn open_without_forks(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
+        Self::open_with(db, folder, version, How { no_forks: true, ..How::default() }).await
     }
 
     /// Opens the modules while no server runs, to install, update and remove them. None of them is started.
     pub async fn open_still(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
-        Self::open_with(db, folder, version, None, true).await
+        Self::open_with(db, folder, version, How { still: true, ..How::default() }).await
     }
 
     /// The same, with every process running `command` in place of its package's program: for tests, which run
@@ -317,17 +333,13 @@ impl Modules {
         folder: &Path,
         version: &str,
         command: Option<Vec<String>>,
+        no_forks: bool,
     ) -> Result<Modules, Error> {
-        Self::open_with(db, folder, version, command, false).await
+        Self::open_with(db, folder, version, How { command, no_forks, still: false }).await
     }
 
-    async fn open_with(
-        db: Db,
-        folder: &Path,
-        version: &str,
-        command: Option<Vec<String>>,
-        still: bool,
-    ) -> Result<Modules, Error> {
+    async fn open_with(db: Db, folder: &Path, version: &str, how: How) -> Result<Modules, Error> {
+        let How { command, still, no_forks } = how;
         db.area(wms_notify::area()).await?;
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
@@ -360,6 +372,7 @@ impl Modules {
             eager: command.is_some(),
             command,
             still,
+            no_forks,
             stores: folder.join("module-stores"),
             before: folder.join("module-data-before"),
             fetcher: fetch::Fetcher::new(version)?,

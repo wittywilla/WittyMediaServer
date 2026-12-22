@@ -341,6 +341,7 @@ fn offer(o: modules::Offer) -> StoreModule {
             modules::Refusal::NewerServer => ModuleRefusal::NewerServer,
             modules::Refusal::OlderServer => ModuleRefusal::OlderServer,
             modules::Refusal::Withdrawn => ModuleRefusal::Withdrawn,
+            modules::Refusal::Fork => ModuleRefusal::Fork,
         }),
         warnings: v.warnings.into_iter().map(warning).collect(),
     };

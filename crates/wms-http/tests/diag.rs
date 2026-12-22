@@ -348,7 +348,7 @@ async fn who_is_listening_is_shown_to_those_who_may_see_it_and_what_was_sent_is_
     let file = server.data.join("quiet song.mp3");
     std::fs::write(&file, vec![0u8; 1000]).unwrap();
     let song = seed(&server, &file).await;
-    server.set_setting("stats-viewers", "adults").await;
+    server.set_setting("statsViewers", "adults").await;
 
     let streams = GetMetricsNowQuery { sections: Some("streams".into()) };
     assert!(owner.get_metrics_now(&streams).await.unwrap().streams.unwrap().is_empty());
@@ -399,7 +399,7 @@ async fn the_report_adds_up_the_libraries_and_what_was_watched() {
     let server = Server::start_diag().await;
     let (owner, bea, ..) = people(&server).await;
     let song = seed(&server, std::path::Path::new("/nowhere/song.mp3")).await;
-    server.set_setting("stats-viewers", "adults").await;
+    server.set_setting("statsViewers", "adults").await;
     server
         .db
         .write(move |tx| {

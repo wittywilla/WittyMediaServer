@@ -195,6 +195,7 @@ impl App {
             return Err(Problem::forbidden());
         }
         let viewer = self.holder(&pass).await?;
+        self.may_use_module(&viewer, module).await?;
         if matches!(pass.what, Use::Media(_)) {
             if parts.method != http::Method::GET {
                 return Err(Problem::not_found());

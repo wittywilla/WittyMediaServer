@@ -50,6 +50,9 @@ import { SimpleChrome } from './bar/SimpleChrome'
 import { InfoPanel } from './bar/PlayInfo'
 import { VideoChrome, type ChromeHandle } from './bar/VideoChrome'
 import { VideoRemote } from './bar/VideoRemote'
+import { creditsStart, SkipButton } from './bar/SkipButton'
+import { UpNext, upNextAt } from './bar/UpNext'
+import { MiniChrome } from './bar/MiniChrome'
 import { methodWords, qualityChip, qualityRows } from './bar/words'
 import './player.css'
 
@@ -656,10 +659,15 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       {party && !view.docked && <p className="ap-note" role="status">{party.waiting}</p>}
       {party?.needsPress && !view.docked && <div className="ap-over"><button type="button" className="ap-pill ap-accent" onClick={join}>{t('Press to watch along')}</button></div>}
       {!view.docked && <SkipMark mark={skips.mark} />}
+      {!view.docked && !tv && !sound && !failed && playback && <SkipButton segments={playback.segments ?? []} now={time.now} duration={time.duration} onSeek={seekPlace} raised={!!nextEpisode && !!playback.next && time.duration > 0 && time.now >= upNextAt(playback.next, time.duration, creditsStart(playback.segments ?? []))} />}
+      {!view.docked && !tv && !sound && !failed && playback?.next && nextEpisode && <UpNext key={playback.next.itemId} next={playback.next} now={time.now} duration={time.duration} credits={creditsStart(playback.segments ?? [])} paused={time.paused} held={!!sheet || !!picker || !!chrome.current?.menuOpen()} onPlay={nextEpisode} />}
       {sound && !view.docked && <div className="ap-sound-title" aria-hidden="true">{title}</div>}
       {failed ? <div className="ap-failed"><LoadFailed what={title} why={why(failed)} retry={() => void start(here() || undefined)} /></div> : null}
       {!failed && time.waiting && !view.docked && !party?.needsPress && <div className="ap-wait"><Spinner /></div>}
-      {view.docked ? (
+      {view.docked ? !tv ? (
+        <MiniChrome title={title} now={time.now} duration={time.duration} paused={time.paused} needsPress={party?.needsPress} locked={!!party && !party.canControl}
+          onToggle={toggle} onSeekBy={seekBy} onNextEpisode={nextEpisode} remoteOn={remoteUp} onRemote={() => setRemoteUp((on) => !on)} onExpand={view.expand} onClose={view.close} />
+      ) : (
         <div className="ap-bar">
           <span className="ap-bar-title">{title}</span>
           <button type="button" className="ap-pill ap-accent" onClick={toggle}>{party?.needsPress ? t('Press to watch along') : time.paused ? t('Play') : t('Pause')}</button>
@@ -775,7 +783,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
         </div>
         )
       )}
-      {remoteUp && !view.docked && !failed && <VideoRemote item={item} paused={time.paused} audio={audio.length} subtitles={subtitles.length} chapters={marks.length} canNext={marks.length > 1 || !!nextEpisode}
+      {remoteUp && (!view.docked || !tv) && !failed && <VideoRemote docked={view.docked} item={item} paused={time.paused} audio={audio.length} subtitles={subtitles.length} chapters={marks.length} canNext={marks.length > 1 || !!nextEpisode}
         toggle={toggle} seekBy={seekBy} prevChapter={prevChapter} nextChapter={nextChapter} toChapter={(n) => { const m = marks[n - 1]; if (m) seekPlace(m.start) }}
         setPicker={(which) => (detailed ? setPicker(which) : openSheet(which === 'audio' ? 'audio' : 'subtitles'))} close={view.close} onClose={() => { setRemoteUp(false); root.current?.focus({ preventScroll: true }) }} style={view_.remoteStyle} />}
       {picker && detailed && !view.docked && (picker === 'audio'

@@ -128,6 +128,8 @@ impl Problem {
             field: None,
             current: None,
             errors: None,
+            tries_left: None,
+            retry_at: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
     }
@@ -194,6 +196,18 @@ impl Problem {
     /// Says how long to wait before trying again.
     pub fn retry_after(mut self, wait: Duration) -> Self {
         self.headers.insert(header::RETRY_AFTER, HeaderValue::from(wait.as_secs().max(1)));
+        self
+    }
+
+    /// Says when it can be tried again, as a time to show.
+    pub fn retry_at(mut self, at: impl Into<String>) -> Self {
+        self.body.retry_at = Some(at.into());
+        self
+    }
+
+    /// Says how many more wrong tries there are before the next one has to wait.
+    pub fn tries_left(mut self, left: i32) -> Self {
+        self.body.tries_left = Some(left);
         self
     }
 

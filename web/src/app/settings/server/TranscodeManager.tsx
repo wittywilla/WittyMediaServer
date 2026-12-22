@@ -55,14 +55,13 @@ function Connection({ saved, onSaved }: { saved: Saved; onSaved: (s: Saved) => v
     if (!await ask({ title: t('Forget the saved key?'), confirm: t('Forget it'), danger: true })) return
     void run('forget', async () => adopt(await setTranscodeManager(http, { enabled: saved.enabled, url: saved.url, mappings: saved.mappings, clearKey: true })))
   }
-  // The contract counts these libraries in numbers.
-  const mapOf = (id: number): TranscodeManagerMapping => mappings.find((m) => m.libraryId === id) ?? { libraryId: id, managerId: '', from: '', to: '' }
-  const setMap = (id: number, patch: Partial<TranscodeManagerMapping>) => {
+  const mapOf = (id: string): TranscodeManagerMapping => mappings.find((m) => m.libraryId === id) ?? { libraryId: id, managerId: '', from: '', to: '' }
+  const setMap = (id: string, patch: Partial<TranscodeManagerMapping>) => {
     const next = { ...mapOf(id), ...patch }
     const rest = mappings.filter((m) => m.libraryId !== id)
     setMappings(mappings.some((m) => m.libraryId === id) ? mappings.map((m) => (m.libraryId === id ? next : m)) : [...rest, next])
   }
-  const send = (libraryId: number) => run('send' + libraryId, async () => toast((await sendToTranscodeManager(http, { libraryId, items: [] })).message))
+  const send = (libraryId: string) => run('send' + libraryId, async () => toast((await sendToTranscodeManager(http, { libraryId, items: [] })).message))
   const L = LIMITS.TranscodeManagerSave
   return (
     <Section id="conversion-manager" title={t('Transcode manager')} desc={t('A connection to a separately installed conversion server, which can do this work instead.')}>
@@ -89,8 +88,7 @@ function Connection({ saved, onSaved }: { saved: Saved; onSaved: (s: Saved) => v
           ) : <p className="set-note bad">{look.error || t('It didn’t answer.')}</p>)}
         </div>
         {(libraries.value?.libraries ?? []).map((l) => {
-          const id = Number(l.id)
-          if (!Number.isInteger(id)) return null
+          const id = l.id
           const m = mapOf(id)
           const known = look?.libraries ?? []
           return (

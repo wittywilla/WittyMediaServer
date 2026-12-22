@@ -45,10 +45,22 @@ const ALTOGETHER: usize = 500;
 const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 const CHALLENGES: usize = 8;
 const WRONG: u8 = 3;
+/// How many wrong PINs a device's code takes, and how long approving that device then waits. The PIN is one of a
+/// million and changes every 30 seconds, so nobody guesses it in the ten minutes a code lasts.
+const PIN_TRIES: u8 = 5;
+const PIN_WAIT: Duration = Duration::from_secs(2 * 60);
 
 /// Changing any of these changes every app's sums as well.
 const KEYS_SALT: &[u8] = b"wittymediaserver invite 1";
 const PROOF_LABEL: &[u8] = b"wittymediaserver invite proof 1";
+
+/// The PIN a device shows beside its code. It isn't `Debug`, so that it can't end up in a log.
+pub struct Pin {
+    /// What to show the person.
+    pub shown: String,
+    /// When it is followed by the next one.
+    pub ends_at: i64,
+}
 
 /// A code to show on a device that wants to sign in.
 pub struct Pairing {
@@ -59,7 +71,7 @@ pub struct Pairing {
     /// Proves later that it's the same device asking.
     pub secret: String,
     /// The PIN to show beside the code, when the settings ask for one.
-    pub pin: Option<String>,
+    pub pin: Option<Pin>,
     /// When the code stops working.
     pub expires_at: i64,
 }
@@ -67,7 +79,7 @@ pub struct Pairing {
 /// Where a device's wait stands.
 pub enum Claim {
     /// Nobody has answered. The PIN to show now, when the settings ask for one.
-    Waiting(Option<String>),
+    Waiting(Option<Pin>),
     /// It's signed in.
     SignedIn(Box<SignedIn>),
 }
@@ -239,6 +251,10 @@ struct Waiting {
     secret: Vec<u8>,
     ends: Instant,
     approved: Option<Approval>,
+    /// Wrong PINs since it last had to wait.
+    wrong: u8,
+    /// Until when approving it waits, after too many of them.
+    held: Option<Instant>,
 }
 
 impl std::fmt::Debug for Pairings {
@@ -286,8 +302,35 @@ fn tidy(code: &str) -> String {
 
 impl Waiting {
     /// The PIN the device shows now. It's worked out from its secret, so nobody else can.
-    fn pin(&self) -> String {
-        two_factor::code_now(&self.secret, now())
+    fn pin(&self) -> Pin {
+        let now = now();
+        Pin { shown: two_factor::code_now(&self.secret, now), ends_at: two_factor::code_ends(now) }
+    }
+
+    /// Checks the PIN somebody typed to approve this device. A few wrong ones make every try wait, a right one too, or
+    /// waiting would say which it was. One that is missing isn't a try.
+    fn check_pin(&mut self, typed: Option<&str>) -> Result<(), Error> {
+        let at = Instant::now();
+        if let Some(until) = self.held {
+            if until > at {
+                return Err(Error::TooManyTries { wait: until - at });
+            }
+            (self.held, self.wrong) = (None, 0);
+        }
+        let Some(typed) = typed.filter(|p| !p.trim().is_empty()) else {
+            return Err(Error::invalid("/pin", "Enter the PIN the device is showing now."));
+        };
+        if two_factor::is_now(&self.secret, typed, now()) {
+            return Ok(());
+        }
+        self.wrong = self.wrong.saturating_add(1);
+        match PIN_TRIES.saturating_sub(self.wrong) {
+            0 => {
+                self.held = Some(at + PIN_WAIT);
+                Err(Error::TooManyTries { wait: PIN_WAIT })
+            }
+            left => Err(Error::WrongPairingPin { left }),
+        }
     }
 }
 
@@ -349,7 +392,7 @@ impl Core {
             };
             let asking = Asking { id: id.clone(), device, platform, address, expires_at };
             let (secret, ends) = (sessions::hash(&secret), Instant::now() + LIFETIME);
-            let w = Waiting { asking, code: code.clone(), secret, ends, approved: None };
+            let w = Waiting { asking, code: code.clone(), secret, ends, approved: None, wrong: 0, held: None };
             let pin = self.asks_pin().then(|| w.pin());
             waiting.insert(id.clone(), w);
             Ok((code, pin))
@@ -390,8 +433,8 @@ impl Core {
         let device = self.inner.pairings.with(|waiting| {
             let w = waiting.get_mut(id).filter(|w| w.code == code && w.approved.is_none()).ok_or(Error::NotFound)?;
             let device = w.asking.device.clone();
-            if approve && self.asks_pin() && !pin.is_some_and(|p| two_factor::is_now(&w.secret, p, now())) {
-                return Err(Error::invalid("/pin", "That isn't the PIN the device is showing now."));
+            if approve && self.asks_pin() {
+                w.check_pin(pin)?;
             }
             if approve {
                 w.approved = approval;
@@ -580,5 +623,35 @@ impl Core {
         let signed_in = write.await?;
         tracing::info!(account = id, by = approval.by, "signed in with a code");
         Ok(signed_in)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrong_pins_are_counted_down_and_then_wait() {
+        let asking = Asking {
+            id: "a".into(),
+            device: "Living room".into(),
+            platform: "tv".into(),
+            address: IpAddr::from([192, 0, 2, 1]),
+            expires_at: 0,
+        };
+        let (secret, ends) = (sessions::hash("secret"), Instant::now() + LIFETIME);
+        let mut w = Waiting { asking, code: "ABCDEF".into(), secret, ends, approved: None, wrong: 0, held: None };
+        assert!(matches!(w.check_pin(None), Err(Error::Invalid { .. })), "a missing one isn't a try");
+        for left in (1..PIN_TRIES).rev() {
+            assert!(matches!(w.check_pin(Some("nope")), Err(Error::WrongPairingPin { left: l }) if l == left));
+        }
+        assert!(matches!(w.check_pin(Some("nope")), Err(Error::TooManyTries { wait }) if wait == PIN_WAIT));
+        let right = w.pin();
+        assert!(right.ends_at > now() - 1 && right.ends_at <= now() + 30 && right.ends_at % 30 == 0);
+        assert!(matches!(w.check_pin(Some(&right.shown)), Err(Error::TooManyTries { .. })), "the right one waits too");
+        w.held = Some(Instant::now());
+        let now = w.pin();
+        w.check_pin(Some(&now.shown)).expect("after the wait");
+        assert_eq!(w.wrong, 0);
     }
 }

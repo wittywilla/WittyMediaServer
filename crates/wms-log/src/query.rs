@@ -65,6 +65,8 @@ pub struct Query {
     pub session: Option<String>,
     /// Only this module.
     pub module: Option<String>,
+    /// Only this request.
+    pub request: Option<String>,
     /// Only this kind of session (`game`, `party`, ..., or `audit`).
     pub kind: Option<String>,
     /// Text anywhere in the record, any case.
@@ -89,6 +91,9 @@ impl Query {
         if self.session.as_ref().is_some_and(|s| r.session.as_ref() != Some(s)) {
             return false;
         }
+        if self.request.as_ref().is_some_and(|q| r.request.as_ref() != Some(q)) {
+            return false;
+        }
         if self.module.as_ref().is_some_and(|m| !r.module.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(m))) {
             return false;
         }
@@ -110,6 +115,7 @@ impl Query {
                 || r.cat.contains(&t)
                 || r.session.as_deref().is_some_and(|s| s.to_lowercase().contains(&t))
                 || r.module.as_deref().is_some_and(|s| s.to_lowercase().contains(&t))
+                || r.request.as_deref().is_some_and(|s| s.to_lowercase().contains(&t))
                 || r.attrs.iter().any(|(k, v)| k.to_lowercase().contains(&t) || v.to_lowercase().contains(&t));
             if !hit {
                 return false;
@@ -140,7 +146,7 @@ impl Query {
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .filter(|n| writer::is_log_file(n))
             .collect();
-        names.sort_by(|a, b| b.cmp(a));
+        names.sort_by_key(|n| std::cmp::Reverse(crate::limits::day_and_part(n)));
         let limit = self.limit();
         let mut found: VecDeque<Record> = VecDeque::new();
         let mut per_file: Vec<Record> = Vec::new();

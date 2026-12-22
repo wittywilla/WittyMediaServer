@@ -10,6 +10,7 @@
 //! Paths in the file are taken from the file's own folder; paths on the command line from the folder the server was
 //! started in.
 
+mod check;
 mod env;
 mod init;
 mod location;
@@ -26,6 +27,7 @@ use std::{
 use clap::builder::BoolishValueParser;
 use serde::Deserialize;
 
+pub use check::{FileCheck, Mistake, check_file};
 pub use env::{Environment, ids, puid_mismatch};
 pub use init::{init, starter};
 pub use location::{

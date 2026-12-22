@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+paths:
+  /items/{itemId}/credits:
+    get:
+      operationId: getTitleCredits
+      tags: [titleTools]
+      summary: The cast and crew of a title, in order.
+      description: The cast with its guests first, then the crew. 404 for a title this account may not see.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The credits.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleCredits' }
+        default: { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: setTitleCredits
+      tags: [titleTools]
+      summary: Write the whole cast and crew of a title by hand, in this order.
+      description: >-
+        What isn't in the list is taken away, and an empty list is a cast of nobody. From then on no scan, NFO file or
+        service changes it, as with a locked field, until resetTitleCredits (or unlocking every field in the title
+        editor). For films, videos, shows and episodes. undoMetaBatch takes the change back. Saved beside the media too,
+        where the settings and the library allow it.
+      x-witty-auth: admin
+      x-witty-max-body: 1048576
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TitleCreditsInput' }
+      responses:
+        '200':
+          description: Written.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleCreditsSaved' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetTitleCredits
+      tags: [titleTools]
+      summary: Give a title's cast and crew back to its sources.
+      description: >-
+        What they said before it was edited comes back. When there is none, or the title was matched to something else
+        since, the list is empty until the next scan looks it up. 409 when it wasn't edited by hand. undoMetaBatch takes
+        this back.
+      x-witty-auth: admin
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The credits as they are now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleCreditsSaved' }
+        default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/shares:
+    get:
+      operationId: listTitleShares
+      tags: [titleTools]
+      summary: The share links that hold a title, newest first.
+      description: >-
+        This account's own links; for an administrator everyone's. A set of photos the title is in counts. Links past
+        their end date are removed. Secrets are never listed. endShare ends one. 404 for a title this account may not see.
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The links.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareList' }
+        default: { $ref: '#/components/responses/Problem' }
+  /my-reactions:
+    get:
+      operationId: listMyReactions
+      tags: [titleTools]
+      summary: Which of these titles this account liked or disliked.
+      description: For many titles at once; getItem says it for one. A title with neither is left out, and so is one this account may not see.
+      x-witty-auth: user
+      parameters:
+        - { name: ids, in: query, required: true, schema: { type: string, maxLength: 20000 }, description: 'Up to 1000 title ids separated by commas, such as those of a queue.' }
+      responses:
+        '200':
+          description: The titles with a like or a dislike.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleReactions' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    TitleCreditRole:
+      type: string
+      description: 'cast and guest are in front of the camera, crew is behind it.'
+      enum: [cast, guest, crew]
+    TitleCredit:
+      type: object
+      required: [personId, name, hasPhoto, role]
+      properties:
+        personId: { type: string }
+        name: { type: string }
+        hasPhoto: { type: boolean, description: 'Whether they have a picture: person-{personId} for getPicture.' }
+        role: { $ref: '#/components/schemas/TitleCreditRole' }
+        character: { type: string, description: 'Cast and guests: who they played.' }
+        department: { type: string, description: 'Crew: such as Directing.' }
+        job: { type: string, description: 'Crew: such as Director.' }
+    TitleCredits:
+      type: object
+      required: [credits, edited]
+      properties:
+        credits: { type: array, items: { $ref: '#/components/schemas/TitleCredit' } }
+        edited: { type: boolean, description: 'Edited by hand, and kept from every refresh.' }
+    TitleCreditInput:
+      type: object
+      additionalProperties: false
+      required: [name, role]
+      properties:
+        personId: { type: string, maxLength: 20, description: 'Who it is, as getTitleCredits gives it. Left out, the person is found by name, or made.' }
+        name: { type: string, minLength: 1, maxLength: 160, description: 'Another name than the person''s makes it the credit of whoever has that name. The person''s other titles stay as they are.' }
+        role: { $ref: '#/components/schemas/TitleCreditRole' }
+        character: { type: string, maxLength: 200, description: 'Cast and guests only.' }
+        department: { type: string, maxLength: 100, description: 'Crew only. Left out, it goes by the job.' }
+        job: { type: string, maxLength: 100, description: 'Crew only.' }
+    TitleCreditsInput:
+      type: object
+      additionalProperties: false
+      required: [credits]
+      properties:
+        credits: { type: array, maxItems: 1000, items: { $ref: '#/components/schemas/TitleCreditInput' }, description: 'In the order they are shown. The cast and the crew are ordered apart.' }
+    TitleCreditsSaved:
+      type: object
+      required: [credits, edited, batch]
+      properties:
+        credits: { type: array, items: { $ref: '#/components/schemas/TitleCredit' } }
+        edited: { type: boolean }
+        batch: { type: string, description: 'The change, for undoMetaBatch.' }
+    TitleReaction:
+      type: object
+      required: [itemId, value]
+      properties:
+        itemId: { type: string }
+        value: { type: integer, format: int32, description: '1 liked, -1 disliked.' }
+    TitleReactions:
+      type: object
+      required: [reactions]
+      properties:
+        reactions: { type: array, items: { $ref: '#/components/schemas/TitleReaction' } }

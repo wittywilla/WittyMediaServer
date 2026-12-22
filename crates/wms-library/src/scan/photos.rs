@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Scanning photos: the files and how they pair up, nothing read from inside them (LIB-095, LIB-152). A RAW and the
-//! JPEG beside it are one item with a second file, and so are a live photo's clip and its picture. Reading headers
-//! (EXIF, size) and dates from names is the photo module's.
+//! Scanning photos: the files and how they pair up (LIB-095, LIB-152). A RAW and the
+//! JPEG beside it are one item with a second file, and so are a live photo's clip and its picture. What the
+//! camera noted in them is read by `photo_facts`; dates from names are the photo module's.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -112,5 +112,5 @@ pub(crate) async fn group(r: &mut Runner, dir: &Path, items: Vec<WalkItem>) -> R
         todo.push(Job::of(d));
     }
     Box::pin(r.commit(todo, same)).await?;
-    Ok(())
+    Box::pin(super::photo_facts::read_new(r, all.iter().map(Cand::key).collect())).await
 }

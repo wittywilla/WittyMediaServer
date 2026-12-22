@@ -18,6 +18,7 @@ use wms_scan::sidecars::forget::{FilesIn, ForgetResult, Saved, forget_files, for
 use super::run::read_inputs;
 use super::store::{self, ART_FIELDS};
 use super::{Sources, credits};
+use crate::title_cast::BY_HAND;
 use crate::{Error, Library};
 
 /// What to forget.
@@ -230,7 +231,8 @@ fn forget_details(
             }
         }
         credits::drop_other_services(tx, id, "")?;
-        tx.execute("DELETE FROM credits WHERE item_id = ?1", [id])?;
+        // A cast someone wrote by hand is theirs, like a locked field.
+        tx.execute("DELETE FROM credits WHERE item_id = ?1 AND source <> ?2", params![id, BY_HAND])?;
         credits::prune_people(tx)?;
         store::save(tx, &mut t, country)?;
         if kind == TitleKind::Show {

@@ -78,7 +78,7 @@ components:
       additionalProperties: false
       required: [libraryId, managerId, from, to]
       properties:
-        libraryId: { type: integer, format: int64, minimum: 1 }
+        libraryId: { type: string, description: 'One of this server''s libraries.' }
         managerId: { type: string, maxLength: 256, description: 'Its library; empty for none yet.' }
         from: { type: string, maxLength: 2048, description: 'The folder here.' }
         to: { type: string, maxLength: 2048, description: 'What the transcode manager calls it.' }
@@ -157,7 +157,7 @@ components:
       additionalProperties: false
       required: [libraryId, items]
       properties:
-        libraryId: { type: integer, format: int64, minimum: 1 }
+        libraryId: { type: string, description: 'One of this server''s libraries.' }
         items:
           type: array
           maxItems: 10000

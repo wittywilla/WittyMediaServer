@@ -20,6 +20,7 @@ pub(crate) mod admin;
 pub(crate) mod after_update;
 mod agents;
 mod album_extras;
+mod artwork_check;
 pub(crate) mod backup;
 mod browse;
 mod canvas;

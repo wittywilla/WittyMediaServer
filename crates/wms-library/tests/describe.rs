@@ -1549,3 +1549,40 @@ async fn a_title_says_which_copies_are_here_and_who_else_has_it() {
     let unknown = add_film(&w, "Nobody Knows This.mkv").await;
     assert_eq!(w.library.watching(&who, unknown, "", &s).await.unwrap().reason, Some(NoOffers::NotMatched));
 }
+
+#[tokio::test]
+async fn checking_local_artwork_again_makes_the_scans_choice_and_keeps_a_persons() {
+    let w = world().await;
+    let lamp = add_film(&w, "Lamp (2011)/Lamp (2011).mkv").await;
+    let kite = add_film(&w, "Kite (2012)/Kite (2012).mkv").await;
+    let at = |file: &str| w.media.join(file).to_string_lossy().into_owned();
+    for file in [
+        "Lamp (2011)/poster.png",
+        "Lamp (2011)/Lamp (2011)-poster.png",
+        "Kite (2012)/poster.png",
+        "Kite (2012)/Kite (2012)-poster.png",
+    ] {
+        std::fs::write(w.media.join(file), png()).unwrap();
+    }
+    let (older, chosen) = (at("Lamp (2011)/poster.png"), at("Kite (2012)/poster.png"));
+    w.db.write(move |tx| {
+        let sql = "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', ?2, ?3)";
+        tx.execute(sql, wms_db::rusqlite::params![lamp, "beside", older])?;
+        tx.execute(sql, wms_db::rusqlite::params![kite, "chosen", chosen])?;
+        Ok::<_, wms_library::Error>(())
+    })
+    .await
+    .unwrap();
+    assert_eq!(w.library.recheck_local_art(1, |_, _| true).await.unwrap(), 1);
+    let posters: Vec<String> =
+        w.db.read(move |c| {
+            let mut q = c.prepare("SELECT location FROM item_pictures WHERE role = 'poster' ORDER BY item_id")?;
+            let rows = q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            Ok::<_, wms_library::Error>(rows)
+        })
+        .await
+        .unwrap();
+    assert!(posters[0].ends_with("Lamp (2011)-poster.png"), "{posters:?}");
+    assert_eq!(posters[1], at("Kite (2012)/poster.png"));
+    assert_eq!(w.library.recheck_local_art(1, |_, _| true).await.unwrap(), 0);
+}

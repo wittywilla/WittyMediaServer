@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { t, tk, tx } from '../../i18n'
 import { IconClose, IconDown, IconEject, IconFf, IconLeft, IconNext, IconPause, IconPlay, IconPrev, IconRew, IconRight, IconStop, IconUp } from '../../icons'
 import { COLOUR_KEYS, keyLabel, kindLabel, type RemoteForm, type RemoteKey } from '../remoteKeys'
+import { isBack } from './hooks'
 
 // The on-screen remote of a disc player, as a sheet (on a phone, a television, over the mini player) or as a strip above
 // or below the timeline. Which keys work for what is playing is in ../remoteKeys.ts.
@@ -51,15 +52,20 @@ export function RemoteSheet({ onKey, enabled, onClose, form = 'dvd', note, docke
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   const press = (k: RemoteKey) => { setPressed(k); clearTimeout(timer.current); timer.current = setTimeout(() => setPressed(null), 140); onKey(k) }
-  // Esc closes it, before anything else hears the key.
+  // Back closes it, before anything else hears the key.
   useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); onClose() } }
-    window.addEventListener('keydown', onEsc, true)
-    return () => window.removeEventListener('keydown', onEsc, true)
+    const onBack = (e: KeyboardEvent) => { if (isBack(e)) { e.stopImmediatePropagation(); e.preventDefault(); onClose() } }
+    window.addEventListener('keydown', onBack, true)
+    return () => window.removeEventListener('keydown', onBack, true)
   }, [onClose])
   // Open over a full player, the sheet says how tall it is (--remote-space on the player), so in portrait the picture
   // moves up to the middle of the room left above it rather than sit half under it.
   const own = useRef<HTMLDivElement | null>(null)
+  // Opened by its button, it takes the focus on OK, so a television's remote is in it at once. One that was up already
+  // leaves focus where it is.
+  useEffect(() => {
+    if (document.activeElement?.matches('[aria-pressed]')) own.current?.querySelector<HTMLButtonElement>('.d.enter:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true })
+  }, [])
   useLayoutEffect(() => {
     const el = own.current
     const player = el?.closest<HTMLElement>('.dp')

@@ -7,14 +7,14 @@ import type { MenuButton, Presentation } from './types'
 /** What a keyboard or media key asks of the player, whatever the key is called. */
 export type Command =
   | 'toggle' | 'menu' | 'title' | 'remote' | 'fullscreen' | 'audio' | 'subtitle' | 'next' | 'prev' | 'stop' | 'rew' | 'ff' | 'back'
-  | 'enter' | 'up' | 'down' | 'left' | 'right' | `digit${number}`
+  | 'play' | 'pause' | 'enter' | 'up' | 'down' | 'left' | 'right' | `digit${number}`
 
 const KEYS: Record<string, Command> = {
-  ' ': 'toggle', k: 'toggle', MediaPlayPause: 'toggle',
+  ' ': 'toggle', k: 'toggle', MediaPlayPause: 'toggle', MediaPlay: 'play', MediaPause: 'pause',
   m: 'menu', ContextMenu: 'menu', t: 'title', r: 'remote', f: 'fullscreen', a: 'audio', s: 'subtitle',
   PageDown: 'next', n: 'next', MediaTrackNext: 'next', PageUp: 'prev', p: 'prev', MediaTrackPrevious: 'prev',
-  MediaStop: 'stop', MediaRewind: 'rew', MediaFastForward: 'ff',
-  Escape: 'back', GoBack: 'back', BrowserBack: 'back', Back: 'back', XF86Back: 'back',
+  MediaStop: 'stop', MediaRewind: 'rew', j: 'rew', MediaFastForward: 'ff', l: 'ff', // j and l: a controller's shoulder buttons
+  Escape: 'back', GoBack: 'back', BrowserBack: 'back', Back: 'back', XF86Back: 'back', Backspace: 'back',
   Enter: 'enter', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
 }
 

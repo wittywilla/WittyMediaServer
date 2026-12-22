@@ -185,6 +185,10 @@
   "hostcall service": {
     "covered-by": "a module's routes over its own socket + crates/wms-modules/tests/modules.rs::a_module_is_installed_turned_on_and_called"
   },
+  "hostcall service.busy": {
+    "covered-by": "witty-hostkit's supervisor, which stops no program with a call open + WittyModule crates/witty-hostkit/tests/supervisor.rs::an_idle_one_stops_and_a_busy_one_does_not",
+    "differs": "the program isn't asked: a call, a job or a stream that is open counts"
+  },
   "hostcall setAngle": {
     "covered-by": "WittyDVD: Nav::set_angle, reached by the angle action (crates/witty-dvd/src/nav.rs) + WittyDVD: angle_switching_during_playback, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
@@ -226,6 +230,9 @@
   "hostcall syncCell": {
     "covered-by": "WittyDVD: Nav::sync_title_cell, called when the viewer's position moves (crates/witty-dvd/src/player/session.rs) + WittyDVD: chained_feature_plays_as_one_film, crates/witty-dvd/src/player/tests.rs",
     "differs": "the engine runs in the module's player, not in a helper process, so there is no call to make"
+  },
+  "hostcall task": {
+    "covered-by": "PUT and DELETE /v1/activities/{key} of the Host API + crates/wms-modules/tests/host_calls.rs::an_activity_is_shown_while_the_process_that_set_it_runs"
   },
   "hostcall tick": {
     "covered-by": "WittyDVD: Nav::tick (crates/witty-dvd/src/nav.rs) + WittyDVD: nav_timer, crates/witty-dvd/src/nav_tests.rs",

@@ -19,13 +19,19 @@ What it joins, against the commit both branches come from:
 - docs/plans/go-inventory-map.json: each entry by its name; covered stands over planned.
 - docs/plans/PARITY.md and GO-REMOVAL.md: their generated tables are ignored, so only a change of their words can clash.
 
+- Cargo.lock, the contract's output and libraries.json: the base's copy, and then their generators run (they need cargo)
+  and the merge commit takes in what they wrote. With conflicts left, settle those first, commit, and run
+
+    python3 scripts/rust/merge-base.py --generate
+
 Anything two people really wrote differently stays a conflict, marked as git marks it. Nothing is configured in the
-clone: the settings are given to this one merge. Generated files (Cargo.lock, the contract's output, libraries.json)
-are left to their own generators.
+clone: the settings are given to this one merge.
 """
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -210,24 +216,60 @@ def merge_page(old, ours, theirs):
     return line_merge(old, ours, theirs)
 
 
-KINDS = {"parity-rows": merge_parity, "go-map": merge_map, "plan-page": merge_page}
+KINDS = {"parity-rows": merge_parity, "go-map": merge_map, "plan-page": merge_page,
+         "made": lambda old, ours, theirs: (theirs, True)}
+MADE = ["Cargo.lock", "crates/witty-client-api/src/calls.generated.rs",
+        "crates/witty-client-api/src/types.generated.rs", "crates/wms-api/src/contract.generated.json",
+        "crates/wms-api/src/server.generated.rs", "crates/wms-diag/data/libraries.json",
+        "web/src/app/api/client.generated.ts"]
+# In this order: the contract's program needs a Cargo.lock that fits, which cargo makes from the base's.
+GENERATORS = [["cargo", "metadata", "--format-version", "1"], ["cargo", "run", "-q", "-p", "wms-contract"],
+              [sys.executable, "scripts/rust/libraries.py"]]
 ATTRIBUTES = """docs/plans/parity/*.md merge=parity-rows
 docs/plans/go-inventory-map.json merge=go-map
 docs/plans/PARITY.md merge=plan-page
 docs/plans/GO-REMOVAL.md merge=plan-page
-"""
+""" + "".join(f"{f} merge=made\n" for f in MADE)
 
 
 def driver(kind, old, ours, theirs):
     """Called by git for one file: the result goes into `ours`; the exit code says whether it is clean."""
     text, clean = KINDS[kind](*(pathlib.Path(p).read_bytes().decode() for p in (old, ours, theirs)))
     pathlib.Path(ours).write_bytes(text.encode())
+    if kind == "made" and os.environ.get("MERGE_BASE_MADE"):
+        pathlib.Path(os.environ["MERGE_BASE_MADE"]).touch()
     return 0 if clean else 1
+
+
+def generate():
+    """Makes the generated files again. Says whether it could."""
+    if not shutil.which("cargo"):
+        print("There is no cargo here. Run `merge-base.py --generate` where there is, before pushing.", file=sys.stderr)
+        return False
+    os.chdir(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
+    for command in GENERATORS:
+        print("$", " ".join(command[-2:]), flush=True)
+        if subprocess.run(command, stdout=subprocess.DEVNULL).returncode:
+            print("That failed: fix it and run `merge-base.py --generate` again.", file=sys.stderr)
+            return False
+    return True
+
+
+def commit_made(amend):
+    changed = [f for f in MADE if subprocess.run(["git", "diff", "--quiet", "--", f]).returncode]
+    if changed:
+        how = ["--amend", "--no-edit"] if amend else ["-m", "Generated files made again after a merge"]
+        subprocess.run(["git", "commit", "-q", *how, "--", *changed], check=True)
 
 
 def main(args):
     if args[:1] == ["--driver"]:
         return driver(*args[1:5])
+    if args == ["--generate"]:
+        if not generate():
+            return 1
+        commit_made(amend=False)
+        return 0
     base = args[0] if args else "origin/rust-server-0.10"
     with tempfile.TemporaryDirectory() as d:
         # Copies outside the checkout: the merge itself may change or add this file.
@@ -238,7 +280,19 @@ def main(args):
         for kind in KINDS:
             command = f'"{pathlib.Path(sys.executable).as_posix()}" "{me.as_posix()}" --driver {kind} %O %A %B'
             settings += ["-c", f"merge.{kind}.name={kind}", "-c", f"merge.{kind}.driver={command}"]
-        return subprocess.run(["git", *settings, "merge", "--no-edit", base]).returncode
+        note = pathlib.Path(d, "made")
+        code = subprocess.run(["git", *settings, "merge", "--no-edit", base],
+                              env={**os.environ, "MERGE_BASE_MADE": str(note)}).returncode
+        if not note.exists():
+            return code
+        if code:
+            print("Generated files were changed on both sides and hold the base's copy for now. Settle the conflicts, "
+                  "commit, then run `merge-base.py --generate`.", file=sys.stderr)
+            return code
+        if not generate():
+            return 1
+        commit_made(amend=True)
+        return 0
 
 
 if __name__ == "__main__":

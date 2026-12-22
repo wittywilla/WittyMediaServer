@@ -9313,6 +9313,9 @@ pub struct Health {
     pub ok: bool,
     /// Made fresh at every start. It says nothing about the server.
     pub instance: String,
+    /// A newer version the server knows of, for programs on its own computer only, such as the tray app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<String>,
 }
 
 impl Validate for Health {

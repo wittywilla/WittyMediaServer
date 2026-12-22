@@ -277,11 +277,11 @@ mod tests {
     #[test]
     fn the_pieces_of_a_song_are_one_stream() {
         let watching = Watching::default();
-        let (first, new) = watching.song(1, 7, Path::new("a.mp3"));
+        let (first, new) = watching.title(1, 7, Path::new("a.mp3"));
         assert!(new);
-        let (again, new) = watching.song(1, 7, Path::new("a.mp3"));
+        let (again, new) = watching.title(1, 7, Path::new("a.mp3"));
         assert!(!new && Arc::ptr_eq(&first, &again));
-        watching.song(2, 7, Path::new("a.mp3"));
+        watching.title(2, 7, Path::new("a.mp3"));
         assert_eq!(watching.now().len(), 2, "someone else listening is another");
     }
 }

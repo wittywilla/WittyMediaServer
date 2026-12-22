@@ -16,7 +16,7 @@
 # a file no line below names.
 #
 # Documentation is: Markdown and pictures under docs/, docs/LICENSE, and Markdown anywhere else outside the code's
-# folders (README.md, CHANGELOG.md, .github/*.md). Not documentation, though under docs/: docs/openapi.json,
+# folders (README.md, CHANGELOG.md, .github/*.md). Not documentation, though under docs/:
 # docs/media-types.json, docs/whatsnew/ and docs/brand/, which the server builds from or tests against.
 set -uo pipefail
 out=${GITHUB_OUTPUT:-/dev/stdout}
@@ -36,7 +36,7 @@ files=$(git diff --name-only HEAD^1 HEAD 2>/dev/null) || all "no diff"
 web=false rust=false docs=false
 while IFS= read -r f; do
   case "$f" in
-    docs/openapi.json | docs/media-types.json | docs/whatsnew/*) web=true rust=true ;;
+    docs/media-types.json | docs/whatsnew/*) web=true rust=true ;;
     # The brand's drawings and what is made from them, which the Rust checks compare (crates/witty-icons).
     docs/brand/* | assets/icons/* | themes/*) web=true rust=true ;;
     web/public/*) web=true rust=true ;;

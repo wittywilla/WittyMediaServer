@@ -2309,7 +2309,7 @@ Everything found in a full audit of the code; the details are in the project's h
 ### Getting ready for the TV apps
 
 - **Client API**: `/api/v1`, `GET /api/capabilities`, and [a guide](docs/CLIENT-API.md) and
-  [OpenAPI file](docs/openapi.json) covering every route. A test fails when a route is left out, or
+  OpenAPI file covering every route. A test fails when a route is left out, or
   when what they say about sign-in isn't what the server does.
 - **One way to play anything**: `POST /api/items/{id}/playback` takes what a device can play and
   chooses direct play, remux or transcode. Built-in profiles for Apple TV and Android TV; apps can

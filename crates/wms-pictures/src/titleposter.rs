@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use crate::PictureError;
 
 /// The font the words are drawn in: Inter Bold, under the SIL Open Font License (`assets/Inter-OFL.txt`).
-static FONT: &[u8] = include_bytes!("../assets/Inter-Bold.ttf");
+pub(crate) static FONT: &[u8] = include_bytes!("../assets/Inter-Bold.ttf");
 
 const W: u32 = 1000;
 const H: u32 = 1500;
@@ -140,7 +140,7 @@ fn hsl(h: f32, s: f32, l: f32) -> [f32; 3] {
     [(r + m) * 255.0, (g + m) * 255.0, (b + m) * 255.0]
 }
 
-fn width_of(font: &PxScaleFont<&FontRef<'_>>, s: &str) -> f32 {
+pub(crate) fn width_of(font: &PxScaleFont<&FontRef<'_>>, s: &str) -> f32 {
     let mut w = 0.0;
     let mut prev = None;
     for c in s.chars() {
@@ -156,7 +156,7 @@ fn width_of(font: &PxScaleFont<&FontRef<'_>>, s: &str) -> f32 {
 
 /// Breaks words into lines no wider than `max`. A word longer than a line is left whole, for the caller to try a
 /// smaller size.
-fn wrap(font: &PxScaleFont<&FontRef<'_>>, text: &str, max: f32) -> Vec<String> {
+pub(crate) fn wrap(font: &PxScaleFont<&FontRef<'_>>, text: &str, max: f32) -> Vec<String> {
     let mut lines = Vec::new();
     let mut cur = String::new();
     for w in text.split_whitespace() {
@@ -175,8 +175,9 @@ fn wrap(font: &PxScaleFont<&FontRef<'_>>, text: &str, max: f32) -> Vec<String> {
 }
 
 /// Draws a line centred, with a soft shadow so it reads over any picture. `alpha` is how solid the white is.
-fn say(img: &mut RgbImage, font: &PxScaleFont<&FontRef<'_>>, s: &str, baseline: f32, alpha: f32) {
-    let x0 = (W as f32 - width_of(font, s)) / 2.0;
+pub(crate) fn say(img: &mut RgbImage, font: &PxScaleFont<&FontRef<'_>>, s: &str, baseline: f32, alpha: f32) {
+    let (w, h) = img.dimensions();
+    let x0 = (w as f32 - width_of(font, s)) / 2.0;
     for (dy, a, shade) in [(4.0, 0.35, 0.0), (0.0, alpha, 255.0)] {
         let mut x = x0;
         let mut prev = None;
@@ -190,7 +191,7 @@ fn say(img: &mut RgbImage, font: &PxScaleFont<&FontRef<'_>>, s: &str, baseline: 
                 let b = o.px_bounds();
                 o.draw(|gx, gy, cov| {
                     let (px, py) = (b.min.x as i64 + i64::from(gx), b.min.y as i64 + i64::from(gy));
-                    if px >= 0 && py >= 0 && px < i64::from(W) && py < i64::from(H) {
+                    if px >= 0 && py >= 0 && px < i64::from(w) && py < i64::from(h) {
                         let p = img.get_pixel_mut(px as u32, py as u32);
                         let k = (cov * a).clamp(0.0, 1.0);
                         for ch in &mut p.0 {

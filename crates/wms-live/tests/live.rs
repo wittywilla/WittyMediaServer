@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Live streams made with a real FFmpeg, from pictures and tones it makes itself.
+
+#![allow(clippy::unwrap_used)]
+
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use bytes::Bytes;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    sync::{oneshot, watch},
+};
+use wms_live::*;
+use wms_media::{Locate, Tools};
+use wms_play::hls::{Input, SoftwareSelector};
+
+async fn tools() -> Option<Tools> {
+    let t = Tools::locate(Locate::default()).await.ok();
+    if t.is_none() {
+        eprintln!("skipped: no FFmpeg here");
+    }
+    t
+}
+
+async fn make(t: &Tools, args: &str, to: &Path) {
+    let o = tokio::process::Command::new(&t.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y"])
+        .args(args.split(' '))
+        .arg(to)
+        .output()
+        .await
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+const H264: &str = "-c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -bf 0";
+
+fn engine(t: &Tools, dir: &Path, most: usize, idle: Duration) -> Engine {
+    Engine::new(Config {
+        tools: t.clone(),
+        root: dir.join("transcode"),
+        selector: Arc::new(SoftwareSelector),
+        small: Arc::new(|| true),
+        most,
+        idle,
+    })
+}
+
+fn start(e: &Engine, id: &str, origin: Origin) -> oneshot::Receiver<End> {
+    let (tx, rx) = oneshot::channel();
+    let on_end = Box::new(move |why| drop(tx.send(why)));
+    let shape = Shape::default();
+    assert!(e.start(Start { id: id.into(), origin, window: 600.0, shape, low_power: true, on_end }));
+    rx
+}
+
+async fn within<T>(what: &str, f: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(60), f).await.unwrap_or_else(|_| panic!("{what} took too long"))
+}
+
+struct List(Vec<Piece>);
+
+impl Pieces for List {
+    fn piece(&self, n: usize) -> Fut<'_, Option<Piece>> {
+        Box::pin(async move { self.0.get(n).cloned() })
+    }
+}
+
+/// Copies a playlist and its files to a folder and gives what ffprobe says of it, played from end to end.
+async fn played(t: &Tools, live: &Live, to: &Path) -> (String, String) {
+    let text = live.playlist().await.unwrap();
+    std::fs::create_dir_all(to).unwrap();
+    for l in text.lines() {
+        let name = l.strip_prefix("#EXT-X-MAP:URI=\"").map(|l| l.trim_end_matches('"')).unwrap_or(l);
+        if !name.starts_with('#') {
+            std::fs::copy(live.file(name).unwrap_or_else(|| panic!("no {name}")), to.join(name)).unwrap();
+        }
+    }
+    std::fs::write(to.join("i.m3u8"), &text).unwrap();
+    let o = tokio::process::Command::new(&t.ffmpeg)
+        .args(["-hide_banner", "-nostdin", "-allowed_extensions", "ALL", "-i"])
+        .arg(to.join("i.m3u8"))
+        .args(["-map", "0:v", "-map", "0:a", "-f", "null", "-"])
+        .output()
+        .await
+        .unwrap();
+    let said = String::from_utf8_lossy(&o.stderr).into_owned();
+    assert!(o.status.success(), "{said}\n{text}");
+    (text, said)
+}
+
+fn seconds(list: &str) -> f64 {
+    let of = |l: &str| l.strip_prefix("#EXTINF:")?.trim_end_matches(',').parse::<f64>().ok();
+    list.lines().filter_map(of).sum()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_playout_plays_its_pieces_one_after_another() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let file = |n: &str| dir.path().join(n);
+    let (whole, silent, picture) = (file("whole.mp4"), file("silent.mkv"), file("still.png"));
+    let both = "-f lavfi -i testsrc=s=320x180:r=25:d=6 -f lavfi -i sine=d=6";
+    make(&t, &format!("{both} {H264} -c:a aac"), &whole).await;
+    make(&t, "-f lavfi -i testsrc=s=256x144:r=25:d=6 -c:v mpeg4", &silent).await;
+    make(&t, "-f lavfi -i color=c=red:s=640x360 -frames:v 1", &picture).await;
+    let of = |p: &PathBuf, start: f64| What::File {
+        input: Input::file(wms_guard::check(p, None).unwrap()),
+        start,
+        deinterlace: false,
+    };
+    let gone = file("gone.mkv");
+    std::fs::write(&gone, "not a film").unwrap();
+    let pieces = vec![
+        Piece { what: of(&whole, 0.0), length: 4.0 },
+        Piece { what: What::Still(picture), length: 3.0 },
+        // Two seconds are left of it, for a place of three.
+        Piece { what: of(&silent, 4.0), length: 3.0 },
+        Piece { what: of(&gone, 0.0), length: 2.0 },
+        Piece { what: What::Nothing, length: 2.0 },
+    ];
+    let e = engine(&t, dir.path(), 1, Duration::from_secs(30));
+    let end = start(&e, "clip-a", Origin::Playout(Arc::new(List(pieces))));
+    let live = e.get("clip-a").unwrap();
+    assert!(
+        !e.start(Start {
+            id: "clip-b".into(),
+            origin: Origin::Playout(Arc::new(List(vec![]))),
+            window: 60.0,
+            shape: Shape::default(),
+            low_power: false,
+            on_end: Box::new(|_| {}),
+        }),
+        "one at a time here"
+    );
+    let first = within("the first segment", live.playlist()).await.unwrap();
+    assert!(first.contains("#EXT-X-MAP:URI=\"r0.mp4\"") && first.contains("r0-0.m4s"), "{first}");
+    assert_eq!(within("the end", end).await.unwrap(), End::Done);
+    let (list, _) = played(&t, &live, &dir.path().join("out")).await;
+    assert!(list.ends_with("#EXT-X-ENDLIST\n"), "{list}");
+    assert!((seconds(&list) - 14.0).abs() < 1.0, "the schedule's length: {list}");
+    assert!(list.matches("#EXT-X-DISCONTINUITY\n").count() >= 4, "{list}");
+    let folder = dir.path().join("transcode/clip-a-r1");
+    assert!(folder.is_dir());
+    e.stop("clip-a").await;
+    assert!(e.get("clip-a").is_none());
+    within("the folder to go", async {
+        while folder.exists() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+}
+
+/// A file read as a tuner would send it: in small pieces, over and over, about four times as fast as it plays.
+struct Tuner {
+    bytes: Bytes,
+    opened: AtomicUsize,
+    /// How often it can be opened.
+    most: usize,
+}
+
+impl Open for Tuner {
+    fn open(&self) -> Fut<'_, Result<Bytestream, End>> {
+        Box::pin(async {
+            if self.opened.fetch_add(1, Ordering::SeqCst) >= self.most {
+                return Err(End::Unreachable);
+            }
+            let b = self.bytes.clone();
+            Ok(Box::pin(futures_util::stream::unfold(b, |mut b| async move {
+                if b.is_empty() {
+                    return None;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                let piece = b.split_to(b.len().min(7 * 188 + 5));
+                Some((Ok(piece), b))
+            })) as Bytestream)
+        })
+    }
+}
+
+async fn broadcast(t: &Tools, dir: &Path, seconds: u32, video: &str) -> Bytes {
+    let p = dir.join("air.ts");
+    let src = format!("-f lavfi -i testsrc=s=640x360:r=25:d={seconds} -f lavfi -i sine=d={seconds}");
+    make(t, &format!("{src} {video} -c:a mp2 -f mpegts"), &p).await;
+    std::fs::read(p).unwrap().into()
+}
+
+fn tuner(bytes: Bytes, most: usize) -> Arc<Tuner> {
+    Arc::new(Tuner { bytes, opened: AtomicUsize::new(0), most })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tuners_stream_is_copied_until_less_is_asked_for() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let air = broadcast(&t, dir.path(), 60, H264).await;
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    let end = start(&e, "clip-t", Origin::Transport(tuner(air, 1)));
+    let live = e.get("clip-t").unwrap();
+    within("the first segment", live.playlist()).await.unwrap();
+    assert!(e.change("clip-t", Shape { max_height: Some(180), max_kbps: None }));
+    let list = within("the smaller picture", async {
+        loop {
+            let l = live.playlist().await.unwrap();
+            if l.contains("r1-1.m4s") {
+                return l;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await;
+    assert!(!list.contains("ENDLIST"));
+    let height = async |run: &str, seg: &str| {
+        let joined = dir.path().join(format!("{run}.mp4"));
+        let mut b = std::fs::read(live.file(&format!("{run}.mp4")).unwrap()).unwrap();
+        b.extend(std::fs::read(live.file(seg).unwrap()).unwrap());
+        std::fs::write(&joined, b).unwrap();
+        let info = t.probe(&joined).await.unwrap();
+        let has_sound = info.streams.iter().any(|s| s.codec == "aac");
+        assert!(has_sound, "{info:?}");
+        info.streams.iter().find_map(|s| s.video.as_ref()).unwrap().height
+    };
+    assert_eq!(height("r0", "r0-0.m4s").await, 360, "as it was sent");
+    assert_eq!(height("r1", "r1-0.m4s").await, 180);
+    e.stop("clip-t").await;
+    assert_eq!(within("the end", end).await.unwrap(), End::Stopped);
+    assert!(!e.change("clip-t", Shape::default()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_scrambled_stream_ends_and_a_lost_one_is_opened_again() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let air = broadcast(&t, dir.path(), 4, "-c:v mpeg2video").await;
+    let mut locked = air.to_vec();
+    for p in locked.chunks_exact_mut(188).skip(400) {
+        p[3] |= 0x80;
+    }
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    let end = start(&e, "clip-s", Origin::Transport(tuner(locked.into(), 9)));
+    assert_eq!(within("the refusal", end).await.unwrap(), End::Encrypted);
+
+    let lost = tuner(air, 2);
+    let end = start(&e, "clip-l", Origin::Transport(lost.clone()));
+    let live = e.get("clip-l").unwrap();
+    let list = within("two runs", async {
+        loop {
+            let l = live.playlist().await.unwrap_or_default();
+            if l.contains("r1-0.m4s") {
+                return l;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    assert!(list.contains("#EXT-X-DISCONTINUITY\n#EXT-X-MAP:URI=\"r1.mp4\""), "{list}");
+    assert_eq!(within("giving up", end).await.unwrap(), End::Unreachable);
+    assert!(lost.opened.load(Ordering::SeqCst) > 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_nobody_watches_stops() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(2));
+    let night = vec![Piece { what: What::Nothing, length: 3600.0 }];
+    let end = start(&e, "clip-n", Origin::Playout(Arc::new(List(night))));
+    assert_eq!(within("the end", end).await.unwrap(), End::Stopped);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recording_is_what_came() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let air = broadcast(&t, dir.path(), 3, "-c:v mpeg2video").await;
+    let to = RecordTo { path: dir.path().join("rec.ts"), append: false };
+    let (_go, stop) = watch::channel(false);
+    let origin = || Origin::Transport(tuner(air.clone(), 1));
+    assert_eq!(record(&t, origin(), &to, stop.clone()).await, End::Done);
+    assert_eq!(std::fs::read(&to.path).unwrap(), air);
+    assert_eq!(record(&t, origin(), &to, stop.clone()).await, End::Disk, "never over a file that is there");
+    let more = RecordTo { append: true, ..to.clone() };
+    assert_eq!(record(&t, origin(), &more, stop.clone()).await, End::Done);
+    assert_eq!(std::fs::metadata(&to.path).unwrap().len(), 2 * air.len() as u64);
+    let nowhere = RecordTo { path: dir.path().join("no/such/rec.ts"), append: false };
+    assert_eq!(record(&t, origin(), &nowhere, stop).await, End::Disk);
+}
+
+/// A small web server: each path's answer, as it is now.
+async fn site(files: Arc<Mutex<Vec<(String, Vec<u8>)>>>) -> String {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let at = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut c, _)) = l.accept().await {
+            let files = files.clone();
+            tokio::spawn(async move {
+                let mut b = [0; 4096];
+                let n = c.read(&mut b).await.unwrap_or(0);
+                let ask = String::from_utf8_lossy(&b[..n]).into_owned();
+                let path = ask.split(' ').nth(1).unwrap_or("").to_owned();
+                let body = files.lock().unwrap().iter().find(|(p, _)| *p == path).map(|(_, b)| b.clone());
+                let (status, body) = body.map_or(("404 Not Found", vec![]), |b| ("200 OK", b));
+                let head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = c.write_all(head.as_bytes()).await;
+                let _ = c.write_all(&body).await;
+            });
+        }
+    });
+    at
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_address_is_played_by_what_it_answers() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let air = broadcast(&t, dir.path(), 6, H264).await.to_vec();
+    let list = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nair.ts\n#EXT-X-ENDLIST\n";
+    let locked = list.replace("#EXTINF", "#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF");
+    let files = [
+        ("/l.m3u8", list.as_bytes().to_vec()),
+        ("/locked.m3u8", locked.into_bytes()),
+        ("/air.ts", air.clone()),
+        ("/page", vec![b'x'; 900]),
+    ];
+    let at = site(Arc::new(Mutex::new(files.into_iter().map(|(p, b)| (p.into(), b)).collect()))).await;
+    let open = async |path: &str| open_address(format!("{at}{path}").parse().unwrap(), true).await;
+    assert!(matches!(open("/air.ts").await, Ok(Origin::Transport(_))));
+    assert!(matches!(open("/page").await, Err(End::Refused)));
+    assert!(matches!(open("/none").await, Err(End::Unreachable)));
+    let far = open_address(format!("{at}/air.ts").parse().unwrap(), false).await;
+    assert!(matches!(far, Err(End::Unreachable)), "an address from the internet doesn't lead home");
+
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    let _end = start(&e, "clip-h", open("/l.m3u8").await.unwrap());
+    let live = e.get("clip-h").unwrap();
+    let l = within("the first segment", live.playlist()).await.unwrap();
+    assert!(l.contains("r0-0.m4s"), "{l}");
+    e.stop("clip-h").await;
+    let end = start(&e, "clip-k", open("/locked.m3u8").await.unwrap());
+    assert_eq!(within("the refusal", end).await.unwrap(), End::Encrypted);
+
+    let (_go, stop) = watch::channel(false);
+    let to = RecordTo { path: dir.path().join("net.ts"), append: false };
+    assert_eq!(record(&t, open("/l.m3u8").await.unwrap(), &to, stop.clone()).await, End::Done);
+    assert!(std::fs::metadata(&to.path).unwrap().len() > 100_000);
+    let to = RecordTo { path: dir.path().join("locked.ts"), append: false };
+    assert_eq!(record(&t, open("/locked.m3u8").await.unwrap(), &to, stop).await, End::Encrypted);
+}

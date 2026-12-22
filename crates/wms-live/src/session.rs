@@ -1,0 +1,690 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The live streams that run, and how one is run: piece after piece, by the clock.
+
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
+};
+
+use jiff::{SignedDuration, Timestamp};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    sync::{Notify, mpsc, watch},
+};
+use wms_media::{Child, Tools};
+use wms_play::hls::{ChoiceRequest, EncoderSelector, HwChoice, HwSource, Level, Quality, step_down};
+
+use crate::{
+    command::{Facts, Run, Shape, Work, command_line},
+    feed::Feed,
+    rolling::{Rolling, run_dir, written},
+    source::{End, Origin, Piece, What, gated},
+};
+
+/// How often a run's new segments are looked for.
+const LOOK: Duration = Duration::from_millis(400);
+/// How far behind the clock a playout may fall before it skips ahead to where it should be, seconds.
+const LATE: f64 = 10.0;
+/// How far ahead of the clock a playout is made: what a player holds back from the end of the playlist.
+const AHEAD: f64 = 12.0;
+/// The same for a copied picture, whose segments are as long as its keyframes are apart. It costs next to nothing.
+const AHEAD_COPIED: f64 = 24.0;
+/// The least worth a run of its own, seconds.
+const SHORT: f64 = 0.5;
+/// How often a source that drops is opened again before it is given up, unless it played in between.
+const TRIES: u32 = 4;
+/// How long a run may go without making anything.
+const STUCK: Duration = Duration::from_secs(40);
+/// How long a player's first request waits for the first segment.
+const FIRST_SEGMENT: Duration = Duration::from_secs(25);
+/// Bytes of a transport stream waiting for FFmpeg, in pieces of what one read gives.
+const WAITING: usize = 64;
+
+/// What live streams are made with.
+#[derive(Clone)]
+pub struct Config {
+    /// FFmpeg and ffprobe.
+    pub tools: Tools,
+    /// The transcode folder.
+    pub root: PathBuf,
+    /// Chooses the encoder at every start.
+    pub selector: Arc<dyn EncoderSelector>,
+    /// Whether this is a small computer.
+    pub small: Arc<dyn Fn() -> bool + Send + Sync>,
+    /// The most streams at once.
+    pub most: usize,
+    /// How long a stream goes on with nobody asking for it.
+    pub idle: Duration,
+}
+
+/// The live streams. Clones are the same ones.
+#[derive(Clone)]
+pub struct Engine(Arc<Inner>);
+
+struct Inner {
+    cfg: Config,
+    all: Mutex<HashMap<String, Arc<Live>>>,
+}
+
+/// What to change of a running stream.
+pub type Limits = Shape;
+
+/// A stream to start.
+pub struct Start {
+    /// Its id, which names its folder: `clip-` and letters and digits.
+    pub id: String,
+    /// Where it comes from.
+    pub origin: Origin,
+    /// How many seconds can be gone back.
+    pub window: f64,
+    /// How the picture comes out.
+    pub shape: Shape,
+    /// Take as little of the computer as can be.
+    pub low_power: bool,
+    /// Hears why it ended, once.
+    pub on_end: Box<dyn FnOnce(End) + Send>,
+}
+
+/// Why a file of a stream can't be given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum NotYet {
+    /// Nothing is made yet: ask again.
+    #[error("the stream is starting")]
+    Starting,
+    /// It ended with nothing to show.
+    #[error("the stream has ended")]
+    Over,
+}
+
+/// A live stream.
+pub struct Live {
+    rolling: Mutex<Rolling>,
+    /// The playlist changed.
+    news: Notify,
+    seen: Mutex<Instant>,
+    shape: watch::Sender<Shape>,
+    stop: watch::Sender<bool>,
+    end: watch::Sender<Option<End>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Live {
+    fn see(&self) {
+        *lock(&self.seen) = Instant::now();
+    }
+
+    /// The playlist, once there is something in it.
+    ///
+    /// # Errors
+    /// [`NotYet`] when nothing was made in time, or ever will be.
+    pub async fn playlist(&self) -> Result<String, NotYet> {
+        self.see();
+        let wait = async {
+            loop {
+                let news = self.news.notified();
+                {
+                    let r = lock(&self.rolling);
+                    if !r.is_empty() {
+                        return Ok(r.text());
+                    }
+                }
+                if self.end.borrow().is_some() {
+                    return Err(NotYet::Over);
+                }
+                news.await;
+            }
+        };
+        tokio::time::timeout(FIRST_SEGMENT, wait).await.unwrap_or(Err(NotYet::Starting))
+    }
+
+    /// A file the playlist names.
+    pub fn file(&self, name: &str) -> Option<PathBuf> {
+        self.see();
+        lock(&self.rolling).file(name)
+    }
+
+    /// Why it ended, once it has.
+    pub fn ended(&self) -> Option<End> {
+        *self.end.borrow()
+    }
+}
+
+impl Engine {
+    /// An engine with no streams.
+    pub fn new(cfg: Config) -> Engine {
+        Engine(Arc::new(Inner { cfg, all: Mutex::default() }))
+    }
+
+    /// The stream `id`, while it can be played.
+    pub fn get(&self, id: &str) -> Option<Arc<Live>> {
+        lock(&self.0.all).get(id).cloned()
+    }
+
+    /// Starts a stream. False when as many run as may.
+    pub fn start(&self, s: Start) -> bool {
+        let dir = self.0.cfg.root.join(format!("{}-r1", s.id));
+        let live = Arc::new(Live {
+            rolling: Mutex::new(Rolling::new(dir.clone(), s.window, 2)),
+            news: Notify::new(),
+            seen: Mutex::new(Instant::now()),
+            shape: watch::Sender::new(s.shape),
+            stop: watch::Sender::new(false),
+            end: watch::Sender::new(None),
+        });
+        {
+            let mut all = lock(&self.0.all);
+            if all.values().filter(|l| l.ended().is_none()).count() >= self.0.cfg.most {
+                return false;
+            }
+            all.insert(s.id.clone(), live.clone());
+        }
+        let inner = self.0.clone();
+        tokio::spawn(async move {
+            let mut maker = Maker {
+                cfg: inner.cfg.clone(),
+                live: live.clone(),
+                dir: dir.clone(),
+                low_power: s.low_power,
+                shape: live.shape.subscribe(),
+                stop: live.stop.subscribe(),
+                began: Instant::now(),
+                clock: Timestamp::now(),
+                run: 0,
+                at: 0.0,
+                made: 0.0,
+                level: Level::Gpu,
+            };
+            let why = maker.play(s.origin).await;
+            tracing::info!(session = s.id, why = why.word(), "a live stream ended");
+            lock(&live.rolling).over();
+            live.end.send_replace(Some(why));
+            live.news.notify_waiters();
+            (s.on_end)(why);
+            // One that came to its own end can be watched to that end.
+            if why == End::Done {
+                maker.linger().await;
+            }
+            lock(&inner.all).remove(&s.id);
+            let _ = tokio::fs::remove_dir_all(&dir).await;
+        });
+        true
+    }
+
+    /// Ends a stream, and waits until FFmpeg has let go of it.
+    pub async fn stop(&self, id: &str) {
+        let Some(live) = self.get(id) else { return };
+        live.stop.send_replace(true);
+        let mut end = live.end.subscribe();
+        let _ = tokio::time::timeout(Duration::from_secs(10), end.wait_for(Option::is_some)).await;
+        lock(&self.0.all).remove(id);
+    }
+
+    /// Changes how a running stream's picture comes out, from the next segment on. False when there is no such stream.
+    pub fn change(&self, id: &str, limits: Limits) -> bool {
+        let Some(live) = self.get(id).filter(|l| l.ended().is_none()) else { return false };
+        live.shape.send_if_modified(|s| {
+            let new = *s != limits;
+            *s = limits;
+            new
+        });
+        true
+    }
+}
+
+/// How a run ended.
+enum Ran {
+    /// Its input came to its end.
+    Finished,
+    /// The limits changed.
+    Changed,
+    /// The source dropped.
+    Dropped,
+    /// FFmpeg failed, and what it said.
+    Failed(String),
+}
+
+/// What makes a stream.
+struct Maker {
+    cfg: Config,
+    live: Arc<Live>,
+    dir: PathBuf,
+    low_power: bool,
+    shape: watch::Receiver<Shape>,
+    stop: watch::Receiver<bool>,
+    /// The clock the stream runs by: this moment is its second 0.
+    began: Instant,
+    clock: Timestamp,
+    run: u32,
+    /// Where on that clock the next run starts.
+    at: f64,
+    /// Seconds made in all: the segments' own time stamps go on from one run to the next.
+    made: f64,
+    /// How much of the graphics chip is still trusted with this stream.
+    level: Level,
+}
+
+impl Maker {
+    async fn play(&mut self, origin: Origin) -> End {
+        if let Err(error) = tokio::fs::create_dir_all(&self.dir).await {
+            tracing::warn!(%error, "the transcode folder can't be written");
+            return End::Disk;
+        }
+        let r = match origin {
+            Origin::Playout(p) => self.playout(&*p).await,
+            Origin::Transport(o) => self.transport(Feed::new(o)).await,
+            Origin::Playlist { url, home } => self.playlist(url.as_str(), home).await,
+        };
+        match r {
+            Ok(()) => End::Done,
+            Err(why) => why,
+        }
+    }
+
+    /// Waits until a finished stream has been left.
+    async fn linger(&mut self) {
+        while !*self.stop.borrow() && lock(&self.live.seen).elapsed() < self.cfg.idle {
+            let _ = tokio::time::timeout(Duration::from_secs(5), self.stop.changed()).await;
+        }
+    }
+
+    fn elapsed(&self) -> f64 {
+        self.began.elapsed().as_secs_f64()
+    }
+
+    // --------------------------------------------------------------------------------------------------- playouts
+
+    async fn playout(&mut self, pieces: &dyn crate::Pieces) -> Result<(), End> {
+        let mut due = 0.0;
+        for n in 0.. {
+            let Some(piece) = pieces.piece(n).await else { break };
+            let until = due + piece.length.max(0.0);
+            self.one(&piece, due, until).await?;
+            due = until;
+        }
+        Ok(())
+    }
+
+    /// Plays a piece that is on from `due` to `until`.
+    async fn one(&mut self, piece: &Piece, due: f64, until: f64) -> Result<(), End> {
+        let mut what = piece.what.clone();
+        let mut facts = None;
+        let mut failures = 0;
+        loop {
+            let now = self.elapsed();
+            if now - self.at > LATE {
+                self.at = now; // it fell behind: go on where the schedule is
+            }
+            let left = until - self.at;
+            if left < SHORT {
+                return Ok(());
+            }
+            let into = (self.at - due).max(0.0);
+            let work = match &what {
+                What::File { input, start, deinterlace } => {
+                    let facts = match facts {
+                        Some(f) => f,
+                        None => {
+                            let probed = self.cfg.tools.probe_input(&input.args()).await;
+                            let f = probed.as_ref().map(Facts::from).unwrap_or_default();
+                            *facts.insert(f)
+                        }
+                    };
+                    Work::File { input, start: start + into, facts, deinterlace: *deinterlace }
+                }
+                What::Still(p) => Work::Still(p),
+                What::Nothing => Work::Nothing,
+            };
+            let before = self.at;
+            let ran = self.run(work, Some(left), None, None).await?;
+            let gap = until - self.at;
+            match ran {
+                Ran::Changed => {}
+                // A file that ended early, or was copied and can't hold its last picture: dark until the next is due.
+                Ran::Finished | Ran::Dropped => {
+                    if matches!(what, What::Nothing) && self.at - before < SHORT {
+                        return Ok(());
+                    }
+                    if gap >= 1.0 {
+                        what = What::Nothing;
+                    } else {
+                        return Ok(());
+                    }
+                }
+                Ran::Failed(said) => {
+                    failures += 1;
+                    // Another go, on the processor when it was the chip; then dark, so the schedule holds.
+                    if failures > 2 || (failures > 1 && matches!(what, What::Nothing)) {
+                        if matches!(what, What::Nothing) {
+                            tracing::warn!(said, "a dark frame can't be made");
+                            return Err(End::Refused);
+                        }
+                        tracing::warn!(said, "a piece of a channel can't be played; it stays dark");
+                        what = What::Nothing;
+                        failures = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------------------------------- live sources
+
+    async fn transport(&mut self, mut feed: Feed) -> Result<(), End> {
+        let mut tries = 0;
+        loop {
+            let mut stop = self.stop.clone();
+            let head = tokio::select! {
+                biased;
+                _ = stop.wait_for(|s| *s) => return Err(End::Stopped),
+                h = feed.head() => h,
+            };
+            let head = match head {
+                Ok(h) => h,
+                Err(End::Unreachable) => {
+                    self.again(&mut tries, End::Unreachable).await?;
+                    continue;
+                }
+                Err(why) => return Err(why),
+            };
+            self.at = self.elapsed();
+            let before = self.at;
+            let work = Work::Transport { picture: head.picture };
+            match self.run(work, None, Some((&mut feed, head.bytes)), None).await? {
+                Ran::Changed => {}
+                Ran::Finished | Ran::Dropped => {
+                    if self.at - before > 20.0 {
+                        tries = 0;
+                    }
+                    self.again(&mut tries, End::Unreachable).await?;
+                }
+                Ran::Failed(said) => {
+                    tracing::info!(said, "a live conversion failed");
+                    self.again(&mut tries, End::Refused).await?;
+                }
+            }
+        }
+    }
+
+    async fn playlist(&mut self, address: &str, home: bool) -> Result<(), End> {
+        let (_gate, input, refused) = gated(address, home).await?;
+        let mut tries = 0;
+        loop {
+            let mut said_no = refused.subscribe();
+            let mut stop = self.stop.clone();
+            let options: Vec<std::ffi::OsString> = input.iter().map(Into::into).collect();
+            let probed = tokio::select! {
+                biased;
+                _ = stop.wait_for(|s| *s) => return Err(End::Stopped),
+                why = said_no.wait_for(Option::is_some) => return Err(why.ok().and_then(|w| *w).unwrap_or(End::Refused)),
+                p = tokio::time::timeout(FIRST_SEGMENT, self.cfg.tools.probe_input(&options)) => p,
+            };
+            let Ok(Ok(info)) = probed else {
+                self.again(&mut tries, End::Unreachable).await?;
+                continue;
+            };
+            self.at = self.elapsed();
+            let before = self.at;
+            let work = Work::Playlist { input: &input, facts: Facts::from(&info) };
+            match self.run(work, None, None, Some(&refused)).await? {
+                Ran::Changed => {}
+                Ran::Finished | Ran::Dropped | Ran::Failed(_) => {
+                    if self.at - before > 20.0 {
+                        tries = 0;
+                    }
+                    self.again(&mut tries, End::Unreachable).await?;
+                }
+            }
+        }
+    }
+
+    /// Waits a little before a source is opened again, longer each time; gives up in the end.
+    async fn again(&mut self, tries: &mut u32, or: End) -> Result<(), End> {
+        *tries += 1;
+        if *tries >= TRIES {
+            return Err(or);
+        }
+        let wait = Duration::from_millis(500 << (*tries).min(4));
+        if tokio::time::timeout(wait, self.stop.wait_for(|s| *s)).await.is_ok() {
+            return Err(End::Stopped);
+        }
+        self.left()
+    }
+
+    /// Ends a stream nobody has asked for in a while.
+    fn left(&self) -> Result<(), End> {
+        if lock(&self.live.seen).elapsed() > self.cfg.idle { Err(End::Stopped) } else { Ok(()) }
+    }
+
+    // ------------------------------------------------------------------------------------------------------- a run
+
+    fn encoder(&self, small: bool) -> HwChoice {
+        let quality = Quality::default();
+        let preset = match (self.low_power, small) {
+            (true, _) => Some("ultrafast"),
+            (false, true) => Some("superfast"),
+            _ => None,
+        };
+        // Decoded on the processor: a live source changes size and streams in ways the chips' decoders stop at.
+        let source = HwSource { cpu_only: true, target_codec: "h264".into(), ..HwSource::default() };
+        self.cfg.selector.choose(&ChoiceRequest { level: self.level, preset, quality: &quality, source })
+    }
+
+    /// Runs FFmpeg once, and takes its segments as they come.
+    async fn run(
+        &mut self,
+        work: Work<'_>,
+        length: Option<f64>,
+        mut feed: Option<(&mut Feed, Vec<u8>)>,
+        refused: Option<&watch::Sender<Option<End>>>,
+    ) -> Result<Ran, End> {
+        let shape = *self.shape.borrow_and_update();
+        let small = (self.cfg.small)();
+        let copies = work.copies(shape);
+        let paced = length.is_some();
+        let ahead = if copies { AHEAD_COPIED } else { AHEAD };
+        let hw = self.encoder(small);
+        let run = self.run;
+        self.run += 1;
+        let dir = run_dir(&self.dir, run);
+        tokio::fs::create_dir_all(&dir).await.map_err(|_| End::Disk)?;
+        let args = command_line(&Run {
+            work,
+            length,
+            offset: self.made,
+            burst: if paced { ahead - (self.at - self.elapsed()) } else { AHEAD },
+            dir: &dir,
+            hw: &hw,
+            shape,
+            segment: if paced { 4.0 } else { 2.0 },
+            small,
+        });
+        tracing::debug!(args = ?wms_media::redact_args(&args), "a live run starts");
+        let ffmpeg = &self.cfg.tools.ffmpeg;
+        let spawned = if feed.is_some() {
+            Child::spawn_fed(ffmpeg, &args, Stdio::null(), Stdio::piped())
+        } else {
+            Child::spawn(ffmpeg, &args, false, Stdio::null(), Stdio::piped())
+        };
+        let mut child = spawned.map_err(|error| {
+            tracing::warn!(%error, "FFmpeg couldn't be started");
+            End::Refused
+        })?;
+        let _used = (!copies).then(|| Used::new(&self.cfg.selector, &hw.encoder.codec));
+        let said = listen(&mut child);
+        let mut pipe = feed.as_ref().and_then(|_| feeder(&mut child));
+        let mut waiting = feed.as_mut().map(|(_, head)| std::mem::take(head));
+        let mut taken = None;
+        let started = self.at;
+        let mut fresh = Instant::now();
+        let mut look = tokio::time::interval(LOOK);
+        look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut dropped = false;
+        let mut stop = self.stop.clone();
+        let mut shapes = self.shape.clone();
+        let ran = loop {
+            let feeding = async {
+                match (&mut feed, &pipe) {
+                    (Some((f, _)), Some(to)) => feed_one(f, to, &mut waiting).await,
+                    _ => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                biased;
+                _ = stop.wait_for(|s| *s) => {
+                    let _ = child.kill().await;
+                    return Err(End::Stopped);
+                }
+                Ok(()) = shapes.changed() => {
+                    let _ = child.kill().await;
+                    break Ran::Changed;
+                }
+                _ = look.tick() => {
+                    if self.take(run, &dir, &mut taken).await {
+                        fresh = Instant::now();
+                    }
+                    if let Some(why) = refused.and_then(|r| *r.borrow()) {
+                        let _ = child.kill().await;
+                        return Err(why);
+                    }
+                    if let Err(why) = self.left() {
+                        let _ = child.kill().await;
+                        return Err(why);
+                    }
+                    if fresh.elapsed() > STUCK {
+                        let _ = child.kill().await;
+                        break Ran::Failed("it made nothing for a while".into());
+                    }
+                }
+                status = child.wait() => {
+                    let said = tokio::time::timeout(Duration::from_secs(1), said).await;
+                    let said = said.ok().and_then(Result::ok).unwrap_or_default();
+                    break match status {
+                        _ if dropped => Ran::Dropped,
+                        Ok(s) if s.success() => Ran::Finished,
+                        _ if said.contains("No space left on device") => return Err(End::Disk),
+                        _ => {
+                            self.level = step_down(&hw, taken.is_none(), &said).0;
+                            Ran::Failed(said)
+                        }
+                    };
+                }
+                fed = feeding => match fed {
+                    Fed::More => {}
+                    // FFmpeg finishes what it has, and ends.
+                    Fed::End => {
+                        dropped = true;
+                        pipe = None;
+                    }
+                    Fed::Never(why) => {
+                        let _ = child.kill().await;
+                        return Err(why);
+                    }
+                },
+            }
+        };
+        self.take(run, &dir, &mut taken).await;
+        if taken.is_none() {
+            let _ = tokio::fs::remove_dir_all(&dir).await;
+        }
+        tracing::debug!(run, seconds = self.at - started, "a live run ended");
+        Ok(ran)
+    }
+
+    /// Takes the segments a run has finished since the last look. True when there were some.
+    async fn take(&mut self, run: u32, dir: &Path, taken: &mut Option<u32>) -> bool {
+        let Ok(list) = tokio::fs::read_to_string(dir.join("list.m3u8")).await else { return false };
+        let mut any = false;
+        {
+            let mut rolling = lock(&self.live.rolling);
+            for w in written(&list).into_iter().filter(|w| taken.is_none_or(|t| w.n > t)) {
+                let on = self.clock.checked_add(SignedDuration::from_secs_f64(self.at)).unwrap_or(self.clock);
+                rolling.push(run, w, on);
+                self.at += w.length;
+                self.made += w.length;
+                *taken = Some(w.n);
+                any = true;
+            }
+        }
+        if any {
+            self.live.news.notify_waiters();
+        }
+        any
+    }
+}
+
+/// Counts a job of an encoder while it runs.
+struct Used(Arc<dyn EncoderSelector>, String);
+
+impl Used {
+    fn new(selector: &Arc<dyn EncoderSelector>, encoder: &str) -> Used {
+        selector.started(encoder);
+        Used(selector.clone(), encoder.to_owned())
+    }
+}
+
+impl Drop for Used {
+    fn drop(&mut self) {
+        self.0.ended(&self.1);
+    }
+}
+
+/// Keeps the end of what FFmpeg says.
+fn listen(child: &mut Child) -> tokio::task::JoinHandle<String> {
+    let err = child.inner_mut().stderr.take();
+    tokio::spawn(async move {
+        let mut said = Vec::new();
+        let Some(mut err) = err else { return String::new() };
+        let mut buf = [0; 2048];
+        while let Ok(n @ 1..) = err.read(&mut buf).await {
+            said.extend_from_slice(&buf[..n]);
+            if said.len() > 16 << 10 {
+                said.drain(..said.len() - (4 << 10));
+            }
+        }
+        String::from_utf8_lossy(&said).trim().to_owned()
+    })
+}
+
+/// Writes what it is sent into the program, so a slow program never holds up the loop that watches it.
+fn feeder(child: &mut Child) -> Option<mpsc::Sender<Vec<u8>>> {
+    let mut to = child.inner_mut().stdin.take()?;
+    let (tx, mut rx) = mpsc::channel::<Vec<u8>>(WAITING);
+    tokio::spawn(async move {
+        while let Some(b) = rx.recv().await {
+            if to.write_all(&b).await.is_err() {
+                return;
+            }
+        }
+    });
+    Some(tx)
+}
+
+enum Fed {
+    More,
+    End,
+    Never(End),
+}
+
+/// Passes on one read of a feed. Nothing is lost when it is dropped half way: what was read waits in `waiting`.
+async fn feed_one(feed: &mut Feed, to: &mpsc::Sender<Vec<u8>>, waiting: &mut Option<Vec<u8>>) -> Fed {
+    if waiting.is_none() {
+        match feed.next().await {
+            Ok(Some(b)) => *waiting = Some(b),
+            Ok(None) | Err(End::Unreachable) => return Fed::End,
+            Err(why) => return Fed::Never(why),
+        }
+    }
+    let Ok(place) = to.reserve().await else { return Fed::End };
+    if let Some(b) = waiting.take() {
+        place.send(b);
+    }
+    Fed::More
+}

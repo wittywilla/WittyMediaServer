@@ -149,6 +149,15 @@ impl Child {
         Ok(Child { inner })
     }
 
+    /// As [`Child::spawn`] at ordinary priority, for a program that is fed what it reads: its standard input is a pipe,
+    /// which [`Child::inner_mut`] holds.
+    pub fn spawn_fed(program: &Path, args: &[OsString], stdout: Stdio, stderr: Stdio) -> Result<Child> {
+        let mut cmd = command(program, args, false);
+        cmd.stdin(Stdio::piped()).stdout(stdout).stderr(stderr);
+        let inner = cmd.spawn().map_err(|source| MediaError::Io { program: program_name(program), source })?;
+        Ok(Child { inner })
+    }
+
     /// The process id, until it has been waited for.
     pub fn id(&self) -> Option<u32> {
         self.inner.id()

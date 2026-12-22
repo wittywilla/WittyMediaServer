@@ -102,6 +102,12 @@ impl KeyframeStart {
         ProcessReader::new(r, Self::new())
     }
 
+    /// The PMT stream type of the programme's picture, once a PMT has named one (0x1b is H.264).
+    #[must_use]
+    pub const fn picture_type(&self) -> Option<u8> {
+        if self.video.is_some() { Some(self.vtype) } else { None }
+    }
+
     /// Everything passes as it is from now on: the stream has started, or waiting was given up.
     #[must_use]
     pub const fn is_done(&self) -> bool {

@@ -42,6 +42,7 @@ wms-hlsgate = { path = "crates/wms-hlsgate" }
 wms-http = { path = "crates/wms-http" }
 wms-instance = { path = "crates/wms-instance" }
 wms-modules = { path = "crates/wms-modules" }
+wms-live = { path = "crates/wms-live" }
 wms-log = { path = "crates/wms-log" }
 wms-mpegts = { path = "crates/wms-mpegts" }
 wms-net = { path = "crates/wms-net" }

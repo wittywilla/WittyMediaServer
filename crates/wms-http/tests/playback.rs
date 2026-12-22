@@ -2321,13 +2321,13 @@ async fn a_3d_film_is_flattened_to_one_eye_when_asked() {
     let mut made = Vec::new();
     for part in ["init.mp4", "segments/0.m4s"] {
         let url = format!("{base}{part}");
-        let mut got = server.send("GET", &url, &[]).await;
+        let mut got = server.send_bytes("GET", &url, &[]).await;
         for _ in 0..200 {
             if got.0 != 503 {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
-            got = server.send("GET", &url, &[]).await;
+            got = server.send_bytes("GET", &url, &[]).await;
         }
         assert_eq!(got.0, 200, "{part}: {}", logged());
         made.extend_from_slice(&got.2);

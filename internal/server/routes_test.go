@@ -27,12 +27,12 @@ var publicRoutes = map[string]bool{
 	"GET /api/status": true,
 	// A standalone emulator's desktop, shown in a sandboxed frame that carries no sign-in: the
 	// session's 256-bit ticket in the address is the way in, checked by WittyPlay.
-	"POST /api/setup":                  true,
-	"POST /api/login":                  true,
-	"POST /api/logout":                 true,
+	"POST /api/setup":      true,
+	"POST /api/login":      true,
+	"POST /api/logout":     true,
 	"GET /api/setup/state": true, "PUT /api/setup/state": true,
-	"GET /api/profiles":                true,
-	"GET /api/health":                  true,
+	"GET /api/profiles": true,
+	"GET /api/health":   true,
 	// What an app needs before it has an account: is this the right server,
 	// and sign-in by a code shown on the TV.
 	"GET /api/capabilities": true,

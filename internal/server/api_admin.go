@@ -133,7 +133,7 @@ func (s *Server) serverSettingsView(r *http.Request) (map[string]string, int) {
 		}
 		out[k] = v
 	}
-	out["timeZoneNow"] = time.Local.String()  // the zone the server runs in, which is timeZone's, else the computer's
+	out["timeZoneNow"] = time.Local.String() // the zone the server runs in, which is timeZone's, else the computer's
 	out["timeZoneComputer"] = computerZone
 	if s.wittyTVLookPending(r.Context()) {
 		out[settingWittyTVLookAsk] = "1" // WittyTuner was just installed: the guide's look is to be asked (wittytv_look.go)

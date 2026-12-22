@@ -335,7 +335,7 @@ type Manager struct {
 
 	mu        sync.Mutex
 	mods      map[string]*entry
-	useGen     uint64           // changes whenever the versions in use may have
+	useGen    uint64           // changes whenever the versions in use may have
 	feat      featureState     // the shared-feature registry for useGen (features.go)
 	featGen   uint64           // useGen+1 when feat is worked out
 	held      map[string]*held // versions waiting for a go-ahead, by token (override.go)

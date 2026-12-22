@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
 )
 
 // Until first run is over every route an app uses answers 503 setup_required with the

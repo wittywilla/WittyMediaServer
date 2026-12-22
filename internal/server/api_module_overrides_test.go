@@ -6,11 +6,13 @@ package server
 import (
 	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"mime/multipart"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -25,6 +27,10 @@ func unsignedRelease(t *testing.T) (name string, archive []byte) {
 	man := wittymodule.Manifest{ID: "wittynew", Name: "Witty New", Version: "0.1.0", Repo: "someone/WittyNew", Delivery: wittymodule.DeliveryWeb,
 		Entry: "index.js", API: modmgr.API, Status: wittymodule.StatusStable, MinServer: "0.4.0", MaxServer: "0.5.x", Permissions: []string{wittymodule.PermissionNetwork}}
 	raw, _ := json.Marshal(man)
+	top := man.Top(runtime.GOOS, runtime.GOARCH)
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
 	files := map[string][]byte{wittymodule.ManifestFile: raw, "index.js": []byte("export default 1")}
 	withModuleFiles(man.ID, files)
 	for n, b := range files {

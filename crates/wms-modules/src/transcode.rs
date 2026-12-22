@@ -400,8 +400,9 @@ impl Inner {
         let p = m.manifest.provides.iter().find(|p| p.name == DISC_PLAYBACK).ok_or_else(|| none(DISC_PLAYBACK))?;
         let process = if p.process.is_empty() { m.manifest.main().unwrap_or("main") } else { &p.process };
         let proc = m.processes.get(process).ok_or_else(|| none(&format!("{id}'s process {process}")))?;
+        let person = self.person_now(c).await?;
         let l = proc.acquire().await?;
-        let asked = crate::asked(self, &id, m, c.person.clone(), c.session, process, DISC_TIME);
+        let asked = crate::asked(self, &id, m, person, c.session, process, DISC_TIME);
         l.client(&asked)?.answer_feature(DISC_PLAYBACK, call, body).await
     }
 

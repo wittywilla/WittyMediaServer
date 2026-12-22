@@ -1205,6 +1205,86 @@
         }
       }
     },
+    "/accounts/{accountId}/module-switches": {
+      "get": {
+        "operationId": "getModuleSwitches",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "The parental switches the installed modules bring, as they are for an account you look after.",
+        "description": "404 for any other account, your own included, and 409 for an administrator's. A switch nobody has touched is on. Limits say nothing of these switches, and setLimits leaves them as they are.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The switches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSwitches"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setModuleSwitches",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Turn modules' parental switches off or on for an account you look after.",
+        "description": "Only the switches named change: every other one stays, also of a module that isn't installed. Name each one that was shown, changed or not, and it isn't new any more. One named twice is off when either says so.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleSwitchesChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The switches as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSwitches"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/accounts/{accountId}/screen-time": {
       "get": {
         "operationId": "getScreenTime",
@@ -25045,6 +25125,119 @@
           "keptOnDevice": {
             "type": "boolean",
             "description": "Leaving the account on a device it's signed in on takes the parents' PIN, once one is set."
+          }
+        }
+      },
+      "ModuleSwitches": {
+        "type": "object",
+        "required": [
+          "modules",
+          "gone"
+        ],
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleSwitchGroup"
+            },
+            "description": "The installed modules that have switches, on or off."
+          },
+          "gone": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Switches that are off and that no installed module has. They stay off, for when it is installed again."
+          }
+        }
+      },
+      "ModuleSwitchGroup": {
+        "type": "object",
+        "required": [
+          "module",
+          "name",
+          "enabled",
+          "switches"
+        ],
+        "properties": {
+          "module": {
+            "type": "string",
+            "description": "The module's id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the module is on for this server."
+          },
+          "switches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleSwitch"
+            }
+          }
+        }
+      },
+      "ModuleSwitch": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          false,
+          "new"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The module's id, a dot and the switch's own id, such as example.live."
+          },
+          "label": {
+            "type": "string",
+            "description": "What it is called, in the module's words. Plain text."
+          },
+          "off": {
+            "type": "boolean",
+            "description": "Whether it is turned off for this account."
+          },
+          "new": {
+            "type": "boolean",
+            "description": "Nobody who looks after this account has decided on it yet. It is on until they do."
+          }
+        }
+      },
+      "ModuleSwitchesChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "switches"
+        ],
+        "properties": {
+          "switches": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/ModuleSwitchChoice"
+            }
+          }
+        }
+      },
+      "ModuleSwitchChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          false
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 129
+          },
+          "off": {
+            "type": "boolean"
           }
         }
       },

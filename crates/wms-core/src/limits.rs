@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Account, Core, Error, Role, TimeRules, Viewer, accounts, events::Change};
+use crate::{Account, Core, Error, Happened, Role, TimeRules, Viewer, accounts, events::Change};
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
 /// What an account may see and do. What's `None` or empty isn't limited.
@@ -38,6 +38,10 @@ pub struct Limits {
     /// What it may not do.
     #[serde(default)]
     pub off: BTreeSet<Feature>,
+    /// Which of the modules' own parental switches are off, as `<module id>.<id>`. One of a module that isn't installed
+    /// any more stays, so that installing it again opens nothing. Only [`Core::set_module_switches`] changes them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub modules_off: BTreeSet<String>,
     /// When it may play things, and for how long each day.
     pub time: Option<TimeRules>,
     /// Whether leaving the account on a device takes the parents' PIN, once there is one.
@@ -257,6 +261,19 @@ impl Feature {
     }
 }
 
+/// The most module switches that can be off for one account.
+pub const MAX_MODULE_SWITCHES: usize = 500;
+
+/// Whether this is the name of a module's own parental switch: `<module id>.<id>`, each as a manifest may write it.
+pub fn is_module_switch(name: &str) -> bool {
+    let word = |w: &str, least: usize, dashes: bool| {
+        (least..=64).contains(&w.len())
+            && w.starts_with(|c: char| c.is_ascii_lowercase())
+            && w.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || (dashes && b == b'-'))
+    };
+    name.split_once('.').is_some_and(|(module, id)| word(module, 2, false) && word(id, 1, true))
+}
+
 /// What limits look at in a title.
 #[derive(Debug, Clone, Copy)]
 pub struct Facts<'a> {
@@ -382,14 +399,20 @@ impl Limits {
     }
 
     /// Whether this is a limited profile, as modules are told it: it has an age limit, for everything or for a kind, or
-    /// something turned off.
+    /// something turned off: a feature, a module's own switch, or a kind of channel.
     pub fn is_limited(&self) -> bool {
-        self.ages.is_some() || self.kinds != KindAges::default() || !self.off.is_empty()
+        self.ages.is_some()
+            || self.kinds != KindAges::default()
+            || !self.off.is_empty()
+            || !self.modules_off.is_empty()
+            || !self.allows_channels(false)
+            || !self.allows_channels(true)
     }
 
     /// Whether something with this rating is allowed, by age alone. `system` is `us-tv`, `mpaa`, `age`, or a games
     /// board such as `pegi`. A rating we don't know, or none, is allowed only to a profile that isn't limited at all,
-    /// whatever its limits say of unrated titles: nobody can tell which of its limits it falls under.
+    /// whatever its limits say of unrated titles: nobody can tell which of its limits it falls under. Here every limit
+    /// counts, also one on libraries, genres, tags, titles or time, which [`Limits::is_limited`] doesn't.
     pub fn allows_rating(&self, system: &str, value: &str) -> bool {
         let of_us = || crate::ratings::age_for(&format!("US:{value}"), None);
         let (kind, age) = match system.trim().to_ascii_lowercase().as_str() {
@@ -403,7 +426,7 @@ impl Limits {
         };
         match age {
             Some(age) => self.ages_for(kind).is_none_or(|limit| limit.allows(Some(age))),
-            None => !self.is_limited(),
+            None => self.is_none(),
         }
     }
 
@@ -542,14 +565,13 @@ impl Core {
         find.await
     }
 
-    /// Sets the limits of an account this person looks after. It applies to the account's next request.
-    pub async fn set_limits(&self, viewer: &Viewer, account: i64, limits: Limits) -> Result<Limits, Error> {
+    /// Sets the limits of an account this person looks after. It applies to the account's next request. The modules' own
+    /// switches stay as they are, whatever `limits` says of them: leaving them out must never turn one on.
+    pub async fn set_limits(&self, viewer: &Viewer, account: i64, mut limits: Limits) -> Result<Limits, Error> {
         let viewer = viewer.clone();
         let write = self.inner.db.write(move |tx| {
-            let account = accounts::looked_after(tx, &viewer, account)?;
-            if account.role == Role::Admin {
-                return Err(Error::Conflict("An administrator can't have limits."));
-            }
+            let account = limitable(tx, &viewer, account)?;
+            limits.modules_off = read(tx, &account)?.modules_off;
             if let Some(time) = &limits.time {
                 time.check("/time")?;
             }
@@ -559,16 +581,101 @@ impl Core {
                     return Err(Error::invalid(format!("/libraryIds/{i}"), "There's no such library."));
                 }
             }
-            let json = serde_json::to_string(&limits).map_err(|e| Error::Kept(e.to_string()))?;
-            tx.execute("UPDATE accounts SET limits = ?1 WHERE id = ?2", params![json, account.id])?;
+            keep(tx, &account, &limits)?;
             read(tx, &account)
         });
         let limits = write.await?;
         tracing::info!(account, "an account's limits were changed");
-        self.account_changed(account);
-        self.tell(Change::Accounts);
+        self.limits_changed(account);
         Ok(limits)
     }
+
+    /// The modules' own parental switches of an account this person looks after. Nobody sees their own here.
+    pub async fn module_switches(&self, viewer: &Viewer, account: i64) -> Result<ModuleSwitches, Error> {
+        let viewer = viewer.clone();
+        let find = self.inner.db.read(move |c| {
+            let account = limitable(c, &viewer, account)?;
+            switches(c, &account)
+        });
+        find.await
+    }
+
+    /// Turns modules' own parental switches off (`true`) or on for an account this person looks after. The ones not named
+    /// stay as they are; one named twice is off when either says so. Each one named counts as seen from now on.
+    pub async fn set_module_switches(
+        &self,
+        viewer: &Viewer,
+        account: i64,
+        change: Vec<(String, bool)>,
+    ) -> Result<ModuleSwitches, Error> {
+        if let Some(i) = change.iter().position(|(name, _)| !is_module_switch(name)) {
+            return Err(Error::invalid(format!("/switches/{i}/id"), "That isn't a module's switch."));
+        }
+        let viewer = viewer.clone();
+        let write = self.inner.db.write(move |tx| {
+            let account = limitable(tx, &viewer, account)?;
+            let mut limits = read(tx, &account)?;
+            for (name, _) in change.iter().filter(|(_, off)| !off) {
+                limits.modules_off.remove(name);
+            }
+            limits.modules_off.extend(change.iter().filter(|(_, off)| *off).map(|(name, _)| name.clone()));
+            if limits.modules_off.len() > MAX_MODULE_SWITCHES {
+                return Err(Error::invalid("/switches", "That is too many switches for one profile."));
+            }
+            keep(tx, &account, &limits)?;
+            let mut seen = tx.prepare_cached(
+                "INSERT INTO module_switches_seen (account_id, switch) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
+            )?;
+            for (name, _) in &change {
+                seen.execute(params![account.id, name])?;
+            }
+            switches(tx, &account)
+        });
+        let now = write.await?;
+        tracing::info!(account, "an account's module switches were changed");
+        self.limits_changed(account);
+        Ok(now)
+    }
+
+    /// An account's limits changed: its devices, whoever looks after it, and everyone who listens hear it.
+    pub(crate) fn limits_changed(&self, account: i64) {
+        self.account_changed(account);
+        self.tell(Change::Accounts);
+        self.happened(Happened::LimitsChanged(account));
+    }
+}
+
+/// The modules' own parental switches of one account.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModuleSwitches {
+    /// The ones that are off, also of modules that aren't installed.
+    pub off: BTreeSet<String>,
+    /// The ones someone who looks after the account has decided on. Any other is new to them.
+    pub seen: BTreeSet<String>,
+}
+
+fn switches(c: &Connection, account: &Account) -> Result<ModuleSwitches, Error> {
+    let off = read(c, account)?.modules_off;
+    let seen = c
+        .prepare_cached("SELECT switch FROM module_switches_seen WHERE account_id = ?1")?
+        .query_map([account.id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    Ok(ModuleSwitches { off, seen })
+}
+
+/// An account this person looks after that can have limits.
+fn limitable(c: &Connection, viewer: &Viewer, account: i64) -> Result<Account, Error> {
+    let account = accounts::looked_after(c, viewer, account)?;
+    if account.role == Role::Admin {
+        return Err(Error::Conflict("An administrator can't have limits."));
+    }
+    Ok(account)
+}
+
+fn keep(c: &Connection, account: &Account, limits: &Limits) -> Result<(), Error> {
+    let json = serde_json::to_string(limits).map_err(|e| Error::Kept(e.to_string()))?;
+    c.execute("UPDATE accounts SET limits = ?1 WHERE id = ?2", params![json, account.id])?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -633,6 +740,144 @@ mod tests {
             assert!(Limits::default().allows_rating(system, value), "no limits: {system:?} {value:?}");
         }
         assert!(limited[2].allows_rating("mpaa", "R"), "a known rating of a kind without a limit");
+    }
+
+    /// Any limit at all refuses a rating nobody knows, also one modules aren't told of; a known one still goes by age.
+    #[test]
+    fn an_unknown_rating_is_refused_whatever_the_limit_is() {
+        for l in [
+            Limits { libraries: Some([1].into()), ..Limits::default() },
+            Limits { only_genres: Some(vec!["Family".into()]), ..Limits::default() },
+            Limits { blocked_genres: vec!["Horror".into()], ..Limits::default() },
+            Limits { blocked_tags: vec!["scary".into()], ..Limits::default() },
+            Limits { blocked: Titles { items: [4].into(), ..Titles::default() }, ..Limits::default() },
+            Limits { time: Some(TimeRules::for_kids()), ..Limits::default() },
+            Limits { modules_off: ["wittytv.live-tv".into()].into(), ..Limits::default() },
+            Limits { channels: Some(Channels { library: true, tuner: false }), ..Limits::default() },
+        ] {
+            assert!(!l.allows_rating("moon", "PG") && !l.allows_rating("mpaa", ""), "{l:?}");
+            assert!(l.allows_rating("mpaa", "R"), "{l:?}");
+        }
+    }
+
+    #[test]
+    fn a_switch_or_a_channel_that_is_off_makes_a_profile_limited() {
+        let channels = |library, tuner| Limits { channels: Some(Channels { library, tuner }), ..Limits::default() };
+        assert!(channels(false, true).is_limited() && channels(true, false).is_limited());
+        assert!(!channels(true, true).is_limited() && !Limits::default().is_limited());
+        let off = Limits { modules_off: ["wittytv.live-tv".into()].into(), ..Limits::default() };
+        assert!(off.is_limited() && !off.is_none(), "nor may an adult with it look after a child");
+    }
+
+    #[test]
+    fn a_modules_switch_has_the_form_of_a_manifest() {
+        let long = "a".repeat(64);
+        for good in ["wittytv.live-tv", "tv.a", "w2.x9-", &format!("{long}.{long}")] {
+            assert!(is_module_switch(good), "{good}");
+        }
+        for bad in [
+            "",
+            ".",
+            "wittytv",
+            "wittytv.",
+            ".live-tv",
+            "w.live",
+            "witty-tv.live",
+            "Wittytv.live",
+            "wittytv.Live",
+            "wittytv.-live",
+            "wittytv.live.tv",
+            "wittytv.live tv",
+            " wittytv.live",
+            "wittytv.liv\u{e9}",
+            &format!("{long}a.b"),
+            &format!("tv.{long}a"),
+        ] {
+            assert!(!is_module_switch(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn limits_kept_before_there_were_switches_can_be_read() {
+        let kept = r#"{"ages":null,"libraries":null,"only_genres":null,"channels":null,"off":["games"],"time":null}"#;
+        let limits = Limits::kept(Role::Kids, Some(kept)).expect("limits");
+        assert!(limits.modules_off.is_empty() && !limits.can(Feature::Games));
+        assert!(Limits::kept(Role::Kids, Some(r#"{"modules_off":"all"}"#)).is_err(), "never nothing off");
+    }
+
+    /// An administrator, an adult and a child.
+    async fn family() -> (tempfile::TempDir, Core, Viewer, i64, i64) {
+        let folder = tempfile::tempdir().expect("folder");
+        let core = Core::new(wms_db::Db::open(folder.path()).expect("database")).await.expect("core");
+        let address = std::net::IpAddr::from([127, 0, 0, 1]);
+        let origin = crate::Origin { address, here: true, home: true, secure: false, proxied: false };
+        let (password, code) = ("a long password", Some(core.setup_code()));
+        let ada = core.create_first_account("Ada", password.into(), "PC".into(), code, origin).await.expect("set up");
+        let ada = core.viewer(&ada.token).await.expect("read").expect("signed in");
+        core.finish_first_run("0.10.0").await.expect("set up");
+        let sam = core.create_account(&ada, "Sam", Role::Adult, Some(password.into()), None).await.expect("added").id;
+        let kim = core.create_account(&ada, "Kim", Role::Kids, None, None).await.expect("added").id;
+        (folder, core, ada, sam, kim)
+    }
+
+    #[tokio::test]
+    async fn switches_stay_off_until_a_parent_turns_them_on() {
+        let (_folder, core, ada, _, kim) = family().await;
+        let heard = std::sync::Arc::new(std::sync::Mutex::new(0));
+        let ears = heard.clone();
+        core.listen(move |h| *ears.lock().expect("heard") += usize::from(*h == Happened::LimitsChanged(kim)));
+        let (live, dvr) = ("wittytv.live-tv".to_owned(), "wittytv.recordings".to_owned());
+        assert_eq!(core.module_switches(&ada, kim).await.expect("read"), ModuleSwitches::default());
+        let now = core.set_module_switches(&ada, kim, vec![(live.clone(), true), (dvr.clone(), false)]).await;
+        let now = now.expect("set");
+        assert_eq!((now.off, now.seen), ([live.clone()].into(), [live.clone(), dvr.clone()].into()));
+        // Saving the other limits, with or without a word of the switches, turns none on.
+        core.set_limits(&ada, kim, Limits::default()).await.expect("set");
+        assert_eq!(core.limits(&ada, kim).await.expect("read").modules_off, [live.clone()].into());
+        // One that isn't named stays; one named both ways is off.
+        core.set_module_switches(&ada, kim, vec![(dvr.clone(), true), (dvr.clone(), false)]).await.expect("set");
+        assert_eq!(core.limits(&ada, kim).await.expect("read").modules_off, [live.clone(), dvr].into());
+        assert_eq!(*heard.lock().expect("heard"), 3, "each change is told");
+
+        let wrong = core.set_module_switches(&ada, kim, vec![(live, false), ("no".into(), true)]).await;
+        assert!(wrong.is_err());
+        let many = (0..=MAX_MODULE_SWITCHES).map(|n| (format!("tv.s{n}"), true)).collect();
+        assert!(core.set_module_switches(&ada, kim, many).await.is_err());
+        assert_eq!(core.limits(&ada, kim).await.expect("read").modules_off.len(), 2, "all or nothing");
+    }
+
+    #[tokio::test]
+    async fn only_who_looks_after_a_profile_may_change_its_switches() {
+        let (_folder, core, ada, sam, kim) = family().await;
+        let off = || vec![("wittytv.live-tv".to_owned(), true)];
+        assert!(matches!(core.set_module_switches(&ada, ada.account.id, off()).await, Err(Error::Conflict(_))));
+        let viewer = async |id| {
+            let (account, limits) = core.account_for_server(id).await.expect("read");
+            Viewer { account, limits, ..ada.clone() }
+        };
+        let child = viewer(kim).await;
+        assert!(matches!(core.set_module_switches(&child, kim, off()).await, Err(Error::NotFound)), "its own");
+        assert!(matches!(core.module_switches(&child, kim).await, Err(Error::NotFound)));
+        let parent = viewer(sam).await;
+        core.set_module_switches(&parent, kim, off()).await.expect("a parent may");
+        assert!(core.set_module_switches(&parent, sam, off()).await.is_err(), "nor an adult their own");
+        // An adult who is kept from something could get around it in a child's account.
+        core.set_module_switches(&ada, sam, off()).await.expect("set");
+        assert!(matches!(core.module_switches(&viewer(sam).await, kim).await, Err(Error::NotFound)));
+    }
+
+    #[tokio::test]
+    async fn limits_that_cannot_be_read_are_not_written_over() {
+        let (_folder, core, ada, _, kim) = family().await;
+        let spoil = core.inner.db.write(move |tx| {
+            tx.execute("UPDATE accounts SET limits = '{' WHERE id = ?1", [kim]).map_err(Error::from)
+        });
+        spoil.await.expect("spoiled");
+        assert!(core.module_switches(&ada, kim).await.is_err());
+        assert!(core.set_limits(&ada, kim, Limits::default()).await.is_err());
+        let on = vec![("wittytv.live-tv".to_owned(), false)];
+        assert!(core.set_module_switches(&ada, kim, on).await.is_err());
+        assert!(core.account_for_server(kim).await.is_err(), "and nothing is said of them");
     }
 
     const FILM: Facts<'_> = Facts {

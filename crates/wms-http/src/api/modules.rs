@@ -339,7 +339,8 @@ pub(super) fn acting(v: &Viewer) -> modules::Person {
     person(&v.account, &v.limits)
 }
 
-/// Who a module is told it acts for.
+/// Who a module is told it acts for. `limits` holds every module's switches that are off: what tells one module of the
+/// person leaves only its own.
 pub fn person(account: &Account, limits: &Limits) -> modules::Person {
     let limited = !account.role.is_adult();
     let mut kinds_off = Vec::new();
@@ -351,9 +352,8 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         name: account.shown_name().to_owned(),
         admin: account.role == Role::Admin,
         profile: limited.then(|| account.role.word().to_owned()),
-        // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
-        // features aren't the module's to see.
-        limits: Vec::new(),
+        // The modules' own switches. The server's own features aren't a module's to see.
+        limits: limits.modules_off.iter().cloned().collect(),
         limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,

@@ -318,6 +318,8 @@ pub fn listen(core: &Core, modules: &Modules) {
     let m = modules.clone();
     core.listen(move |h| match h {
         Happened::AccountChanged(id) => m.person_changed(*id),
+        // Told to modules once the SDK this server is built with knows the event.
+        Happened::LimitsChanged(_) => {}
         Happened::AccountDeleted(id) => m.publish("user.deleted", serde_json::json!({ "user": id.to_string() })),
         Happened::SessionEnded(session) => {
             let (m, session) = (m.clone(), *session);

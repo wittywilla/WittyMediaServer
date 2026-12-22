@@ -19,9 +19,10 @@ const ROWS: i64 = 1000;
 const MOST_LINES: u32 = 8640;
 const MOST_KBPS: u32 = 1_000_000;
 
-const STEPS: &[&str] = &[include_str!("../migrations/0001_activity.sql")];
+const STEPS: &[&str] =
+    &[include_str!("../migrations/0001_activity.sql"), include_str!("../migrations/0002_module_switches.sql")];
 
-/// The area of the database that keeps what profiles did and what they may stream.
+/// The area of the database that keeps what profiles did, what they may stream, and which module switches were seen.
 pub fn activity_area() -> wms_db::Area {
     wms_db::Area::new("activity", STEPS)
 }

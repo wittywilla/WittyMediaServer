@@ -19,14 +19,14 @@ mod creators;
 mod credits;
 mod describe;
 mod events;
-mod for_modules;
-mod module_describe;
 mod facets;
+mod for_modules;
 mod items;
 mod links;
 mod logos;
 mod lyrics;
 mod matching;
+mod module_describe;
 mod modules;
 mod music_links;
 mod next;
@@ -73,7 +73,6 @@ pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use events::{ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
-pub use module_describe::{Description, ToDescribe};
 pub use for_modules::{Asked, Edit, Entry, Told, Watched};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
@@ -87,6 +86,7 @@ pub use matching::{
     EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
     RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
 };
+pub use module_describe::{Description, ToDescribe};
 pub use modules::ItemModules;
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
 pub use options::LibrarySwitches;

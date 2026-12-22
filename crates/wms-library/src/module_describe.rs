@@ -63,7 +63,8 @@ impl Library {
                     "SELECT identified_by, kind FROM items
                      WHERE id = ?1 AND library_id = ?2 AND missing = 0 AND identified_by IS NOT NULL",
                 )?;
-                let mut files = c.prepare_cached("SELECT path FROM media_files WHERE item_id = ?1 ORDER BY part LIMIT 2")?;
+                let mut files =
+                    c.prepare_cached("SELECT path FROM media_files WHERE item_id = ?1 ORDER BY part LIMIT 2")?;
                 let mut found = Vec::new();
                 for item in items {
                     let row = taken.query_row(params![item, library], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;

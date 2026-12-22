@@ -468,7 +468,8 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
             let new_title = if names_it && !locked("title") { d.title.clone() } else { title.clone() };
             let new_sort = if names_it && !locked("title") { d.sort_title.clone() } else { sort.clone() };
             let new_year = if d.year.is_some() && names_it && !locked("year") { d.year } else { year };
-            let new_album = if d.album.is_some() && !locked("album") && !described { d.album.clone() } else { album.clone() };
+            let new_album =
+                if d.album.is_some() && !locked("album") && !described { d.album.clone() } else { album.clone() };
             let new_number = if described { number.or(d.number) } else { d.number };
             let same = new_title == title
                 && new_sort == sort

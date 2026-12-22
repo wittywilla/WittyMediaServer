@@ -375,8 +375,7 @@ mod tests {
         Watcher,
         host_api::{
             AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename,
-            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams,
-            TranscodeRequest,
+            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, TranscodeRequest,
         },
     };
 

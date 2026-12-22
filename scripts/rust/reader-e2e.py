@@ -199,14 +199,14 @@ def described(owner, library):
     def titled(title):
         return lambda: next((i for i in listed() if i["title"] == title and (i.get("pictures") or {}).get("poster")), None)
 
-    book = until(90, titled("The Lamp Keeper's Ledger"))
+    book = until(25, titled("The Lamp Keeper's Ledger"))
     if check("epub: its own title and cover in the library", book, listed()):
         check("epub: its year", book.get("year") == 1998, book)
         found = [i["id"] for i in listed("&search=Invented") if i["id"] == book["id"]]
         check("epub: found by its author", found, listed("&search=Invented"))
         said = owner.json("GET", f"/items/{book['id']}/reader")[1]
         check("epub: read right to left", said.get("direction") == "rtl", said)
-    comic = until(90, titled("Paper Gulls 7"))
+    comic = until(25, titled("Paper Gulls 7"))
     if check("comic: its own title and cover in the library", comic, listed()):
         check("comic: its number and year", (comic.get("index"), comic.get("year")) == (7, 2003), comic)
         found = [i["id"] for i in listed("&search=Gulls") if i["id"] == comic["id"]]
@@ -220,7 +220,8 @@ def install(owner, package):
                                 headers={"Content-Type": "application/octet-stream"})
     if not check(f"install {pathlib.Path(package).name}", status == 200, (status, module)):
         return
-    grants = [a["capability"] for a in module["asks"] if a["capability"] != "network"]
+    # WittyPDF can't be turned on without the network; the others are tried without it.
+    grants = [a["capability"] for a in module["asks"] if a["capability"] != "network" or module["id"] == "wittypdf"]
     status, said = owner.json("PUT", f"/modules/{module['id']}", {"enabled": True, "grants": grants})
     check(f"turn on {module['id']}", status == 200 and said.get("enabled"), (status, said))
 

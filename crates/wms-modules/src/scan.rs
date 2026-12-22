@@ -5,10 +5,6 @@
 //! file is.
 
 use crate::{Error, Folders, Modules, Running, asked, rows};
-use axum::{
-    body::{Body, to_bytes},
-    http::{Request, header},
-};
 use serde_json::json;
 use std::{
     sync::{Arc, PoisonError},
@@ -16,12 +12,9 @@ use std::{
 };
 use witty_api::{
     Problem,
-    module::{Described, Identified, Identify, ModuleClient},
+    module::{Described, Identified, Identify, ModuleClient, SCAN_DESCRIBE},
 };
-use witty_hostkit::{
-    process::{Process, State},
-    routes,
-};
+use witty_hostkit::process::{Process, State};
 
 /// The module that scans a kind of library.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,16 +189,8 @@ impl Modules {
             let asked = asked(&self.0, id, &m, None, None, process, within);
             // `path` is in Module API 7's final shape; a module built before it leaves it unread.
             let body = json!({"item": item, "library": library, "kind": kind, "path": path});
-            let request = Request::post("/v1/scan/describe")
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(body.to_string()))
-                .map_err(|_| Problem::unreachable(format!("{id} couldn't be asked")))?;
-            let answer = routes::forward(l, &asked, request).await?;
-            let status = answer.status();
-            let body = to_bytes(answer.into_body(), 1 << 20).await.ok().filter(|_| status.is_success());
-            body.and_then(|b| serde_json::from_slice(&b).ok())
-                .map(Some)
-                .ok_or_else(|| Problem::unreachable(format!("{id} couldn't say what item {item} is ({status})")))
+            let c = l.client(&asked)?.0.within(within);
+            c.call(&SCAN_DESCRIBE, &[]).json::<_, Described>(Some(&body)).await.map(Some)
         };
         let late = |_| Problem::unreachable(format!("{id} took more than {within:?}"));
         tokio::time::timeout(within, ask).await.map_err(late)?

@@ -654,7 +654,6 @@ impl Inner {
         let length = (place.offset > 0).then(|| u64::try_from(file.size).unwrap_or(0));
         send_file(&place.path, place.offset, length, headers).await
     }
-
 }
 
 impl Modules {

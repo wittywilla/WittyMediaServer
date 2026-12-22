@@ -56,7 +56,8 @@ async fn the_centre_goes_the_side_stays_and_the_length_is_the_songs() {
     assert!(side - centre > 15.0, "centre {centre} dB, side {side} dB");
     assert!(level(&full.path, 440) - centre > 15.0);
     let status = rig.karaoke.status().await.unwrap();
-    assert!(status.approximate && !status.separator.available && status.songs == 1 && status.used_bytes > 0);
+    assert!(status.approximate && status.songs == 1 && status.used_bytes > 0);
+    assert_eq!(status.ways.iter().map(|w| (w.id, w.available)).collect::<Vec<_>>(), [("quick", true), ("ai", false)]);
 }
 
 #[tokio::test]

@@ -515,10 +515,8 @@ async fn start(
                     None
                 }
             };
-            if let Some(karaoke) = karaoke {
-                app.enable_karaoke(wms_http::KaraokeSetup { tools: found, ..karaoke });
-                app.karaoke_work().await;
-            }
+            app.enable_karaoke(wms_http::KaraokeSetup { tools: found, ..karaoke });
+            app.karaoke_work().await;
         }
     });
     let telling = modules.clone().map(|m| tokio::spawn(tell_modules(m, happens, app.playback_events())));

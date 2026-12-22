@@ -565,7 +565,6 @@
   "the server is stopping": "Server se zastavuje.",
   "this song isn't a file in a library, so there is nothing to make stems from": "Tato skladba není soubor v knihovně, takže není z čeho vytvořit stopy.",
   "FFmpeg isn't available, and it is what makes this": "FFmpeg není k dispozici, a právě on to vytváří.",
-  "No stem separator is set up on this server. Its owner names one where the server starts: see \"Making stems\" in the lyrics and karaoke guide.": "Na tomto serveru není nastaven žádný oddělovač stop. Jeho vlastník ho určí při spuštění serveru: viz „Making stems“ v průvodci texty písní a karaoke.",
   "This library belongs to a gaming PC. Change it in Settings, Game rigs (WittyRigs).": "Tato knihovna patří hernímu počítači. Změňte to v Nastavení, Herní počítače (WittyRigs).",
   "the body is not JSON": "Tělo není JSON.",
   "FFmpeg isn't available here, so nothing can be converted": "FFmpeg zde není k dispozici, takže nelze nic převést.",

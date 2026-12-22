@@ -565,7 +565,6 @@
   "the server is stopping": "Ο διακομιστής σταματά.",
   "this song isn't a file in a library, so there is nothing to make stems from": "Αυτό το τραγούδι δεν είναι αρχείο σε βιβλιοθήκη, άρα δεν υπάρχει από τι να δημιουργηθούν μέρη (stems).",
   "FFmpeg isn't available, and it is what makes this": "Το FFmpeg δεν είναι διαθέσιμο, και είναι αυτό που το δημιουργεί.",
-  "No stem separator is set up on this server. Its owner names one where the server starts: see \"Making stems\" in the lyrics and karaoke guide.": "Δεν έχει ρυθμιστεί διαχωριστής μερών (stems) σε αυτόν τον διακομιστή. Ο κάτοχός του ορίζει έναν εκεί που ξεκινά ο διακομιστής: δείτε το «Making stems» στον οδηγό στίχων και καραόκε.",
   "This library belongs to a gaming PC. Change it in Settings, Game rigs (WittyRigs).": "Αυτή η βιβλιοθήκη ανήκει σε έναν υπολογιστή παιχνιδιών. Αλλάξτε το στις Ρυθμίσεις, Υπολογιστές παιχνιδιών (WittyRigs).",
   "the body is not JSON": "Το σώμα δεν είναι JSON.",
   "FFmpeg isn't available here, so nothing can be converted": "Το FFmpeg δεν είναι διαθέσιμο εδώ, άρα δεν μπορεί να γίνει καμία μετατροπή.",

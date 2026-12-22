@@ -565,7 +565,6 @@
   "the server is stopping": "サーバーは停止中です。",
   "this song isn't a file in a library, so there is nothing to make stems from": "この曲はライブラリ内のファイルではないため、ステムを作る元がありません。",
   "FFmpeg isn't available, and it is what makes this": "FFmpeg が利用できません。これを作るのは FFmpeg です。",
-  "No stem separator is set up on this server. Its owner names one where the server starts: see \"Making stems\" in the lyrics and karaoke guide.": "このサーバーにはステム分離機能が設定されていません。所有者がサーバーの起動時に指定します。歌詞とカラオケのガイドの「ステムの作成」をご覧ください。",
   "This library belongs to a gaming PC. Change it in Settings, Game rigs (WittyRigs).": "このライブラリはゲーミングPCに属しています。「設定」の「ゲームリグ（WittyRigs）」で変更してください。",
   "the body is not JSON": "本文が JSON ではありません。",
   "FFmpeg isn't available here, so nothing can be converted": "ここでは FFmpeg が利用できないため、変換できません。",

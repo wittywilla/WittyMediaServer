@@ -16,7 +16,6 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tokio::task::AbortHandle;
 use wms_config::MachineClass;
 use wms_media::Tools;
 use wms_scan::music::extras::{MULTITRACK, stem_mime};

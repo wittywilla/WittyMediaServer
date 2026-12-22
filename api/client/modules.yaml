@@ -56,8 +56,9 @@ paths:
       summary: The views of every module that is on, which of them open items and books, and the routes a view may call.
       description: >-
         For every signed-in person, as listModules is for administrators. An app reads it once, and again when the
-        modules change (the module.changed event). A module with no views isn't in it. Modules are in the order they
-        were installed: when two players or readers claim the same kind or format, the first in the list is the one to
+        modules change (the module.changed event) or something of the person's does (the me event). A module with no
+        views this person may open isn't in it, nor is a view or a route a parent turned off. Modules are in the order
+        they were installed: when two players or readers claim the same kind or format, the first in the list is the one to
         open.
       x-witty-auth: user
       responses:
@@ -331,8 +332,15 @@ components:
         operations: { type: array, items: { $ref: '#/components/schemas/ViewOperation' }, description: 'The routes this account may call. Administrators'' routes are left out for anyone else.' }
     ViewList:
       type: object
-      required: [modules]
+      required: [modules, mark]
       properties:
+        mark:
+          type: string
+          description: >-
+            Another one than before once this person's limits, modules' switches included, or their role changed. The
+            sockets of the views that are open may have ended then. An app that sees another mark asks for the
+            menu and the pages it shows again, and opens each view it has open again: from a new files address, with a
+            new hello. A view that isn't in the list any more closes.
         modules: { type: array, items: { $ref: '#/components/schemas/ModuleViews' } }
     ModuleRoute:
       type: object

@@ -8,7 +8,7 @@ import { useMemo, useEffect, useState, type CSSProperties, type ReactNode } from
 import { tvMenu } from '../tv/rules'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { t } from '../../i18n'
-import { fetchNavigation, keptNavigation } from '../../sdui/client'
+import { fetchNavigation, keptNavigation, onChange } from '../../sdui/client'
 import { act, hrefFor } from '../../sdui/frame/act'
 import FrameView from '../../sdui/frame/FrameView'
 import type { Stop } from '../../sdui/frame/scene'
@@ -49,6 +49,7 @@ function MenuFrame({ children }: { children: ReactNode }) {
     fetchNavigation(device).then((m) => { if (on) setMenu(m) }, (e) => { if (on) setFailed(e) })
     return () => { on = false }
   }, [device, tries])
+  useEffect(() => onChange(() => setTries((n) => n + 1)), [])
   const mark = server.mark.kind !== 'image' ? server.mark.shown : ''
   const tv = useTvMode()
   // A TV's bar holds four tabs; the rest go under More.

@@ -25,7 +25,7 @@ import { useTitle } from '../ui/a11y'
 import { LoadFailed, NotFound, Spinner } from '../ui/parts'
 import { why } from '../words'
 import { controlOfKey, isPlayerView, paramsFromSearch, problemOf } from './bridge'
-import { loadViews } from './catalog'
+import { loadViews, onLimits } from './catalog'
 import { giveResult, OPENER, openDialogs, openViewDialog } from './open'
 import { ViewFrame, type ViewControl, handedBack } from './ViewFrame'
 import './views.css'
@@ -48,6 +48,7 @@ export default function ViewRoute() {
     loadViews(http, again).then(setList, setFailed)
   }, [http])
   useEffect(() => load(), [load])
+  useEffect(() => onLimits(setList), [])
 
   const module = list?.modules.find((m) => m.module === moduleId)
   const view = module?.views.find((v) => v.name === viewName)
@@ -174,7 +175,8 @@ export default function ViewRoute() {
         <h1 className="view-title" tabIndex={-1}>{title}</h1>
         <span className="view-from muted">{module.name || module.module}</span>
       </div>
-      <ViewFrame key={key} module={module} view={view} params={opened.params} fill onClose={close} control={control} />
+      {/* Opened anew once the person's limits changed (list.mark), so that the view and its module go by the new ones. */}
+      <ViewFrame key={key + list.mark} module={module} view={view} params={opened.params} fill onClose={close} control={control} />
     </div>
   )
 }

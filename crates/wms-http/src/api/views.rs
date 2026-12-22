@@ -14,6 +14,7 @@ use axum::{
 };
 use http::{HeaderMap, HeaderValue, StatusCode, Uri, header, request::Parts};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 use tower_http::services::ServeFile;
 use witty_client_api::{BASE_PATH, Secret, types::*};
 use wms_api::{Outcome, Problem};
@@ -80,6 +81,18 @@ fn sheet(s: modules::Sheet) -> Result<ModuleSettings, Problem> {
     Ok(ModuleSettings { page, values: s.values.into_iter().collect(), set: s.set })
 }
 
+/// Changes when a person's limits or role do, so also whenever the sockets of their open views end ([`told_else`]).
+fn mark(v: &Viewer) -> Result<String, Problem> {
+    let told = modules::Person { name: String::new(), ..acting(v) };
+    let sum = Sha256::digest(serde_json::to_vec(&(told, &v.limits)).map_err(|e| Problem::internal(&e))?);
+    Ok(sum.iter().take(12).map(|b| format!("{b:02x}")).collect())
+}
+
+/// Whether modules are told something else of a person than they were, their name apart.
+fn told_else(now: &modules::Person, was: &modules::Person) -> bool {
+    *now != modules::Person { name: now.name.clone(), ..was.clone() }
+}
+
 /// Whose settings are meant. The server's are for administrators.
 fn whose(v: &Viewer, scope: ModuleSettingsScope) -> Result<Option<i64>, Problem> {
     match scope {
@@ -94,7 +107,7 @@ impl App {
         let viewer = caller.viewer()?;
         let mut all = self.running_modules()?.views(&acting(viewer)).await.map_err(trouble)?;
         all.retain(|m| !wms_screens::kept_from_module(viewer, &m.manifest.categories));
-        Ok(ViewList { modules: all.into_iter().map(module_views).collect() }.into())
+        Ok(ViewList { modules: all.into_iter().map(module_views).collect(), mark: mark(viewer)? }.into())
     }
 
     pub(super) async fn sign_view(
@@ -152,7 +165,9 @@ impl App {
 
     /// Only the module that reads a book is given it, and only its view that lists the format.
     fn reads_it(&self, book: &reader::Book<'_>, module: &str, view: &str) -> Result<(), Problem> {
-        if book.reader.module == module && self.running_modules()?.reads_format(module, view, &book.format) {
+        if book.reader.module == module
+            && self.running_modules()?.reads_format(module, view, &book.format)
+        {
             return Ok(());
         }
         let why = format!("This view doesn't read .{} books", book.format);
@@ -214,7 +229,10 @@ impl App {
             return Err(Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", title));
         }
         let (values, by) = (change.values.into_iter().collect(), super::store::actor(caller)?);
-        Ok(sheet(self.modules_for(viewer, id)?.change_sheet(id, account, values, by).await.map_err(said)?)?.into())
+        Ok(sheet(
+            self.modules_for(viewer, id)?.change_sheet(id, account, values, by).await.map_err(said)?,
+        )?
+        .into())
     }
 
     /// Who an address was made for, as they are now.
@@ -301,11 +319,9 @@ impl App {
         let upgrade = witty_hostkit::socket::hold(upgrade, &witty_hostkit::socket::Limits::default());
         Ok(upgrade.on_upgrade(move |socket| async move {
             // It ends with the sign-in it was opened in, and with the server. It ends too once the person's limits or
-            // role aren't what the module was told when it opened: the view opens another, which is told the new ones.
-            let changed = |v: &Viewer| {
-                let now = acting(v);
-                now != modules::Person { name: now.name.clone(), ..then.clone() }
-            };
+            // role aren't what the module was told when it opened: the app sees another mark in the list of views, and
+            // opens the view again, whose sockets are told the new ones.
+            let changed = |v: &Viewer| told_else(&acting(v), &then);
             tokio::select! {
                 () = opened.relay(socket) => {}
                 () = core.session_over_or(session, changed) => {}

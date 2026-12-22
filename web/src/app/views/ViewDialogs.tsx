@@ -14,7 +14,7 @@ import { Dialog } from '../../ui/Overlay'
 import type { ViewList } from '../api/client.generated'
 import { useSession } from '../session'
 import { Spinner } from '../ui/parts'
-import { loadViews } from './catalog'
+import { loadViews, onLimits } from './catalog'
 import { finishDialog, onDialogs, openDialogs, type OpenDialog } from './open'
 import { ViewFrame, type ViewControl } from './ViewFrame'
 import './views.css'
@@ -37,6 +37,7 @@ function ViewDialog({ open }: { open: OpenDialog }) {
     })
     return () => { gone = true }
   }, [http, open.id])
+  useEffect(() => onLimits(setList), [])
   const module = list?.modules.find((m) => m.module === open.module)
   const view = module?.views.find((v) => v.name === open.view)
   useEffect(() => {
@@ -67,7 +68,7 @@ function ViewDialog({ open }: { open: OpenDialog }) {
   return (
     <Dialog title={title} onClose={() => { void ask() }} size="wide" className="view-dialog">
       {module && view
-        ? <ViewFrame module={module} view={view} params={open.params} onClose={(result) => finishDialog(open.id, result)} control={control} />
+        ? <ViewFrame key={list?.mark} module={module} view={view} params={open.params} onClose={(result) => finishDialog(open.id, result)} control={control} />
         : <Spinner />}
     </Dialog>
   )

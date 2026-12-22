@@ -147,8 +147,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     fetchPage(page, device, params, { signal: stop.signal }).then((d) => { setDoc(d); setProblem(null) }, (e) => {
       if (stop.signal.aborted) return
       const found = problemOf(e)
-      // What is gone (a title taken out of its library) isn't left standing.
-      if (found.status === 404) setDoc(null)
+      // What is gone (a title taken out of its library), or turned off for this person, isn't left standing.
+      if (found.status === 404 || found.status === 403) setDoc(null)
       setProblem(found)
     })
     return () => stop.abort()

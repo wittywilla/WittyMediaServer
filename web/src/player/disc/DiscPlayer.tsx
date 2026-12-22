@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Failed, type Http } from '../../app/api/http'
 import { t, tn } from '../../i18n'
-import { IconBack, IconMenu, IconMini, IconPlay, IconSettings } from '../../icons'
+import { IconBack, IconDevices, IconMenu, IconMini, IconPlay, IconSettings } from '../../icons'
+import { useRemote, useSteered } from '../../app/remote/RemoteProvider'
+import { stateOf, steer } from '../../app/remote/steer'
 import InsertDisc from '../InsertDisc'
 import { COLOUR_KEYS, discForm, keyWorks, remoteNote, type RemoteKey } from '../remoteKeys'
 import { Controls, type PickKind } from './Controls'
@@ -654,6 +656,47 @@ export default function DiscPlayer(props: DiscPlayerProps) {
         }
     }
   }
+  // Steered from another device, and handed over to one. What the disc forbids here it forbids from there too.
+  const remote = useRemote()
+  const onDisc = () => {
+    const v = video.current
+    // A picture with music and no clip: the song is what plays.
+    const m = music && audio.current && pres?.media?.type !== 'clip' ? audio.current : v
+    const opening = !pres || (pres.media?.type === 'clip' && (v?.readyState ?? 0) < 1)
+    return { media: m, length: title && !opening ? title.durationSec : 0, opening }
+  }
+  const tracksNow = () => (title ? { audio: String(title.audioStream), subtitle: title.subtitleStream < 0 ? 'off' : String(title.subtitleStream) } : {})
+  useSteered({
+    kind: 'disc', item,
+    state: () => {
+      const { media, length, opening } = onDisc()
+      return {
+        ...stateOf(media, length, st.waiting), ...(opening ? { status: 'buffering' } : {}), ...(title ? tracksNow() : { screen: 'disc-menu' }),
+        audioTracks: title?.audio.map((a) => ({ id: String(a.n), label: langName(a.language), lang: a.language })) ?? [],
+        subtitleTracks: title?.subtitles.map((s) => ({ id: String(s.n), label: langName(s.language), lang: s.language })) ?? [],
+      }
+    },
+    command: (c) => {
+      const { media, length } = onDisc()
+      const need = (...what: string[]) => { if (what.some(locked)) throw new Error(t('The disc doesn’t allow that here.')) }
+      const pick = (list: { n: number }[] | undefined, id: string | undefined) => { const one = list?.find((x) => String(x.n) === id); if (!one) throw new Error(t('That track isn’t here.')); return one.n }
+      switch (c.type) {
+        case 'stop': close(); return
+        case 'resume': onRemote('play'); return
+        case 'pause': need('pause'); onRemote('pause'); return
+        case 'next': need('skip'); onRemote('next'); return
+        case 'previous': need('skip'); onRemote('prev'); return
+        case 'audio': switchAudio(pick(title?.audio, c.audio)); return
+        case 'subtitle': switchSub(c.subtitle === 'off' ? -1 : pick(title?.subtitles, c.subtitle)); return
+        case 'seek': need('seek', 'chapter'); if (!length) throw new Error(t('A disc’s menu has no place to go to.')); break
+      }
+      if (media) steer(media, c, length)
+      // Both sounds are one to whoever holds the remote.
+      for (const other of [video.current, audio.current]) if (media && other && other !== media) { other.volume = media.volume; other.muted = media.muted }
+    },
+    // Handed over in the film: past the menu, to the film.
+    toFilm: () => act({ type: 'title', ttn: filmTitle(info?.mainTitle) }),
+  }, () => video.current, [pres, st.waiting, music])
   // Which keys work now (remoteKeys.ts): a Java menu takes the arrows, OK and colour keys though it lists no buttons.
   const remoteState = {
     inMenu, bdj: bdjOn, popup: hasPopup, hasMenus: info?.hasMenus, playing: pres?.media?.type === 'clip',
@@ -838,6 +881,8 @@ export default function DiscPlayer(props: DiscPlayerProps) {
                 <button type="button" className="dp-btn sm" onClick={() => update({ stereo: 'off' })}>{t('Turn off')}</button>
               </span>
             )}
+            {remote.allowed && <button type="button" className="dp-ibtn" title={t('Play on another device')} aria-label={t('Play on another device')} aria-haspopup="dialog"
+              onClick={() => remote.open({ item, title: heading, kind: 'video', stop: close, now: () => (isFeature ? { positionSec: pos(), ...tracksNow() } : {}) })}><IconDevices /></button>}
             {props.settings && <button type="button" className="dp-ibtn" onClick={() => setSettingsOpen((o) => !o)} title={t('Viewing settings')} aria-label={t('Viewing settings')} aria-haspopup="dialog" aria-expanded={settingsOpen}><IconSettings /></button>}
             <button type="button" className="dp-btn sm hide-narrow" onClick={titleMenu} title={t('Disc title menu (t)')}>{t('Title menu')}</button>
             <button type="button" className="dp-btn sm" onClick={menuKey} title={hasPopup || bdjOn ? t('Pop-up menu (m)') : t('Menu (m)')}><IconMenu /> {t('Menu')}</button>

@@ -41,6 +41,7 @@
     "test:visualizer": "node scripts/test-visualizer.mjs",
     "sdui-sdk:check": "node scripts/sdui-sdk.mjs --check",
     "test:app": "node scripts/test-app.mjs",
+    "test:remote": "node scripts/test-remote.mjs",
     "test:screens": "node scripts/test-screens.mjs"
   },
   "dependencies": {

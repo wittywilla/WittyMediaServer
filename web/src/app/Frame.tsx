@@ -15,6 +15,7 @@ import { forgetViews } from './views/catalog'
 import { ScreenRoute } from './screens/ScreenRoute'
 import { useHeadingFocus } from './ui/a11y'
 import { PlayerHost } from './player/PlayerHost'
+import { RemoteProvider } from './remote/RemoteProvider'
 import { NotFound, Spinner } from './ui/parts'
 import { why } from './words'
 
@@ -28,6 +29,7 @@ const UpdateBanner = lazy(() => import('./UpdateBanner').then((m) => ({ default:
 const ScreenTime = lazy(() => import('./ScreenTime').then((m) => ({ default: m.ScreenTime })))
 const LegalBanner = lazy(() => import('./OwnerNotice').then((m) => ({ default: m.LegalBanner })))
 const ConnectDevice = lazy(() => import('./Away').then((m) => ({ default: m.ConnectDevice })))
+const RemotePage = lazy(() => import('./remote/RemotePage'))
 const PlayRoute = lazy(() => import('./player/PlayRoute'))
 // The server's menu around every page; loaded after the app's first paint, so the renderer and the frame stay out of it.
 const ServerFrame = lazy(() => import('./screens/ServerFrame'))
@@ -84,6 +86,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   return (
     <Suspense fallback={<Spinner />}>
       <ServerFrame>
+        <RemoteProvider key={me.id}>
         <PlayerHost>
           {me.role === 'admin' && /^\/($|settings(\/|$))/.test(here) && <Suspense fallback={null}><LegalBanner /><UpdateBanner /></Suspense>}
           <Suspense fallback={<Spinner />}>
@@ -95,6 +98,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
               <Route path="away" element={<ConnectDevice />} />
               <Route path="pair" element={<ConnectDevice />} />
               <Route path="switch" element={<Switch />} />
+              <Route path="remote" element={<RemotePage />} />
               <Route path="sign-out" element={<SignOut out={out} />} />
               <Route path="play/disc/:module/:item" element={<DiscRoute />} />
               <Route path="play/:item" element={<PlayRoute />} />
@@ -106,6 +110,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
           {(me.role === 'kids' || me.role === 'guest') && <Suspense fallback={null}><ScreenTime key={me.id} /></Suspense>}
           {dialogs.length > 0 && <Suspense fallback={null}><ViewDialogs /></Suspense>}
         </PlayerHost>
+        </RemoteProvider>
       </ServerFrame>
     </Suspense>
   )

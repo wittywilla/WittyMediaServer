@@ -66,9 +66,12 @@ export function PlayerHost({ children }: { children: ReactNode }) {
   // The player that gave its title over is let go once the page has changed: before that, its own page would only hand
   // it over again.
   const given = useRef<string | undefined>(undefined)
+  // The page of a player that was stopped: until it is left, drawing it again mustn't start the player anew.
+  const stopped = useRef<string | undefined>(undefined)
   useEffect(() => {
     dispatch({ type: 'route', path: here, drop: given.current })
     given.current = undefined
+    stopped.current = undefined
   }, [here])
 
   const actions = useMemo<PlayerHostActions>(() => {
@@ -76,6 +79,7 @@ export function PlayerHost({ children }: { children: ReactNode }) {
     const leave = () => { if ((window.history.state?.idx ?? 0) > 0) live.current.navigate(-1); else live.current.navigate('/', { replace: true }) }
     return {
       register: ({ render: draw, ...held }) => {
+        if (stopped.current === live.current.here) return
         render.current = draw
         dispatch({ type: 'register', held, path: live.current.here })
         redraw() // the page's latest settings reach the player even when it is the same one
@@ -92,7 +96,7 @@ export function PlayerHost({ children }: { children: ReactNode }) {
         if (!held) return
         render.current = null
         dispatch({ type: 'close' })
-        if (!docked) leave()
+        if (!docked) { stopped.current = live.current.here; leave() }
       },
       handOver: (to) => {
         const { held, docked } = live.current.state

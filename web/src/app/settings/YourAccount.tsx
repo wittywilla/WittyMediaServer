@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { btnClass } from '../../ui/Button'
 import { ask, Dialog } from '../../ui/Overlay'
 import { date, t } from '../../i18n'
 import { Button } from '../../ui/Button'
@@ -406,6 +408,9 @@ export function YourAccount() {
         : <Section title={t('Your password')}><p className="set-prose">{t('Ask whoever looks after your account to change your password.')}</p></Section>}
       {!adult && <OwnLimits />}
       <Devices sessions={sessions.value?.sessions} failed={sessions.failed} reload={sessions.reload} />
+      <Section title={t('Other devices')} desc={t('See what plays on your other devices, steer it, or move it here.')}>
+        <div className="app-pad"><Link className={btnClass(undefined, 'sm')} to="/remote">{t('Open the remote')}</Link></div>
+      </Section>
       {adult && <Approve />}
       {adult && <Invite />}
     </>

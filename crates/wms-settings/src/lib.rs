@@ -147,7 +147,6 @@ pub const TABLE: &[Def] = &[
     def("karaokeAuto", Kind::Choice(&["auto", "admin", "never"]), "auto"),
     def("karaokeCacheMB", Kind::Whole(100, 1_000_000), "2048"),
     def("karaokeLibrary", Kind::Choice(&["off", "idle"]), "off"),
-    def("karaokeDevice", Kind::Choice(&["auto", "cuda", "rocm", "mps", "dml", "cpu"]), "auto"),
 ];
 
 /// The setting called `key`, when there is one in the list.

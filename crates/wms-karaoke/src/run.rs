@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Running a separator (or one of the install's programs) to its end, reading what it says as it
+//! Running the owner's separator program to its end, reading what it says as it
 //! says it, and keeping only the start and the end of that for the log.
 
 use std::ffi::OsString;
@@ -17,21 +17,15 @@ use wms_media::proc::{Child, describe_status};
 
 use crate::error::{Error, Result};
 
-/// The environment a program gets on top of the server's own.
+/// What a program gets on top of the server's own environment.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Env {
-    pub set: Vec<(OsString, OsString)>,
-    pub remove: Vec<OsString>,
     /// Folders put first on the `PATH`.
     pub path_first: Vec<PathBuf>,
 }
 
 impl Env {
     pub fn apply(&self, cmd: &mut Command) {
-        for k in &self.remove {
-            cmd.env_remove(k);
-        }
-        cmd.envs(self.set.iter().map(|(k, v)| (k, v)));
         if !self.path_first.is_empty() {
             let old = std::env::var_os("PATH").unwrap_or_default();
             let dirs = self.path_first.iter().cloned().chain(std::env::split_paths(&old));
@@ -93,7 +87,7 @@ pub(crate) async fn run(job: Run<'_>, on_output: &mut (dyn FnMut(&[u8]) + Send))
     Err(Error::Separator(format!("{name}: {}: {}", describe_status(&status), tail.text().trim())))
 }
 
-/// Reads the "40%" a separator prints as it goes (Demucs and the others draw a progress bar) and
+/// Reads the "40%" a separator prints as it goes (most draw a progress bar) and
 /// passes on each new figure.
 #[derive(Debug, Default)]
 pub(crate) struct Percent {

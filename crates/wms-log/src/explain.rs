@@ -50,13 +50,6 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
             "Open System Settings, Privacy & Security, Accessibility, turn it on for the program that runs the server, then start the server again.",
         ),
         rule(
-            r#"(?i)no stem separator|stem separator.*(missing|not found)"#,
-            "separator-missing",
-            "No vocal separator is installed",
-            "Karaoke needs Demucs, Spleeter or audio-separator to separate a song's vocals, and none was found.",
-            "Install Demucs (pip install demucs) or Spleeter for the account that runs the server. Until then songs get an approximate instrumental.",
-        ),
-        rule(
             r#"(?i)peer-to-peer test step.*state=fail|no relay holds a place|peer-to-peer.*(couldn't|could not) (start|reach)"#,
             "p2p-unreachable",
             "Devices away from home can't reach this server over a private connection",

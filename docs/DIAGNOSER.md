@@ -117,7 +117,6 @@ Problems with the server's newer features aren't about a disc or a drive, so the
 | **A module runs under a manual override** | One per module, with what was skipped, who did it and when |
 | **A module isn't running, or isn't running the version it should** | Under Modules: every installed module, with its helper's last error |
 | **What a module's own checks found** | Modules list their own checks and answer them (see [Checks for Repair](MODULES.md)): WittyPlay a Mac's missing Screen Recording or Accessibility permission, or a way of running emulators that isn't available; WittyTuner channels that failed their last health check |
-| **Karaoke can't separate vocals** | No Demucs, Spleeter or audio-separator was found, so songs get the approximate instrumental |
 
 The same state is `features.json` in the [log download](LOGGING.md#downloading-logs-to-share).
 

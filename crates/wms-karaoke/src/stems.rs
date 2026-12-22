@@ -71,7 +71,7 @@ pub struct Stem {
 /// newest item is deleted, so the number alone would hand one song's stems to another.
 pub fn item_key(id: i64, path: &Path) -> String {
     let hash = Sha256::digest(path.as_os_str().as_encoded_bytes());
-    format!("{id}-{}", crate::download::hex(&hash[..6]))
+    format!("{id}-{}", hex(&hash[..6]))
 }
 
 /// The part a name asks for, when it is one that can be asked for.
@@ -338,4 +338,9 @@ impl Drop for Upload {
             let _ = std::fs::remove_file(&self.partial);
         }
     }
+}
+
+/// Bytes as hexadecimal.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

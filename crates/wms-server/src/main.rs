@@ -474,29 +474,19 @@ async fn start(
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.
     // Karaoke needs to know whether there is FFmpeg, so it is set up once that has been looked for.
     let machine = wms_media::hw::Machine::current();
-    let karaoke = match wms_karaoke::download::HttpDownloader::new() {
-        Ok(downloader) => {
-            let pace = kept_pace.clone();
-            Some(wms_http::KaraokeSetup {
-                data_dir: config.data_dir.clone(),
-                extras_dir: config.data_dir.join("media-extras"),
-                work_dir: config.cache_dir.join("karaoke"),
-                command: config.stem_separator.clone(),
-                tools: None,
-                machine: config.machine.unwrap_or(match machine.class {
-                    wms_media::hw::Class::Tiny => wms_config::MachineClass::Tiny,
-                    wms_media::hw::Class::Small => wms_config::MachineClass::Small,
-                    wms_media::hw::Class::Roomy => wms_config::MachineClass::Roomy,
-                }),
-                memory_mb: u64::try_from(machine.memory_mb).unwrap_or(0),
-                busy: std::sync::Arc::new(move || pace.is_busy()),
-                search: wms_karaoke::Search::system(),
-                downloader: std::sync::Arc::new(downloader),
-            })
-        }
-        Err(error) => {
-            tracing::warn!(%error, "karaoke can't run");
-            None
+    let karaoke = {
+        let pace = kept_pace.clone();
+        wms_http::KaraokeSetup {
+            extras_dir: config.data_dir.join("media-extras"),
+            work_dir: config.cache_dir.join("karaoke"),
+            command: config.stem_separator.clone(),
+            tools: None,
+            machine: config.machine.unwrap_or(match machine.class {
+                wms_media::hw::Class::Tiny => wms_config::MachineClass::Tiny,
+                wms_media::hw::Class::Small => wms_config::MachineClass::Small,
+                wms_media::hw::Class::Roomy => wms_config::MachineClass::Roomy,
+            }),
+            busy: std::sync::Arc::new(move || pace.is_busy()),
         }
     };
     let converting = tokio::spawn({

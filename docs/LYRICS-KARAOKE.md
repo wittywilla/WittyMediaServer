@@ -126,10 +126,12 @@ The key goes back to normal when you leave karaoke, and doesn't carry over to th
 
 ### Karaoke versions, made for you
 
-You don't have to set anything up. There are two versions, and karaoke uses the best one there is:
+You don't have to set anything up, and nothing is downloaded. There are two versions, and karaoke uses the best one there is:
 
 - **Quick version.** Made in your browser as the song plays, so it's there at once for every song, with nothing to wait for. It takes out what the left and right channels share, which is where the singer nearly always is, and keeps the bass. That turns the singer down but can't remove them: echoes of the voice remain, songs that spread the voice wide keep more of it, and anything else in the middle (often a snare or a solo) goes down with it. A recording that's the same on both sides (mono, as most very old recordings are) has nothing to take out, and karaoke says so and plays the song as it is.
-- **Separated.** Made by the server, if it has a separator ([Getting the separated version](#getting-the-better-version)): the voice taken out cleanly, as a part of its own. The first time someone opens karaoke on a song the server starts making it, the label over the bar says **Separating** with how far along it is, and the sound changes over by itself, with a short fade, when it's done. What was made is kept, so next time the song opens straight into it.
+- **Separated.** The voice as a part of its own, when you have the parts ([Stems](#stems-the-real-vocal-track)) or have named a program of your own that makes them ([Making stems](#making-stems)).
+
+AI voice removal is listed as coming later and can't be chosen: nothing is downloaded or run for it.
 
 The Mix works the same on both:
 
@@ -144,45 +146,7 @@ The phone and TV apps play a quick version the server makes with FFmpeg instead,
 
 Stems you put beside a song yourself ([below](#stems-the-real-vocal-track)) are always used first, and nothing is made for that song.
 
-#### Getting the better version
-
-**With one press.** In **Settings → Metadata agents → Lyrics and music information**, **Demucs for karaoke** → **Install Demucs…** says what will be downloaded and from where, then **Download and install** does it. From then on karaoke makes properly separated versions by itself, with nothing else to set up.
-
-- What's downloaded, about 1.1 GB: [uv](https://github.com/astral-sh/uv) 0.13.5 (an installer, MIT or Apache-2.0) from GitHub, which the server refuses unless its SHA-256 matches the one the server carries; Python 3.11 (PSF license), fetched and checked by uv; [Demucs](https://github.com/facebookresearch/demucs) 4.0.1 (MIT) and PyTorch 2.5.1 (BSD-3-Clause) built for the processor, at pinned versions, from PyPI and download.pytorch.org (PyTorch 2.2.2 on an Intel Mac, the last made for one); and Demucs's `htdemucs` model, from its makers.
-- **On the graphics card by default,** the fastest way this machine has, in this order:
-  1. **CUDA** with an NVIDIA card (Windows or Linux), **ROCm** with an AMD card that has ROCm on Linux, or **Metal** on a Mac with Apple silicon, through PyTorch.
-  2. **DirectML** with an Intel or AMD card on 64-bit Windows, through [ONNX Runtime](https://onnxruntime.ai) (MIT). The install adds ONNX Runtime's DirectML build and onnx, each refused unless its SHA-256 matches the one the server carries, then converts the `htdemucs` model to ONNX on your machine (about 170 MB, in `separator/models`), checks the conversion against Demucs on the processor, and runs a short test on the card. Only a card that passes is used. The spectrogram steps (STFT) run on the processor and the network on the card.
-  3. **The processor**, everywhere else, including Intel Macs.
-
-  A song then takes well under a minute instead of a few. If a song fails on the card (its memory is full, or its driver misbehaves), it's separated again on the processor by itself, by Demucs itself. Untick **Use** the card before installing for the processor only, a smaller download.
-- **Choosing what it runs on.** Once installed, **Runs on** shows what songs use and can be changed: **Automatic** (what the install chose), the card it was installed for, DirectML when it passed its test, or the processor. On Windows, DirectML is also installed alongside CUDA, so it can be chosen there too and takes over if CUDA fails its test after installing.
-- What's downloaded depends on that: about 1.1 GB for the processor, about 1.2 GB with DirectML, about 3.2 GB with NVIDIA's CUDA libraries (NVIDIA's license), about 4.2 GB for ROCm.
-- **The model is never redistributed.** Every install fetches Meta's own `htdemucs` weights from Meta's server, as Demucs does; the ONNX copy for DirectML is made from them on your machine and stays there. Demucs, its pretrained models included, is released under the MIT license.
-- Nothing about you or your music is sent: these are plain downloads.
-- It all goes into the `separator` folder in the server's data folder, and nowhere else. Backups leave it out. **Remove** deletes the folder; **Stop** during an install stops it and removes what it had done. A failed install leaves nothing behind, and the line says why it failed.
-- Once installed it's used before any separator found on the machine.
-- **Credits.** Settings → About → Third-party licenses lists everything installed, under **Separate programs**: uv, Python, and every package with its version, license and full license text, read from the packages themselves, and the `htdemucs` model with where its weights came from and Demucs's license.
-- **How fast.** One 3 min 48 s song on a laptop with an RTX 3070 and a Core i7-12700H: CUDA 10 s, DirectML 9 s, the processor 65 s, for the separation itself. Demucs is kept running between songs, so only the first song of a sitting also waits for it to start (measured with the machine busy with other work: the separated version heard 34 s after opening karaoke on the first song, and the next song ready 12 s after it was asked for). It leaves by itself after ten minutes with nothing to do (two on a small machine), and its memory, and the card's, comes back. DirectML on Intel and AMD cards hasn't been measured yet.
-- Not offered on FreeBSD, Windows on ARM, or Linux with musl (Alpine), which PyTorch isn't made for, or on a very small machine such as a Raspberry Pi 3. Install a separator by hand there, or use the quick version.
-
-**The whole library ahead of time.** **Separate the whole library ahead of time** (off unless chosen) separates every song in your music libraries in the background, one at a time, oldest added first, only while nothing else is being made and nobody is being served something it would slow. It stops when the space for karaoke versions is 80% full, so it never clears songs people actually sang. Without it, a song is separated the first time someone opens karaoke on it, and the quick version plays meanwhile.
-
-**When it isn't installed,** karaoke works as before with the quick version, and the Mix says a separated version is an optional install (with a link to the setting for administrators). Machines with less than about 4 GB of memory aren't offered it.
-
-**By hand.** Install a separator on the machine the server runs on. That's all: the server looks for one when it starts and finds it on its own. It looks on the `PATH` and in the usual places `pip`, `pipx`, Homebrew and Conda put programs, for these, best first:
-
-| Separator | Install, for example | What you get |
-|---|---|---|
-| [Demucs](https://github.com/facebookresearch/demucs) | `pipx install demucs` or `pip install demucs` | Vocals, drums, bass and the rest. The best quality |
-| [Spleeter](https://github.com/deezer/spleeter) | `pip install spleeter` | The same four parts, faster and rougher |
-| [audio-separator](https://github.com/nomadkaraoke/python-audio-separator) | `pip install "audio-separator[cpu]"` | Vocals and music |
-
-**Settings → Metadata agents → Lyrics and music information** shows what was found under **Vocal separation**: *Demucs found on this machine*, or *Not installed. Songs use the quick method.* Press **Look again** after installing one; there's no need to restart. Only admins can see this page.
-
-- These tools download their model, a few hundred megabytes, from their own makers the first time they run. That's the tool going online, not the server.
-- They want a fast processor or a graphics card. On a very small machine, such as a Raspberry Pi 3, the server doesn't run one, because one song would take hours: songs there use the quick version.
-- On a small machine the server waits while someone's film is being converted.
-- A separator named where the server starts ([below](#making-stems)) is used instead of the one found.
+**The whole library ahead of time.** With a program of your own named ([Making stems](#making-stems)), **Separate the whole library ahead of time** (off unless chosen) separates every song in your music libraries in the background, one at a time, oldest added first, only while nothing else is being made and nobody is being served something it would slow. It stops when the space for karaoke versions is 80% full, so it never clears songs people actually sang.
 
 #### Who can start it, and how much
 
@@ -206,7 +170,7 @@ In the server's own folder, never beside your music. A quick version is about 2.
 
 ### Stems: the real vocal track
 
-Removing the middle of the mix is a guess. The real thing is a song split into its parts, or *stems*: the voice alone, and the music without it. Doing that well takes a neural network with a model of hundreds of megabytes and a fast processor or a graphics card, so the server doesn't include one. It serves stems you already have, made by a tool such as [Demucs](https://github.com/facebookresearch/demucs) or Spleeter, or bought as a Native Instruments `.stem.mp4`, and it can run such a tool for you if you install one: see [Making stems](#making-stems).
+Removing the middle of the mix is a guess. The real thing is a song split into its parts, or *stems*: the voice alone, and the music without it. The server serves stems you already have, or bought as a Native Instruments `.stem.mp4`, and it can run a program of your own that makes them: see [Making stems](#making-stems).
 
 Put them beside the song, named after it. Any of these works, for a song called `01 Song.flac`:
 
@@ -217,9 +181,7 @@ Put them beside the song, named after it. Any of these works, for a song called 
 | A `stems` folder beside the album | `stems/01 Song/vocals.wav`, or `stems/01 Song.bass.mp3` |
 | A Native Instruments file, every part in one | `01 Song.stem.mp4` |
 
-The parts are `vocals`, `instrumental` (also called `accompaniment` or `no_vocals`, which is what Demucs writes with `--two-stems vocals`), `drums`, `bass` and `other`. They can be FLAC, WAV, M4A, MP3, Ogg, Opus, AAC or WebM. A link to somewhere outside your libraries is ignored.
-
-With Demucs, for example, `demucs -n htdemucs "01 Song.flac"` writes `separated/htdemucs/01 Song/vocals.wav`, `drums.wav`, `bass.wav` and `other.wav`. Move that `01 Song` folder beside the song and rename it `01 Song.stems`.
+The parts are `vocals`, `instrumental` (also called `accompaniment` or `no_vocals`), `drums`, `bass` and `other`. They can be FLAC, WAV, M4A, MP3, Ogg, Opus, AAC or WebM. A link to somewhere outside your libraries is ignored.
 
 An administrator can also upload a part for a song, which is kept in the server's own folder and never beside your music.
 
@@ -229,22 +191,15 @@ A stem beside a song isn't listed as a song of its own: the scan leaves out a fi
 
 ### Making stems
 
-The server makes them by itself when someone opens karaoke ([Karaoke versions, made for you](#karaoke-versions-made-for-you)); there's nothing to press. Each one is a [task](TASKS.md): it waits its turn (one at a time on the whole server, sixteen waiting at most), shows in **Tasks**, and can be stopped there. This part is about naming your own separator.
+The server comes with no separator and downloads none. If you have a program of your own that takes a song apart, the server can run it when someone opens karaoke. Each song is a [task](TASKS.md): it waits its turn (one at a time on the whole server, sixteen waiting at most), shows in **Tasks**, and can be stopped there.
 
-| | A separator | The quick version the server makes |
-|---|---|---|
-| **What it is** | Demucs installed from Settings, or a program you installed, such as Demucs or Spleeter | FFmpeg taking the right channel from the left, for the phone and TV apps (the web player makes its own as the song plays) |
-| **Quality** | Real stems, as good as the tool | A guess. The voice is quieter, not gone; anything else in the middle goes with it; the result is mono |
-| **Needs** | The program | Only FFmpeg, and a stereo song |
-| **Listed as** | `source: "separated"` | `source: "approximate"`, `approximate: true` |
-
-**Your own separator.** One that's installed is found without any of this. To choose the program or its options yourself, tell the server what to run, where it starts, never in Settings: it names a program, and a web session must not be able to choose one. Use `{input}` for the song and `{output}` for an empty folder the parts go in:
+Tell the server what to run where it starts, never in Settings: it names a program, and a web session must not be able to choose one. Use `{input}` for the song and `{output}` for an empty folder the parts go in:
 
 ```
-WITTY_STEM_SEPARATOR='demucs --two-stems vocals -o {output} {input}'
+WITTY_STEM_SEPARATOR='my-separator {input} {output}'
 ```
 
-or `--stem-separator '…'`, or `stem-separator = '…'` in the [config file](CONFIG.md). The line is split into words (quotes keep spaces together) and run without a shell, so a song's name can never be read as a command. When it finishes, the server looks through the output folder, however deep the tool put its files, for audio named `vocals`, `no_vocals` or `accompaniment`, `drums`, `bass` and `other`, checks each really is audio, turns WAV and FLAC parts into AAC so they're quick to send, and keeps them in its own folder. One song may take 45 minutes at most. If the program fails, the task says what it printed.
+or `--stem-separator '…'`, or `stem-separator = '…'` in the [config file](CONFIG.md). The line is split into words (quotes keep spaces together) and run without a shell, so a song's name can never be read as a command. When it finishes, the server looks through the output folder, however deep the program put its files, for audio named `vocals`, `no_vocals` or `accompaniment`, `drums`, `bass` and `other`, checks each really is audio, turns WAV and FLAC parts into AAC so they're quick to send, and keeps them in its own folder. One song may take 45 minutes at most. If the program fails, the task says what it printed. On a very small machine it isn't run.
 
 ### Keys
 

@@ -39,20 +39,6 @@ fn song(path: &Path, seconds: u32) {
     ffmpeg(&["-filter_complex", &graph, "-map", "[out]"], path);
 }
 
-struct NoDownloads;
-
-impl wms_karaoke::download::Downloader for NoDownloads {
-    fn download<'a>(
-        &'a self,
-        _url: &'a str,
-        _to: &'a Path,
-        _max: u64,
-        _progress: &'a wms_karaoke::download::OnBytes<'a>,
-    ) -> std::pin::Pin<Box<dyn Future<Output = wms_karaoke::Result<()>> + Send + 'a>> {
-        Box::pin(async { Err(wms_karaoke::Error::Install("no downloads in this test".into())) })
-    }
-}
-
 struct Rig {
     server: Server,
     token: String,
@@ -111,16 +97,12 @@ async fn rig(command: impl FnOnce(&Path) -> Option<String>) -> Rig {
     song(&album.join("02 Reef.flac"), 6);
     let data: PathBuf = server.data.clone();
     server.app.enable_karaoke(wms_http::KaraokeSetup {
-        data_dir: data.clone(),
         extras_dir: data.join("media-extras"),
         work_dir: data.join("karaoke-work"),
         command: command(music.path()),
         tools: Some(wms_media::Tools::locate(wms_media::Locate::from_env()).await.unwrap()),
         machine: wms_config::MachineClass::Roomy,
-        memory_mb: 16_000,
         busy: Arc::new(|| false),
-        search: wms_karaoke::Search::in_dirs(Vec::new()),
-        downloader: Arc::new(NoDownloads),
     });
     let token = server.token("owner").await.expose().to_owned();
     let owner = server.sign_in("owner").await;
@@ -226,7 +208,7 @@ async fn owners_stems_the_quick_version_uploads_and_ranges() {
     assert_eq!(status, StatusCode::OK, "{said}");
     assert_eq!((said["songs"].as_i64(), said["approximate"].as_bool()), (Some(1), Some(true)));
     assert!(said["usedBytes"].as_i64().unwrap() > 0);
-    assert_eq!(said["separator"]["available"], false);
+    assert_eq!(said["ways"][0]["available"], true);
 }
 
 #[tokio::test]
@@ -250,16 +232,11 @@ async fn who_may_what_and_the_settings() {
         .unwrap();
     let kid = rig.server.token("Little").await.expose().to_owned();
 
-    // Signed out is nobody; a kid makes and hears, but neither uploads, removes nor installs.
+    // Signed out is nobody; a kid makes and hears, but neither uploads nor removes.
     let (status, _, _) =
         rig.server.bytes("GET", &format!("/api/v2/items/{reef}/karaoke"), None, &[], Bytes::new()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    for (method, path) in [
-        ("DELETE", format!("/items/{reef}/stems/bass")),
-        ("GET", "/karaoke/status".to_owned()),
-        ("GET", "/karaoke/separator".to_owned()),
-        ("DELETE", "/karaoke/separator".to_owned()),
-    ] {
+    for (method, path) in [("DELETE", format!("/items/{reef}/stems/bass")), ("GET", "/karaoke/status".to_owned())] {
         assert_eq!(rig.call(method, &path, &kid, None).await.0, StatusCode::FORBIDDEN, "{method} {path}");
     }
     assert_eq!(rig.call("GET", "/items/999999/karaoke", &kid, None).await.0, StatusCode::NOT_FOUND);
@@ -270,7 +247,6 @@ async fn who_may_what_and_the_settings() {
         json!({ "karaokeCacheMB": 99 }),
         json!({ "karaokeCacheMB": 1000001 }),
         json!({ "karaokeLibrary": "always" }),
-        json!({ "karaokeDevice": "abacus" }),
     ] {
         assert_eq!(change(bad.clone()).await.0, StatusCode::BAD_REQUEST, "{bad}");
     }
@@ -280,10 +256,9 @@ async fn who_may_what_and_the_settings() {
         (
             &settings["values"]["karaokeAuto"],
             &settings["values"]["karaokeCacheMB"],
-            &settings["values"]["karaokeLibrary"],
-            &settings["values"]["karaokeDevice"]
+            &settings["values"]["karaokeLibrary"]
         ),
-        (&json!("admin"), &json!(100), &json!("off"), &json!("auto"))
+        (&json!("admin"), &json!(100), &json!("off"))
     );
     let prepare = format!("/items/{reef}/karaoke");
     let (_, state) = rig.call("POST", &prepare, &kid, Some(json!({}))).await;
@@ -291,24 +266,6 @@ async fn who_may_what_and_the_settings() {
     change(json!({ "karaokeAuto": "never" })).await;
     let (_, state) = rig.call("POST", &prepare, &rig.token, Some(json!({}))).await;
     assert_eq!(state["reason"], "off", "{state}");
-
-    // An install that can't fetch anything ends with why, in the state and among the tasks.
-    let (status, state) = rig.call("POST", "/karaoke/separator/install", &rig.token, Some(json!({}))).await;
-    if status == StatusCode::ACCEPTED {
-        let mut failed = String::new();
-        for _ in 0..600 {
-            let (_, state) = rig.get("/karaoke/separator").await;
-            if state["install"]["running"] == false {
-                failed = state["install"]["failed"].as_str().unwrap_or_default().to_owned();
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-        assert!(failed.contains("no downloads in this test"), "{failed}");
-        assert_eq!(rig.call("DELETE", "/karaoke/separator", &rig.token, None).await.0, StatusCode::OK);
-    } else {
-        assert_eq!(status, StatusCode::CONFLICT, "{state}");
-    }
 }
 
 #[tokio::test]
@@ -328,8 +285,8 @@ async fn a_separator_makes_real_stems_also_for_the_whole_library() {
     assert_eq!(names(&state["stems"]), ["vocals", "instrumental"]);
     let (_, list) = rig.get(&format!("/items/{reef}/stems")).await;
     assert_eq!(list["stems"][0]["source"], "separated", "{list}");
-    let (_, said) = rig.get("/karaoke/status?look=true").await;
-    assert_eq!(said["separator"]["source"], "config", "{said}");
+    let (_, said) = rig.get("/karaoke/status").await;
+    assert_eq!((&said["ways"][1]["id"], &said["ways"][1]["available"]), (&json!("ai"), &json!(false)), "{said}");
 }
 
 /// Scans the library and gives the number `Reef` has now.

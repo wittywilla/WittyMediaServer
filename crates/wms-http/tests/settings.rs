@@ -120,7 +120,6 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("karaokeAuto", json!("admin"), json!("sometimes")),
         ("karaokeCacheMB", json!(100), json!(99)),
         ("karaokeLibrary", json!("idle"), json!("always")),
-        ("karaokeDevice", json!("cpu"), json!("abacus")),
     ]
 }
 

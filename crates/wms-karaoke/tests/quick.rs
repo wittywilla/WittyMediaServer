@@ -55,7 +55,7 @@ async fn the_centre_goes_the_side_stays_and_the_length_is_the_songs() {
     let (centre, side) = (level(&music.path, 440), level(&music.path, 660));
     assert!(side - centre > 15.0, "centre {centre} dB, side {side} dB");
     assert!(level(&full.path, 440) - centre > 15.0);
-    let status = rig.karaoke.status(false).await.unwrap();
+    let status = rig.karaoke.status().await.unwrap();
     assert!(status.approximate && !status.separator.available && status.songs == 1 && status.used_bytes > 0);
 }
 

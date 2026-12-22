@@ -8358,107 +8358,14 @@
         }
       }
     },
-    "/karaoke/separator": {
-      "get": {
-        "operationId": "getKaraokeSeparator",
-        "tags": [
-          "karaoke"
-        ],
-        "summary": "The separator the server can install, and the one it has.",
-        "x-witty-auth": "admin",
-        "responses": {
-          "200": {
-            "description": "The answer.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KaraokeSeparator"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      },
-      "delete": {
-        "operationId": "removeKaraokeSeparator",
-        "tags": [
-          "karaoke"
-        ],
-        "summary": "Remove the installed separator, or stop installing it.",
-        "x-witty-auth": "admin",
-        "responses": {
-          "200": {
-            "description": "The answer.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KaraokeSeparator"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
-    "/karaoke/separator/install": {
-      "post": {
-        "operationId": "installKaraokeSeparator",
-        "tags": [
-          "karaoke"
-        ],
-        "summary": "Install Demucs into the server's own folder.",
-        "x-witty-auth": "admin",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/KaraokeInstall"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Installing.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KaraokeSeparator"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
     "/karaoke/status": {
       "get": {
         "operationId": "getKaraokeStatus",
         "tags": [
           "karaoke"
         ],
-        "summary": "Which separator there is, and what the karaoke made takes.",
+        "summary": "The ways of taking the voice out, and what the karaoke made takes.",
         "x-witty-auth": "admin",
-        "parameters": [
-          {
-            "name": "look",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            },
-            "description": "Look for a separator again first."
-          }
-        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -34312,11 +34219,10 @@
           "version",
           "improving",
           "canImprove",
-          "separator",
-          "separatorNote",
           "reason",
           "message",
-          "pollSeconds"
+          "pollSeconds",
+          "ways"
         ],
         "properties": {
           "state": {
@@ -34353,13 +34259,6 @@
             "type": "boolean",
             "description": "Asking to prepare would start a better version."
           },
-          "separator": {
-            "type": "string",
-            "description": "installable, unsupported or empty."
-          },
-          "separatorNote": {
-            "type": "string"
-          },
           "reason": {
             "type": "string",
             "description": "Why nothing can be played: not-a-file, off, admin-only, mono, no-voice (a MIDI song), no-ffmpeg, busy, rate-limited, failed or not-made."
@@ -34371,6 +34270,13 @@
             "type": "integer",
             "format": "int32",
             "description": "Ask again after this many seconds; 0 when nothing will change by itself."
+          },
+          "ways": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeWay"
+            },
+            "description": "The ways of taking the voice out, the default first."
           }
         }
       },
@@ -34434,194 +34340,30 @@
           }
         }
       },
-      "KaraokeInstall": {
+      "KaraokeWay": {
         "type": "object",
-        "description": "What to install for.",
-        "additionalProperties": false,
-        "properties": {
-          "accel": {
-            "$ref": "#/components/schemas/KaraokeAccel"
-          }
-        }
-      },
-      "KaraokeInstallProgress": {
-        "type": "object",
-        "description": "An install running, or how the last one ended.",
+        "description": "One way of taking the voice out of a song.",
         "required": [
-          "running",
-          "phase",
-          "percent",
-          "failed"
-        ],
-        "properties": {
-          "running": {
-            "type": "boolean"
-          },
-          "phase": {
-            "type": "string"
-          },
-          "percent": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "failed": {
-            "type": "string"
-          }
-        }
-      },
-      "KaraokeChoice": {
-        "type": "object",
-        "description": "What an install could be made for.",
-        "required": [
-          "accel",
+          "id",
           "name",
-          "downloadMb"
-        ],
-        "properties": {
-          "accel": {
-            "type": "string",
-            "description": "cpu, cuda, rocm, mps or dml."
-          },
-          "name": {
-            "type": "string"
-          },
-          "downloadMb": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
-      "KaraokeInstalled": {
-        "type": "object",
-        "description": "The installed Demucs.",
-        "required": [
-          "version",
-          "model",
-          "installedAt",
-          "sizeBytes",
-          "accel",
-          "auto",
-          "choices"
-        ],
-        "properties": {
-          "version": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "installedAt": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Seconds since 1970."
-          },
-          "sizeBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "accel": {
-            "type": "string",
-            "description": "What songs run on now."
-          },
-          "auto": {
-            "type": "string",
-            "description": "What the install chose."
-          },
-          "choices": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "KaraokeSeparator": {
-        "type": "object",
-        "description": "The separator the server can install.",
-        "required": [
-          "supported",
-          "why",
-          "machine",
-          "install",
-          "demucs",
-          "model",
-          "uv",
-          "python",
-          "accel",
-          "whyProcessor",
-          "choices"
-        ],
-        "properties": {
-          "supported": {
-            "type": "boolean"
-          },
-          "why": {
-            "type": "string"
-          },
-          "machine": {
-            "type": "string",
-            "description": "tiny, small or roomy."
-          },
-          "install": {
-            "$ref": "#/components/schemas/KaraokeInstallProgress"
-          },
-          "demucs": {
-            "type": "string"
-          },
-          "model": {
-            "type": "string"
-          },
-          "uv": {
-            "type": "string"
-          },
-          "python": {
-            "type": "string"
-          },
-          "accel": {
-            "type": "string",
-            "description": "What an install would be made for unless told otherwise."
-          },
-          "whyProcessor": {
-            "type": "string"
-          },
-          "choices": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/KaraokeChoice"
-            }
-          },
-          "installed": {
-            "$ref": "#/components/schemas/KaraokeInstalled"
-          }
-        }
-      },
-      "KaraokeFound": {
-        "type": "object",
-        "description": "The separator there is.",
-        "required": [
           "available",
-          "name",
-          "version",
-          "source",
-          "usable"
+          "reason"
         ],
         "properties": {
-          "available": {
-            "type": "boolean"
+          "id": {
+            "type": "string",
+            "description": "quick or ai."
           },
           "name": {
             "type": "string"
           },
-          "version": {
-            "type": "string"
-          },
-          "source": {
-            "type": "string",
-            "description": "config, installed, found, or empty."
-          },
-          "usable": {
+          "available": {
             "type": "boolean",
-            "description": "This machine is big enough to use it."
+            "description": "False is shown greyed out and can't be chosen."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it can't; empty when it can."
           }
         }
       },
@@ -34629,24 +34371,22 @@
         "type": "object",
         "description": "What karaoke can be made, and what it takes.",
         "required": [
-          "separator",
           "approximate",
           "machine",
           "auto",
           "cacheMb",
           "usedBytes",
-          "songs"
+          "songs",
+          "ways"
         ],
         "properties": {
-          "separator": {
-            "$ref": "#/components/schemas/KaraokeFound"
-          },
           "approximate": {
             "type": "boolean",
             "description": "The quick version can be made."
           },
           "machine": {
-            "type": "string"
+            "type": "string",
+            "description": "tiny, small or roomy."
           },
           "auto": {
             "type": "string"
@@ -34662,19 +34402,14 @@
           "songs": {
             "type": "integer",
             "format": "int32"
+          },
+          "ways": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KaraokeWay"
+            }
           }
         }
-      },
-      "KaraokeAccel": {
-        "type": "string",
-        "description": "The graphics card to use, or cpu; the best there is when left out.",
-        "enum": [
-          "cpu",
-          "cuda",
-          "rocm",
-          "mps",
-          "dml"
-        ]
       },
       "LibraryKind": {
         "type": "string",

@@ -1,6 +1,6 @@
 [package]
 name = "wms-karaoke"
-description = "Karaoke: finding or installing a stem separator, running it, the quick FFmpeg version, stems and their cache"
+description = "Karaoke: the quick FFmpeg version, the owner's own separator program, stems and their cache"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,21 +12,15 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-flate2.workspace = true
-http.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 sha2.workspace = true
-tar.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 tracing.workspace = true
 wms-config.workspace = true
 wms-media.workspace = true
 wms-midi.workspace = true
-wms-net.workspace = true
 wms-scan.workspace = true
-zip.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

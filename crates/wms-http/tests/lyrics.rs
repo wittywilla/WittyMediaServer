@@ -35,20 +35,6 @@ impl Music {
     }
 }
 
-struct NoDownloads;
-
-impl wms_karaoke::download::Downloader for NoDownloads {
-    fn download<'a>(
-        &'a self,
-        _url: &'a str,
-        _to: &'a std::path::Path,
-        _max: u64,
-        _progress: &'a wms_karaoke::download::OnBytes<'a>,
-    ) -> std::pin::Pin<Box<dyn Future<Output = wms_karaoke::Result<()>> + Send + 'a>> {
-        Box::pin(async { Err(wms_karaoke::Error::Install("no downloads in this test".into())) })
-    }
-}
-
 async fn seed(server: &Server) -> Music {
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(folder.path().join("Paper Lantern.mp3"), b"not really sound").unwrap();
@@ -295,16 +281,12 @@ async fn a_separated_voice_is_what_is_listened_to() {
     let server = Server::start_lyrics(FixtureFetch::new(), Some(tools.clone())).await;
     let data = server.data.clone();
     server.app.enable_karaoke(wms_http::KaraokeSetup {
-        data_dir: data.clone(),
         extras_dir: data.join("media-extras"),
         work_dir: data.join("karaoke-work"),
         command: None,
         tools: Some(tools),
         machine: wms_config::MachineClass::Roomy,
-        memory_mb: 16_000,
         busy: std::sync::Arc::new(|| false),
-        search: wms_karaoke::Search::in_dirs(Vec::new()),
-        downloader: std::sync::Arc::new(NoDownloads),
     });
     let owner = server.sign_in("owner").await;
     let music = seed(&server).await;

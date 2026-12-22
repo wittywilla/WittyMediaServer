@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Karaoke: what a song has to sing to and making it, its parts, the separator the server can install, and the
+//! Karaoke: what a song has to sing to and making it, its parts, and the
 //! whole-library work. The rules are `wms-karaoke`'s; here are the library's visibility rules and the contract's words.
 
 use std::{
@@ -13,7 +13,7 @@ use std::{
 use axum::response::Response;
 use tokio::sync::Notify;
 use wms_api::{Outcome, rt::Upload, server::KaraokeApi};
-use wms_core::{TaskSpec, Unfinished, Viewer};
+use wms_core::Viewer;
 use wms_karaoke as kk;
 
 use super::*;
@@ -21,26 +21,18 @@ use crate::{App, Caller, watching::Counting};
 
 /// What the server gives karaoke to work with.
 pub struct KaraokeSetup {
-    /// The data folder; Demucs is installed in `separator/` inside it.
-    pub data_dir: PathBuf,
     /// Where uploads and what is made are kept.
     pub extras_dir: PathBuf,
     /// Where a separator works.
     pub work_dir: PathBuf,
-    /// The separator command the owner named (`stemSeparator`), if any.
+    /// The separator program the owner named (`stemSeparator`), if any.
     pub command: Option<String>,
     /// FFmpeg, when there is one.
     pub tools: Option<wms_media::Tools>,
     /// How small the machine is.
     pub machine: wms_config::MachineClass,
-    /// Its memory in megabytes; 0 when not known.
-    pub memory_mb: u64,
     /// Whether people are being served work a separation should wait for.
     pub busy: Arc<dyn Fn() -> bool + Send + Sync>,
-    /// Where to look for a separator.
-    pub search: kk::Search,
-    /// Where the install's files come from.
-    pub downloader: Arc<dyn kk::download::Downloader>,
 }
 
 /// Karaoke as the app holds it.
@@ -63,17 +55,13 @@ impl Karaoke {
         let settings = Arc::new(RwLock::new(kk::Settings::default()));
         let read = Arc::clone(&settings);
         let service = kk::Karaoke::new(kk::Config {
-            data_dir: setup.data_dir,
             extras_dir: setup.extras_dir,
             work_dir: setup.work_dir,
             command: setup.command,
             tools: setup.tools,
             machine: setup.machine,
-            memory_mb: setup.memory_mb,
             settings: Arc::new(move || read.read().unwrap_or_else(PoisonError::into_inner).clone()),
             busy: setup.busy,
-            search: setup.search,
-            downloader: setup.downloader,
         });
         Karaoke { service, settings, changed: Notify::new() }
     }
@@ -125,11 +113,10 @@ fn state_out(s: kk::State) -> KaraokeState {
         improving: s.improving,
         progress: s.progress.map(i32::from),
         can_improve: s.can_improve,
-        separator: s.separator.into(),
-        separator_note: s.separator_note,
         reason: s.reason.into(),
         message: s.message,
         poll_seconds: i32::try_from(s.poll_seconds).unwrap_or(0),
+        ways: s.ways.into_iter().map(way_out).collect(),
     }
 }
 
@@ -137,42 +124,8 @@ fn stem_out(s: kk::Stem) -> Stem {
     Stem { name: s.name.into(), source: word(s.source), mime: s.mime.into(), size: count(s.size) }
 }
 
-fn separator_out(s: kk::SeparatorState) -> KaraokeSeparator {
-    KaraokeSeparator {
-        supported: s.supported,
-        why: s.why,
-        machine: s.machine.into(),
-        install: KaraokeInstallProgress {
-            running: s.install.running,
-            phase: s.install.phase,
-            percent: i32::from(s.install.percent),
-            failed: s.install.failed,
-        },
-        demucs: s.demucs.into(),
-        model: s.model.into(),
-        uv: s.uv.into(),
-        python: s.python.into(),
-        accel: s.accel.id().into(),
-        why_processor: s.why_processor,
-        choices: s
-            .choices
-            .into_iter()
-            .map(|c| KaraokeChoice {
-                accel: c.accel.id().into(),
-                name: c.name.into(),
-                download_mb: i32::try_from(c.download_mb).unwrap_or(i32::MAX),
-            })
-            .collect(),
-        installed: s.installed.map(|i| KaraokeInstalled {
-            version: i.version,
-            model: i.model,
-            installed_at: count(i.installed),
-            size_bytes: count(i.size_bytes),
-            accel: i.accel.id().into(),
-            auto: i.auto.id().into(),
-            choices: i.choices.into_iter().map(|a| a.id().to_owned()).collect(),
-        }),
-    }
+fn way_out(w: kk::Way) -> KaraokeWay {
+    KaraokeWay { id: w.id.into(), name: w.name.into(), available: w.available, reason: w.reason.into() }
 }
 
 impl App {
@@ -192,14 +145,6 @@ impl App {
         self.karaoke.get().ok_or_else(|| unavailable("This server has no karaoke."))
     }
 
-    /// What was installed here for karaoke; nothing when the server has no karaoke.
-    pub(super) async fn karaoke_packages(&self) -> Result<Vec<kk::packages::Package>, Problem> {
-        match self.karaoke.get() {
-            Some(held) => held.service.packages().await.map_err(karaoke_problem),
-            None => Ok(Vec::new()),
-        }
-    }
-
     /// The karaoke service, with the settings as they are now.
     async fn karaoke_now(&self) -> Result<&kk::Karaoke, Problem> {
         let held = self.karaoke_held()?;
@@ -208,7 +153,7 @@ impl App {
     }
 
     async fn read_karaoke_settings(&self, held: &Karaoke) -> Result<kk::Settings, core::Error> {
-        let keys = ["karaokeAuto", "karaokeCacheMB", "karaokeLibrary", "karaokeDevice"].map(str::to_owned);
+        let keys = ["karaokeAuto", "karaokeCacheMB", "karaokeLibrary"].map(str::to_owned);
         let kept = self.core.stored(keys.to_vec()).await?;
         let read = kk::Settings::read(|key| kept.get(key).cloned());
         held.settings.write().unwrap_or_else(PoisonError::into_inner).clone_from(&read);
@@ -300,10 +245,10 @@ impl App {
         service.adopt(song, songs).await.map_err(karaoke_problem)
     }
 
-    /// The server is stopping: what is being made is given up and the separator is stopped.
+    /// The server is stopping: what is waiting to be made is given up.
     pub async fn stop_karaoke(&self) {
         if let Some(held) = self.karaoke.get() {
-            held.service.shutdown().await;
+            held.service.shutdown();
         }
     }
 
@@ -353,39 +298,6 @@ impl App {
         let song = kk::Song { id, path };
         self.adopt_uploads(service, &song).await?;
         Ok(state_out(service.state(&song, ask, prepare).await.map_err(karaoke_problem)?))
-    }
-
-    async fn separator_now(&self) -> Result<KaraokeSeparator, Problem> {
-        Ok(separator_out(self.karaoke_now().await?.separator_state().await.map_err(karaoke_problem)?))
-    }
-
-    /// Shows a running install among the server's tasks, and stops it when the task is cancelled.
-    async fn follow_install(&self, service: kk::Karaoke, by: i64) {
-        let spec = TaskSpec { by: Some(by), ..TaskSpec::new("separator-install", "Installing Demucs for karaoke") };
-        let started = self
-            .core
-            .start_task(spec, move |progress| async move {
-                loop {
-                    let state = service.separator_state().await.map_err(|e| Unfinished::Failed(e.to_string()))?;
-                    if !state.install.running {
-                        return match state.install.failed.is_empty() {
-                            true if state.installed.is_some() => Ok("Demucs is installed.".into()),
-                            true => Err(Unfinished::Cancelled),
-                            false => Err(Unfinished::Failed(state.install.failed)),
-                        };
-                    }
-                    progress.report(Some(state.install.percent), state.install.phase);
-                    if progress.check().is_err() {
-                        service.remove_separator().await.map_err(|e| Unfinished::Failed(e.to_string()))?;
-                        return Err(Unfinished::Cancelled);
-                    }
-                    tokio::time::sleep(Duration::from_millis(500)).await;
-                }
-            })
-            .await;
-        if let Err(error) = started {
-            tracing::debug!(cat = "extras", %error, "the install is already among the tasks");
-        }
     }
 }
 
@@ -461,53 +373,17 @@ impl KaraokeApi for App {
         Ok(().into())
     }
 
-    async fn get_karaoke_separator(&self, _: Caller) -> Outcome<KaraokeSeparator> {
-        Ok(self.separator_now().await?.into())
-    }
-
-    async fn install_karaoke_separator(&self, caller: Caller, body: KaraokeInstall) -> Outcome<KaraokeSeparator> {
-        let by = caller.viewer()?.account.id;
-        let service = self.karaoke_now().await?.clone();
-        let accel = body.accel.and_then(|a| kk::Accel::parse(&word(a)));
-        match service.install(accel) {
-            kk::InstallAnswer::Refused(reason, why) => {
-                let code = reason.replace('-', "_");
-                return Err(Problem::new(StatusCode::CONFLICT, &code, "Demucs can't be installed").detail(why));
-            }
-            kk::InstallAnswer::Started => {
-                tracing::info!(cat = "extras", by, "an install of Demucs was asked for");
-                self.follow_install(service, by).await;
-            }
-            kk::InstallAnswer::Running => {}
-        }
-        Ok(self.separator_now().await?.into())
-    }
-
-    async fn remove_karaoke_separator(&self, caller: Caller) -> Outcome<KaraokeSeparator> {
-        let by = caller.viewer()?.account.id;
+    async fn get_karaoke_status(&self, _: Caller) -> Outcome<KaraokeStatus> {
         let service = self.karaoke_now().await?;
-        service.remove_separator().await.map_err(karaoke_problem)?;
-        tracing::info!(cat = "extras", by, "the installed separator was removed");
-        Ok(self.separator_now().await?.into())
-    }
-
-    async fn get_karaoke_status(&self, _: Caller, query: GetKaraokeStatusQuery) -> Outcome<KaraokeStatus> {
-        let service = self.karaoke_now().await?;
-        let s = service.status(query.look.unwrap_or(false)).await.map_err(karaoke_problem)?;
+        let s = service.status().await.map_err(karaoke_problem)?;
         Ok(KaraokeStatus {
-            separator: KaraokeFound {
-                available: s.separator.available,
-                name: s.separator.name,
-                version: s.separator.version,
-                source: s.separator.source.map(word).unwrap_or_default(),
-                usable: s.separator.usable,
-            },
             approximate: s.approximate,
             machine: s.machine.into(),
             auto: word(s.auto),
             cache_mb: count(s.cache_mb),
             used_bytes: count(s.used_bytes),
             songs: i32::try_from(s.songs).unwrap_or(i32::MAX),
+            ways: s.ways.into_iter().map(way_out).collect(),
         }
         .into())
     }

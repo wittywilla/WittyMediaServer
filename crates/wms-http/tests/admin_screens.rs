@@ -25,7 +25,9 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// Every page, by its id.
-const PAGES: [&str; 21] = [
+const PAGES: [&str; 23] = [
+    "admin/agents",
+    "admin/agents/new",
     "admin/settings",
     "admin/settings/general",
     "admin/settings/people",
@@ -621,4 +623,52 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
 
     let (status, said) = command(&server, &token, "admin.tasks.housekeeping", "admin/tasks", None, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{said}");
+}
+
+#[tokio::test]
+async fn custom_agents_are_added_ordered_and_removed_on_their_pages() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    page(&server, &token, "admin/agents/new").await;
+    let new = json!({"name": "", "url": "http://films.example.test/{title}", "enabled": true, "kind-movies": true});
+    let (status, answer) = command(&server, &token, "admin.agents.save", "admin/agents/new", None, new.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(serde_json::from_str::<Value>(&answer).unwrap()["errors"]["name"].is_string(), "{answer}");
+    for name in ["Film Club", "Film club!"] {
+        let mut form = new.clone();
+        form["name"] = name.into();
+        form["header"] = "X-Key: hidden-key".into();
+        page(&server, &token, "admin/agents/new").await;
+        let (status, answer) = command(&server, &token, "admin.agents.save", "admin/agents/new", None, form).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert!(answer.contains("admin%2Fagents"), "{answer}");
+    }
+    let (_, body) = page(&server, &token, "admin/agents").await;
+    assert!(body.contains("Film Club") && body.contains("admin%2Fagents%2Ffilm-club-2"), "{body}");
+    let (status, body) = page(&server, &token, "admin/agents/film-club-2").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("X-Key") && !body.contains("hidden-key"), "{body}");
+
+    // A change keeps the key; the second one is put first, then taken away.
+    let mut form = new.clone();
+    form["name"] = "Archive".into();
+    let on = "admin/agents/film-club-2";
+    let (status, answer) = command(&server, &token, "admin.agents.save", on, Some("film-club-2"), form).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let owner = server.sign_in("owner").await;
+    let names = async || {
+        let list = owner.list_metadata_agents().await.unwrap().agents;
+        assert!(list.iter().all(|a| a.header_name.as_deref() == Some("X-Key")));
+        list.into_iter().map(|a| a.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names().await, ["Film Club", "Archive"]);
+    page(&server, &token, on).await;
+    command(&server, &token, "admin.agents.first", on, None, json!({"id": "film-club-2"})).await;
+    assert_eq!(names().await, ["Archive", "Film Club"]);
+    page(&server, &token, on).await;
+    let (status, answer) =
+        command(&server, &token, "admin.agents.remove", on, None, json!({"id": "film-club-2"})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(names().await, ["Film Club"]);
+    assert_eq!(page(&server, &token, on).await.0, StatusCode::NOT_FOUND);
 }

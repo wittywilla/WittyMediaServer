@@ -4304,6 +4304,60 @@ export interface Track {
   url?: string
 }
 
+/** The kind of library an agent is asked for. */
+export type MetadataAgentKind = 'movies' | 'discs' | 'videos' | 'books' | (string & {})
+
+export interface MetadataAgent {
+  id: string
+  name: string
+  /** The address, with {title}, {year} and {type} where those go. */
+  url: string
+  /** The name of the header its key goes in, when it has one. The key itself is never shown. */
+  headerName?: string
+  kinds: MetadataAgentKind[]
+  enabled: boolean
+}
+
+export interface MetadataAgentList {
+  agents: MetadataAgent[]
+}
+
+export interface MetadataAgentInput {
+  /** Lower case letters, digits and hyphens. */
+  id: string
+  name: string
+  url: string
+  /** A header with its key, as "Name: value". Left out keeps the saved one, as long as the address stays on the same host; empty takes it away. */
+  header?: string
+  kinds: MetadataAgentKind[]
+  enabled: boolean
+}
+
+export interface MetadataAgentsInput {
+  agents: MetadataAgentInput[]
+}
+
+export interface MetadataAgentTest {
+  agent: MetadataAgentInput
+  title: string
+  year?: number
+  kind?: MetadataAgentKind
+}
+
+export interface MetadataAgentFinding {
+  title: string
+  year?: number
+  overview?: string
+  tagline?: string
+  genres: string[]
+  rating?: number
+  contentRating?: string
+  studio?: string
+  runtimeMinutes?: number
+  /** Whether it has a poster for it. */
+  picture: boolean
+}
+
 export type MetadataProvider = 'tmdb' | 'tvdb' | (string & {})
 
 export interface ProviderKey {
@@ -5177,6 +5231,12 @@ export interface ServerInfo {
   version?: string
   /** True until the first account exists. */
   setupRequired: boolean
+  /** True when making the first account from here takes the code the server shows at its own computer. Left out otherwise. */
+  setupCodeRequired?: boolean
+  /** True when this very connection crosses the internet without encryption, so a sign-in page warns before a password is typed. Left out otherwise. */
+  unencrypted?: boolean
+  /** True while the server lets the internet in without encryption, for its administrators to see on every page. Left out otherwise, and for everyone else. */
+  openUnencrypted?: boolean
   /** The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own. */
   uiLanguage: string
   /** True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise. */
@@ -6696,6 +6756,20 @@ export const LIMITS = {
   },
   PlaybackRate: {
     ratePercent: { minimum: 1, maximum: 10000 },
+  },
+  MetadataAgentInput: {
+    id: { minLength: 1, maxLength: 40 },
+    name: { minLength: 1, maxLength: 60 },
+    url: { minLength: 1, maxLength: 2000 },
+    header: { maxLength: 2048 },
+    kinds: { maxItems: 10 },
+  },
+  MetadataAgentsInput: {
+    agents: { maxItems: 20 },
+  },
+  MetadataAgentTest: {
+    title: { minLength: 1, maxLength: 200 },
+    year: { minimum: 1800, maximum: 3000 },
   },
   ProviderKey: {
     key: { minLength: 1, maxLength: 2048 },
@@ -8699,6 +8773,15 @@ export const getSpeedTest = (http: Http, query?: GetSpeedTestQuery, options?: Op
 
 /** Check a metadata provider's key before it is saved. The key is not kept. */
 export const testMetadataKey = (http: Http, body: ProviderKey, options?: Options): Promise<ProviderCheck> => http.json('POST', '/metadata/test', body, options)
+
+/** The owner's own web services that are asked about titles, in the order they're asked. */
+export const listMetadataAgents = (http: Http, options?: Options): Promise<MetadataAgentList> => http.json('GET', '/agents', undefined, options)
+
+/** Save the whole list of agents, in the order they're asked. */
+export const setMetadataAgents = (http: Http, body: MetadataAgentsInput, options?: Options): Promise<MetadataAgentList> => http.json('PUT', '/agents', body, options)
+
+/** Ask an agent about one title, before or after it is saved. Nothing is kept. */
+export const testMetadataAgent = (http: Http, body: MetadataAgentTest, options?: Options): Promise<MetadataAgentFinding> => http.json('POST', '/agents/test', body, options)
 
 /** The play queue of this sign-in. */
 export const getQueue = (http: Http, options?: Options): Promise<Queue> => http.json('GET', '/queue', undefined, options)

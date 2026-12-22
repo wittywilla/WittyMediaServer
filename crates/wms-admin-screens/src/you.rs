@@ -574,7 +574,9 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
             // one kind of title: here it can only be another.
             rows.retain(|row| !row.id.starts_with("unrated"));
             for control in rows.iter_mut().filter_map(|row| row.control.as_mut()) {
-                if control.name.starts_with("kind-") && control.value != "same" {
+                if control.name.starts_with("kind-")
+                    && control.value.as_ref().and_then(serde_json::Value::as_str) != Some("same")
+                {
                     control.options.retain(|choice| choice.value != "same");
                 }
             }

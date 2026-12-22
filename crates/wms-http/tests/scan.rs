@@ -560,6 +560,141 @@ async fn listings_networks_and_listening_answer_as_the_old_server_did() {
 }
 
 #[tokio::test]
+async fn a_scan_asks_the_owners_own_agents() {
+    let list = wms_metadata::FixtureFetch::new().status("Kite", 404, "{}").json(
+        "films.example.test",
+        serde_json::json!({"id": "7", "title": "Paper Lantern", "year": 2011, "overview": "From the club's list."}),
+    );
+    let server = Server::start_describing(list).await;
+    let owner = server.sign_in("owner").await;
+    let agent = MetadataAgentInput {
+        id: "club".into(),
+        name: "Film club".into(),
+        url: "http://films.example.test/find?t={title}&y={year}".into(),
+        header: None,
+        kinds: vec![MetadataAgentKind::Movies],
+        enabled: true,
+    };
+    owner.set_metadata_agents(&MetadataAgentsInput { agents: vec![agent] }).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let query = ListItemsQuery { library: Some(library), ..Default::default() };
+    let mut told = None;
+    for _ in 0..200 {
+        let page = owner.list_items(&query).await.unwrap();
+        told = page.items.iter().find(|i| i.title == "Paper Lantern").and_then(|i| i.overview.clone());
+        if told.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(told.as_deref(), Some("From the club's list."));
+}
+
+#[tokio::test]
+async fn listings_are_turned_on_once_accepted_and_asked_for_in_the_background() {
+    let providers =
+        serde_json::json!({"results": {"US": {"flatrate": [{"provider_id": 1, "provider_name": "Lantern Plus"}]}}});
+    let listed = wms_metadata::FixtureFetch::new()
+        .json("/movie/11/watch/providers", providers)
+        .json(
+            "/search/movie",
+            serde_json::json!({"results": [{"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01"}]}),
+        )
+        .json("/search/tv", serde_json::json!({"results": []}))
+        .json("/movie/11", serde_json::json!({"id": 11, "title": "The Paper Lantern", "release_date": "2011-05-01"}));
+    let server = Server::start_describing(listed).await;
+    let owner = server.sign_in("owner").await;
+    let key = SettingsChange { tmdb_key: Some("a-test-key".into_secret()), ..Default::default() };
+    owner.change_settings(&key).await.unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    films(&server, &owner, &folder.path().join("films")).await;
+
+    let off = owner.get_listings().await.unwrap();
+    let yes = ListingChoice { enabled: true, region: "us".into(), accepted: Some(off.statements.clone()) };
+    let on = owner.set_listings(&yes).await.unwrap();
+    assert!(on.enabled && on.region == "US" && !on.accepted.is_empty(), "{on:?}");
+    // A film found is matched after its scan, so it's asked about until it's listed.
+    let mut services = Vec::new();
+    for _ in 0..200 {
+        owner.refresh_listings().await.unwrap();
+        services = owner.get_listings().await.unwrap().services;
+        if !services.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(services.iter().map(|s| (s.name.as_str(), s.titles)).collect::<Vec<_>>(), [("Lantern Plus", 1)]);
+    // What was accepted stays accepted: another region, or off, asks for nothing more.
+    let there = ListingChoice { enabled: true, region: "NL".into(), accepted: None };
+    let moved = owner.set_listings(&there).await.unwrap();
+    assert!(moved.enabled && moved.region == "NL" && moved.services.is_empty(), "{moved:?}");
+    let none = ListingChoice { enabled: false, region: "NL".into(), accepted: None };
+    assert!(!owner.set_listings(&none).await.unwrap().enabled);
+}
+
+#[tokio::test]
+async fn nfo_files_are_gathered_and_spread_with_counts_and_a_report() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let kid = child(&server, &owner).await;
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path().join("films");
+    std::fs::create_dir_all(&dir).unwrap();
+    let nfo = dir.join("Paper Lantern (2011).nfo");
+    std::fs::write(&nfo, "<movie><title>The Paper Lantern</title><plot>A lamp.</plot></movie>").unwrap();
+    let library = films(&server, &owner, &dir).await;
+    let number: i64 = library.parse().unwrap();
+
+    let of_library = GetConvertCountsQuery { libraries: Some(library.clone()) };
+    assert_eq!(code(kid.get_convert_counts(&of_library).await), "forbidden");
+    let wrong = GetConvertCountsQuery { libraries: Some("one".into()) };
+    assert_eq!(code(owner.get_convert_counts(&wrong).await), "bad_libraries");
+    let before = owner.get_convert_counts(&of_library).await.unwrap();
+    assert_eq!((before.counts.titles, before.counts.with_nfo, before.counts.with_info), (2, 1, 0));
+    assert!(before.can_write && before.save_metadata);
+
+    let start = |direction: &str| ConvertStart {
+        direction: direction.into(),
+        libraries: Some(vec![number]),
+        subtitles: None,
+        retire: None,
+        format: Some("wittyinfo".into()),
+    };
+    assert_eq!(code(kid.convert_wittyinfo(&start("gather")).await), "forbidden");
+    assert_eq!(code(owner.convert_wittyinfo(&start("sideways")).await), "bad_direction");
+    let odd = ConvertStart { format: Some("zip".into()), ..start("gather") };
+    assert_eq!(code(owner.convert_wittyinfo(&odd).await), "bad_format");
+    let report = async |task: &str| {
+        for _ in 0..200 {
+            if let Ok(report) = owner.get_convert_report(&GetConvertReportQuery { task: task.into() }).await {
+                return report;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the conversion left no report");
+    };
+    let started = owner.convert_wittyinfo(&start("gather")).await.unwrap();
+    assert_eq!((started.libraries.as_slice(), started.format.as_str()), ([number].as_slice(), "wittyinfo"));
+    let gathered = report(&started.task).await;
+    assert_eq!((gathered.titles_converted, gathered.failed), (1, 0), "{gathered:?}");
+    assert!(dir.join("Paper Lantern (2011).wittyinfo").is_file());
+    assert_eq!(owner.get_convert_counts(&of_library).await.unwrap().counts.with_info, 1);
+
+    // And back out again, which writes beside the media: only with that turned on.
+    std::fs::remove_file(&nfo).unwrap();
+    let saving = |on| SettingsChange { save_metadata: Some(on), ..Default::default() };
+    owner.change_settings(&saving(false)).await.unwrap();
+    assert_eq!(code(owner.convert_wittyinfo(&start("spread")).await), "saving_off");
+    owner.change_settings(&saving(true)).await.unwrap();
+    let started = owner.convert_wittyinfo(&start("spread")).await.unwrap();
+    assert_eq!(report(&started.task).await.failed, 0);
+    assert!(std::fs::read_to_string(&nfo).unwrap().contains("The Paper Lantern"));
+    // A run that never was has no report.
+    assert_eq!(code(owner.get_convert_report(&GetConvertReportQuery { task: "999".into() }).await), "not_found");
+}
+
+#[tokio::test]
 async fn the_metadata_folder_is_written_in_the_background_and_read_back_as_no_change() {
     let server = Server::start_scanning().await;
     let owner = server.sign_in("owner").await;

@@ -1318,16 +1318,13 @@
     "covered-by": "RT4-175 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/wittyinfo/convert": {
-    "planned": "system: convert libraries to and from .wittyinfo",
-    "by": "RT4-162"
+    "covered-by": "RT4-162 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/wittyinfo/convert/counts": {
-    "planned": "system: what there is to convert",
-    "by": "RT4-163"
+    "covered-by": "RT4-163 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/wittyinfo/convert/report": {
-    "planned": "system: the report of a conversion",
-    "by": "RT4-164"
+    "covered-by": "RT4-164 + nfo_files_are_gathered_and_spread_with_counts_and_a_report, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/health/library": {
     "covered-by": "RT1-133 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
@@ -1359,8 +1356,7 @@
     "by": "RT2-037"
   },
   "route GET /api/status": {
-    "planned": "system: the public status",
-    "by": "RT4-056"
+    "covered-by": "RT4-056 + the_first_account_needs_the_code_from_elsewhere, crates/wms-http/tests/flows.rs"
   },
   "route GET /api/time": {
     "planned": "system: the server's clock",
@@ -1522,8 +1518,7 @@
     "by": "SET-143"
   },
   "setting agents": {
-    "planned": "system: custom metadata agents",
-    "by": "SET-186"
+    "covered-by": "SET-186 + custom_agents_are_checked_tried_and_kept_with_their_keys_unseen, crates/wms-http/tests/providers.rs"
   },
   "flag wittymediaserver doctor --help": {
     "covered-by": "clap's help + every_command_explains_itself, crates/wms-server/tests/cli.rs"
@@ -2372,8 +2367,7 @@
     "differs": "the accepted version is kept with the listings"
   },
   "setting listingsConsentAt": {
-    "planned": "library: when the listings consent was given",
-    "by": "SET-174"
+    "covered-by": "SET-174 + listings_are_turned_on_once_accepted_and_asked_for_in_the_background, crates/wms-http/tests/scan.rs"
   },
   "setting listingsRegion": {
     "covered-by": "setListings PUT /api/v2/listings/settings, region + crates/wms-library/tests/describe.rs: listings_are_off_until_accepted",

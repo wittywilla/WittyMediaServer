@@ -3,6 +3,8 @@
 
 //! Converting a library between what lies beside the media and `.wittyinfo` files (RT4-162 to RT4-164).
 
+use std::sync::{Arc, PoisonError};
+
 use axum::http::StatusCode;
 use witty_client_api::types as api;
 use wms_api::Problem;
@@ -10,10 +12,32 @@ use wms_core::{LibraryKind, TaskSpec, Unfinished};
 use wms_library::{ConvertOptions, ConvertReport, StopFlag};
 
 use super::{library_problem, problem};
-use crate::App;
+use crate::{App, scan::Formats};
 
 fn int(n: i64) -> i64 {
     n.max(0)
+}
+
+/// The formats a run converts, taken until it ends.
+struct Taken(Arc<Formats>, Vec<&'static str>);
+
+impl Taken {
+    /// Takes the formats, or nothing when a run has one of them.
+    fn take(running: &Arc<Formats>, formats: &[&'static str]) -> Option<Taken> {
+        let mut now = running.lock().unwrap_or_else(PoisonError::into_inner);
+        if formats.iter().any(|f| now.contains(f)) {
+            return None;
+        }
+        now.extend(formats);
+        Some(Taken(Arc::clone(running), formats.to_vec()))
+    }
+}
+
+impl Drop for Taken {
+    fn drop(&mut self) {
+        let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        now.retain(|f| !self.1.contains(f));
+    }
 }
 
 impl App {
@@ -133,6 +157,18 @@ impl App {
         }
         let ids = self.convert_libraries(body.libraries).await?;
         let sources = self.scan.sources().await.map_err(problem)?;
+        let wanted: &[&'static str] = match format.as_deref() {
+            Some("wittyinfo") => &["wittyinfo"],
+            Some(_) => &["wittyaudio"],
+            None => &["wittyinfo", "wittyaudio"],
+        };
+        let taken = Taken::take(&self.scan.shared.work.formats, wanted).ok_or_else(|| {
+            Problem::new(
+                StatusCode::CONFLICT,
+                "converting",
+                "A conversion of these files is running. Wait until it's done.",
+            )
+        })?;
         let options = ConvertOptions {
             subtitles: body.subtitles.unwrap_or(false),
             retire: body.retire.unwrap_or(false),
@@ -154,6 +190,7 @@ impl App {
         let task = self
             .core
             .start_task(TaskSpec { by: Some(by), ..TaskSpec::new("convert", title) }, move |progress| async move {
+                let _taken = taken;
                 let told = |done: usize, total: usize, _what: &str| {
                     if progress.check().is_err() {
                         stop.stop();
@@ -192,5 +229,22 @@ impl App {
             }
         });
         Ok(api::ConvertStarted { task: id.to_string(), libraries: ids, format: format.unwrap_or_default() })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_format_is_converted_by_one_run_at_a_time() {
+        let running = Arc::new(Formats::default());
+        let info = Taken::take(&running, &["wittyinfo"]);
+        assert!(info.is_some());
+        assert!(Taken::take(&running, &["wittyinfo", "wittyaudio"]).is_none(), "one of the two is taken");
+        let audio = Taken::take(&running, &["wittyaudio"]);
+        assert!(audio.is_some(), "the refused run took nothing");
+        drop((info, audio));
+        assert!(Taken::take(&running, &["wittyinfo", "wittyaudio"]).is_some());
     }
 }

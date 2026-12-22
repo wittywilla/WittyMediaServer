@@ -17,6 +17,7 @@
 //! and [`People`]): `you/account`, `you/devices`, `you/playing`, `you/notifications`, `profiles/all` and `profiles/<id>`.
 
 mod after_update;
+mod agents;
 mod backend;
 mod backup;
 mod connect;
@@ -172,6 +173,10 @@ impl Pages for Admin {
             let Some(rest) = id.strip_prefix(PREFIX) else { return Ok(None) };
             let backend = self.backend.as_ref();
             Ok(match rest {
+                "agents" => agents::page(backend, ask, None).await,
+                other if other.starts_with("agents/") => {
+                    agents::page(backend, ask, Some(&other["agents/".len()..])).await
+                }
                 "backup" => Some(backup::page(backend, ask).await),
                 "logs" => Some(logs::page(backend, ask).await),
                 other if other.starts_with("logs/") => logs::follow(backend, ask, &other["logs/".len()..]).await,
@@ -209,6 +214,7 @@ impl Source for Admin {
             let listing = match kind.as_str() {
                 "server.confirmFields" => Ok(confirm_items(ask).into()),
                 "server.settings" => settings::items(backend, ask, source).await,
+                k if k.starts_with("server.agent") => agents::items(backend, ask, k, source).await,
                 k if k.starts_with("server.backup") => backup::items(backend, ask, k, source).await,
                 k if k.starts_with("server.log") => logs::items(backend, ask, k, source).await,
                 k if k.starts_with("server.health") => health::items(backend, ask, k, source).await,

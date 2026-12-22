@@ -18,6 +18,9 @@ use wms_pictures::ImageCache;
 
 use crate::internet::LogoService;
 
+/// Formats of the files beside the media, by name.
+pub(crate) type Formats = Mutex<std::collections::HashSet<&'static str>>;
+
 /// What runs in the background after a scan, and what is being run now.
 #[derive(Default)]
 pub(crate) struct Work {
@@ -33,6 +36,10 @@ pub(crate) struct Work {
     suggesting: Mutex<Suggesting>,
     /// Whether the services are being asked which titles they list.
     pub(crate) listing: AtomicBool,
+    /// The formats being converted to or from now, one run each.
+    pub(crate) formats: Arc<Formats>,
+    /// What custom agents answered a moment ago.
+    agent_answers: wms_metadata::agents::AgentAnswers,
     /// A round of matching songs with music videos is waiting its turn: one waiting round sees every scan.
     music_queued: AtomicBool,
     /// One round of matching at a time.
@@ -354,8 +361,10 @@ impl Shared {
         config.rating_country = settings.rating_country.to_owned();
         config.tmdb_key = keys.tmdb.map(Secret::new);
         config.tvdb = keys.tvdb.map(|key| (Secret::new(key), Secret::new(keys.tvdb_pin.unwrap_or_default())));
-        let meta =
-            wms_metadata::Sources::new(config, Arc::clone(&self.fetch)).with_watch_store(self.library.watch_store());
+        config.agents = wms_metadata::agents::parse_agents(&self.core.metadata_agents().await?);
+        let meta = wms_metadata::Sources::new(config, Arc::clone(&self.fetch))
+            .with_watch_store(self.library.watch_store())
+            .with_agent_answers(Arc::clone(&self.work.agent_answers));
         let meta = Arc::new(meta);
         let switches = DescribeSettings {
             save_metadata: settings.save_metadata,

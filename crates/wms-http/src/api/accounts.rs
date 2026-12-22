@@ -216,12 +216,18 @@ fn preferences(kept: &wms_core::Preferences) -> Result<Preferences, Problem> {
     serde_json::to_value(kept).and_then(serde_json::from_value).map_err(|e| Problem::internal(&e))
 }
 
+impl App {
+    /// Whether the first account can be made without the setup code: at the server's own computer, and on the home
+    /// network when the config file says so.
+    pub(super) fn sets_up_freely(&self, caller: &Caller) -> bool {
+        caller.origin.here || (self.setup_from_home && caller.origin.home)
+    }
+}
+
 impl AccountsApi for App {
     async fn create_first_account(&self, caller: Caller, body: FirstAccount) -> Outcome<SignedIn> {
         let code = body.setup_code.unwrap_or_default();
-        // At the server's own computer nobody needs it, and nor does the home network when the config file says so.
-        let trusted = caller.origin.here || (self.setup_from_home && caller.origin.home);
-        let code = (!trusted).then_some(code.as_str());
+        let code = (!self.sets_up_freely(&caller)).then_some(code.as_str());
         let password = text(body.password);
         let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin);
         Ok(signed_in(made.await.map_err(problem)?).into())

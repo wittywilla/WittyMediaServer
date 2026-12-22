@@ -16002,6 +16002,245 @@ impl Validate for Track {
     }
 }
 
+/// The kind of library an agent is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MetadataAgentKind {
+    /// `movies`
+    #[serde(rename = "movies")]
+    Movies,
+    /// `discs`
+    #[serde(rename = "discs")]
+    Discs,
+    /// `videos`
+    #[serde(rename = "videos")]
+    Videos,
+    /// `books`
+    #[serde(rename = "books")]
+    Books,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl MetadataAgentKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Movies => "movies",
+            Self::Discs => "discs",
+            Self::Videos => "videos",
+            Self::Books => "books",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for MetadataAgentKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of movies, discs, videos, books")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `MetadataAgent`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetadataAgent {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// The address, with {title}, {year} and {type} where those go.
+    pub url: String,
+    /// The name of the header its key goes in, when it has one. The key itself is never shown.
+    #[serde(rename = "headerName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_name: Option<String>,
+    /// `kinds`
+    pub kinds: Vec<MetadataAgentKind>,
+    /// `enabled`
+    pub enabled: bool,
+}
+
+impl Validate for MetadataAgent {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kinds;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetadataAgentList {
+    /// `agents`
+    pub agents: Vec<MetadataAgent>,
+}
+
+impl Validate for MetadataAgentList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.agents;
+        {
+            let at = &format!("{at}/agents");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetadataAgentInput {
+    /// Lower case letters, digits and hyphens.
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `url`
+    pub url: String,
+    /// A header with its key, as "Name: value". Left out keeps the saved one, as long as the address stays on the same host; empty takes it away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<Secret>,
+    /// `kinds`
+    pub kinds: Vec<MetadataAgentKind>,
+    /// `enabled`
+    pub enabled: bool,
+}
+
+impl Validate for MetadataAgentInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.id;
+        check::length(v, Some(1), Some(40), &format!("{at}/id"))?;
+
+        let v = &self.name;
+        check::length(v, Some(1), Some(60), &format!("{at}/name"))?;
+
+        let v = &self.url;
+        check::length(v, Some(1), Some(2000), &format!("{at}/url"))?;
+
+        if let Some(v) = &self.header {
+            check::length(v.expose(), None, Some(2048), &format!("{at}/header"))?;
+        }
+        let v = &self.kinds;
+        check::count(v.len(), None, Some(10), &format!("{at}/kinds"))?;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentsInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetadataAgentsInput {
+    /// `agents`
+    pub agents: Vec<MetadataAgentInput>,
+}
+
+impl Validate for MetadataAgentsInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.agents;
+        check::count(v.len(), None, Some(20), &format!("{at}/agents"))?;
+        {
+            let at = &format!("{at}/agents");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentTest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetadataAgentTest {
+    /// `agent`
+    pub agent: MetadataAgentInput,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// `kind`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<MetadataAgentKind>,
+}
+
+impl Validate for MetadataAgentTest {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.agent;
+        v.validate(&format!("{at}/agent"))?;
+
+        let v = &self.title;
+        check::length(v, Some(1), Some(200), &format!("{at}/title"))?;
+
+        if let Some(v) = &self.year {
+            check::range(i64::from(*v), Some(1800), Some(3000), &format!("{at}/year"))?;
+        }
+        if let Some(v) = &self.kind {
+            v.validate(&format!("{at}/kind"))?;
+        }
+        Ok(())
+    }
+}
+
+/// `MetadataAgentFinding`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetadataAgentFinding {
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// `overview`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overview: Option<String>,
+    /// `tagline`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tagline: Option<String>,
+    /// `genres`
+    pub genres: Vec<String>,
+    /// `rating`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f64>,
+    /// `contentRating`
+    #[serde(rename = "contentRating")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_rating: Option<String>,
+    /// `studio`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub studio: Option<String>,
+    /// `runtimeMinutes`
+    #[serde(rename = "runtimeMinutes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_minutes: Option<i32>,
+    /// Whether it has a poster for it.
+    pub picture: bool,
+}
+
+impl Validate for MetadataAgentFinding {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// `MetadataProvider`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MetadataProvider {
@@ -19114,6 +19353,17 @@ pub struct ServerInfo {
     /// True until the first account exists.
     #[serde(rename = "setupRequired")]
     pub setup_required: bool,
+    /// True when making the first account from here takes the code the server shows at its own computer. Left out otherwise.
+    #[serde(rename = "setupCodeRequired")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup_code_required: Option<bool>,
+    /// True when this very connection crosses the internet without encryption, so a sign-in page warns before a password is typed. Left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unencrypted: Option<bool>,
+    /// True while the server lets the internet in without encryption, for its administrators to see on every page. Left out otherwise, and for everyone else.
+    #[serde(rename = "openUnencrypted")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_unencrypted: Option<bool>,
     /// The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device's own.
     #[serde(rename = "uiLanguage")]
     pub ui_language: String,

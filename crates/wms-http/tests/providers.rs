@@ -104,3 +104,87 @@ async fn a_provider_key_is_tried_before_it_is_saved() {
     let asked = adult.test_metadata_key(&ask(MetadataProvider::Tmdb, "good", None)).await;
     assert!(matches!(asked, Err(Error::Problem(p)) if p.code == "forbidden"));
 }
+
+/// A film list that knows one film, and answers only with its key.
+async fn film_list() -> String {
+    let find = |headers: http::HeaderMap, RawQuery(q): RawQuery| async move {
+        let key = headers.get("x-key").map(|v| v.to_str().unwrap().to_owned());
+        match (key.as_deref(), q.as_deref()) {
+            (Some("good"), Some("t=Paper+Lantern&y=2011&k=movie")) => (
+                StatusCode::OK,
+                r#"{"title":"The Paper Lantern","year":2011,"genres":["Drama"],"poster":"http://x.test/p.jpg"}"#,
+            ),
+            (Some("good"), _) => (StatusCode::NOT_FOUND, "{}"),
+            _ => (StatusCode::UNAUTHORIZED, "{}"),
+        }
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().route("/find", routing::get(find));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    address
+}
+
+#[tokio::test]
+async fn custom_agents_are_checked_tried_and_kept_with_their_keys_unseen() {
+    let list = film_list().await;
+    let client = wms_net::Client::new(wms_net::Options::new("test")).unwrap();
+    let server = Server::start_metadata(Arc::new(Local(client)), Urls::default()).await;
+    let owner = server.owner().await;
+    assert!(owner.list_metadata_agents().await.unwrap().agents.is_empty());
+    let agent = |id: &str, header: Option<&str>| MetadataAgentInput {
+        id: id.into(),
+        name: "Film club".into(),
+        url: format!("{list}/find?t={{title}}&y={{year}}&k={{type}}"),
+        header: header.map(IntoSecret::into_secret),
+        kinds: vec![MetadataAgentKind::Movies],
+        enabled: true,
+    };
+    let test = |agent, title: &str| MetadataAgentTest { agent, title: title.into(), year: Some(2011), kind: None };
+    let code = |e: Error| match e {
+        Error::Problem(p) => (p.code, p.errors.into_iter().map(|e| e.field).collect::<Vec<_>>()),
+        other => panic!("{other:?}"),
+    };
+
+    // Tried before it is saved.
+    let found = owner.test_metadata_agent(&test(agent("club", Some("X-Key: good")), "Paper Lantern")).await.unwrap();
+    assert_eq!((found.title.as_str(), found.year, found.picture), ("The Paper Lantern", Some(2011), true));
+    let nothing = owner.test_metadata_agent(&test(agent("club", Some("X-Key: good")), "Kite Flyers")).await;
+    assert_eq!(code(nothing.unwrap_err()).0, "nothing_found");
+    let refused = owner.test_metadata_agent(&test(agent("club", Some("X-Key: bad")), "Paper Lantern")).await;
+    assert_eq!(code(refused.unwrap_err()).0, "agent_failed");
+
+    // Saved with its key, which is never shown, and used again when it isn't given.
+    let two = MetadataAgentsInput { agents: vec![agent("club", Some("X-Key: good")), agent("other", None)] };
+    let kept = owner.set_metadata_agents(&two).await.unwrap().agents;
+    assert_eq!(kept[0].header_name.as_deref(), Some("X-Key"));
+    assert_eq!(kept[1].header_name, None);
+    assert!(!serde_json::to_string(&owner.list_metadata_agents().await.unwrap()).unwrap().contains("good"));
+    owner.test_metadata_agent(&test(agent("club", None), "Paper Lantern")).await.unwrap();
+    // The key stays with the host it was given for.
+    let elsewhere = MetadataAgentInput { url: "http://elsewhere.test/{title}".into(), ..agent("club", None) };
+    let moved = owner.set_metadata_agents(&MetadataAgentsInput { agents: vec![elsewhere.clone()] }).await;
+    assert_eq!(code(moved.unwrap_err()).1, ["/agents/0/header"]);
+    let tried = owner.test_metadata_agent(&test(elsewhere, "Paper Lantern")).await;
+    assert_eq!(code(tried.unwrap_err()).1, ["/agent/header"]);
+
+    // What can't be used is said where it is.
+    for (wrong, field) in [
+        (MetadataAgentInput { url: format!("{list}/find"), ..agent("a", None) }, "/agents/0/url"),
+        (MetadataAgentInput { kinds: Vec::new(), ..agent("a", None) }, "/agents/0/kinds"),
+        (MetadataAgentInput { id: "Not One".into(), ..agent("a", None) }, "/agents/0/id"),
+        (agent("a", Some("no colon")), "/agents/0/header"),
+    ] {
+        let refused = owner.set_metadata_agents(&MetadataAgentsInput { agents: vec![wrong] }).await;
+        assert_eq!(code(refused.unwrap_err()).1, [field]);
+    }
+    let twins = MetadataAgentsInput { agents: vec![agent("a", None), agent("a", None)] };
+    assert_eq!(code(owner.set_metadata_agents(&twins).await.unwrap_err()).1, ["/agents/1/id"]);
+    assert_eq!(owner.list_metadata_agents().await.unwrap().agents.len(), 2, "a refused list changes nothing");
+
+    let new =
+        NewAccount { name: "adult".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&new).await.unwrap();
+    let adult = server.sign_in("adult").await;
+    assert_eq!(code(adult.list_metadata_agents().await.unwrap_err()).0, "forbidden");
+}

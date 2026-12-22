@@ -40,7 +40,7 @@ export function useVideoState(video: React.RefObject<HTMLVideoElement | null>, c
 }
 
 // Something open over the picture keeps the controls up: a menu or panel would fade away under the pointer.
-const OVER_PICTURE = '.dp-picker, .dp-remote, .dp-remote-bar, .dp-seek.scrubbing'
+const OVER_PICTURE = '.dp-picker, .dp-remote, .dp-remote-bar, .pb-pop, .pb-scenes, .pb-scrubbing'
 
 /**
  * Hides the controls after `ms` without activity (0 or less: never): the class goes on the element itself. Pointer, touch

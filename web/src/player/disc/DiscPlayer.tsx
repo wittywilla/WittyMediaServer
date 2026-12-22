@@ -993,7 +993,6 @@ export default function DiscPlayer(props: DiscPlayerProps) {
       detail: [a.codec?.toUpperCase(), channelsText(a.channels)].filter(Boolean).join(' · '),
       active: a.n === title.audioStream,
     }))
-    if (k === 'speed') return SPEEDS.map((x, i) => ({ id: i, title: x === 1 ? t('Normal') : `${x}×`, active: x === speed }))
     if (k === 'subtitle') return [
       { id: -1, title: t('Off'), sub: title.forcedStream >= 0 ? (prefs.forcedSubs ? t('Forced captions still show (turn them off in viewing settings)') : t('Forced captions are off too')) : undefined, active: title.subtitleStream < 0 },
       ...title.subtitles.map((s) => ({ id: s.n, title: langName(s.language), sub: s.purpose || undefined, active: s.n === title.subtitleStream })),
@@ -1005,13 +1004,12 @@ export default function DiscPlayer(props: DiscPlayerProps) {
   const pickerText: Record<PickKind, { heading: string; hint?: string }> = {
     audio: { heading: t('Audio & language'), hint: t('Changes what you hear. Playback continues from the same moment.') },
     subtitle: { heading: t('Subtitles') },
-    speed: { heading: t('Speed') },
     angle: {
       heading: t('Video version'),
       hint: t('Angles switch the picture, not the sound. Discs use them for alternate camera views or for on-screen text in other languages. Your choice is remembered for this disc.'),
     },
   }
-  const pick = (k: PickKind, id: number) => (k === 'audio' ? switchAudio(id) : k === 'subtitle' ? switchSub(id) : k === 'speed' ? setSpeed(SPEEDS[id]) : switchAngle(id))
+  const pick = (k: PickKind, id: number) => (k === 'audio' ? switchAudio(id) : k === 'subtitle' ? switchSub(id) : switchAngle(id))
   const objectFit = fill ? 'cover' : 'contain'
   const play = filmTitle(main)
   const headerSub = pres?.kind === 'title'
@@ -1134,7 +1132,10 @@ export default function DiscPlayer(props: DiscPlayerProps) {
               chapterPic={title ? (n) => chapterPicUrl(base, item, title.ttn, n) : undefined}
               onPrev={() => seekChapter(-1)} onNext={() => seekChapter(1)} onTogglePlay={togglePlay}
               audio={title?.audio.length || 0} subtitles={title?.subtitles.length || 0} angles={title?.angles || 1} onPick={setPicker}
-              showSpeed={!locked('seek')} showSeek={prefs.seekBar && !locked('seek')} showChapterMarks={prefs.chapterMarks}
+              seekLocked={locked('seek') || locked('chapter')} skipLocked={locked('skip')}
+              onVolume={(volume, muted) => { for (const media of [video.current, audio.current]) if (media) { media.volume = volume; media.muted = muted } }}
+              speed={locked('seek') ? undefined : { now: speed, all: SPEEDS, pick: setSpeed }} onTitleMenu={titleMenu}
+              showSeek={prefs.seekBar && !locked('seek')} showChapterMarks={prefs.chapterMarks}
               remoteOn={remoteOn} onRemote={() => setRemote(!remoteOn)} onFullscreen={() => toggleFullscreen(root.current)} />
           )}
           {pres?.kind !== 'title' && (

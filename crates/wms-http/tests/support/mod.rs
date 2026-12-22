@@ -307,7 +307,8 @@ impl Server {
         } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command);
+        let modules =
+            wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command, false);
         let modules = modules.await.unwrap();
         let after = wms_modules::AfterUpdate::look(modules.clone()).await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
@@ -315,7 +316,13 @@ impl Server {
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        let here = wms_core::Origin {
+            address: std::net::Ipv4Addr::LOCALHOST.into(),
+            here: true,
+            home: true,
+            secure: false,
+            proxied: false,
+        };
         if scanning {
             core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
         }

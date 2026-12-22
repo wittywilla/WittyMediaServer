@@ -8,7 +8,7 @@ import { t } from '../../i18n'
 import { IconDevices, IconTv } from '../../icons'
 import { Button } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
-import { getQueue, sendRemoteCommand, type RemoteCommand, type RemoteDevice } from '../api/client.generated'
+import { getItem, getQueue, listItems, sendRemoteCommand, type RemoteCommand, type RemoteDevice } from '../api/client.generated'
 import { playPath } from '../player/media'
 import { useSession } from '../session'
 import { Failed } from '../api/http'
@@ -16,7 +16,7 @@ import { LoadFailed, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import DeviceRemote from './DeviceRemote'
 import { useRemote, type Handed } from './RemoteProvider'
-import { handOver, placeNow, plays } from './rules'
+import { handOver, placeNow, plays, seasonRest } from './rules'
 import { useDevices } from './useDevices'
 import './remote.css'
 
@@ -60,12 +60,19 @@ export function DeviceList({ handed, onDone }: { handed?: Handed; onDone?: () =>
   const send = (d: RemoteDevice) => async (command: RemoteCommand) => {
     try { await sendRemoteCommand(http, d.id, command); setProblem(null); return true } catch (e) { refused(d, e); return false }
   }
+  const rest = async (id: string) => {
+    const item = await getItem(http, id)
+    if (item.kind !== 'episode' || !item.parentId) return undefined
+    return seasonRest((await listItems(http, { parent: item.parentId, limit: 500 })).items, id, queueItems)
+  }
   const give = async (d: RemoteDevice) => {
     if (!handed || busy) return
     setBusy(d.id)
     // The whole queue goes along: the one another device sent here, else this sign-in's own queue while the title is what it plays.
     let queue = handed.queue ?? device?.queueOf(handed.item)
     if (!queue) queue = await getQueue(http).then((q) => handOver(q, handed.item, queueItems), () => undefined)
+    // An episode on its own takes the rest of its season along.
+    if (!queue && handed.kind === 'video') queue = await rest(handed.item).catch(() => undefined)
     const ok = await send(d)({ type: 'play', ...(queue ?? { itemId: handed.item }), ...handed.now?.() })
     setBusy('')
     if (!ok) return

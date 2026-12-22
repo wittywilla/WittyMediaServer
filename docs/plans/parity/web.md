@@ -67,7 +67,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-057 | `GET /show/:id` (show page) | desktop and phone layouts; a gone show shows “This show isn’t available” with Back to home; other errors show their message | web/src/pages/ShowPage.tsx:28-51 | none | web | server draws it | WMS#1100 web `npm run test:screens`: detail-show, detail-show-tv |
 | WEB-058 | Show page | shown when a next episode exists; phone and desktop | web/src/pages/ShowPage.tsx:90-99 | none | web | server draws it |  |
 | WEB-059 | Show page | phone and desktop | web/src/pages/ShowPage.tsx:93,101 | none | web | server draws it |  |
-| WEB-060 | Show page | Play On (send the next episode and its queue to another device) | phone: icon button; desktop: labelled button; shown when a next episode exists | web/src/pages/ShowPage.tsx:94,102 | web | written in part, untested |  |
+| WEB-060 | Show page | Play On (send the next episode and its queue to another device) | phone: icon button; desktop: labelled button; shown when a next episode exists | web/src/pages/ShowPage.tsx:94,102 | web | written, untested |  |
 | WEB-061 | Show page | phone, admins only | web/src/pages/ShowPage.tsx:95,108-117 | none | web | written, untested |  |
 | WEB-062 | Show page (admin) | admins only; desktop button or More sheet | web/src/pages/ShowPage.tsx:103,112,157 | none | web | written, untested |  |
 | WEB-063 | Show page (admin) | admins only; desktop button or More sheet | web/src/pages/ShowPage.tsx:104,111,156 | none | web | written, untested |  |
@@ -469,7 +469,7 @@ Covers web/src/App.tsx (router and shell routes), web/src/pages/ (home, library 
 | WEB-459 | Settings, Playback and discs (`/settings/playback`) | viewers pick a speed in every player; voices keep their pitch | web/src/pages/settings/Playback.tsx:26-29 | none | web | written, untested |  |
 | WEB-460 | Playback | the default for every show; a show can change it on its own page | web/src/pages/settings/Playback.tsx:31-34 | none | web | written, untested |  |
 | WEB-461 | Playback | Robust keeps playback smooth by measuring the viewer’s connection (`remoteStreaming`) | web/src/pages/settings/Playback.tsx:41,55-58 | none | web | written, untested |  |
-| WEB-462 | Playback | saved in this browser only; wins over the server’s choice | web/src/pages/settings/Playback.tsx:59-61 | none | web | todo |  |
+| WEB-462 | Playback | saved in this browser only; wins over the server’s choice | web/src/pages/settings/Playback.tsx:59-61 | none | web | written, untested |  |
 | WEB-463 | Playback | Save changes (SaveBar) | web/src/pages/settings/Playback.tsx (SaveBar) | none | web | written, untested |  |
 | WEB-464 | Settings, Video quality (`/settings/quality`; the picture size and data rate films, episodes, discs, live TV and WittyTV channels play at) | saved to the account (`PUT /api/me/streaming`); “Saved” or the error reloads | web/src/pages/settings/StreamQuality.tsx:30-41,48-62,65-72 | none | web | done | WMS#1251 web `npm run test:app`: video quality is chosen for the account and for this device; sent with every request to play (quality.test.mjs) |
 | WEB-465 | Video quality | saved in this browser only; the player’s Quality menu changes these | web/src/pages/settings/StreamQuality.tsx:74-80 | none | web | done | WMS#1251 web `npm run test:app`: video quality is chosen for the account and for this device; the player’s Quality tab changes it |

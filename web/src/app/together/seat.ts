@@ -19,12 +19,12 @@ export const keptRoom = () => read(ROOM)
 export const keptCode = () => read(CODE)
 export const keepRoom = (id: string, code = '') => { write(ROOM, id); write(CODE, code) }
 
-// A room just joined, on its way to the page at its own address. `held`: it was joined by itself (a reload), so it waits
-// for a press before it sounds.
-// Only for a moment: coming back to the address later takes a press again, so nothing sounds by itself.
-let handed: { room: SyncRoom; held: boolean; at: number } | null = null
-export const handOn = (room: SyncRoom, held = false) => { handed = { room, held, at: Date.now() } }
-export const taken = (code: string): { room: SyncRoom; held: boolean } | null => (handed && handed.room.code === code && Date.now() - handed.at < 2_000 ? handed : null)
+// The party the app's player is on: set on joining, gone when its player goes. It outlives the party page, so the page
+// at the party's address finds it again. `held`: joined by itself (a reload), so it waits for a press before it sounds.
+export type Seated = { room: SyncRoom; held: boolean }
+let live: Seated | null = null
+export const seated = () => live
+export const seat = (s: Seated | null) => { live = s }
 
 /** Asks the app-wide invitations to look again now, after something here changed them. */
 export const PARTY_CHANGED = 'wms-party-changed'

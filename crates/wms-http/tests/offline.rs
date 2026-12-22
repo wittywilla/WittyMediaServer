@@ -382,3 +382,167 @@ async fn a_copy_being_made_is_stopped_and_thrown_away_when_nobody_may_keep_it() 
     assert_eq!(offline_files(&s), Vec::<String>::new());
     assert_eq!(code(kid.keep_offline(&item, &KeepOffline { quality: "480p".into() }).await), "feature_off");
 }
+
+/// A song, an audiobook chapter or a podcast episode: a title of a sound library with one file.
+struct Sound {
+    server: Server,
+    tools: Tools,
+    item: i64,
+    folder: tempfile::TempDir,
+}
+
+/// Eight seconds of noise (so that an encoder spends what it is given), tagged, made as `args` say.
+async fn sound(kind: &'static str, name: &str, args: &[&str]) -> Option<Sound> {
+    let tools = Tools::locate(Locate::from_env()).await.ok()?;
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join(name);
+    // Two chapters, for what asks for them by the name CHAPTERS.
+    let chapters = folder.path().join("chapters.txt");
+    let chapter = |from, to| format!("[CHAPTER]\nTIMEBASE=1/1000\nSTART={from}\nEND={to}\ntitle=Part\n");
+    std::fs::write(&chapters, format!(";FFMETADATA1\n{}{}", chapter(0, 4000), chapter(4000, 8000))).unwrap();
+    let chapters = chapters.to_string_lossy().into_owned();
+    let made = std::process::Command::new(&tools.ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i", "anoisesrc=duration=8:sample_rate=44100:amplitude=0.3"])
+        .args(args.iter().map(|a| if *a == "CHAPTERS" { chapters.as_str() } else { a }))
+        .args(["-metadata", "title=Lantern", "-metadata", "artist=Paper Band", "-y"])
+        .arg(&source)
+        .status()
+        .ok()?;
+    assert!(made.success(), "{name}");
+    let server = Server::start_describing_with(wms_metadata::FixtureFetch::new(), Some(tools.clone())).await;
+    let path = source.to_string_lossy().into_owned();
+    let size = std::fs::metadata(&source).unwrap().len() as i64;
+    let item = server
+        .db
+        .write(move |tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Sound', ?1, 0)", [kind])?;
+            tx.execute(
+                "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, runtime_ms, added_at, updated_at)
+                 VALUES (1, 'track', 'lantern', 'Lantern', 'lantern', 0, 8000, 0, 0)",
+                [],
+            )?;
+            let id = tx.last_insert_rowid();
+            tx.execute(
+                "INSERT INTO media_files (item_id, part, path, size, modified) VALUES (?1, 0, ?2, ?3, 0)",
+                wms_db::rusqlite::params![id, path, size],
+            )?;
+            Ok::<_, wms_db::Error>(id)
+        })
+        .await
+        .unwrap();
+    Some(Sound { server, tools, item, folder })
+}
+
+impl Sound {
+    /// Every size on offer is made and is sound only. Gives the smaller sizes: their names, and what was made.
+    async fn copies(&self) -> Vec<(String, wms_media::MediaInfo)> {
+        let owner = self.server.sign_in("owner").await;
+        let token = self.server.token("owner").await;
+        let auth = format!("Bearer {}", token.expose());
+        let item = self.item.to_string();
+        let sizes = owner.get_offline_sizes(&item).await.unwrap().sizes;
+        assert_eq!(sizes[0].quality, "original");
+        let mut out = Vec::new();
+        for size in &sizes[1..] {
+            let copy = ready(&owner, &item, &size.quality).await;
+            let got = self.server.send_bytes("GET", &copy.url.unwrap(), &[("authorization", &auth)]).await;
+            assert_eq!(got.1["content-type"], "audio/mp4");
+            let made = self.folder.path().join(format!("{}.m4a", size.quality));
+            std::fs::write(&made, &got.2).unwrap();
+            let info = self.tools.probe(&made).await.unwrap();
+            assert!(info.video().is_none(), "{}: a picture that moves", size.quality);
+            assert_eq!(info.audio().map(|a| a.codec.as_str()).collect::<Vec<_>>(), ["aac"]);
+            // The estimate is what the rate comes to, and the copy is near it.
+            let kbps = u64::from(size.max_bitrate_kbps.unwrap().unsigned_abs());
+            assert_eq!(size.bytes, i64::try_from(kbps * 1000).unwrap(), "{size:?}");
+            let real = got.2.len() as f64;
+            assert!(real < size.bytes as f64 * 1.15 + 4096.0, "{size:?}: {real}");
+            out.push((size.quality.clone(), info));
+        }
+        out
+    }
+}
+
+fn names(copies: &[(String, wms_media::MediaInfo)]) -> Vec<&str> {
+    copies.iter().map(|c| c.0.as_str()).collect()
+}
+
+#[tokio::test]
+async fn a_song_is_kept_as_sound_in_every_size_offered() {
+    let Some(s) = sound("music", "lantern.flac", &["-ac", "2"]).await else { return };
+    let copies = s.copies().await;
+    assert_eq!(names(&copies), ["96k", "160k", "256k"]);
+    for (name, info) in &copies {
+        assert_eq!(info.tags.get("title").map(String::as_str), Some("Lantern"), "{name}");
+        assert_eq!(info.tags.get("artist").map(String::as_str), Some("Paper Band"), "{name}");
+        assert!(info.cover().is_none(), "{name}");
+    }
+}
+
+/// The original goes out as what it is, not as video.
+#[tokio::test]
+async fn a_song_with_a_cover_keeps_it() {
+    let args = [
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=red:s=64x64:d=1",
+        "-map",
+        "0:a",
+        "-map",
+        "1:v",
+        "-frames:v",
+        "1",
+        "-c:v",
+        "mjpeg",
+        "-disposition:v",
+        "attached_pic",
+        "-ac",
+        "2",
+    ];
+    let Some(s) = sound("music", "lantern.flac", &args).await else { return };
+    let copies = s.copies().await;
+    assert_eq!(names(&copies), ["96k", "160k", "256k"]);
+    for (name, info) in &copies {
+        assert!(info.cover().is_some(), "{name}");
+        assert_eq!(info.tags.get("title").map(String::as_str), Some("Lantern"), "{name}");
+    }
+    let token = s.server.token("owner").await;
+    let auth = format!("Bearer {}", token.expose());
+    let url = format!("/api/v2/offline/items/{}/copies/original", s.item);
+    let original = s.server.send_bytes("GET", &url, &[("authorization", &auth)]).await;
+    assert_eq!((original.0, original.1["content-type"].to_str().unwrap()), (http::StatusCode::OK, "audio/flac"));
+}
+
+#[tokio::test]
+async fn audiobook_chapters_and_podcast_episodes_are_kept_as_sound_too() {
+    // A book: mono AAC with chapters.
+    let book =
+        ["-f", "ffmetadata", "-i", "CHAPTERS", "-map", "0:a", "-map_chapters", "1", "-c:a", "aac", "-b:a", "128k"];
+    let Some(s) = sound("audiobooks", "lantern.m4b", &book).await else { return };
+    let copies = s.copies().await;
+    assert_eq!(names(&copies), ["96k"]);
+    assert_eq!(copies[0].1.chapters.len(), 2);
+    assert_eq!(copies[0].1.audio().next().unwrap().audio.as_ref().unwrap().channels, 1);
+
+    let Some(s) = sound("podcasts", "lantern.mp3", &["-ac", "2", "-b:a", "128k"]).await else { return };
+    assert_eq!(names(&s.copies().await), ["96k"]);
+
+    // Ogg keeps its tags on the sound, not on the file.
+    let Some(s) = sound("podcasts", "lantern.opus", &["-ac", "2", "-c:a", "libopus", "-b:a", "256k"]).await else {
+        return;
+    };
+    let copies = s.copies().await;
+    assert_eq!(names(&copies), ["96k", "160k"]);
+    assert_eq!(copies[0].1.tags.get("title").map(String::as_str), Some("Lantern"));
+}
+
+/// A file already smaller than every rate is offered only as it is.
+#[tokio::test]
+async fn sound_is_never_offered_above_its_own_rate() {
+    let Some(s) = sound("audiobooks", "lantern.m4b", &["-c:a", "aac", "-b:a", "48k"]).await else { return };
+    assert!(s.copies().await.is_empty());
+    let owner = s.server.sign_in("owner").await;
+    let asked = owner.keep_offline(&s.item.to_string(), &KeepOffline { quality: "96k".into() }).await;
+    assert_eq!(code(asked), "invalid");
+}

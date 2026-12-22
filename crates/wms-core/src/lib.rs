@@ -5,6 +5,7 @@
 
 mod accounts;
 mod arrangements;
+mod consent;
 mod events;
 mod guessing;
 mod happened;
@@ -14,6 +15,7 @@ mod name;
 mod pairing;
 mod password;
 mod preferences;
+mod prefs;
 pub mod ratings;
 mod screen_time;
 mod sessions;
@@ -35,6 +37,7 @@ pub use accounts::{
 };
 pub use accounts::{MAX_ACCOUNT_NAME, MAX_DISPLAY_NAME};
 pub use arrangements::{ArrangedFor, may_arrange};
+pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use events::{Change, Events, ServerWatch};
 pub use happened::Happened;
 pub use libraries::{Library, LibraryDraft, LibraryKind};
@@ -42,6 +45,7 @@ pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, 
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Proof, code_keys, prove};
 pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
+pub use prefs::{Acknowledged, AwayLimits, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
 pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate, follow_time_zone};

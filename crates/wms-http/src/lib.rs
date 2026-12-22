@@ -10,6 +10,7 @@ mod files;
 mod folders;
 mod gate;
 mod linger;
+mod media;
 pub mod module_jobs;
 mod network;
 mod pages;
@@ -30,6 +31,7 @@ use axum::{
     routing,
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts};
+use std::sync::Arc;
 use tower_http::compression::{CompressionLayer, Predicate};
 use witty_client_api::{BASE_PATH, Secret};
 use wms_api::{Auth, Host, Operation, Problem};
@@ -43,6 +45,19 @@ pub use serve::{MAX_CONNECTIONS, bind, open_port, serve};
 /// The number of this API's major version, which the server names itself with on the home network.
 pub fn api_number() -> u32 {
     witty_client_api::types::CONTRACT_VERSION.split('.').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
+/// Where metadata providers are asked.
+#[derive(Clone)]
+pub(crate) struct Providers {
+    pub(crate) fetch: Arc<dyn wms_metadata::Fetch>,
+    pub(crate) urls: wms_metadata::Urls,
+}
+
+impl std::fmt::Debug for Providers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Providers")
+    }
 }
 
 /// The server, as its handlers see it.
@@ -91,6 +106,10 @@ pub struct App {
     /// Asks for a folder with the desktop's own window. Without it there is no desktop to ask on.
     picker: Option<FolderPicker>,
     web_folder: Option<std::sync::Arc<std::path::PathBuf>>,
+    /// What FFmpeg can do.
+    media: media::Media,
+    /// Where metadata providers are asked, when that isn't the internet as usual.
+    metadata: Option<Providers>,
 }
 
 /// The data folder's place, and whether someone chose it since the server started.
@@ -174,6 +193,8 @@ impl App {
             allow_network_paths: false,
             picker: None,
             web_folder: None,
+            media: media::Media::new(wms_media::Locate::from_env()),
+            metadata: None,
         }
     }
 
@@ -202,6 +223,16 @@ impl App {
     /// counts against, or none without remote access.
     pub fn connections(&self) -> Option<wms_remote::connlimit::ConnLimit> {
         self.remote.as_ref().map(|remote| remote.connections().clone())
+    }
+
+    /// Looks for FFmpeg there, instead of beside the server and on the `PATH`.
+    pub fn ffmpeg(self, locate: wms_media::Locate) -> App {
+        App { media: media::Media::new(locate), ..self }
+    }
+
+    /// Asks metadata providers through `fetch`, at these addresses.
+    pub fn metadata(self, fetch: Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> App {
+        App { metadata: Some(Providers { fetch, urls }), ..self }
     }
 
     /// Lets the first account be made from the home network without the setup code, as the config file can say.

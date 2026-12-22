@@ -41,8 +41,10 @@ wms-update.workspace = true
 wms-diag.workspace = true
 wms-instance.workspace = true
 wms-log.workspace = true
-wms-play.workspace = true
+wms-media.workspace = true
+wms-metadata.workspace = true
 wms-modules.workspace = true
+wms-play.workspace = true
 wms-screens.workspace = true
 witty-screens.workspace = true
 wms-notify.workspace = true
@@ -69,7 +71,9 @@ jsonschema.workspace = true
 tokio = { workspace = true, features = ["io-util", "test-util"] }
 rcgen.workspace = true
 wms-db.workspace = true
+wms-net.workspace = true
+wms-media.workspace = true
+wms-metadata.workspace = true
 ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
 tracing-subscriber.workspace = true
-wms-net.workspace = true

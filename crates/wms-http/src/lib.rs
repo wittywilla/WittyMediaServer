@@ -17,6 +17,7 @@ mod live;
 mod media;
 mod midi;
 pub mod module_jobs;
+mod module_watching;
 pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
 mod network;
 mod offline;
@@ -111,6 +112,8 @@ pub struct App {
     screens: wms_screens::Screens,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
+    /// Who watches the streams modules started.
+    module_watching: Arc<module_watching::ModuleWatching>,
     subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
@@ -313,6 +316,7 @@ impl App {
             setup_from_home: false,
             scan,
             playbacks,
+            module_watching: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine,
             module_reader: Arc::default(),

@@ -55,6 +55,9 @@ const MOST_PEOPLE: usize = 50;
 /// The pictures an item has, as modules name them.
 const PICTURES: [&str; 4] = ["poster", "backdrop", "logo", "thumbnail"];
 
+/// The most a `Range` of `readItemFile` gives, in bytes. The answer says which part it is, and a module asks on from there.
+const MOST_RANGE: u64 = 4 << 20;
+
 /// How much of a file is held in memory while it's sent.
 const CHUNK: usize = 64 << 10;
 
@@ -258,8 +261,14 @@ fn asked_range(headers: &HeaderMap, length: u64) -> Result<Option<(u64, u64)>, (
 }
 
 /// Answers with `length` bytes of a file from `start` in it, or with the part of those a `Range` asks for. What is
-/// sent is read a little at a time.
-async fn send_file(path: &Path, start: u64, length: Option<u64>, headers: &HeaderMap) -> Result<Response, Problem> {
+/// sent is read a little at a time. A range gives at most `most_range` bytes; the whole isn't held to it.
+async fn send_file(
+    path: &Path,
+    start: u64,
+    length: Option<u64>,
+    most_range: u64,
+    headers: &HeaderMap,
+) -> Result<Response, Problem> {
     let gone = |e: std::io::Error| {
         tracing::debug!(path = %path.display(), error = %e, "a module asked for a file that can't be read");
         Problem::new(404, "WM4001", "It isn't there", "the file can't be read now")
@@ -274,7 +283,7 @@ async fn send_file(path: &Path, start: u64, length: Option<u64>, headers: &Heade
             let range = [(header::CONTENT_RANGE, format!("bytes */{length}"))];
             return Ok((StatusCode::RANGE_NOT_SATISFIABLE, range).into_response());
         }
-        Ok(Some((from, to))) => (StatusCode::PARTIAL_CONTENT, from, to + 1),
+        Ok(Some((from, to))) => (StatusCode::PARTIAL_CONTENT, from, (to + 1).min(from.saturating_add(most_range))),
         Ok(None) => (StatusCode::OK, 0, length),
     };
     file.seek(SeekFrom::Start(start + from)).await.map_err(gone)?;
@@ -644,7 +653,7 @@ impl Inner {
         if headers.get(header::IF_NONE_MATCH).is_some_and(|v| v.as_bytes() == tag.as_bytes()) {
             return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, tag)]).into_response());
         }
-        let mut answer = send_file(&path, 0, None, headers).await?;
+        let mut answer = send_file(&path, 0, None, u64::MAX, headers).await?;
         if let Ok(tag) = tag.parse() {
             answer.headers_mut().insert(header::ETAG, tag);
         }
@@ -652,7 +661,7 @@ impl Inner {
         Ok(answer)
     }
 
-    /// `readItemFile`.
+    /// `readItemFile`: of an item the person may see, one of the files the library lists for it.
     pub(crate) async fn read_item_file(
         &self,
         c: &Call,
@@ -676,7 +685,7 @@ impl Inner {
         let (file, place) = found.item.files.get(at).zip(found.places.get(at)).ok_or_else(|| missing("file", id))?;
         // A file inside an image ends where it ends, and not where the image does.
         let length = (place.offset > 0).then(|| u64::try_from(file.size).unwrap_or(0));
-        send_file(&place.path, place.offset, length, headers).await
+        send_file(&place.path, place.offset, length, MOST_RANGE, headers).await
     }
 }
 

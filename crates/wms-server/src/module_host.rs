@@ -11,7 +11,7 @@ use wms_config::Config;
 use wms_core::{Core, Feature, Happened, Limits, Playing, Showing};
 use wms_diag::service::{self as diag, Diag};
 use wms_modules::{
-    Answer, ModuleProblem, Modules, Person, Play, Server,
+    Answer, ChannelKind, ModuleProblem, Modules, Person, Play, Server,
     host_api::{
         ActivityPut, Library, PlayStartKind, RatingValue, ServerInfo, StatsAccess, StatsCatalog, StatsDrives,
         StatsHistory, StatsNow, StatsReport, StatsReportLibrary, User,
@@ -186,6 +186,13 @@ impl Server for ForModules {
         Box::pin(async move {
             let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
             Ok(ratings.iter().map(|r| limits.allows_rating(&r.system, &r.value)).collect())
+        })
+    }
+
+    fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool> {
+        Box::pin(async move {
+            let (_, limits) = self.core.account_for_server(person).await.map_err(problem)?;
+            Ok(limits.allows_channels(channel == ChannelKind::Tuner))
         })
     }
 
@@ -687,6 +694,12 @@ mod tests {
         assert_eq!(
             as_kim.read_item_file(&film, 0, &whole, Default::default()).await.map_err(code).unwrap_err(),
             "WM4001"
+        );
+        let named = ReadItemFileParams { path: Some("Film.mkv".into()), range: Some("bytes=0-1".into()) };
+        assert_eq!(
+            as_kim.read_item_file(&film, 0, &named, Default::default()).await.map_err(code).unwrap_err(),
+            "WM4001",
+            "nor by its name, nor a part of it"
         );
         let asked = AllowedRequest { person: kim.id.to_string(), items: vec![film.clone(), tea.clone(), "x".into()] };
         assert_eq!(h.items_allowed(&asked).await.unwrap().allowed, [false, true, false]);

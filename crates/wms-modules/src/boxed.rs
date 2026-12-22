@@ -35,6 +35,9 @@ pub(crate) struct Given<'a> {
     pub(crate) native: Option<&'a Path>,
     /// The server's own tools, by name.
     pub(crate) tools: &'a BTreeMap<String, PathBuf>,
+    /// Whether asking for one of the server's tools also lets it start the other programs installed on the system.
+    /// Never for WittyTuner, which would run what an administrator typed, unless the owner allowed that at the server.
+    pub(crate) others: bool,
 }
 
 /// The limits of a program that was granted `capabilities`.
@@ -51,7 +54,11 @@ pub(crate) fn policy(m: &Manifest, capabilities: &[String], platform: &str, give
     if let Some(asked) = granted("programs") {
         for name in &asked.programs {
             if let Some(tool) = name.strip_prefix("tool:") {
-                p.tools = true;
+                p.tools = given.others;
+                if !given.others {
+                    // A tool installed there still reads what belongs to it. The system's other folders it reads anyway.
+                    p.read.push("/opt".into());
+                }
                 // Where `listTools` says it is, which may be none of the system's folders.
                 p.run.extend(given.tools.get(tool).cloned().or_else(|| on_path(tool)));
             } else {
@@ -114,6 +121,10 @@ mod tests {
     use serde_json::{Value, json};
 
     fn limits(permissions: Value, granted: &[&str], way_out: Option<u16>) -> Policy {
+        limits_of(permissions, granted, way_out, true)
+    }
+
+    fn limits_of(permissions: Value, granted: &[&str], way_out: Option<u16>, others: bool) -> Policy {
         let m: Manifest = serde_json::from_value(json!({
             "id":"echo","name":"Echo","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",
             "summary":"Says hello.","api":"7","server":">=0.10.0-alpha",
@@ -133,6 +144,7 @@ mod tests {
             folders: &Picked { read: vec!["/films".into()], write: vec!["/recordings".into()] },
             native: Some(Path::new("/n")),
             tools: &BTreeMap::from([("ffmpeg".to_owned(), PathBuf::from("/server/ffmpeg"))]),
+            others,
         };
         policy(&m, &granted, "linux-x64", &given)
     }
@@ -168,6 +180,25 @@ mod tests {
         let p = limits(asks, &["programs", "native.run", "files.write"], None);
         assert!(has(&p.run, "/server/ffmpeg") && has(&p.run, "/n") && has(&p.write, "/recordings"));
         assert!(!has(&p.read, "/films"));
+    }
+
+    #[test]
+    fn only_wittytuner_is_told_of_the_owners_programs_and_only_when_allowed() {
+        assert_eq!(crate::own_programs("wittytuner", true), Some(("WMS_TUNER_COMMANDS".into(), "1".into())));
+        assert_eq!(crate::own_programs("wittytuner", false), None);
+        for other in ["wittytv", "WittyTuner", "wittytuner2", ""] {
+            assert_eq!(crate::own_programs(other, true), None, "{other}");
+        }
+        assert!(!crate::Setup::default().tuner_commands, "off unless it is said");
+    }
+
+    #[test]
+    fn a_module_kept_from_other_programs_starts_only_the_servers_tool() {
+        let asks = || json!([{"capability":"programs","why":"It converts.","programs":["tool:ffmpeg"]}]);
+        let kept = limits_of(asks(), &["programs"], None, false);
+        assert!(!kept.tools && kept.run == [PathBuf::from("/server/ffmpeg")]);
+        assert!(limits_of(asks(), &["programs"], None, true).tools);
+        assert!(!limits_of(asks(), &[], None, true).programs(), "and nothing without the permission");
     }
 
     #[test]

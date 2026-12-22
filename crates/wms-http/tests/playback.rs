@@ -2263,7 +2263,7 @@ async fn the_owners_quality_settings_reach_ffmpeg() {
 
     has(&command(PlaybackSettingsChange::default()).await, &["-preset veryfast -crf 21", "-c:a aac", "-b:a 192k"]);
     let low = |on| PlaybackSettingsChange { low_power: Some(on), ..Default::default() };
-    has(&command(low(true)).await, &["-preset ultrafast -crf 23", "-b:a 160k"]);
+    has(&command(low(true)).await, &["-preset ultrafast -crf 23", "-b:a 160k", "min(ih,720)"]);
     command(low(false)).await;
     let profile = |p| PlaybackSettingsChange { quality_profile: Some(p), ..Default::default() };
     has(&command(profile(QualityProfile::Speed)).await, &["-preset superfast -crf 23", "-b:a 160k"]);

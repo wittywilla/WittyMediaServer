@@ -481,6 +481,10 @@ impl App {
         options: &LiveOptions,
     ) -> Result<StartedStream, Problem> {
         let engine = self.engine()?.clone();
+        let mut options = options.clone();
+        if options.small_machine.is_none() && self.core.settings().await.map_err(problem)?.playback.low_power {
+            options.small_machine = Some(live::SmallMachine::default());
+        }
         let playing = self.core.start_playing(viewer).await.map_err(problem)?;
         let id = new_id()?;
         let dir = engine.dir.join(format!("live-{}", id.trim_start_matches("v-")));

@@ -130,6 +130,7 @@ These have no key in the file. A switch here is on only when it's exactly `1`.
 | In `config.toml` | Flag | Variable | What it does |
 |---|---|---|---|
 | | | `WITTY_NO_MODULE_FORKS` | Keeps modules from other publishers off, whatever an administrator asks |
+| | | `WMS_TUNER_COMMANDS` | `1` lets WittyTuner run a program of yours as a tuner. The program has to be where the system's programs are, such as `/usr/local/bin` or `/opt`: it runs in the module's box, which reaches no home folders. Off without it, and nothing in the web app turns it on |
 | | | `WITTY_MACHINE` | `tiny`, `small`, `roomy` or `large`: says how strong this computer is, in place of what the server works out. See [small machines](HARDWARE.md#small-machines) |
 | | | `WITTY_DOCKER` | Says this is a container, so the server doesn't try to replace its own files. The image sets it |
 | | | `WITTY_SUPERVISED` | Says a service manager starts the server again when it stops. The FreeBSD and Mac services set it; systemd and the Windows service are recognised by themselves |

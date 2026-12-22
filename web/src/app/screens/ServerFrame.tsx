@@ -13,7 +13,9 @@ import FrameView from '../../sdui/frame/FrameView'
 import type { Stop } from '../../sdui/frame/scene'
 import { useFrame } from '../../sdui/frame/useFrame'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
+import { plan } from '../../sdui/routes'
 import type { Action, Menu } from '../../sdui/screens'
+import { toast } from '../../ui/Toast'
 import '../../sdui/sdui.css'
 import { useDevice } from '../../sdui/useDevice'
 import { VersionError } from '../../sdui/version'
@@ -25,6 +27,8 @@ import { useTvMode } from '../../tvmode/mode'
 import { LoadFailed, styled } from '../ui/parts'
 import { why } from '../words'
 import { AppSduiHost } from './host'
+import { nativeScreen, ownAddress } from './natives'
+import { missingWords } from './words'
 
 export default function ServerFrame({ children }: { children: ReactNode }) {
   return <AppSduiHost><MenuFrame>{children}</MenuFrame></AppSduiHost>
@@ -50,7 +54,17 @@ function MenuFrame({ children }: { children: ReactNode }) {
   const { tab, back } = useTvKeys(tv, menu, frame)
   if (failed instanceof VersionError) return <UpdateScreen older={failed.older} admin={me?.role === 'admin'} />
   const [top, right, bottom, left] = frame.insets
-  const run = (a: Action | null) => act(a, { go: (to) => go(to), back: () => go(-1), open: (url) => { window.open(url, '_blank', 'noopener,noreferrer') } })
+  const run = (a: Action | null) => {
+    // A screen of the app's own with no address in the shared table (and remote control, which is a page here).
+    const step = plan(a || undefined)
+    if (step.do === 'screen' || (a?.type === 'native' && a.to === 'remote')) {
+      const what = nativeScreen(a?.to ?? '', step.do === 'screen' ? step.item : undefined)
+      if (what.do === 'go') go(what.to)
+      else if (what.do === 'say') toast(missingWords(what.what), { tone: 'warn' })
+      return
+    }
+    act(a, { go: (to) => go(ownAddress(to)), back: () => go(-1), open: (url) => { window.open(url, '_blank', 'noopener,noreferrer') } })
+  }
   const hrefOf = (s: Stop) => hrefFor(s.action as Action | undefined)
   return (
     <div className="app app-framed" data-experience={menu?.shell?.experience || undefined} data-nav-style={menu?.shell?.nav || undefined}

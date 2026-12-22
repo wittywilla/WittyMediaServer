@@ -8,6 +8,7 @@ import { getItem, listViews, type ViewList } from '../api/client.generated'
 import type { Http } from '../api/http'
 import { playPath } from '../player/media'
 import { anyPlayers, playTarget, readerParams, readerTarget, viewPath, type Reading } from './bridge'
+import { ownPage } from './kinds'
 
 const kept = new WeakMap<Http, Promise<ViewList>>()
 
@@ -25,18 +26,25 @@ export function loadViews(http: Http, again = false): Promise<ViewList> {
 export function forgetViews(http: Http): void { kept.delete(http) }
 
 /**
- * Where Play of an item goes: a module's player view, opened with {item}, when one claims the item's kind; else the
- * app's own player. `kind` is what the action said, when it said; it is asked of the server only when some module
- * plays something, so a server with no players costs no more than before. Anything that fails (a server without
- * listViews yet, an item that can't be read) leaves Play to the app's own player.
+ * Where Play of an item goes: the app's page for an audiobook or a photo (kinds.ts), a module's player view, opened
+ * with {item}, when one claims the item's kind, else the app's own player. `kind` is what the action said, when it said;
+ * the title is asked of the server only when a module plays or reads something or there is a library of books,
+ * audiobooks or photos, so other servers pay nothing. Anything that fails (a server without listViews yet, an item that
+ * can't be read) leaves Play to the app's own player.
  */
-export async function playFor(http: Http, item: string, resume: boolean, kind?: string): Promise<string | null> {
+export async function playFor(http: Http, item: string, resume: boolean, kind?: string, libraries: { id: string | number; type: string }[] = []): Promise<string | null> {
   const own = playPath(item, { resume })
   let known = kind
   try {
-    const list = await loadViews(http)
-    if (!anyPlayers(list) && !list.modules.some((m) => m.readers.length > 0)) return own
-    known ||= (await getItem(http, item)).kind
+    const list = await loadViews(http).catch(() => null)
+    const special = libraries.some((l) => ['books', 'audiobooks', 'photos'].includes(l.type))
+    const modules = anyPlayers(list) || !!list?.modules.some((m) => m.readers.length > 0)
+    if (!special && !modules && !isRead(known) && !ownPage(item, known)) return own
+    // A chapter, album or clip says which it is only together with its library.
+    const got = !known || (special && ['album', 'track', 'video'].includes(known)) ? await getItem(http, item) : undefined
+    known ||= got?.kind
+    const page = ownPage(item, known, got && libraries.find((l) => String(l.id) === got.libraryId)?.type, got?.runtimeMs)
+    if (page) return page
     if (isRead(known)) return await openBook(http, item, resume)
     const target = playTarget(list, known)
     return target ? viewPath(target.module, target.view, { item }) : own

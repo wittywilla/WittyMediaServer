@@ -13,10 +13,13 @@ import { SduiError } from '../../sdui/errors'
 import { act as actOn } from '../../sdui/frame/act'
 import { applyItems, moreOf } from '../../sdui/model'
 import { findNode, PageView, replaceNode, type Handlers } from '../../sdui/PageView'
+import { firstOf } from '../../sdui/model'
 import { UpdateScreen } from '../../sdui/render/UpdateScreen'
 import { plan, withQuery } from '../../sdui/routes'
 import { ControlErrors, ControlSets } from '../../sdui/render/forms'
-import { runCommand } from '../api/client.generated'
+import { getItem, runCommand } from '../api/client.generated'
+import { mediaKind } from '../remote/rules'
+import { useRemote } from '../remote/RemoteProvider'
 import { Failed } from '../api/http'
 import { useSession } from '../session'
 import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf, type Failure } from './commands'
@@ -30,7 +33,12 @@ import type { View } from '../../sdui/model'
 import { useDevice } from '../../sdui/useDevice'
 import { useHost } from '../../sdui/host'
 import { VersionError, type Older } from '../../sdui/version'
-import { playFor } from '../views/catalog'
+import { openBook, playFor } from '../views/catalog'
+import Dialogs, { type Opened } from './Dialogs'
+import { Manage } from './ManageMenu'
+import { aboutPage, type ManageKey } from './manage'
+import { nativeScreen, ownAddress } from './natives'
+import { missingWords } from './words'
 import { streamPath } from '../player/media'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
@@ -58,7 +66,8 @@ export type Place = {
 
 export default function ScreenPage({ page, params, place }: { page: string; params: Record<string, string>; place?: Place }) {
   const device = useDevice()
-  const { user } = useHost()
+  const { user, libraries } = useHost()
+  const remote = useRemote()
   const navigate = useNavigate()
   const loc = useLocation()
   const placeRef = useRef(place)
@@ -86,6 +95,19 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   const [byHand, setByHand] = useState<string | null>(null)
   const [sending, setSending] = useState<{ name: string; part: number; stop: () => void } | null>(null)
   const running = useRef(false)
+  // The app's dialog over the page, and what had focus when it opened (the Manage button, or a button of the page).
+  const [opened, setOpened] = useState<Opened | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const openDialog = useCallback((what: ManageKey, id: string, name = '') => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setOpened({ what, id, name })
+  }, [])
+  const closeDialog = useCallback(() => {
+    setOpened(null)
+    const back = opener.current
+    requestAnimationFrame(() => { if (back?.isConnected) back.focus({ preventScroll: true }) })
+  }, [])
+  const reread = useCallback(() => setN((x) => x + 1), [])
   const query = useCallback((q: Record<string, string>) => {
     if (placeRef.current) placeRef.current.change(q)
     else void navigate(withQuery(loc.pathname, loc.search, q), { replace: true })
@@ -99,9 +121,22 @@ export default function ScreenPage({ page, params, place }: { page: string; para
   useEffect(() => {
     const stop = new AbortController()
     setProblem(null)
-    fetchPage(page, device, params, { signal: stop.signal }).then(setDoc, (e) => { if (!stop.signal.aborted) setProblem(problemOf(e)) })
+    fetchPage(page, device, params, { signal: stop.signal }).then(setDoc, (e) => {
+      if (stop.signal.aborted) return
+      const found = problemOf(e)
+      // What is gone (a title taken out of its library) isn't left standing.
+      if (found.status === 404) setDoc(null)
+      setProblem(found)
+    })
     return () => stop.abort()
   }, [page, key, device, n]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => setOpened(null), [page, key])
+
+  // A photo has no page of the server's worth showing: the app's viewer is it.
+  const header = doc ? firstOf(doc.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined : undefined
+  const photo = !place && doc?.page.kind === 'detail' && header?.kind === 'photo' && header.itemId && header.itemId === params.item ? header.itemId : ''
+  useEffect(() => { if (photo) void navigate('/photo/' + encodeURIComponent(photo), { replace: true }) }, [photo, navigate])
 
   const more = useCallback((sectionId: string, url?: string, replace?: boolean) => {
     // Without an address, the section's own further items.
@@ -188,6 +223,13 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     } finally { setSending(null) }
   }, [run, page])
 
+  const play = useCallback((item: string, resume: boolean, kind?: string) => {
+    void playFor(http, item, resume, kind, libraries).then(
+      (to) => { if (to) nav(to); else toast(t('No installed module can open this book.'), { tone: 'warn' }) },
+      (e) => toast(why(e), { tone: 'danger' }),
+    )
+  }, [http, libraries, nav])
+
   const actRef = useRef<Handlers['act']>(() => {})
   const moreRef = useRef(more)
   moreRef.current = more
@@ -199,6 +241,8 @@ export default function ScreenPage({ page, params, place }: { page: string; para
       return
     }
     const step = plan(a)
+    // Remote control of another device is a page here, not the administrators' switches for it.
+    if (a?.type === 'native' && a.to === 'remote') { nav('/remote'); return }
     // Every command the server runs goes to it by its op (a module's as <module>:<name>); only the page's own (a tab, a
     // refresh) stay here.
     if (a && (step.do === 'command' || step.do === 'upload')) {
@@ -208,28 +252,41 @@ export default function ScreenPage({ page, params, place }: { page: string; para
     if (step.do === 'tab') { query({ tab: step.tab }); return }
     if (step.do === 'copy') { void copyText(step.text).then((ok) => { if (ok) toast(t('Copied'), { tone: 'ok' }); else setByHand(step.text) }); return }
     if (step.do === 'download') { saveFile(step.url, step.filename); return }
+    // An address the web answers with a page of its own is never drawn as the server's, in a layer either.
+    if ((step.do === 'go' || step.do === 'layer') && ownAddress(step.to) !== step.to) { nav(ownAddress(step.to)); return }
     if (step.do === 'layer') { if (placeRef.current) placeRef.current.layer(step.to); else setLayer(step.to); return }
     if (step.do === 'go' || step.do === 'back' || step.do === 'open') {
       actOn(a, { go: (to) => nav(to), back, open: (url) => window.open(url, '_blank', 'noopener,noreferrer') })
       return
     }
     if (step.do === 'refresh') { setN((x) => x + 1); return }
-    // A module's player view when one claims the item's kind (a game), else the app's own player. The action may say
-    // the kind (params.kind); else playFor asks the item, and only when some module plays or reads anything. A book or
-    // comic opens in the reader view of the module that reads it.
+    // The app's page for an audiobook or photo, a module's player view when one claims the item's kind (a game), else
+    // the app's own player (views/catalog.ts). The action may say the kind (params.kind), or the page does.
     if (step.do === 'play') {
-      const kind = typeof a?.params?.kind === 'string' ? a.params.kind : undefined
-      void playFor(http, step.item, step.resume, kind).then(
-        (to) => { if (to) nav(to); else toast(t('No installed module can open this book.'), { tone: 'warn' }) },
-        (e) => toast(why(e), { tone: 'danger' }),
-      )
+      const about = docRef.current && firstOf(docRef.current.root, 'DetailHeader')?.props as { itemId?: string; kind?: string } | undefined
+      const kind = typeof a?.params?.kind === 'string' ? a.params.kind : about && about.itemId === step.item ? about.kind : undefined
+      play(step.item, step.resume, kind)
       return
     }
     // A stream the server gives by address (plan checked it is this server's), in the app's own player.
     if (step.do === 'stream') { nav(streamPath(step.url, { ...(step.title ? { title: step.title } : {}), muted: step.muted })); return }
+    if (step.do === 'screen') {
+      const what = nativeScreen(step.screen, step.item || a?.item)
+      switch (what.do) {
+        case 'go': nav(what.to); return
+        case 'share': openDialog('share', what.item); return
+        case 'play': play(what.item, true); return
+        case 'read': void openBook(http, what.item, true).then((to) => { if (to) nav(to) }, (e) => toast(why(e), { tone: 'danger' })); return
+        case 'playOn':
+          if (!remote.allowed) { toast(t('This profile can’t play on other devices here.'), { tone: 'warn' }); return }
+          void getItem(http, what.item).then((i) => remote.open({ item: i.id, title: i.title, kind: mediaKind(i.kind) }), (e) => toast(why(e), { tone: 'danger' }))
+          return
+        case 'say': toast(missingWords(what.what), { tone: 'warn' }); return
+      }
+    }
     if (step.do === 'nothing') return
     toast(t('This needs a newer server.'), { tone: 'warn' })
-  }, [nav, back, query, begin, http])
+  }, [nav, back, query, begin, http, play, openDialog, remote])
   actRef.current = act
 
   const handlers = useMemo<Handlers>(() => ({
@@ -241,7 +298,10 @@ export default function ScreenPage({ page, params, place }: { page: string; para
 
   if (problem?.older) return <UpdateScreen older={problem.older} admin={!!user?.admin} />
   if (problem && !doc) return <LoadFailed what={t('This page')} why={why(problem.error)} retry={() => setN((x) => x + 1)} />
-  if (!doc) return <Spinner />
+  if (!doc || photo) return <Spinner />
+  // A page in a layer is a follow-up form, with nothing of its own to manage.
+  const about = place ? null : aboutPage(doc.page, header, libraries)
+  const name = about?.page === 'library' ? libraries.find((l) => String(l.id) === about.id)?.name ?? '' : ''
   return (
     <ControlErrors.Provider value={errors}>
       {failure && <div className="sdui-problem" role="alert">
@@ -249,7 +309,9 @@ export default function ScreenPage({ page, params, place }: { page: string; para
         {failure.detail && <p>{failure.detail}</p>}
         {failure.fix && <p className="muted">{failure.fix}</p>}
       </div>}
+      {about && <Manage key={about.page + about.id} about={about} open={(what) => openDialog(what, about.id, name)} />}
       <ControlSets.Provider value={sets}><PageView doc={doc} device={device} handlers={handlers} /></ControlSets.Provider>
+      {opened && <Dialogs opened={opened} close={closeDialog} onChanged={reread} />}
       {layer && <Layer to={layer} onClose={closeLayer} onSet={give} />}
       {asking && <CommandAsk action={asking.a} done={(given) => { const was = asking; setAsking(null); if (given) void begin(was.a, was.from, given).then(was.done); else was.done(false) }} />}
       {byHand !== null && <CopyByHand text={byHand} onClose={() => setByHand(null)} />}

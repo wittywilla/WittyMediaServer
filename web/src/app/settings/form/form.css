@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+.sf-field:first-child > .set-row { border-block-start: 0; }
+.sf-field > .ui-field-error, .sf-field > .sf-extra { margin-block: 0 var(--sp-4); }
+.sf-more > summary { cursor: pointer; padding-block: var(--sp-4); font-weight: 600; border-block-start: 1px solid var(--border); }
+.sf-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sf-number { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sf-number .input { inline-size: 9rem; }
+.sf-unit { color: var(--fg-2); font-size: var(--text-sm); }
+.sf-secret { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sf-secret .input { flex: 1 1 260px; min-inline-size: 0; }
+.sf-mono { font-family: var(--font-mono); font-size: var(--text-sm); }
+.sf-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

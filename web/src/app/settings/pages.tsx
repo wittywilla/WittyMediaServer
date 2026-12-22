@@ -58,6 +58,12 @@ export const PAGES: Page[] = [
   { slug: 'remote', title: () => t('Remote access'), shown: admin, page: named(() => import('./network/Remote'), 'RemoteSettingsPage'), words: () => t('away from home domain certificate port forwarding VPN') },
   { slug: 'p2p', title: () => t('Private connections'), shown: all, page: named(() => import('./network/P2p'), 'PrivateConnections'), group: 'household', icon: 'Link', words: () => t('away from home peer to peer code') },
   { slug: 'remote-control', title: () => t('Remote control and watch parties'), shown: admin, page: named(() => import('./network/RemoteControl'), 'RemoteControlSettings'), group: 'server', icon: 'Devices' },
+  { slug: 'metadata', title: () => t('Metadata and artwork'), shown: admin, page: named(() => import('./server/Metadata'), 'Metadata'), words: () => t('posters details sources keys metadata folder anime titles') },
+  { slug: 'playback', title: () => t('Playback'), shown: admin, page: named(() => import('./server/Playback'), 'Playback'), words: () => t('resume next episode auto skip intros credits content filters') },
+  { slug: 'autoskip', group: 'yours', icon: 'Skip', title: () => t('Auto skip and content filters'), shown: all, page: named(() => import('./server/AutoSkip'), 'AutoSkip'), words: () => t('skip intros credits recaps filters') },
+  { slug: 'transcoding', title: () => t('Live transcoding'), shown: admin, page: named(() => import('./server/Transcoding'), 'Transcoding'), words: () => t('convert while playing graphics chip hardware quality codec') },
+  { slug: 'library-transcoding', title: () => t('Library transcoding'), shown: admin, page: named(() => import('./server/LibraryTranscoding'), 'LibraryTranscoding'), words: () => t('convert the library ahead of time space saved originals') },
+  { slug: 'library-health', group: 'server', icon: 'Activity', title: () => t('Library health'), shown: admin, page: named(() => import('./server/LibraryHealth'), 'LibraryHealth'), words: () => t('missing files broken unmatched duplicates') },
   // Maintenance
   { slug: 'tasks', title: () => t('Tasks'), shown: admin, page: named(() => import('./Tasks'), 'Tasks'), group: 'maintenance', icon: 'Activity', words: () => t('scan running schedule') },
   { slug: 'updates', title: () => t('Updates'), shown: admin, page: named(() => import('./Updates'), 'Updates'), group: 'maintenance', icon: 'Download', words: () => t('version new release') },

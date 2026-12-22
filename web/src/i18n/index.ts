@@ -3,8 +3,6 @@
 import { useSyncExternalStore } from 'react'
 import { UI_LANGUAGES, uiLanguageFor } from '../languages'
 import { fill, formatNumber, isolate, isRtl, lookup, pickForm, templateMatcher, type Catalogue, type Message, type Vars } from './core'
-// The server's counted words: its English for one, to the catalogue key, its English for more.
-import plurals from './server-plurals.json'
 
 // The app's words in the language the server is set to (the uiLanguage setting, chosen on setup's first screen).
 //
@@ -100,6 +98,9 @@ export const said = (text: string | undefined | null): string => (spoken ? text 
 // have their {names}. Remembered, as the same labels are drawn again and again.
 let matcher: ((text: string) => string | undefined) | null = null
 let serverCat: Catalogue = {}
+// The server's counted words: its English for one, to the catalogue key, its English for more. English needs none of it,
+// so it comes with the first other language.
+let plurals: Record<string, string> = {}
 const seen = new Map<string, string>()
 function fromServer(text: string): string {
   const known = seen.get(text)
@@ -125,16 +126,22 @@ export async function setLanguage(code: string): Promise<void> {
   if (next === current && next === loadedFor) { applyDocument(next); return }
   let merged: Catalogue = {}
   let server: Catalogue = {}
+  let counts = plurals
   if (next !== 'en') {
     const prefix = `./locales/${next}/`
     const mine = Object.entries(files).filter(([p]) => p.startsWith(prefix))
-    const parts = await Promise.all(mine.map(([, load]) => load().then((m) => m.default).catch(() => ({} as Catalogue))))
+    const [parts, counted] = await Promise.all([
+      Promise.all(mine.map(([, load]) => load().then((m) => m.default).catch(() => ({} as Catalogue)))),
+      import('./server-plurals.json').then((m) => m.default).catch(() => plurals),
+    ])
+    counts = counted
     merged = Object.assign({}, ...parts)
     server = parts[mine.findIndex(([p]) => p.endsWith('/server.json'))] ?? {}
   }
   if (asked !== next) return
   catalogue = merged
   serverCat = server
+  plurals = counts
   matcher = null
   seen.clear()
   current = next

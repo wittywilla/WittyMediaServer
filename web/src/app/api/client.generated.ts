@@ -1311,10 +1311,10 @@ export interface ExtraTimeRequest {
 }
 
 /** auto: the server decides. original: no change of your own. limits: the limits given. */
-export type StreamingMode = 'auto' | 'original' | 'limits' | (string & {})
+export type StreamingChoiceMode = 'auto' | 'original' | 'limits' | (string & {})
 
 export interface StreamingChoice {
-  mode: StreamingMode
+  mode: StreamingChoiceMode
   /** The most lines of picture. */
   maxHeight?: number
   /** Picture and sound together, kbit/s. */

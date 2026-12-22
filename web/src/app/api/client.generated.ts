@@ -30,6 +30,116 @@ export interface FieldError {
   detail: string
 }
 
+export interface LegalNotices {
+  /** The version of the wording. */
+  version: number
+  /** The version of the first-run acknowledgement. */
+  ackVersion: number
+  /** The words of the link to the legal page. */
+  linkText: string
+  /** The first-run acknowledgement. */
+  ack: string
+  notices: LegalNotice[]
+  /** The address of the legal page on this server. */
+  page: string
+  owner: OwnerNotice
+}
+
+export interface LegalNotice {
+  /** Where it belongs, such as general or metadata. */
+  kind: string
+  text: string
+  /** The part of the legal page it links to. */
+  section: string
+}
+
+export interface OwnerNotice {
+  /** At most 4000 characters. */
+  notice: string
+  /** One line, at most 300 characters. */
+  contact: string
+}
+
+export interface LegalAcknowledgement {
+  /** Whether an administrator should be asked to read it. */
+  needed: boolean
+  /** The version that was acknowledged. 0 is never. */
+  version: number
+  /** When. */
+  at?: string
+}
+
+export interface LicenseList {
+  groups: LicenseGroup[]
+  components: LicensedComponent[]
+}
+
+export interface LicenseGroup {
+  id: string
+  title: string
+  about: string
+}
+
+export interface LicensedComponent {
+  id: string
+  group: string
+  name: string
+  version?: string
+  license: string
+  url: string
+  note?: string
+  /** Whether the server has its full licence text. */
+  hasText: boolean
+}
+
+export interface LicenseText {
+  text: string
+}
+
+export interface MediaTypes {
+  /** Goes up when a field changes meaning. */
+  version: number
+  /** FFmpeg's own line about itself. Only for administrators. */
+  ffmpeg?: string
+  formats: MediaFormat[]
+  codecs: MediaCodec[]
+}
+
+export interface MediaFormat {
+  id: string
+  name: string
+  /** video, audio, subtitle, photo, book, comic, disc, playlist or sidecar. */
+  category: string
+  extensions: string[]
+  mime: string
+  /** The kinds of library that take it. */
+  libraries: string[]
+  /** How it reaches the viewer. */
+  plays: string
+  /** The same in words. */
+  playsText: string
+  /** What has to be there for it to work, in words. */
+  needs: string
+  notes?: string
+  /** A folder laid out in a known way rather than a file. */
+  folder?: boolean
+  /** False when this computer lacks what it needs. */
+  available: boolean
+}
+
+export interface MediaCodec {
+  /** FFmpeg's name for it. */
+  id: string
+  name: string
+  /** video, audio or subtitle. */
+  kind: string
+  notes?: string
+  /** A subtitle made of text rather than pictures. */
+  text: boolean
+  /** Whether common browsers decode it by themselves. */
+  browser: boolean
+}
+
 /** What an account is. admin runs the server, adult has no limits of its own, and kids and guest are limited. */
 export type Role = 'admin' | 'adult' | 'kids' | 'guest' | (string & {})
 
@@ -1132,6 +1242,116 @@ export interface LibraryInput {
   folders: string[]
 }
 
+export interface MyLimits {
+  /** Whether there is any limit at all. */
+  limited: boolean
+  role: Role
+  ages?: AgeLimit
+  kinds?: KindAges
+  time?: TimeRules
+  features: MyFeatures
+  screenTime: ScreenTime
+  parentsPinSet: boolean
+  /** Whether leaving this profile on a device takes the parents' PIN. */
+  pinToLeave: boolean
+}
+
+/** What this profile may do. */
+export interface MyFeatures {
+  games: boolean
+  recordings: boolean
+  downloads: boolean
+  /** Make share links. Never for kids and guests. */
+  sharing: boolean
+  /** See comments. */
+  comments: boolean
+  /** Write them. Never for kids and guests. */
+  writeComments: boolean
+  watchParties: boolean
+  remoteControl: boolean
+  away: boolean
+  editProfile: boolean
+  editLayout: boolean
+  /** Watch channels from tuners and internet TV. */
+  liveTv: boolean
+}
+
+export interface MyLimitsChange {
+  time?: TimeRules
+  /** The highest age rating allowed, or -1 for no limit. */
+  maxAge?: number
+  kinds?: KindMaxAges
+  /** The parents' PIN. Or name and password. */
+  parentsPin?: string
+  /** Someone who manages this profile. */
+  name?: string
+  password?: string
+  /** Their two-factor code, when they have two-factor sign-in. */
+  code?: string
+}
+
+/** The highest age rating for single kinds of title. -1 is no age limit for that kind. A kind left out stays. */
+export interface KindMaxAges {
+  film?: number
+  tv?: number
+  game?: number
+  music?: number
+  book?: number
+}
+
+export interface ExtraTimeRequest {
+  minutes: number
+  /** The parents' PIN. Or name and password. */
+  parentsPin?: string
+  /** Someone who manages this profile. */
+  name?: string
+  password?: string
+  /** Their two-factor code, when they have two-factor sign-in. */
+  code?: string
+}
+
+/** auto: the server decides. original: no change of your own. limits: the limits given. */
+export type StreamingMode = 'auto' | 'original' | 'limits' | (string & {})
+
+export interface StreamingChoice {
+  mode: StreamingMode
+  /** The most lines of picture. */
+  maxHeight?: number
+  /** Picture and sound together, kbit/s. */
+  maxKbps?: number
+  videoCodec?: StreamingCodec
+  /** Converted sound: 96, 128, 160, 192, 256, 320 or 384. */
+  audioKbps?: number
+  /** 2 for stereo, 6 for surround. */
+  audioChannels?: number
+}
+
+/** The video codec to convert anything else to. */
+export type StreamingCodec = 'h264' | (string & {})
+
+export interface StreamingPrefs {
+  home?: StreamingChoice
+  away?: StreamingChoice
+}
+
+/** The owner's limits on streams to viewers away from home. One left out isn't there. */
+export interface StreamingLimits {
+  maxHeight?: number
+  maxKbps?: number
+}
+
+export interface MyStreaming {
+  prefs: StreamingPrefs
+  choice: StreamingChoice
+  /** Whether this request came from away from home. */
+  away: boolean
+  awayLimits: StreamingLimits
+}
+
+export interface WhatsNewChoice {
+  hidden: boolean
+}
+
 export interface ModuleAsk {
   /** Such as library.read. */
   capability: string
@@ -1419,6 +1639,21 @@ export interface Track {
   forced: boolean
   /** For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url. */
   url?: string
+}
+
+export type MetadataProvider = 'tmdb' | 'tvdb' | (string & {})
+
+export interface ProviderKey {
+  provider: MetadataProvider
+  key: string
+  /** Only for tvdb, and only for some of its keys. */
+  pin?: string
+}
+
+export interface ProviderCheck {
+  ok: boolean
+  /** Why not, fit to show. */
+  error?: string
 }
 
 export interface CommandRequest {
@@ -1754,6 +1989,10 @@ export interface UpdateStatus {
 }
 
 export const LIMITS = {
+  OwnerNotice: {
+    notice: { maxLength: 8000 },
+    contact: { maxLength: 600 },
+  },
   Confirmation: {
     password: { minLength: 1, maxLength: 256 },
     code: { maxLength: 32 },
@@ -1888,6 +2127,33 @@ export const LIMITS = {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
   },
+  MyLimitsChange: {
+    maxAge: { minimum: -1, maximum: 21 },
+    parentsPin: { minLength: 4, maxLength: 12 },
+    name: { minLength: 1, maxLength: 64 },
+    password: { minLength: 1, maxLength: 256 },
+    code: { maxLength: 32 },
+  },
+  KindMaxAges: {
+    film: { minimum: -1, maximum: 21 },
+    tv: { minimum: -1, maximum: 21 },
+    game: { minimum: -1, maximum: 21 },
+    music: { minimum: -1, maximum: 21 },
+    book: { minimum: -1, maximum: 21 },
+  },
+  ExtraTimeRequest: {
+    minutes: { minimum: 1, maximum: 240 },
+    parentsPin: { minLength: 4, maxLength: 12 },
+    name: { minLength: 1, maxLength: 64 },
+    password: { minLength: 1, maxLength: 256 },
+    code: { maxLength: 32 },
+  },
+  StreamingChoice: {
+    maxHeight: { minimum: 144, maximum: 4320 },
+    maxKbps: { minimum: 200, maximum: 400000 },
+    audioKbps: { minimum: 96, maximum: 384 },
+    audioChannels: { minimum: 2, maximum: 6 },
+  },
   ModuleChange: {
     grants: { maxItems: 64 },
   },
@@ -1944,6 +2210,10 @@ export const LIMITS = {
     height: { minimum: 1 },
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
+  },
+  ProviderKey: {
+    key: { minLength: 1, maxLength: 2048 },
+    pin: { maxLength: 128 },
   },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
@@ -2161,6 +2431,27 @@ const segment = (value: string): string => {
   if (value === '' || value === '.' || value === '..') throw new Error(`Not an id: '${value}'`)
   return encodeURIComponent(value)
 }
+
+/** The short legal notices, and the owner's own notice. Anyone may ask, signed in or not. */
+export const getLegalNotices = (http: Http, options?: Options): Promise<LegalNotices> => http.json('GET', '/legal/notices', undefined, options)
+
+/** Write the notice and contact details shown to the people using this server. Anyone can read them. */
+export const setOwnerNotice = (http: Http, body: OwnerNotice, options?: Options): Promise<OwnerNotice> => http.json('PUT', '/legal/owner', body, options)
+
+/** Whether an administrator still has to read the current legal notice. */
+export const getLegalAcknowledgement = (http: Http, options?: Options): Promise<LegalAcknowledgement> => http.json('GET', '/legal/acknowledge', undefined, options)
+
+/** Record that an administrator read the current legal notice. It stays on this server. */
+export const acknowledgeLegalNotice = (http: Http, options?: Options): Promise<LegalAcknowledgement> => http.json('POST', '/legal/acknowledge', undefined, options)
+
+/** Everything in this server that someone else made, with its licence. */
+export const listLicenses = (http: Http, options?: Options): Promise<LicenseList> => http.json('GET', '/licenses', undefined, options)
+
+/** One component's full licence text. 404 when there's no such component, or no text of it here. */
+export const getLicenseText = (http: Http, licenseId: string, options?: Options): Promise<LicenseText> => http.json('GET', `/licenses/${segment(licenseId)}`, undefined, options)
+
+/** The file formats and codecs this server knows, and which of them work on this computer. */
+export const getMediaTypes = (http: Http, options?: Options): Promise<MediaTypes> => http.json('GET', '/media-types', undefined, options)
 
 /** Make the first account, an administrator, and sign it in. */
 export const createFirstAccount = (http: Http, body: FirstAccount, options?: Options): Promise<SignedIn> => http.json('POST', '/setup/account', body, options)
@@ -2451,6 +2742,27 @@ export const deleteLibrary = (http: Http, libraryId: string, options?: Options):
  */
 export const startScan = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/scan`, undefined, options)
 
+/** Your own limits, so that an app can hide what is off. No title is named. */
+export const getMyLimits = (http: Http, options?: Options): Promise<MyLimits> => http.json('GET', '/me/limits', undefined, options)
+
+/** Change a kids' or guest profile's own time rules and age limits, on its own device, with a parent's consent. */
+export const changeMyLimits = (http: Http, body: MyLimitsChange, options?: Options): Promise<MyLimits> => http.json('PUT', '/me/limits', body, options)
+
+/** Get more screen time today, on your own device, with a parent's consent. */
+export const askForExtraTime = (http: Http, body: ExtraTimeRequest, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
+
+/** Your streaming quality choices, and what applies where you are now. */
+export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreaming> => http.json('GET', '/me/streaming', undefined, options)
+
+/** Save your streaming quality choices for home and away. */
+export const setMyStreaming = (http: Http, body: StreamingPrefs, options?: Options): Promise<StreamingPrefs> => http.json('PUT', '/me/streaming', body, options)
+
+/** Whether the "what's new" notice is hidden for you. */
+export const getMyWhatsNew = (http: Http, options?: Options): Promise<WhatsNewChoice> => http.json('GET', '/me/whatsnew', undefined, options)
+
+/** Hide or show the "what's new" notice for you. */
+export const setMyWhatsNew = (http: Http, body: WhatsNewChoice, options?: Options): Promise<WhatsNewChoice> => http.json('PUT', '/me/whatsnew', body, options)
+
 /** Every installed module, with what it asks for and what was agreed to. */
 export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
 
@@ -2526,6 +2838,9 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  * Not built yet.
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
+
+/** Check a metadata provider's key before it is saved. The key is not kept. */
+export const testMetadataKey = (http: Http, body: ProviderKey, options?: Options): Promise<ProviderCheck> => http.json('POST', '/metadata/test', body, options)
 
 /** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)

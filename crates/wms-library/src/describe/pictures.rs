@@ -16,6 +16,7 @@ use wms_pictures::{
     Thumbnailer, TrimReport, decide_stale_art, find_art, grab_frame, is_local_art, local_artwork, made_poster_name,
     poster_frame_time, render_title_poster, scan_still_time, small_copy, thumb_key,
 };
+use wms_scan::sidecars::pictures::FolderPictures;
 
 use super::Sources;
 use crate::{Error, Library};
@@ -142,25 +143,29 @@ impl Library {
     /// else to point at, the picture is forgotten and the next scan makes a poster. Returns how many changed.
     pub async fn fix_stale_art(&self, library: i64) -> Result<usize, Error> {
         type Row = (i64, String, String, String);
-        let rows: Vec<Row> = self
+        let rows: Vec<(Row, String)> = self
             .db
             .read(move |c| {
                 let mut stmt = c.prepare(
                     "SELECT p.item_id, p.role, p.location,
                         coalesce((SELECT path FROM media_files m WHERE m.item_id = p.item_id AND m.missing = 0
-                                  ORDER BY part LIMIT 1), '')
+                                  ORDER BY part LIMIT 1), ''), i.kind
                      FROM item_pictures p JOIN items i ON i.id = p.item_id
                      WHERE i.library_id = ?1 AND p.role IN ('poster', 'backdrop', 'thumbnail')",
                 )?;
                 let rows = stmt
-                    .query_map([library], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
-                    .collect::<Result<Vec<Row>, _>>()?;
+                    .query_map([library], |r| {
+                        Ok(((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?), r.get::<_, String>(4)?))
+                    })?
+                    .collect::<Result<Vec<(Row, String)>, _>>()?;
                 Ok::<_, Error>(rows)
             })
             .await?;
         let is_file = |p: &Path| p.is_file();
         let mut todo: Vec<Row> = Vec::new();
-        for (item, role, stored, media) in rows {
+        for ((item, role, stored, media), kind) in rows {
+            // A film's or a show's picture has a shape to keep, as the scan has it.
+            let shaped = matches!(kind.as_str(), "movie" | "video" | "show" | "extra");
             if !is_local_art(&stored) {
                 continue;
             }
@@ -170,6 +175,8 @@ impl Library {
                 (Some(dir), Some(stem)) if media_state == FileState::Present => {
                     let base = stem.to_string_lossy();
                     match role.as_str() {
+                        "poster" if shaped => FolderPictures::read(dir).poster(&base).map(Path::to_path_buf),
+                        "backdrop" if shaped => FolderPictures::read(dir).backdrop(&base).map(Path::to_path_buf),
                         "poster" => local_artwork(dir, &base, &is_file).0,
                         "backdrop" => local_artwork(dir, &base, &is_file).1,
                         _ => find_art(dir, &[&format!("{base}-thumb")], &is_file),

@@ -354,6 +354,7 @@ async fn every_source_type_gives_the_titles_it_names() {
         (json!({"type": "genres", "library": "1"}), vec!["Drama", "Comedy", "Family"]),
         (json!({"type": "books", "library": "4", "sort": "title"}), vec!["Kite Squad", "River Notes"]),
         (json!({"type": "books", "library": "4", "format": "cbz"}), vec!["Kite Squad"]),
+        (json!({"type": "books", "library": "4", "search": "river"}), vec!["River Notes"]),
         (json!({"type": "books", "library": "4", "author": "A. Writer"}), vec!["River Notes"]),
         (json!({"type": "formats", "item": book}), vec!["EPUB"]),
         (json!({"type": "albums", "library": "3", "sort": "year"}), vec!["Loud Rooms", "Quiet Rooms"]),
@@ -536,6 +537,25 @@ async fn a_childs_limits_hide_what_they_may_not_see() {
     // The totals are true for them too, so a page still fills.
     let result = ask_source(&w, &kid, json!({"type": "recentlyAdded", "library": "1"})).await;
     assert_eq!((result.total, names(&result)), (3, vec!["Moon Pie", "Kite Flyers", "Paper Lantern"]));
+    // A library's card is drawn with a picture of what the viewer may see: the best scored title's, else the next.
+    let heron_id = w.ids.heron;
+    w.server
+        .db
+        .write(move |tx| {
+            tx.execute(
+                "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, 'poster', 'beside', '/z.jpg')",
+                [heron_id],
+            )?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    for (ask, shown) in [(&w.ask, format!("{heron_id}-poster")), (&kid, format!("{}-poster", w.ids.lantern))] {
+        let cards = ask_source(&w, ask, json!({"type": "libraries"})).await;
+        let card = |name: &str| cards.items.iter().find(|i| i.title == name).unwrap();
+        assert_eq!(card("Films").images["poster"], format!("/api/v2/pictures/{shown}"));
+        assert!(card("Music").images.is_empty());
+    }
     // A title they may not see isn't there to ask about at all.
     let heron = w.ids.heron.to_string();
     for source in [
@@ -2063,4 +2083,29 @@ async fn a_titles_page_has_its_extras_and_an_administrators_tools() {
     // Nothing the page didn't offer is carried out.
     let me = person(&w, "owner").await;
     assert_ne!(me.press("home", "update.later", Value::Null, json!({"version": "9.9.9"})).await.0, 200);
+}
+
+#[tokio::test]
+async fn an_administrators_own_page_is_filled_from_what_it_was_opened_with() {
+    let w = world().await;
+    let owner = w.server.token("owner").await;
+    let document = json!({"id": "family-night", "kind": "custom", "title": "Family night", "sections": [
+        {"id": "picked", "component": "Shelf", "props": {"title": "Picked"},
+         "source": {"type": "collection", "collection": "$item"}},
+        {"id": "laughs", "component": "Shelf", "props": {"title": "Laughs"},
+         "source": {"type": "genre", "genre": "$name"}},
+        {"id": "songs", "component": "TrackList", "props": {"title": "Songs"},
+         "source": {"type": "tracks", "library": "3", "artist": "$of"}}
+    ]});
+    let body = json!({"document": document, "publish": true}).to_string();
+    let path = "/api/v2/admin/screens/family-night";
+    let (status, _, said) = w.server.raw("PUT", path, Some(owner.expose()), Some(("application/json", &body))).await;
+    assert_eq!(status, http::StatusCode::OK, "{said}");
+
+    let params = json!({"item": w.ids.list.to_string(), "name": "Comedy", "query": {"of": "Paper Birds"}});
+    let shown = outline(&page_on(&w, "web", "family-night", params).await);
+    let row = |id: &str| shown.iter().find(|l| l.starts_with(id)).cloned().unwrap_or_default();
+    assert!(row("picked ").ends_with("Paper Lantern, Night Heron"), "{shown:#?}");
+    assert!(row("laughs ").ends_with("Moon Pie"), "{shown:#?}");
+    assert!(row("songs ").ends_with("Slow Kites, Soft Lamps"), "{shown:#?}");
 }

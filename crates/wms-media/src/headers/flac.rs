@@ -90,6 +90,8 @@ pub(super) fn read(src: &mut Src) -> Option<MediaInfo> {
         default: false,
         forced: false,
         accessibility: false,
+        hearing_impaired: false,
+        commentary: false,
         video: None,
         audio: Some(AudioFacts {
             channels: f.channels,
@@ -130,6 +132,8 @@ pub(crate) fn cover_stream(index: u32, codec: &str, w: u32, h: u32) -> StreamInf
         default: false,
         forced: false,
         accessibility: false,
+        hearing_impaired: false,
+        commentary: false,
         video: Some(VideoFacts { width: w, height: h, bit_depth: Some(8), still: true, ..VideoFacts::default() }),
         audio: None,
         filename: None,

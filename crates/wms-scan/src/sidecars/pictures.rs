@@ -4,12 +4,16 @@
 //! Pictures beside media, found by name (LIB-059): poster, folder art, fanart, backdrop and thumbnail names. A picture
 //! is trusted by its bytes, not its name. Only jpg, jpeg, png, webp and gif; a link is not followed; a picture over
 //! 20 MB is not read.
+//!
+//! A film's or a show's poster has to be upright and its backdrop wide, whatever the file is called: contact sheets
+//! and frames are often saved under a poster's name. Only the picture's header is read to measure it.
 
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use super::{MAX_PICTURE, size_words};
+use crate::names::kinds::{FileClass, classify};
 
 /// What a picture beside media is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -21,6 +25,45 @@ pub enum Role {
     /// An episode's thumbnail.
     Thumb,
 }
+
+/// The width over the height a poster may have. The usual one is 2:3.
+pub const POSTER_SHAPE: std::ops::RangeInclusive<f64> = 0.60..=0.75;
+
+/// The narrowest a backdrop may be, as width over height.
+pub const BACKDROP_SHAPE: f64 = 1.6;
+
+/// Folders whose pictures are frames of the video, never its artwork.
+const SHEET_FOLDERS: &[&str] = &[
+    "screens",
+    "screenshot",
+    "screenshots",
+    "contact",
+    "contact sheets",
+    "sample",
+    "samples",
+    "thumb",
+    "thumbs",
+    "preview",
+    "previews",
+];
+
+/// What the name of a picture that is something else than a poster has in it.
+const NOT_POSTERS: &[&str] = &[
+    "screens",
+    "screenshot",
+    "contact",
+    "sample",
+    "thumb",
+    "preview",
+    "logo",
+    "fanart",
+    "backdrop",
+    "background",
+    "landscape",
+    "banner",
+    "clearart",
+    "disc",
+];
 
 /// The extensions that say a file is meant as a picture.
 pub const PICTURE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif"];
@@ -38,6 +81,8 @@ pub fn names_for(role: Role, base: &str) -> Vec<String> {
             "fanart".into(),
             "backdrop".into(),
             "background".into(),
+            format!("{b}-landscape"),
+            "landscape".into(),
         ],
         Role::Thumb => vec![format!("{b}-thumb"), format!("{b}-thumbnail"), "thumb".into(), "thumbnail".into()],
     }
@@ -115,19 +160,46 @@ pub fn read_picture(path: &Path) -> Result<(Vec<u8>, &'static str), PictureError
     }
 }
 
+/// A picture's width over its height, from its header. None when it can't be told.
+fn shape(path: &Path) -> Option<f64> {
+    let reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let (width, height) = reader.into_dimensions().ok()?;
+    (height > 0).then(|| f64::from(width) / f64::from(height))
+}
+
+/// Whether nothing says this picture isn't a poster. One whose size can't be read isn't measured to be wrong.
+fn upright(path: &Path) -> bool {
+    shape(path).is_none_or(|s| POSTER_SHAPE.contains(&s))
+}
+
 /// The pictures in one folder, read once, by lower-cased name.
 #[derive(Debug, Clone, Default)]
 pub struct FolderPictures {
     by_name: HashMap<String, PathBuf>,
+    /// How many videos and disc images are beside them.
+    videos: usize,
+    /// The folder is one of [`SHEET_FOLDERS`].
+    sheets: bool,
 }
 
 impl FolderPictures {
-    /// Lists the folder. Links, folders and anything that isn't a picture name are left out.
+    /// Lists the folder. Links, folders, hidden files (with them what macOS leaves as "._") and anything that isn't a
+    /// picture name are left out.
     pub fn read(dir: &Path) -> FolderPictures {
         let mut by_name = HashMap::new();
+        let mut videos = 0;
+        let sheets = dir
+            .file_name()
+            .is_some_and(|n| SHEET_FOLDERS.contains(&n.to_string_lossy().to_lowercase().as_str()));
         if let Ok(entries) = std::fs::read_dir(dir) {
             for e in entries.flatten() {
                 let name = e.file_name().to_string_lossy().to_lowercase();
+                if name.starts_with('.') {
+                    continue;
+                }
+                if matches!(classify(&name), FileClass::Video | FileClass::DiscImage) {
+                    videos += 1;
+                }
                 let Some((stem, ext)) = name.rsplit_once('.') else { continue };
                 if !PICTURE_EXTS.contains(&ext) || !e.file_type().is_ok_and(|t| t.is_file()) {
                     continue; // file_type does not follow a link, so a link isn't a file here
@@ -135,7 +207,7 @@ impl FolderPictures {
                 by_name.entry(stem.to_owned()).or_insert_with(|| e.path());
             }
         }
-        FolderPictures { by_name }
+        FolderPictures { by_name, videos, sheets }
     }
 
     /// The picture with exactly this name (no extension, any case).
@@ -146,6 +218,67 @@ impl FolderPictures {
     /// The picture for a role beside a title whose file is called `base` (no extension).
     pub fn find(&self, role: Role, base: &str) -> Option<&Path> {
         names_for(role, base).iter().find_map(|n| self.by_name.get(n)).map(PathBuf::as_path)
+    }
+
+    /// A film's or a show's poster: an upright picture, whatever its name. `poster`, `folder`, `cover` and `movie`
+    /// come first, then one named after `base`; where several videos share the folder, a video's own comes before the
+    /// shared ones. In a folder with one video, an upright picture of another name will do.
+    pub fn poster(&self, base: &str) -> Option<&Path> {
+        if self.sheets {
+            return None;
+        }
+        let b = base.to_lowercase();
+        let shared = ["poster", "folder", "cover", "movie"].map(str::to_owned);
+        let own = [format!("{b}-poster"), b.clone()];
+        let names: Vec<String> = if self.videos > 1 {
+            own.into_iter().chain(shared).collect()
+        } else {
+            shared.into_iter().chain(own).collect()
+        };
+        self.poster_named(&names).or_else(|| self.stand_in(&b))
+    }
+
+    /// The first of these names that is an upright picture.
+    pub fn poster_named(&self, names: &[String]) -> Option<&Path> {
+        if self.sheets {
+            return None;
+        }
+        names.iter().filter_map(|n| self.by_name.get(&n.to_lowercase())).find(|p| upright(p)).map(PathBuf::as_path)
+    }
+
+    /// An upright picture of any other name, for the folder of one video. It has to be measured: nothing else says
+    /// it is a poster.
+    fn stand_in(&self, base: &str) -> Option<&Path> {
+        if self.videos != 1 {
+            return None;
+        }
+        let mut names: Vec<&String> = self
+            .by_name
+            .keys()
+            .filter(|name| {
+                // The title's own words don't count: a film may well be called "Contact".
+                let rest = name.strip_prefix(base).unwrap_or(name);
+                !name.starts_with("season") && !NOT_POSTERS.iter().any(|w| rest.contains(w))
+            })
+            .collect();
+        names.sort();
+        let poster = |p: &&PathBuf| shape(p).is_some_and(|s| POSTER_SHAPE.contains(&s));
+        names.into_iter().filter_map(|n| self.by_name.get(n)).find(poster).map(PathBuf::as_path)
+    }
+
+    /// A film's or a show's backdrop: a wide picture by a backdrop's name, or a wide `folder` picture.
+    pub fn backdrop(&self, base: &str) -> Option<&Path> {
+        if self.sheets {
+            return None;
+        }
+        let wide = |p: &&PathBuf| shape(p).is_none_or(|s| s >= BACKDROP_SHAPE);
+        let folder = || self.by_name.get("folder").filter(|p| shape(p).is_some_and(|s| s >= BACKDROP_SHAPE));
+        names_for(Role::Backdrop, base)
+            .iter()
+            .filter_map(|n| self.by_name.get(n))
+            .find(wide)
+            .or_else(folder)
+            .map(PathBuf::as_path)
     }
 }
 
@@ -176,6 +309,77 @@ mod tests {
         // bmp and svg aren't pictures here
         std::fs::remove_file(d.path().join("folder.png")).unwrap();
         assert!(FolderPictures::read(d.path()).find(Role::Poster, "Other").is_none());
+    }
+
+    /// Writes a real picture of this size under this name, whatever the name's ending says.
+    fn sized(dir: &Path, name: &str, width: u32, height: u32) {
+        image::GrayImage::new(width, height).save_with_format(dir.join(name), image::ImageFormat::Png).unwrap();
+    }
+
+    fn folder_of(pictures: &[(&str, u32, u32)], videos: &[&str]) -> tempfile::TempDir {
+        let d = tempfile::tempdir().unwrap();
+        for (name, width, height) in pictures {
+            sized(d.path(), name, *width, *height);
+        }
+        for name in videos {
+            std::fs::write(d.path().join(name), b"v").unwrap();
+        }
+        d
+    }
+
+    fn named(found: Option<&Path>) -> Option<String> {
+        found.and_then(Path::file_name).map(|n| n.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn only_an_upright_picture_is_a_poster() {
+        let posters = |pictures: &[(&str, u32, u32)]| {
+            let d = folder_of(pictures, &["Film.mkv"]);
+            let found = FolderPictures::read(d.path());
+            (named(found.poster("Film")), named(found.backdrop("Film")))
+        };
+        let some = |s: &str| Some(s.to_owned());
+        // A wide folder picture is the backdrop, never the poster.
+        assert_eq!(posters(&[("folder.jpg", 1920, 1080)]), (None, some("folder.jpg")));
+        // Nearly square sheets are used for nothing.
+        let sheets = [("poster.jpg", 850, 805), ("Film.jpg", 850, 615)];
+        assert_eq!(posters(&sheets), (None, None));
+        assert_eq!(posters(&[("Film.jpg", 850, 805)]), (None, None));
+        assert_eq!(posters(&[("Film.jpg", 2000, 3000), ("poster.jpg", 850, 805)]), (some("Film.jpg"), None));
+        assert_eq!(posters(&[("folder.jpg", 2000, 3000), ("Film.jpg", 2000, 3000)]), (some("folder.jpg"), None));
+        assert_eq!(posters(&[("folder.jpg", 1000, 1500)]), (some("folder.jpg"), None));
+        assert_eq!(posters(&[("logo.png", 1000, 1500)]), (None, None));
+        assert_eq!(posters(&[("screens.jpg", 1000, 1500), ("Film preview.jpg", 1000, 1500)]), (None, None));
+        assert_eq!(posters(&[("art.jpg", 1000, 1500)]), (some("art.jpg"), None));
+        assert_eq!(posters(&[("fanart.jpg", 850, 805), ("landscape.jpg", 1920, 1080)]).1, some("landscape.jpg"));
+    }
+
+    #[test]
+    fn a_title_called_like_a_sheet_keeps_its_poster() {
+        let d = folder_of(&[("Contact art.jpg", 1000, 1500)], &["Contact.mkv"]);
+        assert!(FolderPictures::read(d.path()).poster("Contact").is_some());
+    }
+
+    #[test]
+    fn films_sharing_a_folder_keep_their_own_posters() {
+        let pictures = [("poster.jpg", 1000, 1500), ("B.jpg", 1000, 1500), ("other.jpg", 1000, 1500)];
+        let d = folder_of(&pictures, &["A.mkv", "B.mkv"]);
+        let found = FolderPictures::read(d.path());
+        assert_eq!(named(found.poster("B")), Some("B.jpg".into()));
+        assert_eq!(named(found.poster("A")), Some("poster.jpg".into()));
+        std::fs::remove_file(d.path().join("poster.jpg")).unwrap();
+        assert_eq!(FolderPictures::read(d.path()).poster("A"), None);
+    }
+
+    #[test]
+    fn hidden_files_and_sheet_folders_give_nothing() {
+        let d = folder_of(&[("._poster.jpg", 1000, 1500), (".folder.jpg", 1000, 1500)], &["Film.mkv"]);
+        let found = FolderPictures::read(d.path());
+        assert_eq!((found.poster("Film"), found.find_exact("._poster")), (None, None));
+        let sheets = d.path().join("Screens");
+        std::fs::create_dir(&sheets).unwrap();
+        sized(&sheets, "poster.jpg", 1000, 1500);
+        assert_eq!(FolderPictures::read(&sheets).poster(""), None);
     }
 
     #[test]

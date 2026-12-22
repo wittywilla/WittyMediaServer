@@ -2810,5 +2810,185 @@
   "job task-type:backup": {
     "covered-by": "getBackup says what is running and how far, cancelBackup stops it (api/client/backup.yaml) + a_backup_is_made_in_the_background_and_listed, crates/wms-http/tests/backup.rs",
     "differs": "a backup is shown on the Backup page, not among the background tasks"
+  },
+  "route DELETE /api/branding/logo": {
+    "covered-by": "removeServerLogo DELETE /api/v2/server/logo + crates/wms-http/tests/looks.rs the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away"
+  },
+  "route GET /api/branding/logo": {
+    "covered-by": "getServerLogo GET /api/v2/server/logo + crates/wms-http/tests/looks.rs the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away"
+  },
+  "route PUT /api/branding/logo": {
+    "covered-by": "uploadServerLogo /api/v2/server/logo + crates/wms-http/tests/looks.rs the_server_logo_is_set_cleaned_shown_to_anyone_and_taken_away"
+  },
+  "route DELETE /api/sdui/draft": {
+    "covered-by": "dropScreenDraft + crates/wms-http/tests/screens_admin.rs lay_222_a_dropped_draft_is_gone_from_the_preview",
+    "differs": "one draft per page, not one of the whole configuration"
+  },
+  "route GET /api/sdui/draft": {
+    "covered-by": "getStoredScreen (the draft beside the version in use) + crates/wms-http/tests/screens_admin.rs lay_220_a_draft_is_read_back_and_shown_to_nobody",
+    "differs": "a draft per page"
+  },
+  "route PUT /api/sdui/draft": {
+    "covered-by": "saveStoredScreen (as draft) + crates/wms-http/tests/screens_admin.rs lay_220_a_draft_is_read_back_and_shown_to_nobody",
+    "differs": "a draft per page"
+  },
+  "route POST /api/sdui/draft/preview": {
+    "covered-by": "previewScreenDraft + crates/wms-http/tests/screens_admin.rs lay_224_a_draft_is_previewed_by_an_administrator_alone",
+    "differs": "the draft is saved, then previewed"
+  },
+  "route POST /api/sdui/draft/publish": {
+    "covered-by": "publishScreenDraft + crates/wms-http/tests/screens_admin.rs lay_223_publishing_a_draft_refuses_to_write_over_newer_changes"
+  },
+  "route DELETE /api/sdui/experience": {
+    "covered-by": "resetLook + crates/wms-http/tests/looks.rs a_look_is_chosen_for_a_kind_of_device_and_put_back",
+    "differs": "an experience is a look"
+  },
+  "route PUT /api/sdui/experience": {
+    "covered-by": "chooseLook + crates/wms-http/tests/looks.rs a_look_is_chosen_for_a_kind_of_device_and_put_back",
+    "differs": "an experience is a look"
+  },
+  "route GET /api/sdui/config/experience": {
+    "covered-by": "getLookPolicy + crates/wms-http/tests/screens_admin.rs lay_087_the_looks_devices_start_with_and_may_choose",
+    "differs": "an experience is a look"
+  },
+  "route PUT /api/sdui/config/experience": {
+    "covered-by": "setLookPolicy + crates/wms-http/tests/screens_admin.rs lay_087_the_looks_devices_start_with_and_may_choose, lay_088_a_required_look_is_the_only_one_and_says_who_required_it",
+    "differs": "an experience is a look"
+  },
+  "route DELETE /api/sdui/placements": {
+    "covered-by": "resetPlacements + crates/wms-http/tests/looks.rs the_frames_regions_are_placed_per_device"
+  },
+  "route GET /api/sdui/placements": {
+    "covered-by": "getPlacements + crates/wms-http/tests/looks.rs the_frames_regions_are_placed_per_device"
+  },
+  "route PUT /api/sdui/placements": {
+    "covered-by": "savePlacements + crates/wms-http/tests/screens_admin.rs lay_073_placements_for_everyone_reach_other_accounts"
+  },
+  "route DELETE /api/theme/modules/{}": {
+    "covered-by": "resetColours ?module= + crates/wms-http/tests/themes.rs the_theme_in_force_is_whole_and_its_layers_are_in_order",
+    "differs": "colours over the theme, by module"
+  },
+  "route GET /api/theme/modules/{}": {
+    "covered-by": "getColours ?module= + crates/wms-http/tests/themes.rs the_theme_in_force_is_whole_and_its_layers_are_in_order",
+    "differs": "colours over the theme, by module"
+  },
+  "route PUT /api/theme/modules/{}": {
+    "covered-by": "setColours ?module= + crates/wms-http/tests/themes.rs the_theme_in_force_is_whole_and_its_layers_are_in_order",
+    "differs": "colours over the theme, by module"
+  },
+  "route DELETE /api/theme/personal": {
+    "covered-by": "resetColours ?for=me and resetLook + crates/wms-http/tests/themes.rs the_theme_in_force_is_whole_and_its_layers_are_in_order",
+    "differs": "the theme is chosen with the look; colours are apart"
+  },
+  "route GET /api/theme/personal": {
+    "covered-by": "getColours ?for=me and listLooks (chosen) + crates/wms-http/tests/themes.rs the_theme_in_force_is_whole_and_its_layers_are_in_order",
+    "differs": "the theme is chosen with the look; colours are apart"
+  },
+  "route PUT /api/theme/personal": {
+    "covered-by": "setColours ?for=me and chooseLook (theme) + crates/wms-http/tests/themes.rs the_theme_in_force_is_whole_and_its_layers_are_in_order",
+    "differs": "the theme is chosen with the look; colours are apart"
+  },
+  "route PUT /api/theme/global": {
+    "covered-by": "setColours ?for=everyone and the theme setting + crates/wms-http/tests/themes.rs the_servers_theme_is_everyones_until_they_choose"
+  },
+  "route GET /api/themes/{}/download": {
+    "covered-by": "downloadTheme + crates/wms-http/tests/themes.rs a_package_is_added_worn_downloaded_and_deleted"
+  },
+  "route GET /api/themes/{}/tokens.json": {
+    "covered-by": "getThemeTokens + crates/wms-http/tests/themes.rs every_built_in_theme_is_there_whole"
+  },
+  "route GET /api/themes/{}/{}": {
+    "covered-by": "getThemeFile + crates/wms-http/tests/themes.rs a_package_is_added_worn_downloaded_and_deleted"
+  },
+  "route POST /api/themes/custom": {
+    "covered-by": "makeTheme (for everyone) + crates/wms-http/tests/themes.rs a_theme_is_made_from_a_few_colours"
+  },
+  "route POST /api/themes/mine": {
+    "covered-by": "addTheme ?for=me + crates/wms-http/tests/themes.rs a_profile_brings_its_own_themes_where_it_may"
+  },
+  "route GET /api/sdui/config": {
+    "covered-by": "listStoredScreens and getStoredScreen + crates/wms-http/tests/screens_admin.rs lay_211_an_administrator_reads_the_whole_configuration",
+    "differs": "kept page by page"
+  },
+  "route PUT /api/sdui/config": {
+    "covered-by": "importScreens + crates/wms-http/tests/screens_admin.rs lay_212_a_stale_save_is_refused_and_an_import_can_replace_everything",
+    "differs": "the whole configuration is imported"
+  },
+  "route GET /api/sdui/config/diff": {
+    "covered-by": "diffScreen + crates/wms-http/tests/screens_admin.rs lay_214_two_versions_are_compared"
+  },
+  "route GET /api/sdui/config/history": {
+    "covered-by": "listScreenVersions + crates/wms-http/tests/screens_admin.rs lay_213_versions_are_listed_newest_first",
+    "differs": "a history per page"
+  },
+  "route POST /api/sdui/config/rollback/{}": {
+    "covered-by": "rollBackScreen + crates/wms-http/tests/screens_admin.rs lay_215_rolling_back_keeps_the_history",
+    "differs": "per page"
+  },
+  "route GET /api/sdui/config/pages": {
+    "covered-by": "listStoredScreens + crates/wms-http/tests/screens_admin.rs lay_216_every_page_is_listed_with_its_source_and_findings"
+  },
+  "route PUT /api/sdui/config/pages/{}": {
+    "covered-by": "saveStoredScreen + crates/wms-http/tests/screens_admin.rs lay_217_a_page_is_checked_saved_and_reset"
+  },
+  "route PUT /api/sdui/config/navigation": {
+    "covered-by": "saveStoredScreen with the page menu + crates/wms-http/tests/screens_admin.rs lay_218_the_menu_is_read_drafted_and_reset"
+  },
+  "route GET /api/sdui/export": {
+    "covered-by": "exportScreens + crates/wms-http/tests/screens_admin.rs lay_225_an_export_is_imported_into_a_fresh_server"
+  },
+  "route POST /api/sdui/import": {
+    "covered-by": "importScreens + crates/wms-http/tests/screens_admin.rs lay_225_an_export_is_imported_into_a_fresh_server",
+    "differs": "lay_221 keeps one as drafts"
+  },
+  "route GET /api/sdui/presets": {
+    "covered-by": "listScreenPresets + crates/wms-http/tests/screens_admin.rs lay_117_presets_are_listed_and_applied"
+  },
+  "route POST /api/sdui/presets/{}/apply": {
+    "covered-by": "applyScreenPreset + crates/wms-http/tests/screens_admin.rs lay_117_presets_are_listed_and_applied"
+  },
+  "route GET /api/sdui/preview": {
+    "covered-by": "previewLook GET /api/v2/setup/look-preview + crates/wms-http/tests/looks.rs the_setup_screen_previews_a_look_before_anyone_signs_in"
+  },
+  "route GET /api/sdui/pages/{}/sections/{}/items": {
+    "covered-by": "getSectionItems + crates/wms-http/tests/screens.rs a_section_pages_through_its_source_where_more_points"
+  },
+  "route GET /api/sdui/topshelf": {
+    "covered-by": "getTopShelf + crates/wms-http/tests/screens.rs the_top_shelf_has_what_the_person_is_in_the_middle_of"
+  },
+  "route GET /api/sdui/tv-summary/{}": {
+    "covered-by": "getTvSummary + crates/wms-http/tests/screens.rs tv_summary_lines_show_only_what_the_asker_may_see"
+  },
+  "route GET /api/sdui/modules": {
+    "covered-by": "getScreenCatalogue (what each module brings) and listModuleRoutes + crates/wms-http/tests/module_pages.rs the_page_editor_offers_what_modules_bring, an_app_is_told_the_routes_of_the_pages_a_person_may_open"
+  },
+  "route GET /api/sdui/modules/settings": {
+    "covered-by": "the pages module-settings (renderScreen) + crates/wms-http/tests/module_pages.rs a_modules_settings_have_a_page_the_server_draws",
+    "differs": "drawn by the server"
+  },
+  "route GET /api/sdui/modules/{}/settings": {
+    "covered-by": "getModuleSettings + crates/wms-http/tests/module_pages.rs a_modules_settings_have_a_page_the_server_draws"
+  },
+  "route PUT /api/sdui/modules/{}/settings": {
+    "covered-by": "saveModuleSettings + crates/wms-http/tests/module_pages.rs settings_are_saved_from_a_modules_page_by_who_may"
+  },
+  "route PUT /api/sdui/modules/{}/settings/personal": {
+    "covered-by": "saveModuleSettings, the settings whose x-witty-scope is person + crates/wms-http/tests/module_pages.rs settings_are_saved_from_a_modules_page_by_who_may",
+    "differs": "one route for both halves"
+  },
+  "setting module.{}.settings": {
+    "covered-by": "the module settings store behind getModuleSettings and saveModuleSettings + crates/wms-http/tests/module_pages.rs settings_are_saved_from_a_modules_page_by_who_may",
+    "differs": "kept by wms-modules, not a server setting key"
+  },
+  "route GET /api/sdui/slots/{}": {
+    "covered-by": "the source server.settingsPlace + crates/wms-http/tests/module_pages.rs a_modules_pages_go_in_the_places_of_the_settings",
+    "differs": "the server draws the places into its settings pages"
+  },
+  "route GET /api/sdui/modules/{}/images/{}": {
+    "covered-by": "putItemPicture: a module gives pictures to its library items, served by getPicture; a view shows files of its own + crates/wms-server/src/module_host.rs a_module_fills_the_library_it_holds_and_reads_what_its_person_may_see",
+    "differs": "module pages show library items; a helper is not asked for card pictures"
+  },
+  "job task-type:other": {
+    "covered-by": "makeCanvas: cutting a canvas is a task with progress and cancel + crates/wms-http/tests/playback.rs a_canvas_task_reports_progress_and_can_be_cancelled"
   }
 }

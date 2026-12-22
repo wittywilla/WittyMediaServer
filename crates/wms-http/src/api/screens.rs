@@ -55,15 +55,8 @@ pub(super) fn sized_copy(
 
 impl ScreensApi for App {
     async fn render_screen(&self, caller: Caller, screen_id: String, body: ScreenRequest) -> Outcome<Response> {
-        let ask = ask(&caller, body)?;
-        let (session, asked) = (ask.viewer.session, ask.params.values().cloned().collect::<Vec<_>>());
-        let mut page = self.screens.page(ask, &screen_id).await.map_err(screen_problem)?;
-        if self.sign_outside(session, &mut page.json, &asked) {
-            // Signed addresses are for this sign-in and end with the server's run, so the tag changes with both.
-            let tag = page.etag.trim_end_matches('"');
-            let quote = if tag.len() < page.etag.len() { "\"" } else { "" };
-            page.etag = format!("{tag}.{}{quote}", self.signed.mark(session));
-        }
+        let page = self.page_for(&caller, &screen_id, body).await?;
+        self.renders.keep(caller.viewer()?.account.id, &page.etag, &page.json);
         Ok(answer(&caller, page).into())
     }
 
@@ -834,6 +827,25 @@ fn with_tag(caller: &Caller, json: Vec<u8>, etag: &str) -> Response {
 }
 
 impl App {
+    /// A page as this sign-in is sent it: addresses that apps outside the web app need are signed, and the tag says so.
+    pub(crate) async fn page_for(
+        &self,
+        caller: &Caller,
+        screen_id: &str,
+        body: ScreenRequest,
+    ) -> Result<Rendered, Problem> {
+        let ask = ask(caller, body)?;
+        let (session, asked) = (ask.viewer.session, ask.params.values().cloned().collect::<Vec<_>>());
+        let mut page = self.screens.page(ask, screen_id).await.map_err(screen_problem)?;
+        if self.sign_outside(session, &mut page.json, &asked) {
+            // Signed addresses are for this sign-in and end with the server's run, so the tag changes with both.
+            let tag = page.etag.trim_end_matches('"');
+            let quote = if tag.len() < page.etag.len() { "\"" } else { "" };
+            page.etag = format!("{tag}.{}{quote}", self.signed.mark(session));
+        }
+        Ok(page)
+    }
+
     /// The routes of the modules this person may open the pages of.
     pub(super) async fn module_routes(&self, caller: &Caller, query: ListModuleRoutesQuery) -> Outcome<Response> {
         // The device's kind alone: a page may be only for some.

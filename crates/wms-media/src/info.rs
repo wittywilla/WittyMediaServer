@@ -117,6 +117,12 @@ pub struct StreamInfo {
     /// For the hard of hearing (SDH), or audio description for sound.
     #[serde(default)]
     pub accessibility: bool,
+    /// Marked for the hard of hearing.
+    #[serde(default)]
+    pub hearing_impaired: bool,
+    /// Marked as commentary.
+    #[serde(default)]
+    pub commentary: bool,
     /// Picture facts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video: Option<VideoFacts>,

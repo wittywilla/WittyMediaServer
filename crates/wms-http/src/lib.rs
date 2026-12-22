@@ -26,6 +26,7 @@ mod place;
 mod play;
 mod play_tasks;
 mod reach;
+mod renders;
 mod scan;
 mod scan_modules;
 mod serve;
@@ -106,6 +107,8 @@ pub struct App {
     after_update: Option<wms_modules::AfterUpdate>,
     /// The pages and the menu.
     screens: wms_screens::Screens,
+    /// The pages lately sent, to say what changed since one.
+    renders: Arc<renders::PastRenders>,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
     /// Who watches the streams modules started.
@@ -327,6 +330,7 @@ impl App {
             modules: None,
             after_update: None,
             screens,
+            renders: Arc::default(),
             lyrics: None,
             midi: Arc::default(),
             karaoke: Arc::default(),
@@ -709,9 +713,15 @@ impl App {
             .method_not_allowed_fallback(async || {
                 Problem::new(StatusCode::METHOD_NOT_ALLOWED, "wrong_method", "That can't be done here")
             });
+        let kit_folder = web_folder.clone();
         let router = Router::new()
             .nest(BASE_PATH, api)
-            .route("/api/kit/{file}", routing::get(pages::kit))
+            .route(
+                "/api/kit/{file}",
+                routing::get(move |name: axum::extract::Path<String>, request: Request| {
+                    pages::kit(kit_folder.clone(), name, request)
+                }),
+            )
             .fallback(move |request: Request| {
                 let folder = web_folder.clone();
                 async move {

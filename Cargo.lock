@@ -8007,6 +8007,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "encoding_rs",
  "flate2",
+ "image",
  "quick-xml",
  "regex-lite",
  "serde",

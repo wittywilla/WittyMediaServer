@@ -51,7 +51,10 @@ fn is_text_subtitle(codec: &str) -> bool {
 }
 
 fn track(index: usize, s: &StreamInfo, url: Option<String>) -> Track {
+    let title = s.title.as_deref().unwrap_or_default();
     Track {
+        sdh: s.hearing_impaired || says_sdh(title),
+        commentary: s.commentary || s.audio.as_ref().is_some_and(|a| a.commentary) || says_commentary(title),
         index: i32::try_from(index).unwrap_or(i32::MAX),
         codec: s.codec.clone(),
         language: s.language.clone(),
@@ -61,6 +64,15 @@ fn track(index: usize, s: &StreamInfo, url: Option<String>) -> Track {
         forced: s.forced,
         url: url.map(witty_client_api::Secret::new),
     }
+}
+
+/// Whether a track's title says it is for the hard of hearing. Whole words: "access" is not "CC".
+fn says_sdh(title: &str) -> bool {
+    title.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w.eq_ignore_ascii_case("sdh") || w.eq_ignore_ascii_case("cc"))
+}
+
+fn says_commentary(title: &str) -> bool {
+    title.to_ascii_lowercase().contains("commentary")
 }
 
 /// An answer's headers for a playlist or a piece of one: never kept, since it is about one moment of one stream.
@@ -421,6 +433,7 @@ impl App {
             chapters: Vec::new(),
             max_speed_percent: None,
             source: None,
+            ladder: Vec::new(),
         }
         .into())
     }
@@ -1177,6 +1190,7 @@ impl App {
                 chapters: Vec::new(),
                 max_speed_percent: None,
                 source: None,
+                ladder: Vec::new(),
             }
             .into());
         }
@@ -1221,6 +1235,7 @@ impl App {
                 chapters: chapters(info.as_ref()),
                 max_speed_percent: None,
                 source: Some(source(file, info.as_ref())),
+                ladder: Vec::new(),
             }
             .into());
         }
@@ -1255,6 +1270,7 @@ impl App {
         })?;
         // Whatever a client says is held to a sane range first (LIB2-013).
         let device = device.cleaned();
+        let ladder = if self.engine().is_ok() { rungs(&rules, !caller.origin.home, &info) } else { Vec::new() };
         // Subtitle tracks: the file's own, then the files beside it.
         let embedded: Vec<&StreamInfo> = info.subtitles().collect();
         let sides = beside(self.library.side_files(viewer, item.id, "subtitle").await.map_err(library_problem)?);
@@ -1346,11 +1362,14 @@ impl App {
             embedded.iter().enumerate().map(|(n, s)| track(n, s, url_of(n, subtitles[n].text))).collect();
         for (k, b) in sides.iter().enumerate() {
             let n = embedded.len() + k;
+            let title = b.title.clone().or_else(|| b.path.file_name().map(|f| f.to_string_lossy().into_owned()));
             subtitle_tracks.push(Track {
+                sdh: title.as_deref().is_some_and(says_sdh),
+                commentary: title.as_deref().is_some_and(says_commentary),
                 index: i32::try_from(n).unwrap_or(i32::MAX),
                 codec: b.path.extension().and_then(|e| e.to_str()).unwrap_or("subrip").to_ascii_lowercase(),
                 language: b.language.clone(),
-                title: b.title.clone().or_else(|| b.path.file_name().map(|f| f.to_string_lossy().into_owned())),
+                title,
                 channels: None,
                 default: b.default,
                 forced: b.forced,
@@ -1580,6 +1599,7 @@ impl App {
                 chapters: chapters(Some(&info)),
                 max_speed_percent: None,
                 source: Some(source(file, Some(&info))),
+                ladder: ladder.clone(),
             }
             .into());
         };
@@ -1611,9 +1631,22 @@ impl App {
             chapters: chapters(Some(&info)),
             max_speed_percent: None,
             source: Some(source(file, Some(&info))),
+            ladder: ladder.clone(),
         }
         .into())
     }
+}
+
+/// The conversions this viewer could ask for of this file.
+fn rungs(rules: &PlayRules, away: bool, info: &wms_media::MediaInfo) -> Vec<PlaybackRung> {
+    let Some(v) = info.video().and_then(|s| s.video.as_ref()) else { return Vec::new() };
+    let kbps = info.bitrate.and_then(|b| u32::try_from(b / 1000).ok()).unwrap_or(0);
+    let int = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+    rules
+        .ladder(away, v.width, v.height, kbps)
+        .into_iter()
+        .map(|(height, kbps)| PlaybackRung { height: int(height), bitrate_kbps: int(kbps) })
+        .collect()
 }
 
 /// Facts about the file being played, for a player's details panel. A file that couldn't be read says only its size.

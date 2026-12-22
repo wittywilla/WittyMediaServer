@@ -616,7 +616,8 @@ mod tests {
                     .map(String::from),
                 );
                 args.push(dir.path().join("seg%05d.m4s").to_string_lossy().into_owned());
-                args.push(dir.path().join("out.m3u8").to_string_lossy().into_owned());
+                // FFmpeg puts the init segment in the folder before the last `/`, on Windows too.
+                args.push(format!("{}/out.m3u8", dir.path().display()));
                 let opts =
                     RunOptions { timeout: Some(Duration::from_secs(60)), low_priority: true, ..RunOptions::default() };
                 let out = proc::run(ffmpeg, &proc::args(&args), &opts).await.unwrap();

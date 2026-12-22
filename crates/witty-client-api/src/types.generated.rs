@@ -6991,7 +6991,7 @@ pub struct LibraryInput {
     pub name: String,
     /// `kind`
     pub kind: LibraryKind,
-    /// Full paths of folders on the server's computer.
+    /// Full paths of folders on the server's computer. At least one, but for podcasts, anime and radio, which may have none.
     pub folders: Vec<String>,
 }
 
@@ -7004,6 +7004,74 @@ impl Validate for LibraryInput {
         v.validate(&format!("{at}/kind"))?;
 
         let v = &self.folders;
+        check::count(v.len(), None, Some(100), &format!("{at}/folders"))?;
+        {
+            let at = &format!("{at}/folders");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, Some(1), Some(4096), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// What happens to a folder of a kind there is a library of already. combine puts it in that library, the oldest when there are several; separate makes it a library of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LibraryGrouping {
+    /// `combine`
+    #[serde(rename = "combine")]
+    Combine,
+    /// `separate`
+    #[serde(rename = "separate")]
+    Separate,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LibraryGrouping {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Combine => "combine",
+            Self::Separate => "separate",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LibraryGrouping {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of combine, separate")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `LibraryFoldersInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryFoldersInput {
+    /// `kind`
+    pub kind: LibraryKind,
+    /// Full paths of folders on the server's computer.
+    pub folders: Vec<String>,
+    /// What a new library is called. Needed when one is made; a library that is there keeps its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `grouping`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grouping: Option<LibraryGrouping>,
+}
+
+impl Validate for LibraryFoldersInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.folders;
         check::count(v.len(), Some(1), Some(100), &format!("{at}/folders"))?;
         {
             let at = &format!("{at}/folders");
@@ -7012,6 +7080,12 @@ impl Validate for LibraryInput {
             }
         }
 
+        if let Some(v) = &self.name {
+            check::length(v, Some(1), Some(100), &format!("{at}/name"))?;
+        }
+        if let Some(v) = &self.grouping {
+            v.validate(&format!("{at}/grouping"))?;
+        }
         Ok(())
     }
 }
@@ -17346,6 +17420,297 @@ impl Validate for PortChange {
     }
 }
 
+/// Which sources titles are looked up in. A change counts from the next lookup. Nothing is asked in between.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetadataSettings {
+    /// Whether shows are looked up at TVmaze, which needs no key. On until it is turned off.
+    pub tvmaze: bool,
+    /// Whether films are looked up at Wikidata and Wikipedia when there is no TMDB key. On until it is turned off.
+    pub wikidata: bool,
+    /// `animeTitles`
+    #[serde(rename = "animeTitles")]
+    pub anime_titles: AnimeTitles,
+    /// The owner's own agents, in the order they are asked: before the built-in sources, and only for what a title is missing.
+    pub agents: Vec<MetadataAgent>,
+}
+
+impl Validate for MetadataSettings {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.anime_titles;
+        v.validate(&format!("{at}/animeTitles"))?;
+
+        let v = &self.agents;
+        {
+            let at = &format!("{at}/agents");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// The metadata settings to change. The others stay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct MetadataSettingsChange {
+    /// `tvmaze`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tvmaze: Option<bool>,
+    /// `wikidata`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wikidata: Option<bool>,
+    /// `animeTitles`
+    #[serde(rename = "animeTitles")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anime_titles: Option<AnimeTitles>,
+    /// The whole list, in the order they are asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<Vec<MetadataAgentInput>>,
+}
+
+impl Validate for MetadataSettingsChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.anime_titles {
+            v.validate(&format!("{at}/animeTitles"))?;
+        }
+        if let Some(v) = &self.agents {
+            check::count(v.len(), None, Some(20), &format!("{at}/agents"))?;
+            {
+                let at = &format!("{at}/agents");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Which name an anime is shown by. english: the English one, where there is one. romaji: the Japanese one in Latin letters. native: the one in its own script.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AnimeTitles {
+    /// `english`
+    #[serde(rename = "english")]
+    English,
+    /// `romaji`
+    #[serde(rename = "romaji")]
+    Romaji,
+    /// `native`
+    #[serde(rename = "native")]
+    Native,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl AnimeTitles {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::English => "english",
+            Self::Romaji => "romaji",
+            Self::Native => "native",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for AnimeTitles {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of english, romaji, native")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A kind of library an agent answers for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AgentKind {
+    /// `movies`
+    #[serde(rename = "movies")]
+    Movies,
+    /// `discs`
+    #[serde(rename = "discs")]
+    Discs,
+    /// `videos`
+    #[serde(rename = "videos")]
+    Videos,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl AgentKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Movies => "movies",
+            Self::Discs => "discs",
+            Self::Videos => "videos",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for AgentKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of movies, discs, videos")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A web service of the owner's own that titles are looked up in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetadataAgent {
+    /// Its short id.
+    pub id: String,
+    /// Its name, for people.
+    pub name: String,
+    /// Its address, with {title}, {year} and {type} where those go.
+    pub url: String,
+    /// The name of the header its key is sent in, when it has one. The key itself is never shown.
+    #[serde(rename = "headerName")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_name: Option<String>,
+    /// `kinds`
+    pub kinds: Vec<AgentKind>,
+    /// `enabled`
+    pub enabled: bool,
+}
+
+impl Validate for MetadataAgent {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kinds;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentInput`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetadataAgentInput {
+    /// Lower case letters, digits and dashes.
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// http:// or https://, with {title} where the title goes. {year} and {type} may be there too. It may be on the home network.
+    pub url: String,
+    /// A header such as "X-Key: value", or empty for none. Left out, the one that is kept for this id stays, as long as the address is on the same server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<Secret>,
+    /// `kinds`
+    pub kinds: Vec<AgentKind>,
+    /// `enabled`
+    pub enabled: bool,
+}
+
+impl Validate for MetadataAgentInput {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.id;
+        check::length(v, Some(1), Some(40), &format!("{at}/id"))?;
+
+        let v = &self.name;
+        check::length(v, Some(1), Some(60), &format!("{at}/name"))?;
+
+        let v = &self.url;
+        check::length(v, Some(1), Some(2000), &format!("{at}/url"))?;
+
+        if let Some(v) = &self.header {
+            check::length(v.expose(), None, Some(1000), &format!("{at}/header"))?;
+        }
+        let v = &self.kinds;
+        check::count(v.len(), Some(1), Some(3), &format!("{at}/kinds"))?;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MetadataAgentTry`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MetadataAgentTry {
+    /// `agent`
+    pub agent: MetadataAgentInput,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+}
+
+impl Validate for MetadataAgentTry {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.agent;
+        v.validate(&format!("{at}/agent"))?;
+
+        let v = &self.title;
+        check::length(v, Some(1), Some(300), &format!("{at}/title"))?;
+
+        if let Some(v) = &self.year {
+            check::range(i64::from(*v), Some(1800), Some(3000), &format!("{at}/year"))?;
+        }
+        Ok(())
+    }
+}
+
+/// What an agent says about a title. What it left out is empty.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MetadataAgentAnswer {
+    /// Its own id for the title.
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// `overview`
+    pub overview: String,
+    /// `tagline`
+    pub tagline: String,
+    /// `genres`
+    pub genres: Vec<String>,
+    /// 0 to 10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rating: Option<f64>,
+    /// `contentRating`
+    #[serde(rename = "contentRating")]
+    pub content_rating: String,
+    /// `studio`
+    pub studio: String,
+    /// `runtimeMinutes`
+    #[serde(rename = "runtimeMinutes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_minutes: Option<i32>,
+    /// Its address, or empty.
+    pub poster: String,
+    /// Its address, or empty.
+    pub backdrop: String,
+}
+
+impl Validate for MetadataAgentAnswer {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What a title with no poster gets: a frame of its video, its name made into a poster, or nothing (apps draw their own).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NoPosterChoice {
@@ -17456,6 +17821,9 @@ pub struct Settings {
     /// `syncplayCreate`
     #[serde(rename = "syncplayCreate")]
     pub syncplay_create: SyncplayCreate,
+    /// `libraryGrouping`
+    #[serde(rename = "libraryGrouping")]
+    pub library_grouping: LibraryGrouping,
     /// `playback`
     pub playback: PlaybackSettings,
     /// Whether profiles may arrange their pages and menu. Off, everyone sees them as authored, or as an administrator arranged them for everyone.
@@ -17464,6 +17832,8 @@ pub struct Settings {
     /// `episodeLayout`
     #[serde(rename = "episodeLayout")]
     pub episode_layout: EpisodeLayout,
+    /// `metadata`
+    pub metadata: MetadataSettings,
 }
 
 impl Validate for Settings {
@@ -17497,11 +17867,17 @@ impl Validate for Settings {
         let v = &self.syncplay_create;
         v.validate(&format!("{at}/syncplayCreate"))?;
 
+        let v = &self.library_grouping;
+        v.validate(&format!("{at}/libraryGrouping"))?;
+
         let v = &self.playback;
         v.validate(&format!("{at}/playback"))?;
 
         let v = &self.episode_layout;
         v.validate(&format!("{at}/episodeLayout"))?;
+
+        let v = &self.metadata;
+        v.validate(&format!("{at}/metadata"))?;
 
         Ok(())
     }
@@ -17743,6 +18119,10 @@ pub struct SettingsChange {
     #[serde(rename = "syncplayCreate")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub syncplay_create: Option<SyncplayCreate>,
+    /// `libraryGrouping`
+    #[serde(rename = "libraryGrouping")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_grouping: Option<LibraryGrouping>,
     /// `playback`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playback: Option<PlaybackSettingsChange>,
@@ -17754,6 +18134,9 @@ pub struct SettingsChange {
     #[serde(rename = "episodeLayout")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub episode_layout: Option<EpisodeLayout>,
+    /// `metadata`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<MetadataSettingsChange>,
 }
 
 impl Validate for SettingsChange {
@@ -17812,11 +18195,17 @@ impl Validate for SettingsChange {
         if let Some(v) = &self.syncplay_create {
             v.validate(&format!("{at}/syncplayCreate"))?;
         }
+        if let Some(v) = &self.library_grouping {
+            v.validate(&format!("{at}/libraryGrouping"))?;
+        }
         if let Some(v) = &self.playback {
             v.validate(&format!("{at}/playback"))?;
         }
         if let Some(v) = &self.episode_layout {
             v.validate(&format!("{at}/episodeLayout"))?;
+        }
+        if let Some(v) = &self.metadata {
+            v.validate(&format!("{at}/metadata"))?;
         }
         Ok(())
     }

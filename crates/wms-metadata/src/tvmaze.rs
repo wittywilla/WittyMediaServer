@@ -29,7 +29,7 @@ impl Sources {
     /// One GET, paced to TVmaze's limit (20 per 10 seconds) and patient when it says "too many".
     pub(crate) async fn tvmaze_get(&self, path: &str) -> Result<Value> {
         for _ in 0..3 {
-            self.gates.tvmaze.pass(self.cfg.pacing.tvmaze).await;
+            self.kept.gates.tvmaze.pass(self.cfg.pacing.tvmaze).await;
             let res = self
                 .http
                 .fetch(

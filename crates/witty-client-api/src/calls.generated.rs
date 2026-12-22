@@ -822,6 +822,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries"])?, Some(body)).await
     }
 
+    /// Add folders of one kind. They join the library of that kind there is already, or become a library of their own, as the libraryGrouping setting or this request says.
+    pub async fn add_library_folders(&self, body: &LibraryFoldersInput) -> Result<Library, Error> {
+        self.send(Method::POST, path(&["libraries", "folders"])?, Some(body)).await
+    }
+
     /// One library.
     pub async fn get_library(&self, library_id: &str) -> Result<Library, Error> {
         self.send(Method::GET, path(&["libraries", library_id])?, None::<&()>).await
@@ -2186,6 +2191,11 @@ impl<T: Transport> Client<T> {
     /// Change the settings that are given, all or none of them, and leave the others.
     pub async fn change_settings(&self, body: &SettingsChange) -> Result<Settings, Error> {
         self.send(Method::PATCH, path(&["settings"])?, Some(body)).await
+    }
+
+    /// Ask one custom metadata agent about a title, as it is given here, and change nothing.
+    pub async fn try_metadata_agent(&self, body: &MetadataAgentTry) -> Result<MetadataAgentAnswer, Error> {
+        self.send(Method::POST, path(&["settings", "metadata", "agents", "try"])?, Some(body)).await
     }
 
     /// How one show's episodes are listed, and the server's usual way.

@@ -98,7 +98,7 @@ async fn media_types_say_what_needs_ffmpeg() {
     let folder = tempfile::tempdir().unwrap();
     // Nothing is found: there is no FFmpeg at this path.
     let missing = wms_media::Locate { ffmpeg: Some(folder.path().join("ffmpeg")), ..Default::default() };
-    let server = Server::start_ffmpeg_at(missing).await;
+    let server = Server::start_looking(missing).await;
     let owner = server.owner().await;
     let types = owner.get_media_types().await.unwrap();
     assert_eq!((types.version, types.ffmpeg), (1, None));
@@ -122,7 +122,7 @@ async fn only_administrators_are_told_which_ffmpeg() {
     std::fs::write(&ffmpeg, script).unwrap();
     std::fs::set_permissions(&ffmpeg, std::fs::Permissions::from_mode(0o755)).unwrap();
     let locate = wms_media::Locate { ffmpeg: Some(ffmpeg), ..Default::default() };
-    let server = Server::start_ffmpeg_at(locate).await;
+    let server = Server::start_looking(locate).await;
     let owner = server.owner().await;
     let adult = adult(&server, &owner).await;
     let types = adult.get_media_types().await.unwrap();

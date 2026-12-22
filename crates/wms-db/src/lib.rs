@@ -375,6 +375,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn every_connection_keeps_to_the_same_settings() {
+        fn settings(c: &Connection) -> Result<(String, i64, i64, i64), Error> {
+            let number = |name: &str| c.pragma_query_value(None, name, |r| r.get::<_, i64>(0)).map_err(Error::from);
+            let journal = c.pragma_query_value(None, "journal_mode", |r| r.get(0))?;
+            Ok((journal, number("busy_timeout")?, number("foreign_keys")?, number("synchronous")?))
+        }
+        let folder = tempfile::tempdir().expect("folder");
+        let db = Db::open(folder.path()).expect("database");
+        // A write-ahead log, five seconds of patience, foreign keys on, and NORMAL (1) syncing.
+        let expected = ("wal".to_owned(), 5000, 1, 1);
+        assert_eq!(db.write(|tx| settings(tx)).await.expect("the writer"), expected);
+        assert_eq!(db.read(settings).await.expect("a reader"), expected);
+        assert!(folder.path().join(FILE).is_file());
+    }
+
+    #[tokio::test]
     async fn a_reader_cannot_write() {
         let dir = tempfile::tempdir().expect("folder");
         let db = Db::open(dir.path()).expect("open");

@@ -281,6 +281,7 @@ async fn start(
     let pace = kept.pace.clone();
     scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
     let happens = library.events();
+    // One place says where FFmpeg is, for what it plays and for converting.
     let mut find = ffmpeg(config.ffmpeg.as_deref());
     find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
     let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)

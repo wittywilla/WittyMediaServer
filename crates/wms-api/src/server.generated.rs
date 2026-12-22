@@ -2071,6 +2071,22 @@ pub static OPERATIONS: &[Operation] = &[
         max_body: None,
     },
     Operation {
+        id: "getMyInterface",
+        method: "GET",
+        path: "/me/interface",
+        auth: Auth::User,
+        planned: false,
+        max_body: None,
+    },
+    Operation {
+        id: "changeMyInterface",
+        method: "PATCH",
+        path: "/me/interface",
+        auth: Auth::User,
+        planned: false,
+        max_body: Some(4096),
+    },
+    Operation {
         id: "getMyWhatsNew",
         method: "GET",
         path: "/me/whatsnew",
@@ -4127,6 +4143,14 @@ pub trait MeApi: Host {
         ctx: Self::Ctx,
         body: StreamingPrefs,
     ) -> impl Future<Output = Outcome<StreamingPrefs>> + Send;
+    /// What you chose about how the app looks, the same on every device of yours.
+    fn get_my_interface(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<Interface>> + Send;
+    /// Change some of those choices. What is left out stays, so two devices never undo each other's change.
+    fn change_my_interface(
+        &self,
+        ctx: Self::Ctx,
+        body: InterfaceChange,
+    ) -> impl Future<Output = Outcome<Interface>> + Send;
     /// Whether the "what's new" notice is hidden for you.
     fn get_my_whats_new(&self, ctx: Self::Ctx) -> impl Future<Output = Outcome<WhatsNewChoice>> + Send;
     /// Hide or show the "what's new" notice for you.
@@ -6939,32 +6963,28 @@ pub fn router<
         rt::on(&OPERATIONS[269], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.get_my_whats_new(ctx).await?;
+                let reply = host.get_my_interface(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[270], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
-                let reply = host.set_my_whats_new(ctx, body).await?;
+                let reply = host.change_my_interface(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[271], &host, |host, ctx, call| {
-            let target = call.path("target")?;
-            let id = call.path("id")?;
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.get_title_editor(ctx, target, id).await?;
+                let reply = host.get_my_whats_new(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[272], &host, |host, ctx, call| {
-            let target = call.path("target")?;
-            let id = call.path("id")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
-                let reply = host.edit_title(ctx, target, id, body).await?;
+                let reply = host.set_my_whats_new(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -6973,7 +6993,7 @@ pub fn router<
             let id = call.path("id")?;
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.remove_title(ctx, target, id).await?;
+                let reply = host.get_title_editor(ctx, target, id).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -6982,7 +7002,7 @@ pub fn router<
             let id = call.path("id")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
-                let reply = host.match_title(ctx, target, id, body).await?;
+                let reply = host.edit_title(ctx, target, id, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -6991,7 +7011,7 @@ pub fn router<
             let id = call.path("id")?;
             drop(call);
             Ok(Box::pin(async move {
-                let reply = host.unmatch_title(ctx, target, id).await?;
+                let reply = host.remove_title(ctx, target, id).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -7000,16 +7020,16 @@ pub fn router<
             let id = call.path("id")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
-                let reply = host.revert_title_field(ctx, target, id, body).await?;
+                let reply = host.match_title(ctx, target, id, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[277], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
+            drop(call);
             Ok(Box::pin(async move {
-                let body = call.body().await?;
-                let reply = host.search_title_matches(ctx, target, id, body).await?;
+                let reply = host.unmatch_title(ctx, target, id).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -7018,7 +7038,7 @@ pub fn router<
             let id = call.path("id")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
-                let reply = host.preview_title_match(ctx, target, id, body).await?;
+                let reply = host.revert_title_field(ctx, target, id, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -7027,16 +7047,16 @@ pub fn router<
             let id = call.path("id")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
-                let reply = host.refresh_title(ctx, target, id, body).await?;
+                let reply = host.search_title_matches(ctx, target, id, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[280], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
-            drop(call);
             Ok(Box::pin(async move {
-                let reply = host.suggest_title_matches(ctx, target, id).await?;
+                let body = call.body().await?;
+                let reply = host.preview_title_match(ctx, target, id, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -7045,11 +7065,29 @@ pub fn router<
             let id = call.path("id")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
-                let reply = host.leave_title(ctx, target, id, body).await?;
+                let reply = host.refresh_title(ctx, target, id, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
         rt::on(&OPERATIONS[282], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            drop(call);
+            Ok(Box::pin(async move {
+                let reply = host.suggest_title_matches(ctx, target, id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[283], &host, |host, ctx, call| {
+            let target = call.path("target")?;
+            let id = call.path("id")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.leave_title(ctx, target, id, body).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[284], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             let query = call.query()?;
@@ -7059,7 +7097,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[283], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[285], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             let kind = call.path("kind")?;
@@ -7069,7 +7107,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[284], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[286], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             let kind = call.path("kind")?;
@@ -7079,7 +7117,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[285], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[287], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             let kind = call.path("kind")?;
@@ -7089,7 +7127,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[286], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[288], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             drop(call);
@@ -7098,7 +7136,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[287], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[289], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             Ok(Box::pin(async move {
@@ -7107,7 +7145,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[288], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[290], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             drop(call);
@@ -7116,7 +7154,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[289], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[291], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             Ok(Box::pin(async move {
@@ -7125,14 +7163,14 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[290], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[292], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.bulk_edit_titles(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[291], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[293], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7140,7 +7178,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[292], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[294], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7148,21 +7186,21 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[293], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[295], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.restore_removed_title(ctx, body).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[294], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[296], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.undo_meta_batch(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[295], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[297], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             drop(call);
@@ -7171,7 +7209,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[296], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[298], &host, |host, ctx, call| {
             let target = call.path("target")?;
             let id = call.path("id")?;
             Ok(Box::pin(async move {
@@ -7180,21 +7218,21 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[297], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[299], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.accept_matches(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[298], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[300], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_artwork_credits(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[299], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[301], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7202,7 +7240,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[300], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[302], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7210,14 +7248,14 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[301], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[303], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_modules(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[302], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[304], &host, |host, ctx, call| {
             let module_id = call.path("moduleId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7225,14 +7263,14 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[303], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[305], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_views(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[304], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[306], &host, |host, ctx, call| {
             let module_id = call.path("moduleId")?;
             let view_name = call.path("viewName")?;
             Ok(Box::pin(async move {
@@ -7241,7 +7279,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[305], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[307], &host, |host, ctx, call| {
             let module_id = call.path("moduleId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7249,7 +7287,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[306], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[308], &host, |host, ctx, call| {
             let module_id = call.path("moduleId")?;
             let key = call.path("key")?;
             drop(call);
@@ -7258,7 +7296,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[307], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[309], &host, |host, ctx, call| {
             let module_id = call.path("moduleId")?;
             let key = call.path("key")?;
             Ok(Box::pin(async move {
@@ -7267,7 +7305,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[308], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[310], &host, |host, ctx, call| {
             let module_id = call.path("moduleId")?;
             let key = call.path("key")?;
             drop(call);
@@ -7276,7 +7314,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[309], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[311], &host, |host, ctx, call| {
             let module_id = call.path("moduleId")?;
             let query = call.query()?;
             drop(call);
@@ -7285,7 +7323,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[310], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[312], &host, |host, ctx, call| {
             let module_id = call.path("moduleId")?;
             let query = call.query()?;
             Ok(Box::pin(async move {
@@ -7294,7 +7332,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[311], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[313], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7302,7 +7340,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[312], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[314], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7310,7 +7348,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[313], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[315], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
             let quality = call.path("quality")?;
             drop(call);
@@ -7319,26 +7357,10 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[314], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[316], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.renew_offline(ctx, body).await?;
-                Ok(rt::json(200, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[315], &host, |host, ctx, call| {
-            let item_id = call.path("itemId")?;
-            Ok(Box::pin(async move {
-                let body = call.body().await?;
-                let reply = host.start_playback(ctx, item_id, body).await?;
-                Ok(rt::json(201, reply))
-            }))
-        }),
-        rt::on(&OPERATIONS[316], &host, |host, ctx, call| {
-            let item_id = call.path("itemId")?;
-            drop(call);
-            Ok(Box::pin(async move {
-                let reply = host.get_canvas(ctx, item_id).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
@@ -7346,7 +7368,7 @@ pub fn router<
             let item_id = call.path("itemId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
-                let reply = host.make_canvas(ctx, item_id, body).await?;
+                let reply = host.start_playback(ctx, item_id, body).await?;
                 Ok(rt::json(201, reply))
             }))
         }),
@@ -7354,11 +7376,27 @@ pub fn router<
             let item_id = call.path("itemId")?;
             drop(call);
             Ok(Box::pin(async move {
+                let reply = host.get_canvas(ctx, item_id).await?;
+                Ok(rt::json(200, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[319], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            Ok(Box::pin(async move {
+                let body = call.body().await?;
+                let reply = host.make_canvas(ctx, item_id, body).await?;
+                Ok(rt::json(201, reply))
+            }))
+        }),
+        rt::on(&OPERATIONS[320], &host, |host, ctx, call| {
+            let item_id = call.path("itemId")?;
+            drop(call);
+            Ok(Box::pin(async move {
                 let reply = host.delete_canvas(ctx, item_id).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[319], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[321], &host, |host, ctx, call| {
             let item_id = call.path("itemId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7366,7 +7404,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[320], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[322], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             let query = call.query()?;
             drop(call);
@@ -7375,7 +7413,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[321], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[323], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7383,7 +7421,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[322], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[324], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7391,7 +7429,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[323], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[325], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             let query = call.query()?;
             drop(call);
@@ -7400,7 +7438,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[324], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[326], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             let segment = call.path("segment")?;
             let query = call.query()?;
@@ -7410,7 +7448,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[325], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[327], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             let file = call.path("file")?;
             let query = call.query()?;
@@ -7420,7 +7458,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[326], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[328], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7428,7 +7466,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[327], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[329], &host, |host, ctx, call| {
             let playback_id = call.path("playbackId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7436,14 +7474,14 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[328], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[330], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_playback_profiles(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[329], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[331], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7451,42 +7489,42 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[330], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[332], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_player_settings(ctx).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[331], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[333], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.set_player_settings(ctx, body).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[332], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[334], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.reset_player_settings(ctx).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[333], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[335], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.test_metadata_key(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[334], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[336], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_queue(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[335], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[337], &host, |host, ctx, call| {
             let query = call.query()?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7494,7 +7532,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[336], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[338], &host, |host, ctx, call| {
             let query = call.query()?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7502,14 +7540,14 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[337], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[339], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_queues(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[338], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[340], &host, |host, ctx, call| {
             let query = call.query()?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7517,7 +7555,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[339], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[341], &host, |host, ctx, call| {
             let entry_id = call.path("entryId")?;
             let query = call.query()?;
             drop(call);
@@ -7526,7 +7564,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[340], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[342], &host, |host, ctx, call| {
             let entry_id = call.path("entryId")?;
             let query = call.query()?;
             Ok(Box::pin(async move {
@@ -7535,7 +7573,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[341], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[343], &host, |host, ctx, call| {
             let query = call.query()?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7543,7 +7581,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[342], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[344], &host, |host, ctx, call| {
             let query = call.query()?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7551,21 +7589,21 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[343], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[345], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_saved_views(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[344], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[346], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.save_view(ctx, body).await?;
                 Ok(rt::json(201, reply))
             }))
         }),
-        rt::on(&OPERATIONS[345], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[347], &host, |host, ctx, call| {
             let view_id = call.path("viewId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7573,7 +7611,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[346], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[348], &host, |host, ctx, call| {
             let view_id = call.path("viewId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7581,7 +7619,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[347], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[349], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7589,14 +7627,14 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[348], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[350], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.render_menu(ctx, body).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[349], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[351], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             drop(call);
@@ -7605,7 +7643,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[350], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[352], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             Ok(Box::pin(async move {
@@ -7614,7 +7652,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[351], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[353], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let query = call.query()?;
             drop(call);
@@ -7623,7 +7661,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[352], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[354], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7631,7 +7669,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[353], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[355], &host, |host, ctx, call| {
             let query = call.query()?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7639,7 +7677,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[354], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[356], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7647,7 +7685,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[355], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[357], &host, |host, ctx, call| {
             let screen_id = call.path("screenId")?;
             let section_id = call.path("sectionId")?;
             let query = call.query()?;
@@ -7657,7 +7695,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[356], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[358], &host, |host, ctx, call| {
             let query = call.query()?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7665,7 +7703,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[357], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[359], &host, |host, ctx, call| {
             let summary_id = call.path("summaryId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7673,7 +7711,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[358], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[360], &host, |host, ctx, call| {
             let picture_id = call.path("pictureId")?;
             let query = call.query()?;
             drop(call);
@@ -7682,7 +7720,7 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[359], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[361], &host, |host, ctx, call| {
             let op = call.path("op")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7690,77 +7728,77 @@ pub fn router<
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[360], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[362], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_health(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[361], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[363], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_server(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[362], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[364], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_contract(ctx).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[363], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[365], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.stream_events(ctx).await?;
                 Ok(rt::raw(reply))
             }))
         }),
-        rt::on(&OPERATIONS[364], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[366], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_network(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[365], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[367], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.change_port(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[366], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[368], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.restart_server(ctx).await?;
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[367], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[369], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_settings(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[368], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[370], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.change_settings(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[369], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[371], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.try_metadata_agent(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[370], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[372], &host, |host, ctx, call| {
             let show_id = call.path("showId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7768,7 +7806,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[371], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[373], &host, |host, ctx, call| {
             let show_id = call.path("showId")?;
             Ok(Box::pin(async move {
                 let body = call.body().await?;
@@ -7776,7 +7814,7 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[372], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[374], &host, |host, ctx, call| {
             let show_id = call.path("showId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7784,21 +7822,21 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[373], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[375], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.list_tasks(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[374], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[376], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.start_task(ctx, body).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[375], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[377], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7806,7 +7844,7 @@ pub fn router<
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[376], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[378], &host, |host, ctx, call| {
             let task_id = call.path("taskId")?;
             drop(call);
             Ok(Box::pin(async move {
@@ -7814,63 +7852,63 @@ pub fn router<
                 Ok(rt::empty(reply))
             }))
         }),
-        rt::on(&OPERATIONS[377], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[379], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_transcode_manager(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[378], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[380], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.set_transcode_manager(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[379], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[381], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.test_transcode_manager(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[380], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[382], &host, |host, ctx, call| {
             Ok(Box::pin(async move {
                 let body = call.body().await?;
                 let reply = host.send_to_transcode_manager(ctx, body).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[381], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[383], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[382], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[384], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.check_for_update(ctx).await?;
                 Ok(rt::json(200, reply))
             }))
         }),
-        rt::on(&OPERATIONS[383], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[385], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.apply_update(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[384], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[386], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.fetch_update_installer(ctx).await?;
                 Ok(rt::json(202, reply))
             }))
         }),
-        rt::on(&OPERATIONS[385], &host, |host, ctx, call| {
+        rt::on(&OPERATIONS[387], &host, |host, ctx, call| {
             drop(call);
             Ok(Box::pin(async move {
                 let reply = host.get_update_installer(ctx).await?;

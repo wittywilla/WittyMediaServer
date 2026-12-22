@@ -12332,6 +12332,112 @@ impl Validate for MyStreaming {
     }
 }
 
+/// How the legal notices at the foot of a page are drawn - shown: in full. folded: a small button that opens them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LegalNotes {
+    /// `shown`
+    #[serde(rename = "shown")]
+    Shown,
+    /// `folded`
+    #[serde(rename = "folded")]
+    Folded,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl LegalNotes {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Shown => "shown",
+            Self::Folded => "folded",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for LegalNotes {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of shown, folded")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `Interface`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Interface {
+    /// Posters lean toward the pointer or settle in under a remote.
+    #[serde(rename = "posterTilt")]
+    pub poster_tilt: bool,
+    /// A song, album or title with a looping silent video plays it behind its page.
+    pub canvases: bool,
+    /// The keys along the bottom of the screen.
+    #[serde(rename = "keyLegend")]
+    pub key_legend: bool,
+    /// `legalNotes`
+    #[serde(rename = "legalNotes")]
+    pub legal_notes: LegalNotes,
+    /// The TV guide's bar of choices is open.
+    #[serde(rename = "guideBarOpen")]
+    pub guide_bar_open: bool,
+    /// The version of the server whose update notice was put off. Empty for none.
+    #[serde(rename = "updateLater")]
+    pub update_later: String,
+}
+
+impl Validate for Interface {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.legal_notes;
+        v.validate(&format!("{at}/legalNotes"))?;
+
+        Ok(())
+    }
+}
+
+/// `InterfaceChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct InterfaceChange {
+    /// `posterTilt`
+    #[serde(rename = "posterTilt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poster_tilt: Option<bool>,
+    /// `canvases`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canvases: Option<bool>,
+    /// `keyLegend`
+    #[serde(rename = "keyLegend")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_legend: Option<bool>,
+    /// `legalNotes`
+    #[serde(rename = "legalNotes")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_notes: Option<LegalNotes>,
+    /// `guideBarOpen`
+    #[serde(rename = "guideBarOpen")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guide_bar_open: Option<bool>,
+    /// `updateLater`
+    #[serde(rename = "updateLater")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_later: Option<String>,
+}
+
+impl Validate for InterfaceChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.legal_notes {
+            v.validate(&format!("{at}/legalNotes"))?;
+        }
+        if let Some(v) = &self.update_later {
+            check::length(v, None, Some(60), &format!("{at}/updateLater"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `WhatsNewChoice`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

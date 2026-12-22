@@ -1743,7 +1743,11 @@ async fn music_has_its_own_orders_and_views_of_the_songs() {
     assert_eq!(songs(json!({"view": "played"})).await, ["Slow Kites", "Soft Lamps"]);
     assert_eq!(songs(json!({"view": "recent"})).await, ["Soft Lamps", "Slow Kites"]);
     assert_eq!(songs(json!({"sort": "title"})).await, ["Slow Kites", "Soft Lamps"]);
-    assert_eq!(songs(json!({"sort": "album", "desc": true})).await, ["Soft Lamps", "Slow Kites"], "in the album's order");
+    assert_eq!(
+        songs(json!({"sort": "album", "desc": true})).await,
+        ["Soft Lamps", "Slow Kites"],
+        "in the album's order"
+    );
     let by_length = if lamps < kites { ["Soft Lamps", "Slow Kites"] } else { ["Slow Kites", "Soft Lamps"] };
     assert_eq!(songs(json!({"sort": "length"})).await, by_length);
     for sort in ["added", "artist", "year"] {
@@ -1753,7 +1757,10 @@ async fn music_has_its_own_orders_and_views_of_the_songs() {
     assert_eq!(albums("plays").await, ["Quiet Rooms"]);
     assert_eq!(albums("artist").await.len(), 2);
     let artists = ask_source(&w, &w.ask, json!({"type": "artists", "library": "3", "sort": "albums"})).await;
-    assert_eq!(artists.items.len(), ask_source(&w, &w.ask, json!({"type": "artists", "library": "3"})).await.items.len());
+    assert_eq!(
+        artists.items.len(),
+        ask_source(&w, &w.ask, json!({"type": "artists", "library": "3"})).await.items.len()
+    );
     assert_ne!(album, 0);
 
     // The page: a tab of songs with the views in it, each with its own list.
@@ -1811,7 +1818,8 @@ async fn an_administrator_arranges_the_categories_from_their_pages() {
     let now = list().await;
     assert_eq!(now.len(), before.len() - 1);
     assert!(now.contains(&(first.clone(), "1 folded into it".to_owned())), "{now:?}");
-    let part = ask_source(&w, &w.ask, json!({"type": "categoryParts", "item": "1", "name": first.to_lowercase()})).await;
+    let part =
+        ask_source(&w, &w.ask, json!({"type": "categoryParts", "item": "1", "name": first.to_lowercase()})).await;
     assert_eq!(part.items.len(), 1);
     save(json!({"mergeInto": ""})).await;
     assert_eq!(list().await.len(), before.len());

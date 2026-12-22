@@ -404,7 +404,10 @@ async fn choices_about_the_look_follow_each_profile_and_change_one_by_one() {
         assert_eq!(status, StatusCode::OK, "{now}");
     }
     let kept = call(&server, "GET", path, &adult, None).await.1;
-    assert_eq!((&kept["keyLegend"], &kept["legalNotes"], &kept["updateLater"]), (&json!(false), &json!("folded"), &json!("0.10.1")));
+    assert_eq!(
+        (&kept["keyLegend"], &kept["legalNotes"], &kept["updateLater"]),
+        (&json!(false), &json!("folded"), &json!("0.10.1"))
+    );
     assert_eq!(kept["canvases"], true);
     assert_eq!(call(&server, "GET", path, &admin, None).await.1, usual, "another profile's are its own");
     for wrong in [json!({"keyLegend": "no"}), json!({"legalNotes": "hidden"}), json!({"colour": "red"})] {

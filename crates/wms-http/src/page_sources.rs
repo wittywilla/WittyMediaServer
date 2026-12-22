@@ -280,10 +280,8 @@ impl ServerSources {
     async fn interface(&self, ask: &Ask) -> Rows {
         let kept = self.core.my_choice(&ask.viewer, wms_core::INTERFACE).await.map_err(failed)?;
         let now = crate::api::interface(&crate::api::chosen(kept.as_deref()));
-        let save = |control: ws::Control| ws::Control {
-            save: Some(ws::Action::command("interface.save", "")),
-            ..control
-        };
+        let save =
+            |control: ws::Control| ws::Control { save: Some(ws::Action::command("interface.save", "")), ..control };
         let switch = |name: &str, on: bool, title: &str, words: &str| ws::Item {
             control: Some(save(ws::Control {
                 kind: "switch".into(),
@@ -294,12 +292,16 @@ impl ServerSources {
             ..row(name, title, words, "")
         };
         let folded = now.legal_notes == witty_client_api::types::LegalNotes::Folded;
-        let mut legal = select("legalNotes", [("shown", "Shown"), ("folded", "Behind a button")].map(|(v, l)| (v.into(), l.into())));
+        let mut legal = select(
+            "legalNotes",
+            [("shown", "Shown"), ("folded", "Behind a button")].map(|(v, l)| (v.into(), l.into())),
+        );
         legal.value = Some(if folded { "folded" } else { "shown" }.into());
         let tilt = "Film and show posters lean toward the pointer, or settle in as a remote reaches them.";
         let canvases = "A song, album or title that has one plays a short, silent, looping video behind its page. A device \
                         set to reduce motion or save data leaves it out.";
-        let keys = "The keys for the keyboard or controller in use, along the bottom of the screen. They work either way.";
+        let keys =
+            "The keys for the keyboard or controller in use, along the bottom of the screen. They work either way.";
         Ok((
             vec![
                 switch("posterTilt", now.poster_tilt, "Moving posters", tilt),
@@ -478,7 +480,8 @@ impl ServerSources {
     async fn categories(&self, ask: &Ask, id: &str) -> Rows {
         let (id, list) = self.all_categories(ask, id).await?;
         let rows = list.into_iter().map(|c| {
-            let mut action = ws::Action::navigate(format!("/manage/category/{id}?name={}", wms_library_screens::encode(&c.key)));
+            let mut action =
+                ws::Action::navigate(format!("/manage/category/{id}?name={}", wms_library_screens::encode(&c.key)));
             action.present = "layer".into();
             let folded = match c.merged.len() {
                 0 => String::new(),
@@ -511,7 +514,8 @@ impl ServerSources {
             ..ws::Control::default()
         };
         let others = list.iter().filter(|c| c.key != key).map(|c| (c.key.clone(), c.name.clone()));
-        let into = select("mergeInto", std::iter::once((String::new(), "Nothing: it stands on its own".into())).chain(others));
+        let into =
+            select("mergeInto", std::iter::once((String::new(), "Nothing: it stands on its own".into())).chain(others));
         Ok((
             vec![
                 with(row("name", "Name", "Left empty, it goes back to its own name.", ""), name),
@@ -557,8 +561,9 @@ impl ServerSources {
             let picture = format!("{}-backdrop", i.id);
             let title = i.id.to_string();
             let chosen = one.pictures.first() == Some(&picture);
-            let action =
-                ws::Action::command("category.save", id.to_string()).with("category", key).with("pictureItem", title.clone());
+            let action = ws::Action::command("category.save", id.to_string())
+                .with("category", key)
+                .with("pictureItem", title.clone());
             ws::Item {
                 images: [("backdrop".to_owned(), format!("/api/v2/pictures/{picture}"))].into(),
                 badges: if chosen { vec!["In use".into()] } else { Vec::new() },

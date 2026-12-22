@@ -7,17 +7,20 @@
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use witty_client_api::types::{
-    AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule, CollectionTitles, CommandRequest, CommentInput,
-    ForgetRecentSearchesQuery, ForgetRequest, InterfaceChange, LibraryInput, MatchChoice, QueueAdd, QueuePlace, ScanMode, ScanRequest,
-    SubscribeInput,
+    AddToQueueQuery, CategoryArrangement, CategoryChange, CollectionInput, CollectionKind, CollectionRule,
+    CollectionTitles, CommandRequest, CommentInput, ForgetRecentSearchesQuery, ForgetRequest, InterfaceChange,
+    LibraryInput, MatchChoice, QueueAdd, QueuePlace, ScanMode, ScanRequest, SubscribeInput,
 };
 use witty_client_api::{Invalid, Validate};
 use witty_screens as ws;
-use wms_core::Viewer;
 use wms_api::{
     Operation, Problem,
-    server::{ActivityApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi, MeApi, MetaApi, QueueApi},
+    server::{
+        ActivityApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi, MeApi, MetaApi,
+        QueueApi,
+    },
 };
+use wms_core::Viewer;
 
 use super::{number, problem};
 use crate::{App, Caller};
@@ -330,7 +333,8 @@ impl App {
         let mut order = None;
         // One that is folded into another has no place of its own.
         if let Some(place) = sent("place").and_then(|p| p.parse::<usize>().ok()).filter(|p| *p > 0 && !folded) {
-            let list = self.library.categories(viewer, number(said.item)?, true).await.map_err(super::library_problem)?;
+            let list =
+                self.library.categories(viewer, number(said.item)?, true).await.map_err(super::library_problem)?;
             let mut keys: Vec<String> = list.into_iter().map(|c| c.key).collect();
             if let Some(from) = keys.iter().position(|k| *k == key).filter(|from| from + 1 != place) {
                 let moved = keys.remove(from);

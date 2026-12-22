@@ -542,7 +542,8 @@ fn order_of(b: &Browse, a: &mut Vec<Value>, account: i64) -> String {
                 return format!("{}, i.sort_title, i.id", of("max(q.updated_at)"));
             }
             // As often played: the one listened to for longer.
-            let long = "sum((SELECT sum(l.seconds) FROM play_log l WHERE l.account_id = q.account_id AND l.item_id = t.id))";
+            let long =
+                "sum((SELECT sum(l.seconds) FROM play_log l WHERE l.account_id = q.account_id AND l.item_id = t.id))";
             return format!("{}, {}, i.sort_title, i.id", of("sum(q.play_count)"), of(long));
         }
         BrowseSort::Albums => {

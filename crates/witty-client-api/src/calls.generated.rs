@@ -1555,6 +1555,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, path(&["me", "streaming"])?, Some(body)).await
     }
 
+    /// What you chose about how the app looks, the same on every device of yours.
+    pub async fn get_my_interface(&self) -> Result<Interface, Error> {
+        self.send(Method::GET, path(&["me", "interface"])?, None::<&()>).await
+    }
+
+    /// Change some of those choices. What is left out stays, so two devices never undo each other's change.
+    pub async fn change_my_interface(&self, body: &InterfaceChange) -> Result<Interface, Error> {
+        self.send(Method::PATCH, path(&["me", "interface"])?, Some(body)).await
+    }
+
     /// Whether the "what's new" notice is hidden for you.
     pub async fn get_my_whats_new(&self) -> Result<WhatsNewChoice, Error> {
         self.send(Method::GET, path(&["me", "whatsnew"])?, None::<&()>).await

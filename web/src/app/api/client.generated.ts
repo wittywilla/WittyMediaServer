@@ -3151,6 +3151,32 @@ export interface MyStreaming {
   awayLimits: StreamingLimits
 }
 
+/** How the legal notices at the foot of a page are drawn - shown: in full. folded: a small button that opens them. */
+export type LegalNotes = 'shown' | 'folded' | (string & {})
+
+export interface Interface {
+  /** Posters lean toward the pointer or settle in under a remote. */
+  posterTilt: boolean
+  /** A song, album or title with a looping silent video plays it behind its page. */
+  canvases: boolean
+  /** The keys along the bottom of the screen. */
+  keyLegend: boolean
+  legalNotes: LegalNotes
+  /** The TV guide's bar of choices is open. */
+  guideBarOpen: boolean
+  /** The version of the server whose update notice was put off. Empty for none. */
+  updateLater: string
+}
+
+export interface InterfaceChange {
+  posterTilt?: boolean
+  canvases?: boolean
+  keyLegend?: boolean
+  legalNotes?: LegalNotes
+  guideBarOpen?: boolean
+  updateLater?: string
+}
+
 export interface WhatsNewChoice {
   hidden: boolean
 }
@@ -5279,6 +5305,9 @@ export const LIMITS = {
     audioKbps: { minimum: 96, maximum: 384 },
     audioChannels: { minimum: 2, maximum: 6 },
   },
+  InterfaceChange: {
+    updateLater: { maxLength: 60 },
+  },
   FieldValue: {
     name: { maxLength: 60 },
     value: { maxLength: 20000 },
@@ -7391,6 +7420,12 @@ export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreami
 
 /** Save your streaming quality choices for home and away. */
 export const setMyStreaming = (http: Http, body: StreamingPrefs, options?: Options): Promise<StreamingPrefs> => http.json('PUT', '/me/streaming', body, options)
+
+/** What you chose about how the app looks, the same on every device of yours. */
+export const getMyInterface = (http: Http, options?: Options): Promise<Interface> => http.json('GET', '/me/interface', undefined, options)
+
+/** Change some of those choices. What is left out stays, so two devices never undo each other's change. */
+export const changeMyInterface = (http: Http, body: InterfaceChange, options?: Options): Promise<Interface> => http.json('PATCH', '/me/interface', body, options)
 
 /** Whether the "what's new" notice is hidden for you. */
 export const getMyWhatsNew = (http: Http, options?: Options): Promise<WhatsNewChoice> => http.json('GET', '/me/whatsnew', undefined, options)

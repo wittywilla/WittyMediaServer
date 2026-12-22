@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use tokio::sync::broadcast;
 
-use crate::Library;
+use crate::{Error, Library};
 
 /// How many events a listener may fall behind by before it misses some.
 const BEHIND: usize = 1024;
@@ -22,6 +22,15 @@ pub enum ItemChange {
     Changed,
     /// Titles that are gone.
     Removed,
+}
+
+/// A title that something happened to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedItem {
+    /// Its id, as text.
+    pub id: String,
+    /// What it is, such as `movie`. A module's own library may hold kinds the server doesn't know.
+    pub kind: String,
 }
 
 /// Something that happened in the library.
@@ -65,8 +74,8 @@ pub enum LibraryEvent {
         library: i64,
         /// What happened.
         change: ItemChange,
-        /// The titles' ids, as text.
-        items: Vec<String>,
+        /// The titles.
+        items: Vec<ChangedItem>,
     },
 }
 
@@ -95,11 +104,26 @@ impl Library {
     }
 
     /// Titles of a library were added, changed or removed.
-    pub(crate) fn emit_items(&self, library: i64, change: ItemChange, ids: impl IntoIterator<Item = i64>) {
-        if !self.listened_to() {
+    pub(crate) async fn emit_items(&self, library: i64, change: ItemChange, ids: Vec<i64>) {
+        if ids.is_empty() || !self.listened_to() {
             return;
         }
-        let items: Vec<String> = ids.into_iter().map(|i| i.to_string()).collect();
+        let kinds = self.db.read(move |c| {
+            let sql = "SELECT i.id, i.kind FROM json_each(?1) j JOIN items i ON i.id = j.value ORDER BY j.key";
+            let one = |r: &wms_db::rusqlite::Row<'_>| {
+                Ok(ChangedItem { id: r.get::<_, i64>(0)?.to_string(), kind: r.get(1)? })
+            };
+            let ids = serde_json::json!(ids).to_string();
+            Ok::<_, Error>(c.prepare_cached(sql)?.query_map([ids], one)?.collect::<Result<Vec<_>, _>>()?)
+        });
+        match kinds.await {
+            Ok(items) => self.emit_known(library, change, items),
+            Err(error) => tracing::warn!(library, %error, "what changed in a library couldn't be told"),
+        }
+    }
+
+    /// The same, for titles that may not be in the database any more.
+    pub(crate) fn emit_known(&self, library: i64, change: ItemChange, items: Vec<ChangedItem>) {
         if !items.is_empty() {
             self.emit(|| LibraryEvent::Items { library, change, items });
         }
@@ -107,18 +131,16 @@ impl Library {
 
     /// The one place a person's change to titles is told: the devices are told the list changed, and listeners which
     /// titles.
-    pub(crate) fn items_changed(&self, library: i64, ids: &[i64]) {
+    pub(crate) async fn items_changed(&self, library: i64, ids: &[i64]) {
         self.core.tell(wms_core::Change::Items { library });
-        if !ids.is_empty() {
-            self.emit_items(library, ItemChange::Changed, ids.iter().copied());
-        }
+        self.emit_items(library, ItemChange::Changed, ids.to_vec()).await;
     }
 }
 
 impl LibraryEvent {
     /// What to publish to modules for this event: each a kind (`library.scan.started`, `library.scan.progress`,
     /// `library.item.added`, `library.item.changed`, `library.item.removed`) and its data as the Module API gives it
-    /// (ids as strings). A batch of titles is one event for each title, in order.
+    /// (ids as strings, and what each title is). A batch of titles is one event for each title, in order.
     pub fn for_modules(&self) -> Vec<(&'static str, serde_json::Value)> {
         use serde_json::json;
         match self {
@@ -139,7 +161,8 @@ impl LibraryEvent {
                     ItemChange::Changed => "library.item.changed",
                     ItemChange::Removed => "library.item.removed",
                 };
-                items.iter().map(|i| (kind, json!({ "item": i, "library": library.to_string() }))).collect()
+                let data = |i: &ChangedItem| json!({ "item": i.id, "library": library.to_string(), "kind": i.kind });
+                items.iter().map(|i| (kind, data(i))).collect()
             }
         }
     }

@@ -29,7 +29,7 @@ use witty_api::{
 };
 
 use crate::{
-    Inner, ItemChange, Modules,
+    Inner, Modules,
     data::Failed,
     host::Call,
     server_calls::{Answer, account},
@@ -329,11 +329,6 @@ impl Inner {
         }
     }
 
-    /// Tells the modules that an item changed.
-    fn item_changed(self: &Arc<Self>, item: &Item) {
-        Modules(self.clone()).item_changed(&item.library, &item.kind, &item.id, ItemChange::Changed);
-    }
-
     /// The people `watchedBy` names. A call that acts for someone who isn't an administrator may ask about them alone.
     async fn watched_by(&self, c: &Call, asked: Option<&str>) -> Result<Vec<i64>, Problem> {
         let ids: Vec<&str> = asked.unwrap_or_default().split(',').map(str::trim).filter(|i| !i.is_empty()).collect();
@@ -474,7 +469,6 @@ impl Inner {
         }
         self.catalogue()?.change_item(id.to_owned(), b).await?;
         let item = self.get_item(c, id, false).await?;
-        self.item_changed(&item);
         Ok(item)
     }
 
@@ -506,7 +500,6 @@ impl Inner {
             return Err(not_held("item", id));
         }
         self.catalogue()?.set_play_route(id.to_owned(), Some(route).filter(|r| !r.is_empty())).await?;
-        self.item_changed(&found.item);
         Ok(())
     }
 
@@ -609,9 +602,8 @@ impl Inner {
         if let Some(said) = said.filter(|t| t != found) {
             return Err(wrong(format!("Content-Type says {said}, but the picture is {found}")));
         }
-        let item = self.held_item(c, &id).await?.item;
+        self.held_item(c, &id).await?;
         self.catalogue()?.set_picture(id.clone(), kind.clone(), Some((extension, data.into()))).await?;
-        self.item_changed(&item);
         Ok(PictureMade { id: format!("{id}-{kind}") })
     }
 
@@ -623,11 +615,10 @@ impl Inner {
         kind: String,
     ) -> Result<(), Problem> {
         check_picture_kind(&kind)?;
-        let item = self.held_item(c, &id).await?.item;
+        self.held_item(c, &id).await?;
         if !self.catalogue()?.set_picture(id, kind.clone(), None).await? {
             return Err(missing("picture", &kind));
         }
-        self.item_changed(&item);
         Ok(())
     }
 

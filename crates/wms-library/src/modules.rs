@@ -68,11 +68,13 @@ impl Library {
 
     /// Sets or clears the item's play route. Whether the module may set it is the caller's check.
     pub async fn set_play_route(&self, item: i64, route: Option<String>) -> Result<(), Error> {
-        self.db
-            .write(move |tx| {
-                let n = tx.execute("UPDATE items SET play_route = ?1 WHERE id = ?2", params![route, item])?;
-                if n == 0 { Err(Error::NotFound) } else { Ok(()) }
-            })
-            .await
+        let write = self.db.write(move |tx| {
+            let sql = "UPDATE items SET play_route = ?1 WHERE id = ?2 RETURNING library_id";
+            let library = tx.query_row(sql, params![route, item], |r| r.get(0)).optional()?;
+            library.ok_or(Error::NotFound)
+        });
+        let library = write.await?;
+        self.items_changed(library, &[item]).await;
+        Ok(())
     }
 }

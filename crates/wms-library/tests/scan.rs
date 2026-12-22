@@ -1854,7 +1854,8 @@ async fn a_scan_and_an_edit_tell_listeners_which_titles_changed_in_order() {
     // It starts first, then the titles it finds come as added, in one go for the folder.
     let LibraryEvent::ScanStarted { library, scan: run } = &told[0] else { panic!("{told:?}") };
     assert_eq!((*library, run.is_empty()), (id, false));
-    let added: Vec<&Vec<String>> = told
+    let film = |id: &str| wms_library::ChangedItem { id: id.to_owned(), kind: "movie".into() };
+    let added: Vec<&Vec<wms_library::ChangedItem>> = told
         .iter()
         .filter_map(|e| match e {
             LibraryEvent::Items { library, change: ItemChange::Added, items } if *library == id => Some(items),
@@ -1862,7 +1863,7 @@ async fn a_scan_and_an_edit_tell_listeners_which_titles_changed_in_order() {
         })
         .collect();
     assert_eq!(added.len(), 1, "{told:?}");
-    assert_eq!(added[0], &vec![a.clone(), b.clone()]);
+    assert_eq!(added[0], &vec![film(&a), film(&b)]);
     // Nothing changed: nothing is told for the titles.
     scan(&s, id, ScanMode::Changes).await;
     let told = heard(&mut rx);
@@ -1872,7 +1873,7 @@ async fn a_scan_and_an_edit_tell_listeners_which_titles_changed_in_order() {
     scan(&s, id, ScanMode::Changes).await;
     let told = heard(&mut rx);
     assert!(
-        told.contains(&LibraryEvent::Items { library: id, change: ItemChange::Removed, items: vec![b.clone()] }),
+        told.contains(&LibraryEvent::Items { library: id, change: ItemChange::Removed, items: vec![film(&b)] }),
         "{told:?}"
     );
     // A person's edit is told for the title it changed.
@@ -1880,25 +1881,25 @@ async fn a_scan_and_an_edit_tell_listeners_which_titles_changed_in_order() {
     w.library.edit_item(a.parse().unwrap(), fields, true, None).await.unwrap();
     assert_eq!(
         heard(&mut rx),
-        vec![LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec![a.clone()] }]
+        vec![LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec![film(&a)] }]
     );
     // So is taking a title out of the library, bringing it back, and undoing a group of changes.
     let (path, _) = w.library.remove_title(a.parse().unwrap()).await.unwrap();
     w.library.restore_removed(&path).await.unwrap();
     let left = w.library.leave_title(a.parse().unwrap(), true, None).await.unwrap();
     w.library.undo_batch(&left).await.unwrap();
-    let told = |change| LibraryEvent::Items { library: id, change, items: vec![a.clone()] };
+    let told = |change| LibraryEvent::Items { library: id, change, items: vec![film(&a)] };
     assert_eq!(
         heard(&mut rx),
         [ItemChange::Removed, ItemChange::Added, ItemChange::Changed, ItemChange::Changed].map(told)
     );
     // What modules are given: one event for each title, ids as text.
-    let e = LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec!["7".into(), "8".into()] };
+    let e = LibraryEvent::Items { library: id, change: ItemChange::Changed, items: vec![film("7"), film("8")] };
     assert_eq!(
         e.for_modules(),
         vec![
-            ("library.item.changed", serde_json::json!({"item": "7", "library": id.to_string()})),
-            ("library.item.changed", serde_json::json!({"item": "8", "library": id.to_string()})),
+            ("library.item.changed", serde_json::json!({"item": "7", "library": id.to_string(), "kind": "movie"})),
+            ("library.item.changed", serde_json::json!({"item": "8", "library": id.to_string(), "kind": "movie"})),
         ]
     );
     // A listener that is gone costs the scan nothing.

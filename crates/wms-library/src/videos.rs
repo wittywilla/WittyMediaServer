@@ -422,7 +422,7 @@ impl Library {
                 Ok::<_, Error>((library, one(tx, &viewer, id)?))
             })
             .await?;
-        self.items_changed(library, &[id]);
+        self.items_changed(library, &[id]).await;
         Ok(video)
     }
 }

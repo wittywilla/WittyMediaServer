@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, typ
 use serde_json::Value;
 use wms_core::Limits;
 
-use crate::{Error, ItemChange, Library, items, search};
+use crate::{ChangedItem, Error, ItemChange, Library, items, search};
 
 /// Where module fields are kept in an item's `extra`.
 const FIELDS: &str = "fields";
@@ -283,7 +283,14 @@ fn edit(tx: &Connection, id: i64, e: &Edit, now: i64) -> Result<i64, Error> {
     let sql = "SELECT title, sort_title, year, extra, locks, library_id FROM items WHERE id = ?1";
     let row = |r: &Row<'_>| {
         let (extra, locks): (String, String) = (r.get(3)?, r.get(4)?);
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<i64>>(2)?, extra, locks, r.get::<_, i64>(5)?))
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, Option<i64>>(2)?,
+            extra,
+            locks,
+            r.get::<_, i64>(5)?,
+        ))
     };
     let found = tx.prepare_cached(sql)?.query_row([id], row).optional()?;
     let (mut title, mut sort, mut year, extra, locks, library) = found.ok_or(Error::NotFound)?;
@@ -360,21 +367,21 @@ impl Library {
     pub async fn edit_for_module(&self, id: i64, change: Edit) -> Result<(), Error> {
         let now = crate::now();
         let library = self.db.write(move |tx| edit(tx, id, &change, now)).await?;
-        self.items_changed(library, &[id]);
+        self.items_changed(library, &[id]).await;
         Ok(())
     }
 
     /// Takes one item out of its library, with what it holds. Files stay.
     pub async fn take_out(&self, id: i64) -> Result<(), Error> {
-        let write = move |tx: &Connection| -> Result<i64, Error> {
-            let sql = "SELECT library_id FROM items WHERE id = ?1";
-            let library: Option<i64> = tx.prepare_cached(sql)?.query_row([id], |r| r.get(0)).optional()?;
+        let write = move |tx: &Connection| -> Result<(i64, String), Error> {
+            let sql = "SELECT library_id, kind FROM items WHERE id = ?1";
+            let it = tx.prepare_cached(sql)?.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
             take_out(tx, &[id])?;
-            library.ok_or(Error::NotFound)
+            it.ok_or(Error::NotFound)
         };
-        let library = self.db.write(move |tx| write(tx)).await?;
+        let (library, kind) = self.db.write(move |tx| write(tx)).await?;
         self.core.library_changed(library);
-        self.emit_items(library, ItemChange::Removed, [id]);
+        self.emit_known(library, ItemChange::Removed, vec![ChangedItem { id: id.to_string(), kind }]);
         self.removed.notify_one();
         Ok(())
     }
@@ -395,6 +402,7 @@ impl Library {
         role: String,
         location: Option<String>,
     ) -> Result<Option<String>, Error> {
+        let gives = location.is_some();
         let now = crate::now();
         let write = move |tx: &Connection| -> Result<_, Error> {
             if tx.execute("UPDATE items SET updated_at = ?2 WHERE id = ?1", [item, now])? == 0 {
@@ -402,15 +410,21 @@ impl Library {
             }
             let sql = "DELETE FROM item_pictures WHERE item_id = ?1 AND role = ?2 RETURNING location";
             let before = tx.prepare_cached(sql)?.query_row(params![item, role], |r| r.get(0)).optional()?;
-            if let Some(location) = location {
+            if let Some(location) = &location {
                 tx.execute(
                     "INSERT INTO item_pictures (item_id, role, source, location) VALUES (?1, ?2, 'module', ?3)",
                     params![item, role, location],
                 )?;
             }
-            Ok(before)
+            let library = tx.query_row("SELECT library_id FROM items WHERE id = ?1", [item], |r| r.get(0))?;
+            Ok((library, before))
         };
-        self.db.write(move |tx| write(tx)).await
+        let (library, before) = self.db.write(move |tx| write(tx)).await?;
+        // Taking away a picture that wasn't there changes nothing.
+        if gives || before.is_some() {
+            self.items_changed(library, &[item]).await;
+        }
+        Ok(before)
     }
 
     /// Where the pictures are that modules gave the items of a library.

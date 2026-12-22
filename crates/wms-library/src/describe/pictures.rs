@@ -214,7 +214,7 @@ impl Library {
             })
             .await?;
         if n > 0 {
-            self.items_changed(library, &touched);
+            self.items_changed(library, &touched).await;
         }
         Ok(n)
     }

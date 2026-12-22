@@ -570,9 +570,7 @@ impl Core {
             return Err(Error::PinNeeded);
         }
         let (account, session) = (viewer.account.id, viewer.session);
-        let write = self.inner.db.write(move |tx| {
-            end_sessions(tx, "account_id = ?1 AND id <> ?2", [account, session])
-        });
+        let write = self.inner.db.write(move |tx| end_sessions(tx, "account_id = ?1 AND id <> ?2", [account, session]));
         let ids = write.await?;
         self.sessions_ended(&ids);
         Ok(ids.len())
@@ -624,9 +622,7 @@ impl Core {
         if !viewer.is_admin() {
             return Err(Error::NotAllowed("Only an administrator can do this."));
         }
-        let write = self.inner.db.write(move |tx| {
-            end_sessions(tx, "plain_away = 1", [])
-        });
+        let write = self.inner.db.write(move |tx| end_sessions(tx, "plain_away = 1", []));
         let ids = write.await?;
         self.sessions_ended(&ids);
         tracing::info!(

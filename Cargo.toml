@@ -80,6 +80,7 @@ base64 = "0.22"
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 bytes = "1"
 data-encoding = "2"
+dunce = "1"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 # Decodes the legacy codepages old subtitle and playlist files are written in (Windows-125x, ISO-8859-x, KOI8, Shift_JIS, EUC, GBK, Big5)
 encoding_rs = "0.8"

@@ -211,8 +211,9 @@ impl App {
         let name = op.split_once(':').map_or(op, |(_, name)| name);
         let CommandRequest { screen, section, item, params } = body;
         let body = ModuleCommand { screen, section, item, params: params.unwrap_or_default().into_iter().collect() };
-        let answer =
-            self.modules_for(viewer, module)?.command(module, name, &asker(viewer, ""), &body).await.map_err(said)?;
+        let locale = wms_words::chosen(self.core.ui_language(), caller.languages.as_deref().unwrap_or_default());
+        let who = asker(viewer, locale);
+        let answer = self.modules_for(viewer, module)?.command(module, name, &who, &body).await.map_err(said)?;
         serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
     }
 

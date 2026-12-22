@@ -334,7 +334,7 @@ impl Library {
                 Ok::<_, Error>((t.library_id, batch))
             })
             .await?;
-        self.items_changed(lib, &[item]);
+        self.items_changed(lib, &[item]).await;
         Ok(batch)
     }
 
@@ -353,7 +353,7 @@ impl Library {
                 Ok::<_, Error>((t.library_id, batch))
             })
             .await?;
-        self.items_changed(lib, &[item]);
+        self.items_changed(lib, &[item]).await;
         Ok(batch)
     }
 
@@ -371,7 +371,7 @@ impl Library {
                 Ok::<_, Error>((t.library_id, batch))
             })
             .await?;
-        self.items_changed(lib, &[item]);
+        self.items_changed(lib, &[item]).await;
         Ok(batch)
     }
 
@@ -433,7 +433,7 @@ impl Library {
             })
             .await?;
         for (library, items) in libs {
-            self.items_changed(library, &items);
+            self.items_changed(library, &items).await;
         }
         Ok(report)
     }
@@ -500,7 +500,7 @@ impl Library {
             })
             .await?;
         for (library, items) in libs {
-            self.items_changed(library, &items);
+            self.items_changed(library, &items).await;
         }
         Ok(out)
     }
@@ -527,7 +527,7 @@ impl Library {
             })
             .await?;
         self.core.tell(Change::Items { library: lib });
-        self.emit_items(lib, ItemChange::Removed, gone);
+        self.emit_items(lib, ItemChange::Removed, gone).await;
         Ok((info.path, info.library_id))
     }
 
@@ -582,7 +582,7 @@ impl Library {
             .await?;
         for (library, items) in libs {
             self.core.tell(Change::Items { library });
-            self.emit_items(library, ItemChange::Added, items);
+            self.emit_items(library, ItemChange::Added, items).await;
         }
         Ok(())
     }
@@ -1024,8 +1024,8 @@ impl Library {
             })
             .await?;
         // The library it left shows one title fewer; the titles themselves are the same ones, changed.
-        self.items_changed(from, &[]);
-        self.items_changed(to, &moved);
+        self.items_changed(from, &[]).await;
+        self.items_changed(to, &moved).await;
         Ok(())
     }
 }

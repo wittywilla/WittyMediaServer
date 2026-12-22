@@ -26,8 +26,8 @@ use witty::{
 use witty_api::{
     host::{
         EmitEvent, FeatureSource, GetItemParams, HostClient, Item, ItemDetail, ItemFile, ListStoreParams, LiveWindow,
-        Notification, PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SettingsPut, Slate, SlateNext, StorePut, StreamSource,
-        TranscodeLimits, TranscodeOutput, TranscodeOutputFormat, TranscodeRequest,
+        Notification, PersonSettings, PlayoutEntry, Progress, PutStoreParams, ReadScanFileParams, SettingsPut, Slate,
+        SlateNext, StorePut, StreamSource, TranscodeLimits, TranscodeOutput, TranscodeOutputFormat, TranscodeRequest,
     },
     module::{Event, JobRun, Person},
 };
@@ -830,7 +830,9 @@ async fn live(dir: &Path, tools: &wms_media::Tools) -> (Modules, HostClient) {
         "parameters": [{"name": "channel", "in": "path", "required": true, "schema": {"type": "string"}}]}}}});
     let provides = json!({"provides": [{"name": "example.tuner", "version": "1.0.0", "contract": "tuner.json"}]});
     let tuner = manifest("tuner", &[("features.provide", false), ("data", false)], provides);
-    m.install(&package(dir, &tuner, &[("tuner.json", contract), ("api.json", routes)]), &Actor::default()).await.unwrap();
+    m.install(&package(dir, &tuner, &[("tuner.json", contract), ("api.json", routes)]), &Actor::default())
+        .await
+        .unwrap();
     m.set("tuner", true, vec!["features.provide".into(), "data".into()], &Actor::default()).await.unwrap();
 
     let caps =
@@ -1045,6 +1047,34 @@ async fn a_recording_goes_to_the_picked_folder_and_goes_on() {
         ("data:x.ts", true, "WM3002"),
     ] {
         assert_eq!(code(tv.transcode(&ask(to, append)).await), want, "{to}");
+    }
+
+    // A link in its folder doesn't lead the server out of it, whether or not there is something at its end.
+    #[cfg(unix)]
+    {
+        let (own, outside) = (dir.path().join("data/module-data/tv"), dir.path().join("outside"));
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("theirs.ts"), "theirs").unwrap();
+        for (name, to) in [("out", outside.clone()), ("new.ts", outside.join("new.ts"))] {
+            std::os::unix::fs::symlink(&to, own.join(name)).unwrap();
+            std::os::unix::fs::symlink(&to, picked.join(name)).unwrap();
+        }
+        for (to, append) in [
+            ("data:out/x.ts", false),
+            ("data:out/deeper/x.ts", false),
+            ("data:new.ts", false),
+            ("folder:dvr/out/x.ts", false),
+            ("folder:dvr/new.ts", false),
+            ("folder:dvr/out/theirs.ts", true),
+        ] {
+            assert_eq!(code(tv.transcode(&ask(to, append)).await), "WM4010", "{to}");
+        }
+        let read = TranscodeRequest { input: Some("out/theirs.ts".into()), ..Default::default() };
+        assert_eq!(code(tv.transcode(&read).await), "WM4010");
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 1, "nothing was made there");
+        // One that stays inside is as good as what it leads to.
+        std::os::unix::fs::symlink(picked.join("a"), picked.join("same")).unwrap();
+        assert_eq!(code(tv.transcode(&ask("folder:dvr/same/news.ts", false)).await), "WM4002");
     }
     m.stop().await;
 }

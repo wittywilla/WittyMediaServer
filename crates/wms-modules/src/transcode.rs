@@ -237,6 +237,44 @@ pub(crate) fn relative<'a>(path: &'a str, what: &str) -> Result<&'a str, Problem
     Ok(path)
 }
 
+/// The real path of what a module named in a folder it may use, which `path` leads to by its name. A module can put a
+/// link in its folder, and the server, which isn't in its box, would follow it: what leads outside is refused. It may
+/// be a file that isn't there yet.
+pub(crate) async fn inside(folder: PathBuf, path: &str, what: &str) -> Result<PathBuf, Problem> {
+    let full = folder.join(relative(path, what)?);
+    let real = tokio::task::spawn_blocking(move || {
+        let (folder, full) = (real_path(&folder)?, real_path(&full)?);
+        Ok::<_, std::io::Error>(Some(full).filter(|f| f.starts_with(&folder)))
+    });
+    match real.await {
+        Ok(Ok(Some(real))) => Ok(real),
+        // A link to nowhere, or one that can't be followed, is as bad as one that leads outside.
+        _ => Err(Problem::new(
+            400,
+            "WM4010",
+            "A path leaves its folder",
+            format!("{what}: {path:?} leads out of its folder, or nowhere"),
+        )),
+    }
+}
+
+/// Where a path leads, with every link followed, when the end of it needn't be there yet.
+fn real_path(path: &Path) -> std::io::Result<PathBuf> {
+    for a in path.ancestors() {
+        // The entry itself, so that a link to what isn't there is seen.
+        match std::fs::symlink_metadata(a) {
+            Ok(_) => {
+                let rest = path.strip_prefix(a).unwrap_or(Path::new(""));
+                let real = dunce::canonicalize(a)?;
+                return Ok(if rest.as_os_str().is_empty() { real } else { real.join(rest) });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::ErrorKind::NotFound.into())
+}
+
 /// A new session's id: one the HLS engine's clean-up knows as its own, and that nobody can guess (24 characters of a
 /// 256-bit random secret: more than 128 bits).
 pub(crate) fn session_id() -> String {
@@ -604,7 +642,7 @@ impl Inner {
                 }
             },
             (None, Some(input)) => {
-                let path = self.data.join(&c.module).join(relative(input, "input")?);
+                let path = inside(self.data.join(&c.module), input, "input").await?;
                 if !path.is_file() {
                     return Err(none(&format!("the file {input} in the data folder")));
                 }

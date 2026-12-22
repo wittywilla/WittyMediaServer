@@ -955,7 +955,10 @@ mod tests {
         assert_eq!(all.iter().map(|t| t.kind.as_str()).collect::<Vec<_>>(), ["module.tv.two", "module.tv.one", "test"]);
         assert_eq!((all[1].percent, all[1].state), (Some(100), TaskState::Running));
         assert_eq!(core.task(&admin, all[1].id).await.expect("task"), all[1]);
-        assert!(matches!(core.cancel_task(&admin, all[1].id).await, Err(Error::Conflict(_))), "it isn't the core's to stop");
+        assert!(
+            matches!(core.cancel_task(&admin, all[1].id).await, Err(Error::Conflict(_))),
+            "it isn't the core's to stop"
+        );
         assert!(core.tasks(&kid).await.unwrap_or_default().is_empty(), "what a module does is for administrators");
         assert!(matches!(core.task(&kid, all[1].id).await, Err(Error::NotFound)));
         core.show_task("module.tv.one", None);

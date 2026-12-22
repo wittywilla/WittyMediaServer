@@ -1082,7 +1082,7 @@ impl Runner {
             let after: std::collections::HashSet<i64> = after.into_iter().collect();
             let gone: Vec<i64> = before.into_iter().filter(|id| !after.contains(id)).collect();
             self.counted[2] += gone.len() as u64;
-            self.inner.library.emit_items(library, ItemChange::Removed, gone);
+            self.inner.library.emit_items(library, ItemChange::Removed, gone).await;
         }
         if matches!(self.kind, Kind::Music | Kind::Audiobooks | Kind::Podcasts) {
             Box::pin(super::music::finish(self)).await?;

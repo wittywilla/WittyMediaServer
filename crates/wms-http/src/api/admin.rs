@@ -192,7 +192,8 @@ impl App {
         let backend: Arc<dyn Backend> = Arc::new(self.clone());
         let admin = Admin::new(backend.clone());
         let people = People::new(backend.clone());
-        let mut builder = self.page_screens()
+        let mut builder = self
+            .page_screens()
             .pages(admin.clone())
             .pages(PeoplePages::you(backend.clone()))
             .pages(PeoplePages::profiles(backend));
@@ -381,7 +382,13 @@ impl App {
                         done("The stores were asked again.")
                     }
                     "admin.afterUpdate.update" => {
-                        let newest = StoreInstall { store: None, version: None, channel: None, accept: None, with_needed: Some(true) };
+                        let newest = StoreInstall {
+                            store: None,
+                            version: None,
+                            channel: None,
+                            accept: None,
+                            with_needed: Some(true),
+                        };
                         self.install_from_store(c, module, newest).await?;
                         noted("It's being updated. This page changes when it's done.", "info")
                     }

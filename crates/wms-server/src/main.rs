@@ -191,14 +191,21 @@ async fn start(
     let diag = commands::diag::start(&config, &db, kept).await;
     let diagnoser = commands::diag::diagnoser(&config, &db);
     // Without them the server still runs: Settings says why modules aren't.
-    let setup = wms_modules::Setup {
-        launcher: wms_modules::Launcher::here()?,
+    let setup = |launcher| wms_modules::Setup {
+        launcher,
         only_official: config.only_official_modules,
         no_forks: config.started.no_module_forks,
         tools: module_host::locate(&config).paths().map(|(name, at)| (name.to_owned(), at)).collect(),
         ..Default::default()
     };
-    let opened = wms_modules::Modules::open_with(db.clone(), &config.data_dir, env!("CARGO_PKG_VERSION"), setup).await;
+    // Without the program that puts them in their boxes they don't run at all, rather than outside.
+    let opened = match wms_modules::Launcher::here() {
+        Ok(launcher) => {
+            let (version, setup) = (env!("CARGO_PKG_VERSION"), setup(launcher));
+            wms_modules::Modules::open_with(db.clone(), &config.data_dir, version, setup).await
+        }
+        Err(error) => Err(error.into()),
+    };
     let modules = match opened {
         Ok(m) => Some(m),
         Err(error) => {

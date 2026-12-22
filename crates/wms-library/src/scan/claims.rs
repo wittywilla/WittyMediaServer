@@ -234,7 +234,7 @@ async fn save(r: &mut Runner, c: &Claimer, mut items: Vec<ModuleItem>) -> R<Vec<
     r.done += files.len() as u64;
     // An item that is as it was is saved again all the same, and is no news.
     let news = saved.into_iter().zip(&drafts).map(|(s, (d, _))| store::Saved { changed: d.describe, ..s }).collect();
-    r.took_in(news);
+    r.took_in(news).await;
     r.progress(|_| {});
     Ok(files.into_iter().collect())
 }

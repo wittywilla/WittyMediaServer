@@ -13,7 +13,9 @@ use crate::{
     Inner, ROUTE_TIME, asked,
     host::Call,
     server_calls::account,
-    transcode::{Bound, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, later, mismatch, none, relative, session_id},
+    transcode::{
+        Bound, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, inside, later, mismatch, none, relative, session_id,
+    },
 };
 use axum::{body::Body, http::Request};
 use jiff::{Timestamp, tz::TimeZone};
@@ -357,7 +359,7 @@ impl Inner {
                 ));
             }
             may("data", "writing to the data folder")?;
-            self.data.join(&c.module).join(relative(p, "output.to")?)
+            inside(self.data.join(&c.module), p, "output.to").await?
         } else if let Some((setting, rest)) = to.strip_prefix("folder:").and_then(|t| t.split_once('/')) {
             let m = self.running(&c.module)?;
             let p = m.settings.as_ref().map_or(Value::Null, |s| s.0["properties"][setting].clone());
@@ -367,13 +369,11 @@ impl Inner {
                 )));
             }
             may("files.write", "writing to a picked folder")?;
-            relative(rest, "output.to")?;
             let (module, schema) = (c.module.clone(), m.settings.clone());
             let now = self.db.read(move |db| crate::data::settings(db, &module, schema.as_deref(), None)).await?;
-            match now.values.get(setting).and_then(Value::as_str).filter(|v| !v.is_empty()) {
-                Some(picked) => PathBuf::from(picked).join(rest),
-                None => self.data.join(&c.module).join(rest),
-            }
+            let picked = now.values.get(setting).and_then(Value::as_str).filter(|v| !v.is_empty());
+            let folder = picked.map_or_else(|| self.data.join(&c.module), PathBuf::from);
+            inside(folder, rest, "output.to").await?
         } else {
             return Err(mismatch("a recording goes to a file: data:<path> or folder:<setting>/<path>"));
         };
@@ -579,7 +579,7 @@ impl Playing {
         for (id, image) in [next.map(|x| (&x.picture, &x.image)), Some((&s.picture, &s.image))].into_iter().flatten() {
             under = match (id, image) {
                 (Some(id), _) => inner.picture_file(&self.call, id).await.ok(),
-                (None, Some(i)) => Some(data.join(relative(i, "slate.image")?)),
+                (None, Some(i)) => Some(inside(data.clone(), i, "slate.image").await?),
                 _ => None,
             };
             if under.is_some() {

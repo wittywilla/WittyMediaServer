@@ -265,7 +265,7 @@ impl Library {
                 Ok::<_, Error>(MatchApplied { applied: rep.applied, episodes: filled, batch })
             })
             .await?;
-        self.items_changed(lib, &[item]);
+        self.items_changed(lib, &[item]).await;
         Ok(out)
     }
 
@@ -298,7 +298,7 @@ impl Library {
                 Ok::<_, Error>(batch)
             })
             .await?;
-        self.items_changed(lib, &[item]);
+        self.items_changed(lib, &[item]).await;
         Ok(batch)
     }
 
@@ -338,7 +338,7 @@ impl Library {
                 Ok::<_, Error>(UndoneStep { action, titles: n })
             })
             .await?;
-        self.items_changed(lib, &[item]);
+        self.items_changed(lib, &[item]).await;
         Ok(out)
     }
 
@@ -362,7 +362,7 @@ impl Library {
                 Ok::<_, Error>(t.library_id)
             })
             .await?;
-        self.items_changed(lib, &[item]);
+        self.items_changed(lib, &[item]).await;
         Ok(())
     }
 
@@ -380,7 +380,7 @@ impl Library {
                 Ok::<_, Error>(t.library_id)
             })
             .await?;
-        self.items_changed(lib, &[item]);
+        self.items_changed(lib, &[item]).await;
         Ok(())
     }
 
@@ -460,7 +460,7 @@ impl Library {
                 Ok::<_, Error>((rep.applied, filled, batch))
             })
             .await?;
-        self.items_changed(lib, &[item]);
+        self.items_changed(lib, &[item]).await;
         Ok(RefreshReport { batch, source, id, applied, episodes })
     }
 }

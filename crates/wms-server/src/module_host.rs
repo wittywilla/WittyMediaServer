@@ -359,15 +359,14 @@ mod tests {
         web::{Json, Router, get},
     };
     use wms_core::{LibraryDraft, LibraryKind, Origin, Role};
-    use wms_play::hls;
     use wms_modules::{
         Watcher,
         host_api::{
             AllowedRequest, GetItemParams, HistoryPut, ItemPatch, LibraryEntry, LibraryNew, LibraryRename,
-            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams,
-            TranscodeRequest,
+            ListItemsParams, PlayRoute, PlayStart, RatingsAllowedRequest, ReadItemFileParams, TranscodeRequest,
         },
     };
+    use wms_play::hls;
 
     /// Not a test: the module of the test below, which starts this program again as it.
     #[tokio::test]
@@ -415,22 +414,11 @@ mod tests {
         m.set_server(server(core.clone(), db, library, at, None, None)).unwrap();
 
         // People, libraries, and a child who may open one of them.
-        let origin = Origin {
-            address: IpAddr::V4(Ipv4Addr::LOCALHOST),
-            here: true,
-            home: true,
-            secure: false,
-            proxied: false,
-        };
+        let origin =
+            Origin { address: IpAddr::V4(Ipv4Addr::LOCALHOST), here: true, home: true, secure: false, proxied: false };
         let password = || Some("a long password".to_owned());
         let ada = core
-            .create_first_account(
-                "Ada",
-                "a long password".into(),
-                "tests".into(),
-                Some(core.setup_code()),
-                origin,
-            )
+            .create_first_account("Ada", "a long password".into(), "tests".into(), Some(core.setup_code()), origin)
             .await
             .unwrap();
         let ada = core.viewer(&ada.token).await.unwrap().unwrap();
@@ -489,8 +477,14 @@ mod tests {
         limits.time = None;
         core.set_limits(&ada, kim.id, limits).await.unwrap();
         let rating = |system: &str, value: &str| RatingValue { system: system.into(), value: value.into() };
-        let ratings = vec![rating("mpaa", "PG"), rating("mpaa", "R"), rating("us-tv", "unheard of"),
-            rating("us-tv", "TV-14"), rating("age", "10"), rating("age", "14")];
+        let ratings = vec![
+            rating("mpaa", "PG"),
+            rating("mpaa", "R"),
+            rating("us-tv", "unheard of"),
+            rating("us-tv", "TV-14"),
+            rating("age", "10"),
+            rating("age", "14"),
+        ];
         let asked = RatingsAllowedRequest { person: kim.id.to_string(), ratings: ratings.clone() };
         assert_eq!(h.ratings_allowed(&asked).await.unwrap().allowed, [true, false, false, false, true, false]);
         let asked = RatingsAllowedRequest { person: ada.account.id.to_string(), ratings };

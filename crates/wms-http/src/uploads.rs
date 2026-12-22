@@ -263,7 +263,10 @@ fn refused(r: Refused) -> Problem {
 /// Takes an upload before the router does: the generated routes can only hand a handler a JSON body, and this one is a
 /// file of any size, written to disk as it arrives.
 pub(crate) async fn before_router(State(app): State<App>, request: Request, next: Next) -> Response {
-    if request.method() != Method::POST || !request.uri().path().ends_with("/uploads") {
+    let path = request.uri().path();
+    // Only this one: a module, or the store, may have uploads of its own.
+    if request.method() != Method::POST || path.strip_prefix(witty_client_api::BASE_PATH).unwrap_or(path) != "/uploads"
+    {
         return next.run(request).await;
     }
     let (parts, body) = request.into_parts();

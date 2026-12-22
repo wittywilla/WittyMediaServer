@@ -301,7 +301,7 @@ impl Studio {
         command.args(["-map", "0:v:0", "-fps_mode", "passthrough", "-vf"]);
         command.arg(
             "freezedetect=n=0.001:d=0.1,blackdetect=d=0.1:pix_th=0.05,\
-             crop=iw/5:ih/4,scale=16:16:flags=area,format=gray,showinfo=checksum=0",
+             crop=iw/5:ih/4,scale=16:16:flags=area,format=gray,showinfo",
         );
         command.args(["-f", "null", "-", "-map", "0:a:0", "-ac", "1", "-af"]);
         command.arg(format!("aresample={RATE}:async=1:min_hard_comp=0.01:first_pts=0"));

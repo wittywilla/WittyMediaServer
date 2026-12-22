@@ -152,6 +152,15 @@ fn sound_alone_passes_at_once() {
     assert_eq!(tuned(&stream), stream);
 }
 
+#[test]
+fn the_tables_say_whether_there_is_a_picture() {
+    assert_eq!(has_picture(&[&programme()[..], &inter(PICTURE, S)].concat()), Some(true));
+    let radio = [&[1, 2][..], &list(1, MAP), &map(1, MAP, &[(0x0f, SOUND)])].concat();
+    assert_eq!(has_picture(&radio), Some(false), "also when it starts inside a packet");
+    assert_eq!(has_picture(&radio[..300]), None);
+    assert_eq!(has_picture(&[]), None);
+}
+
 /// A picture with no start to be found passes anyway, after a few seconds of looking.
 #[test]
 fn the_look_for_a_start_ends() {

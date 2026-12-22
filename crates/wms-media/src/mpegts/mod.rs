@@ -84,6 +84,23 @@ impl Tuned {
     }
 }
 
+/// Whether the programme of a stream has a picture, from the start of the stream: its tables say so, long before a
+/// picture that a probe could read may come. None while the tables have not come yet.
+pub fn has_picture(start: &[u8]) -> Option<bool> {
+    let mut tables = Tables { wanted: HashSet::from([PAT]), ..Tables::default() };
+    let first = start.iter().position(|b| *b == 0x47)?;
+    for p in start[first..].chunks_exact(PACKET).filter_map(parse) {
+        for table in tables.feed(&p) {
+            match table[0] {
+                0x00 => tables.wanted.extend(programmes(&table)),
+                0x02 => return Some(streams(&table).iter().any(|s| is_picture(s.kind))),
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
 /// What the head of a packet says.
 #[derive(Debug, Clone, Copy)]
 struct Packet<'a> {

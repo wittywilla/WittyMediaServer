@@ -42,9 +42,6 @@ func (s *Store) StaleArt(ctx context.Context, it *Item, backdrop bool) string {
 	}
 	base := strings.TrimSuffix(filepath.Base(it.Path), filepath.Ext(it.Path))
 	dir := filepath.Dir(it.Path)
-	if st, err := os.Stat(it.Path); err == nil && st.IsDir() { // a disc's folder
-		base, dir = discFolderName(it.Path), it.Path
-	}
 	poster, back := localArtwork(dir, base)
 	if it.ShowID != nil {
 		// An episode's own picture, not the season's poster beside it.

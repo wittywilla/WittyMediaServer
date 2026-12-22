@@ -48,7 +48,6 @@ type Config struct {
 	Listen       string
 	FFmpegPath   string
 	FFprobePath  string
-	JavaPath     string // the Java for Blu-ray menus; "" finds it. Never a web setting: see handleBDJStatus
 	TranscodeDir string
 	CacheDir     string
 	ImagesDir    string // downloaded and generated artwork ("metadata media")
@@ -110,7 +109,6 @@ type File struct {
 	LogLevel          string `json:"logLevel,omitempty"`
 	FFmpeg            string `json:"ffmpeg,omitempty"`
 	FFprobe           string `json:"ffprobe,omitempty"`
-	JavaPath          string `json:"javaPath,omitempty"`
 	MaxTranscodes     int    `json:"maxTranscodes,omitempty"`
 	MaxConnections    int    `json:"maxConnections,omitempty"`
 	P2PPort           int    `json:"p2pPort,omitempty"`
@@ -411,7 +409,6 @@ func ParseOnly(args []string) (*Config, error) {
 	fs.StringVar(&c.Listen, "listen", "", "listen address (WMS_LISTEN); default: the port in settings.ini, or :"+strconv.Itoa(DefaultPort))
 	fs.StringVar(&c.FFmpegPath, "ffmpeg", env("WMS_FFMPEG", rel(f.FFmpeg)), "path to ffmpeg (WMS_FFMPEG); default: bundled or PATH")
 	fs.StringVar(&c.FFprobePath, "ffprobe", env("WMS_FFPROBE", rel(f.FFprobe)), "path to ffprobe (WMS_FFPROBE)")
-	fs.StringVar(&c.JavaPath, "java", env("WMS_JAVA", rel(f.JavaPath)), "Java folder or program for Blu-ray menus (WMS_JAVA); default: found by itself")
 	fs.StringVar(&c.LogLevel, "log", env("WMS_LOG", or(f.LogLevel, "info")), "log level: debug|info|warn|error")
 	fs.StringVar(&c.LogDir, "log-dir", env("WMS_LOG_DIR", rel(f.LogDir)), "folder for log files (WMS_LOG_DIR); default <data>/logs")
 	fs.StringVar(&c.PublicURL, "public-url", env("WMS_PUBLIC_URL", f.PublicURL), "external base URL")

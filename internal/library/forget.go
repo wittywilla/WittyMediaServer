@@ -447,7 +447,7 @@ func (s *Store) ForgetDetails(ctx context.Context, lib *Library, opt ForgetOptio
 		return out, rows.Err()
 	}
 	// CD images in a discs library are music, read from MusicBrainz and the disc: left alone.
-	itemIDs, err := ids(`SELECT id FROM items WHERE library_id = ? AND kind NOT IN ('` + CDKind + `', '` + playlistKind + `') AND cd_disc IS NULL`)
+	itemIDs, err := ids(`SELECT id FROM items WHERE library_id = ? AND kind <> '` + playlistKind + `'`)
 	if err != nil {
 		return err
 	}
@@ -554,7 +554,7 @@ func (s *Store) ForgetDetails(ctx context.Context, lib *Library, opt ForgetOptio
 	if err != nil {
 		return err
 	}
-	items := `(SELECT id FROM items WHERE library_id = ? AND kind NOT IN ('` + CDKind + `', '` + playlistKind + `') AND cd_disc IS NULL)`
+	items := `(SELECT id FROM items WHERE library_id = ? AND kind <> '` + playlistKind + `')`
 	shows := `(SELECT id FROM shows WHERE library_id = ?)`
 	for _, q := range []string{
 		`UPDATE seasons SET poster = NULL, title = NULL, overview = NULL WHERE show_id IN ` + shows,

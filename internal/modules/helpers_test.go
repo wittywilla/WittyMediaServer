@@ -89,6 +89,10 @@ func withInstalled(t *testing.T, w *world, builtin, raw, exe []byte, extra map[s
 		Fetch: &update.Fetcher{UserAgent: "test", Transport: w.gh}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 }
 
+type pathParams struct {
+	Path string `json:"path"`
+}
+
 // photoInfo is what the fake helper answers.
 type photoInfo struct{ Make string }
 

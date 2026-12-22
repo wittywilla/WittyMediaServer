@@ -777,7 +777,7 @@ func (s *Server) reportWatched(ctx context.Context, u *auth.User, acc metricsAcc
 
 func (s *Server) reportDuplicates(ctx context.Context, rep *MetricsReport) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT title, year, COUNT(*), IFNULL(SUM(size_bytes), 0), IFNULL(SUM(size_bytes) - MAX(size_bytes), 0)
-		FROM items WHERE missing = 0 AND show_id IS NULL AND kind IN ('video', 'dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder')
+		FROM items WHERE missing = 0 AND show_id IS NULL AND kind = 'video'
 		GROUP BY LOWER(title), year HAVING COUNT(*) > 1 ORDER BY 5 DESC LIMIT 500`)
 	if err != nil {
 		return

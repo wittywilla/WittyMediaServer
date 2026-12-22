@@ -93,7 +93,7 @@ func TestSearchBeforeAfter(t *testing.T) {
 				}
 				found += len(al)
 			default:
-				it, _, err := s.Items(ctx, ItemQuery{LibraryID: l.ID, Sort: "title", Limit: 25, Access: access, NoTotal: true, Brief: true, Search: q})
+				it, _, err := s.Items(ctx, ItemQuery{LibraryID: l.ID, Sort: "title", Limit: 25, Access: access, NoTotal: true, Search: q})
 				if err != nil {
 					return 0, err
 				}
@@ -114,7 +114,7 @@ func TestSearchBeforeAfter(t *testing.T) {
 					return err
 				}
 			} else if g.Key != "people" && g.Key != "channels" {
-				if _, _, err := s.Items(ctx, ItemQuery{IDs: ids, Access: access, Limit: len(ids), NoTotal: true, Brief: true}); err != nil {
+				if _, _, err := s.Items(ctx, ItemQuery{IDs: ids, Access: access, Limit: len(ids), NoTotal: true}); err != nil {
 					return err
 				}
 			}

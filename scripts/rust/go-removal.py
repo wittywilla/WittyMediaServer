@@ -11,6 +11,7 @@
 
     python3 scripts/rust/go-removal.py           rewrites the generated part of GO-REMOVAL.md
     python3 scripts/rust/go-removal.py --check   fails if it is out of date
+    python3 scripts/rust/go-removal.py --planned OWNER    abilities being built (planned in Rust's contract or in the map)
     python3 scripts/rust/go-removal.py --rows OWNER       the parity rows todo or partial in that owner's folders
     python3 scripts/rust/go-removal.py --ci BASE  CI: the summary; fails only if this change removes Go that gave an
                                                   ability Rust doesn't have yet (covered or dropped is fine)
@@ -184,6 +185,16 @@ def match(go, rust, rows, manual, rs, route_rules=(), job_rules=None, bridges=No
             cap = next((c for c, wires in b["capabilities"].items() if key in wires), "anything else it answered")
             caps.setdefault((b["module"], cap), {"where": where, "owner": b["owner"]})
             got["outcome"], got["by"] = "dropped", f"0.9 module bridge; its ability is capability {b['module']}: {cap}"
+        elif isinstance(said, dict) and said.get("planned"):
+            # Being built: {"planned": "<owner>: <what will give it>", "by": "<parity row>"}. Not lost, so Go that gave
+            # it may go, but listed (--planned) until a covered-by line replaces it. The row must be open, so a plan
+            # can't hide an ability no one is building.
+            rid = said.get("by", "")
+            if known_rows.get(rid) in ("todo", "partial"):
+                got["outcome"], got["by"] = "planned", f"{said['planned']} ({rid})"
+            else:
+                got["outcome"] = "unmatched"
+                got["by"] = f"planned by {rid or 'no row'}, which isn't a parity row todo or partial"
         elif isinstance(said, dict) and said.get("covered-by"):
             ok = " + " in said["covered-by"]
             got["outcome"] = "covered" if ok else "unmatched"
@@ -339,12 +350,13 @@ def main():
         matched = match(json.loads(INVENTORY.read_text()), rust_inventory(), rows, manual, rs["rules"],
                         rs.get("routeRules", []), rs.get("jobRules", {}),
                         rs.get("bridges", {}))
-    if "--unmatched" in sys.argv:
-        owner = sys.argv[sys.argv.index("--unmatched") + 1]
-        for m in matched:
-            if m["outcome"] == "unmatched" and m["owner"] == owner:
-                print(f"{m['kind']:9} {m['key']:60} {m['where']}")
-        return 0
+    for flag, outcome in (("--unmatched", "unmatched"), ("--planned", "planned")):
+        if flag in sys.argv:
+            owner = sys.argv[sys.argv.index(flag) + 1]
+            for m in matched:
+                if m["outcome"] == outcome and m["owner"] == owner:
+                    print(f"{m['kind']:9} {m['key']:60} {m['where']}" + (f"  {m['by']}" if m.get("by") else ""))
+            return 0
     if "--rows" in sys.argv:
         # The parity rows still todo or partial whose Go source is in this owner's folders: done when built and
         # marked done (or dropped with the owner's OK) on their parity page, never in go-inventory-map.json.

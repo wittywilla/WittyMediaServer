@@ -71,7 +71,7 @@ func (l *lookahead) feed(all []candidate, i int) {
 	for l.next < len(all) {
 		c := &all[l.next]
 		if c.kind != "video" || c.unchanged() != nil {
-			l.next++ // a disc, or a file the library already has as it is: nothing to read
+			l.next++ // a file the library already has as it is: nothing to read
 			continue
 		}
 		select {

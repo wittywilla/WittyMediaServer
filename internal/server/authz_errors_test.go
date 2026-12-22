@@ -22,8 +22,6 @@ func TestErrorsDontNameFolders(t *testing.T) {
 	ts := newTestServer(t)
 	root := t.TempDir()
 	lib := ts.library(t, "movies", root)
-	d := ts.item(t, &library.Item{LibraryID: lib, Kind: "dvd-iso", Path: filepath.Join(root, "alice-private", "gone.iso"), Title: "Gone", ContentRating: "G"})
-	b := ts.item(t, &library.Item{LibraryID: lib, Kind: "bluray-iso", Path: filepath.Join(root, "alice-private", "gone-bd.iso"), Title: "GoneBD", ContentRating: "G"})
 	v := ts.item(t, &library.Item{LibraryID: lib, Kind: "video", Path: filepath.Join(root, "alice-private", "gone.mkv"), Title: "GoneVid", ContentRating: "G"})
 	ts.user(t, "boss", "adult", true, "")
 	_, kid := ts.user(t, "kid", "kids", false, "")
@@ -31,8 +29,6 @@ func TestErrorsDontNameFolders(t *testing.T) {
 		m, u string
 		body any
 	}{
-		{"POST", fmt.Sprintf("/api/items/%d/dvd", d.ID), map[string]any{}},
-		{"POST", fmt.Sprintf("/api/items/%d/dvd", b.ID), map[string]any{}},
 		{"GET", fmt.Sprintf("/api/items/%d/play", v.ID), nil},
 		{"POST", fmt.Sprintf("/api/items/%d/playback", v.ID), map[string]any{"profile": "web"}},
 	} {

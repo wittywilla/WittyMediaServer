@@ -213,12 +213,9 @@ async fn notices(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section
     for (kind, note) in &n.notices {
         let id = kebab(kind);
         s.push(heading(&format!("notice-{id}"), &format!("Beside {}", words_of(kind))));
-        s.push(text(&format!("notice-{id}-text"), "body", &note.text));
-        s.push(text(
-            &format!("notice-{id}-see"),
-            "caption",
-            &format!("More under \"{}\" on the Legal tab.", note.section),
-        ));
+        // One text for both, as a tab holds at most 60 sections.
+        let see = format!("{}\n\n*More under \"{}\" on the Legal tab.*", note.text, note.section);
+        s.push(markdown(&format!("notice-{id}-text"), &see));
     }
     s
 }

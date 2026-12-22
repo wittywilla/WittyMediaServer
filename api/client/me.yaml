@@ -161,8 +161,24 @@ components:
         time: { $ref: '#/components/schemas/TimeRules' }
         features: { $ref: '#/components/schemas/MyFeatures' }
         screenTime: { $ref: '#/components/schemas/ScreenTime' }
+        stream: { $ref: '#/components/schemas/MyStreamCap' }
         parentsPinSet: { type: boolean }
         pinToLeave: { type: boolean, description: Whether leaving this profile on a device takes the parents' PIN. }
+    MyStreamCap:
+      type: object
+      description: >-
+        The most this account may be sent: the server's limit for everyone and the account's own, the smaller of each.
+        Left out altogether when there is none.
+      properties:
+        maxHeight: { type: integer, format: int64 }
+        maxBitrateKbps: { type: integer, format: int64, description: 'Picture and sound together.' }
+        away: { $ref: '#/components/schemas/MyAwayCap' }
+    MyAwayCap:
+      type: object
+      description: The most away from home, when that is less than at home.
+      properties:
+        maxHeight: { type: integer, format: int64 }
+        maxBitrateKbps: { type: integer, format: int64 }
     MyFeatures:
       type: object
       description: What this profile may do.

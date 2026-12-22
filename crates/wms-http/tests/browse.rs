@@ -188,9 +188,9 @@ fn counts(values: &[BrowseValue]) -> Vec<(&str, i64)> {
 /// An account that may see nothing rated over 12.
 async fn child(server: &Server, owner: &Client<Wire>) -> Client<Wire> {
     let account =
-        NewAccount { name: "sprout".into(), password: Some(PASSWORD.into_secret()), role: Role::Child, picture: None };
+        NewAccount { name: "sprout".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
     let account = owner.create_account(&account).await.unwrap();
-    let limits = Limits { age: Some(AgeLimit { movies: Some(12), ..Default::default() }), ..Default::default() };
+    let limits = Limits { ages: Some(AgeLimit { age: 12, unrated: true }), ..Default::default() };
     owner.set_limits(&account.id, &limits).await.unwrap();
     server.sign_in("sprout").await
 }
@@ -379,15 +379,18 @@ async fn a_librarys_shelves_and_categories_are_arranged_by_an_administrator() {
     let owner = server.owner().await;
     let ids = stock(&server).await;
     listings(&server, true).await;
-    let list = NewCollection {
+    let list = CollectionInput {
         name: "Cosy nights".into(),
         description: None,
-        kind: CollectionKind::Manual,
+        kind: Some(CollectionKind::Manual),
         shared: Some(false),
         rule: None,
     };
     let list = owner.create_collection(&list).await.unwrap();
-    owner.add_to_collection(&list.id, &ItemIds { items: vec![ids.heron.to_string()] }).await.unwrap();
+    owner
+        .add_to_collection(&list.id, &CollectionTitles { items: Some(vec![ids.heron.to_string()]), shows: None })
+        .await
+        .unwrap();
 
     let films = |hidden: bool| GetBrowseShelvesQuery { library: Some("1".into()), hidden: Some(hidden) };
     let s = owner.get_browse_shelves(&films(false)).await.unwrap();

@@ -161,8 +161,8 @@ impl Server for ForModules {
                 None => wms_diag::service::home_address(self.listen).await,
             };
             let name = self.core.settings().await.map_err(problem)?.server_name;
-            // Nothing here looks logos up outside yet, so nobody was asked whether it may.
-            Ok(ServerInfo { address, name, version: env!("CARGO_PKG_VERSION").into(), logo_consent: false })
+            let logo_consent = self.library.logo_rows().agreed().await;
+            Ok(ServerInfo { address, name, version: env!("CARGO_PKG_VERSION").into(), logo_consent })
         })
     }
 

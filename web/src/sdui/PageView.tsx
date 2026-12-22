@@ -21,8 +21,6 @@ import { setWords } from './words'
 import { useInSettings } from '../app/shared/settings/open'
 import './sdui.css'
 import './play.css'
-// One stylesheet for each look, after every shared one, so a look has the last word (looks/index.css).
-import '../looks/index.css'
 
 // The layout step (model.ts) is also run by node's tests, so it is handed the app's words here.
 setWords(t, tn, tx, bidi, said)

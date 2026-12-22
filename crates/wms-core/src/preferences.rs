@@ -168,7 +168,7 @@ impl Core {
             };
             put_over(&mut kept, change);
             let now: Preferences = serde_json::from_value(Value::Object(kept.clone()))
-                .map_err(|e| Error::invalid("", &format!("That isn't a choice there is: {e}.")))?;
+                .map_err(|e| Error::invalid("", format!("That isn't a choice there is: {e}.")))?;
             ui.insert(KEY.into(), Value::Object(kept));
             let text = serde_json::to_string(&ui).map_err(|e| Error::Kept(e.to_string()))?;
             tx.execute("UPDATE accounts SET ui = ?1 WHERE id = ?2", params![text, id])?;

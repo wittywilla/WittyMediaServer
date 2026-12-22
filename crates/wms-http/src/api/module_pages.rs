@@ -38,7 +38,9 @@ impl wms_screens::Modules for ModulePages {
     }
 
     fn brought(&self) -> Vec<Brought> {
-        let offer = |o: wms_modules::ItemOffer| ItemOffer {
+        // A disc module's dialogs, such as a disc's settings, are not for a child's profile.
+        let offer = |o: wms_modules::ItemOffer, discs: bool| ItemOffer {
+            grown_ups: discs && o.action.to.starts_with("/views/"),
             id: o.id,
             label: o.label,
             admin: o.admin,
@@ -46,12 +48,15 @@ impl wms_screens::Modules for ModulePages {
             library_kinds: o.library_kinds,
             action: o.action,
         };
-        let one = |b: wms_modules::Brought| Brought {
-            module: b.module,
-            screens: b.screens,
-            views: b.views,
-            categories: b.categories,
-            actions: b.actions.into_iter().map(offer).collect(),
+        let one = |b: wms_modules::Brought| {
+            let discs = b.categories.iter().any(|c| c == "discs");
+            Brought {
+                module: b.module,
+                screens: b.screens,
+                views: b.views,
+                categories: b.categories,
+                actions: b.actions.into_iter().map(|o| offer(o, discs)).collect(),
+            }
         };
         self.0.brought().into_iter().map(one).collect()
     }

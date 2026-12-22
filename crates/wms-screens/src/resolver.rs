@@ -93,7 +93,8 @@ impl ws::Resolver for Bridge<'_> {
         let mut about = self.handle.block_on(titles.subject(self.ask))?;
         item_texts(&mut about.item, false, &mut |s| self.words.put(s));
         // A module's own words stay as it wrote them.
-        Ok(with_buttons(about, self.offers, self.ask.viewer.is_admin()))
+        let viewer = &self.ask.viewer;
+        Ok(with_buttons(about, self.offers, viewer.is_admin(), viewer.account.role == wms_core::Role::Kids))
     }
 
     fn seasons(&self, show: &str) -> Result<Vec<ws::Item>, ws::SourceError> {

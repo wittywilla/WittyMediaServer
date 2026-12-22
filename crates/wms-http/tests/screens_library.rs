@@ -2284,3 +2284,23 @@ async fn a_film_can_be_watched_together_and_a_video_leads_to_its_song() {
     assert_eq!(names(&got), ["Paper Waltz"]);
     assert!(got.items[0].actions.iter().all(|a| a.id != "song"), "{:?}", got.items[0].actions);
 }
+
+#[tokio::test]
+async fn a_disc_title_says_how_it_is_kept_so_a_disc_modules_buttons_are_for_it() {
+    let w = world().await;
+    let id = w.ids.lantern;
+    let owner = viewer_of(&w.server, "owner").await;
+    for (from, word) in [("folder", "dvd-folder"), ("image", "dvd-iso")] {
+        let extra = json!({"disc": {"format": "dvd", "source": from}}).to_string();
+        w.server
+            .db
+            .write(move |tx| {
+                tx.execute("UPDATE items SET extra = ?2 WHERE id = ?1", (id, extra))?;
+                Ok::<_, wms_db::Error>(())
+            })
+            .await
+            .unwrap();
+        let ask = ask_for(owner.clone(), &[("item", &id.to_string())]);
+        assert_eq!(w.sources.subject(&ask).await.unwrap().kinds, [word]);
+    }
+}

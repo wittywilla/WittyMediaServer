@@ -23,6 +23,8 @@ pub struct ItemOffer {
     pub label: String,
     /// Only an administrator gets it.
     pub admin: bool,
+    /// A child's profile never gets it, such as a disc's settings.
+    pub grown_ups: bool,
     /// The kinds of title it is for; empty for any.
     pub media_kinds: Vec<String>,
     /// The kinds of library it is for; empty for any.
@@ -33,12 +35,12 @@ pub struct ItemOffer {
 
 impl ItemOffer {
     /// The button for this title, when it is for it and for who asks.
-    fn button(&self, about: &Subject, admin: bool) -> Option<ws::ItemAction> {
+    fn button(&self, about: &Subject, admin: bool, child: bool) -> Option<ws::ItemAction> {
         let any = |wanted: &[String], is: &[&str]| wanted.is_empty() || wanted.iter().any(|w| is.contains(&w.as_str()));
         let mut kinds = vec![about.media_kind.as_str(), about.item.kind.as_str()];
         kinds.extend(about.kinds.iter().map(String::as_str));
-        if self.admin && !admin || !any(&self.media_kinds, &kinds) || !any(&self.library_kinds, &[&about.library_kind])
-        {
+        let kept = self.admin && !admin || self.grown_ups && child;
+        if kept || !any(&self.media_kinds, &kinds) || !any(&self.library_kinds, &[&about.library_kind]) {
             return None;
         }
         let mut action = self.action.clone();
@@ -57,8 +59,8 @@ impl ItemOffer {
 }
 
 /// The title with the buttons modules add to its page after its own.
-pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool) -> ws::Item {
-    let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin)).collect();
+pub(crate) fn with_buttons(mut about: Subject, offers: &[ItemOffer], admin: bool, child: bool) -> ws::Item {
+    let buttons: Vec<_> = offers.iter().filter_map(|o| o.button(&about, admin, child)).collect();
     about.item.actions.extend(buttons);
     about.item
 }
@@ -341,6 +343,7 @@ mod tests {
         let offers = [
             ItemOffer {
                 media_kinds: vec!["dvd-iso".into()],
+                grown_ups: true,
                 ..offer("discs.view", ws::Action::navigate("/views/discs/names"))
             },
             ItemOffer { admin: true, ..offer("discs.forget", ws::Action::command("discs:forget", "")) },
@@ -361,12 +364,13 @@ mod tests {
             ..Subject::default()
         };
         let ids = |item: &ws::Item| item.actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
-        let all = with_buttons(film(&["dvd-iso"]), &offers, true);
+        let all = with_buttons(film(&["dvd-iso"]), &offers, true, false);
         assert_eq!(ids(&all), ["own", "discs.view", "discs.forget"]);
         let does = |at: usize| all.actions[at].action.clone().unwrap_or_default();
         assert_eq!(does(1).to, "/views/discs/names?item=7");
         assert_eq!((does(2).op.as_str(), does(2).item.as_str()), ("discs:forget", "7"));
-        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false)), ["own", "discs.view"]);
-        assert_eq!(ids(&with_buttons(film(&[]), &offers, false)), ["own"]);
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false, false)), ["own", "discs.view"]);
+        assert_eq!(ids(&with_buttons(film(&["dvd-iso"]), &offers, false, true)), ["own"], "not for a child");
+        assert_eq!(ids(&with_buttons(film(&[]), &offers, false, false)), ["own"]);
     }
 }

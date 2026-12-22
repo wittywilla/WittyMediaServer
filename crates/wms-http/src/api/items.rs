@@ -61,6 +61,9 @@ fn link(l: lib::Link) -> LinkKind {
 
 pub(super) fn item(i: lib::Item, progress: Option<Progress>) -> Item {
     let pictures = pictures(i.id, &i.pictures);
+    let tmdb_id = i.ids.get("tmdb").filter(|id| !id.is_empty()).cloned();
+    let service_ids: Vec<ItemServiceId> =
+        i.ids.into_iter().filter(|(_, id)| !id.is_empty()).map(|(service, id)| ItemServiceId { service, id }).collect();
     Item {
         id: i.id.to_string(),
         library_id: i.library_id.to_string(),
@@ -82,6 +85,12 @@ pub(super) fn item(i: lib::Item, progress: Option<Progress>) -> Item {
         source: None,
         motion: None,
         disc: None,
+        network: i.network.filter(|n| !n.is_empty()),
+        tmdb_id,
+        service_ids: (!service_ids.is_empty()).then_some(service_ids),
+        described_by: None,
+        reaction: None,
+        path: None,
     }
 }
 
@@ -172,8 +181,12 @@ impl ItemsApi for App {
                 "cd" => DiscKind::Cd,
                 _ => DiscKind::Bluray,
             },
-            root: from.disc_root,
+            root: from.disc_root.filter(|_| viewer.is_admin()),
         });
+        let told = self.library.item_told(viewer, id).await.map_err(library_problem)?;
+        shown.described_by = told.described_by.map(|d| ItemDescribedBy { provider: d.provider, name: d.name });
+        shown.reaction = i32::try_from(told.reaction).ok();
+        shown.path = told.path;
         // A live photo's clip comes with an address that works for an hour, for this account.
         if self.library.item_motion(viewer, id).await.map_err(library_problem)?.is_some() {
             let path = format!("{API}/items/{id}/motion");

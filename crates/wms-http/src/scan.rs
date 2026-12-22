@@ -30,6 +30,10 @@ pub(crate) struct Work {
     credits: Mutex<Vec<i64>>,
     /// Whether the credits search has a task.
     credits_running: AtomicBool,
+    /// Music libraries whose new songs wait to be measured.
+    loudness: Mutex<Vec<i64>>,
+    /// Whether measuring has a task.
+    loudness_running: AtomicBool,
     /// The one run of listening to episodes there can be.
     pub(crate) listening: AtomicBool,
     /// Libraries being watched for new files to convert, one watch each.
@@ -290,6 +294,76 @@ impl Shared {
         });
     }
 
+    /// Queues a scanned library's new songs to be listened to for how loud they are, in the background and one at a
+    /// time. Each is listened to once, and again only when its file changes.
+    pub(crate) fn measure_music_after_scan(self: &Arc<Self>, library: i64) {
+        let Some(tools) = &self.tools else { return };
+        let ffmpeg = tools.ffmpeg.clone();
+        if let Ok(mut queue) = self.work.loudness.lock()
+            && !queue.contains(&library)
+        {
+            queue.push(library);
+        }
+        if self.work.loudness_running.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let runner = Arc::clone(&this);
+            let spec = wms_core::TaskSpec {
+                quiet: true,
+                can_pause: true,
+                ..wms_core::TaskSpec::new("loudness", "Measuring how loud songs are")
+            };
+            let work = move |progress: wms_core::Progress| async move {
+                let ended = runner.measure_waiting(&ffmpeg, &progress).await;
+                if let Ok(mut queue) = runner.work.loudness.lock() {
+                    queue.clear();
+                }
+                runner.work.loudness_running.store(false, Ordering::SeqCst);
+                match ended {
+                    Ok(_) if progress.check().is_err() => Err(wms_core::Unfinished::Cancelled),
+                    Ok(n) => Ok(format!("{n} songs measured")),
+                    Err(error) => {
+                        tracing::warn!(%error, "measuring how loud songs are stopped");
+                        Err(wms_core::Unfinished::Failed(error.to_string()))
+                    }
+                }
+            };
+            if let Err(error) = this.core.start_task(spec, work).await {
+                tracing::debug!(%error, "songs aren't being measured as a task");
+                this.work.loudness_running.store(false, Ordering::SeqCst);
+            }
+        });
+    }
+
+    async fn measure_waiting(
+        self: &Arc<Self>,
+        ffmpeg: &Path,
+        progress: &wms_core::Progress,
+    ) -> Result<u64, wms_library::Error> {
+        let run = self.listening(progress);
+        let mut measured = 0;
+        loop {
+            let next = self.work.loudness.lock().ok().and_then(|mut q| (!q.is_empty()).then(|| q.remove(0)));
+            let Some(library) = next else { return Ok(measured) };
+            let total = self.library.songs_to_measure(library).await?;
+            let (mut after, mut done) = (0, 0u64);
+            while total > 0 {
+                let count = |n: u64| i64::try_from(n).unwrap_or(i64::MAX);
+                progress.report_count(count(done), count(total.max(done)), "songs");
+                // Only one thing listens at a time: this lets episodes have a turn between a few songs.
+                if (run.stop)() || !self.take_listening().await {
+                    return Ok(measured);
+                }
+                let some = self.library.measure_songs(library, after, ffmpeg, &run).await;
+                self.work.listening.store(false, Ordering::SeqCst);
+                let Some((n, last)) = some? else { break };
+                (after, done, measured) = (last, done + n, measured + n);
+            }
+        }
+    }
+
     /// Queues a scanned library's new episodes to be listened to, in the background, one show at a time, so that
     /// "coming up next" can show over the end credits (LIB-123). Episodes whose credits a person or a file gave are
     /// left alone, and every episode is listened to once.
@@ -482,6 +556,7 @@ impl ScanHooks for Describing {
             self.0.find_credits_after_scan(library);
         }
         self.0.match_music_after_scan(library);
+        self.0.measure_music_after_scan(library);
         self.0.convert_after_scan(library);
         if let Ok(sources) = self.0.sources().await {
             // Titles matched before credits were kept: a bounded batch each scan.

@@ -2490,6 +2490,114 @@
         }
       }
     },
+    "/music/albums/{albumId}/extras": {
+      "get": {
+        "operationId": "listAlbumExtras",
+        "tags": [
+          "albumExtras"
+        ],
+        "summary": "Booklets, notes and scans kept beside an album, each with an address to open it.",
+        "description": "From the folders of its songs, and folders inside those for scans, such as Scans or Artwork. The picture the album is already shown with isn't one of them.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumExtraList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/albums/{albumId}/extras/file": {
+      "get": {
+        "operationId": "getAlbumExtra",
+        "tags": [
+          "albumExtras"
+        ],
+        "summary": "One of those files.",
+        "description": "Opened with the signed address AlbumExtra.url gives, as a page's pictures and frames send no header: it works for one account and one hour at most, and the album's limits are checked again each time. A text file comes as plain text in UTF-8. 403 for an address that is wrong or has run out, 404 for a name the album doesn't have.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          {
+            "name": "a",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/pdf": {},
+              "text/plain": {},
+              "image/jpeg": {},
+              "image/png": {},
+              "image/webp": {},
+              "image/gif": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/backup": {
       "get": {
         "operationId": "getBackup",
@@ -19710,7 +19818,7 @@
           "screens"
         ],
         "summary": "What the tvOS Top Shelf shows this person, as WittyScreens' TopShelf. ETag and 304 like a page.",
-        "description": "What they were in the middle of, then what's new in their libraries, at most four rows of ten, each picture at the size the device class shows it (hd, the usual, or 4k). expiresInSec says how long it may be shown.",
+        "description": "What they were in the middle of, then what's new in their libraries, at most four rows of ten, each picture at the size the device class shows it (hd, the usual, or 4k). expiresInSec says how long it may be shown. Each item also has runtimeSec, how long the title is in whole seconds, when that is known.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -20027,7 +20135,8 @@
             "description": "The picture.",
             "content": {
               "image/png": {},
-              "image/jpeg": {}
+              "image/jpeg": {},
+              "image/svg+xml": {}
             }
           },
           "default": {
@@ -20040,15 +20149,17 @@
         "tags": [
           "server"
         ],
-        "summary": "Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB.",
-        "description": "Each side is 16 to 4096 pixels. Only the picture is kept, not where or how it was made.",
+        "summary": "Show this picture beside the server's name, for everyone. A PNG, JPEG, WebP or SVG of up to 2 MB.",
+        "description": "Each side is 16 to 4096 pixels. Only the picture is kept, not where or how it was made, and a WebP is kept as a PNG or JPEG. An SVG says its size in a width and height or a viewBox, and is kept without scripts, event handlers, links and anything it would fetch.",
         "x-witty-auth": "admin",
         "x-witty-max-body": 2097152,
         "requestBody": {
           "required": true,
           "content": {
             "image/png": {},
-            "image/jpeg": {}
+            "image/jpeg": {},
+            "image/webp": {},
+            "image/svg+xml": {}
           }
         },
         "responses": {
@@ -21056,6 +21167,54 @@
         "responses": {
           "204": {
             "description": "Put back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/queue/station": {
+      "post": {
+        "operationId": "startStation",
+        "tags": [
+          "stations"
+        ],
+        "summary": "Start the queue over with a station: a song, then others like it.",
+        "description": "The others are picked from the song's own library by who performs them, their genre and their years, and by what this account heard on the same days, with some chance in it, so two stations of one song differ. Nothing outside this account's limits is in it, and nothing it dislikes. A song it may not see is 404. The version is as for startQueue: none is 428, and an older one is 412 with the queue as it is now in current.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queue, with the song first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -26094,6 +26253,47 @@
               "type": "string"
             },
             "description": "The libraries that wait for it to be installed again, by name."
+          }
+        }
+      },
+      "AlbumExtraList": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumExtra"
+            }
+          }
+        }
+      },
+      "AlbumExtra": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "size",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its path from the album's folder, such as Scans/back.jpg."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MusicExtraKind"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes."
+          },
+          "url": {
+            "type": "string",
+            "description": "Open it as it is, relative to the server's own address. It ends after an hour: list the files again then."
           }
         }
       },
@@ -31739,9 +31939,72 @@
           "disc": {
             "$ref": "#/components/schemas/ItemDisc"
           },
+          "network": {
+            "type": "string",
+            "description": "The network a show is on."
+          },
+          "tmdbId": {
+            "type": "string",
+            "description": "Its id at TMDB. A film's and a show's ids are separate there: kind says which it is."
+          },
+          "serviceIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemServiceId"
+            },
+            "description": "Its ids at every service it is known at, TMDB included. Left out when there are none."
+          },
+          "describedBy": {
+            "$ref": "#/components/schemas/ItemDescribedBy"
+          },
+          "reaction": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "What this account said of it with setReaction: 1 likes, -1 dislikes, 0 neither. Only getItem tells it."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where its first file is, on the server's computer. Only getItem tells it, and only an administrator is told."
+          },
           "motion": {
             "type": "string",
             "description": "The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one."
+          }
+        }
+      },
+      "ItemServiceId": {
+        "type": "object",
+        "required": [
+          "service",
+          "id"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "description": "Such as tmdb, imdb or tvdb."
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "ItemDescribedBy": {
+        "type": "object",
+        "description": "The metadata provider its details come from. An episode or a season is described by its show's. Only getItem tells it. Left out when none did.",
+        "required": [
+          "provider",
+          "name"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Such as tmdb, tvdb, tvmaze, anilist or wikidata. agent for a custom one."
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it on a page."
           }
         }
       },
@@ -31766,7 +32029,7 @@
           },
           "root": {
             "type": "string",
-            "description": "The folder that holds the disc, for a disc folder."
+            "description": "The folder that holds the disc, for a disc folder. Only an administrator is told."
           }
         }
       },
@@ -39130,9 +39393,11 @@
       },
       "MusicExtraKind": {
         "type": "string",
+        "description": "A PDF, words to read, or a scan such as the back of the sleeve. Only an album has pictures.",
         "enum": [
           "booklet",
-          "text"
+          "text",
+          "picture"
         ]
       },
       "MusicSong": {
@@ -39211,6 +39476,9 @@
           },
           "pictures": {
             "$ref": "#/components/schemas/Pictures"
+          },
+          "loudness": {
+            "$ref": "#/components/schemas/MusicLoudness"
           }
         }
       },
@@ -39258,6 +39526,9 @@
           },
           "pictures": {
             "$ref": "#/components/schemas/Pictures"
+          },
+          "loudness": {
+            "$ref": "#/components/schemas/MusicLoudness"
           }
         }
       },
@@ -39550,7 +39821,7 @@
       },
       "MusicLoudness": {
         "type": "object",
-        "description": "What is not known is left out.",
+        "description": "What to add to the volume, in decibels, to bring a song or a whole album to -18 LUFS, and the highest sample as a share of full scale. It is what the files say, or else what the server measured once after a scan. What is not known is left out. A song has all four; an album has the two of the album, once every song of it was listened to.",
         "properties": {
           "trackGainDb": {
             "type": "number"
@@ -41744,10 +42015,61 @@
               "$ref": "#/components/schemas/PlaybackChapter"
             }
           },
+          "source": {
+            "$ref": "#/components/schemas/PlaybackSource"
+          },
           "maxSpeedPercent": {
             "type": "integer",
             "format": "int32",
             "description": "The fastest this may be played, in hundredths of the usual speed. Offer no faster one."
+          }
+        }
+      },
+      "PlaybackSource": {
+        "type": "object",
+        "description": "The file being played, as it lies in the library: not what it is converted to on the way. Left out for a disc and for a title a module plays. What isn't known is left out. Codecs have FFmpeg's names, such as hevc, eac3 and subrip.",
+        "required": [
+          "audioCodecs",
+          "subtitleCodecs"
+        ],
+        "properties": {
+          "container": {
+            "type": "string",
+            "description": "FFmpeg's names of the container, such as matroska,webm."
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bitrateKbps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the whole file, in kilobits a second."
+          },
+          "videoCodec": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "audioCodecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each once, in the file's order."
+          },
+          "subtitleCodecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Of the subtitles inside the file, each once."
           }
         }
       },
@@ -43373,7 +43695,7 @@
           },
           "itemId": {
             "type": "string",
-            "description": "play: the item."
+            "description": "play: the item. A show is played by its next episode."
           },
           "queue": {
             "type": "array",
@@ -46924,6 +47246,25 @@
           },
           "serverDefault": {
             "$ref": "#/components/schemas/EpisodeLayout"
+          }
+        }
+      },
+      "StationStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "songId"
+        ],
+        "properties": {
+          "songId": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 2,
+            "maximum": 200,
+            "description": "How many songs in all. 50 when left out."
           }
         }
       },

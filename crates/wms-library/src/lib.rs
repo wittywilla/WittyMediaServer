@@ -6,6 +6,7 @@
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
 mod activity;
+mod album_extras;
 mod among;
 mod artist_facts;
 mod beside;
@@ -31,6 +32,7 @@ mod history;
 mod items;
 mod links;
 mod logos;
+mod loudness;
 mod matching;
 mod module_describe;
 mod modules;
@@ -47,6 +49,7 @@ mod rules;
 mod scan;
 mod search;
 mod songs;
+mod told;
 mod upload;
 mod videos;
 mod watch;
@@ -56,6 +59,7 @@ mod wittyinfo_play;
 use std::time::SystemTime;
 
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
+pub use album_extras::AlbumExtraOpened;
 pub use artist_facts::{ArtistFacts, Online};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use browse::{
@@ -122,6 +126,7 @@ pub use scan::{
     Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use told::{DescribedBy, Told as ItemTold};
 pub use upload::{Incoming, Sender as UploadSender, UploadError};
 pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
@@ -266,6 +271,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0017_videos.sql"),
     include_str!("../migrations/0018_canvas_markers.sql"),
     include_str!("../migrations/0019_browse.sql"),
+    include_str!("../migrations/0020_loudness.sql"),
 ];
 
 /// Seconds since 1970.

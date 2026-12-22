@@ -30,6 +30,20 @@ fn poster(id: Option<i64>) -> Option<Pictures> {
     Some(Pictures { poster: Some(format!("{}-poster", id?)), backdrop: None, logo: None, thumbnail: None })
 }
 
+fn loudness(l: library::Loudness) -> MusicLoudness {
+    MusicLoudness {
+        track_gain_db: l.track_db,
+        album_gain_db: l.album_db,
+        track_peak: l.track_peak,
+        album_peak: l.album_peak,
+    }
+}
+
+/// How loud something is, when anything is known of it.
+fn known(l: library::Loudness) -> Option<MusicLoudness> {
+    (!l.is_empty()).then(|| loudness(l))
+}
+
 fn song(s: library::Song) -> MusicSong {
     MusicSong {
         id: s.id.to_string(),
@@ -50,6 +64,7 @@ fn song(s: library::Song) -> MusicSong {
         play_count: s.play_count,
         position_ms: s.position_ms,
         pictures: poster(s.picture_of),
+        loudness: known(s.loudness),
     }
 }
 
@@ -69,6 +84,7 @@ fn album(a: library::Album) -> MusicAlbum {
         runtime_ms: a.runtime_ms,
         added_at: when(a.added_at),
         pictures: poster(a.has_picture.then_some(a.id)),
+        loudness: known(a.loudness),
     }
 }
 
@@ -86,13 +102,21 @@ fn artist(a: library::Artist) -> MusicArtist {
     }
 }
 
+pub(super) fn extra_kind(kind: library::ExtraKind) -> MusicExtraKind {
+    match kind {
+        library::ExtraKind::Booklet => MusicExtraKind::Booklet,
+        library::ExtraKind::Text => MusicExtraKind::Text,
+        library::ExtraKind::Picture => MusicExtraKind::Picture,
+    }
+}
+
 /// A count of rows as the lists take it.
 fn limit(n: Option<i32>) -> Option<u32> {
     n.and_then(|n| u32::try_from(n).ok())
 }
 
 /// A picture's bytes, never read as anything but the picture they are.
-fn picture(found: library::PictureData) -> Response {
+pub(super) fn picture(found: library::PictureData) -> Response {
     let mut response = (StatusCode::OK, found.data).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(found.mime));
@@ -107,7 +131,7 @@ fn words(text: &MusicExtraText) -> Result<Response, Problem> {
 }
 
 /// A booklet, a piece at a time, shown inside our own pages.
-fn booklet(file: File, size: u64) -> Result<Response, Problem> {
+pub(super) fn booklet(file: File, size: u64) -> Result<Response, Problem> {
     if size > MAX_BOOKLET {
         return Err(Problem::not_found());
     }
@@ -295,10 +319,7 @@ impl MusicApi for App {
             .into_iter()
             .map(|e| MusicExtra {
                 name: e.name,
-                kind: match e.kind {
-                    library::ExtraKind::Booklet => MusicExtraKind::Booklet,
-                    library::ExtraKind::Text => MusicExtraKind::Text,
-                },
+                kind: extra_kind(e.kind),
                 size: i64::try_from(e.size).unwrap_or(i64::MAX),
             })
             .collect();
@@ -319,13 +340,7 @@ impl MusicApi for App {
     async fn get_song_loudness(&self, caller: Caller, song_id: String) -> Outcome<MusicLoudness> {
         let library = &self.library;
         let said = library.loudness(caller.viewer()?, number(&song_id)?).await.map_err(library_problem)?;
-        Ok(MusicLoudness {
-            track_gain_db: said.track_db,
-            album_gain_db: said.album_db,
-            track_peak: said.track_peak,
-            album_peak: said.album_peak,
-        }
-        .into())
+        Ok(loudness(said).into())
     }
 
     async fn get_song_radio(

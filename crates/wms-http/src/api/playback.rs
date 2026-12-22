@@ -420,6 +420,7 @@ impl App {
             subtitle_tracks: Vec::new(),
             chapters: Vec::new(),
             max_speed_percent: None,
+            source: None,
         }
         .into())
     }
@@ -1175,6 +1176,7 @@ impl App {
                 subtitle_tracks: Vec::new(),
                 chapters: Vec::new(),
                 max_speed_percent: None,
+                source: None,
             }
             .into());
         }
@@ -1218,6 +1220,7 @@ impl App {
                 subtitle_tracks: Vec::new(),
                 chapters: chapters(info.as_ref()),
                 max_speed_percent: None,
+                source: Some(source(file, info.as_ref())),
             }
             .into());
         }
@@ -1573,6 +1576,7 @@ impl App {
                 subtitle_tracks,
                 chapters: chapters(Some(&info)),
                 max_speed_percent: None,
+                source: Some(source(file, Some(&info))),
             }
             .into());
         };
@@ -1603,8 +1607,38 @@ impl App {
             subtitle_tracks,
             chapters: chapters(Some(&info)),
             max_speed_percent: None,
+            source: Some(source(file, Some(&info))),
         }
         .into())
+    }
+}
+
+/// Facts about the file being played, for a player's details panel. A file that couldn't be read says only its size.
+fn source(file: &lib::MediaFile, info: Option<&wms_media::MediaInfo>) -> PlaybackSource {
+    let of = |n: i64| (n > 0).then_some(n);
+    let codecs = |kind| -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        for s in info.iter().flat_map(|i| &i.streams).filter(|s| s.kind == kind) {
+            if !s.codec.is_empty() && !all.contains(&s.codec) {
+                all.push(s.codec.clone());
+            }
+        }
+        all
+    };
+    let is_picture =
+        |s: &&StreamInfo| s.kind == wms_media::StreamKind::Video && s.video.as_ref().is_none_or(|v| !v.still);
+    let video = info.and_then(|i| i.streams.iter().find(is_picture));
+    let facts = video.and_then(|s| s.video.as_ref());
+    let side = |n: u32| i32::try_from(n).ok().filter(|n| *n > 0);
+    PlaybackSource {
+        container: info.map(|i| i.container.clone()).filter(|c| !c.is_empty()),
+        size_bytes: of(file.size),
+        bitrate_kbps: info.and_then(|i| i.bitrate).and_then(of).map(|b| (b + 500) / 1000),
+        video_codec: video.map(|s| s.codec.clone()).filter(|c| !c.is_empty()),
+        width: facts.and_then(|v| side(v.width)),
+        height: facts.and_then(|v| side(v.height)),
+        audio_codecs: codecs(wms_media::StreamKind::Audio),
+        subtitle_codecs: codecs(wms_media::StreamKind::Subtitle),
     }
 }
 

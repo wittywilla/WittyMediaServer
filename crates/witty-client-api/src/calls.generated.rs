@@ -381,6 +381,18 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["server", "after-update", "modules", module_id, "remove"])?, None::<&()>).await
     }
 
+    /// Booklets, notes and scans kept beside an album, each with an address to open it.
+    pub async fn list_album_extras(&self, album_id: &str) -> Result<AlbumExtraList, Error> {
+        self.send(Method::GET, path(&["music", "albums", album_id, "extras"])?, None::<&()>).await
+    }
+
+    /// One of those files.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_album_extra_path(&self, album_id: &str, query: &GetAlbumExtraQuery) -> Result<String, Error> {
+        with_query(path(&["music", "albums", album_id, "extras", "file"])?, query)
+    }
+
     /// The backups kept, the folder and schedule, and how the job going is.
     pub async fn get_backup(&self) -> Result<BackupView, Error> {
         self.send(Method::GET, path(&["backup"])?, None::<&()>).await
@@ -2957,7 +2969,7 @@ impl<T: Transport> Client<T> {
         with_query(path(&["server", "logo"])?, query)
     }
 
-    /// Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB.
+    /// Show this picture beside the server's name, for everyone. A PNG, JPEG, WebP or SVG of up to 2 MB.
     pub async fn upload_server_logo(&self, content_type: &str, body: bytes::Bytes) -> Result<(), Error> {
         self.upload_empty(Method::PUT, path(&["server", "logo"])?, content_type, body).await
     }
@@ -3129,6 +3141,11 @@ impl<T: Transport> Client<T> {
     /// Leave one show's layout to the server's setting again. Sends the event server.
     pub async fn reset_show_episode_layout(&self, show_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["shows", show_id, "episode-layout"])?, None::<&()>).await
+    }
+
+    /// Start the queue over with a station: a song, then others like it.
+    pub async fn start_station(&self, query: &StartStationQuery, body: &StationStart) -> Result<Queue, Error> {
+        self.send(Method::POST, with_query(path(&["queue", "station"])?, query)?, Some(body)).await
     }
 
     /// What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store.

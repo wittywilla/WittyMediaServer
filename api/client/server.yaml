@@ -58,12 +58,16 @@ paths:
           content:
             image/png: {}
             image/jpeg: {}
+            image/svg+xml: {}
         default: { $ref: '#/components/responses/Problem' }
     put:
       operationId: uploadServerLogo
       tags: [server]
-      summary: Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB.
-      description: Each side is 16 to 4096 pixels. Only the picture is kept, not where or how it was made.
+      summary: Show this picture beside the server's name, for everyone. A PNG, JPEG, WebP or SVG of up to 2 MB.
+      description: >-
+        Each side is 16 to 4096 pixels. Only the picture is kept, not where or how it was made, and a WebP is kept as a
+        PNG or JPEG. An SVG says its size in a width and height or a viewBox, and is kept without scripts, event
+        handlers, links and anything it would fetch.
       x-witty-auth: admin
       x-witty-max-body: 2097152
       requestBody:
@@ -71,6 +75,8 @@ paths:
         content:
           image/png: {}
           image/jpeg: {}
+          image/webp: {}
+          image/svg+xml: {}
       responses:
         '204': { description: It is shown now. }
         default: { $ref: '#/components/responses/Problem' }

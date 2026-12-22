@@ -196,6 +196,7 @@ async fn start(
         only_official: config.only_official_modules,
         no_forks: config.started.no_module_forks,
         tuner_commands: config.started.tuner_commands,
+        tuner_files: config.tuner_files.clone(),
         tools: module_host::locate(&config).paths().map(|(name, at)| (name.to_owned(), at)).collect(),
         ..Default::default()
     };

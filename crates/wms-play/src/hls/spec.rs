@@ -253,6 +253,8 @@ pub struct Spec {
     /// The stream is a stretch of a longer input that starts this many seconds into it, and FFmpeg stops at
     /// `duration`. None plays the input from its start.
     pub stretch: Option<f64>,
+    /// Every keyframe carries the picture's headers, so its size may change part way through.
+    pub inline_headers: bool,
 }
 
 impl Spec {
@@ -291,6 +293,7 @@ impl Spec {
             hold_last_frame: false,
             rate: 0.0,
             stretch: None,
+            inline_headers: false,
         }
     }
 

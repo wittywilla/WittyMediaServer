@@ -11,7 +11,7 @@ use wms_db::rusqlite::{OptionalExtension, params};
 
 use crate::{
     Account, AgeLimit, Core, Error, KindAges, Limits, MediaKind, Role, TimeRules, Turn, Verdict, Viewer, accounts,
-    accounts::name_key, events::Change, limits, settings, two_factor,
+    accounts::name_key, limits, settings, two_factor,
 };
 
 /// The most extra time a parent gives at a child's device in one go, in minutes.
@@ -194,8 +194,7 @@ impl Core {
         });
         write.await?;
         tracing::info!(target: "auth", audit = true, account = id, %by, "limits were changed on the profile's own device");
-        self.account_changed(id);
-        self.tell(Change::Accounts);
+        self.limits_changed(id);
         Ok(())
     }
 

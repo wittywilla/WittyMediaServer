@@ -289,14 +289,20 @@ impl App {
             Ok(upgrade) => upgrade,
             Err(why) => return Ok(why.into_response()),
         };
-        let opened = modules.open_socket(module, acting(&viewer), came, &pass, ticket).await.map_err(said)?;
+        let then = acting(&viewer);
+        let opened = modules.open_socket(module, then.clone(), came, &pass, ticket).await.map_err(said)?;
         let (core, session) = (self.core.clone(), pass.session);
         let upgrade = witty_hostkit::socket::hold(upgrade, &witty_hostkit::socket::Limits::default());
         Ok(upgrade.on_upgrade(move |socket| async move {
-            // It ends with the sign-in it was opened in, and with the server.
+            // It ends with the sign-in it was opened in, and with the server. It ends too once the person's limits or
+            // role aren't what the module was told when it opened: the view opens another, which is told the new ones.
+            let changed = |v: &Viewer| {
+                let now = acting(v);
+                now != modules::Person { name: now.name.clone(), ..then.clone() }
+            };
             tokio::select! {
                 () = opened.relay(socket) => {}
-                () = core.session_over(session) => {}
+                () = core.session_over_or(session, changed) => {}
             }
         }))
     }

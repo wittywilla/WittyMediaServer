@@ -4,6 +4,7 @@
 //! How the server was started, from the markers the system, a supervisor, the tray app or the server itself left.
 
 use crate::Environment;
+use std::path::PathBuf;
 
 /// How strong this computer is. Chosen by measuring, unless `WITTY_MACHINE` says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +52,13 @@ impl StartedBy {
             StartedBy::WindowsService => "Windows' service manager",
         }
     }
+}
+
+/// `WMS_TUNER_FILES`: the folders WittyTuner may read playlists, guide files and demo clips in, separated as `PATH` is
+/// on this system. Only here: no setting, page or module adds one. Which of them will do is for whoever passes them on.
+pub(crate) fn tuner_files(env: &Environment) -> Vec<PathBuf> {
+    let Some(all) = env.path("WMS_TUNER_FILES") else { return Vec::new() };
+    std::env::split_paths(all.as_os_str()).filter(|p| !p.as_os_str().is_empty()).collect()
 }
 
 /// The markers a start carries. Each is `WITTY_*=1` or something the system leaves.
@@ -188,6 +196,15 @@ mod tests {
             assert!(!with(off), "{off:?}");
         }
         assert!(!Started::read(&Environment::empty("/p")).tuner_commands);
+    }
+
+    #[test]
+    fn tuner_folders_are_told_apart_as_in_path() {
+        let all = std::env::join_paths(["/a/lists", "/b b/clips"]).unwrap();
+        let env = Environment::empty("/p").with("WMS_TUNER_FILES", all.to_str().unwrap());
+        assert_eq!(tuner_files(&env), [PathBuf::from("/a/lists"), PathBuf::from("/b b/clips")]);
+        assert!(tuner_files(&Environment::empty("/p")).is_empty());
+        assert!(tuner_files(&Environment::empty("/p").with("WMS_TUNER_FILES", "")).is_empty());
     }
 
     #[test]

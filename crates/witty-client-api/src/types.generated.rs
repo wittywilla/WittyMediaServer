@@ -2208,6 +2208,117 @@ impl Validate for Limits {
     }
 }
 
+/// `ModuleSwitches`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleSwitches {
+    /// The installed modules that have switches, on or off.
+    pub modules: Vec<ModuleSwitchGroup>,
+    /// Switches that are off and that no installed module has. They stay off, for when it is installed again.
+    pub gone: Vec<String>,
+}
+
+impl Validate for ModuleSwitches {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.modules;
+        {
+            let at = &format!("{at}/modules");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleSwitchGroup`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleSwitchGroup {
+    /// The module's id.
+    pub module: String,
+    /// `name`
+    pub name: String,
+    /// Whether the module is on for this server.
+    pub enabled: bool,
+    /// `switches`
+    pub switches: Vec<ModuleSwitch>,
+}
+
+impl Validate for ModuleSwitchGroup {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.switches;
+        {
+            let at = &format!("{at}/switches");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleSwitch`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleSwitch {
+    /// The module's id, a dot and the switch's own id, such as example.live.
+    pub id: String,
+    /// What it is called, in the module's words. Plain text.
+    pub label: String,
+    /// Whether it is turned off for this account.
+    pub off: bool,
+    /// Nobody who looks after this account has decided on it yet. It is on until they do.
+    pub new: bool,
+}
+
+impl Validate for ModuleSwitch {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ModuleSwitchesChange`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleSwitchesChange {
+    /// `switches`
+    pub switches: Vec<ModuleSwitchChoice>,
+}
+
+impl Validate for ModuleSwitchesChange {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.switches;
+        check::count(v.len(), Some(1), Some(500), &format!("{at}/switches"))?;
+        {
+            let at = &format!("{at}/switches");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `ModuleSwitchChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleSwitchChoice {
+    /// `id`
+    pub id: String,
+    /// `off`
+    pub off: bool,
+}
+
+impl Validate for ModuleSwitchChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.id;
+        check::length(v, Some(1), Some(129), &format!("{at}/id"))?;
+
+        Ok(())
+    }
+}
+
 /// Age limits for one kind of title each, in place of ages. Most songs have no rating, so music often has its own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]

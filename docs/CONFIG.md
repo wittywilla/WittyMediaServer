@@ -131,6 +131,7 @@ These have no key in the file. A switch here is on only when it's exactly `1`.
 |---|---|---|---|
 | | | `WITTY_NO_MODULE_FORKS` | Keeps modules from other publishers off, whatever an administrator asks |
 | | | `WMS_TUNER_COMMANDS` | `1` lets WittyTuner run a program of yours as a tuner. The program has to be where the system's programs are, such as `/usr/local/bin` or `/opt`: it runs in the module's box, which reaches no home folders. Off without it, and nothing in the web app turns it on |
+| | | `WMS_TUNER_FILES` | Folders WittyTuner may read playlists, guide files and demo clips in, separated as `PATH` is on this system. It only reads them. One that isn't an absolute path to a folder that is there, is the root of a disk, or holds or is in the server's data folder is left out, with a warning in the log |
 | | | `WITTY_MACHINE` | `tiny`, `small`, `roomy` or `large`: says how strong this computer is, in place of what the server works out. See [small machines](HARDWARE.md#small-machines) |
 | | | `WITTY_DOCKER` | Says this is a container, so the server doesn't try to replace its own files. The image sets it |
 | | | `WITTY_SUPERVISED` | Says a service manager starts the server again when it stops. The FreeBSD and Mac services set it; systemd and the Windows service are recognised by themselves |

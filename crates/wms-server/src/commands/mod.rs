@@ -276,12 +276,30 @@ fn finish(code: u8) -> Result<Outcome, Error> {
     }
 }
 
+/// Installs a module again for `doctor reinstall`, with the server stopped.
+struct Reinstall;
+
+impl wms_diag::doctor::ModuleHost for Reinstall {
+    fn reinstall(&self, data: &std::path::Path, id: &str) -> Result<(), String> {
+        let run = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build();
+        run.map_err(|e| e.to_string())?.block_on(async {
+            let db = Db::open(data).map_err(|e| e.to_string())?;
+            db.area(wms_db::core_area()).await.map_err(|e| e.to_string())?;
+            let open = wms_modules::Modules::open_still(db, data, env!("CARGO_PKG_VERSION")).await;
+            let m = open.map_err(|e| e.to_string())?;
+            let done = m.reinstall(id, &wms_modules::Actor::default()).await;
+            m.stop().await;
+            done.map(drop).map_err(|e| e.to_string())
+        })
+    }
+}
+
 /// Runs `doctor` on the terminal. No part of the server runs, so there is nothing for it to ask but the files.
 fn doctor_code(args: wms_diag::doctor::DoctorArgs) -> u8 {
     let stdin = std::io::stdin();
     wms_diag::doctor::run_with(
         args,
-        wms_diag::doctor::Hooks::default(),
+        wms_diag::doctor::Hooks { module_host: Some(std::sync::Arc::new(Reinstall)), ..Default::default() },
         &mut stdin.lock(),
         &mut std::io::stdout(),
         &mut std::io::stderr(),

@@ -1247,9 +1247,16 @@ impl Modules {
         let asked = id.to_owned();
         let row = self.0.db.read(move |c| rows(c, Some(&asked))).await?.pop();
         match row {
-            Some(r) if r.enabled => self.launch(&r).await,
+            Some(r) if r.enabled && !self.0.still => self.launch(&r).await,
             _ => Ok(()),
         }
+    }
+
+    /// Installs the newest version of a module that can be used here, whether or not it's here already.
+    pub async fn reinstall(&self, id: &str, by: &Actor) -> Result<Installed, Error> {
+        self.check().await?;
+        let plan = self.plan(Wanted { module: id.into(), with_needed: true, ..Wanted::default() }).await?;
+        self.carry_out(plan, by, &|_, _| {}).await
     }
 
     // Files an administrator sends.

@@ -21,10 +21,15 @@ thiserror.workspace = true
 jiff.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+sha2.workspace = true
+witty-hostkit.workspace = true
+witty-manifest.workspace = true
 wms-config.workspace = true
 wms-db.workspace = true
 wms-log.workspace = true
 
 [dev-dependencies]
+witty-engine.workspace = true
+wms-modules.workspace = true
 tempfile.workspace = true
 zip.workspace = true

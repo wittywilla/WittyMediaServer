@@ -211,6 +211,8 @@ pub(crate) struct Inner {
     reports: Mutex<HashMap<(String, bool), Vec<Instant>>>,
     /// Whether nothing waits before it's done again, for tests.
     eager: bool,
+    /// Whether no module runs: only what's installed is changed.
+    still: bool,
 }
 
 /// A module that is on.
@@ -288,6 +290,21 @@ impl Modules {
         version: &str,
         command: Option<Vec<String>>,
     ) -> Result<Modules, Error> {
+        Modules::open_as(db, folder, version, command, false).await
+    }
+
+    /// The same without running any of them, to install one while the server is stopped.
+    pub async fn open_still(db: Db, folder: &Path, version: &str) -> Result<Modules, Error> {
+        Modules::open_as(db, folder, version, None, true).await
+    }
+
+    async fn open_as(
+        db: Db,
+        folder: &Path,
+        version: &str,
+        command: Option<Vec<String>>,
+        still: bool,
+    ) -> Result<Modules, Error> {
         db.area(wms_notify::area()).await?;
         db.area(area()).await?;
         let (root, data) = (folder.join("modules"), folder.join("module-data"));
@@ -318,6 +335,7 @@ impl Modules {
             serving: std::sync::Mutex::default(),
             run,
             eager: command.is_some(),
+            still,
             command,
             stores: folder.join("module-stores"),
             before: folder.join("module-data-before"),
@@ -350,7 +368,7 @@ impl Modules {
             }
         });
         *m.0.serving.lock().unwrap_or_else(PoisonError::into_inner) = Some(serving);
-        for row in m.0.db.read(|c| rows(c, None)).await?.into_iter().filter(|r| r.enabled) {
+        for row in m.0.db.read(|c| rows(c, None)).await?.into_iter().filter(|r| r.enabled && !still) {
             if m.has_to_move(&row).await {
                 // A move that was cut off can take a while, and the server doesn't wait for it.
                 let later = m.clone();

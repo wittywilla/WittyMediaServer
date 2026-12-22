@@ -574,13 +574,12 @@ fn check_smart_app_control(env: &DoctorEnv) -> Vec<Issue> {
         Some(AppControlState::On) => {}
     }
     // Only the versions in use: one kept for going back can't be blocked from running.
-    let dir = env.modules_dir();
     let mut files = vec![];
-    for (id, st) in env.module_store.read_state(&dir).unwrap_or_default() {
+    for (id, st) in env.module_versions() {
         if st.active.is_empty() {
             continue;
         }
-        let version_dir = dir.join(&id).join("versions").join(&st.active);
+        let version_dir = env.module_folder(&id, &st.active);
         if let Ok(found) = control.unsigned(&version_dir) {
             files.extend(found.into_iter().map(|f| format!("{id} {}: {f}", st.active)));
         }

@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The module checks: the list of installed modules, each installed version, updates that stopped partway, and
+//! The module checks: each installed version, updates that stopped partway, and
 //! helper programs left running with no server.
 
 use std::{fs, path::Path, time::Duration};
 
 use super::{
     Area, Check, DoctorEnv, FixContext, FixData, FixError, FixOption, Issue, Safety, Severity, count_of,
-    env::ModuleProblemKind, install::fix_processes, proc, safety::older_than,
+    env::{ModuleProblemKind, check_installed, forget_version},
+    install::fix_processes,
+    proc,
+    safety::older_than,
 };
 
 pub(super) fn checks() -> Vec<Check> {
     vec![
-        Check {
-            id: "module-state",
-            area: Area::Modules,
-            title: "Can the list of installed modules be read?",
-            run: check_state,
-            fix: Some(fix_state),
-        },
         Check {
             id: "module-versions",
             area: Area::Modules,
@@ -44,38 +40,22 @@ pub(super) fn checks() -> Vec<Check> {
     ]
 }
 
-// --------------------------------------------------------------- state.json
-
-fn check_state(env: &DoctorEnv) -> Vec<Issue> {
-    match env.module_store.read_state(&env.modules_dir()) {
-        Ok(_) => vec![],
-        Err(e) => vec![
-            Issue::new("module-state", Severity::Warn, Safety::Safe, "The list of installed modules can't be read")
-                .exclusive(env.modules.is_none())
-                .what(format!("modules/state.json is damaged: {e}. No downloaded module is in use until this is fixed, and your choices of version can't be remembered."))
-                .fix("Moves the damaged file to the safety copy. Modules are out of use until you install them again from Settings, Module store."),
-        ],
-    }
-}
-
-fn fix_state(env: &DoctorEnv, _: &Issue, ctx: &mut FixContext) -> Result<String, FixError> {
-    ctx.remove(env, &env.modules_dir().join("state.json"))?;
-    Ok("The damaged list was moved to the safety copy. Modules are out of use until you install them again from Settings, Module store.".into())
-}
-
 // --------------------------------------------------------------- each installed version
 
 fn check_versions(env: &DoctorEnv) -> Vec<Issue> {
-    let Ok(states) = env.module_store.read_state(&env.modules_dir()) else { return vec![] }; // the check above says so
+    let states = env.module_versions();
     let mut out = vec![];
     for (id, st) in &states {
         let mut seen: Vec<&str> = vec![];
-        for ver in [&st.active, &st.previous, &st.pin] {
+        for ver in [&st.active, &st.previous, &st.pending] {
             if ver.is_empty() || seen.contains(&ver.as_str()) {
                 continue;
             }
             seen.push(ver);
-            let Some(p) = env.module_store.check_installed(&env.modules_dir(), id, ver, &env.version, st) else {
+            // The one before can be another maker's, when an administrator chose that.
+            let server = Some(env.version.as_str()).filter(|_| *ver != st.active || !st.any_server);
+            let key = (*ver == st.active).then_some(st.signed_by.as_str());
+            let Some(p) = check_installed(&env.module_folder(id, ver), key, server) else {
                 continue;
             };
             let in_use = *ver == st.active;
@@ -99,12 +79,12 @@ fn check_versions(env: &DoctorEnv) -> Vec<Issue> {
                 }
             };
             if in_use {
-                what.push_str(" Until this is fixed the server falls back to the version before it, if it has one.");
+                what.push_str(" Until this is fixed it may not run.");
             }
             let mut issue = Issue::new(format!("module-versions:{id}:{ver}"), severity, Safety::Safe, title)
                 .exclusive(env.modules.is_none())
                 .what(what)
-                .fix("Takes this version out of use, and moves its files to the safety copy. The module goes back to the version before it. With none, it's out of use until you install it again.")
+                .fix("Takes this version out of use, and moves its files to the safety copy. The module goes back to the version before it, turned off until you agree to what that one asks for. With none, it's out of use until you install it again.")
                 .data(FixData::Version { id: id.clone(), version: ver.clone(), in_use });
             if in_use {
                 issue.options = vec![FixOption {
@@ -147,21 +127,24 @@ fn fix_version(env: &DoctorEnv, issue: &Issue, ctx: &mut FixContext) -> Result<S
             if ops.rollback(id).is_ok() {
                 said = format!("{id} went back to the version before.");
             } else {
-                ops.use_builtin(id).map_err(FixError::Said)?;
-                said = format!("{id} is out of use until it's installed again.");
+                ops.turn_off(id).map_err(FixError::Said)?;
+                said = format!("{id} is turned off until it's installed again.");
             }
         }
     } else {
-        let now = env.module_store.forget_version(&env.modules_dir(), id, version).map_err(FixError::Said)?;
+        // Read again afterwards, not from what was open before.
+        env.close_db();
+        let c = env.open_write().map_err(|_| FixError::said("the database can't be opened"))?;
+        let now = forget_version(&c, id, version).map_err(|e| FixError::Said(e.to_string()))?;
         if *in_use {
             said = if now.is_empty() {
                 format!("{id} is out of use until it's installed again.")
             } else {
-                format!("{id} went back to {now}.")
+                format!("{id} went back to {now}, and is turned off until you turn it on.")
             };
         }
     }
-    ctx.remove(env, &env.modules_dir().join(id).join("versions").join(version))?;
+    ctx.remove(env, &env.module_folder(id, version))?;
     if said.is_empty() {
         said = format!("{id} {version} was taken out.");
     }
@@ -184,40 +167,30 @@ const WORK_AGE: Duration = Duration::from_secs(3600);
 fn check_work(env: &DoctorEnv) -> Vec<Issue> {
     let dir = env.modules_dir();
     let Ok(entries) = fs::read_dir(&dir) else { return vec![] };
-    let states = env.module_store.read_state(&dir);
+    // Files nothing refers to can only be told from those in use when the list can be read.
+    let readable = env.with_read(super::env::module_versions).is_ok_and(|m| m.is_ok());
+    let states = env.module_versions();
     let mut found = vec![];
     let mut names = vec![];
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = entry.path();
-        let Ok(kind) = entry.file_type() else { continue };
-        if !kind.is_dir() {
-            if name.starts_with(".state-") && older_than(&path, WORK_AGE) {
+        if name.starts_with('.') {
+            // What an install works in, and a package on its way in. A server removes these as it starts.
+            if older_than(&path, WORK_AGE) {
                 found.push(path);
-                names.push(name);
+                names.push("an install that stopped partway".into());
             }
             continue;
         }
-        let Ok(subs) = fs::read_dir(&path) else { continue };
-        for s in subs.flatten() {
-            let sname = s.file_name().to_string_lossy().into_owned();
-            if s.file_type().is_ok_and(|t| t.is_dir()) && sname.starts_with(".work-") && older_than(&s.path(), WORK_AGE)
-            {
-                found.push(s.path());
-                names.push(format!("{name}: an update that stopped partway"));
-            }
+        if !readable || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
         }
-        // A version folder nothing refers to: an install cut off between unpacking and choosing it. A server removes
-        // these as it starts, but only if it starts.
-        let Ok(states) = &states else { continue };
-        let Ok(versions) = fs::read_dir(path.join("versions")) else { continue };
+        let Ok(versions) = fs::read_dir(&path) else { continue };
         let st = states.get(&name).cloned().unwrap_or_default();
         for v in versions.flatten() {
             let n = v.file_name().to_string_lossy().into_owned();
-            if n == st.active || n == st.previous || n == st.pin {
-                continue;
-            }
-            if older_than(&v.path(), WORK_AGE) {
+            if ![&st.active, &st.previous, &st.pending].contains(&&n) && older_than(&v.path(), WORK_AGE) {
                 found.push(v.path());
                 names.push(format!("{name} {n}: installed files nothing uses"));
             }

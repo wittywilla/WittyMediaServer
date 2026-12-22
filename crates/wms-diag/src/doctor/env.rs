@@ -10,7 +10,8 @@ use std::{
     time::Duration,
 };
 
-use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use witty_hostkit::package;
 use wms_db::rusqlite::{Connection, OpenFlags};
 
 use super::{
@@ -22,8 +23,8 @@ use super::{
 pub trait ModuleOps: Send + Sync {
     /// Goes back to the version before.
     fn rollback(&self, id: &str) -> Result<(), String>;
-    /// Stops using a downloaded module, so its built-in version runs.
-    fn use_builtin(&self, id: &str) -> Result<(), String>;
+    /// Turns it off.
+    fn turn_off(&self, id: &str) -> Result<(), String>;
     /// Starts installing a module again.
     fn install(&self, id: &str) -> Result<(), String>;
 }
@@ -36,17 +37,18 @@ pub trait ModuleHost: Send + Sync {
 }
 
 /// Which versions of one module are chosen.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModuleVersions {
     /// The one in use.
     pub active: String,
     /// The one before, to go back to.
     pub previous: String,
-    /// A version someone chose to stay on.
-    pub pin: String,
-    /// Taken out on purpose.
-    pub removed: bool,
+    /// One that waits for an administrator to agree to what it asks for.
+    pub pending: String,
+    /// The key the one in use is signed with.
+    pub signed_by: String,
+    /// Whether an administrator accepted that the one in use is made for another server.
+    pub any_server: bool,
     /// Versions the server stopped using, and why.
     pub blocked: BTreeMap<String, String>,
 }
@@ -71,79 +73,105 @@ pub struct ModuleProblem {
     pub message: String,
 }
 
-/// How the doctor reads the installed modules. The module host replaces the built-in one with a store that also
-/// checks signatures; the built-in one reads `modules/state.json` and looks for each version's manifest.
-pub trait ModuleStore: Send + Sync {
-    /// Reads the chosen versions. No file means nothing was ever chosen; an error means it can't be read.
-    fn read_state(&self, dir: &Path) -> Result<BTreeMap<String, ModuleVersions>, String>;
-    /// Looks at an installed version as a starting server would. `None` means it would be used.
-    fn check_installed(
-        &self,
-        dir: &Path,
-        id: &str,
-        version: &str,
-        server_version: &str,
-        state: &ModuleVersions,
-    ) -> Option<ModuleProblem>;
-    /// Stops choosing a version, on disk. Answers which version is in use now, or an empty word for none.
-    fn forget_version(&self, dir: &Path, id: &str, version: &str) -> Result<String, String>;
+/// Which versions of each installed module are chosen. A database from before there were modules has none.
+pub(super) fn module_versions(c: &Connection) -> wms_db::rusqlite::Result<BTreeMap<String, ModuleVersions>> {
+    let there: i64 =
+        c.query_row("SELECT count(*) FROM pragma_table_info('modules') WHERE name = 'previous'", [], |r| r.get(0))?;
+    if there == 0 {
+        return Ok(BTreeMap::new());
+    }
+    let mut q = c.prepare(
+        "SELECT id, version, ifnull(previous, ''), ifnull(pending, ''), signed_by,
+         EXISTS (SELECT 1 FROM json_each(accepted) WHERE value = 'server') FROM modules WHERE removed = 0",
+    )?;
+    let read = |r: &wms_db::rusqlite::Row<'_>| {
+        let v = ModuleVersions {
+            active: r.get(1)?,
+            previous: r.get(2)?,
+            pending: r.get(3)?,
+            signed_by: r.get(4)?,
+            any_server: r.get(5)?,
+            blocked: BTreeMap::new(),
+        };
+        Ok((r.get::<_, String>(0)?, v))
+    };
+    let mut all: BTreeMap<_, _> = q.query_map([], read)?.collect::<Result<_, _>>()?;
+    let mut q = c.prepare("SELECT module, version, why FROM module_failed")?;
+    let failed = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?)))?;
+    for f in failed {
+        let (id, version, why) = f?;
+        if let Some(m) = all.get_mut(&id) {
+            m.blocked.insert(version, why);
+        }
+    }
+    Ok(all)
 }
 
-/// The built-in store: `state.json` and a manifest in each version's folder.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct FileModules;
-
-impl ModuleStore for FileModules {
-    fn read_state(&self, dir: &Path) -> Result<BTreeMap<String, ModuleVersions>, String> {
-        match std::fs::read(dir.join("state.json")) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-            Err(e) => Err(e.to_string()),
-        }
+/// Looks at an installed version: whole, signed (by `key`, when that's known), unchanged, and for
+/// this server when that matters. `None`
+/// means it can be used.
+pub(super) fn check_installed(folder: &Path, key: Option<&str>, server: Option<&str>) -> Option<ModuleProblem> {
+    let problem = |kind, message: String| Some(ModuleProblem { kind, message });
+    use ModuleProblemKind::{Missing, Signature, Version};
+    if !folder.is_dir() {
+        return problem(Missing, "its folder has gone".into());
     }
-
-    fn check_installed(
-        &self,
-        dir: &Path,
-        id: &str,
-        version: &str,
-        _server_version: &str,
-        _state: &ModuleVersions,
-    ) -> Option<ModuleProblem> {
-        let missing = |message: String| Some(ModuleProblem { kind: ModuleProblemKind::Missing, message });
-        if version.is_empty() || version.contains(['/', '\\']) || version.contains("..") {
-            return missing(format!("\"{version}\" is not a version"));
-        }
-        let folder = dir.join(id).join("versions").join(version);
-        if !folder.is_dir() {
-            return missing("its folder has gone".into());
-        }
-        if !folder.join("manifest.json").is_file() {
-            return missing("its manifest has gone".into());
-        }
-        None
+    let read = |name: &str| std::fs::read(folder.join(name));
+    let Ok(text) = std::fs::read_to_string(folder.join(witty_manifest::FILE)) else {
+        return problem(Missing, "its manifest has gone".into());
+    };
+    let (Ok(list), Ok(line)) = (read(package::DIGESTS), read(package::SIGNATURE)) else {
+        return problem(Missing, "its signature has gone".into());
+    };
+    if let Err(why) = package::signed_by(&list, &line, key) {
+        return problem(Signature, why);
     }
-
-    fn forget_version(&self, dir: &Path, id: &str, version: &str) -> Result<String, String> {
-        let mut state = self.read_state(dir)?;
-        let now = {
-            let Some(entry) = state.get_mut(id) else { return Ok(String::new()) };
-            if entry.pin == version {
-                entry.pin.clear();
-            }
-            if entry.active == version {
-                entry.active = std::mem::take(&mut entry.previous);
-            } else if entry.previous == version {
-                entry.previous.clear();
-            }
-            entry.active.clone()
+    for line in String::from_utf8_lossy(&list).lines() {
+        let Some((digest, name)) = line.split_once("  ") else {
+            return problem(Signature, "its list of files can't be read".into());
         };
-        let text = serde_json::to_string_pretty(&state).map_err(|e| e.to_string())?;
-        let part = dir.join("state.json.part");
-        std::fs::write(&part, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&part, dir.join("state.json")).map_err(|e| e.to_string())?;
-        Ok(now)
+        let path = folder.join(name);
+        match digest_of(&path) {
+            Ok(now) if now == digest => {}
+            Ok(_) => return problem(Signature, format!("{name} was changed")),
+            Err(_) => return problem(Missing, format!("{name} has gone")),
+        }
     }
+    match witty_manifest::parse(&text) {
+        Ok(m) => match server.filter(|s| witty_manifest::fits(&m.server, s) != Some(true)) {
+            Some(s) => problem(Version, format!("It's made for servers {}, and this one is {s}", m.server)),
+            None => None,
+        },
+        Err(_) => problem(Version, "Its manifest is of a kind this server doesn't read".into()),
+    }
+}
+
+/// A file's SHA-256, read in pieces: a module's program can be large.
+fn digest_of(path: &Path) -> std::io::Result<String> {
+    let (mut file, mut hash) = (std::fs::File::open(path)?, Sha256::new());
+    let mut piece = vec![0; 64 << 10];
+    loop {
+        match std::io::Read::read(&mut file, &mut piece)? {
+            0 => break,
+            n => hash.update(&piece[..n]),
+        }
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Stops choosing a version, with no server running. Answers which version is in use now, or an empty word for none.
+pub(super) fn forget_version(c: &Connection, id: &str, version: &str) -> wms_db::rusqlite::Result<String> {
+    let is = [id, version];
+    c.execute("UPDATE modules SET pending = NULL WHERE id = ?1 AND pending = ?2", is)?;
+    c.execute("UPDATE modules SET previous = NULL WHERE id = ?1 AND previous = ?2", is)?;
+    // It may ask for less or more than the one before, so it's agreed to anew. With none before it, the row stays for
+    // its settings, as if it was removed and its data kept.
+    c.execute(
+        "UPDATE modules SET enabled = 0, removed = previous IS NULL, version = ifnull(previous, version),
+         previous = NULL WHERE id = ?1 AND version = ?2",
+        is,
+    )?;
+    c.query_row("SELECT iif(removed, '', version) FROM modules WHERE id = ?1", [id], |r| r.get(0))
 }
 
 /// Why the database couldn't be opened for looking.
@@ -191,8 +219,6 @@ pub struct DoctorEnv {
     pub try_port: bool,
     /// Set in a running server: changes modules in memory.
     pub modules: Option<Arc<dyn ModuleOps>>,
-    /// How installed modules are read.
-    pub module_store: Arc<dyn ModuleStore>,
     /// Set in a running server: how its newer features are doing.
     pub features: Option<Arc<dyn super::features::Features>>,
     /// The titles, artwork and matches, which the metadata area provides.
@@ -226,7 +252,6 @@ impl DoctorEnv {
             in_server: false,
             try_port: false,
             modules: None,
-            module_store: Arc::new(FileModules),
             features: None,
             metadata: Arc::new(NoMetadata),
             app_control: None,
@@ -239,6 +264,16 @@ impl DoctorEnv {
     /// The modules folder.
     pub fn modules_dir(&self) -> PathBuf {
         self.data.join("modules")
+    }
+
+    /// Where a version of a module is installed.
+    pub fn module_folder(&self, id: &str, version: &str) -> PathBuf {
+        self.modules_dir().join(id).join(version)
+    }
+
+    /// Which versions of each module are chosen. None when the database can't be read: other checks say so.
+    pub(super) fn module_versions(&self) -> BTreeMap<String, ModuleVersions> {
+        self.with_read(module_versions).ok().and_then(Result::ok).unwrap_or_default()
     }
 
     /// The database file.

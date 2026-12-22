@@ -734,6 +734,20 @@ async fn a_module_whose_files_are_gone_is_installed_again() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_module_is_installed_again_with_the_server_stopped() {
+    let s = Server::with(&[made("one", "1.0.0").file("LICENSE", "Do as you like.")]).await;
+    s.install_on("one").await;
+    s.m.stop().await;
+    let file = s.data.path().join("modules/one/1.0.0/LICENSE");
+    std::fs::write(&file, "damaged").unwrap();
+    let m = Modules::open_still(s.db.clone(), s.data.path(), SERVER).await.unwrap();
+    let now = m.reinstall("one", &Actor::default()).await.unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "Do as you like.");
+    assert!(now.enabled && now.state.is_none(), "it's on, and nothing was started");
+    m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_package_that_isnt_what_the_catalogue_says_is_refused() {
     let s = Server::with(&[made("one", "1.0.0")]).await;
     made("one", "1.0.0").file("extra", "something else").pack(&s.shop.path("one-1.0.0.wmod"), &s.shop.maker);

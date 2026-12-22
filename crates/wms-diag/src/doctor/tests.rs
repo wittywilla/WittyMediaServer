@@ -15,10 +15,11 @@ use std::{
 use clap::Parser;
 use wms_db::rusqlite::{Connection, Transaction, params};
 
+use witty_hostkit::package;
+
 use super::*;
 use crate::doctor::{
     cmd::{EXIT_CLEAN, EXIT_FAILED, EXIT_PROBLEMS, run_with},
-    env::{FileModules, ModuleProblem, ModuleProblemKind, ModuleVersions},
     proc::{ProcInfo, ffmpegs_of, helpers_of},
     remap::remapped,
 };
@@ -180,7 +181,7 @@ fn only_selects_ids_and_areas() {
 }
 
 #[test]
-fn the_check_ids_and_areas_are_the_ones_0_9_had() {
+fn the_check_ids_and_areas_stay() {
     let got: Vec<(&str, &str)> = all_checks().iter().map(|c| (c.id, c.area.word())).collect();
     let want = [
         ("database", "data"),
@@ -198,7 +199,6 @@ fn the_check_ids_and_areas_are_the_ones_0_9_had() {
         ("duplicates", "metadata"),
         ("nfo-files", "metadata"),
         ("metadata-files", "metadata"),
-        ("module-state", "modules"),
         ("module-versions", "modules"),
         ("module-updates", "modules"),
         ("module-helpers", "modules"),
@@ -463,73 +463,116 @@ fn an_exclusive_fix_is_refused_while_a_server_runs() {
 
 // ------------------------------------------------------------ modules
 
+/// A key that signs modules, as a file, and its public half.
+fn module_key(fx: &Fx, name: &str) -> (std::path::PathBuf, String) {
+    let (private, public) = witty_engine::pack::keygen();
+    let file = fx.media.join(name);
+    fs::write(&file, private).expect("key");
+    (file, public)
+}
+
+/// Puts a signed version of a module where the server installs it.
+fn put_module(fx: &Fx, id: &str, version: &str, server: &str, key: &Path) {
+    let dir = fx.env.module_folder(id, version);
+    fs::create_dir_all(&dir).expect("dir");
+    let manifest = serde_json::json!({"id": id, "name": id, "version": version, "publisher": "someone",
+        "license": "MIT", "summary": "Does something.", "status": "stable", "api": "7", "server": server, "permissions": [{"capability": "data", "why": "The test needs it."}],
+        "processes": {"main": {"run": "always", "limits": {"memory": "100MB", "cpu": 1}}}})
+    .to_string();
+    let list = format!(
+        "{}  LICENSE\n{}  witty.json\n",
+        digest_of(b"Do as you like."),
+        digest_of(manifest.as_bytes())
+    );
+    fs::write(dir.join("LICENSE"), "Do as you like.").expect("file");
+    fs::write(dir.join("witty.json"), manifest).expect("file");
+    fs::create_dir_all(dir.join("META-INF")).expect("dir");
+    fs::write(dir.join(package::DIGESTS), &list).expect("file");
+    let (line, _) = witty_engine::pack::sign_bytes(list.as_bytes(), key).expect("signed");
+    fs::write(dir.join(package::SIGNATURE), line).expect("file");
+}
+
+fn digest_of(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A database with the modules' own tables, and a module chosen in it.
+fn choose(fx: &Fx, id: &str, version: &str, previous: Option<&str>, by: &str) {
+    let db = wms_db::Db::open(&fx.env.data).expect("a database");
+    let run = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+    run.block_on(db.area(wms_modules::area())).expect("the modules' tables");
+    drop(db);
+    let sql =
+        "INSERT INTO modules (id, version, previous, signed_by, installed_at, enabled) VALUES (?1, ?2, ?3, ?4, 0, 1)";
+    fx.conn().execute(sql, wms_db::rusqlite::params![id, version, previous, by]).expect("row");
+}
+
+const ANY: &str = ">=0.10.0-alpha";
+
 #[test]
 fn modules_with_leftovers_and_an_incomplete_version() {
     let fx = fixture();
+    let (key, public) = module_key(&fx, "key");
     let dir = fx.env.modules_dir();
-    let module = dir.join("wittydvd");
-    fs::create_dir_all(module.join("versions").join("1.2.3")).expect("dir");
-    fs::create_dir_all(module.join("versions").join("1.0.0")).expect("dir");
-    let work = module.join(".work-123");
+    put_module(&fx, "wittydvd", "1.2.3", ANY, &key);
+    fs::remove_file(fx.env.module_folder("wittydvd", "1.2.3").join("LICENSE")).expect("gone");
+    put_module(&fx, "wittydvd", "1.0.0", ANY, &key);
+    choose(&fx, "wittydvd", "1.2.3", None, &public);
+    let work = dir.join(".in-123");
     fs::create_dir(&work).expect("dir");
-    make_old(&work, Duration::from_secs(7200));
-    make_old(&module.join("versions").join("1.0.0"), Duration::from_secs(7200));
-    fs::write(dir.join("state.json"), r#"{"wittydvd":{"active":"1.2.3"}}"#).expect("file");
+    for old in [&work, &fx.env.module_folder("wittydvd", "1.0.0")] {
+        make_old(old, Duration::from_secs(7200));
+    }
     let r = fx.run(&["modules"]);
     let i = fx.issue(&r, "module-versions:wittydvd:1.2.3");
     assert!(i.severity == Severity::Problem && i.safety == Safety::Safe && i.exclusive, "{i:?}");
-    assert!(i.options.len() == 1 && i.options[0].network);
+    assert!(i.what.contains("LICENSE has gone") && i.options.len() == 1 && i.options[0].network, "{i:?}");
     assert_eq!(fx.issue(&r, "module-updates").count, 2);
     fx.fix_all(&r);
-    assert!(!work.exists() && !module.join("versions").join("1.2.3").exists());
-    let state = fs::read_to_string(dir.join("state.json")).expect("state");
-    assert!(!state.contains("\"active\": \"1.2.3\""), "{state}");
+    assert!(!work.exists() && !fx.env.module_folder("wittydvd", "1.2.3").exists());
+    let row = |r: &wms_db::rusqlite::Row<'_>| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?));
+    let now = fx.conn().query_row("SELECT enabled, removed FROM modules", [], row).expect("its settings stay");
+    assert_eq!(now, (false, true));
     assert!(fx.run(&["modules"]).healthy());
 }
 
 #[test]
-fn a_corrupt_module_list_is_moved_aside() {
+fn a_changed_module_goes_back_to_the_version_before() {
     let fx = fixture();
-    let dir = fx.env.modules_dir();
-    fs::create_dir_all(&dir).expect("dir");
-    fs::write(dir.join("state.json"), r#"{"truncated":"#).expect("file");
-    let r = fx.run(&["modules"]);
-    assert_eq!(fx.issue(&r, "module-state").safety, Safety::Safe);
-    let res = fx.fix_all(&r);
-    assert!(!dir.join("state.json").exists());
-    assert!(Path::new(&res[0].copy).join("files").join("modules").join("state.json").exists(), "no safety copy of it");
-}
+    let (key, public) = module_key(&fx, "key");
+    for version in ["1.0.0", "2.0.0"] {
+        put_module(&fx, "one", version, ANY, &key);
+    }
+    choose(&fx, "one", "2.0.0", Some("1.0.0"), &public);
+    fx.sql("INSERT INTO module_failed VALUES ('one', '0.1.0', 0, 'it kept stopping')");
+    let r = fx.run(&["module-versions"]);
+    assert_eq!(r.issues.len(), 1, "both are whole: {}", r.text());
+    assert!(fx.issue(&r, "module-versions:one:blocked:0.1.0").what.contains("it kept stopping"));
 
-struct SignedStore;
-impl ModuleStore for SignedStore {
-    fn read_state(&self, dir: &Path) -> Result<std::collections::BTreeMap<String, ModuleVersions>, String> {
-        FileModules.read_state(dir)
-    }
-    fn check_installed(&self, _: &Path, _: &str, version: &str, _: &str, _: &ModuleVersions) -> Option<ModuleProblem> {
-        Some(ModuleProblem {
-            kind: if version == "2.0.0" { ModuleProblemKind::Signature } else { ModuleProblemKind::Version },
-            message: "it was changed".into(),
-        })
-    }
-    fn forget_version(&self, dir: &Path, id: &str, v: &str) -> Result<String, String> {
-        FileModules.forget_version(dir, id, v)
-    }
+    fs::write(fx.env.module_folder("one", "2.0.0").join("LICENSE"), "Something else.").expect("file");
+    let r = fx.run(&["module-versions"]);
+    let i = fx.issue(&r, "module-versions:one:2.0.0");
+    assert!(i.title.contains("signature") && i.what.contains("LICENSE was changed"), "{i:?}");
+    let done = fx.fix_all(&r);
+    assert!(done[0].done.contains("went back to 1.0.0"), "{done:?}");
+    assert!(fx.run(&["module-versions"]).healthy());
 }
 
 #[test]
-fn a_module_store_can_say_a_version_fails_its_signature() {
-    let mut fx = fixture();
-    fs::create_dir_all(fx.env.modules_dir()).expect("dir");
-    fs::write(
-        fx.env.modules_dir().join("state.json"),
-        r#"{"m":{"active":"2.0.0","previous":"1.0.0","blocked":{"0.1.0":"too old"}}}"#,
-    )
-    .expect("file");
-    fx.env.module_store = Arc::new(SignedStore);
+fn a_module_by_someone_else_or_for_another_server_is_found() {
+    let fx = fixture();
+    let ((key, public), (_, other)) = (module_key(&fx, "key"), module_key(&fx, "other"));
+    put_module(&fx, "one", "1.0.0", ANY, &key);
+    choose(&fx, "one", "1.0.0", None, &other);
+    assert!(fx.issue(&fx.run(&["module-versions"]), "module-versions:one:1.0.0").title.contains("signature"));
+
+    put_module(&fx, "one", "1.0.0", ">=0.10.7", &key);
+    fx.sql_with("UPDATE modules SET signed_by = ?1", &public);
     let r = fx.run(&["module-versions"]);
-    assert!(fx.issue(&r, "module-versions:m:2.0.0").title.contains("signature"));
-    assert_eq!(fx.issue(&r, "module-versions:m:1.0.0").severity, Severity::Info);
-    fx.issue(&r, "module-versions:m:blocked:0.1.0");
+    assert_eq!(fx.issue(&r, "module-versions:one:1.0.0").severity, Severity::Warn);
+    fx.sql("UPDATE modules SET accepted = '[\"server\"]'");
+    assert!(fx.run(&["module-versions"]).healthy(), "an administrator accepted that");
 }
 
 struct FakeOps(std::sync::Mutex<Vec<String>>);
@@ -538,8 +581,8 @@ impl ModuleOps for FakeOps {
         self.0.lock().expect("lock").push(format!("rollback {id}"));
         Ok(())
     }
-    fn use_builtin(&self, id: &str) -> Result<(), String> {
-        self.0.lock().expect("lock").push(format!("builtin {id}"));
+    fn turn_off(&self, id: &str) -> Result<(), String> {
+        self.0.lock().expect("lock").push(format!("off {id}"));
         Ok(())
     }
     fn install(&self, id: &str) -> Result<(), String> {
@@ -551,9 +594,7 @@ impl ModuleOps for FakeOps {
 #[test]
 fn a_running_server_changes_modules_in_memory_and_can_reinstall() {
     let mut fx = fixture();
-    let dir = fx.env.modules_dir();
-    fs::create_dir_all(&dir).expect("dir");
-    fs::write(dir.join("state.json"), r#"{"m":{"active":"1.0.0"}}"#).expect("file");
+    choose(&fx, "m", "1.0.0", None, "");
     let ops = Arc::new(FakeOps(Default::default()));
     fx.env.modules = Some(ops.clone());
     let r = fx.run(&["module-versions"]);
@@ -572,7 +613,7 @@ fn proc(pid: u32, exe: &str, cmd: &str) -> ProcInfo {
 fn only_our_processes_are_recognised() {
     let dir = Path::new("/data/modules");
     let list = [
-        proc(10, "/data/modules/wittydvd/versions/1.0.0/helper", "helper"),
+        proc(10, "/data/modules/wittydvd/1.0.0/bin/linux-x64/helper", "helper"),
         proc(11, "/usr/bin/helper", "/data/modules/wittydvd"),
         proc(12, "/data/modules2/helper", ""),
     ];
@@ -593,7 +634,7 @@ fn only_our_processes_are_recognised() {
 #[test]
 fn a_leftover_helper_is_ended() {
     let fx = fixture();
-    let dir = fx.env.modules_dir().join("wittydvd").join("versions").join("1.0.0");
+    let dir = fx.env.modules_dir().join("wittydvd").join("1.0.0");
     fs::create_dir_all(&dir).expect("dir");
     let Ok(sleep) = which_sleep() else { return };
     let exe = dir.join("helper");
@@ -781,8 +822,7 @@ impl AppControl for FakeControl {
 fn smart_app_control_through_the_hook() {
     let mut fx = fixture();
     assert!(fx.run(&["smart-app-control"]).issues.is_empty(), "not Windows: nothing to say");
-    fs::create_dir_all(fx.env.modules_dir()).expect("dir");
-    fs::write(fx.env.modules_dir().join("state.json"), r#"{"m":{"active":"1.0.0"}}"#).expect("file");
+    choose(&fx, "m", "1.0.0", None, "");
     fx.env.app_control = Some(Arc::new(FakeControl(Some(AppControlState::On), vec!["helper.exe".into()])));
     let r = fx.run(&["smart-app-control"]);
     assert_eq!(fx.issue(&r, "smart-app-control").severity, Severity::Problem);

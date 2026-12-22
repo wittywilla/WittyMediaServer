@@ -70,11 +70,10 @@ impl FixContext {
             return Err(e);
         }
         // What else a fix may rewrite.
-        for name in [Path::new("modules").join("state.json"), PathBuf::from("reset-request.json")] {
-            let from = env.data.join(&name);
-            if from.is_file() {
-                let _ = copy_file(&from, &dir.join("files").join(&name));
-            }
+        let name = "reset-request.json";
+        let from = env.data.join(name);
+        if from.is_file() {
+            let _ = copy_file(&from, &dir.join("files").join(name));
         }
         prune(&root, KEEP, &dir);
         self.copy_dir = Some(dir);

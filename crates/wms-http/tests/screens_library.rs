@@ -466,6 +466,13 @@ async fn every_source_type_gives_the_titles_it_names() {
 }
 
 #[tokio::test]
+async fn a_type_nobody_answers_is_an_error_and_not_an_empty_list() {
+    let w = world().await;
+    let said = w.sources.items(&w.ask, request(json!({"type": "nothingOfTheSort"}))).await;
+    assert!(matches!(said, Err(wms_screens::SourceError::Failed(_))), "{said:?}");
+}
+
+#[tokio::test]
 async fn items_say_what_the_person_did_with_them() {
     let w = world().await;
     let resumed = ask_source(&w, &w.ask, json!({"type": "continueWatching"})).await;

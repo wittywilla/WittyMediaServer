@@ -31,7 +31,6 @@ use wms_words::{counted, isolate};
 use crate::{
     Error, Inner, Installed, Modules, Row,
     channels::{self, Newest, Shape, There, Wait, range_fits, server_fits},
-    fetch::Reach,
     platform, rows, said,
     stores::{Store, cleared, fingerprint, gone, label},
 };
@@ -1066,8 +1065,8 @@ impl Modules {
         let file = NamedTempFile::new_in(&self.0.root)?;
         let size = plan.package.size.max(1);
         let told = |done: u64| report(u8::try_from(done * 90 / size).ok(), format!("Downloading {title}"));
-        let (url, reach) = (&plan.package.url, Reach::of(&plan.store.url, plan.store.private));
-        self.0.fetcher.file(url, reach, (plan.package.size, &plan.package.sha256), file.path(), &told).await?;
+        let want = (plan.package.size, plan.package.sha256.as_str());
+        self.package_from(&plan.store, &plan.package.url, want, file.path(), &told).await?;
         report(Some(90), format!("Checking {title}"));
         let withdrawals = self.withdrawn(&plan.store.id, &plan.module);
         let (path, key) = (file.path().to_owned(), Some(plan.module.publisher.clone()));

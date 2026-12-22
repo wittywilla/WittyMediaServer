@@ -494,3 +494,32 @@ async fn settings_are_the_servers_or_a_persons_and_secrets_stay() {
     assert_eq!(said(0), ("secret-removed", Some("key"), Some("owner")), "which one, never its value");
     assert_eq!(said(1), ("secret-set", Some("key"), Some("owner")));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_child_has_no_view_of_a_disc_module_and_no_grown_ups_address_opens_for_them() {
+    let (server, owner, ada) = start().await;
+    let file = server.data.join("echo.wmod");
+    pack(&file, &module("echo", json!({"version": "1.0.1", "categories": ["discs"]})));
+    server.modules.install(&file, &wms_modules::Actor::default()).await.unwrap();
+    let tot =
+        NewAccount { name: "tot".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    owner.create_account(&tot).await.unwrap();
+    let tot = server.sign_in("tot").await;
+    let token = server.token("tot").await;
+
+    assert!(tot.list_views().await.unwrap().modules.is_empty());
+    assert_eq!(ada.list_views().await.unwrap().modules.len(), 1);
+    assert_eq!(code(sign(&tot, ViewSignKind::Files, None).await), "not_found");
+    assert_eq!(code(sign(&tot, ViewSignKind::Media, Some("/clips/1")).await), "not_found");
+
+    let files = sign(&ada, ViewSignKind::Files, None).await.unwrap();
+    let media = sign(&ada, ViewSignKind::Media, Some("/clips/1")).await.unwrap();
+    for url in [&files, &media] {
+        assert_eq!(get(&server, url).await.0, StatusCode::OK, "{url}");
+        let (status, _, _) = server.raw("GET", url, Some(token.expose()), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{url}");
+    }
+    // The module's own routes, which play a disc, are still theirs.
+    let (status, _, _) = server.raw("GET", "/api/v2/modules/echo/clips/1", Some(token.expose()), None).await;
+    assert_eq!(status, StatusCode::OK);
+}

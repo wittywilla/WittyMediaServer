@@ -25,10 +25,12 @@ import './server.css'
 
 const FIX = (): Record<string, string> => ({
   scan: t('Scan again'), forget: t('Forget'), match: t('Choose the match'), leave: t('Leave it unmatched'), versions: t('Keep as versions'),
-  open: t('Edit'), rules: t('Naming rules'), refresh: t('Fetch again'), probe: t('Read it again'), setaside: t('It’s fine'),
+  open: t('Edit'), rules: t('Naming rules'), refresh: t('Fetch again'), probe: t('Read it again'), setaside: t('It’s fine'), update: t('Update'),
 })
 const size = (n: number) => (n >= 1 << 30 ? t('{n} GB', { n: num(n / (1 << 30), { maximumFractionDigits: 1 }) }) : n >= 1 << 20 ? t('{n} MB', { n: num(Math.round(n / (1 << 20))) }) : '')
-const pageOf = (r: HealthRow) => `/${r.target === 'show' ? 'show' : 'item'}/${encodeURIComponent(r.id)}`
+// A module's row opens that module's page, where its update is; a library's (its module is gone) the libraries.
+const pageOf = (r: HealthRow) => (r.target === 'module' ? '/settings/modules/' + encodeURIComponent(r.id)
+  : r.target === 'library' ? '/settings/libraries' : `/${r.target === 'show' ? 'show' : 'item'}/${encodeURIComponent(r.id)}`)
 
 export function LibraryHealth() {
   const { http } = useSession()
@@ -137,10 +139,10 @@ function Row({ row, section, busy, library, onFix }: { row: HealthRow; section: 
       </div>
       <div className="srv-row-actions">
         {row.fixes.map((f) => {
-          const label = words[f]
+          const label = f === 'open' && row.target === 'module' ? t('Open') : words[f]
           if (!label) return null
           const named = t('{action}: {title}', { action: label, title: row.title })
-          if (f === 'open') return <LinkButton key={f} size="sm" to={pageOf(row)} aria-label={named}>{label}</LinkButton>
+          if (f === 'open' || f === 'update') return <LinkButton key={f} size="sm" to={pageOf(row)} aria-label={named}>{label}</LinkButton>
           if (f === 'match' || f === 'rules') return <LinkButton key={f} size="sm" to="/settings/matches" aria-label={named}>{label}</LinkButton>
           return <Button key={f} size="sm" variant={f === 'setaside' ? 'ghost' : f === 'forget' ? 'danger' : undefined} busy={busy === row.key + f} onClick={() => onFix(f)} aria-label={named}>{label}</Button>
         })}

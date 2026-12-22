@@ -19,6 +19,7 @@ import { tokenVar } from '../../themeOverrides'
 import { Tabs as TabStrip } from '../../ui/Choice'
 import { Select } from '../../ui/Field'
 import { DockView } from './DockView'
+import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
 import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf } from '../model'
@@ -1154,13 +1155,18 @@ function TabsView({ view, depth }: { view: ViewOf<'Tabs' | 'CrossBar'>; depth: n
   // row (an echo for the eye; the row itself is what a screen reader reaches).
   const cross = view.type === 'CrossBar'
   const [peek, setPeek] = useState<{ title: string; sub: string; art: string } | null>(null)
-  const aim = (e: React.SyntheticEvent) => {
-    const row = (e.target as HTMLElement).closest?.('.sdui-row')
-    if (!row) return
-    const text = row.querySelector('.sdui-row-text')
-    setPeek({ title: text?.children[0]?.textContent || '', sub: text?.children[1]?.textContent || '', art: row.querySelector<HTMLImageElement>('.sdui-row-art img')?.currentSrc || '' })
+  const show = (row: Element) => {
+    const text = row.querySelector('.sdui-row-text'), art = row.querySelector<HTMLImageElement>('.sdui-row-art img')
+    setPeek({ title: text?.children[0]?.textContent || '', sub: text?.children[1]?.textContent || '', art: art?.currentSrc || art?.src || '' })
   }
+  const aim = (e: React.SyntheticEvent) => { const row = (e.target as HTMLElement).closest?.('.sdui-row'); if (row) show(row) }
   useEffect(() => { setPeek(null) }, [selected?.id])
+  // Until a row is pointed at or focused, the preview shows the first one: the column is never empty beside a full list.
+  useEffect(() => {
+    if (!cross || peek) return
+    const row = document.getElementById('sdui-panel-' + view.id)?.querySelector('.sdui-row')
+    if (row) show(row)
+  })
   if (!selected) return null
   const choose = (id: string) => { const t = tabs.find((x) => x.id === id); if (t && !page.inert) page.act(t.node.action, t) }
   const panel = 'sdui-panel-' + view.id
@@ -1552,6 +1558,19 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
       </section>
     )
     case 'TimeGrid': return <TimeGridView view={view} state={<StateLine view={view} />} picture={guidePicture} />
+    case 'Code': return <><CodeView view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>
+    case 'Countdown': return <><CountdownView view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>
+    case 'Progress': return <ProgressView view={view} state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>} />
+    case 'LogView': return (
+      <LogBox view={view} state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>} />
+    )
+    case 'Table': return (
+      <TableView view={view}
+        actions={(row) => <ActionButtons buttons={buttonsOf(row.node.props?.actions)} view={row} className="sdui-item-actions" />}
+        state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>}
+        next={view.hasMore && <Near more onNear={() => page.more(view.id)} />} />
+    )
+    case 'LogLine': case 'TableRow': return null
     // Drawn by what holds them: a list of songs, a strip of tabs, a board of widgets, a schedule.
     case 'Track': case 'Tab': case 'Widget': case 'TimeRow': case 'TimeSlot': return null
     // The app's frame is drawn around the page, never inside it.

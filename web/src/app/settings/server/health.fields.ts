@@ -11,6 +11,7 @@ export const HEALTH_SECTIONS: Record<string, { title: () => string; desc: () => 
   nfo: { title: () => t('NFO files that can’t be read'), desc: () => t('Files beside your media with a mistake in them, so they are ignored. Nothing here changes them. Checking reads every one, so it is done when you ask.'), none: () => t('Every NFO file that was checked can be read.') },
   artwork: { title: () => t('No artwork'), desc: () => t('Films and shows with no poster. Fetch their details again, or match them first.'), none: () => t('Every film and show has a poster.') },
   unreadable: { title: () => t('Files that can’t be read'), desc: () => t('Video files whose details couldn’t be read when scanned, so they may not play.'), none: () => t('Every video file could be read.') },
+  modules: { title: () => t('Modules that aren’t working'), desc: () => t('Modules that are damaged, didn’t start, were stopped by the server or need an update to run.'), none: () => t('Every module that is on is working.') },
   endsearly: { title: () => t('Files that end early'), desc: () => t('Video files whose picture stops before the length they give, usually a copy that was cut off.'), none: () => t('Every video file plays to the end it gives.') },
 }
 

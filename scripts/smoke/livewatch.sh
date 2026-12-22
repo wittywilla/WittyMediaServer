@@ -9,6 +9,8 @@
 # 5 minutes here; it must be none.
 #
 #   sudo -E scripts/smoke/livewatch.sh <build folder> [seconds]     (needs root: a network namespace, tc, a CPU cap)
+# TODO(GATE-007): doesn't run against the Rust server: it asks for the Go server's channels, and live TV is now the
+# WittyTV module's. The build folder is scripts/smoke/build.sh's.
 set -uo pipefail
 build=$(cd "${1:?build folder}" && pwd)
 secs=${2:-600}

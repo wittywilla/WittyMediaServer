@@ -295,6 +295,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
     wms_library_screens::LibrarySources::new(library.clone(), core.clone())
         .with_watch(Arc::new(scan::WatchOffers(Arc::clone(scan))))
         .with_scanning(Arc::new(scan::Scans(Arc::clone(scan))))
+        .with_art(Arc::new(scan::PageArt(Arc::clone(scan))))
         .register(wms_screens::Screens::builder(core.clone()))
 }
 
@@ -382,6 +383,7 @@ impl App {
             figures: Arc::default(),
         };
         app.bring_newer_notice();
+        app.screens.set_outside_streams(app.signed.clone());
         app
     }
 
@@ -450,6 +452,7 @@ impl App {
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
         let app = App { screens, ..self };
+        app.screens.set_outside_streams(app.signed.clone());
         app.bring_newer_notice();
         app.bring_module_pages();
         app

@@ -33,3 +33,16 @@ html:not(.tv-mode) .app[data-experience="marquee"] :is(.br-page, .sdui) .hub-hea
 @media (min-width: 1100px) { .app[data-experience="marquee"] { --card-w: clamp(200px, 15vw, 280px); } }
 .app[data-experience="marquee"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:not(.wide) > :is(.title, .sub) { text-align: center; }
 @media (max-width: 520px) { .app[data-experience="marquee"] .sdui-carousel .sdui-item .card .title { font-size: var(--text-lg); } }
+
+/* A phone: a heading in tracked capitals is half again as wide as its words, and one line cut it before the word that
+   says which row it is ("RECENTLY ADDED IN…"): it takes two lines there. */
+@media (max-width: 520px) { .app[data-experience="marquee"] .sdui .hub-head h2.sdui-clamp { -webkit-line-clamp: 2 !important; /* the page writes its line count inline */ } }
+/* A television: the carousel's names at the television's body size on two lines (the heading size cut most names after
+   two words on one line), the year at its caption size (was the desk's 13px, unreadable from a sofa). */
+html.tv-mode .app[data-experience="marquee"] .sdui-carousel .sdui-item .card .title { font-size: var(--tvm-body); -webkit-line-clamp: 2 !important; }
+html.tv-mode .app[data-experience="marquee"] .sdui-carousel .sdui-item .card .sub { font-size: var(--tvm-caption); }
+
+/* The home's greeting (the server's own page title now) is a quiet line over the sign, at the heading size, not the
+   page-title size: the carousel leads. */
+.app[data-experience="marquee"] .sdui.kind-home > h1.sdui-text.role-pageTitle { font-size: var(--role-heading-size); }
+.app[data-experience="marquee"] .sdui.kind-home > h1.sdui-text.role-pageTitle + * { margin-block-start: calc(var(--sp-4) - var(--sdui-sec)); }

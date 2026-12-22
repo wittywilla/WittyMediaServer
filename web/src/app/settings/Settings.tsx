@@ -157,7 +157,7 @@ function useMenu() {
   useChanges(['me', 'accounts'], limits.reload)
   useChanges(['module', 'server'], modules.reload)
   const here = modules.value?.here ?? []
-  const can = modules.value?.features ?? server.features
+  const can = modules.value?.features ?? server.features ?? []
   const has = [...HAS, ...can.flatMap((f) => (Object.hasOwn(SERVER_HAS, f) ? [SERVER_HAS[f]] : []))]
   const off = offFor(me.role, limits.value?.features, choices.value?.shareLinks)
   return { menu: menuOf(me, { role: me.role, has, off }, here), modules: modules.value?.here ?? (modules.failed ? [] : undefined) }

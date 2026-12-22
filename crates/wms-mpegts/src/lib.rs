@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
 //! MPEG transport stream handling for live TV: what a tuner's stream says,
 //! and the shaping it needs before a converter sees it.
 //!

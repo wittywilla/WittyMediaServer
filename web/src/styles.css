@@ -39,7 +39,10 @@
   --font-intl: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP",
     "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR", "PingFang SC", "PingFang TC", "Microsoft YaHei", "Microsoft JhengHei",
     "Noto Sans CJK SC", "Noto Sans", "Droid Sans Fallback";
-  --font: "Inter", "Segoe UI Variable Text", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, var(--font-intl), sans-serif;
+  /* --font-theme: the theme's own face (appearance/apply.ts). --font-plain is the face before any look's; a look's
+     face (html[data-type], finish.css) outranks it in --font. */
+  --font-plain: var(--font-theme, "Inter", "Segoe UI Variable Text", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, var(--font-intl), sans-serif);
+  --font: var(--font-plain);
   /* Channels of --bg and --accent for translucent mixes: rgb(var(--bg-rgb) / .5) */
   --bg-rgb: 15 17 21;
   --accent-rgb: 121 85 255;

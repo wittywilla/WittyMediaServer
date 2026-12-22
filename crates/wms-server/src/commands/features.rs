@@ -185,6 +185,7 @@ mod tests {
             asks: Vec::new(),
             grants: Vec::new(),
             state,
+            exports_data: false,
         }
     }
 

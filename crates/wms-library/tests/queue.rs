@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use wms_core::{Core, Viewer};
 use wms_db::Db;
-use wms_library::{Error, Library, Place, QueueStart, Reason};
+use wms_library::{Error, Library, Place, PlayAll, QueueStart, Reason};
 
 const HERE: wms_core::Origin = wms_core::Origin {
     address: IpAddr::V4(Ipv4Addr::LOCALHOST),
@@ -159,4 +159,42 @@ async fn only_the_last_hundred_played_stay_and_a_session_that_ends_takes_its_que
     w.db.write(move |tx| Ok::<_, Error>(tx.execute("DELETE FROM sessions WHERE id = ?1", [session])?)).await.unwrap();
     assert_eq!(rows("SELECT count(*) FROM queues").await.unwrap(), 0);
     assert_eq!(rows("SELECT count(*) FROM queue_entries").await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn play_all_is_within_the_viewers_limits_and_with_nothing_leaves_the_queue_as_it_was() {
+    let w = world().await;
+    let t = seed(&w).await;
+    let [first, second, third] = [t.tracks[0], t.tracks[1], t.tracks[2]];
+    let album =
+        w.db.write(move |tx| {
+            tx.execute("UPDATE libraries SET kind = 'music' WHERE id = 1", [])?;
+            tx.execute("UPDATE items SET hidden = 1 WHERE id = ?1", [second])?;
+            tx.execute("UPDATE items SET genres = '[\"Loud\"]' WHERE id = ?1", [first])?;
+            let album: i64 = tx.query_row("SELECT parent_id FROM items WHERE id = ?1", [first], |r| r.get(0))?;
+            Ok::<_, Error>(album)
+        })
+        .await
+        .unwrap();
+    let played = |q: wms_library::Queue| q.items.iter().map(|e| e.item_id).collect::<Vec<_>>();
+    let q = w.library.queue_play_all(&w.me, PlayAll::Title(album), false).await.unwrap();
+    assert_eq!(q.current, q.items.first().map(|e| e.entry_id));
+    assert_eq!(played(q), [first, third]);
+    let mut mixed = played(w.library.queue_play_all(&w.me, PlayAll::Title(album), true).await.unwrap());
+    mixed.sort_unstable();
+    assert_eq!(mixed, [first, third]);
+
+    // A child's blocked songs are left out.
+    let mut child = w.me.clone();
+    child.limits.blocked_genres = vec!["Loud".to_owned()];
+    let q = w.library.queue_play_all(&child, PlayAll::Library(1), false).await.unwrap();
+    assert_eq!(played(q), [third]);
+    // And with nothing left it is an error, and the queue stays as it was.
+    w.library.queue_play_all(&w.me, PlayAll::Title(album), false).await.unwrap();
+    child.limits.libraries = Some(Default::default());
+    let before = played(w.library.queue(&child).await.unwrap());
+    let said = w.library.queue_play_all(&child, PlayAll::Library(1), false).await;
+    assert!(matches!(said, Err(Error::Conflict(_))), "{said:?}");
+    assert_eq!(played(w.library.queue(&w.me).await.unwrap()).len(), 2);
+    assert_eq!(played(w.library.queue(&child).await.unwrap()), before);
 }

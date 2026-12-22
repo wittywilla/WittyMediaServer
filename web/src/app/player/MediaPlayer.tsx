@@ -7,7 +7,7 @@
 // Loaded only when something plays: hls.js only when a stream needs it. It also plays a stream the server gives by
 // address (a play action's url, a view's play({stream})): as it is, with no session, place or tracks.
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand } from '../../icons'
 import { getItem, getLyrics, getOutsideStream, listModuleActions, saveProgress, startPlayback, stopPlayback, type Item, type ModulePlayerControl, type Playback } from '../api/client.generated'
@@ -24,6 +24,7 @@ import { asked, deviceChoice, deviceStreaming, holds, qualityAsked, setDeviceCho
 import type { PartyLink } from './party'
 import { ladderOptions, streamingSoon, trackWords } from './streaming'
 import { useFrame } from './useFrame'
+import { TimedBookmarks } from './TimedBookmarks'
 import { isBackKey } from '../../ui/spatial'
 import { IconDevices } from '../../icons'
 import { useRemote, useSteered } from '../remote/RemoteProvider'
@@ -509,6 +510,8 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       {sheet && !view.docked && (
         <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet} view={view_} changeView={changeView} scope={prefs.scope} setScope={itemId ? prefs.setScope : undefined}
           streaming={itemId ? { value: streaming, set: chooseStreaming } : undefined}
+          marks={itemId && item && item.libraryKind !== 'audiobooks' && (item.kind === 'movie' || item.kind === 'episode' || item.kind === 'video')
+            ? <TimedBookmarks key={itemId} item={itemId} here={() => ({ seconds: Math.floor(v()?.currentTime ?? 0) })} go={(p) => { closeSheet(); seekPlace(p.seconds) }} /> : undefined}
           extras={extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, run: () => runControl(c) }))} busy={modules.busy}
           lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.on })), (id) => chooseQuality(sizes[id].value)] }} />
       )}
@@ -519,24 +522,26 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   )
 }
 
-type Tab = 'audio' | 'subtitles' | 'speed' | 'quality' | 'view' | 'more'
+type Tab = 'audio' | 'subtitles' | 'speed' | 'quality' | 'view' | 'marks' | 'more'
 type Choice = { id: number; label: string; on: boolean }
 const TABS: [Tab, string][] = [['audio', 'Audio'], ['subtitles', 'Subtitles'], ['speed', 'Speed'], ['quality', 'Quality'], ['view', 'Controls']]
 
 // Audio, subtitles and speed, in a panel down the right with the picture still going behind it (the Rust client's sheet).
-function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, streaming, extras, busy }: {
-  tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Exclude<Tab, 'view' | 'more'>, [Choice[], (id: number) => void]>; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void
+function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, streaming, marks, extras, busy }: {
+  tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Exclude<Tab, 'view' | 'marks' | 'more'>, [Choice[], (id: number) => void]>; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void
   scope: Scope; setScope?: (s: Scope) => void
   /** How videos travel to this browser; none for a stream, which plays as it is. */
   streaming?: { value: DeviceStreaming; set: (v: DeviceStreaming) => void }
+  /** This title's bookmarks; a title that takes none has no tab for them. */
+  marks?: ReactNode
   /** What modules add for this title; with none there is no tab for them. */
   extras: { key: string; label: string; run: () => void }[]
   busy: boolean
 }) {
   const box = useRef<HTMLDivElement | null>(null)
   useEffect(() => { box.current?.querySelector<HTMLElement>('[aria-checked="true"], [role="menuitemradio"], [role="menuitem"]')?.focus({ preventScroll: true }) }, [tab])
-  const [list, pick] = tab === 'view' || tab === 'more' ? [[], () => {}] as [Choice[], (id: number) => void] : lists[tab]
-  const tabs: [Tab, string][] = [...TABS.map(([k, label]): [Tab, string] => [k, t(label)]), ...(extras.length ? [['more', t('More')] as [Tab, string]] : [])]
+  const [list, pick] = tab === 'view' || tab === 'marks' || tab === 'more' ? [[], () => {}] as [Choice[], (id: number) => void] : lists[tab]
+  const tabs: [Tab, string][] = [...TABS.map(([k, label]): [Tab, string] => [k, t(label)]), ...(marks ? [['marks', t('Bookmarks')] as [Tab, string]] : []), ...(extras.length ? [['more', t('More')] as [Tab, string]] : [])]
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || isBackKey(e)) { e.preventDefault(); e.stopPropagation(); onClose(); return }
     const all = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitem"]') ?? [])]
@@ -554,7 +559,7 @@ function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, 
             <button key={k} type="button" role="tab" aria-selected={k === tab} className={'ap-tab' + (k === tab ? ' on' : '')} onClick={() => onTab(k)}>{label}</button>
           ))}
         </div>
-        {tab === 'view' ? <ViewChoices view={view} change={changeView} scope={scope} setScope={setScope} /> : tab === 'more' ? <div className="ap-list" role="menu" aria-label={t('More')}>
+        {tab === 'view' ? <ViewChoices view={view} change={changeView} scope={scope} setScope={setScope} /> : tab === 'marks' ? marks : tab === 'more' ? <div className="ap-list" role="menu" aria-label={t('More')}>
           {extras.map((x) => <button key={x.key} type="button" role="menuitem" className="ap-choice" disabled={busy} onClick={x.run}><span><bdi>{x.label}</bdi></span></button>)}
         </div> : <div className="ap-list" role="menu" aria-label={t(TABS.find(([k]) => k === tab)![1])}>
           {list.length ? list.map((c) => (

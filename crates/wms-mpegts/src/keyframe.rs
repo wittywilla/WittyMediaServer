@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
 //! Start a stream at its first picture that can be decoded on its own.
 //!
 //! A tuner joins a broadcast wherever it is: part way through a group of pictures,

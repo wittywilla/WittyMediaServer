@@ -2781,6 +2781,42 @@
         }
       }
     },
+    "/libraries/{libraryId}/check-artwork": {
+      "post": {
+        "operationId": "checkLibraryArtwork",
+        "tags": [
+          "artwork-check"
+        ],
+        "summary": "Choose posters and backgrounds from the files beside each title again, in the background.",
+        "description": "For every film, show and extra whose picture came from a file beside it, the scan's choice is made again. Pictures a person chose are kept. A title left without a poster gets one as the settings say.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "libraryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/backup": {
       "get": {
         "operationId": "getBackup",
@@ -3262,7 +3298,8 @@
         "tags": [
           "bookmarks"
         ],
-        "summary": "This profile's bookmarks in a book or comic, in the order of their places.",
+        "summary": "This profile's bookmarks in a book, comic, audiobook or video, in the order of their places.",
+        "description": "An audiobook's chapter answers the whole book's. 404 for titles that take none.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -3296,7 +3333,7 @@
           "bookmarks"
         ],
         "summary": "Mark a place. Tells this profile's other devices as saving progress does.",
-        "description": "At most 500 in one book (409 after that).",
+        "description": "At most 500 in one title (409 after that). A book or comic takes positionMs; an audiobook or video takes seconds, and an audiobook named as a whole takes track too.",
         "x-witty-auth": "user",
         "parameters": [
           {
@@ -11375,8 +11412,8 @@
         "tags": [
           "health"
         ],
-        "summary": "What in the libraries needs a look.",
-        "description": "Read from what is stored, not from the media, except the NFO section, which shows the last check.",
+        "summary": "What in the libraries, and among the modules, needs a look.",
+        "description": "Read from what is stored, not from the media, except the NFO section, which shows the last check. The modules section lists libraries whose module is gone, and modules that are not working; the latter are left out when one library is asked for.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -22676,6 +22713,66 @@
         }
       }
     },
+    "/store/pictures/{moduleId}/{index}": {
+      "get": {
+        "operationId": "getStorePicture",
+        "tags": [
+          "store-pictures"
+        ],
+        "summary": "A picture of a module a store offers. 0 is its icon, 1 and up are its screenshots.",
+        "description": "The server fetches the address in the store's verified catalogue, from the public internet by https only, and serves what arrives only when it is the PNG, JPEG or WebP the catalogue describes. It is kept on the server.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3
+            }
+          },
+          {
+            "name": "store",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "The id of the store, when more than one offers the module."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/store": {
       "get": {
         "operationId": "getStore",
@@ -29021,10 +29118,10 @@
       },
       "Bookmark": {
         "type": "object",
+        "description": "The place is positionMs in a book or comic, and seconds (with track in an audiobook) elsewhere.",
         "required": [
           "id",
           "name",
-          "positionMs",
           "createdAt"
         ],
         "properties": {
@@ -29037,7 +29134,17 @@
           "positionMs": {
             "type": "integer",
             "format": "int64",
-            "description": "The place, counted as saveProgress counts a book's: the reader's own number."
+            "description": "The place in a book, counted as saveProgress counts it: the reader's own number."
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds from the start of the video, or of the chapter."
+          },
+          "track": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The chapter of an audiobook, counted from 0 in play order."
           },
           "createdAt": {
             "type": "string",
@@ -29063,8 +29170,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "name",
-          "positionMs"
+          "name"
         ],
         "properties": {
           "name": {
@@ -29073,6 +29179,16 @@
             "maxLength": 200
           },
           "positionMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "track": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -37942,7 +38058,8 @@
           "rules",
           "refresh",
           "probe",
-          "setaside"
+          "setaside",
+          "update"
         ]
       },
       "HealthMember": {
@@ -37994,7 +38111,7 @@
           },
           "target": {
             "type": "string",
-            "description": "item, show or library."
+            "description": "item, show, library or module. A module row has its id, no library and no path."
           },
           "id": {
             "type": "string"
@@ -41364,6 +41481,7 @@
           "enabled",
           "asks",
           "grants",
+          "exportsData",
           "builtOn",
           "usedBy"
         ],
@@ -41416,6 +41534,10 @@
           "why": {
             "type": "string",
             "description": "Why it is in that state, when that says more."
+          },
+          "exportsData": {
+            "type": "boolean",
+            "description": "Whether exportModuleData would give its data as a file now: it is on, and can."
           }
         }
       },

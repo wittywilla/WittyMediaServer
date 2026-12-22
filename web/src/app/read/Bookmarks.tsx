@@ -85,8 +85,8 @@ export function Bookmarks({ item, here, describe, go, close }: {
                   </form>
                 ) : (
                   <div className="rd-search">
-                    <button type="button" className="btn ghost rd-entry" onClick={() => { close(); go(placeOf(b.positionMs)) }}>
-                      <span dir="auto">{b.name}</span><span className="muted">{describe(placeOf(b.positionMs))}</span>
+                    <button type="button" className="btn ghost rd-entry" onClick={() => { close(); go(placeOf(b.positionMs ?? 0)) }}>
+                      <span dir="auto">{b.name}</span><span className="muted">{describe(placeOf(b.positionMs ?? 0))}</span>
                     </button>
                     <Button variant="ghost" size="sm" aria-label={t('Rename {name}', { name: b.name })} onClick={() => setEditing({ id: b.id, name: b.name })}>{t('Rename')}</Button>
                     <Button variant="danger" size="sm" disabled={busy} aria-label={t('Delete {name}', { name: b.name })} onClick={() => remove(b)}>{t('Delete')}</Button>

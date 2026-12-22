@@ -194,6 +194,10 @@ async fn start(
     let setup = |launcher| wms_modules::Setup {
         launcher,
         only_official: config.only_official_modules,
+        local_store: config
+            .local_module_store
+            .clone()
+            .map(|folder| wms_modules::LocalStore { folder, key: config.local_module_store_key.clone() }),
         no_forks: config.started.no_module_forks,
         tuner_commands: config.started.tuner_commands,
         tuner_files: config.tuner_files.clone(),

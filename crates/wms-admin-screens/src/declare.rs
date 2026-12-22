@@ -165,6 +165,7 @@ pub const COMMANDS: &[Command] = &[
     cmd("admin.agents.first", "Ask this one first", "Puts a custom metadata agent (params.id) before the others."),
     cmd("admin.agents.remove", "Remove an agent", "Removes a custom metadata agent (params.id)."),
     cmd("admin.agents.test", "Try an agent", "Asks a custom metadata agent about a title (params.title, year)."),
+    cmd("admin.title.save", "Save details", "Saves a title's details (item: the title); what changes is locked."),
     cmd("admin.legal.save", "Save your notice", "Saves the owner's own notice and contact, shown on the Legal page."),
     cmd(
         "you.confirm",
@@ -255,6 +256,7 @@ pub fn is_command(op: &str) -> bool {
 const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.confirmFields", "The password to confirm", &[]),
     ("server.settings", "A section of the settings", &["section"]),
+    ("server.editFields", "A title's details to edit", &["title"]),
     ("server.backupJob", "What a backup job is doing", &[]),
     ("server.backupParts", "What a backup holds", &[]),
     ("server.backupFiles", "The backups there are", &[]),

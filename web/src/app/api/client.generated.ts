@@ -7117,7 +7117,7 @@ export interface ShowEpisodeLayout {
 export type ModuleRisk = 'unfinished' | 'broken' | 'failed' | 'older' | 'server' | 'key' | (string & {})
 
 /** Why a version can't be installed here at all. */
-export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | (string & {})
+export type ModuleRefusal = 'no-build' | 'newer-server' | 'older-server' | 'withdrawn' | 'fork' | (string & {})
 
 export type ModuleReleaseStatus = 'stable' | 'beta' | 'experimental' | 'incomplete' | (string & {})
 
@@ -7129,6 +7129,9 @@ export interface ModuleWarning {
 
 export interface StoreVersion {
   version: string
+  /** The version as people read it, such as Testing 2026.12.22.1. */
+  shown: string
+  channel: ModuleChannel
   status: ModuleReleaseStatus
   /** As the store says it, RFC 3339. */
   publishedAt: string
@@ -7158,6 +7161,8 @@ export interface StoreModule {
   /** Whether what is installed is signed by someone else. */
   otherMaker: boolean
   versions: StoreVersion[]
+  /** All five channels, always in the same order. */
+  newest: ChannelNewest[]
 }
 
 export interface PendingUpdate {
@@ -7221,11 +7226,83 @@ export interface StoreOverview {
 export interface StoreInstall {
   /** From this store. Otherwise the one it came from, or the first that offers it. */
   store?: string
-  /** Otherwise the newest that nothing has to be accepted for. */
+  /** Otherwise the newest its channel offers that nothing has to be accepted for. */
   version?: string
+  channel?: ModuleChannel
   accept?: ModuleRisk[]
   /** Whether to install the modules it needs too. */
   withNeeded?: boolean
+}
+
+/** How steady a build is. Nightly and testing hold builds in progress, named by their date, and offer only their own. The others offer their own and steadier ones. */
+export type ModuleChannel = 'nightly' | 'testing' | 'alpha' | 'beta' | 'stable' | (string & {})
+
+/** What a channel has. installs is what choosing it would install now, which may come from a steadier channel. It is left out when choosing it changes nothing now. */
+export interface ChannelNewest {
+  channel: ModuleChannel
+  /** Whether its builds are works in progress, never releases. */
+  inProgress: boolean
+  /** The newest build of exactly this channel for this server. Left out when nothing is published yet. */
+  version?: string
+  /** The same as people read it, such as Testing 2026.12.22.1. */
+  shown?: string
+  /** As the store says it, RFC 3339. */
+  publishedAt?: string
+  installs?: ChannelInstall
+}
+
+export interface ChannelInstall {
+  channel: ModuleChannel
+  version: string
+  /** The version as people read it. */
+  shown: string
+  /** Whether it is an older build than the one installed. Left out when nothing is installed, or when the two cannot be compared, as a build named by its date and a release. */
+  older?: boolean
+}
+
+/** nothing_published: the channel offers no build at all. newer_data: a newer build kept the data, and this one cannot open it. older_data: the data is too old for this build to bring along. needs_accepting: an administrator has to accept something first. not_for_server: its builds are for another server. */
+export type ChannelWaitReason = 'nothing_published' | 'newer_data' | 'older_data' | 'needs_accepting' | 'not_for_server' | (string & {})
+
+/** A chosen channel the module has not moved to yet. The choice stays, and the module moves by itself once it can. With needs_accepting, that is when an administrator agrees to what the build asks for (agreeToUpdate), or installs that version accepting its risks (installFromStore). */
+export interface ChannelWait {
+  channel: ModuleChannel
+  /** The build that could not be installed. */
+  version?: string
+  why: ChannelWaitReason
+  /** Why, in a sentence to show. */
+  words: string
+}
+
+export interface FollowedChannel {
+  id: string
+  name: string
+  version: string
+  /** The version as people read it. */
+  shown: string
+  channel?: ModuleChannel
+  follows: ModuleChannel
+  /** All five channels, always in the same order. */
+  newest: ChannelNewest[]
+  waiting?: ChannelWait
+}
+
+export interface ModuleChannels {
+  default: ModuleChannel
+  /** Each installed module. Its channel is left out when it follows the default. */
+  modules: FollowedChannel[]
+}
+
+export interface ModuleChannelsChanged {
+  channels: ModuleChannels
+  task?: Task
+}
+
+export interface DefaultModuleChannel {
+  default: ModuleChannel
+}
+
+export interface ModuleChannelChoice {
+  channel?: ModuleChannel
 }
 
 export interface ModuleStoreAddress {
@@ -11592,6 +11669,15 @@ export const removeModule = (http: Http, moduleId: string, query?: RemoveModuleQ
 
 /** Keep a module at its version, or let it update itself. */
 export const setModuleUpdates = (http: Http, moduleId: string, body: ModuleUpdatesChange, options?: Options): Promise<ManagedModule> => http.json('PUT', `/store/installed/${segment(moduleId)}/updates`, body, options)
+
+/** The channel modules follow unless they have one of their own, and each module's, with what every channel has. */
+export const getModuleChannels = (http: Http, options?: Options): Promise<ModuleChannels> => http.json('GET', '/store/channels', undefined, options)
+
+/** Choose the channel for modules without one of their own. They move to its newest builds, where those can open their data. */
+export const setDefaultModuleChannel = (http: Http, body: DefaultModuleChannel, options?: Options): Promise<ModuleChannelsChanged> => http.json('PUT', '/store/channels', body, options)
+
+/** Choose one module's channel. It moves to the channel's newest build, or stays as it is and says why it waits. */
+export const setModuleChannel = (http: Http, moduleId: string, body: ModuleChannelChoice, options?: Options): Promise<ModuleChannelsChanged> => http.json('PUT', `/store/installed/${segment(moduleId)}/channel`, body, options)
 
 /** Go back to the version before. It stays there until it is unpinned. */
 export const rollBackModule = (http: Http, moduleId: string, options?: Options): Promise<Module> => http.json('POST', `/store/installed/${segment(moduleId)}/rollback`, undefined, options)

@@ -46,14 +46,15 @@ export const offeredBy = (channel: ChannelName): ChannelName[] =>
   channel === 'nightly' || channel === 'testing' ? [channel] : CHANNELS.slice(CHANNELS.indexOf(channel))
 
 /** A version may say its channel and how people read it; a store that says neither offers it on every channel. */
-export type Versioned = StoreVersion & { channel?: ChannelName; shown?: string }
+// The server may name a channel this app doesn't know yet; such a version belongs to no channel here.
+export type Versioned = StoreVersion
 
 export const shownAs = (v: Versioned) => v.shown || v.version
 
 /** The newest version on the channel that needs nothing accepted, else the newest there that can be had at all. */
 export function pick(offer: StoreModule | undefined, channel?: ChannelName): Versioned | undefined {
   const on = channel && offeredBy(channel)
-  const there = (offer?.versions as Versioned[] | undefined)?.filter((v) => !on || !v.channel || on.includes(v.channel))
+  const there = (offer?.versions as Versioned[] | undefined)?.filter((v) => !on || !v.channel || (on as string[]).includes(v.channel))
   return there?.find((v) => !v.refused && !v.warnings.length) ?? there?.find((v) => !v.refused)
 }
 

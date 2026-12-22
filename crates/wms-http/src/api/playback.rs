@@ -9,7 +9,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 use axum::{body::Body, response::Response};
 use bytes::Bytes;
 use http::{HeaderValue, header};
-use wms_api::{Outcome, Problem, server::PlaybackApi};
+use wms_api::{Outcome, Problem, rt::Upload, server::PlaybackApi};
 use wms_library as lib;
 use wms_media::{MediaInfo, StreamInfo};
 use wms_play::{
@@ -701,6 +701,40 @@ impl PlaybackApi for App {
         self.canvas_delete(caller, item_id).await
     }
 
+    async fn upload_canvas(&self, caller: Caller, item_id: String, body: Upload) -> Outcome<Canvas> {
+        self.canvas_upload(caller, item_id, body).await
+    }
+
+    async fn cut_canvas_from_upload(
+        &self,
+        caller: Caller,
+        item_id: String,
+        query: CutCanvasFromUploadQuery,
+        body: Upload,
+    ) -> Outcome<Task> {
+        self.canvas_cut_upload(caller, item_id, query, body).await
+    }
+
+    async fn set_canvas_loop(&self, caller: Caller, item_id: String, body: CanvasLoop) -> Outcome<Canvas> {
+        self.canvas_loop_set(caller, item_id, Some(body)).await
+    }
+
+    async fn clear_canvas_loop(&self, caller: Caller, item_id: String) -> Outcome<Canvas> {
+        self.canvas_loop_set(caller, item_id, None).await
+    }
+
+    async fn get_markers(&self, caller: Caller, item_id: String) -> Outcome<ItemMarkers> {
+        self.markers_answer(&caller, &item_id).await
+    }
+
+    async fn set_markers(&self, caller: Caller, item_id: String, body: MarkersEdit) -> Outcome<ItemMarkers> {
+        self.markers_set(&caller, &item_id, body.segments).await
+    }
+
+    async fn reset_markers(&self, caller: Caller, item_id: String) -> Outcome<ItemMarkers> {
+        self.markers_set(&caller, &item_id, Vec::new()).await
+    }
+
     async fn get_canvas_file(&self, caller: Caller, item_id: String) -> Outcome<Response> {
         self.canvas_file_answer(caller, item_id).await
     }
@@ -719,9 +753,8 @@ impl PlaybackApi for App {
         let settings = self.core.settings().await.map_err(problem)?;
         playback.max_speed_percent = i32::try_from(settings.playback.max_speed_percent).ok();
         // The stretches the title has marked: its intro, the credits and so on, from the most trusted source of each.
-        let stored = self.library.markers(item).await.map_err(library_problem)?;
-        let merged = merge_markers(&info, &stored, playback.runtime_ms);
-        playback.segments = merged.segments.iter().map(segment).collect();
+        let merged = self.library.merged_markers(item, &info, playback.runtime_ms).await.map_err(library_problem)?;
+        playback.segments = merged.segments.iter().map(super::markers::segment).collect();
         let credits = merged.one(wms_scan::markers::Kind::Credits).map(|m| m.start_ms);
         playback.filters = Some(
             info.filters
@@ -1599,64 +1632,6 @@ impl App {
             max_speed_percent: None,
         }
         .into())
-    }
-}
-
-/// What every source knows of a title's marked stretches, the most trusted first (what the file's own `.wittyinfo` says
-/// comes before what the server found).
-fn merge_markers(
-    info: &lib::InfoPlayback,
-    stored: &[lib::Marker],
-    runtime_ms: Option<i64>,
-) -> wms_scan::markers::Merged {
-    use wms_scan::markers::{self, Kind, Layer, Marker, Source};
-    let mut layers: Vec<Layer> = info.segments.clone();
-    for source in [Source::Manual, Source::Chapters, Source::Detected] {
-        let mine: Vec<Marker> = stored
-            .iter()
-            .filter(|m| {
-                let own = match m.source.as_str() {
-                    "manual" => Source::Manual,
-                    "detected" => Source::Detected,
-                    _ => Source::Chapters,
-                };
-                own == source
-            })
-            .filter_map(|m| Some(Marker::new(Kind::parse(&m.kind)?, m.start_ms, m.end_ms, source)))
-            .collect();
-        if !mine.is_empty() {
-            layers.push(Layer::new(source, mine));
-        }
-    }
-    layers.sort_by_key(|l| l.source);
-    let mut merged = markers::merge(&layers);
-    markers::fill_ends(&mut merged, runtime_ms.unwrap_or(0));
-    merged
-}
-
-fn segment(m: &wms_scan::markers::Marker) -> PlaybackSegment {
-    use wms_scan::markers::{Action, Kind};
-    PlaybackSegment {
-        kind: match m.kind {
-            Kind::Intro => SegmentKind::Intro,
-            Kind::Recap => SegmentKind::Recap,
-            Kind::Credits => SegmentKind::Credits,
-            Kind::Commercial => SegmentKind::Commercial,
-            Kind::Preview => SegmentKind::Preview,
-            Kind::PostCredits => SegmentKind::Postcredits,
-            Kind::Custom => SegmentKind::Custom,
-        },
-        start_ms: m.start_ms,
-        end_ms: m.end_ms,
-        action: Some(match m.action {
-            Some(Action::Auto) => SegmentAction::Auto,
-            Some(Action::Mark) => SegmentAction::Mark,
-            Some(Action::Button) => SegmentAction::Button,
-            None if m.kind == Kind::PostCredits => SegmentAction::Mark,
-            None => SegmentAction::Button,
-        }),
-        source: Some(m.source.as_str().to_owned()),
-        label: (!m.label.is_empty()).then(|| m.label.clone()),
     }
 }
 

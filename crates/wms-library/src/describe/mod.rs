@@ -35,6 +35,7 @@ pub mod nfo_out;
 pub mod pictures;
 pub(crate) mod run;
 pub(crate) mod store;
+pub mod watching;
 
 pub use credits::StoredCredit;
 pub use run::DescribeReport;
@@ -170,12 +171,20 @@ pub struct Sources {
     pub images: ImageCache,
     /// The server's switches.
     pub settings: Settings,
+    /// Who else says where titles can be watched, in the order they are asked, after TMDB.
+    pub offers: Vec<Arc<dyn watching::OfferProvider>>,
 }
 
 impl Sources {
     /// Sources over a transport; pictures are kept in `images`.
     pub fn new(meta: Arc<wms_metadata::Sources>, fetch: Arc<dyn Fetch>, images: ImageCache) -> Self {
-        Sources { meta, fetch, images, settings: Settings::default() }
+        Sources { meta, fetch, images, settings: Settings::default(), offers: Vec::new() }
+    }
+
+    /// With another source of where titles can be watched.
+    pub fn with_offers(mut self, provider: Arc<dyn watching::OfferProvider>) -> Self {
+        self.offers.push(provider);
+        self
     }
 
     /// With these switches.

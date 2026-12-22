@@ -8,7 +8,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use wms_db::rusqlite::params;
 use wms_scan::markers::detect::{self, Episode, Found, HEAD_SEC, MAX_PCM_BYTES, TAIL_SEC};
@@ -18,8 +17,8 @@ use crate::{Error, Library};
 /// What a listening run is told: when to stop, and when to wait for people being served.
 #[derive(Clone)]
 pub struct Listening {
-    /// Set to end the run; what was found so far is kept.
-    pub stop: Arc<AtomicBool>,
+    /// Whether to end the run: the server is stopping, or someone cancelled it. What was found so far is kept.
+    pub stop: Arc<dyn Fn() -> bool + Send + Sync>,
     /// Whether people are being served; the run waits between episodes while they are.
     pub busy: Arc<dyn Fn() -> bool + Send + Sync>,
 }
@@ -75,10 +74,10 @@ impl Library {
         for (_, eps) in seasons {
             let mut listened = Vec::with_capacity(eps.len());
             for ep in &eps {
-                if run.stop.load(Ordering::SeqCst) {
+                if (run.stop)() {
                     return Ok(heard);
                 }
-                while (run.busy)() && !run.stop.load(Ordering::SeqCst) {
+                while (run.busy)() && !(run.stop)() {
                     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                 }
                 let (program, path, runtime) = (ffmpeg.clone(), ep.path.clone(), ep.runtime_ms);
@@ -100,7 +99,7 @@ impl Library {
             }
             let stop = Arc::clone(&run.stop);
             let (found, _) = detect::season::<()>(&listened, &mut || {
-                if stop.load(Ordering::SeqCst) { Err(()) } else { Ok(()) }
+                if stop() { Err(()) } else { Ok(()) }
             });
             let ids: Vec<i64> = listened.iter().map(|e: &Episode| e.id).collect();
             for f in found.values() {
@@ -109,7 +108,10 @@ impl Library {
             }
             self.keep_detected(ids, found).await?;
         }
-        self.mark_listened(show).await?;
+        // A run that was cut short has not heard them all: another one may.
+        if !(run.stop)() {
+            self.mark_listened(show).await?;
+        }
         Ok(heard)
     }
 

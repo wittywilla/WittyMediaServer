@@ -46,6 +46,7 @@ pub(crate) struct ServerSources {
     pub(crate) scan: Arc<Scan>,
     pub(crate) playbacks: Arc<play::Playbacks>,
     pub(crate) engine: Arc<OnceLock<Arc<play::Engine>>>,
+    pub(crate) canvases: Arc<crate::api::Canvases>,
     pub(crate) updater: Arc<OnceLock<wms_update::Updater>>,
     pub(crate) started: Instant,
 }
@@ -617,7 +618,8 @@ impl ServerSources {
     async fn canvas(&self, ask: &Ask, id: &str) -> Rows {
         let Ok(id) = id.parse::<i64>() else { return Ok((Vec::new(), false)) };
         let engine = self.engine.get().map(Arc::as_ref);
-        let Ok(found) = crate::api::find_canvas(&self.library, &self.scan, engine, &ask.viewer, id).await else {
+        let Ok(found) = crate::api::find_canvas(&self.library, &self.scan, engine, &self.canvases, &ask.viewer, id).await
+        else {
             return Ok((Vec::new(), false));
         };
         let title = self.library.item(&ask.viewer, id).await.map_err(failed)?.title;

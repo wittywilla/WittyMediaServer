@@ -21,7 +21,7 @@ impl Library {
         self.db
             .read(move |c| {
                 let mut q = c.prepare(
-                    "SELECT kind, source, start_ms, end_ms, label FROM markers WHERE item_id = ? AND end_ms > start_ms
+                    "SELECT kind, source, start_ms, end_ms, label, action FROM markers WHERE item_id = ? AND end_ms > start_ms
                      ORDER BY start_ms, kind",
                 )?;
                 let rows = q.query_map([item], |r| {
@@ -31,6 +31,7 @@ impl Library {
                         start_ms: r.get(2)?,
                         end_ms: r.get(3)?,
                         label: r.get(4)?,
+                        action: r.get(5)?,
                     })
                 })?;
                 Ok(rows.collect::<Result<Vec<_>, _>>()?)

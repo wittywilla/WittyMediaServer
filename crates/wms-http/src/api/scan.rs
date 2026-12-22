@@ -27,6 +27,54 @@ fn mode(word: Option<api::ScanMode>) -> Result<lib::ScanMode, Problem> {
     }
 }
 
+/// Where a title can be watched, as the API says it.
+pub(super) fn watch_offers(found: lib::Watching) -> api::WatchOffers {
+    use wms_metadata::listings::OfferKind;
+    let some = |s: String| Some(s).filter(|s| !s.is_empty());
+    let mut groups: Vec<api::WatchGroup> = Vec::new();
+    for offer in found.offers {
+        let kind = match offer.kind {
+            OfferKind::Stream => api::WatchKind::Subscription,
+            OfferKind::Free => api::WatchKind::Free,
+            OfferKind::Ads => api::WatchKind::Ads,
+            OfferKind::Rent => api::WatchKind::Rent,
+            OfferKind::Buy => api::WatchKind::Buy,
+        };
+        let service = api::WatchService { key: offer.key, name: offer.name, logo: some(offer.logo) };
+        match groups.last_mut() {
+            Some(group) if group.kind == kind => group.services.push(service),
+            _ => groups.push(api::WatchGroup { kind, services: vec![service] }),
+        }
+    }
+    api::WatchOffers {
+        here: found.here.map(|h| api::WatchHere {
+            item_id: h.id.to_string(),
+            title: h.title,
+            quality: some(h.quality.to_owned()),
+            copies: h
+                .copies
+                .into_iter()
+                .map(|c| api::WatchCopy {
+                    item_id: c.id.to_string(),
+                    label: some(c.label),
+                    quality: some(c.quality.to_owned()),
+                    size_bytes: c.size,
+                })
+                .collect(),
+        }),
+        region: found.region,
+        credit: (!groups.is_empty()).then(|| "Where to watch comes from JustWatch, by way of TMDB.".to_owned()),
+        groups,
+        link: some(found.link),
+        reason: found.reason.map(|r| match r {
+            lib::NoOffers::Off => api::WatchReason::Off,
+            lib::NoOffers::NoKey => api::WatchReason::NoKey,
+            lib::NoOffers::NotMatched => api::WatchReason::NotMatched,
+            lib::NoOffers::Unavailable => api::WatchReason::Unavailable,
+        }),
+    }
+}
+
 fn mode_word(mode: lib::ScanMode) -> api::ScanMode {
     match mode {
         lib::ScanMode::Changes => api::ScanMode::Changes,
@@ -565,8 +613,7 @@ impl App {
         let started = self
             .core
             .start_task(spec, move |progress| async move {
-                let run = shared.listening();
-                let stop = Arc::clone(&run.stop);
+                let run = shared.listening(&progress);
                 let done = std::sync::atomic::AtomicUsize::new(0);
                 let told = progress.clone();
                 let heard_one = move || {
@@ -576,9 +623,6 @@ impl App {
                         i64::try_from(total).unwrap_or(i64::MAX),
                         "episodes",
                     );
-                    if told.check().is_err() {
-                        stop.store(true, Ordering::SeqCst);
-                    }
                 };
                 let result = library.find_intros(show, season, ffmpeg, &run, &heard_one).await;
                 shared.work.listening.store(false, Ordering::SeqCst);

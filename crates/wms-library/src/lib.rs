@@ -20,6 +20,7 @@ mod creators;
 mod credits;
 mod describe;
 mod events;
+mod extras;
 mod facets;
 mod figures;
 mod items;
@@ -72,6 +73,7 @@ pub use describe::listings::{ListedService, ListingSettings, ListingTarget};
 pub use describe::metafolder::{Applied, StopFlag};
 pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
+pub use describe::watching::{Here, NoOffers, OfferProvider, TmdbTitle, Watching};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use events::{ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
@@ -248,6 +250,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0015_convert_files.sql"),
     include_str!("../migrations/0016_categories.sql"),
     include_str!("../migrations/0017_videos.sql"),
+    include_str!("../migrations/0018_canvas_markers.sql"),
 ];
 
 /// Seconds since 1970.

@@ -61,6 +61,8 @@ const SAVE_METADATA: &str = "saveMetadata";
 const SAVE_WITTYINFO: &str = "saveWittyinfo";
 /// Whether lyrics a song has none of its own are looked up online.
 const LYRICS_ONLINE: &str = "lyricsOnline";
+/// Whether new episodes are listened to after a scan.
+const FIND_CREDITS: &str = "findCredits";
 const NO_POSTER: &str = "noPoster";
 const OFFLINE_CACHE_GB: &str = "offline-cache-gb";
 /// What the copies kept for devices may take on the disk, when nothing says, in gigabytes.
@@ -173,6 +175,8 @@ pub struct Settings {
     pub save_wittyinfo: bool,
     /// Whether a song with no lyrics of its own is looked up on a free lyrics service (default off). Kept on this server.
     pub lyrics_online: bool,
+    /// Whether new episodes are listened to after a scan, to find their intros and credits.
+    pub find_credits: bool,
     /// What a title with no poster gets: `frame` (a frame of the video), `title` (its name made into a poster) or
     /// `none` (apps draw their own).
     pub no_poster: &'static str,
@@ -279,6 +283,8 @@ pub struct SettingsChange {
     pub save_wittyinfo: Option<bool>,
     /// See [`Settings::lyrics_online`].
     pub lyrics_online: Option<bool>,
+    /// See [`Settings::find_credits`].
+    pub find_credits: Option<bool>,
     /// See [`Settings::no_poster`]: `frame`, `title` or `none`.
     pub no_poster: Option<String>,
     /// See [`Settings::offline_cache_gb`]: 1 to 100000.
@@ -362,6 +368,7 @@ impl Settings {
             save_metadata: get(c, SAVE_METADATA)?.is_none_or(|v| v == "1"),
             save_wittyinfo: get(c, SAVE_WITTYINFO)?.is_none_or(|v| v == "1"),
             lyrics_online: get(c, LYRICS_ONLINE)?.is_some_and(|v| v == "1"),
+            find_credits: get(c, FIND_CREDITS)?.is_none_or(|v| v == "1"),
             no_poster: match get(c, NO_POSTER)?.as_deref() {
                 Some("title") => "title",
                 Some("none") => "none",
@@ -617,6 +624,9 @@ impl Core {
             }
             if let Some(on) = change.lyrics_online {
                 set(tx, LYRICS_ONLINE, one(on))?;
+            }
+            if let Some(on) = change.find_credits {
+                set(tx, FIND_CREDITS, one(on))?;
             }
             if let Some(what) = change.no_poster {
                 if !matches!(what.as_str(), "frame" | "title" | "none") {

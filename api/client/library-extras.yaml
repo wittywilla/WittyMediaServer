@@ -15,6 +15,40 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ListingStatus' }
         default: { $ref: '#/components/responses/Problem' }
+  /items/{itemId}/watch-offers:
+    get:
+      operationId: getWatchOffers
+      tags: [libraries]
+      summary: 'Where a title can be watched: its copies here, and the services that have it.'
+      description: 'An episode or a season answers for its show. The services are asked only when the owner turned listings on; what is here is answered either way.'
+      x-witty-auth: user
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+        - { name: region, in: query, schema: { type: string, maxLength: 2 }, description: 'Two letters. Left out, the region of the listings.' }
+      responses:
+        '200':
+          description: Where it can be watched.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchOffers' }
+        default: { $ref: '#/components/responses/Problem' }
+  /listings/offers:
+    get:
+      operationId: findWatchOffers
+      tags: [libraries]
+      summary: 'Where a title that may not be here can be watched, by its TMDB number.'
+      x-witty-auth: user
+      parameters:
+        - { name: tmdbId, in: query, required: true, schema: { type: string, maxLength: 10 } }
+        - { name: show, in: query, schema: { type: boolean }, description: 'The number is a show''s. Left out, a film''s.' }
+        - { name: region, in: query, schema: { type: string, maxLength: 2 }, description: 'Two letters. Left out, the region of the listings.' }
+      responses:
+        '200':
+          description: Where it can be watched.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchOffers' }
+        default: { $ref: '#/components/responses/Problem' }
   /listings/settings:
     put:
       operationId: setListings
@@ -843,6 +877,52 @@ components:
         key: { type: string }
         name: { type: string }
         titles: { type: integer, format: int64 }
+    WatchOffers:
+      type: object
+      required: [region, groups]
+      properties:
+        here: { $ref: '#/components/schemas/WatchHere' }
+        region: { type: string, description: 'The region that was asked about, two letters.' }
+        groups: { type: array, items: { $ref: '#/components/schemas/WatchGroup' }, description: 'What someone may already pay for first, then free, with adverts, to rent and to buy.' }
+        link: { type: string, description: 'The page that lists the offers, to open in a browser.' }
+        credit: { type: string, description: 'The credit the source asks for. Show it wherever the offers are.' }
+        reason: { $ref: '#/components/schemas/WatchReason' }
+    WatchReason:
+      type: string
+      description: 'Why there are no offers: the owner has listings off, there is no key for the service, the title isn''t matched, or the service couldn''t be asked now.'
+      enum: ['off', noKey, notMatched, unavailable]
+    WatchHere:
+      type: object
+      required: [itemId, title, copies]
+      properties:
+        itemId: { type: string, description: 'The film, or the show.' }
+        title: { type: string }
+        quality: { type: string, description: 'The best of the copies, such as 1080p or Blu-ray.' }
+        copies: { type: array, items: { $ref: '#/components/schemas/WatchCopy' } }
+    WatchCopy:
+      type: object
+      required: [itemId, sizeBytes]
+      properties:
+        itemId: { type: string }
+        label: { type: string }
+        quality: { type: string }
+        sizeBytes: { type: integer, format: int64 }
+    WatchGroup:
+      type: object
+      required: [kind, services]
+      properties:
+        kind: { $ref: '#/components/schemas/WatchKind' }
+        services: { type: array, items: { $ref: '#/components/schemas/WatchService' } }
+    WatchKind:
+      type: string
+      enum: [subscription, free, ads, rent, buy]
+    WatchService:
+      type: object
+      required: [key, name]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        logo: { type: string, description: 'Its logo at the source.' }
     ListingStatus:
       type: object
       required: [enabled, region, accepted, statements, services]

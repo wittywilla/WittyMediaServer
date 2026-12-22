@@ -719,8 +719,7 @@ async fn episodes_of_a_season_are_listened_to_and_what_they_share_is_kept_once()
     let lib = w.library.clone();
     assert_eq!(lib.shows_to_listen(id).await.unwrap(), vec![100]);
     assert_eq!(lib.listenable(100, None).await.unwrap(), (2, 1));
-    let run =
-        wms_library::Listening { stop: Arc::new(std::sync::atomic::AtomicBool::new(false)), busy: Arc::new(|| false) };
+    let run = wms_library::Listening { stop: Arc::new(|| false), busy: Arc::new(|| false) };
     let heard = lib.find_intros(100, None, script, &run, &|| {}).await.unwrap();
     assert_eq!((heard.episodes, heard.intros), (2, 2));
     let rows = w.rows("SELECT item_id, kind, source, start_ms / 1000 FROM markers ORDER BY item_id").await;

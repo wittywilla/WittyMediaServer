@@ -1054,6 +1054,16 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["listings", "status"])?, None::<&()>).await
     }
 
+    /// Where a title can be watched: its copies here, and the services that have it.
+    pub async fn get_watch_offers(&self, item_id: &str, query: &GetWatchOffersQuery) -> Result<WatchOffers, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "watch-offers"])?, query)?, None::<&()>).await
+    }
+
+    /// Where a title that may not be here can be watched, by its TMDB number.
+    pub async fn find_watch_offers(&self, query: &FindWatchOffersQuery) -> Result<WatchOffers, Error> {
+        self.send(Method::GET, with_query(path(&["listings", "offers"])?, query)?, None::<&()>).await
+    }
+
     /// Turn streaming listings on or off, or change the region.
     pub async fn set_listings(&self, body: &ListingChoice) -> Result<ListingStatus, Error> {
         self.send(Method::PUT, path(&["listings", "settings"])?, Some(body)).await
@@ -1963,9 +1973,56 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["items", item_id, "canvas"])?, Some(body)).await
     }
 
-    /// Remove the canvas cut here for a title. A file beside the media is never removed.
+    /// Remove the canvas this server keeps for a title, made or uploaded.
     pub async fn delete_canvas(&self, item_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["items", item_id, "canvas"])?, None::<&()>).await
+    }
+
+    /// Give a title a canvas of your own, an MP4 or WebM of at most 30 MB and 60 seconds.
+    pub async fn upload_canvas(&self, item_id: &str, content_type: &str, body: bytes::Bytes) -> Result<Canvas, Error> {
+        self.upload(Method::PUT, path(&["items", item_id, "canvas"])?, content_type, body).await
+    }
+
+    /// Cut a canvas from a video that is sent, as a task that can be watched and cancelled.
+    pub async fn cut_canvas_from_upload(
+        &self,
+        item_id: &str,
+        query: &CutCanvasFromUploadQuery,
+        content_type: &str,
+        body: bytes::Bytes,
+    ) -> Result<Task, Error> {
+        self.upload(
+            Method::POST,
+            with_query(path(&["items", item_id, "canvas", "source"])?, query)?,
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    /// Set the part of a title's canvas that loops.
+    pub async fn set_canvas_loop(&self, item_id: &str, body: &CanvasLoop) -> Result<Canvas, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "canvas", "loop"])?, Some(body)).await
+    }
+
+    /// Loop all of a title's canvas again.
+    pub async fn clear_canvas_loop(&self, item_id: &str) -> Result<Canvas, Error> {
+        self.send(Method::DELETE, path(&["items", item_id, "canvas", "loop"])?, None::<&()>).await
+    }
+
+    /// Where a title's intro, recap, credits, adverts and other marked parts are.
+    pub async fn get_markers(&self, item_id: &str) -> Result<ItemMarkers, Error> {
+        self.send(Method::GET, path(&["items", item_id, "markers"])?, None::<&()>).await
+    }
+
+    /// Mark a title's parts by hand, in place of what was set by hand before.
+    pub async fn set_markers(&self, item_id: &str, body: &MarkersEdit) -> Result<ItemMarkers, Error> {
+        self.send(Method::PUT, path(&["items", item_id, "markers"])?, Some(body)).await
+    }
+
+    /// Forget what was marked by hand, so the title's other sources speak again.
+    pub async fn reset_markers(&self, item_id: &str) -> Result<ItemMarkers, Error> {
+        self.send(Method::DELETE, path(&["items", item_id, "markers"])?, None::<&()>).await
     }
 
     /// The canvas clip, in pieces when a Range header asks for them.

@@ -628,7 +628,7 @@ mod tests {
     }
 
     #[test]
-    fn kodi_actors_and_crew() {
+    fn actors_and_crew_of_an_nfo() {
         let p = people(
             "<actor><name>Ana Lima</name><role>Mara</role><role>Mara's twin</role><order>2</order><tmdbid>77</tmdbid></actor>\
              <actor><name>Bo Reed</name><type>Director</type></actor>\

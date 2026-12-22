@@ -1349,6 +1349,11 @@ async fn what_is_written_beside_the_media_is_on_until_it_is_turned_off() {
     assert!(now.save_metadata && !now.save_wittyinfo);
     assert!(!owner.get_settings().await.unwrap().save_wittyinfo, "kept");
     assert!(!server.core.settings().await.unwrap().writes_wittyinfo());
+    // So is listening to new episodes after a scan.
+    assert!(now.find_credits);
+    let quiet = SettingsChange { find_credits: Some(false), ..Default::default() };
+    assert!(!owner.change_settings(&quiet).await.unwrap().find_credits);
+    assert!(!owner.get_settings().await.unwrap().find_credits, "kept");
 }
 
 fn at(path: &std::path::Path) -> ListFolderQuery {

@@ -5,15 +5,11 @@
 //! for it by id finds nothing.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use wms_core::{Columns, Limits, Refused, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, ToSql, params_from_iter, types::Value};
 
-use wms_scan::music::{MAX_CANVAS_SIDECAR, canvas_candidates};
-
-use crate::describe::run::show_dir_of;
 use crate::{Error, Library};
 
 /// What an item is.
@@ -750,55 +746,6 @@ impl Library {
                 Ok(inside.then_some(path))
             })
             .await
-    }
-
-    /// The canvas lying beside the media of a title the viewer may see (LIB-104): the first of the usual names that is
-    /// a file, no bigger than a canvas may be, and inside the library's folders as the disk has them now.
-    pub async fn canvas_beside(&self, viewer: &Viewer, id: i64) -> Result<Option<PathBuf>, Error> {
-        let viewer = viewer.clone();
-        let found = self
-            .db
-            .read(move |c| {
-                let item = get(c, &viewer, id)?;
-                let media: Option<String> = c
-                    .query_row(
-                        "SELECT path FROM media_files WHERE item_id = ?1 AND missing = 0 ORDER BY part LIMIT 1",
-                        [id],
-                        |r| r.get(0),
-                    )
-                    .optional()?;
-                let Some(media) = media else { return Ok::<_, Error>(None) };
-                let mut roots: Vec<PathBuf> = Vec::new();
-                let mut q = c.prepare("SELECT path FROM library_folders WHERE library_id = ?1")?;
-                for r in q.query_map([item.library_id], |r| r.get::<_, String>(0))? {
-                    roots.push(PathBuf::from(r?));
-                }
-                // An episode may also have its show's.
-                let show: Option<(i64, String)> = c
-                    .query_row(
-                        "SELECT s.id, s.key FROM items e JOIN items p ON p.id = e.parent_id
-                         JOIN items s ON s.id = p.parent_id WHERE e.id = ?1 AND e.kind = 'episode'",
-                        [id],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )
-                    .optional()?;
-                let show_dir = match show {
-                    Some((show, key)) => show_dir_of(c, show, &key, &roots)?,
-                    None => None,
-                };
-                Ok(Some((PathBuf::from(media), show_dir, roots)))
-            })
-            .await?;
-        let Some((media, show_dir, roots)) = found else { return Ok(None) };
-        let looked = tokio::task::spawn_blocking(move || {
-            let roots: Vec<PathBuf> = roots.iter().filter_map(|r| std::fs::canonicalize(r).ok()).collect();
-            canvas_candidates(&media, media.is_dir(), show_dir.as_deref()).into_iter().find(|path| {
-                *path != media
-                    && std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_CANVAS_SIDECAR)
-                    && std::fs::canonicalize(path).is_ok_and(|real| roots.iter().any(|r| real.starts_with(r)))
-            })
-        });
-        Ok(looked.await.ok().flatten())
     }
 
     /// A picture of a title the viewer may see, by role (`poster`, `backdrop`, `logo` or `thumbnail`). A backdrop

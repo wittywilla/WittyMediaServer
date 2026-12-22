@@ -67,7 +67,7 @@
 .lk-mini { inline-size: 40%; block-size: 40%; border-radius: var(--r-xs); box-shadow: 0 var(--sp-1) var(--sp-2) var(--scrim); }
 .lk-back[data-look="glow"] .lk-behind { display: block; background: radial-gradient(circle at 50% 45%, var(--accent), transparent 72%); opacity: .55; }
 .lk-back[data-look="blur"] .lk-behind, .lk-back[data-look="cover"] .lk-behind { display: block; background: var(--scrim); opacity: .45; }
-.lk-back[data-look="blur"] .lk-fill { transform: scale(1.6); }
+.lk-back[data-look="blur"] .lk-fill { transform: scale(1.6); filter: blur(.3rem); } /* design-ok: a still tile the size of a thumb, drawn once */
 /* A video: a darker plate with a play mark. */
 .lk-back[data-look="canvas"] .lk-behind, .lk-place[data-look="behind"] .lk-behind, .lk-place[data-look="both"] .lk-behind { display: block; background: linear-gradient(135deg, var(--bg-4), var(--bg-2)); }
 .lk-back[data-look="canvas"] .lk-extra, .lk-place .lk-extra, .lk-vizart[data-look="canvas"] .lk-extra { display: block; inline-size: 18%; block-size: 22%; background: var(--fg); clip-path: polygon(0 0, 100% 50%, 0 100%); }

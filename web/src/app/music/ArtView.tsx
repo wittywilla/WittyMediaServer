@@ -46,8 +46,10 @@ export function useArtColour(url: string) {
   return colour
 }
 
-export function ArtView({ src, look, playing, title, graph, canvas }: {
+export function ArtView({ src, look, playing, title, graph, canvas, songKey }: {
   src: string; look: Look; playing: boolean; title: string; graph: Graph | null
+  /** Which song this is: a change of it slides the record in and out, also between songs with one cover. */
+  songKey?: string
   /** A canvas in the cover's place. */
   canvas?: ReactNode
 }) {
@@ -82,17 +84,19 @@ export function ArtView({ src, look, playing, title, graph, canvas }: {
   const parts = ART_PARTS[look.art]
   const slides = !!parts?.sleeve && !still
   const [started, setStarted] = useState(playing)
-  const [seated, setSeated] = useState(src)
+  const song = songKey ?? src
+  const [seated, setSeated] = useState({ song, src })
   useEffect(() => { if (playing) setStarted(true) }, [playing])
   useEffect(() => {
-    if (seated === src) return
-    if (!slides) { setSeated(src); return }
-    const timer = window.setTimeout(() => setSeated(src), 420)
+    if (seated.song === song && seated.src === src) return
+    // The same song with another picture (it came late), or no slide at all: change in place.
+    if (!slides || seated.song === song) { setSeated({ song, src }); return }
+    const timer = window.setTimeout(() => setSeated({ song, src }), 420)
     return () => window.clearTimeout(timer)
-  }, [src, seated, slides])
+  }, [song, src, seated, slides])
   if (parts) {
-    const shown = slides ? seated : src
-    const out = !slides || (started && seated === src)
+    const shown = slides ? seated.src : src
+    const out = !slides || (started && seated.song === song)
     const sizes = { '--ar-out': parts.out, '--ar-size': parts.size, '--ar-label': parts.label, '--ar-hole': parts.hole, '--ar-turn': parts.turn + 's' } as CSSProperties
     const onPlatter = parts.sleeve ? <Cover className="mu-art" src={shown || undefined} /> : canvas ?? <Cover className="mu-art" src={src || undefined} />
     return (

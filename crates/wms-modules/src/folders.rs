@@ -5,10 +5,10 @@
 //! much room there is where a folder setting points (`getFolderSpace`), and which folders a module may be given to
 //! write to. Only names, sizes and times are read, never what is in a file.
 
-use crate::{Inner, data::Failed, host::Call, native::apart};
+use crate::{Inner, LibraryFolders, data::Failed, host::Call, native::apart};
 use serde_json::Value;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::Metadata,
     path::{Path, PathBuf},
 };
@@ -16,6 +16,7 @@ use witty_api::{
     Problem,
     host::{Drive, Folder, FolderAccess, FolderEntry, FolderSpace, ListFolderParams, Place, Places},
 };
+use witty_manifest::Manifest;
 
 /// The most of a folder that is read: past this the rest is left out, so a folder of millions of files doesn't fill
 /// the memory.
@@ -354,6 +355,29 @@ fn not_to_read(path: &str, own: &[String]) -> Option<&'static str> {
     })
 }
 
+/// The folder under the server's own where the libraries modules hold have theirs.
+pub(crate) const LIBRARY_STORAGE: &str = "library-storage";
+
+/// A library's folder as the disk has it now, links followed, when a module may be let into it: never the server's own
+/// folder, one inside it, or one that has it inside. Only the libraries' own storage there is a library's.
+pub(crate) fn library_folder(folder: &Path, own: &Path) -> Option<PathBuf> {
+    let real = dunce::canonicalize(folder).ok()?;
+    let storage = dunce::canonicalize(own.join(LIBRARY_STORAGE));
+    if storage.is_ok_and(|s| real != s && real.starts_with(&s)) {
+        return Some(real);
+    }
+    not_to_read(&real.to_string_lossy(), &[own.to_string_lossy().into_owned()]).is_none().then_some(real)
+}
+
+/// The folders of the libraries a module is for: those of a kind it scans or brings, and those it holds. A module that
+/// names no kind is for none but its own.
+fn opened(all: Vec<LibraryFolders>, kinds: &BTreeSet<String>, held: &BTreeSet<i64>, own: &Path) -> Vec<PathBuf> {
+    let its = all.into_iter().filter(|l| kinds.contains(&l.kind) || held.contains(&l.id));
+    let found: BTreeSet<PathBuf> =
+        its.flat_map(|l| l.folders).filter_map(|f| library_folder(Path::new(&f), own)).collect();
+    found.into_iter().collect()
+}
+
 /// What a module may do with the folder of a setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Access {
@@ -372,6 +396,8 @@ pub(crate) fn access(schema: &Value, key: &str) -> Option<Access> {
 pub(crate) struct Picked {
     pub(crate) read: Vec<PathBuf>,
     pub(crate) write: Vec<PathBuf>,
+    /// Not picked: the folders of the libraries the module is for, which a helper granted `media.read.direct` reads.
+    pub(crate) libraries: Vec<PathBuf>,
 }
 
 impl crate::Modules {
@@ -437,6 +463,28 @@ fn for_admins(c: &Call) -> Result<(), Problem> {
 }
 
 impl Inner {
+    /// The server's own folder, with its database and keys in it.
+    pub(crate) fn own_folder(&self) -> PathBuf {
+        self.root.parent().unwrap_or(&self.root).to_path_buf()
+    }
+
+    /// The folders a helper of this module that was granted `media.read.direct` may read, and nothing else of the
+    /// libraries: those of the libraries the module is for.
+    pub(crate) async fn opened_libraries(&self, module: &str, m: &Manifest) -> Result<Vec<PathBuf>, Problem> {
+        let all = self.server().await?.library_folders().await?;
+        let id = module.to_owned();
+        let held = self.db.read(move |c| {
+            let mut q = c.prepare_cached("SELECT library FROM module_libraries WHERE module = ?1")?;
+            let held = q.query_map([id], |r| r.get::<_, i64>(0))?.collect::<Result<BTreeSet<_>, _>>()?;
+            Ok::<_, Failed>(held)
+        });
+        let held = held.await?;
+        let scanned = m.extends.scan.iter().flat_map(|s| s.library_kinds.iter());
+        let kinds = scanned.chain(m.declares.library_kinds.iter().map(|k| &k.id)).cloned().collect();
+        let own = self.own_folder();
+        apart(move || opened(all, &kinds, &held, &own)).await
+    }
+
     /// `listPlaces`.
     pub(crate) async fn list_places(&self, c: &Call) -> Result<Places, Problem> {
         for_admins(c)?;
@@ -485,7 +533,7 @@ impl Inner {
             return Ok(());
         }
         let libraries = match folders.iter().any(|(_, _, write)| *write) {
-            true => self.server().await?.library_folders().await?,
+            true => self.server().await?.library_folders().await?.into_iter().flat_map(|l| l.folders).collect(),
             false => Vec::new(),
         };
         let own = self.root.parent().map(|p| p.to_string_lossy().into_owned()).into_iter().collect::<Vec<_>>();
@@ -519,6 +567,46 @@ impl Inner {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_helper_opens_only_the_libraries_its_module_is_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| {
+            let folder = dir.path().join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            dunce::canonicalize(folder).unwrap()
+        };
+        let own = at("server");
+        let (discs, films, mine) = (at("discs"), at("films"), at("server/library-storage/one"));
+        let library = |id, kind: &str, folder: &Path| LibraryFolders {
+            id,
+            kind: kind.into(),
+            folders: vec![folder.to_string_lossy().into_owned()],
+        };
+        let all = || {
+            vec![
+                library(1, "discs", &discs),
+                library(2, "movies", &films),
+                library(3, "music", &mine),
+                // An administrator's mistake never opens the server's own folder, nor what has it inside.
+                library(4, "discs", &own),
+                library(5, "discs", dir.path()),
+                library(6, "discs", &at("server/config")),
+                library(7, "discs", &at("server/library-storage")),
+                library(8, "discs", Path::new("/not/there")),
+            ]
+        };
+        let kinds = |k: &[&str]| k.iter().map(|k| (*k).to_owned()).collect::<BTreeSet<_>>();
+        assert_eq!(opened(all(), &kinds(&["discs"]), &BTreeSet::new(), &own), [discs.clone()]);
+        assert_eq!(opened(all(), &kinds(&[]), &BTreeSet::from([3]), &own), [mine.clone()]);
+        assert!(opened(all(), &kinds(&[]), &BTreeSet::new(), &own).is_empty(), "no kind is none, not all");
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::os::unix::fs::symlink(&own, &link).unwrap();
+            assert!(opened(vec![library(9, "discs", &link)], &kinds(&["discs"]), &BTreeSet::new(), &own).is_empty());
+        }
+    }
 
     fn asked(path: &Path) -> ListFolderParams {
         ListFolderParams { path: path.to_string_lossy().into_owned(), ..Default::default() }

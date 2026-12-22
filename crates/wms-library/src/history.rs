@@ -3,7 +3,7 @@
 
 //! What an account watched, day by day: for itself, and for whoever looks after a child's or a guest's.
 
-use wms_core::Viewer;
+use wms_core::{Feature, Viewer};
 use wms_db::rusqlite::{Connection, params_from_iter, types::Value};
 
 use crate::activity::{LOGGED, SHOW_OF, day_number};
@@ -107,6 +107,7 @@ pub(crate) fn clear(c: &Connection, account: i64) -> Result<(), Error> {
 impl Library {
     /// What the viewer watched, the newest day first.
     pub async fn watch_history(&self, viewer: &Viewer, query: HistoryQuery) -> Result<History, Error> {
+        viewer.may(Feature::Activity)?;
         let viewer = viewer.clone();
         self.db.read(move |c| history(c, &viewer, viewer.account.id, &query)).await
     }

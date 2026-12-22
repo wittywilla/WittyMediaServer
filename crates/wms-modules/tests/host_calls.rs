@@ -943,3 +943,29 @@ async fn statistics_and_limits_are_told_only_to_who_may_know() {
     assert_eq!(code(h.items_allowed(&items(2, vec!["1".into(); 501])).await), "WM3002");
     m.stop().await;
 }
+
+/// The file every command of the module `pics` took.
+struct Sent(std::path::PathBuf);
+
+impl wms_modules::UploadReader for Sent {
+    fn open_for_module(&self, module: &str, id: &str) -> Option<(std::fs::File, wms_modules::UploadMeta)> {
+        let meta = wms_modules::UploadMeta { name: "a.png".into(), content_type: "image/png".into(), size: 4 };
+        (module == "pics" && id == "one").then(|| Some((std::fs::File::open(&self.0).ok()?, meta))).flatten()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_module_a_file_was_sent_to_reads_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let file = dir.path().join("sent");
+    std::fs::write(&file, b"abcd").unwrap();
+    m.uploads(Arc::new(Sent(file)));
+    let pics = on(&m, dir.path(), &manifest("pics", &[], json!({})), &[]).await;
+    let other = on(&m, dir.path(), &manifest("other", &[], json!({})), &[]).await;
+    let got = pics.read_upload("one", Default::default()).await.unwrap();
+    assert_eq!(to_bytes(got.into_body(), 100).await.unwrap(), b"abcd".as_slice());
+    assert_eq!(code(other.read_upload("one", Default::default()).await), "WM4001", "another module's");
+    assert_eq!(code(pics.read_upload("two", Default::default()).await), "WM4001", "an id nobody has");
+    m.stop().await;
+}

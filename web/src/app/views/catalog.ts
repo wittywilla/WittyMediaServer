@@ -41,12 +41,14 @@ export async function playFor(http: Http, item: string, resume: boolean, kind?: 
     const modules = anyPlayers(list) || !!list?.modules.some((m) => m.readers.length > 0)
     if (!special && !modules && !isRead(known) && !ownPage(item, known)) return own
     // A chapter, album or clip says which it is only together with its library.
-    const got = !known || (special && ['album', 'track', 'video'].includes(known)) ? await getItem(http, item) : undefined
+    // With players about, the title itself says whose it is (module, moduleKind); one that can't be read keeps its kind.
+    const must = !known || (special && ['album', 'track', 'video'].includes(known))
+    const got = must ? await getItem(http, item) : anyPlayers(list) ? await getItem(http, item).catch(() => undefined) : undefined
     known ||= got?.kind
     const page = ownPage(item, known, got && (got.libraryKind ?? libraries.find((l) => String(l.id) === got.libraryId)?.type), got?.runtimeMs)
     if (page) return page
     if (isRead(known)) return await openBook(http, item, resume)
-    const target = playTarget(list, known)
+    const target = playTarget(list, known, got)
     return target ? viewPath(target.module, target.view, { item }) : own
   } catch (e) {
     // A book has no player to fall back to: the person is told why it didn't open.

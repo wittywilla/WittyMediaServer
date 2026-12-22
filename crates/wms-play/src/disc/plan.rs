@@ -303,6 +303,8 @@ mod tests {
             default: false,
             forced: false,
             accessibility: false,
+            hearing_impaired: false,
+            commentary: false,
             video: Some(VideoFacts {
                 height,
                 width: 720,

@@ -24,6 +24,8 @@ quick-xml.workspace = true
 sha1.workspace = true
 sha2.workspace = true
 flate2.workspace = true
+# Only a picture's header, to tell a poster from a contact sheet.
+image.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

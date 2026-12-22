@@ -193,7 +193,8 @@ impl App {
                 song = Some(side_out(s));
                 sync_ms = link.sync_ms;
             }
-            videos.push(api::MusicVideoCard { video: side_out(video), song, sync_ms });
+            let song_id = song.as_ref().map(|s: &api::MusicLinkSide| s.id.clone());
+            videos.push(api::MusicVideoCard { video: side_out(video), song, song_id, sync_ms });
         }
         Ok(api::MusicVideoList { videos, more })
     }

@@ -1432,7 +1432,13 @@ impl Modules {
         {
             return Err(Error::Invalid(Refusal::Fork.words().into()));
         }
-        let folders = self.picked(row).await?;
+        let mut folders = self.picked(row).await?;
+        if row.grants.iter().any(|g| g == crate::DIRECT) && self.0.server.get().is_some() {
+            match self.0.opened_libraries(&row.id, &self.manifest(&row.id, &row.version)?).await {
+                Ok(found) => folders.libraries = found,
+                Err(error) => tracing::warn!(module = row.id, %error, "the libraries' folders couldn't be read"),
+            }
+        }
         let now = self.build(row, &folders)?;
         if let Err(e) = self.move_data(row, &now).await {
             now.stop().await;

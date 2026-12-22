@@ -27,6 +27,7 @@ fn feature(f: core::Feature) -> LimitFeature {
         core::Feature::Away => LimitFeature::Away,
         core::Feature::EditProfile => LimitFeature::EditProfile,
         core::Feature::EditLayout => LimitFeature::EditLayout,
+        core::Feature::Activity => LimitFeature::Activity,
     }
 }
 
@@ -119,6 +120,7 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
             LimitFeature::Away => core::Feature::Away,
             LimitFeature::EditProfile => core::Feature::EditProfile,
             LimitFeature::EditLayout => core::Feature::EditLayout,
+            LimitFeature::Activity => core::Feature::Activity,
             LimitFeature::Unknown => {
                 return Err(Invalid::new(&format!("/off/{i}"), "isn't something that can be turned off").into());
             }

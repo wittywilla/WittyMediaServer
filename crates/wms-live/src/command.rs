@@ -496,6 +496,8 @@ mod tests {
             default: true,
             forced: false,
             accessibility: false,
+            hearing_impaired: false,
+            commentary: false,
             video: Some(v),
             audio: None,
             filename: None,

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { t } from '../../i18n'
 import { IconBack } from '../../icons'
+import { toast } from '../../ui/Toast'
 import { isBackKey } from '../../ui/spatial'
 import type { ViewList } from '../api/client.generated'
 import { useSession } from '../session'
@@ -27,7 +28,7 @@ import { why } from '../words'
 import { controlOfKey, isPlayerView, paramsFromSearch, problemOf } from './bridge'
 import { loadViews } from './catalog'
 import { giveResult, OPENER, openDialogs, openViewDialog } from './open'
-import { ViewFrame, type ViewControl, handedBack } from './ViewFrame'
+import { mayClose, ViewFrame, type ViewControl, handedBack } from './ViewFrame'
 import './views.css'
 
 const MARK = 'wittyView'
@@ -87,14 +88,16 @@ export default function ViewRoute() {
     if (!marked(window.history.state)) hold()
     let asking = false
     const pop = async () => {
-      if (leaving.current || asking || marked(window.history.state)) return
+      if (leaving.current || marked(window.history.state)) return
+      // Back again while the view is still asked: the entry is kept, and the first Back decides.
+      if (asking) { hold(); return }
       asking = true
       const handled = await (control.current?.back() ?? Promise.resolve(false))
+      // Held again while the view stops, so that another Back can't take the page from under it.
+      if (!marked(window.history.state)) hold()
+      const close = !handled && await mayClose(control)
       asking = false
-      if (handled) { hold(); return }
-      leaving.current = true
-      if ((window.history.state?.idx ?? 0) > 0) nav(-1)
-      else nav('/', { replace: true })
+      if (close) leave()
     }
     window.addEventListener('popstate', pop)
     return () => {
@@ -102,7 +105,7 @@ export default function ViewRoute() {
       // Gone some other way (a link, the view's navigate): the entry goes with it when it is still on top.
       if (!leaving.current && marked(window.history.state)) { leaving.current = true; window.history.back() }
     }
-  }, [ready, key, nav])
+  }, [ready, key, nav, leave])
 
   // Whoever opened it hears nothing more: it went without giving anything.
   useEffect(() => () => giveResult(opener, undefined), [opener])
@@ -138,6 +141,7 @@ export default function ViewRoute() {
       e.stopPropagation()
       const target: EventTarget = (e.target as Node | null)?.isConnected ? e.target as EventTarget : document
       void (control.current?.control(asked) ?? Promise.resolve(false)).then((handled) => {
+        if (handled === 'refused') { toast(t('This view can’t do that yet.'), { tone: 'warn' }); return }
         if (handled) {
           if (asked.action === 'play') playing = true
           else if (asked.action === 'pause' || asked.action === 'stop') playing = false

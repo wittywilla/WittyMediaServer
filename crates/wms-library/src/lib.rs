@@ -7,6 +7,7 @@
 
 mod activity;
 mod album_extras;
+mod album_lookups;
 mod among;
 mod artist_facts;
 mod beside;
@@ -40,9 +41,12 @@ mod module_describe;
 mod modules;
 mod music_files;
 mod music_links;
+mod neighbours;
 mod next;
 mod options;
+mod originals;
 mod people;
+mod photos;
 mod playing;
 mod progress;
 mod queue;
@@ -100,7 +104,7 @@ pub use disc_titles::{DiscTitle, DiscTitleInput, MOST_TITLE_NUMBER, MOST_TITLES}
 pub use events::{ChangedItem, ItemChange, LibraryEvent};
 pub use facets::{Facet, Facets, ShelfCard, Shelves};
 pub use figures::{Amount, Duplicate, Duplicates, Figures, LibraryFigures};
-pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldSort, Watched};
+pub use for_modules::{Asked, Edit, Entry, ListsOf, Marks, Told, ToldFacet, ToldSort, Watched};
 pub use genres::Genre;
 pub use history::{History, HistoryQuery, WatchedEntry};
 pub use items::{Item, ItemKind, Page, Query, Size, Sort};
@@ -115,6 +119,7 @@ pub use module_describe::{Description, ToDescribe};
 pub use modules::ItemModules;
 pub use music_files::{Extra, ExtraKind, ExtraOpened, Loudness, PictureData, song_cover};
 pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
+pub use neighbours::{NeighbourOrder, NeighbourPlace};
 pub use options::LibrarySwitches;
 pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle};
 pub use playing::{MediaFile, SideFile};
@@ -283,6 +288,8 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0021_photos.sql"),
     include_str!("../migrations/0022_disc_titles.sql"),
     include_str!("../migrations/0023_bookmarks.sql"),
+    include_str!("../migrations/0024_album_lookups.sql"),
+    include_str!("../migrations/0025_module_routes.sql"),
 ];
 
 /// Seconds since 1970.

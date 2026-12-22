@@ -576,7 +576,7 @@ pub(crate) fn save(c: &Connection, library: i64, d: &Draft, run: &Run, now: i64)
         }
     };
     if d.reidentify && changed {
-        c.execute("UPDATE items SET identified_by = NULL, play_route = NULL WHERE id = ?1", [id])?;
+        c.execute("UPDATE items SET identified_by = NULL, play_route = NULL, route_by = NULL, described_by = NULL WHERE id = ?1", [id])?;
     }
     if !d.files.is_empty() {
         let keep: Vec<&str> = d.files.iter().map(|f| f.path.as_str()).collect();

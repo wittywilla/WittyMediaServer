@@ -239,7 +239,7 @@ components:
         ms: { type: integer, format: int64, description: 'Milliseconds since 1970-01-01 UTC, read when the answer was made.' }
     ServerInfo:
       type: object
-      required: [product, name, nameParts, mark, id, api, setupRequired, uiLanguage]
+      required: [product, name, nameParts, mark, id, api, setupRequired, uiLanguage, features]
       properties:
         product: { type: string, description: Always WittyMediaServer. }
         name: { type: string, description: The name its owner gave it. }
@@ -255,6 +255,14 @@ components:
         openUnencrypted: { type: boolean, description: 'True while the server lets the internet in without encryption, for its administrators to see on every page. Left out otherwise, and for everyone else.' }
         uiLanguage: { type: string, description: 'The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device''s own.' }
         afterUpdate: { type: boolean, description: 'True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise.' }
+        features:
+          type: array
+          items: { type: string }
+          description: >-
+            What this server can do right now, so an app can hide the rest: liveTv, recordings, games, downloads,
+            sharing, watchParties, remote, karaoke, lyrics and midi. A name an app doesn't know is ignored. It says
+            nothing about what one profile may do (getMyLimits). Empty until the server is set up, and while only
+            administrators can use it.
     EventKind:
       type: string
       description: >-

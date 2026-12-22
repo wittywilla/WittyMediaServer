@@ -5,3 +5,19 @@
    or html[data-experience="classicSatellite"] where the theme engine sets it. Its menu style is .app[data-nav-style], its finishes
    html[data-fx-*], html[data-card-set], html[data-type], html[data-focus-style] (finish.css answers those for every look:
    put here only what the data cannot say). Tokens only (scripts/design-check.py); logical properties; no blur in lists. */
+
+/* ---- every heading of a row carries the orange rule, on the pages the app draws itself too (a library's shelves,
+   collections): only the server-drawn pages had it. Heading to its row 12, as everywhere. ---- */
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) .hub-head:not([data-heading]) { border-block-end: 2px solid var(--accent); padding-block-end: var(--sp-1); }
+
+/* ---- cards are bevelled tiles: the look's ring ran round the picture and its two lines with the words touching it.
+   The tile has a ground (lit from above), the words have 8 of room, and the tile under the pointer or the focus
+   wears the orange ring. ---- */
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card { background: linear-gradient(180deg, var(--bg-3), var(--bg-2)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 18%, transparent), 0 0 0 1px var(--border-strong); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) .sdui-grid > .sdui-item > .card { block-size: 100%; }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card .poster { border-end-start-radius: 0; border-end-end-radius: 0; box-shadow: none; }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { padding-inline: var(--sp-2); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .sub { padding-inline: var(--sp-2); padding-block-end: var(--sp-2); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title:last-child { padding-block-end: var(--sp-2); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--on-image) 18%, transparent), 0 0 0 2px var(--focus); }
+.app[data-experience="classicSatellite"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card:is(:hover, :focus-visible) > .title { color: var(--accent-text); }

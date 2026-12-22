@@ -225,6 +225,13 @@ async fn a_theme_is_changed_in_place_by_its_owner_or_an_administrator() {
     let (status, _, file) = p.robin.send("GET", "/themes/dusk/file?name=notes.txt", "", Vec::new()).await;
     assert_eq!((status, file.as_ref()), (200, &b"Made for a test."[..]), "what came with it stays");
 
+    // The size of its writing changes with it, and stays when it isn't said.
+    let (status, said) = p.owner.json("PATCH", &everyones, json!({ "theme": {}, "scale": 1.25 })).await;
+    assert_eq!((status, said["scale"].as_f64()), (200, Some(1.25)), "{said}");
+    let (_, said) = p.owner.json("PATCH", &everyones, change.clone()).await;
+    assert_eq!(said["scale"].as_f64(), Some(1.25));
+    assert!(p.owner.json("PATCH", &everyones, json!({ "theme": {}, "scale": 3 })).await.0 >= 400);
+
     // What isn't a theme changes nothing.
     for wrong in [json!({ "id": "other" }), json!({ "seeds": { "bg": "red" } }), json!({ "radius": 900 })] {
         assert_eq!(p.owner.json("PATCH", &everyones, json!({ "theme": wrong })).await.0, 422, "{wrong}");

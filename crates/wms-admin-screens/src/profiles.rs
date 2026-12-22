@@ -48,7 +48,7 @@ const AGES: [(Option<i32>, &str); 6] = [
 ];
 
 /// What a profile can be kept from doing: its name in the contract, what it is called, and what it does.
-pub(crate) const FEATURES: [(&str, &str, &str); 10] = [
+pub(crate) const FEATURES: [(&str, &str, &str); 11] = [
     ("games", "Games", "Play games here or on a game PC. Off hides game libraries too."),
     ("recordings", "Recording Live TV", "Record programmes and keep recording rules."),
     ("downloads", "Downloads", "Save a copy of a photo or video to their device."),
@@ -71,6 +71,7 @@ pub(crate) const FEATURES: [(&str, &str, &str); 10] = [
         "Rearrange pages for themselves",
         "Reorder, hide and pin the rows of Home and other pages, and choose card sizes. Off shows every page as you set it up.",
     ),
+    ("activity", "Watch history", "See what they watched and their year in review. You see it either way."),
 ];
 
 /// How long a day may be, in minutes. 0 is no limit.

@@ -47,6 +47,38 @@ fn invalid(field: &str, words: &str) -> Problem {
 }
 
 impl App {
+    /// The libraries only a module can look after, whose module isn't installed or is off: worked out from what is
+    /// installed now, so it says the same after a restart.
+    async fn unscanned(&self) -> Result<Vec<(i64, Option<String>)>, Problem> {
+        let held = match &self.modules {
+            Some(modules) => modules.holders().await.map_err(|e| Problem::internal(&e))?,
+            None => Vec::new(),
+        };
+        let mut out = Vec::new();
+        for l in self.core.libraries_for_server().await.map_err(|e| Problem::internal(&e))? {
+            // One a module made is that module's to fill.
+            if let Some((_, module, running)) = held.iter().find(|(id, ..)| *id == l.id) {
+                if !running {
+                    out.push((l.id, Some(module.clone())));
+                }
+                continue;
+            }
+            let kind = l.kind.word();
+            if lib::own_scan(kind) {
+                continue;
+            }
+            let scanner = match &self.modules {
+                Some(modules) => modules.scanned_by(kind).await.map_err(|e| Problem::internal(&e))?,
+                None => None,
+            };
+            match scanner {
+                Some(s) if s.on => {}
+                scanner => out.push((l.id, scanner.map(|s| s.name))),
+            }
+        }
+        Ok(out)
+    }
+
     fn checking(&self) -> Result<bool, Problem> {
         let scan = self.scan()?;
         let held = scan.check.lock().map_err(|_| Problem::internal(&"the check's lock is broken"))?;
@@ -64,8 +96,9 @@ impl HealthApi for App {
         };
         let limit = query.limit.map_or(ROWS, |n| usize::try_from(n).unwrap_or(ROWS)).clamp(1, 500);
         let scanning = self.scanning().await?;
-        let found =
-            self.library.health(lib::HealthQuery { library, limit, only, scanning }).await.map_err(library_problem)?;
+        let unscanned = self.unscanned().await?;
+        let asked = lib::HealthQuery { library, limit, only, scanning, unscanned };
+        let found = self.library.health(asked).await.map_err(library_problem)?;
         let sections = found
             .sections
             .into_iter()

@@ -116,7 +116,11 @@ paths:
       operationId: saveMenuPersonal
       tags: [screens]
       summary: Arrange the main menu. Only what the menu allows is kept.
-      description: For everyone takes an administrator. Sends the event me, or server for everyone.
+      description: >-
+        For everyone takes an administrator. Sends the event me, or server for everyone. Beside WittyScreens' fields,
+        personal takes sideFolded (boolean), foldedShows (icons or nothing), entryGroups (up to 100 entry IDs, each with
+        a group's name of up to 40 characters) and menuStyle (side, top or both). getMenuPersonal answers them too, and
+        for me also inForce: the ones to go by, the person's own or else everyone's.
       x-witty-auth: user
       parameters:
         - { name: for, in: query, required: true, schema: { $ref: '#/components/schemas/PersonalFor' } }

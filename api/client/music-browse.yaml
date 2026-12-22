@@ -236,6 +236,7 @@ components:
         positionMs: { type: integer, format: int64, description: 'Where this account stopped, when it did.' }
         pictures: { $ref: '#/components/schemas/Pictures' }
         loudness: { $ref: '#/components/schemas/MusicLoudness' }
+        videoId: { type: string, description: 'The music video it is tied to (getMusicLinks), when the person may see it.' }
     MusicAlbum:
       type: object
       required: [id, libraryId, title, songs, runtimeMs, addedAt]

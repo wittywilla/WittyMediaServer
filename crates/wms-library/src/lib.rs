@@ -7,6 +7,7 @@
 
 mod activity;
 mod album_extras;
+mod album_lookups;
 mod among;
 mod artist_facts;
 mod beside;
@@ -41,6 +42,7 @@ mod music_files;
 mod music_links;
 mod next;
 mod options;
+mod originals;
 mod people;
 mod playing;
 mod progress;
@@ -275,6 +277,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0019_browse.sql"),
     include_str!("../migrations/0020_loudness.sql"),
     include_str!("../migrations/0021_bookmarks.sql"),
+    include_str!("../migrations/0022_album_lookups.sql"),
 ];
 
 /// Seconds since 1970.

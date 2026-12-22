@@ -523,10 +523,22 @@ components:
         capabilities: { type: array, items: { type: string }, description: 'What it asks for.' }
         refused: { $ref: '#/components/schemas/ModuleRefusal' }
         warnings: { type: array, items: { $ref: '#/components/schemas/ModuleWarning' } }
+    StoreScreenshot:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string }
+        width: { type: integer, format: int64 }
+        height: { type: integer, format: int64 }
+        caption: { type: string }
     StoreModule:
       type: object
-      required: [id, store, name, summary, categories, repo, fingerprint, otherMaker, versions, newest]
+      required: [id, store, name, summary, categories, repo, fingerprint, otherMaker, versions, newest, screenshots]
       properties:
+        screenshots:
+          type: array
+          items: { $ref: '#/components/schemas/StoreScreenshot' }
+          description: 'Pictures of it, https addresses on the store''s own host, in the order to show them.' 
         id: { type: string }
         store: { type: string, description: 'The id of the store.' }
         name: { type: string }

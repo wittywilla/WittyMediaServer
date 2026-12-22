@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use witty_client_api::types::{GetItemImageQuery, ItemCredit, ItemCredits};
 use wms_api::{Outcome, Problem, server::TitlemediaApi};
 use wms_core::Feature;
@@ -66,7 +67,8 @@ impl TitlemediaApi for App {
     async fn get_item_image(&self, caller: Caller, item_id: String, query: GetItemImageQuery) -> Outcome<Response> {
         let viewer = caller.viewer()?;
         let id = number(&item_id)?;
-        let file = self.library.item_file(viewer, id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
+        let file = self.library.item_original(viewer, id).await.map_err(library_problem)?;
+        let file = file.ok_or_else(Problem::not_found)?;
         if !matches!(file.kind, ItemKind::Photo | ItemKind::Video) || !Path::new(&file.path).is_file() {
             return Err(Problem::not_found());
         }
@@ -119,7 +121,8 @@ impl TitlemediaApi for App {
         let viewer = caller.viewer()?;
         viewer.may(Feature::Downloads).map_err(problem)?;
         let id = number(&item_id)?;
-        let file = self.library.item_file(viewer, id).await.map_err(library_problem)?.ok_or_else(Problem::not_found)?;
+        let file = self.library.item_original(viewer, id).await.map_err(library_problem)?;
+        let file = file.ok_or_else(Problem::not_found)?;
         let path = PathBuf::from(&file.path);
         let video = file.kind == ItemKind::Video;
         if !(video || file.kind == ItemKind::Photo) || !path.is_file() {
@@ -135,7 +138,7 @@ impl TitlemediaApi for App {
                 || if file.runtime_sec > 1.0 { (file.size as f64 * 8.0 / 1000.0 / file.runtime_sec) as u32 } else { 0 },
                 |b| u32::try_from(b / 1000).unwrap_or(u32::MAX),
             );
-            if over_away_limit(&rules.remote_limits, kbps, height, video) {
+            if over_away_limit(&rules.limits_for(true), kbps, height, video) {
                 return Err(Problem::new(
                     StatusCode::FORBIDDEN,
                     "over_away_limit",
@@ -161,6 +164,12 @@ impl TitlemediaApi for App {
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
         headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox"));
         headers.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let named = format!("attachment; filename*=UTF-8''{}", utf8_percent_encode(&name, NON_ALPHANUMERIC));
+        if let Ok(value) = HeaderValue::from_str(&named) {
+            headers.insert(header::CONTENT_DISPOSITION, value);
+        }
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
         Ok(answer.into())
     }
 }

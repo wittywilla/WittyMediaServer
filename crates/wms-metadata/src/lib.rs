@@ -28,6 +28,7 @@ pub mod lookups;
 pub mod matching;
 pub mod merge;
 pub mod model;
+pub mod musicbrainz;
 pub mod sources;
 pub mod text;
 pub mod tmdb;

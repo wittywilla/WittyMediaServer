@@ -556,6 +556,14 @@ impl ScanHooks for Describing {
             self.0.find_credits_after_scan(library);
         }
         self.0.match_music_after_scan(library);
+        // Years and covers for albums that have none, without holding the scan up: the service is asked slowly.
+        let online = wms_library::Online::new(Arc::clone(&self.0.fetch), self.0.images.clone());
+        let albums = self.0.library.clone();
+        tokio::spawn(async move {
+            if let Err(error) = albums.look_up_albums(library, &online).await {
+                tracing::warn!(library, %error, "albums couldn't be looked up");
+            }
+        });
         self.0.measure_music_after_scan(library);
         self.0.convert_after_scan(library);
         if let Ok(sources) = self.0.sources().await {

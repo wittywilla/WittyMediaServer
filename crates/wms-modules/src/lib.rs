@@ -40,10 +40,12 @@ mod library_calls;
 mod lifecycle;
 mod live;
 mod manage;
+mod menus;
 mod native;
 mod plays;
 mod reader;
 mod registry;
+mod relations;
 mod routes;
 mod said;
 mod scan;
@@ -63,11 +65,13 @@ pub use after_update::{AfterUpdate, Choice, Situation, Standing};
 pub use channels::{Channels, Due, Followed, Installs, Moved, Newest, Wait, WaitReason};
 pub use copies::Prepared;
 pub use jobs::ModuleJob;
+pub use menus::{Entries, Entry, EntryRuns};
 pub use manage::{
     Actor, Kind, Line, Managed, Offer, Offered, Pending, Plan, Refusal, Renewed, Report, Risk, Run as UpdateRun, Step,
     StepState, Upload, Wanted, Warning,
 };
 pub use reader::{BookAnswer, BookReader};
+pub use relations::{Related, Shot};
 pub use said::{Talks, Topic};
 pub use stores::{NewStore, OFFICIAL, Preview, Store, fingerprint};
 pub use views::{Address, BOOKS, BookPart, Changed, Pass, Sheet, Use, Views};

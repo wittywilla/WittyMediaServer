@@ -102,9 +102,9 @@ export function RegionPicture({ regions, placements, selected, select, move, wor
           <span className="muted">{p ? word(p) : t('Where the look puts it')}</span>
           {shown.filter((r) => placeOf(r) === p).map((r) => (
             <span key={r.id} className={'ap-tile' + (selected === r.id ? ' on' : '') + (held?.id === r.id ? ' held' : '')}>
-              {!!r.positions?.length && !disabled && (
+              {!!r.positions?.length && !disabled ? (
                 <span className="ap-grip" aria-hidden="true" onPointerDown={(e) => start(e, r)} onPointerMove={dragged} onPointerUp={(e) => end(e, false)} onPointerCancel={(e) => end(e, true)}><IconGrip /></span>
-              )}
+              ) : <span className="ap-grip none" aria-hidden="true" />}
               <button type="button" data-region={r.id} aria-pressed={selected === r.id}
                 aria-label={held?.id === r.id ? t('{name}, picked up', { name: name(r) }) : name(r)}
                 onKeyDown={(e) => keys(e, r)}

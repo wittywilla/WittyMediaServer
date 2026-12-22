@@ -16,9 +16,17 @@ export const entriesOf = (doc: Doc | undefined, page: string): Entry[] => {
 
 const word = (v: unknown) => (typeof v === 'string' ? v : '')
 
+const HOLE = /\{\w+\}/g
+
+/** An ID as words: "found-movies" reads "Found movies". */
+export const idWords = (id: string) => { const s = id.replace(/[-_]+/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1) }
+
+/** Words with what the server fills in later ({library}, {title}) left open; nothing but that is no name at all. */
+export const filled = (text: string): string => (text.replace(HOLE, '').trim() ? text.replace(HOLE, '…') : '')
+
 export function entryName(e: Entry): string {
   const props = (e.props ?? {}) as Record<string, unknown>
-  return word(e.label) || word(props.title) || word(props.text) || word(e.page) || word(e.screen) || e.id
+  return filled(word(e.label) || word(props.title) || word(props.text) || word(e.page) || word(e.screen)) || idWords(e.id)
 }
 
 export const entryKind = (e: Entry): string => word(e.component) || word(e.type)

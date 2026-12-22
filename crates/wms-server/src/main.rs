@@ -34,6 +34,8 @@ enum Error {
     Command(#[from] commands::Error),
     #[error(transparent)]
     Core(#[from] wms_core::Error),
+    #[error(transparent)]
+    Library(#[from] wms_library::Error),
     #[error("The server can't answer on {address}: {source}. Choose another with --listen.")]
     Listen { address: SocketAddr, source: std::io::Error },
     #[error("The system refused something the server needs: {0}")]
@@ -129,7 +131,7 @@ fn again() -> std::io::Result<()> {
 
 fn run(cli: Cli) -> Result<Ended, Error> {
     let Outcome::Serve(prepared) = commands::run(cli.command, cli.options)? else { return Ok(Ended::Stopped) };
-    let commands::Prepared { started, recorder, updating, config, db, _log } = *prepared;
+    let commands::Prepared { started, recorder, updating, config, db, _log: kept } = *prepared;
     // A thread for each processor is more than this needs, and each costs memory. Threads for the database and for
     // hashing come and go.
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
@@ -140,7 +142,7 @@ fn run(cli: Cli) -> Result<Ended, Error> {
         .thread_keep_alive(std::time::Duration::from_secs(5))
         .enable_all()
         .build()?
-        .block_on(start(config, db, updating, &started, &recorder, &_log));
+        .block_on(start(config, db, updating, &started, &recorder, &kept));
     recorder.log_stopping();
     if let Err(error) = &ended {
         recorder.stop_on_error("the server", error);
@@ -188,7 +190,7 @@ async fn start(
             None
         }
     };
-    let core = Core::new(db).await?;
+    let core = Core::new(db.clone()).await?;
     if let Some(m) = &modules {
         let m = m.clone();
         core.listen(move |h| {
@@ -196,6 +198,7 @@ async fn start(
             m.publish(kind, data);
         });
     }
+    let library = wms_library::Library::start(db, core.clone()).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
     // After a move of the data folder, the port that answered while it was copied.
     let listener = match started.take_port() {
@@ -273,17 +276,56 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    let scan = wms_http::Scan::for_server(core.clone(), library.clone(), &config.metadata_dir).await;
+    // On a small machine a scan gives way to a stream being converted.
+    let pace = kept.pace.clone();
+    scan.give_busy(std::sync::Arc::new(move || pace.class() != wms_diag::pace::MachineClass::Roomy && pace.is_busy()));
+    let happens = library.events();
+    let mut app = App::new(core, library, config.metadata_dir.join("logos"), instance, network, scan)
+        .setup_from_home(config.setup_from_home)
+        .backup(backups);
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }
+    // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
+    // it is found, and without it, what a device can play as it is still plays; nothing is converted.
+    let mut find = wms_media::Locate::from_env();
+    find.ffmpeg = config.ffmpeg.clone().or(find.ffmpeg);
+    find.ffprobe = config.ffprobe.clone().or(find.ffprobe);
+    let converting = tokio::spawn({
+        let app = app.clone();
+        let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);
+        async move {
+            match wms_media::Tools::locate(find).await {
+                Ok(tools) => app
+                    .enable_playback(wms_http::Playback::new(tools, transcode_dir, max_transcodes).with_all_hardware()),
+                Err(error) => tracing::warn!(
+                    %error,
+                    "FFmpeg wasn't found, so video that a device can't play as it is can't be converted"
+                ),
+            }
+        }
+    });
     if let Some(updater) = updater {
         app = app.updater(updater);
     }
     if let Some(diag) = diag {
         app = app.diag(diag);
     }
+    let telling = modules.clone().map(|m| tokio::spawn(tell_modules(m, happens, app.playback_events())));
+    let scanning = app.keep_scanning();
+    let looking_after = app.clone();
+    let stop = async move {
+        stop.await;
+        // A scan cut short by this carries on at the next start.
+        looking_after.stop_scanning();
+    };
     wms_http::serve(listener, app.router(), stop).await;
+    scanning.abort();
+    converting.abort();
+    if let Some(telling) = telling {
+        telling.abort();
+    }
     jobs.abort();
     if let Some(m) = modules {
         m.stop().await;
@@ -330,7 +372,6 @@ async fn tray_stop(watch: bool, recorder: wms_instance::RunRecorder) -> wms_inst
     }
 }
 
-/// Opens the setup page in the person's browser. A failure is only a missing convenience.
 /// What the modules hear of something that happened in the core, as Module API 7's event and its data.
 fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
     use wms_core::Happened;
@@ -343,6 +384,43 @@ fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
     }
 }
 
+/// Passes on to the modules what happens in the libraries and what people start and stop playing, as Module API 7's
+/// events. Falling behind misses some, and never holds up a scan or a player.
+async fn tell_modules(
+    modules: wms_modules::Modules,
+    mut library: tokio::sync::broadcast::Receiver<std::sync::Arc<wms_library::LibraryEvent>>,
+    mut playing: tokio::sync::broadcast::Receiver<wms_http::PlaybackEvent>,
+) {
+    use tokio::sync::broadcast::error::RecvError;
+    loop {
+        let missed = tokio::select! {
+            event = library.recv() => match event {
+                Ok(event) => {
+                    for (kind, data) in event.for_modules() {
+                        modules.publish(kind, data);
+                    }
+                    continue;
+                }
+                Err(error) => error,
+            },
+            event = playing.recv() => match event {
+                Ok(event) => {
+                    let kind = if event.started { "playback.started" } else { "playback.stopped" };
+                    let data = serde_json::json!({ "item": event.item.to_string(), "user": event.user });
+                    modules.publish(kind, data);
+                    continue;
+                }
+                Err(error) => error,
+            },
+        };
+        match missed {
+            RecvError::Lagged(missed) => tracing::warn!(missed, "modules missed some events"),
+            RecvError::Closed => return,
+        }
+    }
+}
+
+/// Opens the setup page in the person's browser. A failure is only a missing convenience.
 fn open_browser(port: u16) {
     let url = format!("http://localhost:{port}/");
     let mut command = if cfg!(windows) {

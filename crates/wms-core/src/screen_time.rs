@@ -307,12 +307,19 @@ pub(crate) struct Tracker {
     zone: TimeZone,
     /// Seconds the clock is turned, for tests.
     turned: AtomicI64,
+    /// Wakes what waits for a moment, once the clock was turned.
+    turning: tokio::sync::Notify,
     tracked: tokio::sync::Mutex<HashMap<i64, Tracked>>,
 }
 
 impl Default for Tracker {
     fn default() -> Tracker {
-        Tracker { zone: TimeZone::system(), turned: AtomicI64::new(0), tracked: Default::default() }
+        Tracker {
+            zone: TimeZone::system(),
+            turned: AtomicI64::new(0),
+            turning: Default::default(),
+            tracked: Default::default(),
+        }
     }
 }
 
@@ -407,8 +414,20 @@ impl Core {
     async fn tick(&self, account: i64) -> (Zoned, Usage) {
         let now = self.inner.screen.now();
         let mut tracked = self.inner.screen.tracked.lock().await;
-        let t = self.entry(&mut tracked, account, &now).await;
         let ms = now.timestamp().as_millisecond();
+        // Watching through midnight: what was before it belongs to the day before, which entry writes down.
+        if let Some(t) = tracked.get_mut(&account)
+            && t.day != 0
+            && t.day != day_number(now.date())
+            && let Some(mark) = t.mark
+        {
+            let start = midnight(now.date(), now.time_zone()).as_millisecond();
+            if mark < start && ms - mark <= GAP.as_millis() as i64 {
+                t.pending_ms += start - mark;
+                t.mark = Some(start);
+            }
+        }
+        let t = self.entry(&mut tracked, account, &now).await;
         if let Some(mark) = t.mark
             && ms > mark
             && ms - mark <= GAP.as_millis() as i64
@@ -434,6 +453,21 @@ impl Core {
         (now, usage)
     }
 
+    /// What an account has had today, counting the stretch it is watching now: the time since its last request, when
+    /// that is short of a pause. A playback's stop asks this, so it comes at the moment the time runs out rather than
+    /// at the next request.
+    async fn usage_now(&self, account: i64) -> (Zoned, Usage) {
+        let now = self.inner.screen.now();
+        let mut tracked = self.inner.screen.tracked.lock().await;
+        let t = self.entry(&mut tracked, account, &now).await;
+        let ms = now.timestamp().as_millisecond();
+        let stretch =
+            t.mark.map_or(0, |mark| if ms > mark && ms - mark <= GAP.as_millis() as i64 { ms - mark } else { 0 });
+        let mut usage = t.usage;
+        usage.used = usage.used.saturating_add(((t.pending_ms + stretch) / 1000) as u32);
+        (now, usage)
+    }
+
     /// Writes down everything held, as the server stops.
     pub async fn flush_screen_time(&self) {
         let mut tracked = self.inner.screen.tracked.lock().await;
@@ -446,6 +480,7 @@ impl Core {
     #[doc(hidden)]
     pub fn turn_screen_clock(&self, by: Duration) {
         self.inner.screen.turned.fetch_add(by.as_secs() as i64, Ordering::Relaxed);
+        self.inner.screen.turning.notify_waiters();
     }
 
     /// Starts playing something for this person. Refused when their time is up; otherwise counted. Whoever plays
@@ -607,15 +642,19 @@ impl Playing {
             if inner.over.load(Ordering::Relaxed) {
                 return;
             }
+            let turned = inner.core.inner.screen.turning.notified();
             let until = inner.until.load(Ordering::Relaxed);
             let now = inner.core.inner.screen.now().timestamp().as_second();
             if now < until {
                 // A second late, so the moment has surely passed. Never longer than an hour, so a turned clock is seen.
                 let wait = (until.saturating_sub(now)).clamp(0, 3600) as u64 + 1;
-                tokio::time::sleep(Duration::from_secs(wait)).await;
+                tokio::select! {
+                    () = tokio::time::sleep(Duration::from_secs(wait)) => {}
+                    () = turned => {}
+                }
                 continue;
             }
-            let (now, usage) = inner.core.usage(inner.account).await;
+            let (now, usage) = inner.core.usage_now(inner.account).await;
             let verdict = rules.verdict(&now, usage);
             if !verdict.allowed {
                 tracing::info!(account = inner.account, "playing stopped: the account's screen time ran out");
@@ -731,6 +770,113 @@ mod tests {
         let r = TimeRules { from: Some("09:00".into()), ..TimeRules::default() };
         let v = r.verdict(&on(14, 23, 0), Usage::default());
         assert_eq!(v.until, Some(on(15, 0, 0).timestamp()), "no bedtime ends at midnight");
+    }
+
+    /// A core with accounts 1 to `n`, children nobody set rules for.
+    async fn with_accounts(n: i64) -> (tempfile::TempDir, Core) {
+        let folder = tempfile::tempdir().expect("folder");
+        let core = Core::new(wms_db::Db::open(folder.path()).expect("database")).await.expect("core");
+        let add = core.inner.db.write(move |tx| {
+            for id in 1..=n {
+                tx.execute(
+                    "INSERT INTO accounts (id, name, name_key, role, password_hash, created_at)
+                     VALUES (?1, ?2, ?2, 'kids', '', 0)",
+                    params![id, format!("k{id}")],
+                )?;
+            }
+            Ok::<_, Error>(())
+        });
+        add.await.expect("accounts");
+        (folder, core)
+    }
+
+    async fn written(core: &Core, account: i64) -> Vec<(i32, i64)> {
+        let read = core.inner.db.read(move |c| {
+            let mut q = c.prepare("SELECT day, seconds FROM screen_time WHERE account_id = ?1 ORDER BY day")?;
+            let rows = q.query_map([account], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(Error::from)
+        });
+        read.await.expect("rows")
+    }
+
+    /// Requests less than the gap apart count the time between them; a longer silence is a pause; two devices playing
+    /// at once count once.
+    #[tokio::test]
+    async fn stretches_count_and_pauses_and_a_second_device_do_not() {
+        let (_folder, core) = with_accounts(1).await;
+        core.tick(1).await;
+        for _ in 0..3 {
+            core.turn_screen_clock(Duration::from_secs(20));
+            core.tick(1).await; // the television
+            core.tick(1).await; // and a tablet, at the same moment
+        }
+        assert_eq!(core.usage(1).await.1.used, 60, "three stretches of 20 seconds, once");
+        core.turn_screen_clock(GAP + Duration::from_secs(1));
+        core.tick(1).await;
+        assert_eq!(core.usage(1).await.1.used, 60, "a pause isn't counted");
+        core.turn_screen_clock(Duration::from_secs(3));
+        core.tick(1).await;
+        assert_eq!(core.usage(1).await.1.used, 63);
+        core.flush_screen_time().await;
+        assert_eq!(written(&core, 1).await.iter().map(|(_, s)| s).sum::<i64>(), 63, "written down");
+    }
+
+    /// No more than 512 accounts are held; one pushed out has what it played written down first.
+    #[tokio::test]
+    async fn at_most_512_accounts_are_held() {
+        let (_folder, core) = with_accounts(600).await;
+        core.tick(1).await;
+        core.turn_screen_clock(Duration::from_millis(3_000));
+        core.tick(1).await; // three seconds, held: under the five that are written at once
+        for account in 2..=600 {
+            core.tick(account).await;
+            assert!(core.inner.screen.tracked.lock().await.len() <= MAX_TRACKED);
+        }
+        assert_eq!(written(&core, 1).await.iter().map(|(_, s)| s).sum::<i64>(), 3, "written before it went");
+        assert_eq!(core.usage(1).await.1.used, 3, "and read back");
+    }
+
+    /// The day turns at midnight where the server is: what was played before it stays with the day before.
+    #[tokio::test]
+    async fn the_day_rolls_over_at_midnight() {
+        let (_folder, core) = with_accounts(1).await;
+        let now = core.inner.screen.now();
+        let tomorrow = now.date().tomorrow().expect("a day");
+        let to_midnight = midnight(tomorrow, now.time_zone()).as_second() - now.timestamp().as_second();
+        core.turn_screen_clock(Duration::from_secs((to_midnight - 10) as u64));
+        core.tick(1).await;
+        let before = core.inner.screen.now().date();
+        core.turn_screen_clock(Duration::from_secs(20));
+        core.tick(1).await;
+        let after = core.inner.screen.now();
+        assert_ne!(after.date(), before, "past midnight");
+        assert!(core.usage(1).await.1.used <= 11, "a new day starts with only what was played since midnight");
+        core.flush_screen_time().await;
+        let days = written(&core, 1).await;
+        assert_eq!(days.iter().map(|(d, _)| *d).collect::<Vec<_>>(), [day_number(before), day_number(after.date())]);
+        assert!(days.iter().all(|(_, s)| (9..=11).contains(s)), "ten seconds each side: {days:?}");
+    }
+
+    /// A playback's stop comes when the time runs out, not at the next request: the stretch being watched counts.
+    #[tokio::test]
+    async fn playing_stops_at_the_moment_the_time_runs_out() {
+        let (_folder, core) = with_accounts(1).await;
+        let rules = TimeRules { school_day_minutes: 1, weekend_minutes: 1, ..TimeRules::default() };
+        let playing = Playing::new(&core, 1, Some(rules), None);
+        core.tick(1).await;
+        core.turn_screen_clock(Duration::from_secs(30));
+        core.tick(1).await;
+        core.turn_screen_clock(Duration::from_secs(28));
+        core.tick(1).await; // 58 seconds of the 60, and nothing asks again
+        playing.inner.until.store(core.inner.screen.now().timestamp().as_second() + 2, Ordering::Relaxed);
+        let started = std::time::Instant::now();
+        tokio::time::timeout(Duration::from_secs(10), playing.ended()).await.expect("it stops");
+        let took = started.elapsed();
+        assert!(playing.is_over());
+        assert!(
+            took >= Duration::from_secs(2) && took < Duration::from_secs(5),
+            "at the moment, give or take: {took:?}"
+        );
     }
 
     #[test]

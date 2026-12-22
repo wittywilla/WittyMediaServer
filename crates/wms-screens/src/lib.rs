@@ -38,7 +38,7 @@ pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
-pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};
+pub use ws::{Each, Facet, Item, SourceError, SourceRequest, SourceResult};
 
 use offered::Offered;
 use resolver::Bridge;
@@ -82,6 +82,20 @@ pub trait Titles: Send + Sync {
         library: String,
         fields: Vec<String>,
     ) -> BoxFuture<'a, Result<Vec<Facet>, SourceError>>;
+    /// What a section is repeated over that only the library knows: lists, the groups of a search's results, the parts of
+    /// a person's work, a library's book series and authors. `kinds` narrows to some of them, `limit` is the most.
+    fn each<'a>(
+        &'a self,
+        ask: &'a Ask,
+        over: String,
+        kinds: Vec<String>,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ws::Each>, SourceError>>;
+    /// Which of the conditions' flags that only the library knows hold for this person on this page: `scanning`, and on
+    /// the search page `hasRecentSearches`.
+    fn flags<'a>(&'a self, _ask: &'a Ask, _page: &'a str) -> BoxFuture<'a, Vec<&'static str>> {
+        Box::pin(async { Vec::new() })
+    }
 }
 
 /// The title a detail page is about, and what chooses its page.
@@ -233,6 +247,8 @@ struct Setup {
     looks: InForce,
     /// The colours of each module's pages, by module.
     scopes: BTreeMap<String, BTreeMap<String, String>>,
+    /// The conditions' flags that hold.
+    flags: Vec<&'static str>,
 }
 
 impl Screens {
@@ -598,7 +614,19 @@ impl Screens {
         let personal = self.arranged(ask, id).await?;
         let looks = self.in_force(&ask.viewer, &ask.form_factor).await?;
         let scopes = self.scopes(&ask.viewer, &looks).await?;
-        Ok(Setup { vars, personal, source, looks, scopes })
+        let mut flags = match &self.0.titles {
+            Some(titles) => titles.flags(ask, id).await,
+            None => Vec::new(),
+        };
+        // As far as the page can say anything: a failure here isn't one of the page.
+        let time = self.0.core.screen_time(&ask.viewer, ask.viewer.account.id).await;
+        if time.is_ok_and(|t| !t.allowed) {
+            flags.push("screenTimeUp");
+        }
+        if vars.get("query").is_some_and(|q| q.trim().chars().count() >= 2) {
+            flags.push("hasQuery");
+        }
+        Ok(Setup { vars, personal, source, looks, scopes, flags })
     }
 
     /// Runs `work` on a blocking thread with the render context for this person, its sources answered.
@@ -621,10 +649,10 @@ impl Screens {
                 libraries: &libraries,
             };
             let mut ctx = ask::context(&ask, &settings, &libraries);
-            // The open tab is the page's own state, which its Tabs read.
-            if let Some(tab) = setup.vars.get("tab") {
-                ctx.params.insert("tab".into(), tab.clone());
-            }
+            // The rest of the page's address is its own state: the open tab, the filters and the order.
+            ctx.params = ask.params.clone();
+            ctx.flags = setup.flags.iter().map(|f| ((*f).to_owned(), true)).collect();
+            ctx.flags.insert("librariesEmpty".into(), libraries.is_empty());
             ctx.vars = setup.vars;
             ctx.ui = Some(&inner.declared);
             ctx.personal = setup.personal;
@@ -675,6 +703,10 @@ impl Screens {
     /// administrator saved.
     async fn choose(&self, ask: &Ask, id: &str) -> Result<(ws::Page, BTreeMap<String, String>, &'static str), Error> {
         let mut vars = ask.params.clone();
+        // Pages call what was searched for `$query`; its address calls it q.
+        if let Some(q) = ask.params.get("q") {
+            vars.insert("query".into(), q.clone());
+        }
         if let Some(maker) = self.0.pages.iter().find(|p| id.starts_with(p.prefix())) {
             let page = maker.page(ask, id).await?.ok_or(Error::NotFound)?;
             return Ok((page, vars, "builtin"));
@@ -711,6 +743,25 @@ impl Screens {
                     vars.insert("library".into(), s.library.to_string());
                 }
                 vars.insert("libraryKind".into(), s.library_kind.clone());
+                // A title opened by its number is the same page as one opened by its show or its names.
+                let mut known = |name: &str, value: String| {
+                    if !value.is_empty() {
+                        vars.entry(name.to_owned()).or_insert(value);
+                    }
+                };
+                match s.media_kind.as_str() {
+                    "show" => known("show", s.item.id.clone()),
+                    "episode" => {
+                        known("show", s.item.show_id.clone());
+                        known("season", s.item.season.to_string());
+                    }
+                    "album" => {
+                        known("album", s.item.title.clone());
+                        known("artist", s.item.artist.clone());
+                    }
+                    "artist" => known("artist", s.item.title.clone()),
+                    _ => {}
+                }
                 ws::select_page(all(), "detail", s.library, &s.library_kind, &s.media_kind)
             }
             _ => all().find(|p| p.id == id),

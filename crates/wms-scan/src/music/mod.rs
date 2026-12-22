@@ -14,8 +14,8 @@ pub mod tags;
 
 pub use cover::{CoverCandidate, album_cover, is_loose_cover_name, is_usual_cover_name, pick_cover, picture_is_whole};
 pub use extras::{
-    Found, FoundKind, Owner, Stem, canvas_candidates, canvas_owner, drop_title_extras, find_stems, stem_name,
-    stem_owners,
+    Found, FoundKind, MAX_CANVAS_SIDECAR, Owner, Stem, canvas_candidates, canvas_mime, canvas_owner, drop_title_extras,
+    find_stems, stem_name, stem_owners,
 };
 pub use group::{
     Album, ArtistGroup, Track, VARIOUS_ARTISTS, group_albums, group_artists, group_books, unify_folder_albums,

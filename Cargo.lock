@@ -1159,7 +1159,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2229,6 +2229,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2413,6 +2423,26 @@ dependencies = [
  "objc2-core-services",
  "walkdir",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "notify"
+version = "9.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5482d5bd11b91a337521980e5d52fe115bdccfb4c217099daaf0abd69159dc4e"
+dependencies = [
+ "bitflags 2.13.2",
+ "inotify",
+ "kqueue",
+ "libc",
+ "log",
+ "mio",
+ "notify-types",
+ "objc2-core-foundation",
+ "objc2-core-services",
+ "walkdir",
+ "windows-sys 0.61.2",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -3378,7 +3408,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3434,7 +3464,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3940,7 +3970,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4395,6 +4425,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "unicode-bidi"
+version = "0.3.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
+
+[[package]]
 name = "unicode-general-category"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4683,7 +4719,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5069,7 +5105,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5089,7 +5125,7 @@ dependencies = [
 [[package]]
 name = "witty-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5119,7 +5155,7 @@ dependencies = [
 [[package]]
 name = "witty-diag"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "serde",
  "serde_json",
@@ -5128,7 +5164,7 @@ dependencies = [
 [[package]]
 name = "witty-doc"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "serde_json",
 ]
@@ -5136,7 +5172,7 @@ dependencies = [
 [[package]]
 name = "witty-engine"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5165,7 +5201,7 @@ dependencies = [
 [[package]]
 name = "witty-gen"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "serde_json",
  "witty-doc",
@@ -5175,12 +5211,12 @@ dependencies = [
 [[package]]
 name = "witty-host"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "axum",
  "crc32fast",
  "jiff",
- "md-5",
+ "md-5 0.10.6",
  "serde",
  "serde_json",
  "sha1 0.10.7",
@@ -5200,7 +5236,7 @@ dependencies = [
 [[package]]
 name = "witty-hostkit"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5234,7 +5270,7 @@ dependencies = [
 [[package]]
 name = "witty-manifest"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "regex-lite",
  "semver",
@@ -5248,7 +5284,7 @@ dependencies = [
 [[package]]
 name = "witty-schemas"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "regex",
  "serde_json",
@@ -5257,7 +5293,7 @@ dependencies = [
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "flate2",
  "jiff",
@@ -5268,18 +5304,19 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+ "unicode-bidi",
  "zip",
 ]
 
 [[package]]
 name = "witty-screens-kit"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bf76ef2bd7d98b628388e29334bf59de367d9185#bf76ef2bd7d98b628388e29334bf59de367d9185"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bfa78436974442998fcdd8f0eaf43147e742e4a4#bfa78436974442998fcdd8f0eaf43147e742e4a4"
 dependencies = [
  "axum",
  "clap",
  "jiff",
- "notify",
+ "notify 8.2.2",
  "regex-lite",
  "schemars",
  "serde",
@@ -5312,6 +5349,7 @@ name = "wms-api"
 version = "0.10.0-alpha"
 dependencies = [
  "axum",
+ "bytes",
  "http",
  "http-body-util",
  "serde",
@@ -5447,11 +5485,13 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "futures-util",
+ "getrandom 0.4.4",
  "http",
  "http-body-util",
  "hyper",
  "hyper-util",
  "if-addrs",
+ "image",
  "jiff",
  "jsonschema",
  "serde",
@@ -5465,7 +5505,9 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "witty",
  "witty-client-api",
+ "witty-engine",
  "witty-screens",
  "wms-api",
  "wms-backup",
@@ -5473,12 +5515,20 @@ dependencies = [
  "wms-core",
  "wms-db",
  "wms-diag",
+ "wms-guard",
+ "wms-library",
+ "wms-library-screens",
  "wms-log",
+ "wms-media",
+ "wms-metadata",
  "wms-modules",
  "wms-pictures",
+ "wms-play",
+ "wms-scan",
  "wms-screens",
  "wms-update",
  "wms-web",
+ "zip",
 ]
 
 [[package]]
@@ -5504,10 +5554,19 @@ dependencies = [
 name = "wms-library"
 version = "0.10.0-alpha"
 dependencies = [
+ "crc32fast",
  "image",
+ "jiff",
+ "md-5 0.11.0",
+ "notify 9.0.0",
+ "regex-lite",
  "rusqlite",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
+ "sha1 0.11.0",
+ "sha2 0.11.3",
+ "sysinfo",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -5520,6 +5579,21 @@ dependencies = [
  "wms-pictures",
  "wms-play",
  "wms-scan",
+ "zip",
+]
+
+[[package]]
+name = "wms-library-screens"
+version = "0.10.0-alpha"
+dependencies = [
+ "jiff",
+ "serde_json",
+ "tracing",
+ "witty-screens",
+ "wms-core",
+ "wms-library",
+ "wms-play",
+ "wms-screens",
 ]
 
 [[package]]
@@ -5852,6 +5926,12 @@ name = "xkeysym"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
+
+[[package]]
+name = "xxhash-rust"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
 name = "yasna"

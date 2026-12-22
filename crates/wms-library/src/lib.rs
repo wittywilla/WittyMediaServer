@@ -5,19 +5,96 @@
 //!
 //! Everything a person asks goes through their `Viewer`: what their limits don't allow doesn't exist for them.
 
+mod activity;
+mod beside;
+mod browse;
+mod collections;
+mod comments;
+mod convert;
+mod convert_auto;
+mod convert_store;
+mod creators;
+mod credits;
+mod describe;
+mod events;
 mod items;
+mod links;
 mod logos;
+mod lyrics;
+mod matching;
 mod modules;
+mod music_links;
+mod options;
+mod playing;
 mod progress;
+mod queue;
+mod rules;
+mod scan;
 mod search;
+mod watch;
+mod wittyinfo;
+mod wittyinfo_play;
 
 use std::time::SystemTime;
 
+pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
+pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
+pub use browse::{
+    Browse, BrowseSort, Counts, Credit, Facets, Found, Home, MAX_BROWSE, Marker, Person, SeasonRow, credit_group,
+    credit_in_part,
+};
+pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
+pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
+pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
+pub use convert_auto::ConvertHooks;
+pub use convert_store::SavedReport;
+pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
+pub use credits::{Heard, Listening};
+pub use describe::backfill::BACKFILL_TITLES;
+pub use describe::editor::{
+    ArtChoice, ArtChoices, BulkEdit, BulkReport, HistoryEntry, MAX_BULK, MoveInfo, MoveOption, RemovedTitle, TitleEdit,
+    TitleInfo, TitleListings, UndoneBatch,
+};
+pub use describe::forget::ForgetWhat;
+pub use describe::health::{HealthQuery, problem_kinds};
+pub use describe::listings::{ListedService, ListingSettings, ListingTarget};
+pub use describe::metafolder::{Applied, StopFlag};
+pub use describe::nfo_out::SaveReport;
+pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
+pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
+pub use events::{ItemChange, LibraryEvent};
 pub use items::{Item, ItemKind, Page, Query, Sort};
+pub use items::{ItemFile, ItemPicture, ItemSource};
+pub use links::{Attached, Link};
 pub use logos::LogoRows;
+pub use lyrics::{
+    Found as LyricsFound, Line as LyricLine, MAX_BYTES as MAX_LYRICS_BYTES, Song, Words, best_match,
+    decode as decode_lyrics, parse as parse_lyrics,
+};
+pub use matching::{
+    EpisodeListing, EpisodeMap, EpisodeRow, FieldRow, MatchApplied, MatchPage, MatchQueue, QueueQuery, QueueRow,
+    RefreshReport, SuggestReport, SuggestStatus, UndoneStep,
+};
 pub use modules::ItemModules;
+pub use music_links::{MAX_LINKS, Matched, MusicLink, MusicRole, MusicSide};
+pub use options::LibrarySwitches;
+pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
+pub use queue::{
+    Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
+    Reason, Repeat, Start as QueueStart,
+};
+pub use rules::TRY_FILES;
+pub use scan::{
+    Boxed, DiscKind, Ending, HashKind, Hashes, HealthGuard, MAX_FOLDER_BATCH, ModuleArtwork, ModuleFile, ModuleInfo,
+    ModuleItem, NoHooks, OneAtATime, Phase, Problem, Progress as ScanProgress, Protection, RESCAN_EVERY, STUCK_AFTER,
+    ScanConfig, ScanHooks, ScanMode, ScanModules, ScanNotes, ScanNow, Scanner, Scope, Started, State, Status,
+    disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
+};
 pub use search::fts_query;
+pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
+pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
+pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
 use wms_core::Core;
 use wms_db::Db;
 
@@ -27,6 +104,15 @@ pub enum Error {
     /// There's no such thing, or the viewer may not see it.
     #[error("there's nothing there")]
     NotFound,
+    /// The queue changed since the version the caller wrote to: here it is as it is now.
+    #[error("the queue was changed first")]
+    Stale(Box<Queue>),
+    /// The queue holds as many as it may.
+    #[error("the queue is full")]
+    Full,
+    /// What was asked can't be done to how things are now.
+    #[error("{0}")]
+    Conflict(String),
     /// What was asked isn't right.
     #[error("{message}")]
     Invalid {
@@ -35,16 +121,27 @@ pub enum Error {
         /// What's wrong, in plain words.
         message: String,
     },
+    /// A metadata source couldn't answer, or refused.
+    #[error("{0}")]
+    Source(String),
     /// The database failed.
     #[error(transparent)]
-    Database(#[from] wms_db::rusqlite::Error),
+    Database(wms_db::rusqlite::Error),
     /// The database's work was cut off.
     #[error(transparent)]
     Db(#[from] wms_db::Error),
 }
 
+impl From<wms_db::rusqlite::Error> for Error {
+    fn from(error: wms_db::rusqlite::Error) -> Self {
+        wms_db::report(&error);
+        Error::Database(error)
+    }
+}
+
 impl Error {
-    pub(crate) fn invalid(field: impl Into<String>, message: impl Into<String>) -> Self {
+    /// An input that is wrong, and the field it was in.
+    pub fn invalid(field: impl Into<String>, message: impl Into<String>) -> Self {
         Error::Invalid { field: field.into(), message: message.into() }
     }
 }
@@ -52,16 +149,50 @@ impl Error {
 /// The library, over the server's database. Cloning it is cheap.
 #[derive(Debug, Clone)]
 pub struct Library {
-    db: Db,
-    #[allow(dead_code, reason = "used by scans to tell devices what changed")]
-    core: Core,
+    pub(crate) db: Db,
+    pub(crate) core: Core,
+    /// What describing keeps between calls: this instance's progress and kept answers.
+    pub(crate) state: std::sync::Arc<describe::State>,
+    /// Told when titles have been removed, so what is kept for them elsewhere can go too.
+    removed: std::sync::Arc<tokio::sync::Notify>,
+    /// What listeners are told (`events.rs`).
+    pub(crate) events: events::Sender,
 }
 
 impl Library {
     /// The library over an open database and the server's rules. Brings the library's tables up to date first.
     pub async fn start(db: Db, core: Core) -> Result<Library, Error> {
         db.area(area()).await?;
-        Ok(Library { db, core })
+        let state = std::sync::Arc::new(describe::State::new(db.clone()));
+        state.watch.load().await?;
+        Ok(Library { db, core, state, removed: std::sync::Arc::default(), events: events::channel() })
+    }
+
+    /// Wakes when titles have been removed. What is kept for a title (a canvas, say) is looked over then.
+    pub fn removals(&self) -> std::sync::Arc<tokio::sync::Notify> {
+        self.removed.clone()
+    }
+
+    /// Which of these titles are still there.
+    pub async fn items_exist(&self, ids: Vec<i64>) -> Result<std::collections::HashSet<i64>, Error> {
+        self.db
+            .read(move |c| {
+                let mut stmt = c.prepare("SELECT 1 FROM items WHERE id = ?1")?;
+                let mut alive = std::collections::HashSet::new();
+                for id in ids {
+                    if stmt.exists([id])? {
+                        alive.insert(id);
+                    }
+                }
+                Ok::<_, Error>(alive)
+            })
+            .await
+    }
+
+    /// The store for kept where-to-watch answers, in the database: give it to the metadata sources with
+    /// `with_watch_store` so a restart doesn't ask the service again.
+    pub fn watch_store(&self) -> std::sync::Arc<dyn wms_metadata::listings::WatchStore> {
+        self.state.watch.clone()
     }
 }
 
@@ -75,6 +206,17 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0001_library.sql"),
     include_str!("../migrations/0002_logos.sql"),
     include_str!("../migrations/0003_item_modules.sql"),
+    include_str!("../migrations/0004_scan.sql"),
+    include_str!("../migrations/0005_describe.sql"),
+    include_str!("../migrations/0006_watch.sql"),
+    include_str!("../migrations/0007_links.sql"),
+    include_str!("../migrations/0008_collections.sql"),
+    include_str!("../migrations/0009_removed.sql"),
+    include_str!("../migrations/0010_queue.sql"),
+    include_str!("../migrations/0011_music_links.sql"),
+    include_str!("../migrations/0012_wittyinfo.sql"),
+    include_str!("../migrations/0013_module_files.sql"),
+    include_str!("../migrations/0014_convert_runs.sql"),
 ];
 
 /// Seconds since 1970.

@@ -288,4 +288,16 @@ mod tests {
             (720, 1080, 720)
         );
     }
+
+    /// LIB2-047, LIB2-049 and LIB2-050: the numbers the keep-ahead and pacing rules are made of.
+    #[test]
+    fn keep_ahead_and_pacing_numbers() {
+        assert_eq!((MAX_AHEAD_SEGS, WAKE_SEGS, KEEP_BEHIND_SEGS), (90, 30, 150));
+        assert_eq!(
+            (PRUNE_EVERY, PACE_WINDOW, PACE_SETTLE),
+            (Duration::from_secs(30), Duration::from_secs(20), Duration::from_secs(6))
+        );
+        assert!((KEEP_UP_MARGIN - 1.1).abs() < f64::EPSILON && MAX_PACE_STEP == 1);
+        assert!((MIN_RATE - 0.25).abs() < f64::EPSILON && (MAX_RATE - 16.0).abs() < f64::EPSILON);
+    }
 }

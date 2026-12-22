@@ -37,7 +37,11 @@ pub struct Locate {
 impl Locate {
     /// `WMS_FFMPEG` and `WMS_FFPROBE` from the environment, and the folders beside the running program.
     pub fn from_env() -> Locate {
-        let var = |n: &str| std::env::var_os(n).filter(|v| !v.is_empty()).map(PathBuf::from);
+        Locate::from_vars(|n| std::env::var_os(n))
+    }
+
+    fn from_vars(env: impl Fn(&str) -> Option<OsString>) -> Locate {
+        let var = |n: &str| env(n).filter(|v| !v.is_empty()).map(PathBuf::from);
         let mut l = Locate { ffmpeg: var("WMS_FFMPEG"), ffprobe: var("WMS_FFPROBE"), ..Locate::default() };
         l.search_dirs = program_dirs();
         l
@@ -234,14 +238,12 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn locate_starts_ffmpeg_once() {
-        use std::os::unix::fs::PermissionsExt;
         let Some((real, _)) = testing::real_tools() else { return };
         let dir = tempfile::tempdir().unwrap();
         let starts = dir.path().join("starts");
         let wrapper = dir.path().join("ffmpeg");
         let script = format!("#!/bin/sh\necho start >> '{}'\nexec '{}' \"$@\"\n", starts.display(), real.display());
-        std::fs::write(&wrapper, script).unwrap();
-        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::proc::write_program(&wrapper, &script).unwrap();
         let tools = Tools::locate(Locate { ffmpeg: Some(wrapper.clone()), ..Locate::default() }).await.unwrap();
         let v = tools.version.as_deref().unwrap();
         assert!(v.starts_with("ffmpeg version ") && !v.contains(['\r', '\n']), "{v}");
@@ -279,5 +281,16 @@ mod tests {
             "Encoders:\n V..... = Video\n ------\n V....D libx264              libx264 H.264\n A....D aac                  AAC\n S..... srt  Subtitle\n",
         );
         assert!(set.contains("libx264") && set.contains("aac") && !set.contains("srt") && !set.contains("Encoders:"));
+    }
+
+    /// LIB2-080: the two environment settings.
+    #[test]
+    fn the_environment_names_the_programs() {
+        let l = Locate::from_vars(|n| match n {
+            "WMS_FFMPEG" => Some("/x/ffmpeg".into()),
+            "WMS_FFPROBE" => Some(OsString::new()),
+            _ => None,
+        });
+        assert_eq!((l.ffmpeg, l.ffprobe), (Some(PathBuf::from("/x/ffmpeg")), None));
     }
 }

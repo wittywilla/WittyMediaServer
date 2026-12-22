@@ -225,6 +225,16 @@ impl Titles for Show {
     fn facets<'a>(&'a self, _: &'a Ask, _: String, _: Vec<String>) -> BoxFuture<'a, Result<Vec<Facet>, SourceError>> {
         Box::pin(async { Ok(Vec::new()) })
     }
+
+    fn each<'a>(
+        &'a self,
+        _: &'a Ask,
+        _: String,
+        _: Vec<String>,
+        _: usize,
+    ) -> BoxFuture<'a, Result<Vec<wms_screens::Each>, SourceError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }
 
 impl wms_screens::Source for Show {

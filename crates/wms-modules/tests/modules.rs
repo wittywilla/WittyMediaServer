@@ -5,13 +5,16 @@
 
 #![allow(clippy::unwrap_used)]
 
+#[path = "support/package.rs"]
+mod support;
+
 use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, io::Write, path::Path, time::Duration};
+use std::{collections::BTreeMap, path::Path, time::Duration};
+use support::{manifest, package};
 use witty::{
     Cx, Module, Problem,
     web::{Json, Router, get, post},
@@ -23,7 +26,10 @@ use witty_api::{
     },
     module::{Event, JobRun, Person},
 };
-use wms_modules::{Error, Found, JobRunWhy, Library, Modules, Place, Served, Transcoding, Watcher};
+use wms_modules::{
+    Error, Found, Identified, Identify, JobRunWhy, Library, Modules, Place, ScannedBy, Served, Transcoding,
+    Unidentified, Watcher,
+};
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
 #[tokio::test]
@@ -59,9 +65,20 @@ async fn child() {
         .event("library.item.added", record)
         .event("transcode.ended", record)
         .job("sync", sync)
+        .identify(identify)
         .feature("disc.playback", "titles", disc_titles)
         .feature("disc.playback", "media", disc_media);
     let _ = m.run().await;
+}
+
+/// Takes roms, never answers about one, stops on another, and has a problem with a third.
+async fn identify(_: Cx, f: Identify) -> Result<Identified, Problem> {
+    match f.path.as_str() {
+        "hangs.rom" => std::future::pending().await,
+        "stops.rom" => std::process::exit(1),
+        "bad.rom" => Err(Problem::new(422, "ROM422", "That rom can't be read", "")),
+        path => Ok(Identified { claim: path.ends_with(".rom"), kind: Some(f.kind), ..Default::default() }),
+    }
 }
 
 /// The disc of the disc tests: one disc, `disc-1`, with a short title 1 and a main title 3 of 12 seconds.
@@ -105,58 +122,6 @@ async fn disc_media(cx: Cx, q: Value) -> Result<Value, Problem> {
     Ok(json!({"start": from, "length": to - from, "media": {"type": "clip", "token": "t3", "container": "mpeg",
         "files": [VOB], "extents": [[0, 0, size]],
         "segments": [{"bytes": size, "startSec": 0.0, "durationSec": 12.0}], "durationSec": 12.0}}))
-}
-
-/// A package of a module, signed with a new key: its manifest, its routes and its other files.
-fn package(dir: &Path, manifest: &Value, more: &[(&str, Value)]) -> std::path::PathBuf {
-    let op = |id: &str, auth: &str| {
-        format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}","responses":{{"200":{{}}}}}}"#)
-    };
-    let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/hello":{{"get":{}}},"/admin":{{"post":{}}}}}}}"#,
-        op("hello", "user"),
-        op("admin", "admin")
-    );
-    let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
-    let mut files = std::collections::BTreeMap::from([
-        ("api.json".to_owned(), routes.into_bytes()),
-        (program, b"started from the test's own program".to_vec()),
-        ("witty.json".to_owned(), manifest.to_string().into_bytes()),
-    ]);
-    files.extend(more.iter().map(|(n, v)| ((*n).to_owned(), v.to_string().into_bytes())));
-    let digests: String = files
-        .iter()
-        .map(|(n, b)| format!("{}  {n}\n", Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect::<String>()))
-        .collect();
-    let file = dir.join(format!("{}.wmod", manifest["id"].as_str().unwrap()));
-    let mut z = zip::ZipWriter::new(std::fs::File::create(&file).unwrap());
-    let o = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
-    for (name, bytes) in files.iter().chain([(&"META-INF/DIGESTS".to_owned(), &digests.into_bytes())]) {
-        z.start_file(name.as_str(), o).unwrap();
-        z.write_all(bytes).unwrap();
-    }
-    z.finish().unwrap();
-    let (private, _) = witty_engine::pack::keygen();
-    let key = dir.join("key");
-    std::fs::write(&key, private).unwrap();
-    witty_engine::pack::sign(&file, &key).unwrap();
-    file
-}
-
-/// A manifest, with what the module asks for, as the capabilities and whether each is optional.
-fn manifest(id: &str, asks: &[(&str, bool)], more: Value) -> Value {
-    let asks: Vec<Value> = asks
-        .iter()
-        .map(|(c, optional)| json!({"capability": c, "why": "The test needs it.", "optional": optional}))
-        .collect();
-    let mut m = json!({"id":id,"name":"Echo","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",
-        "summary":"Says hello.","api":"7","server":">=0.10.0-alpha","routes":"api.json",
-        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
-        "permissions": asks});
-    if let (Some(m), Some(more)) = (m.as_object_mut(), more.as_object()) {
-        m.extend(more.clone());
-    }
-    m
 }
 
 /// Modules that run this test program.
@@ -417,9 +382,12 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
     let stray = Progress { run: "sync-nope".into(), done: Some(0.5), note: None };
     assert_eq!(code(module.job_progress(&stray).await), "WM4001");
     let core = wms_core::Core::new(db.clone()).await.unwrap();
+    let origin = wms_core::Origin { address: std::net::Ipv4Addr::LOCALHOST.into(), here: true, home: true };
+    let signed_in = core.sign_in("ada", None, None, "test".into(), origin).await.unwrap();
+    let viewer = core.viewer(&signed_in.token).await.unwrap().unwrap();
     let modules = m.clone();
     let task = core
-        .start_task("module.echo.sync", "Sync", move |p| async move {
+        .start_task(wms_core::TaskSpec::new("module.echo.sync", "Sync"), move |p| async move {
             let report = move |done: Option<f64>, note: Option<String>| {
                 p.report(done.map(|d| (d * 100.0).round() as u8), note.unwrap_or_default());
             };
@@ -431,17 +399,17 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
         .await
         .unwrap();
     until("progress", || async {
-        let t = core.task(task.id).await.unwrap();
+        let t = core.task(&viewer, task.id).await.unwrap();
         (t.percent == Some(50) && t.detail.as_deref() == Some("half way")).then_some(())
     })
     .await;
     module.put_store("go", &no, &value(json!(true))).await.unwrap();
     until("the end", || async {
-        let t = core.task(task.id).await.unwrap();
+        let t = core.task(&viewer, task.id).await.unwrap();
         (t.state != wms_core::TaskState::Running).then_some(t)
     })
     .await;
-    assert_eq!(core.task(task.id).await.unwrap().state, wms_core::TaskState::Done);
+    assert_eq!(core.task(&viewer, task.id).await.unwrap().state, wms_core::TaskState::Done);
 
     // A person's own go with them, and everything goes with the module.
     let mine_of = |id: i64| format!("SELECT count(*) FROM module_person_settings WHERE account_id = {id}");
@@ -781,4 +749,42 @@ async fn a_stream_plays_only_for_the_session_it_was_made_for() {
 /// A command line as one string.
 fn redacted(args: &[std::ffi::OsString]) -> String {
     args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_that_scans_a_kind_of_library_is_found_and_asked_what_a_file_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let scan = |identify: bool| json!({"extends": {"scan": {"libraryKinds": ["games"], "process": "main", "identify": identify}}});
+    assert_eq!(m.scanned_by("games").await.unwrap(), None, "nothing is installed");
+    m.install(&package(dir.path(), &manifest("describes", &[], scan(false)), &[])).await.unwrap();
+    m.set("describes", true, vec![]).await.unwrap();
+    assert_eq!(m.scanned_by("games").await.unwrap(), None, "it doesn't identify files");
+
+    let by = |id: &str, on| Some(ScannedBy { id: id.into(), name: "Echo".into(), on });
+    for id in ["play", "sport"] {
+        m.install(&package(dir.path(), &manifest(id, &[], scan(true)), &[])).await.unwrap();
+    }
+    assert_eq!(m.scanned_by("games").await.unwrap(), by("play", false), "installed off");
+    m.set("sport", true, vec![]).await.unwrap();
+    assert_eq!(m.scanned_by("games").await.unwrap(), by("sport", true), "the one that is on");
+    m.set("play", true, vec![]).await.unwrap();
+    assert_eq!(m.scanned_by("games").await.unwrap(), by("play", true));
+    assert_eq!(m.scanned_by("movies").await.unwrap(), None);
+
+    let ask = |path: &str, seconds| {
+        let file = Identify { library: "1".into(), kind: "games".into(), path: path.into(), ..Default::default() };
+        let m = m.clone();
+        async move { m.identify("play", &file, Duration::from_secs(seconds)).await }
+    };
+    let said = ask("a.rom", 30).await.unwrap();
+    assert!(said.claim && said.kind.as_deref() == Some("games"));
+    assert!(!ask("notes.txt", 30).await.unwrap().claim);
+    assert!(matches!(ask("bad.rom", 30).await, Err(Unidentified::Refused(p)) if p.code == "ROM422"));
+    assert!(matches!(ask("hangs.rom", 1).await, Err(Unidentified::Silent(_))), "it isn't waited for");
+    assert!(matches!(ask("stops.rom", 30).await, Err(Unidentified::Silent(_))));
+    assert!(ask("a.rom", 30).await.unwrap().claim, "it was started again");
+    m.set("play", false, vec![]).await.unwrap();
+    assert!(matches!(ask("a.rom", 30).await, Err(Unidentified::Off(_))));
+    m.stop().await;
 }

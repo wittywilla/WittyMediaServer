@@ -53,23 +53,23 @@ This page is the index. The rows are on one page per area, listed under "The are
 <!-- parity-counts -->
 | Area | Rows | done | partial | todo | dropped | Beyond Go |
 |---|---:|---:|---:|---:|---:|---:|
-| [HTTP routes, part 1](parity/routes-1.md) | 186 | 33 | 7 | 146 | 0 | 0 |
-| [HTTP routes, part 2](parity/routes-2.md) | 184 | 18 | 9 | 157 | 0 | 0 |
-| [HTTP routes, part 3](parity/routes-3.md) | 204 | 35 | 2 | 167 | 0 | 0 |
-| [HTTP routes, part 4](parity/routes-4.md) | 278 | 26 | 23 | 229 | 0 | 0 |
-| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 93 | 27 | 157 | 3 | 0 |
-| [Library, background jobs and playing](parity/library.md) | 152 | 13 | 6 | 133 | 0 | 1 (0 done) |
-| [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 26 | 0 | 128 | 0 | 0 |
+| [HTTP routes, part 1](parity/routes-1.md) | 186 | 58 | 8 | 120 | 0 | 0 |
+| [HTTP routes, part 2](parity/routes-2.md) | 184 | 59 | 15 | 110 | 0 | 0 |
+| [HTTP routes, part 3](parity/routes-3.md) | 204 | 42 | 2 | 160 | 0 | 0 |
+| [HTTP routes, part 4](parity/routes-4.md) | 278 | 52 | 23 | 203 | 0 | 0 |
+| [Settings, preferences, flags and environment](parity/settings.md) | 280 | 106 | 26 | 145 | 3 | 0 |
+| [Library, background jobs and playing](parity/library.md) | 294 | 223 | 4 | 67 | 0 | 1 (1 done) |
+| [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 145 | 0 | 9 | 0 | 0 |
 | [Web app pages](parity/web.md) | 668 | 7 | 31 | 630 | 0 | 0 |
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 | 1 | 0 | 174 | 0 | 0 |
-| [Layouts, views and appearance](parity/layouts.md) | 229 | 114 | 36 | 75 | 4 | 0 |
-| [System](parity/system.md) | 306 | 181 | 20 | 105 | 0 | 1 (0 done) |
-| [Module features built into the server](parity/built-in-modules.md) | 385 | 50 | 1 | 333 | 1 | 0 |
+| [Layouts, views and appearance](parity/layouts.md) | 229 | 123 | 42 | 60 | 4 | 0 |
+| [System](parity/system.md) | 306 | 181 | 21 | 104 | 0 | 1 (0 done) |
+| [Module features built into the server](parity/built-in-modules.md) | 385 | 51 | 1 | 332 | 1 | 0 |
 | [WittyPlay](parity/wittyplay.md) | 677 | 523 | 149 | 5 | 0 | 0 |
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| **All** | **5,050** | **1,897** | **469** | **2,675** | **9** | **3 (0 done)** |
+| **All** | **5,192** | **2,348** | **480** | **2,355** | **9** | **3 (1 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

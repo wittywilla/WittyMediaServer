@@ -27,7 +27,7 @@ use crate::{
     paths::{STAGE_DIR, file_exists, real_path, within},
     release::{GhRelease, Platform, RELEASES_PAGE, REPO, Release, has_own, latest},
     verify::{parse_sums, trusted_keys, verify_sums},
-    version::valid,
+    version::{Channel, channel_of, valid},
     withdrawn::{self, Withdrawals},
 };
 
@@ -56,6 +56,13 @@ pub enum Phase {
     Restarting,
     /// The last install didn't work.
     Failed,
+}
+
+impl Phase {
+    /// Whether an install is going on.
+    pub fn working(self) -> bool {
+        !matches!(self, Phase::Idle | Phase::Failed)
+    }
 }
 
 /// How an administrator updates this copy.
@@ -100,6 +107,10 @@ pub struct Info {
 pub struct Status {
     /// The running version.
     pub current: String,
+    /// The channel new versions come from.
+    pub channel: Channel,
+    /// An administrator chose that channel. Until then it's the running version's own.
+    pub channel_chosen: bool,
     /// The newest release, only when newer than the running one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest: Option<Info>,
@@ -151,6 +162,8 @@ pub struct Progress {
 }
 
 pub(crate) struct State {
+    /// The channel an administrator chose.
+    follows: Option<Channel>,
     pub(crate) rel: Option<Release>,
     pub(crate) status: Status,
     pub(crate) checked: Option<Instant>,
@@ -201,6 +214,8 @@ impl Updater {
     pub fn new(current: &str, dir: &Path, protect: &[PathBuf], fetcher: Fetcher) -> Updater {
         let status = Status {
             current: current.to_owned(),
+            channel: channel_of(current),
+            channel_chosen: false,
             latest: None,
             withdrawn: None,
             checked_at: None,
@@ -230,6 +245,7 @@ impl Updater {
             restart_delay: Duration::from_millis(1500),
             repo: REPO.to_owned(),
             state: Mutex::new(State {
+                follows: None,
                 rel: None,
                 status,
                 checked: None,
@@ -342,7 +358,7 @@ impl Updater {
             if self.0.container {
                 st.reason = Some(why);
                 st.method = Some(Method::Docker);
-                st.image = Some(self.docker_image());
+                st.image = Some(self.docker_image(st.channel));
             } else if !latest.signed {
                 st.reason = Some(
                     "This release is not signed, so it can't be installed from here. Download it from GitHub.".into(),
@@ -364,6 +380,28 @@ impl Updater {
             }
         }
         st
+    }
+
+    /// The channel new versions come from: the one chosen, or the running version's own.
+    pub fn channel(&self) -> Channel {
+        self.lock().follows.unwrap_or_else(|| channel_of(&self.0.current))
+    }
+
+    /// Follows another channel from now on, or without one the running version's own. What an earlier check found on
+    /// the channel before is forgotten, and the next check asks again. An install that has started goes on.
+    pub fn follow(&self, channel: Option<Channel>) {
+        let mut s = self.lock();
+        let own = channel_of(&self.0.current);
+        let (was, now) = (s.follows.unwrap_or(own), channel.unwrap_or(own));
+        s.follows = channel;
+        s.status.channel = now;
+        s.status.channel_chosen = channel.is_some();
+        if was != now {
+            s.rel = None;
+            s.status.latest = None;
+            s.status.check_error = None;
+            s.checked = None;
+        }
     }
 
     /// The newer version found by the last check.
@@ -390,9 +428,19 @@ impl Updater {
                 s.held_until = None;
             }
         }
-        let outcome = tokio::time::timeout(Duration::from_secs(45), self.look()).await;
+        let follows = self.channel();
+        let outcome = tokio::time::timeout(Duration::from_secs(45), self.look(follows)).await;
         let outcome = outcome.unwrap_or_else(|_| Err(Error::say("GitHub didn't answer in time.")));
+        let now_follows = self.channel();
         let mut s = self.lock();
+        // Another channel was chosen meanwhile: this answer is about the one before, and the next check asks again.
+        if follows != now_follows {
+            if let Err(Error::RateLimited(limit)) = &outcome {
+                s.held_until = Some(limit.until);
+            }
+            drop(s);
+            return self.status();
+        }
         s.checked = Some(Instant::now());
         s.status.checked_at = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
@@ -429,8 +477,8 @@ impl Updater {
         self.status()
     }
 
-    async fn look(&self) -> Result<Option<Release>, Error> {
-        let own = |found: &[GhRelease]| has_own(found, &self.0.current);
+    async fn look(&self, follows: Channel) -> Result<Option<Release>, Error> {
+        let own = |found: &[GhRelease]| has_own(found, follows);
         let mut releases = self.0.fetcher.releases(&self.0.repo, own).await?;
         // The signed list of withdrawn versions may be on a release further back than was read.
         if releases.len() >= PAGE && !releases.iter().any(|g| g.tag_name == withdrawn::WITHDRAWALS_TAG) {
@@ -446,7 +494,9 @@ impl Updater {
             tracing::warn!(cat = "update", error = %e, "the list of withdrawn versions could not be read");
         }
         let s = self.lock();
-        Ok(latest(&releases, &self.0.current, self.0.platform, s.withdrawn.as_ref(), self.0.fetcher.is_development()))
+        let withdrawn = s.withdrawn.as_ref();
+        let dev = self.0.fetcher.is_development();
+        Ok(latest(&releases, &self.0.current, follows, self.0.platform, withdrawn, dev))
     }
 
     /// Looks for a newer signed list among the releases. One that is missing or stale changes nothing, and a bad one
@@ -594,9 +644,9 @@ impl Updater {
         String::new()
     }
 
-    /// The image a container pulls to update: the newest alpha for someone on one.
-    pub(crate) fn docker_image(&self) -> String {
-        let tag = if self.0.current.contains('-') { "alpha" } else { "latest" };
+    /// The image a container pulls to update: each channel's newest has a tag of its own (release.yml).
+    pub(crate) fn docker_image(&self, follows: Channel) -> String {
+        let tag = if follows == Channel::Stable { "latest" } else { follows.as_str() };
         format!("ghcr.io/wittywilla/wittymediaserver:{tag}")
     }
 

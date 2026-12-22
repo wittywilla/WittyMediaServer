@@ -88,6 +88,18 @@ fn hash_recovery(code: &str) -> String {
     Sha256::digest(code).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// New recovery codes, and their hashes as they're kept.
+fn new_recovery() -> Result<(Vec<String>, String), Error> {
+    let mut codes = Vec::with_capacity(RECOVERY);
+    for _ in 0..RECOVERY {
+        let word = BASE32_NOPAD.encode(&random(7)?).to_lowercase();
+        codes.push(format!("{}-{}", &word[..5], &word[5..10]));
+    }
+    let hashes: Vec<String> = codes.iter().map(|c| hash_recovery(&tidy(c))).collect();
+    let hashes = serde_json::to_string(&hashes).map_err(|e| Error::Kept(e.to_string()))?;
+    Ok((codes, hashes))
+}
+
 fn random(bytes: usize) -> Result<Vec<u8>, Error> {
     let mut random = vec![0; bytes];
     getrandom::fill(&mut random).map_err(|e| Error::Crypto(e.to_string()))?;
@@ -256,13 +268,7 @@ impl Core {
     pub async fn turn_on_two_factor(&self, viewer: &Viewer, code: &str, address: IpAddr) -> Result<Vec<String>, Error> {
         let key = format!("code:{}", viewer.account.id);
         self.inner.guessing.begin(address, Some(&key))?;
-        let mut codes = Vec::with_capacity(RECOVERY);
-        for _ in 0..RECOVERY {
-            let word = BASE32_NOPAD.encode(&random(7)?).to_lowercase();
-            codes.push(format!("{}-{}", &word[..5], &word[5..10]));
-        }
-        let hashes: Vec<String> = codes.iter().map(|c| hash_recovery(&tidy(c))).collect();
-        let hashes = serde_json::to_string(&hashes).map_err(|e| Error::Kept(e.to_string()))?;
+        let (codes, hashes) = new_recovery()?;
         let (account, session, code) = (viewer.account.id, viewer.session, tidy(code));
         let write = self.inner.db.write(move |tx| {
             let sql = "SELECT totp_secret, totp_on <> 0 FROM accounts WHERE id = ?1";
@@ -282,6 +288,57 @@ impl Core {
         tracing::info!(account = viewer.account.id, "two-factor sign-in was turned on");
         self.account_changed(viewer.account.id);
         self.tell(crate::Change::Accounts);
+        Ok(codes)
+    }
+
+    /// Makes new recovery codes in place of the old ones, which stop working. Two-factor sign-in stays on. Takes the
+    /// password and a code, both, as turning it off does. Wrong tries count like wrong sign-ins, and leave the old codes
+    /// as they were.
+    pub async fn renew_recovery_codes(
+        &self,
+        viewer: &Viewer,
+        password: String,
+        code: String,
+        address: IpAddr,
+    ) -> Result<Vec<String>, Error> {
+        const OFF: Error = Error::Conflict("Two-factor sign-in is off, so it has no recovery codes.");
+        let account = viewer.account.id;
+        let read = self.inner.db.read(move |c| {
+            let sql = "SELECT password_hash FROM accounts WHERE id = ?1";
+            let stored: Option<String> = c.query_row(sql, [account], |r| r.get(0)).optional()?;
+            Ok::<_, Error>((stored.filter(|s| !s.is_empty()), is_on(c, account)?))
+        });
+        let (stored, on) = read.await?;
+        if !on {
+            return Err(OFF);
+        }
+        let key = name_key(&viewer.account.name);
+        self.inner.guessing.begin(address, Some(&key))?;
+        if !self.inner.passwords.check(Turn::SignedIn, password, stored.clone()).await? {
+            tracing::warn!(account, %address, "new recovery codes were refused");
+            return Err(Error::WrongPassword);
+        }
+        let (codes, hashes) = new_recovery()?;
+        let write = self.inner.db.write(move |tx| {
+            // The password may have been changed while this one was being checked.
+            let sql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?1 AND password_hash = ?2)";
+            if !tx.query_row(sql, params![account, stored], |r| r.get::<_, bool>(0))? {
+                return Err(Error::WrongPassword);
+            }
+            if !use_code(tx, account, &code)? {
+                return Err(Error::CodeWrong);
+            }
+            let sql = "UPDATE accounts SET recovery_codes = ?1 WHERE id = ?2 AND totp_on = 1";
+            if tx.execute(sql, params![hashes, account])? == 0 { Err(OFF) } else { Ok(()) }
+        });
+        write.await.inspect_err(|e| {
+            if matches!(e, Error::CodeWrong) {
+                tracing::warn!(account, %address, "new recovery codes were refused");
+            }
+        })?;
+        self.inner.guessing.right(address, Some(&key));
+        tracing::info!(target: "auth", audit = true, account, "new recovery codes were made");
+        self.tell(crate::Change::Me(account));
         Ok(codes)
     }
 

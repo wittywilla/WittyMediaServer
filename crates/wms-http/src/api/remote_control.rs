@@ -22,7 +22,7 @@ use wms_together::{
     protocol::{FEATURES, KINDS, MAX_QUEUE_ITEMS, MEDIA_KINDS, MIN_VERSION, NAVIGATE_KEYS, VERSION},
 };
 
-use super::{problem, role, unavailable};
+use super::{library_problem, problem, role, unavailable};
 use crate::{App, Caller, events};
 
 /// What a device may report, in bytes. The contract says the same.
@@ -398,6 +398,15 @@ impl RemoteControlApi for App {
         let (service, who, viewer) = self.remote_gate(&caller).await?;
         // Whether this profile may play on other devices at all is the profile's own limit.
         viewer.may(Feature::RemoteControl).map_err(problem)?;
+        let mut body = body;
+        // A show is played by its next episode, as its own page plays it. The hub looks at the limits of both.
+        if body.r#type == "play"
+            && let Some(id) = body.item_id.as_deref().and_then(|id| id.parse().ok())
+            && self.library.item_for(viewer.account.id, id).is_some_and(|i| i.kind == wms_library::ItemKind::Show)
+            && let Some(next) = self.library.next_episode(viewer, id).await.map_err(library_problem)?
+        {
+            body.item_id = Some(next.id.to_string());
+        }
         let command: Command = from_contract(&body, "bad_command", "That isn't a command")?;
         let mut time = TimeUp::default();
         if Service::starts_playing(&command.kind) {

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     layout::Kind,
-    version::{Version, channel_of, compare, shown, valid},
+    version::{Channel, channel_of, compare, line_of, newer, read, shown, takes, valid},
     withdrawn::Withdrawals,
 };
 
@@ -215,41 +215,87 @@ pub fn allowed_url(url: &Uri, loopback: bool) -> bool {
     )
 }
 
-/// Whether the channel `current` is on offers any of these releases, newer or not.
-pub(crate) fn has_own(releases: &[GhRelease], current: &str) -> bool {
-    let channel = channel_of(current);
-    releases.iter().any(|g| {
-        let version = g.tag_name.strip_prefix('v').unwrap_or(&g.tag_name);
-        !g.draft && valid(version) && channel.offers(channel_of(version))
-    })
+/// Whether a channel offers any of these releases, newer or not.
+pub(crate) fn has_own(releases: &[GhRelease], follows: Channel) -> bool {
+    releases.iter().any(|g| !g.draft && read(&g.tag_name).is_some_and(|v| follows.offers(&v)))
 }
 
-/// Picks the newest release above `current` that has a package for `platform`. Drafts, unreadable and withdrawn
-/// versions are skipped, and nobody is moved to a less steady channel than their own.
+/// The running version, as releases are held against it.
+///
+/// A server's database can't be opened by an older server, so nobody is ever offered a step back, on another channel
+/// neither. A date and a number don't compare: between those, the later release is the one that was published later,
+/// and a numbered one also has to be of the running build's release line or a later one.
+pub(crate) struct Running<'a> {
+    version: &'a str,
+    /// When it came out, as far as is known.
+    since: Option<jiff::Timestamp>,
+}
+
+impl<'a> Running<'a> {
+    pub(crate) fn new(releases: &[GhRelease], version: &'a str) -> Running<'a> {
+        let own = releases.iter().find(|g| read(&g.tag_name).is_some_and(|v| Some(v) == read(version)));
+        Running { version, since: own.and_then(published).or_else(|| made_on(version)) }
+    }
+
+    /// Whether a release is a step forward from it.
+    pub(crate) fn is_before(&self, g: &GhRelease) -> bool {
+        let version = g.tag_name.strip_prefix('v').unwrap_or(&g.tag_name);
+        if !valid(version) {
+            return false;
+        }
+        if !valid(self.version) {
+            return true;
+        }
+        if let Some(newer) = newer(version, self.version) {
+            return newer;
+        }
+        if !channel_of(version).in_progress() && line_of(version) < line_of(self.version) {
+            return false;
+        }
+        // A numbered version that isn't on the list any more is older than everything that is.
+        self.since.is_none_or(|since| published(g).is_some_and(|at| at > since))
+    }
+}
+
+fn published(g: &GhRelease) -> Option<jiff::Timestamp> {
+    g.published_at.as_deref().and_then(|t| t.parse().ok())
+}
+
+/// The start of the day a build is named by.
+fn made_on(version: &str) -> Option<jiff::Timestamp> {
+    let v = read(version).filter(|v| v.in_progress())?.to_string();
+    let mut parts = v.split('-').next()?.split('.');
+    let day =
+        jiff::civil::Date::new(parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    day.ok()?.to_zoned(jiff::tz::TimeZone::UTC).ok().map(|t| t.timestamp())
+}
+
+/// Picks the newest release the channel `follows` offers that is a step forward from `current` and has a package for
+/// `platform`. Drafts, unreadable and withdrawn versions are skipped.
 pub fn latest(
     releases: &[GhRelease],
     current: &str,
+    follows: Channel,
     platform: Platform,
     withdrawn: Option<&Withdrawals>,
     loopback: bool,
 ) -> Option<Release> {
-    let channel = channel_of(current);
+    let running = Running::new(releases, current);
     let mut best: Option<Release> = None;
     for g in releases {
         let version = g.tag_name.strip_prefix('v').unwrap_or(&g.tag_name);
-        if g.draft || !valid(version) || compare(version, current).is_le() {
+        if g.draft || !running.is_before(g) {
             continue;
         }
         if best.as_ref().is_some_and(|b| compare(version, &b.version).is_le()) {
             continue;
         }
-        let release_channel = Version::parse(version).map_or(crate::version::Channel::Stable, |v| v.channel());
-        let steady = if g.prerelease && release_channel == crate::version::Channel::Stable {
-            crate::version::Channel::Beta
-        } else {
-            release_channel
+        // One marked as a pre-release isn't finished, whatever its number says.
+        let on = match channel_of(version) {
+            Channel::Stable if g.prerelease => Channel::Beta,
+            on => on,
         };
-        if !channel.offers(steady) || withdrawn.is_some_and(|w| w.find(version).is_some()) {
+        if !takes(follows, on) || withdrawn.is_some_and(|w| w.find(version).is_some()) {
             continue;
         }
         let mut r = Release {
@@ -257,11 +303,7 @@ pub fn latest(
             title: g.name.clone().unwrap_or_default(),
             notes: g.body.clone().unwrap_or_default(),
             page: g.html_url.clone(),
-            published_ms: g
-                .published_at
-                .as_deref()
-                .and_then(|t| t.parse::<jiff::Timestamp>().ok())
-                .map_or(0, |t| t.as_millisecond()),
+            published_ms: published(g).map_or(0, |t| t.as_millisecond()),
             prerelease: g.prerelease,
             ..Release::default()
         };
@@ -298,7 +340,7 @@ pub fn latest(
         best = Some(r);
     }
     if let Some(r) = &mut best {
-        r.changes = crate::notes::changes(releases, current, &r.version);
+        r.changes = crate::notes::changes(releases, &running, follows, &r.version);
     }
     best
 }

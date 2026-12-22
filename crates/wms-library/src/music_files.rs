@@ -34,6 +34,9 @@ const MAX_WITTYAUDIO: u64 = 32 << 20;
 /// The pictures an artist's folder can hold.
 const ARTIST_PICTURES: [&str; 4] = ["artist.jpg", "artist.jpeg", "artist.png", "artist.webp"];
 
+/// The pictures an album's scans can be.
+const PICTURES: [&str; 6] = ["jpg", "jpeg", "jfif", "png", "webp", "gif"];
+
 /// What an extra file is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtraKind {
@@ -41,6 +44,8 @@ pub enum ExtraKind {
     Booklet,
     /// Words to read.
     Text,
+    /// A picture, such as a scan of the sleeve. Only an album's files have them.
+    Picture,
 }
 
 /// A file beside a song.
@@ -85,6 +90,11 @@ fn kind_of(name: &str) -> Option<ExtraKind> {
         "txt" | "md" | "nfo" => Some(ExtraKind::Text),
         _ => None,
     }
+}
+
+fn has_ext(name: &str, ext: &str) -> bool {
+    let own = Path::new(name).extension().and_then(|e| e.to_str());
+    own.is_some_and(|own| own.eq_ignore_ascii_case(ext))
 }
 
 /// Opens a file only if it is a plain file, and still the one the name led to: a link swapped in opens nothing.
@@ -134,13 +144,18 @@ struct Probed {
 }
 
 /// A song's file and what its probe said.
-struct SongFile {
+pub(crate) struct SongFile {
     path: Option<String>,
     probe: Option<String>,
     roots: Vec<PathBuf>,
 }
 
 impl SongFile {
+    /// A file, with what its probe said and its library's folders.
+    pub(crate) fn at(path: String, probe: Option<String>, roots: Vec<PathBuf>) -> SongFile {
+        SongFile { path: Some(path), probe, roots }
+    }
+
     fn of(c: &Connection, viewer: &Viewer, song: i64) -> Result<SongFile, Error> {
         let song = browse_music::song(c, viewer, song)?;
         let row: Option<(String, Option<String>)> = c
@@ -155,21 +170,22 @@ impl SongFile {
     }
 
     /// The file itself, when it is one on this computer and in the library: not a disc's track or a web address.
-    fn local(&self) -> Option<PathBuf> {
+    pub(crate) fn local(&self) -> Option<PathBuf> {
         let path = self.path.as_deref().filter(|p| !p.contains("://") && !p.contains("#track="))?;
         inside(Path::new(path), &self.roots).filter(|p| p.is_file())
     }
 }
 
-/// The readable files of a folder, without the words that belong to one song.
-fn extras_in(dir: &Path) -> Vec<Extra> {
+/// The readable files of a folder, without the words that belong to one song, and its pictures when they are wanted.
+pub(crate) fn extras_in(dir: &Path, pictures: bool) -> Vec<Extra> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut media = HashSet::new();
     let mut found = Vec::new();
     for entry in entries.take(MAX_ENTRIES).flatten() {
         let Ok(name) = entry.file_name().into_string() else { continue };
         let stem = Path::new(&name).file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
-        let Some(kind) = kind_of(&name) else {
+        let is_picture = || pictures && PICTURES.iter().any(|e| has_ext(&name, e));
+        let Some(kind) = kind_of(&name).or_else(|| is_picture().then_some(ExtraKind::Picture)) else {
             media.insert(stem);
             continue;
         };
@@ -178,6 +194,9 @@ fn extras_in(dir: &Path) -> Vec<Extra> {
             continue;
         }
         let Ok(meta) = entry.metadata() else { continue };
+        if kind == ExtraKind::Picture && meta.len() > MAX_PICTURE_BYTES as u64 {
+            continue;
+        }
         found.push((stem, Extra { name, kind, size: meta.len() }));
     }
     // "Song.txt" beside "Song.mp3" is that song's words, which are its lyrics.
@@ -189,6 +208,23 @@ fn extras_in(dir: &Path) -> Vec<Extra> {
     extras.sort_by(|a, b| a.name.cmp(&b.name));
     extras.truncate(MAX_EXTRAS);
     extras
+}
+
+/// Opens a file to read. A picture isn't one.
+pub(crate) fn open_extra_at(path: &Path, kind: ExtraKind) -> Result<ExtraOpened, Error> {
+    let open = open_plain(path).ok_or(Error::NotFound)?;
+    match kind {
+        ExtraKind::Booklet => {
+            let size = open.metadata().map_err(|_| Error::NotFound)?.len();
+            Ok(ExtraOpened::Pdf(open, size))
+        }
+        ExtraKind::Text => {
+            let mut data = Vec::new();
+            open.take(MAX_TEXT).read_to_end(&mut data).map_err(|_| Error::NotFound)?;
+            Ok(ExtraOpened::Text(decode_text(&data)))
+        }
+        ExtraKind::Picture => Err(Error::NotFound),
+    }
 }
 
 fn gain(value: &str) -> Option<f64> {
@@ -220,7 +256,7 @@ fn from_tags<'a>(tags: impl IntoIterator<Item = (&'a String, &'a String)>) -> Ga
 
 /// A `.wittyaudio` beside the song says first; then the file's own tags, as the scan's probe kept them or, failing that,
 /// read from the file.
-fn loudness_of(file: &SongFile) -> Gains {
+pub(crate) fn loudness_of(file: &SongFile) -> Gains {
     let path = file.local();
     let mut said = Gains::default();
     if let Some(path) = &path {
@@ -246,7 +282,7 @@ fn mime_of(data: &[u8]) -> Option<&'static str> {
     wms_scan::music::native::sniff_image(data).filter(|m| *m != "image/bmp")
 }
 
-fn picture_at(path: &Path) -> Option<PictureData> {
+pub(crate) fn picture_at(path: &Path) -> Option<PictureData> {
     let data = read_whole(path, MAX_PICTURE_BYTES as u64)?;
     Some(PictureData { mime: mime_of(&data)?, data, location: path.to_string_lossy().into_owned() })
 }
@@ -396,7 +432,8 @@ impl Library {
     pub async fn song_extras(&self, viewer: &Viewer, song: i64) -> Result<Vec<Extra>, Error> {
         let viewer = viewer.clone();
         let file = self.db.read(move |c| SongFile::of(c, &viewer, song)).await?;
-        blocking(move || Ok(file.local().and_then(|p| p.parent().map(extras_in)).unwrap_or_default())).await
+        blocking(move || Ok(file.local().and_then(|p| p.parent().map(|dir| extras_in(dir, false))).unwrap_or_default()))
+            .await
     }
 
     /// One of the files [`Library::song_extras`] lists, by its name. Any other name is not found.
@@ -407,28 +444,23 @@ impl Library {
             let song = file.local().ok_or(Error::NotFound)?;
             let dir = song.parent().ok_or(Error::NotFound)?;
             // Only a name the folder itself gave, so nothing asked for can lead anywhere else.
-            let extra = extras_in(dir).into_iter().find(|e| e.name == name).ok_or(Error::NotFound)?;
-            let open = open_plain(&dir.join(&extra.name)).ok_or(Error::NotFound)?;
-            match extra.kind {
-                ExtraKind::Booklet => {
-                    let size = open.metadata().map_err(|_| Error::NotFound)?.len();
-                    Ok(ExtraOpened::Pdf(open, size))
-                }
-                ExtraKind::Text => {
-                    let mut data = Vec::new();
-                    open.take(MAX_TEXT).read_to_end(&mut data).map_err(|_| Error::NotFound)?;
-                    Ok(ExtraOpened::Text(decode_text(&data)))
-                }
-            }
+            let extra = extras_in(dir, false).into_iter().find(|e| e.name == name).ok_or(Error::NotFound)?;
+            open_extra_at(&dir.join(&extra.name), extra.kind)
         })
         .await
     }
 
-    /// The volume correction of a song, as far as anything says.
+    /// The volume correction of a song: what its files say, and what was measured for what they don't.
     pub async fn loudness(&self, viewer: &Viewer, song: i64) -> Result<Loudness, Error> {
         let viewer = viewer.clone();
-        let file = self.db.read(move |c| SongFile::of(c, &viewer, song)).await?;
-        blocking(move || Ok(loudness_of(&file))).await
+        let read = self.db.read(move |c| {
+            let file = SongFile::of(c, &viewer, song)?;
+            // What was measured, as the lists have it.
+            let kept = browse_music::song(c, &viewer, song)?.loudness;
+            Ok::<_, Error>((file, kept))
+        });
+        let (file, kept) = read.await?;
+        blocking(move || Ok(loudness_of(&file).or(kept))).await
     }
 
     pub(crate) async fn artist_places(&self, viewer: &Viewer, artist: i64) -> Result<ArtistPlaces, Error> {

@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 use witty_api::{Problem, host::*, module::Person};
-use wms_modules::{Answer, Launcher, Modules, Play, Setup};
+use wms_modules::{Answer, ChannelKind, Launcher, Modules, Play, Setup};
 
 /// Modules that run this test program, each in its box as on the server.
 pub async fn open(dir: &Path) -> (wms_db::Db, Modules) {
@@ -109,6 +109,10 @@ impl wms_modules::Server for House {
 
     fn ratings_allowed(&self, person: i64, ratings: Vec<RatingValue>) -> Answer<'_, Vec<bool>> {
         Box::pin(async move { Ok(ratings.iter().map(|r| person == 1 || r.value == "PG").collect()) })
+    }
+
+    fn channel_allowed(&self, person: i64, channel: ChannelKind) -> Answer<'_, bool> {
+        Box::pin(async move { Ok(person == 1 || (person == 2 && channel == ChannelKind::Library)) })
     }
 
     fn library_folders(&self) -> Answer<'_, Vec<String>> {

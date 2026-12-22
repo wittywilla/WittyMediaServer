@@ -6,18 +6,17 @@
 mod api;
 mod asks;
 mod brand;
+mod channel_rows;
 mod events;
 mod files;
 mod folders;
 mod gate;
-mod host_media;
 mod internet;
 mod linger;
-mod live;
 mod media;
 mod midi;
 pub mod module_jobs;
-pub use live::{Audio, LiveOptions, SmallMachine, ToneMapPolicy};
+mod module_watching;
 mod network;
 mod offline;
 mod page_sources;
@@ -58,9 +57,6 @@ use wms_library::Library;
 
 pub use api::{KaraokeSetup, StartedDisc, module_person};
 pub use folders::{FolderPicker, Picked};
-pub use host_media::{
-    Backoff, FileOptions, FileSource, LiveSource, ModuleBody, ModuleReader, PlayoutItem, ReadError, StartedStream,
-};
 pub use internet::Fake;
 pub use network::Network;
 pub use place::DataPlace;
@@ -111,12 +107,12 @@ pub struct App {
     screens: wms_screens::Screens,
     /// What is playing.
     playbacks: Arc<play::Playbacks>,
+    /// Who watches the streams modules started.
+    module_watching: Arc<module_watching::ModuleWatching>,
     subtitle_cache: Arc<wms_scan::subtitles::SubtitleCache>,
     /// What converts video, when the server has FFmpeg.
     engine: Arc<std::sync::OnceLock<Arc<play::Engine>>>,
     midi: Arc<std::sync::OnceLock<midi::Midi>>,
-    /// How routes of modules are read, for the streams that come from one.
-    module_reader: Arc<std::sync::OnceLock<Arc<dyn host_media::ModuleReader>>>,
     /// What is known of the canvases found, so a page that asks again costs nothing.
     canvases: Arc<api::Canvases>,
     /// What looks after the libraries' files; without it the routes for that answer that it isn't here.
@@ -193,7 +189,13 @@ impl std::fmt::Debug for ManagerNet {
 
 /// What answers the pages about the server itself. One is shared by every set of screens built over the server.
 #[derive(Clone)]
-pub(crate) struct PageSources(pub(crate) Arc<page_sources::ServerSources>);
+pub(crate) struct PageSources(Arc<page_sources::ServerSources>, Arc<channel_rows::ChannelSources>);
+
+impl PageSources {
+    fn add_to(&self, screens: wms_screens::Builder) -> wms_screens::Builder {
+        screens.source(self.0.clone()).source(self.1.clone())
+    }
+}
 
 impl std::fmt::Debug for PageSources {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -277,7 +279,7 @@ fn library_screens(core: &Core, library: &Library, scan: &Arc<Scan>) -> wms_scre
 impl App {
     /// What every set of this server's screens starts from: the library's pages, and the rows about the server itself.
     pub(crate) fn page_screens(&self) -> wms_screens::Builder {
-        library_screens(&self.core, &self.library, &self.scan).source(self.page_sources.0.clone())
+        self.page_sources.add_to(library_screens(&self.core, &self.library, &self.scan))
     }
 
     /// A server over these rules and this library. Logos are kept in `logo_dir`.
@@ -287,7 +289,8 @@ impl App {
         let playbacks: Arc<play::Playbacks> = Arc::default();
         let page_updater = Arc::default();
         let canvases: Arc<api::Canvases> = Arc::default();
-        let page_sources = PageSources(Arc::new(page_sources::ServerSources {
+        let channels = Arc::new(channel_rows::ChannelSources::new(core.clone()));
+        let rows = Arc::new(page_sources::ServerSources {
             core: core.clone(),
             library: library.clone(),
             scan: Arc::clone(&scan),
@@ -296,8 +299,9 @@ impl App {
             canvases: Arc::clone(&canvases),
             updater: Arc::clone(&page_updater),
             started: std::time::Instant::now(),
-        }));
-        let screens = library_screens(&core, &library, &scan).source(page_sources.0.clone()).build();
+        });
+        let page_sources = PageSources(rows, channels);
+        let screens = page_sources.add_to(library_screens(&core, &library, &scan)).build();
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
@@ -313,9 +317,9 @@ impl App {
             setup_from_home: false,
             scan,
             playbacks,
+            module_watching: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),
             engine,
-            module_reader: Arc::default(),
             canvases,
             modules: None,
             after_update: None,
@@ -426,6 +430,7 @@ impl App {
             });
         });
         self.scan.give_modules(modules.clone());
+        self.page_sources.1.give_modules(modules.clone());
         let app = App { modules: Some(modules), ..self };
         app.bring_module_pages();
         app
@@ -542,7 +547,7 @@ impl App {
         self.engine.get().map(|e| e.sessions.clone())
     }
 
-    /// Told when a title starts or stops playing (not for live streams or recordings). The server announces them to
+    /// Told when a title starts or stops playing (not for modules' live streams or recordings). The server announces them to
     /// modules as `playback.started` and `playback.stopped`.
     #[must_use]
     pub fn playback_events(&self) -> tokio::sync::broadcast::Receiver<PlaybackEvent> {

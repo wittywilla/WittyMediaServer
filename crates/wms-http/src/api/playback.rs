@@ -178,7 +178,7 @@ impl App {
             return Err(Problem::not_found());
         }
         // Whatever a player asks for counts as watching, and nothing more is given once the account's time is up.
-        if entry.playing.as_ref().is_some_and(|p| !p.sent()) {
+        if !entry.playing.sent() {
             self.playbacks.remove(id);
             return Err(hls_problem(HlsError::NotAllowed));
         }
@@ -281,25 +281,6 @@ impl App {
                 }
                 if run.refused().await {
                     return Err(protected(wms_guard::DISC_REFUSAL));
-                }
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-            Err(busy())
-        };
-        tokio::select! {
-            got = wait => got,
-            () = entry.ended() => Err(hls_problem(HlsError::NotAllowed)),
-        }
-    }
-
-    /// The playlist of a live stream, once it has a piece: the pieces' names are ours.
-    async fn live_playlist(&self, entry: &Entry, run: &crate::play::LiveRun) -> Result<String, Problem> {
-        let wait = async {
-            for _ in 0..300 {
-                if let Ok(text) = tokio::fs::read_to_string(&run.playlist).await
-                    && text.contains("#EXTINF")
-                {
-                    return Ok(crate::live::player_playlist(&text, run.hold_back_sec, &run.breaks()));
                 }
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
@@ -439,6 +420,7 @@ impl App {
             subtitle_tracks: Vec::new(),
             chapters: Vec::new(),
             max_speed_percent: None,
+            source: None,
         }
         .into())
     }
@@ -871,10 +853,8 @@ impl PlaybackApi for App {
                 engine.sessions.stop(id).await;
             }
         }
-        match &entry.how {
-            How::Disc(run) => run.stop().await,
-            How::Live(run) => run.stop().await,
-            _ => {}
+        if let How::Disc(run) = &entry.how {
+            run.stop().await;
         }
         self.playbacks.remove(&playback_id);
         Ok(().into())
@@ -889,12 +869,12 @@ impl PlaybackApi for App {
             touch: Some(entry.used.clone()),
             counting: entry.stream.as_ref().map(Counting::new),
         };
-        Ok(ranged::serve(path, mime, caller.range(), entry.playing.clone(), Some(hold)).await?.into())
+        Ok(ranged::serve(path, mime, caller.range(), Some(entry.playing.clone()), Some(hold)).await?.into())
     }
 
     async fn get_playback_master(&self, _: Caller, playback_id: String) -> Outcome<Response> {
         let entry = self.playback(&playback_id).await?;
-        if matches!(entry.how, How::Disc(_) | How::Live(_)) {
+        if matches!(entry.how, How::Disc(_)) {
             let text = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\nplaylist.m3u8\n";
             return Ok(text_answer(HLS_TYPE, text).into());
         }
@@ -928,9 +908,6 @@ impl PlaybackApi for App {
         if let How::Disc(run) = &entry.how {
             return Ok(text_answer(HLS_TYPE, self.disc_playlist(&entry, run).await?).into());
         }
-        if let How::Live(run) = &entry.how {
-            return Ok(text_answer(HLS_TYPE, self.live_playlist(&entry, run).await?).into());
-        }
         let (entry, session, rung) = self.hls(&playback_id, query.rung).await?;
         session.see(&entry.account.to_string());
         let ladder = entry.sessions.len() > 1;
@@ -963,14 +940,6 @@ impl PlaybackApi for App {
             let path = self.disc_segment(&entry, run, &segment).await?;
             let mut response =
                 ranged::serve(&path, "video/mp4", caller.range(), None, ranged::Hold::counting(entry.stream.as_ref()))
-                    .await?;
-            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            return Ok(response.into());
-        }
-        if let How::Live(run) = &entry.how {
-            let path = live_segment(run, &segment)?;
-            let mut response =
-                ranged::serve(&path, "video/mp2t", caller.range(), None, ranged::Hold::counting(entry.stream.as_ref()))
                     .await?;
             response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             return Ok(response.into());
@@ -1106,15 +1075,6 @@ fn chapters(info: Option<&MediaInfo>) -> Vec<PlaybackChapter> {
     .unwrap_or_default()
 }
 
-/// The file of one piece of a live stream: only the names FFmpeg gives its pieces.
-fn live_segment(run: &crate::play::LiveRun, name: &str) -> Result<std::path::PathBuf, Problem> {
-    let digits = name.strip_prefix("seg").and_then(|n| n.strip_suffix(".ts")).ok_or_else(Problem::not_found)?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(Problem::not_found());
-    }
-    Ok(run.dir.join(name))
-}
-
 /// A disc title that is playing: where to fetch it, like any other playback.
 #[derive(Debug, Clone)]
 pub struct StartedDisc {
@@ -1125,6 +1085,18 @@ pub struct StartedDisc {
 }
 
 impl App {
+    /// Stops what `start_disc_plan` started for this sign-in.
+    pub async fn stop_stream(&self, session: i64, id: &str) {
+        let Ok(entry) = self.playbacks.get(id) else { return };
+        if entry.login != session {
+            return;
+        }
+        if let How::Disc(run) = &entry.how {
+            run.stop().await;
+        }
+        self.playbacks.remove(id);
+    }
+
     /// Starts the title a disc module's plan names. This is the host's side of a module's `transcode` call: `media` is the
     /// plan, `listed` the item's files as the host lists them, and `start_sec` where to begin. It runs as a playback of
     /// the sign-in (`viewer`) that asked, with every rule of the others: an address nobody can guess, ended with the
@@ -1204,6 +1176,7 @@ impl App {
                 subtitle_tracks: Vec::new(),
                 chapters: Vec::new(),
                 max_speed_percent: None,
+                source: None,
             }
             .into());
         }
@@ -1247,6 +1220,7 @@ impl App {
                 subtitle_tracks: Vec::new(),
                 chapters: chapters(info.as_ref()),
                 max_speed_percent: None,
+                source: Some(source(file, info.as_ref())),
             }
             .into());
         }
@@ -1602,6 +1576,7 @@ impl App {
                 subtitle_tracks,
                 chapters: chapters(Some(&info)),
                 max_speed_percent: None,
+                source: Some(source(file, Some(&info))),
             }
             .into());
         };
@@ -1632,8 +1607,38 @@ impl App {
             subtitle_tracks,
             chapters: chapters(Some(&info)),
             max_speed_percent: None,
+            source: Some(source(file, Some(&info))),
         }
         .into())
+    }
+}
+
+/// Facts about the file being played, for a player's details panel. A file that couldn't be read says only its size.
+fn source(file: &lib::MediaFile, info: Option<&wms_media::MediaInfo>) -> PlaybackSource {
+    let of = |n: i64| (n > 0).then_some(n);
+    let codecs = |kind| -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        for s in info.iter().flat_map(|i| &i.streams).filter(|s| s.kind == kind) {
+            if !s.codec.is_empty() && !all.contains(&s.codec) {
+                all.push(s.codec.clone());
+            }
+        }
+        all
+    };
+    let is_picture =
+        |s: &&StreamInfo| s.kind == wms_media::StreamKind::Video && s.video.as_ref().is_none_or(|v| !v.still);
+    let video = info.and_then(|i| i.streams.iter().find(is_picture));
+    let facts = video.and_then(|s| s.video.as_ref());
+    let side = |n: u32| i32::try_from(n).ok().filter(|n| *n > 0);
+    PlaybackSource {
+        container: info.map(|i| i.container.clone()).filter(|c| !c.is_empty()),
+        size_bytes: of(file.size),
+        bitrate_kbps: info.and_then(|i| i.bitrate).and_then(of).map(|b| (b + 500) / 1000),
+        video_codec: video.map(|s| s.codec.clone()).filter(|c| !c.is_empty()),
+        width: facts.and_then(|v| side(v.width)),
+        height: facts.and_then(|v| side(v.height)),
+        audio_codecs: codecs(wms_media::StreamKind::Audio),
+        subtitle_codecs: codecs(wms_media::StreamKind::Subtitle),
     }
 }
 

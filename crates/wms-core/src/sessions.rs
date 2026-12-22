@@ -570,6 +570,20 @@ impl Core {
         Ok(())
     }
 
+    /// Signs this device out of a child's account that's kept on it, with the parents' PIN. Wrong tries are counted, and
+    /// leave the device as it was.
+    pub async fn leave_kept(&self, viewer: &Viewer, pin: String, address: IpAddr) -> Result<(), Error> {
+        if !self.kept(viewer).await? {
+            return Err(Error::Conflict("This profile isn't kept on this device. Sign out as usual."));
+        }
+        self.check_parents_pin(viewer, pin, address).await?;
+        let (account, session) = (viewer.account.id, viewer.session);
+        let write = self.inner.db.write(move |tx| end_sessions(tx, "id = ?1 AND account_id = ?2", [session, account]));
+        self.sessions_ended(&write.await?);
+        tracing::info!(target: "auth", audit = true, account, %address, "a kept profile was signed out with the parents' PIN");
+        Ok(())
+    }
+
     /// Signs the account out everywhere except on the device asking, and says how many it ended. A child's account
     /// that's kept on its device can't.
     pub async fn sign_out_others(&self, viewer: &Viewer) -> Result<usize, Error> {

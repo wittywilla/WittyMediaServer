@@ -663,7 +663,13 @@ async fn titles_say_what_their_page_is_about() {
     assert_eq!(keys(each("searchGroups", &[("q", "rooms")], &[]).await), ["albums"]);
     assert_eq!(keys(each("searchGroups", &[("q", "lantern")], &["films", "videos"]).await), ["films"]);
     assert_eq!(keys(each("searchGroups", &[("q", "mira")], &[]).await), ["people"]);
-    assert!(each("searchGroups", &[("q", "rooms")], &["films"]).await.is_empty());
+    // Nothing found is one group that says so, and no search is no group.
+    assert_eq!(
+        each("searchGroups", &[("q", "rooms")], &["films"]).await,
+        [("films".to_owned(), "No results".to_owned())]
+    );
+    assert_eq!(keys(each("searchGroups", &[("q", "xyzzyx")], &[]).await), ["films"]);
+    assert!(each("searchGroups", &[("q", "r")], &[]).await.is_empty());
     assert!(w.sources.facets(&w.ask, "99".into(), vec!["genre".into()]).await.unwrap().is_empty());
 }
 
@@ -1551,6 +1557,7 @@ async fn the_top_shelf_has_real_titles() {
     assert_eq!(first["title"], "Paper Lantern", "{first}");
     assert_eq!(first["playRoute"], format!("/watch/{}", w.ids.lantern));
     assert!(first["progress"].as_f64().unwrap() > 0.0);
+    assert!(first["runtimeSec"].as_i64().unwrap() > 0, "how long it is: {first}");
 }
 
 /// LAY-154: what is chosen in the filter bar is in the page's address, and the page follows it.
@@ -1799,6 +1806,41 @@ async fn music_has_its_own_orders_and_views_of_the_songs() {
     assert!(outline(&kept).iter().any(|l| l.ends_with("Loud Rooms, Quiet Rooms")), "{:?}", outline(&kept));
     let found = page(json!({"library": "3", "tab": "songs", "search": "kites"})).await.to_string();
     assert!(found.contains("Slow Kites") && !found.contains("Soft Lamps"));
+}
+
+#[tokio::test]
+async fn a_pages_first_tab_opens_and_so_does_the_one_a_person_chose() {
+    let w = world().await;
+    let token = w.server.token("owner").await;
+    let path = "/api/v2/screens/library/personal?for=me";
+    let songs = json!({"library": "3"});
+    let opened = async |params: &Value| page_on(&w, "web", "library", params.clone()).await.to_string();
+
+    // With nothing chosen, the first tab is open, and what's in it is there.
+    let first = opened(&songs).await;
+    assert!(first.contains("albums-grid") && !first.contains("all-songs-filters"), "{first}");
+
+    // A person's own first tab opens in its place, until they ask for another.
+    let own = json!({"personal": {"defaultTab": {"views": "songs"}}}).to_string();
+    let (status, _, said) = w.server.raw("PUT", path, Some(token.expose()), Some(("application/json", &own))).await;
+    assert_eq!(status, http::StatusCode::OK, "{said}");
+    let chosen = opened(&songs).await;
+    assert!(chosen.contains("all-songs-filters") && !chosen.contains("albums-grid"), "{chosen}");
+    let asked = opened(&json!({"library": "3", "tab": "albums"})).await;
+    assert!(asked.contains("albums-grid") && !asked.contains("all-songs-filters"), "{asked}");
+    let (status, _, said) = w.server.raw("DELETE", path, Some(token.expose()), None).await;
+    assert!(status.is_success(), "{status}: {said}");
+    assert!(opened(&songs).await.contains("albums-grid"));
+}
+
+#[tokio::test]
+async fn what_an_app_does_itself_is_refused_plainly() {
+    let w = world().await;
+    let me = person(&w, "owner").await;
+    for op in ["selectTab", "control.open", "rewind.open", "controller.remap", "section.retry"] {
+        let (status, said) = me.press("library", op, Value::Null, json!({"tab": "songs"})).await;
+        assert_eq!((status, said["code"].as_str()), (400, Some("in_the_app")), "{op}: {said}");
+    }
 }
 
 #[tokio::test]

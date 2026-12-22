@@ -117,6 +117,53 @@ async fn nobody_reads_another_profiles_bell() {
     assert_eq!(code(server.client().count_notifications().await), "signed_out");
 }
 
+/// A show as a scan would have left it, and its id.
+async fn show(server: &Server, title: &'static str, age: i64) -> i64 {
+    let write = server.db.write(move |tx| {
+        tx.execute("INSERT OR IGNORE INTO libraries (id, name, kind, created_at) VALUES (1, 'Shows', 'shows', 0)", [])?;
+        tx.execute(
+            "INSERT INTO items (library_id, kind, key, title, sort_title, genres, min_age, added_at, updated_at)
+             VALUES (1, 'show', ?1, ?1, ?1, '[]', ?2, 0, 0)",
+            wms_db::rusqlite::params![title, age],
+        )?;
+        Ok::<_, wms_db::Error>(tx.last_insert_rowid())
+    });
+    write.await.unwrap()
+}
+
+#[tokio::test]
+async fn a_child_is_never_shown_a_name_its_limits_hide() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    add(&owner, "kid", Role::Kids).await;
+    let child = server.sign_in("kid").await;
+    let uid = id_of(&child).await;
+    let ages = |age| Limits { ages: Some(AgeLimit { age, unrated: false }), ..Limits::default() };
+    owner.set_limits(&uid.to_string(), &ages(16)).await.unwrap();
+    let (gentle, grim) = (show(&server, "Gentle Garden", 6).await, show(&server, "Grim Garden", 16).await);
+    let notes = server.notify.as_ref().unwrap().notes();
+    for (id, title) in [(gentle, "Gentle Garden"), (grim, "Grim Garden")] {
+        let mut note = Note::new(Kind::Episodes, format!("New episode of {title}"));
+        note.link = format!("/show/{id}");
+        assert_eq!(notes.send(&[uid], note, title).await.unwrap(), 1);
+    }
+    let all = ListNotificationsQuery::default();
+    assert_eq!(child.list_notifications(&all).await.unwrap().notifications.len(), 2);
+
+    // The limit is made stricter: what was kept before goes too, and isn't counted.
+    owner.set_limits(&uid.to_string(), &ages(7)).await.unwrap();
+    let one = ListNotificationsQuery { limit: Some(1), ..Default::default() };
+    let left = child.list_notifications(&one).await.unwrap();
+    assert_eq!((titles(&left), left.unread), (vec!["New episode of Gentle Garden"], 1), "a page stays full");
+    // It asked for nothing, so its parents aren't told it was refused anything.
+    let report = owner.get_activity(&uid.to_string(), &GetActivityQuery::default()).await.unwrap();
+    assert!(report.refused.is_empty(), "{:?}", report.refused);
+
+    // One that doesn't say what it is about isn't shown to a profile with limits.
+    say(&server, uid, "Something new", "x").await;
+    assert_eq!(titles(&child.list_notifications(&all).await.unwrap()), ["New episode of Gentle Garden"]);
+}
+
 #[tokio::test]
 async fn kinds_for_administrators_are_theirs_alone() {
     let server = Server::start().await;

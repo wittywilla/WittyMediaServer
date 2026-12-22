@@ -134,6 +134,10 @@ impl LibrarySources {
             if let Some(next) = next {
                 item.next_id = next.id.to_string();
                 item.can.insert(0, "play".into());
+                // Another device plays that same episode.
+                if viewer.limits.can(wms_core::Feature::RemoteControl) {
+                    item.can.push("playOn".into());
+                }
                 if self.shown(ask).no_play().await {
                     crate::shown::unplayable(&mut item);
                 }
@@ -327,6 +331,8 @@ impl LibrarySources {
         if term.chars().count() < 2 {
             return Ok(Vec::new());
         }
+        // The groups go by what the page's filters leave of the results, as the rows under them do.
+        let filter = |key: &str| ask.params.get(key).and_then(|v| v.parse::<i64>().ok()).filter(|n| *n > 0);
         let libraries = self.shown(ask).library_kinds().await;
         let wanted = |key: &str| kinds.is_empty() || kinds.iter().any(|k| k == key);
         let mut out = Vec::new();
@@ -336,6 +342,8 @@ impl LibrarySources {
                 search: Some(term.clone()),
                 kinds: item_kinds,
                 libraries: ids,
+                year: filter("year"),
+                min_rating: filter("minRating").map(|r| r as f64),
                 limit: 1,
                 ..Default::default()
             };
@@ -355,6 +363,11 @@ impl LibrarySources {
                 kind: "people".into(),
                 ..ws::Each::default()
             });
+        }
+        // Nothing found: one group with nothing in it, whose row says so. Games are a module's to find.
+        if out.is_empty() && !kinds.iter().any(|k| k == "games") {
+            let key = crate::sources::GROUPS.iter().find(|(key, ..)| wanted(key)).map_or("people", |(key, ..)| *key);
+            out.push(ws::Each { key: key.into(), label: "No results".into(), kind: key.into(), ..ws::Each::default() });
         }
         Ok(out)
     }

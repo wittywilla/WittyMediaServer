@@ -23,24 +23,36 @@ pub(crate) const MAX_MB: u64 = 2;
 /// The shortest and longest a side may be.
 const SIDES: std::ops::RangeInclusive<u32> = 16..=4096;
 
+/// A drawing's kind.
+const SVG: &str = "image/svg+xml";
+
 /// The picture's kind, for a name this module gave. The setting may come from a backup, so it is checked here.
 fn kind(name: &str) -> Option<&'static str> {
     let rest = name.strip_prefix("logo-")?;
-    let (made, kind) = if let Some(made) = rest.strip_suffix(".png") {
-        (made, "image/png")
-    } else {
-        (rest.strip_suffix(".jpg")?, "image/jpeg")
-    };
+    let (made, kind) = [(".png", "image/png"), (".jpg", "image/jpeg"), (".svg", SVG)]
+        .into_iter()
+        .find_map(|(ext, kind)| Some((rest.strip_suffix(ext)?, kind)))?;
     (!made.is_empty() && made.bytes().all(|b| b.is_ascii_digit())).then_some(kind)
 }
 
 /// The picture as it is kept, with its extension, or why it can't be used.
 fn cleaned(bytes: &[u8]) -> Result<(Vec<u8>, &'static str), Problem> {
     let refuse = |why: &str| Problem::new(StatusCode::BAD_REQUEST, "invalid", "That picture can't be used").detail(why);
-    let header = wms_pictures::read_header(Cursor::new(bytes)).map_err(|_| refuse("Use a PNG or JPEG picture."))?;
-    if !matches!(header.kind, PictureKind::Png | PictureKind::Jpeg) {
-        return Err(refuse("Use a PNG or JPEG picture."));
+    let other = || refuse("Use a PNG, JPEG, WebP or SVG picture.");
+    let Some(found) = wms_pictures::sniff(bytes) else {
+        // A drawing is kept without anything active: scripts, event handlers, links and outside references. It can be
+        // drawn at any size, but it has to say its shape.
+        let clean = wms_pictures::sanitize_svg(bytes).map_err(|_| other())?;
+        let (width, height) = wms_pictures::svg_size(clean.as_bytes());
+        if width == 0 || height == 0 {
+            return Err(refuse("The drawing has to say its size, in a width and height or a viewBox."));
+        }
+        return Ok((clean.into_bytes(), ".svg"));
+    };
+    if !matches!(found, PictureKind::Png | PictureKind::Jpeg | PictureKind::Webp) {
+        return Err(other());
     }
+    let header = wms_pictures::read_header(Cursor::new(bytes)).map_err(|_| refuse("The picture is damaged."))?;
     if !SIDES.contains(&header.width) || !SIDES.contains(&header.height) {
         return Err(refuse("Each side has to be 16 to 4096 pixels."));
     }
@@ -70,10 +82,20 @@ impl App {
         let nothing = || Problem::not_found().detail("This server has no picture of its own.");
         let name = self.brand_name().await?.ok_or_else(nothing)?;
         let bytes = tokio::fs::read(self.brand_folder()?.join(&name)).await.map_err(|_| nothing())?;
-        let kind = HeaderValue::from_static(kind(&name).unwrap_or("image/png"));
-        // The address changes with the picture.
-        let keep = HeaderValue::from_static("public, max-age=86400");
-        Ok(([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, keep)], bytes).into_response())
+        let kind = kind(&name).unwrap_or("image/png");
+        // The file may have come from a backup, so a drawing is cleaned on its way out as well.
+        let bytes = match kind {
+            SVG => wms_pictures::sanitize_svg(&bytes).map_err(|_| nothing())?.into_bytes(),
+            _ => bytes,
+        };
+        let headers = [
+            (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
+            // The address changes with the picture.
+            (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400")),
+            (header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(wms_pictures::SVG_CSP)),
+            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+        ];
+        Ok((headers, bytes).into_response())
     }
 
     /// Keeps this picture in place of the one there is, and shows it beside the name.
@@ -123,13 +145,52 @@ async fn clear(folder: PathBuf, keep: Option<String>) {
 
 #[cfg(test)]
 mod tests {
-    use super::kind;
+    use super::{cleaned, kind};
+
+    const OPEN: &str =
+        r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 4 4""#;
+
+    #[test]
+    fn a_hostile_drawing_is_kept_without_what_makes_it_so() {
+        let rect = r#"<rect width="4" height="4"/>"#;
+        for hostile in [
+            format!("{OPEN}><script>alert(1)</script>{rect}</svg>"),
+            format!(r#"{OPEN} onload="alert(1)">{rect}</svg>"#),
+            format!(r#"{OPEN}><rect width="4" height="4" onclick="alert(1)"/></svg>"#),
+            format!(r#"{OPEN}><foreignObject><iframe src="https://evil.test"/></foreignObject>{rect}</svg>"#),
+            format!(r#"{OPEN}><a href="https://evil.test">{rect}</a>{rect}</svg>"#),
+            format!(r#"{OPEN}><use xlink:href="https://evil.test/x.svg#a"/>{rect}</svg>"#),
+            format!(r#"{OPEN}><image href="data:image/svg+xml;base64,AAAA"/>{rect}</svg>"#),
+            format!(r#"{OPEN}><use href="data:image/svg+xml;base64,AAAA"/>{rect}</svg>"#),
+            format!("{OPEN}><style>@import url(https://evil.test/x.css);</style>{rect}</svg>"),
+            format!(r#"{OPEN}><rect width="4" height="4" fill="url(https://evil.test/x)"/></svg>"#),
+        ] {
+            let (kept, ext) = cleaned(hostile.as_bytes()).unwrap_or_else(|_| panic!("{hostile}"));
+            let kept = String::from_utf8(kept).expect("text");
+            assert_eq!(ext, ".svg");
+            assert!(kept.contains("<rect"), "{kept}");
+            let low = kept.to_lowercase();
+            for word in ["script", "onload", "onclick", "alert", "foreignobject", "iframe", "evil", "data:", "import"] {
+                assert!(!low.contains(word), "{word} is still in {kept}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_no_picture_is_refused() {
+        for wrong in ["", "hello", "<html><script>1</script></html>", "<svg/>", "GIF89a"] {
+            assert!(cleaned(wrong.as_bytes()).is_err(), "{wrong}");
+        }
+    }
 
     #[test]
     fn only_a_name_of_ours_is_read() {
         assert_eq!(kind("logo-17.png"), Some("image/png"));
         assert_eq!(kind("logo-17.jpg"), Some("image/jpeg"));
-        for other in ["", "logo-.png", "logo-../../x.png", "logo-1.svg", "x.png", "logo-1/2.png", "1766400000"] {
+        assert_eq!(kind("logo-17.svg"), Some("image/svg+xml"));
+        for other in
+            ["", "logo-.png", "logo-../../x.png", "logo-1.svgz", "logo-x.svg", "x.png", "logo-1/2.png", "1766400000"]
+        {
             assert_eq!(kind(other), None, "{other}");
         }
     }

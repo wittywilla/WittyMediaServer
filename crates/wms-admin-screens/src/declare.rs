@@ -85,6 +85,11 @@ pub const COMMANDS: &[Command] = &[
     cmd("admin.logs.crashDelete", "Delete a crash report", "Deletes a crash report (params.id)."),
     cmd("admin.update.check", "Look for updates", "Looks for a new release now."),
     cmd(
+        "admin.update.channel",
+        "Choose the server's channel",
+        "Chooses the channel the server's own updates come from (values.channel; empty for the running version's own).",
+    ),
+    cmd(
         "admin.update.apply",
         "Install the update",
         "Downloads, checks and installs the newest release, then restarts.",
@@ -268,6 +273,7 @@ const SOURCES: &[(&str, &str, &[&str])] = &[
     ("server.tasksJobs", "The regular jobs", &[]),
     ("server.updateStatus", "Where updates stand", &[]),
     ("server.updateSettings", "How updates are looked for", &[]),
+    ("server.updateChannel", "Which channel the server's own updates come from", &[]),
     ("server.remoteStatus", "How remote access stands", &[]),
     ("server.remoteSignIns", "How safe signing in is", &[]),
     ("server.remoteSettings", "The settings of remote access", &[]),

@@ -291,6 +291,11 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["pairings", pairing_id, "answer"])?, Some(body)).await
     }
 
+    /// What this account watched and listened to, on which day and for how long, the newest day first.
+    pub async fn get_watch_history(&self, query: &GetWatchHistoryQuery) -> Result<WatchHistory, Error> {
+        self.send(Method::GET, with_query(path(&["me", "history"])?, query)?, None::<&()>).await
+    }
+
     /// Forget what this account watched and listened to. Its places, likes and lists stay.
     pub async fn clear_watch_history(&self) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["me", "history"])?, None::<&()>).await
@@ -374,6 +379,18 @@ impl<T: Transport> Client<T> {
     /// Remove a module that needs a choice, and keep its data. Unlike removeModule, a library that needs it doesn't stop this.
     pub async fn remove_unfit_module(&self, module_id: &str) -> Result<RemovedModule, Error> {
         self.send(Method::POST, path(&["server", "after-update", "modules", module_id, "remove"])?, None::<&()>).await
+    }
+
+    /// Booklets, notes and scans kept beside an album, each with an address to open it.
+    pub async fn list_album_extras(&self, album_id: &str) -> Result<AlbumExtraList, Error> {
+        self.send(Method::GET, path(&["music", "albums", album_id, "extras"])?, None::<&()>).await
+    }
+
+    /// One of those files.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_album_extra_path(&self, album_id: &str, query: &GetAlbumExtraQuery) -> Result<String, Error> {
+        with_query(path(&["music", "albums", album_id, "extras", "file"])?, query)
     }
 
     /// The backups kept, the folder and schedule, and how the job going is.
@@ -944,6 +961,25 @@ impl<T: Transport> Client<T> {
     /// Ask for a folder with the system's own window, on the server's screen.
     pub async fn pick_folder(&self) -> Result<PickedFolder, Error> {
         self.send(Method::POST, path(&["fs", "pick"])?, None::<&()>).await
+    }
+
+    /// The genres titles have, and which kinds of title have them. For limits by genre.
+    pub async fn list_genres(&self, query: &ListGenresQuery) -> Result<GenreList, Error> {
+        self.send(Method::GET, with_query(path(&["genres"])?, query)?, None::<&()>).await
+    }
+
+    /// What a kids' or guest profile watched and listened to, for whoever looks after it.
+    pub async fn get_account_history(
+        &self,
+        account_id: &str,
+        query: &GetAccountHistoryQuery,
+    ) -> Result<WatchHistory, Error> {
+        self.send(Method::GET, with_query(path(&["accounts", account_id, "history"])?, query)?, None::<&()>).await
+    }
+
+    /// Forget what a kids' or guest profile watched and listened to, for whoever looks after it.
+    pub async fn clear_account_history(&self, account_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["accounts", account_id, "history"])?, None::<&()>).await
     }
 
     /// Titles, filtered and sorted by the server.
@@ -1857,6 +1893,16 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["music", "lyrics-cache"])?, None::<&()>).await
     }
 
+    /// Get new recovery codes. The old ones stop working, and two-factor sign-in stays on.
+    pub async fn renew_recovery_codes(&self, body: &RecoveryCodesRequest) -> Result<RecoveryCodes, Error> {
+        self.send(Method::POST, path(&["me", "two-factor", "recovery-codes"])?, Some(body)).await
+    }
+
+    /// Sign this device out of a kids' or guest profile that is kept on it, with the parents' PIN.
+    pub async fn leave_kept_profile(&self, body: &LeaveProfile) -> Result<(), Error> {
+        self.send_empty(Method::POST, path(&["sessions", "leave"])?, Some(body)).await
+    }
+
     /// Your own limits, so that an app can hide what is off. No title is named.
     pub async fn get_my_limits(&self) -> Result<MyLimits, Error> {
         self.send(Method::GET, path(&["me", "limits"])?, None::<&()>).await
@@ -2103,6 +2149,13 @@ impl<T: Transport> Client<T> {
     /// The views of every module that is on, which of them open items and books, and the routes a view may call.
     pub async fn list_views(&self) -> Result<ViewList, Error> {
         self.send(Method::GET, path(&["views"])?, None::<&()>).await
+    }
+
+    /// The places in the app that modules add, and the page each opens, for this person.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn list_module_routes_path(&self, query: &ListModuleRoutesQuery) -> Result<String, Error> {
+        with_query(path(&["module-routes"])?, query)
     }
 
     /// A short-lived signed address a view's frame can use without a session: its socket, media and image.
@@ -2916,7 +2969,7 @@ impl<T: Transport> Client<T> {
         with_query(path(&["server", "logo"])?, query)
     }
 
-    /// Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB.
+    /// Show this picture beside the server's name, for everyone. A PNG, JPEG, WebP or SVG of up to 2 MB.
     pub async fn upload_server_logo(&self, content_type: &str, body: bytes::Bytes) -> Result<(), Error> {
         self.upload_empty(Method::PUT, path(&["server", "logo"])?, content_type, body).await
     }
@@ -3088,6 +3141,11 @@ impl<T: Transport> Client<T> {
     /// Leave one show's layout to the server's setting again. Sends the event server.
     pub async fn reset_show_episode_layout(&self, show_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["shows", show_id, "episode-layout"])?, None::<&()>).await
+    }
+
+    /// Start the queue over with a station: a song, then others like it.
+    pub async fn start_station(&self, query: &StartStationQuery, body: &StationStart) -> Result<Queue, Error> {
+        self.send(Method::POST, with_query(path(&["queue", "station"])?, query)?, Some(body)).await
     }
 
     /// What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store.
@@ -3411,6 +3469,11 @@ impl<T: Transport> Client<T> {
     /// Send files of a library to the transcode manager, or ask it to look through the library.
     pub async fn send_to_transcode_manager(&self, body: &TranscodeManagerSend) -> Result<TranscodeManagerSent, Error> {
         self.send(Method::POST, path(&["libtranscode", "manager", "send"])?, Some(body)).await
+    }
+
+    /// Choose the channel the server's own updates come from, or without one the running version's own. Nothing is installed; the next check looks there. 409 while an update is being installed.
+    pub async fn set_update_channel(&self, body: &UpdateChannelChoice) -> Result<UpdateStatus, Error> {
+        self.send(Method::PUT, path(&["update", "channel"])?, Some(body)).await
     }
 
     /// Where the server's own update stands. What is installed, what is newer, and how an install is going.

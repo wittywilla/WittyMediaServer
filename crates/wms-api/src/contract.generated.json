@@ -1798,6 +1798,63 @@
       }
     },
     "/me/history": {
+      "get": {
+        "operationId": "getWatchHistory",
+        "tags": [
+          "history"
+        ],
+        "summary": "What this account watched and listened to, on which day and for how long, the newest day first.",
+        "description": "Titles its limits hide by now are left out.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 3660
+            },
+            "description": "Only the last this many days, today included. All of it when left out."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Where to carry on: next of the page before."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "description": "50 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
       "delete": {
         "operationId": "clearWatchHistory",
         "tags": [
@@ -2425,6 +2482,114 @@
                   "$ref": "#/components/schemas/RemovedModule"
                 }
               }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/albums/{albumId}/extras": {
+      "get": {
+        "operationId": "listAlbumExtras",
+        "tags": [
+          "albumExtras"
+        ],
+        "summary": "Booklets, notes and scans kept beside an album, each with an address to open it.",
+        "description": "From the folders of its songs, and folders inside those for scans, such as Scans or Artwork. The picture the album is already shown with isn't one of them.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumExtraList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/music/albums/{albumId}/extras/file": {
+      "get": {
+        "operationId": "getAlbumExtra",
+        "tags": [
+          "albumExtras"
+        ],
+        "summary": "One of those files.",
+        "description": "Opened with the signed address AlbumExtra.url gives, as a page's pictures and frames send no header: it works for one account and one hour at most, and the album's limits are checked again each time. A text file comes as plain text in UTF-8. 403 for an address that is wrong or has run out, 404 for a name the album doesn't have.",
+        "x-witty-auth": "public",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "albumId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          {
+            "name": "a",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exp",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/pdf": {},
+              "text/plain": {},
+              "image/jpeg": {},
+              "image/png": {},
+              "image/webp": {},
+              "image/gif": {}
             }
           },
           "default": {
@@ -6497,6 +6662,144 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/genres": {
+      "get": {
+        "operationId": "listGenres",
+        "tags": [
+          "genres"
+        ],
+        "summary": "The genres titles have, and which kinds of title have them. For limits by genre.",
+        "description": "Only the genres of titles this account may see. Whoever may set limits for others has none, so sees every one. Names are as the titles write them, which is what onlyGenres and blockedGenres of an account's limits match, whatever capitals they have. The categories of getBrowseShelves bring several spellings together, and don't fit a limit.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/GenreMediaKind"
+            },
+            "description": "Only the genres of this kind of title. Every kind when left out."
+          },
+          {
+            "name": "library",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only the genres of this library. An unknown one, and one this account may not open, has none."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The genres, by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/accounts/{accountId}/history": {
+      "get": {
+        "operationId": "getAccountHistory",
+        "tags": [
+          "history"
+        ],
+        "summary": "What a kids' or guest profile watched and listened to, for whoever looks after it.",
+        "description": "The same record as the profile's own history. 403 for an adult's or an administrator's, and for one's own. What a profile with limits was refused, and its screen time, are in getActivity.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 3660
+            },
+            "description": "Only the last this many days, today included. All of it when left out."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "description": "Where to carry on: next of the page before."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "description": "50 when left out."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearAccountHistory",
+        "tags": [
+          "history"
+        ],
+        "summary": "Forget what a kids' or guest profile watched and listened to, for whoever looks after it.",
+        "description": "403 for an adult's or an administrator's, and for one's own. The profile's places, likes and lists stay, and so does what getActivity tells, which clearActivity forgets.",
+        "x-witty-auth": "adult",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Forgotten."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -12506,6 +12809,71 @@
         }
       }
     },
+    "/me/two-factor/recovery-codes": {
+      "post": {
+        "operationId": "renewRecoveryCodes",
+        "tags": [
+          "me-extra"
+        ],
+        "summary": "Get new recovery codes. The old ones stop working, and two-factor sign-in stays on.",
+        "description": "Takes both this account's password and a code, from its authenticator app or an unused recovery code: the proof that turning two-factor sign-in off takes. 400 invalid when either is missing. Wrong tries are counted as wrong sign-ins are (429, with Retry-After). 409 when two-factor sign-in is off.",
+        "x-witty-auth": "adult",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveryCodesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new recovery codes, shown only now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/sessions/leave": {
+      "post": {
+        "operationId": "leaveKeptProfile",
+        "tags": [
+          "me-extra"
+        ],
+        "summary": "Sign this device out of a kids' or guest profile that is kept on it, with the parents' PIN.",
+        "description": "For a profile whose pinToLeave (getMyLimits) is true, which deleteSession refuses with parents_pin. 403 wrong_pin for a wrong PIN, and the device stays signed in; wrong tries are counted as wrong sign-ins are (429, with Retry-After). 409 for a profile that isn't kept: deleteSession signs it out. switchProfile takes the same PIN to go to another account.",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveProfile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "This device is signed out."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/me/limits": {
       "get": {
         "operationId": "getMyLimits",
@@ -14281,6 +14649,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ViewList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/module-routes": {
+      "get": {
+        "operationId": "listModuleRoutes",
+        "tags": [
+          "modules"
+        ],
+        "summary": "The places in the app that modules add, and the page each opens, for this person.",
+        "description": "The routes from the screens files of every module that is on, so an app needs no table of its own. A route is given only when this person may open its page, by the rule that guards opening it; a module with none isn't listed. platform and formFactor are the device's, for a page that is only for some (web when left out). Ask again when the modules change (the module.changed event); an unchanged answer is 304 with If-None-Match.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          {
+            "name": "formFactor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FormFactor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The routes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleRouteList"
                 }
               }
             }
@@ -19403,7 +19818,7 @@
           "screens"
         ],
         "summary": "What the tvOS Top Shelf shows this person, as WittyScreens' TopShelf. ETag and 304 like a page.",
-        "description": "What they were in the middle of, then what's new in their libraries, at most four rows of ten, each picture at the size the device class shows it (hd, the usual, or 4k). expiresInSec says how long it may be shown.",
+        "description": "What they were in the middle of, then what's new in their libraries, at most four rows of ten, each picture at the size the device class shows it (hd, the usual, or 4k). expiresInSec says how long it may be shown. Each item also has runtimeSec, how long the title is in whole seconds, when that is known.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -19538,7 +19953,7 @@
           "screens"
         ],
         "summary": "Run a button's command from a page, and answer with what the app should do next.",
-        "description": "Every command an app sends from a page comes here: apps never map a command to another route. Server commands are bare (library.rescan); a module's are <module>:<op>, which the server passes to that module. The server runs the command only if the page named by screen offers it to this person, then checks the person may run it. A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say); read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one this person may not run (or a page that doesn't offer it), 410 (upload_gone) a params.upload that is wrong, already used, out of time, or for another account or command, answered before the command runs, and 501 a command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.",
+        "description": "Every command an app sends from a page comes here: apps never map a command to another route. Server commands are bare (library.rescan); a module's are <module>:<op>, which the server passes to that module. The server runs the command only if the page named by screen offers it to this person, then checks the person may run it. A command's confirmation and upload ride in params (params.confirm, and params.upload, an upload made for this same screen and action). The answer is always WittyScreens' Answer (refresh when there's nothing more to say); read it with the witty-screens crate. 404 is a command this server doesn't know, 403 one this person may not run (or a page that doesn't offer it), 410 (upload_gone) a params.upload that is wrong, already used, out of time, or for another account or command, answered before the command runs, 400 (in_the_app) a command the app does itself, such as selectTab, and 501 a command this server lists but doesn't run yet. A form's field errors are an Answer's errors, in a 200.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -19720,7 +20135,8 @@
             "description": "The picture.",
             "content": {
               "image/png": {},
-              "image/jpeg": {}
+              "image/jpeg": {},
+              "image/svg+xml": {}
             }
           },
           "default": {
@@ -19733,15 +20149,17 @@
         "tags": [
           "server"
         ],
-        "summary": "Show this picture beside the server's name, for everyone. A PNG or JPEG of up to 2 MB.",
-        "description": "Each side is 16 to 4096 pixels. Only the picture is kept, not where or how it was made.",
+        "summary": "Show this picture beside the server's name, for everyone. A PNG, JPEG, WebP or SVG of up to 2 MB.",
+        "description": "Each side is 16 to 4096 pixels. Only the picture is kept, not where or how it was made, and a WebP is kept as a PNG or JPEG. An SVG says its size in a width and height or a viewBox, and is kept without scripts, event handlers, links and anything it would fetch.",
         "x-witty-auth": "admin",
         "x-witty-max-body": 2097152,
         "requestBody": {
           "required": true,
           "content": {
             "image/png": {},
-            "image/jpeg": {}
+            "image/jpeg": {},
+            "image/webp": {},
+            "image/svg+xml": {}
           }
         },
         "responses": {
@@ -20749,6 +21167,54 @@
         "responses": {
           "204": {
             "description": "Put back."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/queue/station": {
+      "post": {
+        "operationId": "startStation",
+        "tags": [
+          "stations"
+        ],
+        "summary": "Start the queue over with a station: a song, then others like it.",
+        "description": "The others are picked from the song's own library by who performs them, their genre and their years, and by what this account heard on the same days, with some chance in it, so two stations of one song differ. Nothing outside this account's limits is in it, and nothing it dislikes. A song it may not see is 404. The version is as for startQueue: none is 428, and an older one is 412 with the queue as it is now in current.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "description": "The version this is based on."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queue, with the song first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -22941,6 +23407,41 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TranscodeManagerSent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/update/channel": {
+      "put": {
+        "operationId": "setUpdateChannel",
+        "tags": [
+          "update-channel"
+        ],
+        "summary": "Choose the channel the server's own updates come from, or without one the running version's own. Nothing is installed; the next check looks there. 409 while an update is being installed.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateChannelChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The status, on that channel. What an earlier check found on another one is gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
                 }
               }
             }
@@ -25787,6 +26288,47 @@
               "type": "string"
             },
             "description": "The libraries that wait for it to be installed again, by name."
+          }
+        }
+      },
+      "AlbumExtraList": {
+        "type": "object",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumExtra"
+            }
+          }
+        }
+      },
+      "AlbumExtra": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "size",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its path from the album's folder, such as Scans/back.jpg."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MusicExtraKind"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes."
+          },
+          "url": {
+            "type": "string",
+            "description": "Open it as it is, relative to the server's own address. It ends after an hour: list the files again then."
           }
         }
       },
@@ -31069,6 +31611,107 @@
           }
         }
       },
+      "GenreMediaKind": {
+        "type": "string",
+        "description": "The kinds of title an age limit tells apart. other is what has no limit of its own, such as photos.",
+        "enum": [
+          "film",
+          "tv",
+          "game",
+          "music",
+          "book",
+          "other"
+        ]
+      },
+      "Genre": {
+        "type": "object",
+        "required": [
+          "name",
+          "kinds"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenreMediaKind"
+            },
+            "description": "The kinds of title that have it, always all of them."
+          }
+        }
+      },
+      "GenreList": {
+        "type": "object",
+        "required": [
+          "genres"
+        ],
+        "properties": {
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Genre"
+            }
+          }
+        }
+      },
+      "WatchHistoryEntry": {
+        "type": "object",
+        "description": "One title on one day.",
+        "required": [
+          "day",
+          "itemId",
+          "kind",
+          "title",
+          "seconds"
+        ],
+        "properties": {
+          "day": {
+            "type": "string",
+            "description": "The day on the server's calendar, such as 2026-12-22."
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "showId": {
+            "type": "string",
+            "description": "The show an episode is from."
+          },
+          "show": {
+            "type": "string",
+            "description": "The name of that show."
+          },
+          "seconds": {
+            "type": "number",
+            "description": "How long it was watched that day."
+          }
+        }
+      },
+      "WatchHistory": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchHistoryEntry"
+            }
+          },
+          "next": {
+            "type": "string",
+            "description": "The cursor of the next page. Left out on the last one."
+          }
+        }
+      },
       "Reading": {
         "type": "object",
         "required": [
@@ -31331,9 +31974,72 @@
           "disc": {
             "$ref": "#/components/schemas/ItemDisc"
           },
+          "network": {
+            "type": "string",
+            "description": "The network a show is on."
+          },
+          "tmdbId": {
+            "type": "string",
+            "description": "Its id at TMDB. A film's and a show's ids are separate there: kind says which it is."
+          },
+          "serviceIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemServiceId"
+            },
+            "description": "Its ids at every service it is known at, TMDB included. Left out when there are none."
+          },
+          "describedBy": {
+            "$ref": "#/components/schemas/ItemDescribedBy"
+          },
+          "reaction": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -1,
+            "maximum": 1,
+            "description": "What this account said of it with setReaction: 1 likes, -1 dislikes, 0 neither. Only getItem tells it."
+          },
+          "path": {
+            "type": "string",
+            "description": "Where its first file is, on the server's computer. Only getItem tells it, and only an administrator is told."
+          },
           "motion": {
             "type": "string",
             "description": "The address of the clip of a live photo, good for an hour and for this account only. Ask for the title again for a new one."
+          }
+        }
+      },
+      "ItemServiceId": {
+        "type": "object",
+        "required": [
+          "service",
+          "id"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "description": "Such as tmdb, imdb or tvdb."
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "ItemDescribedBy": {
+        "type": "object",
+        "description": "The metadata provider its details come from. An episode or a season is described by its show's. Only getItem tells it. Left out when none did.",
+        "required": [
+          "provider",
+          "name"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Such as tmdb, tvdb, tvmaze, anilist or wikidata. agent for a custom one."
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it on a page."
           }
         }
       },
@@ -31358,7 +32064,7 @@
           },
           "root": {
             "type": "string",
-            "description": "The folder that holds the disc, for a disc folder."
+            "description": "The folder that holds the disc, for a disc folder. Only an administrator is told."
           }
         }
       },
@@ -36278,6 +36984,41 @@
           }
         }
       },
+      "RecoveryCodesRequest": {
+        "type": "object",
+        "description": "Both are needed. Without either, the answer is invalid, and names the one that is missing.",
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Needed."
+          },
+          "code": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 32,
+            "description": "Needed too. From the authenticator app, or an unused recovery code."
+          }
+        }
+      },
+      "LeaveProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "parentsPin"
+        ],
+        "properties": {
+          "parentsPin": {
+            "type": "string",
+            "format": "password",
+            "minLength": 4,
+            "maxLength": 12
+          }
+        }
+      },
       "MyLimits": {
         "type": "object",
         "required": [
@@ -38441,6 +39182,61 @@
           }
         }
       },
+      "ModuleRoute": {
+        "type": "object",
+        "required": [
+          "pattern",
+          "page",
+          "params"
+        ],
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "description": "The path, with {name} for a part that varies, such as /tv/watch/{key}."
+          },
+          "page": {
+            "type": "string",
+            "description": "The id of the page it opens."
+          },
+          "params": {
+            "type": "object",
+            "description": "Texts. What the page is given, by name: {name} takes that part of the path, ?name that part of the query (left out when the query has none), anything else is given as it is."
+          }
+        }
+      },
+      "ModuleRoutes": {
+        "type": "object",
+        "required": [
+          "id",
+          "routes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The module's id."
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleRoute"
+            }
+          }
+        }
+      },
+      "ModuleRouteList": {
+        "type": "object",
+        "required": [
+          "modules"
+        ],
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleRoutes"
+            }
+          }
+        }
+      },
       "ViewSignKind": {
         "type": "string",
         "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture. page, chapter and file, for a reader view: a page of a comic, a chapter of a book (or what it names), and the book's file, which answers Range.",
@@ -38634,9 +39430,11 @@
       },
       "MusicExtraKind": {
         "type": "string",
+        "description": "A PDF, words to read, or a scan such as the back of the sleeve. Only an album has pictures.",
         "enum": [
           "booklet",
-          "text"
+          "text",
+          "picture"
         ]
       },
       "MusicSong": {
@@ -38715,6 +39513,9 @@
           },
           "pictures": {
             "$ref": "#/components/schemas/Pictures"
+          },
+          "loudness": {
+            "$ref": "#/components/schemas/MusicLoudness"
           }
         }
       },
@@ -38762,6 +39563,9 @@
           },
           "pictures": {
             "$ref": "#/components/schemas/Pictures"
+          },
+          "loudness": {
+            "$ref": "#/components/schemas/MusicLoudness"
           }
         }
       },
@@ -39054,7 +39858,7 @@
       },
       "MusicLoudness": {
         "type": "object",
-        "description": "What is not known is left out.",
+        "description": "What to add to the volume, in decibels, to bring a song or a whole album to -18 LUFS, and the highest sample as a share of full scale. It is what the files say, or else what the server measured once after a scan. What is not known is left out. A song has all four; an album has the two of the album, once every song of it was listened to.",
         "properties": {
           "trackGainDb": {
             "type": "number"
@@ -41248,10 +42052,61 @@
               "$ref": "#/components/schemas/PlaybackChapter"
             }
           },
+          "source": {
+            "$ref": "#/components/schemas/PlaybackSource"
+          },
           "maxSpeedPercent": {
             "type": "integer",
             "format": "int32",
             "description": "The fastest this may be played, in hundredths of the usual speed. Offer no faster one."
+          }
+        }
+      },
+      "PlaybackSource": {
+        "type": "object",
+        "description": "The file being played, as it lies in the library: not what it is converted to on the way. Left out for a disc and for a title a module plays. What isn't known is left out. Codecs have FFmpeg's names, such as hevc, eac3 and subrip.",
+        "required": [
+          "audioCodecs",
+          "subtitleCodecs"
+        ],
+        "properties": {
+          "container": {
+            "type": "string",
+            "description": "FFmpeg's names of the container, such as matroska,webm."
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bitrateKbps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the whole file, in kilobits a second."
+          },
+          "videoCodec": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "audioCodecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each once, in the file's order."
+          },
+          "subtitleCodecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Of the subtitles inside the file, each once."
           }
         }
       },
@@ -42877,7 +43732,7 @@
           },
           "itemId": {
             "type": "string",
-            "description": "play: the item."
+            "description": "play: the item. A show is played by its next episode."
           },
           "queue": {
             "type": "array",
@@ -46431,6 +47286,25 @@
           }
         }
       },
+      "StationStart": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "songId"
+        ],
+        "properties": {
+          "songId": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 2,
+            "maximum": 200,
+            "description": "How many songs in all. 50 when left out."
+          }
+        }
+      },
       "ModuleRisk": {
         "type": "string",
         "description": "What has to be accepted about a version. unfinished: its makers say so. broken: they took it back. failed: it kept failing here. older: than the one installed. server: it isn't made for this one. key: it's signed by someone else than the one installed.",
@@ -48558,6 +49432,15 @@
           }
         }
       },
+      "UpdateChannelChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/ModuleChannel"
+          }
+        }
+      },
       "UpdatePhase": {
         "type": "string",
         "description": "Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error).",
@@ -48769,6 +49652,8 @@
         "type": "object",
         "required": [
           "current",
+          "channel",
+          "channelChosen",
           "phase",
           "done",
           "total",
@@ -48779,6 +49664,13 @@
           "current": {
             "type": "string",
             "description": "The running version."
+          },
+          "channel": {
+            "$ref": "#/components/schemas/ModuleChannel"
+          },
+          "channelChosen": {
+            "type": "boolean",
+            "description": "Whether an administrator chose that channel. Until then it is the running version's own."
           },
           "latest": {
             "$ref": "#/components/schemas/UpdateRelease"

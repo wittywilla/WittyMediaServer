@@ -17,6 +17,7 @@ export type OpenRequest = {
   subtitleLanguage?: string
   wide?: boolean
   angle?: number
+  parental?: number
 }
 
 export type Stream = { url: string; token: string }

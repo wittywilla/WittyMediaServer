@@ -154,12 +154,12 @@ async fn a_playout_plays_its_pieces_one_after_another() {
     let gone = file("gone.mkv");
     std::fs::write(&gone, "not a film").unwrap();
     let pieces = vec![
-        Piece { what: of(&whole, 0.0), length: 4.0 },
-        Piece { what: What::Still(picture), length: 3.0 },
+        Piece { what: of(&whole, 0.0), length: 4.0, squeeze: None },
+        Piece { what: What::Still(picture), length: 3.0, squeeze: None },
         // Two seconds are left of it, for a place of three.
-        Piece { what: of(&silent, 4.0), length: 3.0 },
-        Piece { what: of(&gone, 0.0), length: 2.0 },
-        Piece { what: What::Nothing, length: 2.0 },
+        Piece { what: of(&silent, 4.0), length: 3.0, squeeze: None },
+        Piece { what: of(&gone, 0.0), length: 2.0, squeeze: None },
+        Piece { what: What::Nothing, length: 2.0, squeeze: None },
     ];
     let e = engine(&t, dir.path(), 1, Duration::from_secs(30));
     let end = start(&e, "clip-a", Origin::Playout(Arc::new(List(pieces))));
@@ -339,7 +339,7 @@ async fn a_stream_nobody_watches_stops() {
     let Some(t) = tools().await else { return };
     let dir = tempfile::tempdir().unwrap();
     let e = engine(&t, dir.path(), 4, Duration::from_secs(2));
-    let night = vec![Piece { what: What::Nothing, length: 3600.0 }];
+    let night = vec![Piece { what: What::Nothing, length: 3600.0, squeeze: None }];
     let end = start(&e, "clip-n", Origin::Playout(Arc::new(List(night))));
     assert_eq!(within("the end", end).await.unwrap(), End::Stopped);
 }
@@ -457,4 +457,44 @@ async fn a_dash_manifest_is_played_at_home_alone() {
     let to = RecordTo { path: dir.path().join("dash.ts"), append: false };
     assert_eq!(record(&t, open("/m.mpd").await.unwrap(), &to, stop).await, End::Done);
     assert!(std::fs::metadata(&to.path).unwrap().len() > 50_000);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_station_is_sound_alone() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("air.ts");
+    make(&t, "-f lavfi -i sine=d=30 -c:a mp2 -f mpegts", &p).await;
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    let _end = start(&e, "clip-r", Origin::Transport(tuner(std::fs::read(&p).unwrap().into(), 1)));
+    let live = e.get("clip-r").unwrap();
+    let list = within("the first segment", live.playlist()).await.unwrap();
+    assert_eq!(live.making().encoder, "copy", "nothing is converted but the sound");
+    let info = t.probe(&join(&live, &list, 0, dir.path())).await.unwrap();
+    assert_eq!(info.streams.iter().map(|s| s.codec.as_str()).collect::<Vec<_>>(), ["aac"], "{info:?}");
+    e.stop("clip-r").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_player_gets_a_dark_frame_while_a_source_is_away() {
+    let Some(t) = tools().await else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let air = broadcast(&t, dir.path(), 6, H264).await;
+    let e = engine(&t, dir.path(), 4, Duration::from_secs(60));
+    // It opens once, and never again.
+    let end = start(&e, "clip-w", Origin::Transport(tuner(air, 1)));
+    let live = e.get("clip-w").unwrap();
+    let list = within("the dark frame", async {
+        loop {
+            let l = live.playlist().await.unwrap_or_default();
+            if l.matches("#EXT-X-DISCONTINUITY\n").count() > 0 {
+                return l;
+            }
+            assert!(live.ended().is_none(), "it gave up before: {l}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    assert!(!list.contains("ENDLIST"), "{list}");
+    assert_eq!(within("giving up", end).await.unwrap(), End::Unreachable);
 }

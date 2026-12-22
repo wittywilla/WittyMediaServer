@@ -48,6 +48,8 @@ export type DiscQuery = {
    *  choice. None: the viewer's choice. */
   fx?: boolean
   angle?: number
+  /** The DVD parental level (1 to 8) that chooses a version of the film. The server never goes past its own limit. */
+  parental?: number
   /** A sound track or subtitle track named by its number on the disc (what a remote sends), or by language. */
   audioStream?: number
   subtitleStream?: number
@@ -84,6 +86,8 @@ export function discQuery(search: string): DiscQuery {
 
   const angle = whole(q.get('angle'))
   if (angle) out.angle = angle
+  const parental = whole(q.get('parental'))
+  if (parental && parental <= 8) out.parental = parental
   const audio = q.get('audio'), sub = q.get('subtitle')
   if (audio) { const n = whole(audio); if (n !== undefined) out.audioStream = n; else out.audioLanguage = audio }
   if (sub) { const n = whole(sub); if (sub === 'off') out.subtitleStream = -1; else if (n !== undefined) out.subtitleStream = n; else out.subtitleLanguage = sub }

@@ -15,8 +15,9 @@ use tempfile::NamedTempFile;
 use witty_client_api::types::*;
 use witty_hostkit::routes::{CONFIRM_CODE, CONFIRM_PASSWORD};
 use wms_api::{Auth, Operation, Outcome, Problem, server::ModulesApi};
-use wms_core::{Account, Feature, KindAges, Limits, Role, Viewer};
+use wms_core::{Account, Feature, Limits, Role, Viewer};
 use wms_modules as modules;
+use wms_play::hls::HlsError;
 
 use crate::{App, Caller};
 
@@ -32,6 +33,10 @@ impl ModulesApi for App {
 
     async fn list_views(&self, caller: Caller) -> Outcome<ViewList> {
         self.views(&caller).await
+    }
+
+    async fn list_module_routes(&self, caller: Caller, query: ListModuleRoutesQuery) -> Outcome<Response> {
+        self.module_routes(&caller, query).await
     }
 
     async fn sign_view_address(
@@ -239,7 +244,8 @@ impl App {
     }
 
     /// `GET /module-transcodes/{session}/{file}`: a stream a module started, only for the app session it was started
-    /// for. Anyone else, and nobody signed in, is told it isn't there.
+    /// for. Anyone else, and nobody signed in, is told it isn't there. It takes screen time as a film does: every file of
+    /// it is refused once the person's time is up, or when that can't be told, and what they fetch to watch is counted.
     pub(crate) async fn module_stream(
         self,
         Path((stream, file)): Path<(String, String)>,
@@ -250,8 +256,36 @@ impl App {
             let caller = self.caller(&parts, Auth::Public).await?;
             let v = caller.viewer.as_ref().ok_or_else(Problem::not_found)?;
             let who = modules::Watcher::Session { account: v.account.id, session: v.session };
+            let modules = self.running_modules()?;
+            modules.transcode_for(&stream, who).map_err(said)?;
+            // Asked for every file, so a limit set while they watch holds from the next one.
+            if modules.channel_of(&stream).is_some_and(|c| !v.limits.allows_channels(c == modules::ChannelKind::Tuner))
+            {
+                return Err(super::problem(wms_core::Error::NotAllowed("These channels are turned off for you.")));
+            }
             let no_store = (http::header::CACHE_CONTROL, "no-store");
-            match self.running_modules()?.transcode_file(&stream, &file, who).await.map_err(said)? {
+            // A player asks for the playlist while it is paused too, so only the pieces count.
+            let watched = !matches!(file.as_str(), modules::PLAYLIST | modules::WORK);
+            let playing = if watched {
+                Some(self.module_watching.start(&self.core, modules, &stream, v).await)
+            } else {
+                self.module_watching.look(&self.core, &stream, v).await
+            };
+            let playing = playing.transpose().map_err(super::problem)?;
+            let over = || super::playback::hls_problem(HlsError::NotAllowed);
+            let served = modules.transcode_file(&stream, &file, who);
+            let served = match &playing {
+                Some(p) => tokio::select! {
+                    served = served => served,
+                    () = p.ended() => return Err(over()),
+                },
+                None => served.await,
+            };
+            let served = served.map_err(said)?;
+            if watched && !playing.as_ref().is_some_and(wms_core::Playing::sent) {
+                return Err(over());
+            }
+            match served {
                 modules::Served::Playlist(p) => Ok::<Response, Problem>(
                     ([(http::header::CONTENT_TYPE, "application/vnd.apple.mpegurl"), no_store], p).into_response(),
                 ),
@@ -320,7 +354,7 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         // A module's own parental switches (`<module id>.<id>`) come with module settings (RS5c); the server's own
         // features aren't the module's to see.
         limits: Vec::new(),
-        limited: limits.ages.is_some() || limits.kinds != KindAges::default() || !limits.off.is_empty(),
+        limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,
     }

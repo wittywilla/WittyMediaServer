@@ -40,7 +40,7 @@ fn json_list(text: Option<String>) -> Vec<String> {
 }
 
 /// The show an episode, season or show belongs to, over [`FROM`].
-const SHOW_OF: &str =
+pub(crate) const SHOW_OF: &str =
     "CASE WHEN i.kind = 'show' THEN i.id WHEN p.kind = 'show' THEN p.id WHEN g.kind = 'show' THEN g.id END";
 
 // ---------------------------------------------------------------------------
@@ -150,7 +150,7 @@ fn sort_entries(list: &mut [ReviewEntry]) {
 }
 
 /// Over the titles of the play log, with the play log as `pl`.
-const LOGGED: &str = "play_log pl JOIN items i ON i.id = pl.item_id LEFT JOIN items p ON p.id = i.parent_id \
+pub(crate) const LOGGED: &str = "play_log pl JOIN items i ON i.id = pl.item_id LEFT JOIN items p ON p.id = i.parent_id \
     LEFT JOIN items g ON g.id = p.parent_id";
 
 fn most_watched(c: &Connection, viewer: &Viewer, q: &WatchQuery) -> Result<Vec<WatchTotal>, Error> {
@@ -873,13 +873,7 @@ impl Library {
     /// Forgets what the viewer watched: their statistics and their daily record. Their places, likes and lists stay.
     pub async fn clear_watch_history(&self, viewer: &Viewer) -> Result<(), Error> {
         let account = viewer.account.id;
-        self.db
-            .write(move |tx| {
-                tx.execute("DELETE FROM item_stats WHERE account_id = ?1", [account])?;
-                tx.execute("DELETE FROM play_log WHERE account_id = ?1", [account])?;
-                Ok(())
-            })
-            .await
+        self.db.write(move |tx| crate::history::clear(tx, account)).await
     }
 
     /// What the viewer searched for lately, the newest first.

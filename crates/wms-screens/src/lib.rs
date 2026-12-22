@@ -13,6 +13,7 @@
 //! asynchronous: the resolver waits for it there.
 
 mod ask;
+mod builtin;
 mod episodes;
 mod looks;
 mod module_settings;
@@ -372,7 +373,7 @@ impl Screens {
         usual: Option<&Value>,
     ) -> Result<Value, Error> {
         match version {
-            Some(0) => stored_or_missing(ws::catalogue::stock_page(page).map(serde_json::to_value).transpose()),
+            Some(0) => stored_or_missing(builtin::stock_page(page).map(serde_json::to_value).transpose()),
             Some(v) => self.page_version(viewer, page, v).await,
             None => usual.cloned().ok_or(Error::NotFound),
         }
@@ -427,6 +428,8 @@ impl Screens {
             }
         }
         let shelf = ws::top_shelf(&rows, &ws::profile_for("tv", class), TOP_SHELF_TTL);
+        let mut shelf = serde_json::to_value(&shelf).map_err(looks::failed)?;
+        with_lengths(&mut shelf, &rows);
         let json = serde_json::to_vec(&shelf).map_err(looks::failed)?;
         Ok(Rendered { etag: tag_for(tag("ts", &json), words.language()), json, language: words.language() })
     }
@@ -901,8 +904,25 @@ impl Screens {
         }
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
         // An administrator's own page is left as they made it.
-        let page = if source == "builtin" { ui.with_inserts(page.clone()) } else { page.clone() };
+        let page = if source == "builtin" { ui.with_inserts(builtin::finished(page.clone())) } else { page.clone() };
         Ok((page, vars, source))
+    }
+}
+
+/// Says in each item of a Top Shelf how long its title is, in seconds, when that is known.
+fn with_lengths(shelf: &mut Value, rows: &[(String, Vec<Item>)]) {
+    let lengths: HashMap<&str, i64> = rows
+        .iter()
+        .flat_map(|(_, items)| items)
+        .filter(|i| i.runtime_sec >= 1.0)
+        .map(|i| (i.id.as_str(), i.runtime_sec.round() as i64))
+        .collect();
+    let sections = shelf.get_mut("sections").and_then(Value::as_array_mut);
+    let items = sections.into_iter().flatten().filter_map(|s| s.get_mut("items")?.as_array_mut()).flatten();
+    for item in items.filter_map(Value::as_object_mut) {
+        if let Some(length) = item.get("id").and_then(Value::as_str).and_then(|id| lengths.get(id).copied()) {
+            item.insert("runtimeSec".into(), length.into());
+        }
     }
 }
 

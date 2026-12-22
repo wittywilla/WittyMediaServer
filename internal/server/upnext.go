@@ -123,9 +123,9 @@ func (s *Server) upNextFor(ctx context.Context, c *channels.Channel, shown, next
 }
 
 // creditsAt is how far into a programme's title its end credits start, in whole seconds;
-// 0 when that isn't known. A scene from a disc has none of its own.
+// 0 when that isn't known.
 func (s *Server) creditsAt(ctx context.Context, p *channels.Programme) int64 {
-	if p.ItemID == 0 || p.Clip != nil {
+	if p.ItemID == 0 {
 		return 0
 	}
 	it, err := s.Store.Item(ctx, p.ItemID)

@@ -253,21 +253,19 @@ impl Call {
     }
 
     /// A body of bytes of one of these types, read as it comes, within the operation's limit and time.
-    pub async fn upload(self, types: &[&str]) -> Result<Upload, Problem> {
+    pub async fn upload(mut self, types: &[&str]) -> Result<Upload, Problem> {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         let kind = kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
         if !types.iter().any(|t| t.eq_ignore_ascii_case(&kind)) {
-            return Err(Problem::new(
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "wrong_type",
-                "This kind of file isn't taken here",
-            )
-            .detail(format!("Send one of: {}.", types.join(", "))));
+            let problem =
+                Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "wrong_type", "This kind of file isn't taken here")
+                    .detail(format!("Send one of: {}.", types.join(", ")));
+            return Err(refused(problem, &mut self.body).await);
         }
         let limit = self.operation.body_limit();
         let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
         if length.is_some_and(|n| n > limit as u64) {
-            return Err(too_large(limit));
+            return Err(refused(too_large(limit), &mut self.body).await);
         }
         Ok(Upload {
             kind,
@@ -280,22 +278,59 @@ impl Call {
 
     /// The whole JSON body, within the operation's limit and time. Not generic, so every operation shares it.
     #[inline(never)]
-    async fn read_json(self) -> Result<axum::body::Bytes, Problem> {
+    async fn read_json(mut self) -> Result<axum::body::Bytes, Problem> {
         let kind = self.parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         // Anything but JSON is refused: a form on another site can send text, but not this type.
         if !kind.split(';').next().unwrap_or_default().trim().eq_ignore_ascii_case("application/json") {
-            return Err(Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "not_json", "Send JSON")
-                .detail("The Content-Type must be application/json."));
+            let problem = Problem::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, "not_json", "Send JSON")
+                .detail("The Content-Type must be application/json.");
+            return Err(refused(problem, &mut self.body).await);
         }
         let limit = self.operation.body_limit();
         let read = Limited::new(self.body, limit).collect();
         match tokio::time::timeout(self.operation.body_time(), read).await {
             Err(_) => Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The request took too long to arrive")),
-            Ok(Err(e)) if e.is::<LengthLimitError>() => Err(too_large(limit)),
+            // What is left of a body that was too big is not read: the connection ends with the answer.
+            Ok(Err(e)) if e.is::<LengthLimitError>() => Err(closing(too_large(limit))),
             Ok(Err(_)) => Err(Problem::unreadable("It stopped part-way.".into())),
             Ok(Ok(body)) => Ok(body.to_bytes()),
         }
     }
+}
+
+/// The most of a refused request's body that is read and dropped before the answer, and the longest that takes.
+const DRAIN_BYTES: usize = 1 << 20;
+const DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// An answer to a request whose body wasn't wanted. It is answered while the sender may still be sending, and a
+/// connection that ends with unread data in it is reset by some systems (Windows), which throws the answer away
+/// before the sender has read it. So a little of the body is read first; if more is left than that, the answer says
+/// the connection ends with it, so the sender isn't left mid-send.
+async fn refused(problem: Problem, body: &mut Body) -> Problem {
+    let mut left = DRAIN_BYTES;
+    let finished = tokio::time::timeout(DRAIN_TIME, async {
+        loop {
+            match body.frame().await {
+                None => return true,
+                Some(Err(_)) => return false,
+                Some(Ok(frame)) => {
+                    left = left.saturating_sub(frame.into_data().map_or(0, |d| d.len()));
+                    if left == 0 {
+                        return false;
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .unwrap_or(false);
+    if finished { problem } else { closing(problem) }
+}
+
+/// An answer after which the connection ends.
+fn closing(mut problem: Problem) -> Problem {
+    problem.headers.insert(header::CONNECTION, HeaderValue::from_static("close"));
+    problem
 }
 
 /// A JSON body as the operation's input, checked against the contract. Only where the JSON went wrong is told,

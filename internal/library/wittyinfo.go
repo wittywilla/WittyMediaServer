@@ -164,13 +164,13 @@ func NewFor(it *Item) *wittyinfo.Info {
 
 // InfoPaths are where an item's .wittyinfo (a song's .wittyaudio) can be, the one to write first.
 func InfoPaths(it *Item) []string {
-	if it == nil || it.Path == "" || strings.Contains(it.Path, "://") || it.IsCDTrack() {
+	if it == nil || it.Path == "" || strings.Contains(it.Path, "://") {
 		return nil
 	}
 	ext := ExtFor(it)
 	p := filepath.Clean(it.Path)
 	trimmed := strings.TrimSuffix(p, filepath.Ext(p))
-	if trimmed == p || it.Kind == "dvd-folder" || it.Kind == "bluray-folder" {
+	if trimmed == p {
 		return []string{p + ext}
 	}
 	return []string{trimmed + ext, p + ext}
@@ -330,7 +330,7 @@ func (s *Store) LoadInfo(ctx context.Context, t InfoTarget) LoadedInfo {
 		paths = InfoPaths(it)
 	case InfoAlbum:
 		it, err := s.Item(ctx, t.ID)
-		if err != nil || it.Path == "" || strings.Contains(it.Path, "://") || it.IsCDTrack() {
+		if err != nil || it.Path == "" || strings.Contains(it.Path, "://") {
 			return out
 		}
 		paths = []string{filepath.Join(filepath.Dir(it.Path), "album"+wittyinfo.ExtAudio)}
@@ -643,13 +643,10 @@ func (s *Scanner) InfoPictures(ctx context.Context, t InfoTarget, role string) [
 
 // ------------------------------------------------------------------ languages and shows
 
-// serverLanguage is the language the library's details are kept in: the app's language,
-// else the one disc menus follow. "" leaves a file's own text.
+// serverLanguage is the language the library's details are kept in: the app's language.
+// "" leaves a file's own text.
 func (s *Store) serverLanguage(ctx context.Context) string {
-	if v := s.DB.GetSetting(ctx, "uiLanguage", ""); v != "" {
-		return v
-	}
-	return s.DB.GetSetting(ctx, "menuLanguage", "")
+	return s.DB.GetSetting(ctx, "uiLanguage", "")
 }
 
 // applyShowInfo puts what a show's own show.wittyinfo says about it in place of what was

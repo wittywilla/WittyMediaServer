@@ -38,7 +38,6 @@ type BrowseFilter struct {
 	Edition    string
 	Series     string // a film series, which is a collection made from metadata
 	Kind       string // video | dvd | bluray | disc | show
-	Disc       string // what a disc holds: movie | tv | music
 	// AnimeOf: this anime library's shows and the anime of every TV library; HideAnime: a
 	// TV library when anime goes to the anime library only.
 	AnimeOf, HideAnime bool
@@ -62,7 +61,7 @@ func ParseBrowseFilter(q url.Values) BrowseFilter {
 	}
 	f := BrowseFilter{Library: int64(n("library")), Search: clip(q.Get("search"), 200), Genre: clip(q.Get("genre"), 100), Studio: clip(q.Get("studio"), 120), Network: clip(q.Get("network"), 120),
 		Year: n("year"), Decade: n("decade"), Content: clip(q.Get("content"), 20), Resolution: q.Get("resolution"), Audio: clip(q.Get("audio"), 12), Subtitle: clip(q.Get("subtitle"), 12), Format: clip(q.Get("format"), 40),
-		Tag: clip(q.Get("tag"), 60), Edition: clip(q.Get("edition"), 60), Series: clip(q.Get("series"), 120), Kind: q.Get("kind"), Disc: q.Get("disc"), Watched: q.Get("watched"), Platform: clip(q.Get("platform"), 80), Sort: q.Get("sort"), Desc: q.Get("desc") == "1",
+		Tag: clip(q.Get("tag"), 60), Edition: clip(q.Get("edition"), 60), Series: clip(q.Get("series"), 120), Kind: q.Get("kind"), Watched: q.Get("watched"), Platform: clip(q.Get("platform"), 80), Sort: q.Get("sort"), Desc: q.Get("desc") == "1",
 		Seed: n("seed"), Limit: n("limit"), Offset: n("offset"), Person: int64(n("person"))}
 	if v, err := strconv.ParseFloat(q.Get("minRating"), 64); err == nil && v > 0 && v <= 10 {
 		f.MinRating = v
@@ -159,13 +158,13 @@ func resolutionClause(res string, alias string) string {
 }
 
 // videoLibraries leaves out libraries whose titles aren't films or shows to browse.
-const videoLibraries = "(SELECT id FROM libraries WHERE type IN ('movies', 'discs', 'videos', 'shows', 'anime') OR (type = '" + CommercialsType + "' AND show_main = 1))"
+const videoLibraries = "(SELECT id FROM libraries WHERE type IN ('movies', 'videos', 'shows', 'anime') OR (type = '" + CommercialsType + "' AND show_main = 1))"
 
 // Browse runs a filter.
 func (s *Store) Browse(ctx context.Context, f BrowseFilter, userID int64, access *Access) (*BrowseResult, error) {
 	genres := s.expandGenre(ctx, f.Library, f.Genre)
 	ic, ia := access.ItemClause()
-	iw := []string{"i.missing = 0", "i.show_id IS NULL", hideLinked, "i.kind IN ('video', 'dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder', '" + CDKind + "')", "i.library_id IN " + videoLibraries, ic}
+	iw := []string{"i.missing = 0", "i.show_id IS NULL", hideLinked, "i.kind = 'video'", "i.library_id IN " + videoLibraries, ic}
 	iargs := append([]any{}, ia...)
 	sc, sa := access.ShowClause()
 	sw := []string{"s.missing = 0", "EXISTS (SELECT 1 FROM items e WHERE e.show_id = s.id AND e.missing = 0)", sc}
@@ -260,22 +259,8 @@ func (s *Store) Browse(ctx context.Context, f BrowseFilter, userID int64, access
 	case "video":
 		noShows = true
 		iw = append(iw, "i.kind = 'video'")
-	case "dvd":
-		noShows = true
-		iw = append(iw, "i.kind IN ('dvd-iso', 'dvd-folder')")
-	case "bluray":
-		noShows = true
-		iw = append(iw, "i.kind IN ('bluray-iso', 'bluray-folder')")
-	case "disc":
-		noShows = true
-		iw = append(iw, "i.kind IN ('dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder', '"+CDKind+"')")
 	case "show":
 		noItems = true
-	}
-	if f.Disc != "" {
-		noShows = true
-		iw = append(iw, "json_extract(i.disc_json, '$.content') = ?")
-		iargs = append(iargs, f.Disc)
 	}
 	switch f.Watched {
 	case "yes":
@@ -392,7 +377,7 @@ func (s *Store) Browse(ctx context.Context, f BrowseFilter, userID int64, access
 	}
 	items := map[int64]*Item{}
 	if len(itemIDs) > 0 {
-		list, _, err := s.Items(ctx, ItemQuery{IDs: itemIDs, Limit: len(itemIDs), NoTotal: true, Brief: true, IncludeAttached: true})
+		list, _, err := s.Items(ctx, ItemQuery{IDs: itemIDs, Limit: len(itemIDs), NoTotal: true, IncludeAttached: true})
 		if err != nil {
 			return nil, err
 		}
@@ -541,7 +526,7 @@ func (s *Store) LibraryFacets(ctx context.Context, libraryID int64, access *Acce
 	rows, err := s.DB.QueryContext(ctx, `SELECT i.kind, i.genres, i.year, i.content_rating, i.width, i.height, i.audio_langs, i.sub_langs,
 		IFNULL(m.tags, ''), IFNULL(m.edition, ''), IFNULL(m.audio_format, '')
 		FROM items i LEFT JOIN title_meta m ON m.target = 'item' AND m.target_id = i.id
-		WHERE i.missing = 0 AND `+filmsOf(libraryID)+` AND `+hideLinked+` AND i.kind IN ('video', 'dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder') AND i.library_id IN `+videoLibraries+` AND `+lc+` AND `+ic,
+		WHERE i.missing = 0 AND `+filmsOf(libraryID)+` AND `+hideLinked+` AND i.kind = 'video' AND i.library_id IN `+videoLibraries+` AND `+lc+` AND `+ic,
 		append(la, ia...)...)
 	if err != nil {
 		return nil, err
@@ -873,7 +858,7 @@ func (s *Store) Categories(ctx context.Context, libraryID int64, access *Access,
 	ic, ia := access.ItemClause()
 	lc, la := oneItemLibrary(libraryID)
 	rows, err := s.DB.QueryContext(ctx, `SELECT i.id, i.genres, i.updated_at, IFNULL(i.rating, 0), (IFNULL(i.backdrop, '') <> '' OR IFNULL(i.poster, '') <> '') FROM items i
-		WHERE i.missing = 0 AND `+filmsOf(libraryID)+` AND IFNULL(i.genres, '') <> '' AND `+hideLinked+` AND i.kind IN ('video', 'dvd-iso', 'dvd-folder', 'bluray-iso', 'bluray-folder') AND i.library_id IN `+videoLibraries+` AND `+lc+` AND `+ic,
+		WHERE i.missing = 0 AND `+filmsOf(libraryID)+` AND IFNULL(i.genres, '') <> '' AND `+hideLinked+` AND i.kind = 'video' AND i.library_id IN `+videoLibraries+` AND `+lc+` AND `+ic,
 		append(la, ia...)...)
 	if err != nil {
 		return nil, err

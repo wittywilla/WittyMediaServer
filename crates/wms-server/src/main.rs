@@ -161,6 +161,11 @@ async fn start(
 ) -> Result<Ended, Error> {
     // Registered first, so that a stop asked for while the server starts isn't lost.
     let mut signals = wms_instance::signals::StopSignals::new(config.started.windows_service)?;
+    // The database knows every area before anything is restored into it, whether or not the crate that keeps the area
+    // has started yet.
+    for area in commands::areas() {
+        db.area(area).await.map_err(|e| std::io::Error::other(e.to_string()))?;
+    }
     // Backups: the schedule sleeps until a backup is due, and does nothing at all when there is none.
     let backups = wms_backup::Service::open(
         db.clone(),

@@ -145,15 +145,10 @@ func (m *Manager) ReportFor(id string) (*Report, bool) {
 	return r, true
 }
 
-// Redact gives a copy with the disc's name, its label and every file name taken
-// out, to share with someone.
+// Redact gives a copy with every file name taken out, to share with someone.
 func (r *Report) Redact() *Report {
 	c := *r
 	c.Redacted = true
-	c.Label = ""
-	if c.Kind == KindDisc {
-		c.Subject = "a disc"
-	}
 	c.Findings = make([]Finding, len(r.Findings))
 	for i, f := range r.Findings {
 		if n := len(f.Names); n > 0 {
@@ -179,14 +174,7 @@ func (r *Report) Text() string {
 	if r.Version != "" {
 		line(i18n.T("Server version: %s"), r.Version)
 	}
-	what := "A disc"
-	if r.Kind == KindStorage {
-		what = "Storage"
-	}
-	line("Checked: %s: %s", what, r.Subject)
-	if r.Label != "" {
-		line(i18n.T("Label on the disc: %s"), r.Label)
-	}
+	line("Checked: Storage: %s", r.Subject)
 	if len(r.Options) > 0 {
 		var on []string
 		for k, v := range r.Options {

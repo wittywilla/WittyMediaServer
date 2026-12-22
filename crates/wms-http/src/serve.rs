@@ -34,6 +34,11 @@ const GOODBYE: Duration = Duration::from_secs(10);
 
 /// Opens `address`. `[::]` answers on IPv4 as well on every system, and where there's no IPv6, on IPv4 alone.
 pub fn bind(address: SocketAddr) -> io::Result<TcpListener> {
+    TcpListener::from_std(open_port(address)?)
+}
+
+/// [`bind`], for before tokio runs: a move of the data folder answers on the server's port, then hands it over.
+pub fn open_port(address: SocketAddr) -> io::Result<std::net::TcpListener> {
     match open(address) {
         Err(error)
             if address.is_ipv6() && address.ip().is_unspecified() && error.kind() != io::ErrorKind::AddrInUse =>
@@ -44,7 +49,7 @@ pub fn bind(address: SocketAddr) -> io::Result<TcpListener> {
     }
 }
 
-fn open(address: SocketAddr) -> io::Result<TcpListener> {
+fn open(address: SocketAddr) -> io::Result<std::net::TcpListener> {
     let socket = Socket::new(Domain::for_address(address), Type::STREAM, Some(Protocol::TCP))?;
     if address.is_ipv6() {
         // Windows and the BSDs would answer on IPv6 only.
@@ -56,7 +61,7 @@ fn open(address: SocketAddr) -> io::Result<TcpListener> {
     socket.bind(&address.into())?;
     socket.listen(256)?;
     socket.set_nonblocking(true)?;
-    TcpListener::from_std(socket.into())
+    Ok(socket.into())
 }
 
 /// Answers on `listener` until `stop` is done, then lets open requests finish.

@@ -735,7 +735,7 @@ impl Core {
     }
 
     /// One task, whoever it is for: for the server's own work, never for an answer to someone.
-    pub async fn find_task(&self, id: i64) -> Result<Task, Error> {
+    async fn find_task(&self, id: i64) -> Result<Task, Error> {
         if id < 0 {
             let shown = self.inner.tasks.shown();
             return shown.all.values().find(|(t, _)| t.id == id).map(|(t, _)| t.clone()).ok_or(Error::NotFound);

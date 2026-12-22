@@ -424,8 +424,8 @@ impl Server {
                 // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
                 .metadata(std::sync::Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default());
         // Online sources answer from fixtures, like everything else here.
-        let sources = std::sync::Arc::new(lyrics_sources.unwrap_or_default());
-        let online = wms_lyrics::online::Online::new(sources.clone(), sources);
+        let lyrics_sources = std::sync::Arc::new(lyrics_sources.unwrap_or_default());
+        let online = wms_lyrics::online::Online::new(lyrics_sources.clone(), lyrics_sources);
         let lyrics = wms_lyrics::Lyrics::start(db.clone(), online).await.unwrap();
         if let Some(tools) = &tools {
             lyrics.use_tools(tools.clone());

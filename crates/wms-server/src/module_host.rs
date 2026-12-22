@@ -382,6 +382,12 @@ mod tests {
         },
     };
 
+    /// From the server's own computer.
+    fn home() -> Origin {
+        let address = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        Origin { address, here: true, home: true, secure: false, proxied: false }
+    }
+
     /// Not a test: the module of the test below, which starts this program again as it.
     #[tokio::test]
     async fn child() {
@@ -423,16 +429,10 @@ mod tests {
         m.set_server(server(core.clone(), db, library, at, None, None)).unwrap();
 
         // People, libraries, and a child who may open one of them.
-        let origin = Origin { address: IpAddr::V4(Ipv4Addr::LOCALHOST), here: true, home: true };
+        let origin = home();
         let password = || Some("a long password".to_owned());
         let ada = core
-            .create_first_account(
-                "Ada",
-                "a long password".into(),
-                "tests".into(),
-                Some(core.setup_code()),
-                origin.address,
-            )
+            .create_first_account("Ada", "a long password".into(), "tests".into(), Some(core.setup_code()), origin)
             .await
             .unwrap();
         let ada = core.viewer(&ada.token).await.unwrap().unwrap();
@@ -559,9 +559,9 @@ mod tests {
         m.set_library(shelves.clone()).unwrap();
         m.set_catalogue(shelves).unwrap();
         m.set_server(server(core.clone(), db.clone(), library, "127.0.0.1:9797".parse().unwrap(), None, None)).unwrap();
-        let here = IpAddr::V4(Ipv4Addr::LOCALHOST);
         let code = Some(core.setup_code());
-        let ada = core.create_first_account("Ada", "a long password".into(), "tests".into(), code, here).await.unwrap();
+        let ada =
+            core.create_first_account("Ada", "a long password".into(), "tests".into(), code, home()).await.unwrap();
         let ada = core.viewer(&ada.token).await.unwrap().unwrap();
         let kim = core.create_account(&ada, "Kim", Role::Kids, None, None).await.unwrap();
 

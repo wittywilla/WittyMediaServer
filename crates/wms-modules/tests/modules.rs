@@ -30,8 +30,8 @@ use witty_api::{
     module::{Event, JobRun, Person},
 };
 use wms_modules::{
-    Actor, CheckResult, Error, Folders, Found, Identified, Identify, ItemChange, JobRunWhy, Library, Modules, Place, ScanClaims,
-    ScannedBy, Served, Transcoding, Unidentified, Watcher,
+    Actor, CheckResult, Error, Folders, Found, Identified, Identify, ItemChange, JobRunWhy, Library, Modules, Place,
+    ScanClaims, ScannedBy, Served, Transcoding, Unidentified, Watcher,
 };
 
 /// Not a test: the module. Without the variable it does nothing. Every module of these tests runs it.
@@ -416,17 +416,17 @@ async fn a_module_keeps_settings_and_a_store_sends_events_and_notes_and_runs_job
         .await
         .unwrap();
     until("progress", || async {
-        let t = core.find_task(task.id).await.unwrap();
+        let t = core.task(&viewer, task.id).await.unwrap();
         (t.percent == Some(50) && t.detail.as_deref() == Some("half way")).then_some(())
     })
     .await;
     module.put_store("go", &no, &value(json!(true))).await.unwrap();
     until("the end", || async {
-        let t = core.find_task(task.id).await.unwrap();
+        let t = core.task(&viewer, task.id).await.unwrap();
         (t.state != wms_core::TaskState::Running).then_some(t)
     })
     .await;
-    assert_eq!(core.find_task(task.id).await.unwrap().state, wms_core::TaskState::Done);
+    assert_eq!(core.task(&viewer, task.id).await.unwrap().state, wms_core::TaskState::Done);
 
     // A person's own go with them, and everything goes with the module.
     let mine_of = |id: i64| format!("SELECT count(*) FROM module_person_settings WHERE account_id = {id}");

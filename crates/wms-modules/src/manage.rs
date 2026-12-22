@@ -33,8 +33,7 @@ use wms_words::{counted, isolate};
 use crate::{
     Error, Inner, Installed, Modules, Row,
     fetch::Reach,
-    fits,
-    platform, rows, said,
+    fits, platform, rows, said,
     stores::{Store, cleared, fingerprint, gone, label},
 };
 

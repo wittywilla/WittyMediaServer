@@ -293,6 +293,7 @@ impl App {
         let scan = Arc::new(scan);
         let engine: Arc<std::sync::OnceLock<Arc<play::Engine>>> = Arc::default();
         let playbacks: Arc<play::Playbacks> = Arc::default();
+        playbacks.end_with_limits(&core);
         let page_updater = Arc::default();
         let page_modules = Arc::default();
         let module_watching: Arc<module_watching::ModuleWatching> = Arc::default();
@@ -594,7 +595,9 @@ impl App {
     /// Lets playbacks go after `idle` without being asked for, instead of the default five minutes. For tests.
     #[must_use]
     pub fn playback_idle(self, idle: std::time::Duration) -> App {
-        App { playbacks: Arc::new(play::Playbacks::idle_after(idle)), ..self }
+        let playbacks = Arc::new(play::Playbacks::idle_after(idle));
+        playbacks.end_with_limits(&self.core);
+        App { playbacks, ..self }
     }
 
     /// The hardware encoders that were tried and work, such as `h264_nvenc`. Nothing until the tests at the start have

@@ -3,6 +3,7 @@
 // The web app on the Rust server's API (docs/plans/RUST-SERVER.md). `npm run build:app` writes web/dist-app, which
 // becomes part of the server's program (crates/wms-web). `npm run dev:app` serves it against a server of your own:
 //   WMS_API=http://127.0.0.1:9890 npm run dev:app
+import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,6 +39,16 @@ function finish(): Plugin {
       mkdirSync(kit, { recursive: true })
       writeFileSync(path.join(kit, 'hls.js.gz'), gzipSync(readFileSync(path.join(here, 'node_modules/hls.js/dist/hls.min.js')), { level: 9 }))
       // Only the compressed copy is kept: the server sends it as it is (the frame's wasm too, once it's built in).
+      // What this app was built from, for whoever puts it into a server or looks at a running one: the commit, the
+      // web folder's own tree (the same for every commit that didn't touch web/), and the two pins. WITTY_WEB_COMMIT
+      // and WITTY_WEB_TREE say it where the build has no git (a container).
+      writeFileSync(path.join(out, 'build.json'), JSON.stringify({
+        commit: process.env.WITTY_WEB_COMMIT || git('rev-parse', 'HEAD') || 'unknown',
+        tree: process.env.WITTY_WEB_TREE || git('rev-parse', 'HEAD:web') || 'unknown',
+        changed: git('status', '--porcelain', '--', '.') !== '',
+        frame: pinOf('sdui-sdk.json'),
+        visualizer: pinOf('visualizer.json'),
+      }) + '\n')
       const assets = path.join(out, 'assets')
       mkdirSync(assets, { recursive: true })
       for (const name of readdirSync(assets).filter((n) => /\.(js|css|wasm)$/.test(n))) {
@@ -51,6 +62,38 @@ function finish(): Plugin {
 
 // The visualizer module's web part, built from the commit web/visualizer.json pins (scripts/visualizer.mjs).
 const VISUALIZER = path.join(here, '.cache/wittyvisualizer')
+
+// What a part built outside this build was built from (the stamp its own script leaves beside it), or '' without one.
+const stampOf = (file: string) => { try { return readFileSync(file, 'utf8').trim() } catch { return '' } }
+const pinOf = (file: string) => String(JSON.parse(readFileSync(path.join(here, file), 'utf8')).commit)
+const git = (...argv: string[]) => { try { return execFileSync('git', ['-C', here, ...argv], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return '' } }
+
+// The frame and the visualizer are built before this build, by their own scripts, from the commits web/sdui-sdk.json
+// and web/visualizer.json pin. `npm run build:app` runs those scripts first; `vite build` on its own doesn't, and
+// would put whatever copy lies in the folder into the app without a word. So the build stops when a copy is missing
+// or from another commit, and says what to run. The dev server only warns: pages without that part still work.
+function pinned(): Plugin {
+  const parts = [
+    { what: 'the frame (src/sdui/frame/pkg)', pin: pinOf('sdui-sdk.json'), stamps: [path.join(here, 'src/sdui/frame/pkg/.rev')], files: ['src/sdui/frame/pkg/witty_screens.js', 'src/sdui/frame/pkg/witty_screens_bg.wasm'], run: 'node scripts/frame-wasm.mjs' },
+    { what: 'the visualizer (.cache/wittyvisualizer)', pin: pinOf('visualizer.json'), stamps: [path.join(VISUALIZER, 'web/wasm/.commit'), path.join(VISUALIZER, 'web/dist/.commit')], files: ['.cache/wittyvisualizer/web/wasm/witty_visualizer_bg.wasm', '.cache/wittyvisualizer/web/dist/index.js'], run: 'node scripts/visualizer.mjs' },
+  ]
+  const wrong = () => parts.flatMap((p) => {
+    const lost = p.files.filter((f) => !existsSync(path.join(here, f)))
+    if (lost.length) return [`${p.what} is not built (${lost.join(', ')} missing): run \`${p.run}\` in web/, or \`npm run build:app\`.`]
+    const from = p.stamps.map(stampOf).find((s) => s !== p.pin)
+    return from === undefined ? [] : [`${p.what} was built from ${from ? from.slice(0, 9) : 'an unknown commit'}, and the pin is ${p.pin.slice(0, 9)}: run \`${p.run}\` in web/, or \`npm run build:app\`.`]
+  })
+  return {
+    name: 'pinned',
+    enforce: 'pre',
+    // Before anything is bundled: an error later would be hidden by the ones that follow it.
+    config(_, { command }) {
+      const said = command === 'build' && !process.env.VITEST ? wrong() : []
+      if (said.length) throw new Error(`web: nothing was built.\n${said.join('\n')}`)
+    },
+    configureServer(server) { for (const line of wrong()) server.config.logger.warn(`web: ${line}`) },
+  }
+}
 
 // The catalogues are the old app's: some 9000 messages in 24 languages, 35 files each. This app gets one file for each
 // language, with the messages its own files have.
@@ -90,7 +133,7 @@ export default defineConfig(({ command }) => ({
   // The entry is left out of React's hot refresh when serving: the refresh code makes a module import itself by its
   // /@fs/ address, and the page asks for the entry by another (/src/…), so main.tsx ran twice and made two roots in one
   // element. A change to main.tsx loads the page again. The build has no refresh.
-  plugins: [words(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
+  plugins: [pinned(), words(), react({ exclude: [/\/node_modules\//, /\/src\/app\/main\.tsx$/] }), finish()],
   build: { outDir: path.join(here, 'dist-app'), emptyOutDir: true, target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'] },
   resolve: {
     alias: [

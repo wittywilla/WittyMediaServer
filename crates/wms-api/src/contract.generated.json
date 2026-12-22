@@ -2736,6 +2736,372 @@
         }
       }
     },
+    "/views": {
+      "get": {
+        "operationId": "listViews",
+        "tags": [
+          "modules"
+        ],
+        "summary": "The views of every module that is on, which of them open items and books, and the routes a view may call.",
+        "description": "For every signed-in person, as listModules is for administrators. An app reads it once, and again when the modules change (the module.changed event). A module with no views isn't in it. Modules are in the order they were installed: when two players or readers claim the same kind or format, the first in the list is the one to open.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "responses": {
+          "200": {
+            "description": "The views.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/{moduleId}/views/{viewName}/sign": {
+      "post": {
+        "operationId": "signViewAddress",
+        "tags": [
+          "modules"
+        ],
+        "summary": "A short-lived signed address a view's frame can use without a session: its socket, media and image.",
+        "description": "The address is bound to this account, this module and view, and what it was made for, and works without a session or cookie until expiresAt: a socket address for 60 seconds and one connection, a media or image address for at most an hour. socket and media are one of the module's GET routes, given as path; this account must be allowed to call it (x-witty-auth user or ticket), and socket only for a route that says x-witty-socket, media only for one that doesn't. The address is the module's route under /modules/{moduleId}, signed; a media address passes Range on. image is an item's picture, or its motion clip, for an item this account may see: 404 otherwise, and 404 WM4008 for motion when it has none. 404 WM5004 when the module is off, 404 for a view it doesn't have.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "viewName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewSignRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The address.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedAddress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/{moduleId}/storage": {
+      "get": {
+        "operationId": "listModuleStorage",
+        "tags": [
+          "modules"
+        ],
+        "summary": "The keys this person keeps for a module (a view's witty.storage.keys), and how much they take.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The keys, in order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageKeys"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/{moduleId}/storage/{key}": {
+      "get": {
+        "operationId": "getModuleStorage",
+        "tags": [
+          "modules"
+        ],
+        "summary": "One value this person keeps for a module. 404 when there is none.",
+        "description": "Kept per person and module, on the server, so every device of the person sees the same, and every view of the module.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageValue"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putModuleStorage",
+        "tags": [
+          "modules"
+        ],
+        "summary": "Keep a value for a module, in place of what was there.",
+        "description": "At most 64 KiB a value, and 1 MiB for each module and account, counting every key and value. One that would go over is 409 WM4021 and changes nothing. Removed with the account, and with the module when it is removed.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "x-witty-max-body": 70000,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageValue"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Kept."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeModuleStorage",
+        "tags": [
+          "modules"
+        ],
+        "summary": "Remove a value. Removing one that isn't there is fine.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/modules/{moduleId}/settings": {
+      "get": {
+        "operationId": "getModuleSettings",
+        "tags": [
+          "modules"
+        ],
+        "summary": "A module's settings: the person's own (x-witty-scope person) or the server's, with the page to draw them on.",
+        "description": "server takes an administrator. Values that aren't set are the defaults; set says which are. A secret's value is never sent, only whether it is set. A view's witty.settings.get is scope person.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModuleSettingsScope"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveModuleSettings",
+        "tags": [
+          "modules"
+        ],
+        "summary": "Change the settings given, all or none of them. null puts a default back.",
+        "description": "server takes an administrator. A key that isn't in this scope or isn't in the module's settings.json, or a value that doesn't fit it, is 400 WM3002 and nothing is kept. The module hears settings.changed. A view's witty.settings.save is scope person.",
+        "x-witty-auth": "user",
+        "x-witty-status": "planned",
+        "x-witty-max-body": 131072,
+        "parameters": [
+          {
+            "name": "moduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ModuleSettingsScope"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModuleSettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings, as they are now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/playback": {
       "post": {
         "operationId": "startPlayback",
@@ -7603,6 +7969,360 @@
           }
         }
       },
+      "ViewDisplay": {
+        "type": "string",
+        "description": "page takes the screen; dialog opens over what the person was doing, and gives its result when it closes.",
+        "enum": [
+          "page",
+          "dialog"
+        ]
+      },
+      "ViewGives": {
+        "type": "string",
+        "description": "What a dialog gives when it closes. folders is {\"folders\": [whole paths on the server]}: the library form's Browse folders opens it.",
+        "enum": [
+          "folders"
+        ]
+      },
+      "ViewFeature": {
+        "type": "string",
+        "description": "A frame feature the view asks for, for the frame's allow attribute.",
+        "enum": [
+          "fullscreen",
+          "pointer-lock",
+          "gamepad",
+          "autoplay",
+          "clipboard-write"
+        ]
+      },
+      "View": {
+        "type": "object",
+        "required": [
+          "name",
+          "display",
+          "features"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name in the manifest. The frame's src is /modules/{module}/views/{name}/."
+          },
+          "title": {
+            "type": "string"
+          },
+          "display": {
+            "$ref": "#/components/schemas/ViewDisplay"
+          },
+          "gives": {
+            "$ref": "#/components/schemas/ViewGives"
+          },
+          "fallback": {
+            "type": "string",
+            "description": "The SDUI page to show where the app can't run web views. Left out means the view is missing there."
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ViewFeature"
+            }
+          }
+        }
+      },
+      "ViewPlayer": {
+        "type": "object",
+        "description": "From extends.players: Play of an item of one of these kinds opens the view with params {item}.",
+        "required": [
+          "view",
+          "mediaKinds"
+        ],
+        "properties": {
+          "view": {
+            "type": "string"
+          },
+          "mediaKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stream": {
+            "type": "string",
+            "description": "The operation the app's own player plays the item from, so playback goes on when the view closes. Left out, playback ends with the view."
+          }
+        }
+      },
+      "ViewReader": {
+        "type": "object",
+        "description": "From extends.readers: opening a book of one of these formats opens the view.",
+        "required": [
+          "view",
+          "formats"
+        ],
+        "properties": {
+          "view": {
+            "type": "string"
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "In lower case, such as epub, pdf or cbz."
+          }
+        }
+      },
+      "ViewOperation": {
+        "type": "object",
+        "description": "One of the module's routes, for a view's call, socket and media: the app calls /modules/{module} followed by path, with the parameters filled in.",
+        "required": [
+          "id",
+          "method",
+          "path",
+          "bytesBody",
+          "socket"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The operationId a view names."
+          },
+          "method": {
+            "type": "string",
+            "description": "GET, POST, PUT, PATCH or DELETE."
+          },
+          "path": {
+            "type": "string",
+            "description": "The route, with its parameters in braces, such as /rooms/{id}."
+          },
+          "bytesBody": {
+            "type": "boolean",
+            "description": "Whether the body is bytes (application/octet-stream) rather than JSON."
+          },
+          "socket": {
+            "type": "boolean",
+            "description": "Whether it is a socket route (x-witty-socket)."
+          }
+        }
+      },
+      "ModuleViews": {
+        "type": "object",
+        "required": [
+          "module",
+          "name",
+          "api",
+          "views",
+          "players",
+          "readers",
+          "operations"
+        ],
+        "properties": {
+          "module": {
+            "type": "string",
+            "description": "The module's id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "api": {
+            "type": "string",
+            "description": "The bridge version its views speak, for hello."
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/View"
+            }
+          },
+          "players": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ViewPlayer"
+            }
+          },
+          "readers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ViewReader"
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ViewOperation"
+            },
+            "description": "The routes this account may call. Administrators' routes are left out for anyone else."
+          }
+        }
+      },
+      "ViewList": {
+        "type": "object",
+        "required": [
+          "modules"
+        ],
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleViews"
+            }
+          }
+        }
+      },
+      "ViewSignKind": {
+        "type": "string",
+        "description": "files: the view's own files, for the frame's src. socket: a WebSocket to a module route. media: audio or video a module route streams. image: an item's picture.",
+        "enum": [
+          "files",
+          "socket",
+          "media",
+          "image"
+        ]
+      },
+      "ViewPicture": {
+        "type": "string",
+        "description": "The poster or cover, the wide backdrop, the logo, a small thumbnail, or motion: a live photo's clip, for a muted video.",
+        "enum": [
+          "poster",
+          "backdrop",
+          "logo",
+          "thumbnail",
+          "motion"
+        ]
+      },
+      "ViewSignRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ViewSignKind"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "socket and media: the module route, filled in and with its query, such as /rooms/4/live?since=x."
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "image: the item."
+          },
+          "picture": {
+            "$ref": "#/components/schemas/ViewPicture"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 4096,
+            "description": "image: the width wanted, in pixels; never wider than the picture kept. Ignored for motion."
+          }
+        }
+      },
+      "SignedAddress": {
+        "type": "object",
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "password",
+            "description": "Relative to the server's own address. The app makes it whole (ws: or wss: for a socket) before it gives it to the view. Whoever has it can use it, so don't log or share it."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it stops working: a socket address 60 seconds away and good for one connection (a second upgrade is refused; an open socket stays open); a files, media or image address at most an hour away."
+          }
+        }
+      },
+      "StorageKeys": {
+        "type": "object",
+        "required": [
+          "keys",
+          "bytes"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What they take, every key and value counted, of the 1 MiB allowed."
+          }
+        }
+      },
+      "StorageValue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "json"
+        ],
+        "properties": {
+          "json": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536,
+            "description": "The value written out as JSON, any JSON at all. At most 64 KiB."
+          }
+        }
+      },
+      "ModuleSettingsScope": {
+        "type": "string",
+        "description": "person is the person's own settings (x-witty-scope person in the module's settings.json); server is everyone's.",
+        "enum": [
+          "person",
+          "server"
+        ]
+      },
+      "ModuleSettings": {
+        "type": "object",
+        "required": [
+          "page",
+          "values",
+          "set"
+        ],
+        "properties": {
+          "page": {
+            "type": "object",
+            "description": "The settings form for this scope, from the module's settings.json and settingsPages, for the app to draw."
+          },
+          "values": {
+            "type": "object",
+            "description": "Every setting of this scope by key, defaults included. Secrets are left out."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The keys that are set, rather than their defaults (secrets included)."
+          }
+        }
+      },
+      "ModuleSettingsChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "object",
+            "description": "The settings to change, by key, at most 64 KiB written out. null puts the default back."
+          }
+        }
+      },
       "PlaybackRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -8333,7 +9053,7 @@
       },
       "EventKind": {
         "type": "string",
-        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays.",
+        "description": "resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')).",
         "enum": [
           "resync",
           "me",
@@ -8342,7 +9062,9 @@
           "libraries",
           "tasks",
           "items",
-          "progress"
+          "progress",
+          "module",
+          "moduleSettings"
         ]
       },
       "ServerEvent": {
@@ -8359,6 +9081,9 @@
           },
           "task": {
             "$ref": "#/components/schemas/Task"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ModuleSettingsScope"
           }
         }
       },

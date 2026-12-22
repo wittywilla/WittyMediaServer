@@ -7394,14 +7394,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wms-credits"
-version = "0.10.0-alpha"
-dependencies = [
- "flate2",
- "serde_json",
-]
-
-[[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
 dependencies = [
@@ -7723,6 +7715,7 @@ dependencies = [
  "wms-net",
  "wms-notify",
  "wms-play",
+ "wms-update",
  "wms-words",
  "zip",
 ]
@@ -7900,6 +7893,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "axum",
  "clap",
+ "jiff",
  "mimalloc",
  "rpassword",
  "rustix 1.1.6",

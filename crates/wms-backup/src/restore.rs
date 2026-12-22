@@ -360,7 +360,7 @@ impl Inspection {
                         OR version = '' OR version GLOB '*[^A-Za-z0-9.+-]*' OR version GLOB '.*'",
                 )?;
                 if have_current {
-                    copy_from_current(&c, &t, "")?;
+                    copy_from_current(&c, &t)?;
                 }
             } else if part.is_some_and(|p| chosen.contains(&p)) {
                 // From the archive, as it is.

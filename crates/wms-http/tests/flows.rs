@@ -1434,7 +1434,8 @@ async fn without_a_path_there_are_places_to_start_from() {
     let library = LibraryInput { name: "Shows".into(), kind: LibraryKind::Shows, folders: vec![path.clone()] };
     owner.create_library(&library).await.unwrap();
 
-    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()), discs: None, hidden: None }] {
+    for query in [ListFolderQuery::default(), ListFolderQuery { path: Some(String::new()), discs: None, hidden: None }]
+    {
         let found = owner.list_folder(&query).await.unwrap();
         assert_eq!(found.path, "");
         assert_eq!(found.parent, None);

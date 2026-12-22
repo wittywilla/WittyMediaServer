@@ -803,7 +803,12 @@ struct House;
 
 impl wms_modules::Server for House {
     fn libraries(&self, person: Option<i64>) -> wms_modules::Answer<'_, Vec<witty_api::host::Library>> {
-        let one = |id: &str| witty_api::host::Library { id: id.into(), name: id.into(), kind: "videos".into() };
+        let one = |id: &str| witty_api::host::Library {
+            id: id.into(),
+            name: id.into(),
+            kind: "videos".into(),
+            ..Default::default()
+        };
         let all = if person == Some(2) { vec![one("1")] } else { vec![one("1"), one("2")] };
         Box::pin(async move { Ok(all) })
     }
@@ -815,7 +820,9 @@ impl wms_modules::Server for House {
 
     fn info(&self) -> wms_modules::Answer<'_, witty_api::host::ServerInfo> {
         let (address, name) = ("http://192.168.1.20:9797".into(), "Home".into());
-        Box::pin(async move { Ok(witty_api::host::ServerInfo { address, name, version: "0.10.0".into() }) })
+        Box::pin(async move {
+            Ok(witty_api::host::ServerInfo { address, name, version: "0.10.0".into(), logo_consent: false })
+        })
     }
 }
 
@@ -824,10 +831,12 @@ async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
     let dir = tempfile::tempdir().unwrap();
     let (_, m) = open(dir.path()).await;
     let asks = [("library.read", false), ("users.read", false)];
-    m.install(&package(dir.path(), &manifest("ear", &asks, json!({})), &[])).await.unwrap();
-    m.set("ear", true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
-    m.install(&package(dir.path(), &manifest("echo", &[("store", false)], json!({})), &[])).await.unwrap();
-    m.set("echo", true, vec!["store".into()]).await.unwrap();
+    m.install(&package(dir.path(), &manifest("ear", &asks, json!({})), &[]), &Actor::default()).await.unwrap();
+    m.set("ear", true, asks.iter().map(|(c, _)| (*c).into()).collect(), &Actor::default()).await.unwrap();
+    m.install(&package(dir.path(), &manifest("echo", &[("store", false)], json!({})), &[]), &Actor::default())
+        .await
+        .unwrap();
+    m.set("echo", true, vec!["store".into()], &Actor::default()).await.unwrap();
 
     let ada = Person { id: 1, name: "ada".into(), admin: true, ..Default::default() };
     let sam = Person { id: 2, name: "sam".into(), ..Default::default() };

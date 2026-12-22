@@ -792,8 +792,10 @@ fn answer(caller: &Caller, rendered: Rendered) -> Response {
 /// JSON under this entity tag, or 304 when the device already has it. Never kept by a shared cache.
 fn with_tag(caller: &Caller, json: Vec<u8>, etag: &str) -> Response {
     let private = (header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
-    let has =
-        caller.if_none_match.as_deref().is_some_and(|tags| tags.split(',').map(str::trim).any(|t| t == etag || t == "*"));
+    let has = caller
+        .if_none_match
+        .as_deref()
+        .is_some_and(|tags| tags.split(',').map(str::trim).any(|t| t == etag || t == "*"));
     let mut response = if has {
         (StatusCode::NOT_MODIFIED, [private]).into_response()
     } else {

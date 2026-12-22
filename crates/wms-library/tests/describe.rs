@@ -1428,7 +1428,8 @@ impl wms_library::OfferProvider for Second {
             logo: String::new(),
             priority: *priority,
         });
-        let found = wms_metadata::listings::WatchOffers { link: "https://second.example/".into(), offers: offers.collect() };
+        let found =
+            wms_metadata::listings::WatchOffers { link: "https://second.example/".into(), offers: offers.collect() };
         let answer = if self.0.is_some() { Ok(found) } else { Err(wms_metadata::Error::NotFound) };
         Box::pin(async move { answer })
     }
@@ -1449,7 +1450,8 @@ async fn another_source_of_offers_adds_to_the_first() {
     };
 
     // What both name is said once. The page linked to is the first one's.
-    let more = [("Lantern Plus", OfferKind::Stream, 1), ("Shop", OfferKind::Buy, 1), ("Third Light", OfferKind::Stream, 9)];
+    let more =
+        [("Lantern Plus", OfferKind::Stream, 1), ("Shop", OfferKind::Buy, 1), ("Third Light", OfferKind::Stream, 9)];
     let (offers, link, reason) = ask(&first.clone().with_offers(Arc::new(Second(Some(more.into()))))).await;
     let want = [("Lantern Plus", OfferKind::Stream), ("Third Light", OfferKind::Stream), ("Shop", OfferKind::Buy)];
     assert_eq!(offers, want.map(|(n, k)| (n.to_owned(), k)));

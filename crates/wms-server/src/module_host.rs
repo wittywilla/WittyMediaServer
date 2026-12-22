@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! What the server gives its modules: answers about itself, news of what happened, and FFmpeg to transcode with.
+//! What the server gives its modules: answers about itself, and news of what happened.
 
-use std::{net::SocketAddr, sync::Arc};
+use std::{collections::BTreeMap, net::SocketAddr, sync::Arc};
 
-use wms_config::Config;
+use jiff::Timestamp;
 use wms_core::{Core, Happened, Limits};
-use wms_diag::pace::{MachineClass, Pace};
 use wms_modules::{
-    Answer, ModuleProblem, Modules, Server, Transcoding,
+    Answer, ModuleProblem, Modules, Server,
     host_api::{Library, ServerInfo, User},
 };
-use wms_play::hls;
 
 /// The server, as its modules ask it.
 struct ForModules {
     core: Core,
+    db: wms_core::Db,
     /// Where it listens.
     listen: SocketAddr,
     /// The address its owner gives out, when they set one.
@@ -24,8 +23,8 @@ struct ForModules {
 }
 
 /// The server, for [`Modules::set_server`].
-pub fn server(core: Core, listen: SocketAddr, public_url: Option<String>) -> Arc<dyn Server> {
-    Arc::new(ForModules { core, listen, public_url })
+pub fn server(core: Core, db: wms_core::Db, listen: SocketAddr, public_url: Option<String>) -> Arc<dyn Server> {
+    Arc::new(ForModules { core, db, listen, public_url })
 }
 
 /// What went wrong in the core, as a module is told it.
@@ -39,6 +38,34 @@ fn problem(e: wms_core::Error) -> ModuleProblem {
     }
 }
 
+/// How many items each library has, by its number. One with none isn't there.
+async fn item_counts(db: &wms_core::Db) -> Result<BTreeMap<i64, i64>, ModuleProblem> {
+    let read = |c: &wms_db::rusqlite::Connection| -> Result<BTreeMap<i64, i64>, wms_library::Error> {
+        let mut q = c.prepare_cached("SELECT library_id, count(*) FROM items GROUP BY library_id")?;
+        Ok(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+    };
+    db.read(read).await.map_err(|error| {
+        tracing::error!(%error, "the library couldn't answer a module");
+        ModuleProblem::new(500, "WM3004", "Something went wrong inside", "the library couldn't be read")
+    })
+}
+
+/// A library as modules are told of it. The server says nothing of its folders, which only a module that may change
+/// libraries is told, nor of its scans.
+fn told_library(l: wms_core::Library, items: &BTreeMap<i64, i64>) -> Library {
+    Library {
+        id: l.id.to_string(),
+        name: l.name,
+        kind: l.kind.word().into(),
+        read_nfo: false,
+        paths: Vec::new(),
+        created_at: Timestamp::from_second(l.created_at).unwrap_or(Timestamp::UNIX_EPOCH),
+        last_scan_at: None,
+        item_count: items.get(&l.id).copied().unwrap_or(0),
+        scanning: false,
+    }
+}
+
 impl Server for ForModules {
     fn libraries(&self, person: Option<i64>) -> Answer<'_, Vec<Library>> {
         Box::pin(async move {
@@ -47,8 +74,9 @@ impl Server for ForModules {
                 None => Limits::default(),
             };
             let all = self.core.libraries_for_server().await.map_err(problem)?;
+            let items = item_counts(&self.db).await?;
             let seen = all.into_iter().filter(|l| limits.allows_library(l.id));
-            Ok(seen.map(|l| Library { id: l.id.to_string(), name: l.name, kind: l.kind.word().into() }).collect())
+            Ok(seen.map(|l| told_library(l, &items)).collect())
         })
     }
 
@@ -72,7 +100,8 @@ impl Server for ForModules {
                 None => wms_diag::service::home_address(self.listen).await,
             };
             let name = self.core.settings().await.map_err(problem)?.server_name;
-            Ok(ServerInfo { address, name, version: env!("CARGO_PKG_VERSION").into() })
+            // Modules aren't told yet that the owner agreed to logos, so they look none up.
+            Ok(ServerInfo { address, name, version: env!("CARGO_PKG_VERSION").into(), logo_consent: false })
         })
     }
 }
@@ -91,35 +120,6 @@ pub fn listen(core: &Core, modules: &Modules) {
             m.publish("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }));
         }
         Happened::Playing(n) => m.publish("activity.changed", serde_json::json!({ "playing": n })),
-    });
-}
-
-/// Finds FFmpeg and gives the modules the HLS engine, in the background: asking FFmpeg what it can do takes a while on
-/// a slow computer, and the server doesn't wait for it. Without FFmpeg modules can't transcode, and the log says why.
-pub fn transcoding(modules: Modules, config: &Config, pace: Pace) {
-    let locate = wms_media::Locate {
-        ffmpeg: config.ffmpeg.clone(),
-        ffprobe: config.ffprobe.clone(),
-        ..wms_media::Locate::from_env()
-    };
-    // A folder of their own: an engine empties its folder of old sessions as it starts, and playback has the other.
-    let (root, most) = (config.transcode_dir.join("modules"), config.max_transcodes);
-    tokio::spawn(async move {
-        let tools = match wms_media::Tools::locate(locate).await {
-            Ok(t) => t,
-            Err(error) => {
-                tracing::warn!(%error, "modules can't transcode");
-                return;
-            }
-        };
-        let mut setup = hls::Config::new(tools.ffmpeg.clone(), root);
-        setup.max_transcodes = usize::try_from(most).unwrap_or(hls::DEFAULT_MAX_TRANSCODES);
-        setup.readrate_burst = hls::readrate_burst_supported(&tools.ffmpeg).await;
-        setup.small_machine = Arc::new(move || pace.class() != MachineClass::Roomy);
-        let sessions = hls::Sessions::new(setup);
-        if let Err(error) = modules.set_transcoding(Transcoding { tools, sessions }) {
-            tracing::error!(%error, "modules can't transcode");
-        }
     });
 }
 
@@ -145,7 +145,8 @@ mod tests {
         web::{Json, Router, get},
     };
     use wms_core::{LibraryDraft, LibraryKind, Origin, Role};
-    use wms_modules::{Actor, Person, Watcher, host_api::TranscodeRequest};
+    use wms_modules::{Actor, Person, Transcoding, Watcher, host_api::TranscodeRequest};
+    use wms_play::hls;
 
     /// Not a test: the module of the test below, which starts this program again as it.
     #[tokio::test]
@@ -180,24 +181,18 @@ mod tests {
         let db = wms_core::Db::open(&data).unwrap();
         let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
         let command = [&exe, "--exact", "module_host::tests::child", "--nocapture"].map(Into::into).to_vec();
-        let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command)).await.unwrap();
-        let core = Core::new(db).await.unwrap();
+        let m = Modules::open_running(db.clone(), &data, "0.10.0-alpha", Some(command), false).await.unwrap();
+        let core = Core::new(db.clone()).await.unwrap();
         listen(&core, &m);
         let at: SocketAddr = "192.168.1.20:9797".parse().unwrap();
-        m.set_server(server(core.clone(), at, None)).unwrap();
+        m.set_server(server(core.clone(), db, at, None)).unwrap();
 
         // People, libraries, and a child who may open one of them.
         let address = IpAddr::V4(Ipv4Addr::LOCALHOST);
         let origin = Origin { address, here: true, home: true, secure: false, proxied: false };
         let password = || Some("a long password".to_owned());
         let ada = core
-            .create_first_account(
-                "Ada",
-                "a long password".into(),
-                "tests".into(),
-                Some(core.setup_code()),
-                origin,
-            )
+            .create_first_account("Ada", "a long password".into(), "tests".into(), Some(core.setup_code()), origin)
             .await
             .unwrap();
         let ada = core.viewer(&ada.token).await.unwrap().unwrap();
@@ -218,10 +213,13 @@ mod tests {
         let seen = ask(&m, &as_ada).await;
         assert_eq!(
             seen["server"],
-            json!({"address": "http://192.168.1.20:9797", "name": "WittyMediaServer", "version": env!("CARGO_PKG_VERSION")})
+            json!({"address": "http://192.168.1.20:9797", "name": "WittyMediaServer", "version": env!("CARGO_PKG_VERSION"), "logoConsent": false})
         );
         assert_eq!(seen["libraries"].as_array().unwrap().len(), 2);
-        assert_eq!(seen["libraries"][0], json!({"id": home.id.to_string(), "name": "Home", "kind": "videos"}));
+        let first = &seen["libraries"][0];
+        assert_eq!((&first["id"], &first["name"]), (&json!(home.id.to_string()), &json!("Home")));
+        assert_eq!((&first["kind"], &first["itemCount"]), (&json!("videos"), &json!(0)));
+        assert!(first.get("paths").is_none(), "its folders are for a module that may change libraries");
         assert_eq!(
             seen["users"],
             json!([{"id": ada.account.id, "name": "Ada", "admin": true}, {"id": kim.id, "name": "Kim", "admin": false, "avatar": "star:red"}])

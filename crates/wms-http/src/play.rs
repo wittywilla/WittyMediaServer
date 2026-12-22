@@ -47,6 +47,8 @@ pub struct Playback {
     pub canvas_dir: PathBuf,
     /// The machine to convert on. None works it out from this one.
     pub machine: Option<wms_media::hw::Machine>,
+    /// This FFmpeg can make the first seconds of a stream faster than the rest.
+    pub readrate_burst: bool,
 }
 
 impl Playback {
@@ -61,6 +63,7 @@ impl Playback {
             probe: wms_media::hw::ProbeOptions::default(),
             canvas_dir,
             machine: None,
+            readrate_burst: false,
         }
     }
 
@@ -75,6 +78,13 @@ impl Playback {
     pub fn with_all_hardware(self) -> Playback {
         let all = wms_play::hls::HARDWARE_ENCODERS.map(String::from).to_vec();
         self.with_hardware(all, wms_media::hw::ProbeOptions::default())
+    }
+
+    /// Says whether this FFmpeg can make the first seconds of a stream faster
+    /// ([`wms_play::hls::readrate_burst_supported`]).
+    #[must_use]
+    pub fn with_readrate_burst(self, can: bool) -> Playback {
+        Playback { readrate_burst: can, ..self }
     }
 
     /// Keeps canvases in `dir`.
@@ -279,6 +289,7 @@ impl Engine {
         let selector = HardwareSelector::from_tools(&p.tools);
         let mut config = Config::new(p.tools.ffmpeg.clone(), p.transcode_dir.clone());
         config.max_transcodes = p.max_transcodes.max(1);
+        config.readrate_burst = p.readrate_burst;
         let machine = p.machine.unwrap_or_else(wms_media::hw::Machine::current);
         wms_play::hw::configure(&mut config, &selector, &machine);
         if !p.hardware_encoders.is_empty() {

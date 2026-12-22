@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! How the apps look: looks, themes, colours, where the frame's regions go, the server's logo and the setup preview.
+//! How the apps look: looks, themes, colours, where the frame's regions go and the setup preview.
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
@@ -19,9 +19,6 @@ use wms_core::ArrangedFor;
 use crate::api::problem;
 use crate::api::screens::{form_factor, json_answer, screen_problem, tagged, whose};
 use crate::{App, Caller};
-
-/// The picture types a logo may be.
-const LOGO_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 
 impl LooksApi for App {
     async fn list_looks(&self, caller: Caller) -> Outcome<LookList> {
@@ -324,49 +321,4 @@ fn placements_key(
 /// A form factor from how it's kept ("" for any).
 fn form_factor_of(key: &str) -> Option<FormFactor> {
     serde_json::from_value(serde_json::Value::String(key.to_owned())).ok().filter(|f| *f != FormFactor::Unknown)
-}
-
-fn has_tag(caller: &Caller, tag: &str) -> bool {
-    caller.if_none_match.as_deref().is_some_and(|tags| tags.split(',').map(str::trim).any(|t| t == tag || t == "*"))
-}
-
-/// A logo as it's kept: what it says it is, and an SVG cleaned of anything active.
-fn logo(kind: &str, bytes: Vec<u8>) -> Result<Vec<u8>, Problem> {
-    let wrong = |detail: &str| {
-        Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "not_a_picture", "That isn't a picture this server takes")
-            .detail(detail.to_owned())
-    };
-    if !LOGO_TYPES.contains(&kind) {
-        return Err(wrong("Send a PNG, JPEG, WebP or SVG."));
-    }
-    if kind == "image/svg+xml" {
-        let clean = wms_pictures::sanitize_svg(&bytes).map_err(|_| wrong("That SVG can't be read."))?;
-        return Ok(clean.into_bytes());
-    }
-    let found = match wms_pictures::sniff(&bytes) {
-        Some(wms_pictures::PictureKind::Png) => "image/png",
-        Some(wms_pictures::PictureKind::Jpeg) => "image/jpeg",
-        Some(wms_pictures::PictureKind::Webp) => "image/webp",
-        _ => "",
-    };
-    if found != kind {
-        return Err(wrong("The file isn't the kind of picture its type says."));
-    }
-    Ok(bytes)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_logo_is_what_it_says_and_an_svg_is_cleaned() {
-        let png = b"\x89PNG\r\n\x1a\n0000".to_vec();
-        assert!(logo("image/png", png.clone()).is_ok());
-        assert!(logo("image/jpeg", png).is_err(), "a PNG sent as a JPEG");
-        assert!(logo("image/gif", b"GIF89a".to_vec()).is_err());
-        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><script>alert(1)</script><rect width="1" height="1"/></svg>"#;
-        let clean = String::from_utf8(logo("image/svg+xml", svg.to_vec()).unwrap_or_default()).unwrap_or_default();
-        assert!(clean.contains("<rect") && !clean.contains("script"), "{clean}");
-    }
 }

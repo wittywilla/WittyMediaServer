@@ -212,7 +212,6 @@ async fn start(
     };
     if let Some(m) = &modules {
         module_host::listen(&core, m);
-        module_host::transcoding(m.clone(), &config, kept.pace.clone());
     }
     // Private connections away from home stay idle, with no helper and no network, until the owner turns them on.
     let (helper_events, mut from_helper) = tokio::sync::mpsc::unbounded_channel();
@@ -241,7 +240,7 @@ async fn start(
     .map_err(listen)?;
     let address = listener.local_addr()?;
     if let Some(m) = &modules {
-        m.set_server(module_host::server(core.clone(), address, config.public_url.clone()))
+        m.set_server(module_host::server(core.clone(), db.clone(), address, config.public_url.clone()))
             .map_err(|e| std::io::Error::other(e.to_string()))?;
     }
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
@@ -410,12 +409,21 @@ async fn start(
     // FFmpeg is looked for after the server is answering, so the start isn't kept waiting for programs to be run. Until
     // it is found, and without it, what a device can play as it is still plays; nothing is converted.
     let converting = tokio::spawn({
-        let app = app.clone();
+        let (app, modules) = (app.clone(), modules.clone());
         let (transcode_dir, max_transcodes) = (config.transcode_dir.clone(), config.max_transcodes as usize);
         async move {
             match wms_media::Tools::locate(find).await {
-                Ok(tools) => app
-                    .enable_playback(wms_http::Playback::new(tools, transcode_dir, max_transcodes).with_all_hardware()),
+                Ok(tools) => {
+                    let burst = wms_play::hls::readrate_burst_supported(&tools.ffmpeg).await;
+                    let playback = wms_http::Playback::new(tools.clone(), transcode_dir, max_transcodes);
+                    app.enable_playback(playback.with_all_hardware().with_readrate_burst(burst));
+                    // Modules' streams are made by the same engine.
+                    if let (Some(m), Some(sessions)) = (modules, app.conversions())
+                        && let Err(error) = m.set_transcoding(wms_modules::Transcoding { tools, sessions })
+                    {
+                        tracing::error!(%error, "modules can't transcode");
+                    }
+                }
                 Err(error) => tracing::warn!(
                     %error,
                     "FFmpeg wasn't found, so video that a device can't play as it is can't be converted"

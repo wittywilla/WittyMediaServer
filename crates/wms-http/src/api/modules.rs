@@ -144,9 +144,7 @@ impl App {
 
     /// A module that scans games is games: with those off for a profile, none of its routes answer, signed or not.
     pub(super) async fn may_use_module(&self, viewer: &wms_core::Viewer, id: &str) -> Result<(), Problem> {
-        if !viewer.limits.can(Feature::Games)
-            && self.running_modules()?.scans(id, "games").await.map_err(trouble)?
-        {
+        if !viewer.limits.can(Feature::Games) && self.running_modules()?.scans(id, "games").await.map_err(trouble)? {
             return Err(super::problem(wms_core::Error::FeatureOff(Feature::Games)));
         }
         Ok(())

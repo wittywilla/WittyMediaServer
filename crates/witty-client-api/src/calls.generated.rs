@@ -2047,6 +2047,69 @@ impl<T: Transport> Client<T> {
         self.send(Method::PUT, with_query(path(&["modules", module_id, "settings"])?, query)?, Some(body)).await
     }
 
+    /// Albums, filtered and sorted.
+    pub async fn list_music_albums(&self, query: &ListMusicAlbumsQuery) -> Result<MusicAlbumPage, Error> {
+        self.send(Method::GET, with_query(path(&["music", "albums"])?, query)?, None::<&()>).await
+    }
+
+    /// Artists, by name.
+    pub async fn list_music_artists(&self, query: &ListMusicArtistsQuery) -> Result<MusicArtistPage, Error> {
+        self.send(Method::GET, with_query(path(&["music", "artists"])?, query)?, None::<&()>).await
+    }
+
+    /// Songs of an album, an artist, a view or everything, a page at a time.
+    pub async fn list_music_songs(&self, query: &ListMusicSongsQuery) -> Result<MusicSongPage, Error> {
+        self.send(Method::GET, with_query(path(&["music", "songs"])?, query)?, None::<&()>).await
+    }
+
+    /// The music front page: its shelves and counts.
+    pub async fn get_music_home(&self, query: &GetMusicHomeQuery) -> Result<MusicHome, Error> {
+        self.send(Method::GET, with_query(path(&["music", "home"])?, query)?, None::<&()>).await
+    }
+
+    /// The ids of the songs this account likes, newest first.
+    pub async fn list_liked_songs(&self, query: &ListLikedSongsQuery) -> Result<MusicLikes, Error> {
+        self.send(Method::GET, with_query(path(&["music", "likes"])?, query)?, None::<&()>).await
+    }
+
+    /// An artist's page.
+    pub async fn get_music_artist(&self, artist_id: &str) -> Result<MusicArtistDetail, Error> {
+        self.send(Method::GET, path(&["music", "artists", artist_id])?, None::<&()>).await
+    }
+
+    /// An artist's picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_music_artist_photo_path(
+        &self,
+        artist_id: &str,
+        query: &GetMusicArtistPhotoQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["music", "artists", artist_id, "photo"])?, query)
+    }
+
+    /// Booklets and notes kept beside a song.
+    pub async fn list_song_extras(&self, song_id: &str) -> Result<MusicExtraList, Error> {
+        self.send(Method::GET, path(&["music", "songs", song_id, "extras"])?, None::<&()>).await
+    }
+
+    /// One of those files.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_song_extra_path(&self, song_id: &str, query: &GetSongExtraQuery) -> Result<String, Error> {
+        with_query(path(&["music", "songs", song_id, "extras", "file"])?, query)
+    }
+
+    /// How to play a song at the same level as others.
+    pub async fn get_song_loudness(&self, song_id: &str) -> Result<MusicLoudness, Error> {
+        self.send(Method::GET, path(&["music", "songs", song_id, "loudness"])?, None::<&()>).await
+    }
+
+    /// A song and others like it.
+    pub async fn get_song_radio(&self, song_id: &str, query: &GetSongRadioQuery) -> Result<MusicSongList, Error> {
+        self.send(Method::GET, with_query(path(&["music", "songs", song_id, "radio"])?, query)?, None::<&()>).await
+    }
+
     /// Your notifications, the newest first, with how many you haven't read.
     pub async fn list_notifications(&self, query: &ListNotificationsQuery) -> Result<NotificationList, Error> {
         self.send(Method::GET, with_query(path(&["me", "notifications"])?, query)?, None::<&()>).await
@@ -2192,6 +2255,23 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["p2p", "attempts"])?, query)?, None::<&()>).await
     }
 
+    /// Find people in the cast and crew by name.
+    pub async fn search_people(&self, query: &SearchPeopleQuery) -> Result<PeopleList, Error> {
+        self.send(Method::GET, with_query(path(&["people"])?, query)?, None::<&()>).await
+    }
+
+    /// A person and what they were in.
+    pub async fn get_person(&self, person_id: &str) -> Result<PersonDetail, Error> {
+        self.send(Method::GET, path(&["people", person_id])?, None::<&()>).await
+    }
+
+    /// A person's picture.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_person_photo_path(&self, person_id: &str, query: &GetPersonPhotoQuery) -> Result<String, Error> {
+        with_query(path(&["people", person_id, "photo"])?, query)
+    }
+
     /// Say what this device can play, and get the best way to play the title on it.
     pub async fn start_playback(&self, item_id: &str, body: &PlaybackRequest) -> Result<Playback, Error> {
         self.send(Method::POST, path(&["items", item_id, "playback"])?, Some(body)).await
@@ -2330,7 +2410,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, path(&["playbacks", playback_id, "work"])?, None::<&()>).await
     }
 
-    /// The devices this server knows how to play for, to start from when an app says nothing more about itself.
+    /// The devices this server knows how to play for, to start from when an app says nothing more about itself, and the picture sizes to choose from.
     pub async fn list_playback_profiles(&self) -> Result<PlaybackProfiles, Error> {
         self.send(Method::GET, path(&["playback", "profiles"])?, None::<&()>).await
     }
@@ -2796,6 +2876,31 @@ impl<T: Transport> Client<T> {
     /// The age ratings the server knows, and the age each stands for, to explain an age limit with.
     pub async fn get_ratings(&self) -> Result<RatingGuide, Error> {
         self.send(Method::GET, path(&["ratings"])?, None::<&()>).await
+    }
+
+    /// Where first-run setup is.
+    pub async fn get_first_run(&self) -> Result<FirstRun, Error> {
+        self.send(Method::GET, path(&["setup"])?, None::<&()>).await
+    }
+
+    /// Save the step first-run setup is on, and the steps done.
+    pub async fn save_first_run(&self, body: &FirstRunSave) -> Result<FirstRun, Error> {
+        self.send(Method::PUT, path(&["setup"])?, Some(body)).await
+    }
+
+    /// Finish first-run setup. Once finished, asking again changes nothing.
+    pub async fn finish_first_run(&self) -> Result<FirstRun, Error> {
+        self.send(Method::POST, path(&["setup", "finish"])?, None::<&()>).await
+    }
+
+    /// The setup steps the installed modules declare, and what became of each.
+    pub async fn list_module_steps(&self) -> Result<ModuleStepList, Error> {
+        self.send(Method::GET, path(&["setup", "module-steps"])?, None::<&()>).await
+    }
+
+    /// Put a module's setup step off, or record it as done. 404 for a step no installed module declares.
+    pub async fn set_module_step(&self, module_id: &str, step_id: &str, body: &ModuleStepChange) -> Result<(), Error> {
+        self.send_empty(Method::PUT, path(&["setup", "module-steps", module_id, step_id])?, Some(body)).await
     }
 
     /// The share links this account has made, newest first.

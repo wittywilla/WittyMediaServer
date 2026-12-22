@@ -489,6 +489,13 @@ impl App {
         }
     }
 
+    /// What converts video, once playback is enabled: modules' streams are made by it too, so that one limit counts for
+    /// both.
+    #[must_use]
+    pub fn conversions(&self) -> Option<wms_play::hls::Sessions> {
+        self.engine.get().map(|e| e.sessions.clone())
+    }
+
     /// Told when a title starts or stops playing (not for live streams or recordings). The server announces them to
     /// modules as `playback.started` and `playback.stopped`.
     #[must_use]

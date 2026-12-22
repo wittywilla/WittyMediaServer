@@ -135,12 +135,8 @@ async fn nobody_but_an_administrator_gets_in_before_first_run_is_finished() {
     let server = Server::start().await;
     let owner = server.founder().await;
     assert!(!owner.get_first_run().await.unwrap().complete, "making the account doesn't finish it");
-    let adult = NewAccount {
-        name: "adult".into(),
-        password: Some(PASSWORD.into_secret()),
-        role: Role::Adult,
-        picture: None,
-    };
+    let adult =
+        NewAccount { name: "adult".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
     owner.create_account(&adult).await.unwrap();
     let credentials = |name: &str, password: &str| Credentials {
         name: name.into(),

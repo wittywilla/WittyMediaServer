@@ -15,6 +15,7 @@ workspace = true
 wms-media.workspace = true
 clap.workspace = true
 rpassword.workspace = true
+jiff.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

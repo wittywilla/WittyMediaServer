@@ -20,7 +20,13 @@ use wms_library::{
 use wms_metadata::FixtureFetch;
 use wms_pictures::ImageCache;
 
-const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+const HERE: wms_core::Origin = wms_core::Origin {
+    address: IpAddr::V4(Ipv4Addr::LOCALHOST),
+    here: true,
+    home: true,
+    secure: false,
+    proxied: false,
+};
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nmade-up picture";
 
 struct World {
@@ -47,8 +53,7 @@ impl World {
 
     async fn child(&self) -> Viewer {
         self.core.create_account(&self.admin, "Little", Role::Kids, None, None).await.unwrap();
-        let origin = wms_core::Origin { address: HERE, here: true, home: true };
-        let signed = self.core.sign_in("Little", None, None, "test".into(), origin).await.unwrap();
+        let signed = self.core.sign_in("Little", None, None, "test".into(), HERE).await.unwrap();
         self.core.viewer(&signed.token).await.unwrap().unwrap()
     }
 }

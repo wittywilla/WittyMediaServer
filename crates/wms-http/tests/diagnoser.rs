@@ -203,7 +203,10 @@ async fn browsing_marks_discs_and_images_anywhere_and_refuses_what_list_folder_r
     std::fs::write(root_path.join("songs.cue"), "FILE").unwrap();
     std::fs::write(root_path.join("notes.txt"), "x").unwrap();
 
-    let found = owner.list_folder(&ListFolderQuery { path: Some(text(&root_path)), discs: Some(true), hidden: None }).await.unwrap();
+    let found = owner
+        .list_folder(&ListFolderQuery { path: Some(text(&root_path)), discs: Some(true), hidden: None })
+        .await
+        .unwrap();
     assert_eq!(found.path, text(&root_path));
     let entries: Vec<_> = found.entries.iter().map(|e| (e.name.as_str(), e.dir, e.disc, e.size)).collect();
     assert_eq!(
@@ -222,7 +225,8 @@ async fn browsing_marks_discs_and_images_anywhere_and_refuses_what_list_folder_r
         .unwrap();
     assert_eq!(inside.entries[0].disc, Some(DiscShape::Dvd));
     // Without discs, nothing is marked.
-    let plain = owner.list_folder(&ListFolderQuery { path: Some(text(&root_path)), discs: None, hidden: None }).await.unwrap();
+    let plain =
+        owner.list_folder(&ListFolderQuery { path: Some(text(&root_path)), discs: None, hidden: None }).await.unwrap();
     assert!(plain.entries.iter().all(|e| e.disc.is_none() && e.size.is_none()));
     assert!(plain.entries.iter().any(|e| e.name == "notes.txt"));
 

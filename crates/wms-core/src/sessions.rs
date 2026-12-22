@@ -565,9 +565,7 @@ impl Core {
             return Err(Error::PinNeeded);
         }
         let (account, session) = (viewer.account.id, viewer.session);
-        let write = self.inner.db.write(move |tx| {
-            end_sessions(tx, "account_id = ?1 AND id <> ?2", [account, session])
-        });
+        let write = self.inner.db.write(move |tx| end_sessions(tx, "account_id = ?1 AND id <> ?2", [account, session]));
         let ids = write.await?;
         self.sessions_ended(&ids);
         Ok(ids.len())
@@ -664,9 +662,10 @@ impl Core {
             return Ok(0);
         }
         let device = device.to_owned();
-        let write = self.inner.db.write(move |tx| {
-            end_sessions(tx, "instr(',' || p2p_devices || ',', ',' || ?1 || ',') > 0", [&device])
-        });
+        let write = self
+            .inner
+            .db
+            .write(move |tx| end_sessions(tx, "instr(',' || p2p_devices || ',', ',' || ?1 || ',') > 0", [&device]));
         let ids = write.await?;
         self.sessions_ended(&ids);
         Ok(ids.len())

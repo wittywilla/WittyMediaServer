@@ -13,9 +13,7 @@ use std::{
 use tokio::sync::watch;
 use wms_db::rusqlite::{OptionalExtension, Row, params};
 
-use crate::{
-    ActivityViewers, Core, Error, Role, Viewer, events::Change, happened::end_sessions, now, settings,
-};
+use crate::{ActivityViewers, Core, Error, Role, Viewer, events::Change, happened::end_sessions, now, settings};
 
 /// How many tasks the list of what goes on now and went on lately has.
 const RECENT: i64 = 200;

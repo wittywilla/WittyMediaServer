@@ -177,6 +177,7 @@ impl App {
             agent: None,
             languages: None,
             secure: false,
+            site: None,
         }
     }
 
@@ -191,7 +192,8 @@ impl App {
         let backend: Arc<dyn Backend> = Arc::new(self.clone());
         let admin = Admin::new(backend.clone());
         let people = People::new(backend.clone());
-        let mut builder = self.page_screens()
+        let mut builder = self
+            .page_screens()
             .pages(admin.clone())
             .pages(PeoplePages::you(backend.clone()))
             .pages(PeoplePages::profiles(backend));
@@ -388,7 +390,13 @@ impl App {
                         done("The stores were asked again.")
                     }
                     "admin.afterUpdate.update" => {
-                        let newest = StoreInstall { store: None, version: None, channel: None, accept: None, with_needed: Some(true) };
+                        let newest = StoreInstall {
+                            store: None,
+                            version: None,
+                            channel: None,
+                            accept: None,
+                            with_needed: Some(true),
+                        };
                         self.install_from_store(c, module, newest).await?;
                         noted("It's being updated. This page changes when it's done.", "info")
                     }
@@ -617,7 +625,7 @@ impl App {
                     let level = asked.clone().map_or(module.level, |l| Some(l).filter(|l| l != "usual"));
                     let mut topics = module.topics;
                     let mut said = asked.is_some();
-                    for t in module.offers.into_iter().flatten() {
+                    for t in module.offers {
                         if let Some(on) = form.flag(&wms_admin_screens::module_topic(&module.id, &t.id)) {
                             said = true;
                             topics.retain(|had| !had.eq_ignore_ascii_case(&t.id));

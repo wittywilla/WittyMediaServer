@@ -618,7 +618,8 @@ impl ServerSources {
     async fn canvas(&self, ask: &Ask, id: &str) -> Rows {
         let Ok(id) = id.parse::<i64>() else { return Ok((Vec::new(), false)) };
         let engine = self.engine.get().map(Arc::as_ref);
-        let Ok(found) = crate::api::find_canvas(&self.library, &self.scan, engine, &self.canvases, &ask.viewer, id).await
+        let Ok(found) =
+            crate::api::find_canvas(&self.library, &self.scan, engine, &self.canvases, &ask.viewer, id).await
         else {
             return Ok((Vec::new(), false));
         };

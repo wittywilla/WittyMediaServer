@@ -611,11 +611,7 @@ impl Screens {
 
     /// The menu, the stored one or the built-in one, rendered for this person: its JSON, its entity tag and the
     /// language its words are in.
-    async fn render_menu(
-        &self,
-        ask: Ask,
-        nav: Option<ws::Navigation>,
-    ) -> Result<(Value, String, &'static str), Error> {
+    async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String, &'static str), Error> {
         let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);

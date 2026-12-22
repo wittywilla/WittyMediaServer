@@ -5517,6 +5517,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-karaoke"
+version = "0.10.0-alpha"
+dependencies = [
+ "flate2",
+ "http",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "wms-config",
+ "wms-media",
+ "wms-net",
+ "wms-scan",
+ "zip",
+]
+
+[[package]]
 name = "wms-library"
 version = "0.10.0-alpha"
 dependencies = [

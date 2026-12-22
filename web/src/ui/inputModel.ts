@@ -4,6 +4,8 @@
 // be tested (inputModel.test.mjs) and copied into the apps: which action a key press is, which input the person
 // is using right now, and the key legend for it. tv.ts answers the actions; ui/KeyLegend.tsx draws the legend.
 
+import type { LegendKey } from '../sdui/screens'
+
 const tk = <S extends string>(english: S): S => english // marks text translated where it's shown (no i18n import: node tests load this file)
 
 export type Action = 'layout' | 'select' | 'back' | 'options' | 'search' | 'tabPrev' | 'tabNext' | 'pageUp' | 'pageDown' | 'top' | 'dock' | 'help'
@@ -74,14 +76,14 @@ const KEY_GLYPHS: Record<string, string> = { select: 'Enter', back: 'Esc', optio
 const REMOTE_GLYPHS: Record<string, string> = { select: 'OK', back: tk('Back'), options: tk('Hold OK'), search: tk('Search'), tab: 'CH +/-', page: 'CH +/-', top: tk('Up Up'), dock: tk('Menu'), help: tk('Hold Menu') }
 
 // keyGlyph: the key for what a server-driven page names in its legend (its Dock's KeyLegend).
-export type ServerKey = 'select' | 'back' | 'options' | 'play' | 'search' | 'menu' | 'left' | 'right' | 'up' | 'down'
+export type ServerKey = LegendKey['action']
 const ARROWS: Partial<Record<ServerKey, string>> = { left: '←', right: '→', up: '↑', down: '↓' }
 const PLAY_GLYPHS = { keys: 'K', pad: 'A', remote: tk('Play') }
 export function keyGlyph(key: ServerKey, kind: 'keys' | 'pad' | 'remote', family: PadFamily = 'generic'): string {
   if (ARROWS[key]) return ARROWS[key]
   if (key === 'play') return kind === 'pad' ? PAD_GLYPHS[family].select : PLAY_GLYPHS[kind]
   const glyphs = kind === 'pad' ? PAD_GLYPHS[family] : kind === 'remote' ? REMOTE_GLYPHS : KEY_GLYPHS
-  return glyphs[key === 'menu' ? 'dock' : key]
+  return glyphs[key === 'menu' ? 'dock' : key === 'tabs' ? 'tab' : key] ?? ''
 }
 
 const ORDER: [string, string, Action][] = [

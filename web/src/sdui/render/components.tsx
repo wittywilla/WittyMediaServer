@@ -19,6 +19,7 @@ import { tokenVar } from '../../themeOverrides'
 import { Tabs as TabStrip } from '../../ui/Choice'
 import { Select } from '../../ui/Field'
 import { DockView } from './DockView'
+import { CodeView, CountdownView, LogBox, ProgressView, TableView } from './data'
 import { ServerKeyLegend } from '../../ui/KeyLegend'
 import { safeLink as safeHref } from '../../safeLink'
 import { buttonsOf, cardGap, choiceOf, CREDITS_FIND_FROM, creditGroups, creditLines, creditMatches, firstOf, gridColumns, initials, placeholders, type View, type ViewOf } from '../model'
@@ -1557,6 +1558,19 @@ export function Draw({ view, depth }: { view: View; depth: number }): ReactNode 
       </section>
     )
     case 'TimeGrid': return <TimeGridView view={view} state={<StateLine view={view} />} picture={guidePicture} />
+    case 'Code': return <><CodeView view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>
+    case 'Countdown': return <><CountdownView view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>
+    case 'Progress': return <ProgressView view={view} state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>} />
+    case 'LogView': return (
+      <LogBox view={view} state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>} />
+    )
+    case 'Table': return (
+      <TableView view={view}
+        actions={(row) => <ActionButtons buttons={buttonsOf(row.node.props?.actions)} view={row} className="sdui-item-actions" />}
+        state={<><StateLine view={view} />{view.state === 'deferred' && !page.failed(view.id) && <Near onNear={() => page.more(view.id)} />}</>}
+        next={view.hasMore && <Near more onNear={() => page.more(view.id)} />} />
+    )
+    case 'LogLine': case 'TableRow': return null
     // Drawn by what holds them: a list of songs, a strip of tabs, a board of widgets, a schedule.
     case 'Track': case 'Tab': case 'Widget': case 'TimeRow': case 'TimeSlot': return null
     // The app's frame is drawn around the page, never inside it.

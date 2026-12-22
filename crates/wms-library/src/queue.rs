@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use wms_core::{Change, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
 
-use crate::{Error, ItemKind, Library, items, now};
+use crate::{Error, ItemKind, Library, collections, items, now};
 
 /// The most entries a queue holds.
 pub const MAX_ENTRIES: usize = 1000;
@@ -84,6 +84,17 @@ pub enum Start {
     },
     /// The queue of another of this profile's sessions.
     Session(i64),
+}
+
+/// What [`Library::queue_play_all`] plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayAll {
+    /// Everything in a music library.
+    Library(i64),
+    /// An album, an artist, or anything else that holds what plays.
+    Title(i64),
+    /// A collection or a playlist.
+    List(i64),
 }
 
 /// One entry of a queue, as the viewer sees it.
@@ -697,6 +708,27 @@ fn expand(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<(Vec<i64>, 
     Ok((out, starts))
 }
 
+/// The artists, and the albums and songs of none, of a music library the viewer may see: in their order, or mixed up.
+fn top_of(c: &Connection, viewer: &Viewer, library: i64, shuffle: bool) -> Result<Vec<i64>, Error> {
+    let music: Option<bool> =
+        c.query_row("SELECT kind = 'music' FROM libraries WHERE id = ?1", [library], |r| r.get(0)).optional()?;
+    if music != Some(true) {
+        return Err(Error::NotFound);
+    }
+    let (limits_sql, limit_args) = items::limits(viewer);
+    let sql = format!(
+        "SELECT i.id FROM {} WHERE i.library_id = ? AND i.parent_id IS NULL AND i.missing = 0 AND i.hidden = 0 \
+         AND ({limits_sql}) ORDER BY CASE WHEN ? THEN random() ELSE 0 END, i.sort_title, i.id",
+        items::FROM
+    );
+    let mut args = vec![Value::Integer(library)];
+    args.extend(limit_args);
+    args.push(Value::Integer(shuffle.into()));
+    let found: Vec<i64> =
+        c.prepare(&sql)?.query_map(params_from_iter(&args), |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(found)
+}
+
 // ---------------------------------------------------------------------------
 // The library's calls
 // ---------------------------------------------------------------------------
@@ -817,6 +849,37 @@ impl Library {
                         state.set_shuffle(true);
                     }
                 }
+            }
+            Ok(((), true))
+        })
+        .await
+        .map(|(q, ())| q)
+    }
+
+    /// Puts everything of `what` that the viewer may open and play in place of the queue, up to what a queue holds, and
+    /// makes the first the one playing. With nothing to play it is an error and the queue stays as it was.
+    pub async fn queue_play_all(&self, viewer: &Viewer, what: PlayAll, shuffle: bool) -> Result<Queue, Error> {
+        self.edit(viewer, None, move |c, viewer, state| {
+            let wanted = match what {
+                PlayAll::Library(id) => top_of(c, viewer, id, shuffle)?,
+                PlayAll::Title(id) => vec![id],
+                PlayAll::List(id) => collections::all_titles(c, viewer, id)?,
+            };
+            let (mut ids, _) = expand(c, viewer, &wanted)?;
+            ids.truncate(MAX_ENTRIES);
+            if ids.is_empty() {
+                return Err(Error::Conflict("There is nothing here to play.".to_owned()));
+            }
+            state.entries.clear();
+            state.current = None;
+            state.shuffle = false;
+            state.fresh = 0;
+            state.add(&ids, Place::End)?;
+            if shuffle {
+                // None has started, so all of them are mixed.
+                state.current = None;
+                state.set_shuffle(true);
+                state.current = state.entries.first().map(|e| e.id);
             }
             Ok(((), true))
         })

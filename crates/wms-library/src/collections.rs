@@ -419,6 +419,13 @@ fn pictured(c: &Connection, viewer: &Viewer, filter: &str, filter_args: Vec<Valu
     Ok(c.query_row(&sql, params_from_iter(&args), |r| r.get(0)).optional()?)
 }
 
+/// The titles of a collection the viewer can see, within their limits and as many as a queue holds.
+pub(crate) fn all_titles(c: &Connection, viewer: &Viewer, id: i64) -> Result<Vec<i64>, Error> {
+    let found = visible(c, viewer, id)?;
+    let limit = i64::try_from(crate::MAX_QUEUE_ENTRIES).unwrap_or(i64::MAX);
+    Ok(page(c, viewer, &found, limit, 0)?.into_iter().map(|i| i.id).collect())
+}
+
 /// A collection the viewer may see: their own, a shared one, or any for an administrator. A collection their limits
 /// hide isn't there for them.
 fn visible(c: &Connection, viewer: &Viewer, id: i64) -> Result<Collection, Error> {

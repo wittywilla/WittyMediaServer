@@ -115,8 +115,8 @@ pub use people::{CreditGroup, FoundPerson, PersonFacts, PersonPage, PersonTitle}
 pub use playing::{MediaFile, SideFile};
 pub use progress::{Progress, ProgressInput, RESUME_FLOOR_MS, WATCHED_SHARE, counts_as_watched, resume_at};
 pub use queue::{
-    Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, Queue, QueueCurrent, QueueEntry,
-    Reason, Repeat, Start as QueueStart,
+    Advance, Direction, MAX_ENTRIES as MAX_QUEUE_ENTRIES, NextUp, OtherQueue, Place, PlayAll, Queue, QueueCurrent,
+    QueueEntry, Reason, Repeat, Start as QueueStart,
 };
 pub use repair::Repair;
 pub use rules::TRY_FILES;

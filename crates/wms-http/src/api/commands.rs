@@ -22,6 +22,7 @@ use wms_api::{
     },
 };
 use wms_core::Viewer;
+use wms_library::PlayAll;
 
 use super::{number, problem};
 use crate::{App, Caller, channel_rows};
@@ -129,13 +130,14 @@ fn typed<T: DeserializeOwned>(value: Value, at: &str) -> Result<T, Problem> {
 }
 
 /// The commands that do what an operation of the API does.
-const SAME_AS: [(&str, &str); 29] = [
+const SAME_AS: [(&str, &str); 30] = [
     ("watched.set", "setWatched"),
     ("watched.clear", "clearWatched"),
     ("watchLater.add", "addToWatchLater"),
     ("watchLater.remove", "removeFromWatchLater"),
     ("queue.next", "addToQueue"),
     ("queue.add", "addToQueue"),
+    ("queue.play", "startQueue"),
     ("collection.add", "addToCollection"),
     ("collection.remove", "removeFromCollection"),
     ("collection.create", "createCollection"),
@@ -210,6 +212,14 @@ impl App {
                 self.add_to_queue(me, AddToQueueQuery::default(), body).await?;
                 let message = if op == "queue.next" { "Plays next" } else { "Added to the queue" };
                 Ok(json!({"message": message, "tone": "success"}))
+            }
+            "queue.play" => {
+                let what = play_all(&body.screen, said.item)?;
+                let shuffle = said.params.get("shuffle").and_then(Value::as_bool).unwrap_or(false);
+                let queue = self.library.queue_play_all(viewer, what, shuffle).await.map_err(super::library_problem)?;
+                let first = queue.items.iter().find(|e| Some(e.entry_id) == queue.current);
+                let first = first.ok_or_else(Problem::not_found)?;
+                Ok(json!({"go": ws::Action::play(first.item_id.to_string())}))
             }
             "collection.add" => {
                 self.add_to_collection(me, said.text("collection"), said.titles()?).await?;
@@ -395,6 +405,16 @@ impl App {
     }
 }
 
+/// What `queue.play` is about: on a library's page the library; else a list named `collection-<number>`, or a title
+/// (an album or an artist).
+fn play_all(screen: &str, item: &str) -> Result<PlayAll, Problem> {
+    Ok(match item.strip_prefix("collection-") {
+        Some(list) => PlayAll::List(number(list)?),
+        None if screen == "library" => PlayAll::Library(number(item)?),
+        None => PlayAll::Title(number(item)?),
+    })
+}
+
 /// Everything that was downloaded, and a scan afterwards.
 fn forget_all() -> ForgetRequest {
     ForgetRequest { files: Some(true), details: Some(true), rescan: Some(true) }
@@ -415,6 +435,14 @@ mod tests {
         for command in ["library.create", channel_rows::FOR_ALL, channel_rows::FOR_ONE] {
             assert_eq!(operation_of(command).unwrap().auth, wms_api::Auth::Admin, "{command}");
         }
+    }
+
+    #[test]
+    fn play_all_knows_a_library_from_a_title_and_a_list() {
+        assert_eq!(play_all("library", "3").unwrap(), PlayAll::Library(3));
+        assert_eq!(play_all("detail", "3").unwrap(), PlayAll::Title(3));
+        assert_eq!(play_all("detail", "collection-3").unwrap(), PlayAll::List(3));
+        assert!(play_all("library", "").is_err());
     }
 
     #[test]

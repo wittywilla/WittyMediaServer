@@ -46,4 +46,3 @@ func ICOImages(sizes []int, draw func(px int) *image.RGBA) []byte {
 
 // WindowsSizes are the sizes Windows asks an icon for (shell, taskbar, tray, Explorer views).
 var WindowsSizes = []int{16, 20, 24, 32, 40, 48, 64, 96, 128, 256}
-

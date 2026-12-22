@@ -192,4 +192,3 @@ func (a Art) Image(w, h int) *image.RGBA {
 }
 
 // ---- Vector ----
-

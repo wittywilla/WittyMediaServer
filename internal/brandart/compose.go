@@ -56,4 +56,3 @@ func (k Kit) Tile(p Product, px int) Art {
 	outline := Rect(margin, margin, Page-2*margin, Page-2*margin, radius)
 	return Art{W: Page, H: Page, Layers: append(backOn(m, outline), glyphAt(m.Glyph(), scale)...)}
 }
-

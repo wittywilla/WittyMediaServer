@@ -15,6 +15,7 @@ mod offline;
 mod pages;
 mod play;
 mod scan;
+mod scan_modules;
 mod serve;
 
 use std::{
@@ -215,8 +216,10 @@ impl App {
         App { screens, ..self }
     }
 
-    /// Serves the installed modules: their routes, and installing and turning them on.
+    /// Serves the installed modules: their routes, and installing and turning them on. Libraries of a kind a module
+    /// scans are scanned by it from now on.
     pub fn modules(self, modules: wms_modules::Modules) -> App {
+        self.scan.give_modules(modules.clone());
         App { modules: Some(modules), ..self }
     }
 

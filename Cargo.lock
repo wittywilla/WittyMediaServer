@@ -5473,6 +5473,7 @@ dependencies = [
  "jsonschema",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "socket2",
  "tempfile",
  "tokio",
@@ -5480,7 +5481,9 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "witty",
  "witty-client-api",
+ "witty-engine",
  "witty-screens",
  "wms-api",
  "wms-backup",
@@ -5501,6 +5504,7 @@ dependencies = [
  "wms-screens",
  "wms-update",
  "wms-web",
+ "zip",
 ]
 
 [[package]]

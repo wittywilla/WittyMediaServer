@@ -78,7 +78,8 @@ pub struct ModuleItem {
     /// The module's own facts (a console).
     pub facets: BTreeMap<String, String>,
     /// Files that belong to the first, as a cue sheet belongs to its BIN or a picture to its clip, by the names the
-    /// module wrote: in the first's folder, at most 63. The server finds each (the exact name, else the one file whose
+    /// module wrote: in the first's folder, at most 63. With several `files`, a name with its folder belongs to the one
+    /// in that folder. The server finds each (the exact name, else the one file whose
     /// name differs only in ASCII case; none or two leaves it out), makes them the item's files after the first, in
     /// this order, with their real names, and never scans one as an item of its own while this claim stands.
     pub members: Vec<String>,
@@ -93,14 +94,24 @@ pub struct ModuleItem {
 /// A boxed future, so the trait can be held as a trait object.
 pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// What a scan hears while a module says what its files are.
+pub trait Heard: Send + Sync {
+    /// The module answered about a file, or its time for that was up: the scan is moving, however long the batch takes.
+    fn answered(&self);
+    /// The module couldn't say what this file is, and why. The scan goes on; what the library has of the file is kept
+    /// as it is.
+    fn left(&self, file: &std::path::Path, why: &str);
+}
+
 /// How a scan reaches the modules that scan kinds of library. The server's module host answers it; tests stand in.
 pub trait ScanModules: Send + Sync {
-    /// The module whose manifest says it scans this kind of library, if one does.
-    fn scan_module(&self, kind: &str) -> Option<ModuleInfo>;
+    /// The module whose manifest says it scans this kind of library, if an installed one does.
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>>;
     /// Says what a batch of files are. `folder` is where they are, relative to the library's folder, empty for the
     /// folder itself; with a module that takes folders every batch is one folder's files, at most
     /// [`MAX_FOLDER_BATCH`], and one call is one call to the module. With `done`, no files: the last call, which
-    /// answers every item found.
+    /// answers every item found. An error ends the scan, with the library's items kept; trouble with one file is told to
+    /// `heard` instead.
     fn identify<'a>(
         &'a self,
         module: &'a str,
@@ -108,7 +119,10 @@ pub trait ScanModules: Send + Sync {
         folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
+        heard: &'a dyn Heard,
     ) -> Boxed<'a, Result<Vec<ModuleItem>, String>>;
+    /// A scan of a library ended, however it did: what was kept for it can go.
+    fn ended(&self, _library: i64) {}
 }
 
 /// The kinds of library the server's own walks know what to make of.
@@ -182,23 +196,37 @@ pub fn resolve_members(first: &std::path::Path, rel_dir: &str, names: &[String],
     out
 }
 
-/// Resolves every claim's members, and drops an item that is a member of another's claim: its file is the claim's, not
+/// Resolves every claim's members, each after the first file of its folder, and drops an item that is a member of another's claim: its file is the claim's, not
 /// an item of its own while the claim stands. Of two that claim each other, the earlier stands.
 pub fn apply_claims(mut items: Vec<ModuleItem>, roots: &[PathBuf]) -> Vec<ModuleItem> {
     let mut listings: std::collections::HashMap<PathBuf, Vec<String>> = std::collections::HashMap::new();
     for it in &mut items {
-        let Some(first) = it.files.first().cloned() else { continue };
         if it.members.is_empty() {
             continue;
         }
-        let rel = roots.iter().find_map(|r| first.parent().and_then(|p| p.strip_prefix(r).ok()));
-        let (Some(rel), Some(dir)) = (rel, first.parent()) else { continue };
-        let rel_dir =
-            rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
-        let listing = listings.entry(dir.to_path_buf()).or_insert_with(|| plain_files(dir));
-        let found = resolve_members(&first, &rel_dir, &it.members, listing);
-        it.files.truncate(1);
-        it.files.extend(found);
+        let own = std::mem::take(&mut it.files);
+        let mut looked: Vec<&std::path::Path> = Vec::new();
+        for file in &own {
+            if !it.files.contains(file) {
+                it.files.push(file.clone());
+            }
+            let rel = roots.iter().find_map(|r| file.parent().and_then(|p| p.strip_prefix(r).ok()));
+            let (Some(rel), Some(dir)) = (rel, file.parent()) else { continue };
+            if looked.contains(&dir) {
+                continue;
+            }
+            looked.push(dir);
+            let rel_dir =
+                rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+            let listing = listings.entry(dir.to_path_buf()).or_insert_with(|| plain_files(dir));
+            for found in resolve_members(file, &rel_dir, &it.members, listing) {
+                // Another of the item's own files keeps its place.
+                if !it.files.contains(&found) && !own.contains(&found) {
+                    it.files.push(found);
+                }
+            }
+        }
+        it.files.truncate(MAX_ITEM_FILES);
     }
     // Who claims each file: the index of each item that lists it after its own.
     let mut claimants: std::collections::HashMap<&PathBuf, Vec<usize>> = std::collections::HashMap::new();
@@ -284,6 +312,26 @@ mod tests {
         let out = apply_claims(vec![item("x.bin", &["y.bin"]), item("y.bin", &["x.bin"])], &roots);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].files[0].file_name().unwrap(), "x.bin");
+    }
+
+    #[test]
+    fn an_item_of_several_files_keeps_them_all_with_the_members_of_each_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        for n in ["one/a.bin", "one/a.cue", "two/b.bin", "two/b.cue"] {
+            std::fs::create_dir_all(dir.path().join(n).parent().unwrap()).unwrap();
+            std::fs::write(dir.path().join(n), b"1").unwrap();
+        }
+        let grouped = ModuleItem {
+            kind: "disc".into(),
+            files: ["one/a.bin", "two/b.bin"].iter().map(|n| dir.path().join(n)).collect(),
+            members: names(&["one/A.cue", "two/b.cue"]),
+            ..ModuleItem::default()
+        };
+        let sheet = ModuleItem { files: vec![dir.path().join("two/b.cue")], ..ModuleItem::default() };
+        let out = apply_claims(vec![sheet, grouped], &[dir.path().to_path_buf()]);
+        assert_eq!(out.len(), 1, "the sheet is part of the group's item");
+        let files: Vec<_> = out[0].files.iter().map(|f| f.strip_prefix(dir.path()).unwrap().to_owned()).collect();
+        assert_eq!(files, ["one/a.bin", "one/a.cue", "two/b.bin", "two/b.cue"].map(PathBuf::from));
     }
 
     #[test]

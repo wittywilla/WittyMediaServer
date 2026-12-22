@@ -188,14 +188,21 @@ pub enum Ending {
 }
 
 /// What asking for a scan did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Started {
     /// A scan is under way now.
     Started,
     /// This library is being scanned already.
     AlreadyRunning,
-    /// This kind of library has nothing in folders to scan: a radio, a rig, or games with no module.
+    /// This kind of library has nothing in folders to scan, such as a radio, or no installed module scans it.
     NothingToScan,
+    /// The module that scans this kind of library is off, so nothing was scanned and the items are kept as they are.
+    ModuleOff {
+        /// The module's id.
+        id: String,
+        /// Its name.
+        name: String,
+    },
 }
 
 /// Told when a scan ends: the library and how.

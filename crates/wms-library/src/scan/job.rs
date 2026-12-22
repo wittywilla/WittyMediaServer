@@ -158,6 +158,18 @@ pub(crate) struct Inner {
     recovered: Mutex<HashSet<i64>>,
 }
 
+impl Inner {
+    /// The module that scans a kind of library. A kind the server walks itself is never handed over whole.
+    async fn scan_module(&self, word: &str) -> Result<Option<super::modules::ModuleInfo>, Error> {
+        match &self.cfg.modules {
+            Some(m) if !super::modules::own_scan(word) => {
+                m.scan_module(word).await.map_err(|e| Error::invalid("module", e))
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
 /// The scan job. Cloning it is cheap.
 #[derive(Clone)]
 pub struct Scanner {
@@ -237,13 +249,14 @@ impl Scanner {
         let lib = inner.library.core.library_for_server(library).await.map_err(core_error)?;
         let word = lib.kind.word();
         let kind = Kind::parse(word).unwrap_or(Kind::Videos);
-        let module = inner.cfg.modules.as_ref().and_then(|m| m.scan_module(word));
-        if kind.info().profile == ScanProfile::None && module.is_none() {
-            return Ok(Started::NothingToScan);
-        }
-        if !super::modules::own_scan(word) && module.is_none() {
+        let module = inner.scan_module(word).await?;
+        match &module {
             // A kind a module scans, with no module at all: nothing can tell what its files are, and they are kept.
-            return Ok(Started::NothingToScan);
+            None if kind.info().profile == ScanProfile::None || !super::modules::own_scan(word) => {
+                return Ok(Started::NothingToScan);
+            }
+            Some(m) if !m.on => return Ok(Started::ModuleOff { id: m.id.clone(), name: m.name.clone() }),
+            _ => {}
         }
         let handle = Arc::new(Handle {
             ctl: Control::new(),
@@ -276,6 +289,7 @@ impl Scanner {
         };
         let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
         runner.scope = scope.filter(|_| module.is_none());
+        runner.module = module;
         tokio::spawn(runner.go());
         Ok(Started::Started)
     }
@@ -396,6 +410,8 @@ pub(crate) struct Runner {
     pub(crate) inner: Arc<Inner>,
     handle: Arc<Handle>,
     pub(crate) library: i64,
+    /// The library's kind, as modules' manifests name it.
+    word: &'static str,
     pub(crate) kind: Kind,
     pub(crate) roots: Vec<PathBuf>,
     pub(crate) run: Run,
@@ -422,11 +438,11 @@ pub(crate) struct Runner {
 impl Runner {
     fn new(inner: Arc<Inner>, handle: Arc<Handle>, lib: wms_core::Library, kind: Kind, run: Run) -> Runner {
         let roots: Vec<PathBuf> = lib.folders.iter().map(PathBuf::from).collect();
-        let module = inner.cfg.modules.as_ref().and_then(|m| m.scan_module(lib.kind.word()));
         Runner {
             inner,
             handle,
             library: lib.id,
+            word: lib.kind.word(),
             kind,
             rules: RuleSet::default(),
             roots,
@@ -442,7 +458,7 @@ impl Runner {
             failed: 0,
             started: Instant::now(),
             told_at: std::sync::atomic::AtomicU64::new(0),
-            module,
+            module: None,
             scope: None,
         }
     }
@@ -771,6 +787,11 @@ impl Runner {
         self.rules = store::rule_set(&opts, &self.roots);
         self.opts = opts;
         self.phase(Phase::Looking);
+        if let Some(m) = self.module.take() {
+            // It may have been turned off or removed while the scan waited for its turn.
+            let now = self.inner.scan_module(self.word).await?;
+            self.module = Some(now.unwrap_or(super::modules::ModuleInfo { on: false, ..m }));
+        }
         if let Some(m) = self.module.clone().filter(|m| m.on) {
             Box::pin(super::by_module::scan(self, &m)).await?;
         } else if let Some(m) = self.module.clone() {

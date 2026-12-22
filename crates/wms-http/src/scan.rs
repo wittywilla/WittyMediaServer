@@ -54,6 +54,8 @@ pub(crate) struct Shared {
     offline: Arc<crate::offline::Offline>,
     /// Whether people are being served; set by the server once it knows (LIB-009).
     busy: Arc<OnceLock<Busy>>,
+    /// The installed modules, once the server gives them: some scan kinds of library.
+    modules: Arc<OnceLock<wms_modules::Modules>>,
     /// What runs after a scan, one at a time.
     pub(crate) work: Work,
     /// The metadata folder, and what is running in it.
@@ -397,6 +399,8 @@ impl Scan {
         // Two pictures are made at once at most: each holds a decoded picture, which is a lot on a small machine.
         let pictures = Arc::new(PictureStore::new(metadata_dir.join("cache"), images.clone(), 2));
         let busy: Arc<OnceLock<Busy>> = Arc::new(OnceLock::new());
+        let modules = Arc::new(OnceLock::new());
+        let scanners = crate::scan_modules::ModuleScans::new(core.clone(), Arc::clone(&modules));
         let shared = Arc::new(Shared {
             core,
             library: library.clone(),
@@ -409,6 +413,7 @@ impl Scan {
             pictures: Arc::clone(&pictures),
             offline: Arc::clone(&offline),
             busy: Arc::clone(&busy),
+            modules,
             work: Work::default(),
             meta: crate::api::Meta::default(),
             meta_dir: metadata_dir.join(wms_scan::metafolder::folder::DIR_NAME),
@@ -418,6 +423,7 @@ impl Scan {
         let config = ScanConfig {
             tools,
             busy: Arc::new(move || asked.get().is_some_and(|busy| busy())),
+            modules: Some(Arc::new(scanners)),
             ..ScanConfig::default()
         };
         let scanner = Scanner::new(library, Describing(Arc::clone(&shared)), config);
@@ -438,6 +444,11 @@ impl Scan {
     /// Says how to tell that people are being served; a scan waits a little while they are. The first answer stays.
     pub fn give_busy(&self, busy: Busy) {
         let _ = self.shared.busy.set(busy);
+    }
+
+    /// Lets the installed modules scan the kinds of library they say they do. The first ones given stay.
+    pub(crate) fn give_modules(&self, modules: wms_modules::Modules) {
+        let _ = self.shared.modules.set(modules);
     }
 
     /// What a server runs with: files read with the tools found on this machine, and the metadata services reached

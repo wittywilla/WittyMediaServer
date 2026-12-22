@@ -15,7 +15,7 @@ workspace = true
 axum.workspace = true
 bytes.workspace = true
 flate2.workspace = true
-futures-util.workspace = true
+futures-util = { workspace = true, features = ["alloc"] }
 getrandom.workspace = true
 http-body-util.workspace = true
 http.workspace = true
@@ -62,4 +62,8 @@ ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
 wms-diag.workspace = true
 wms-log.workspace = true
+sha2.workspace = true
+witty.workspace = true
+witty-engine.workspace = true
+zip.workspace = true
 wms-modules.workspace = true

@@ -29,6 +29,8 @@ pub struct Server {
     /// The app itself, for what only code in the server calls.
     pub app: App,
     pub core: Core,
+    /// The installed modules.
+    pub modules: wms_modules::Modules,
     /// The library, for what a test sets up through it.
     pub library: wms_library::Library,
     pub network: wms_http::Network,
@@ -182,6 +184,11 @@ impl Server {
         Server::start_opts(Opts { manager: Some(transport), ..Opts::default() }).await
     }
 
+    /// As `start_scanning`, with every module's process running `command` in place of its package's program.
+    pub async fn start_modules(command: Vec<String>) -> Server {
+        Server::start_opts(Opts { scanning: true, module_command: Some(command), ..Opts::default() }).await
+    }
+
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
@@ -202,10 +209,12 @@ impl Server {
             offline_look,
             manager,
             small,
+            module_command,
         } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules = wms_modules::Modules::open(db.clone(), folder.path(), "0.10.0-alpha").await.unwrap();
+        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command);
+        let modules = modules.await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
         let library = wms_library::Library::start(db.clone(), core.clone()).await.unwrap();
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -243,7 +252,7 @@ impl Server {
             App::new(core.clone(), library.clone(), folder.path().join("logos"), "test".into(), network.clone(), scan)
                 .setup_from_home(setup_from_home)
                 .backup(backups)
-                .modules(modules);
+                .modules(modules.clone());
         if let Some(updater) = updater {
             app = app.updater(updater);
         }
@@ -274,7 +283,7 @@ impl Server {
         }
         let router = app.clone().router();
         tokio::spawn(wms_http::serve(listener, router, std::future::pending()));
-        Server { address, app, core, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
+        Server { address, app, core, modules, library, network, data: folder.path().to_path_buf(), db, _folder: folder }
     }
 
     /// The image cache the server keeps pictures in.
@@ -558,4 +567,5 @@ struct Opts {
     small: bool,
     offline_look: Option<std::time::Duration>,
     manager: Option<std::sync::Arc<dyn wms_play::convert::manager::Transport>>,
+    module_command: Option<Vec<String>>,
 }

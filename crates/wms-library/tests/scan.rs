@@ -14,8 +14,8 @@ use std::time::Duration;
 use wms_core::{Core, LibraryDraft, LibraryKind};
 use wms_db::Db;
 use wms_library::{
-    Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode, ScanModules, Scanner, Started,
-    State,
+    Boxed, Heard, Library, ModuleFile, ModuleInfo, ModuleItem, Query, ScanConfig, ScanHooks, ScanMode, ScanModules,
+    Scanner, Started, State,
 };
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -797,13 +797,14 @@ async fn songs_are_tied_to_their_music_videos_and_what_a_person_decides_stays() 
 struct Hangs;
 
 impl ScanModules for Hangs {
-    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
-        (kind == "games").then(|| ModuleInfo {
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let module = (kind == "games").then(|| ModuleInfo {
             id: "play".into(),
             name: "The play module".into(),
             on: true,
             ..ModuleInfo::default()
-        })
+        });
+        Box::pin(async move { Ok(module) })
     }
     fn identify<'a>(
         &'a self,
@@ -812,26 +813,24 @@ impl ScanModules for Hangs {
         _folder: &'a str,
         _files: Vec<ModuleFile>,
         _done: bool,
-    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        _heard: &'a dyn Heard,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         Box::pin(std::future::pending())
     }
-}
-
-mod wms_library_boxed {
-    pub type Boxed<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 }
 
 /// A module that says every file it is shown is a rom, and one more that is nowhere in the library.
 struct Plays(Mutex<Vec<ModuleFile>>, bool);
 
 impl ScanModules for Plays {
-    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
-        (kind == "games").then(|| ModuleInfo {
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let module = (kind == "games").then(|| ModuleInfo {
             id: "play".into(),
             name: "The play module".into(),
             on: self.1,
             ..ModuleInfo::default()
-        })
+        });
+        Box::pin(async move { Ok(module) })
     }
     fn identify<'a>(
         &'a self,
@@ -840,7 +839,8 @@ impl ScanModules for Plays {
         _folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
-    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        _heard: &'a dyn Heard,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         let seen = {
             let mut held = self.0.lock().unwrap();
             held.extend(files);
@@ -888,9 +888,58 @@ async fn a_library_a_module_scans_is_kept_as_the_module_says_and_only_inside_its
 
     let off = w
         .scanner(ScanConfig { modules: Some(Arc::new(Plays(Mutex::new(Vec::new()), false))), ..ScanConfig::default() });
-    scan(&off, id, ScanMode::Full).await;
+    let started = off.start(id, ScanMode::Full).await.unwrap();
+    assert_eq!(started, Started::ModuleOff { id: "play".into(), name: "The play module".into() });
+    assert!(!off.running(id));
     assert_eq!(w.rows("SELECT count(*) FROM items WHERE missing = 0").await, vec![vec!["1"]], "kept as they are");
-    assert!(off.status(id).problems.iter().any(|p| p.message.contains("isn't installed or is turned off")));
+}
+
+/// A module turned off after the scan was asked for: on the first time it is looked for, off after.
+struct Quits(std::sync::atomic::AtomicBool);
+
+impl ScanModules for Quits {
+    fn scan_module<'a>(&'a self, _kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let on = !self.0.swap(true, std::sync::atomic::Ordering::SeqCst);
+        let module = ModuleInfo { id: "play".into(), name: "The play module".into(), on, ..ModuleInfo::default() };
+        Box::pin(async move { Ok(Some(module)) })
+    }
+    fn identify<'a>(
+        &'a self,
+        _module: &'a str,
+        _library: i64,
+        _folder: &'a str,
+        _files: Vec<ModuleFile>,
+        _done: bool,
+        _heard: &'a dyn Heard,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        Box::pin(async { Err("it is off".into()) })
+    }
+}
+
+#[tokio::test]
+async fn a_module_turned_off_while_its_scan_waited_leaves_the_items_and_says_so() {
+    let w = world().await;
+    let games = w.folder("games");
+    big(&games.join("Harbour Run.rom"), 100);
+    let id = w.add(LibraryKind::Games, &[&games]).await;
+    let on = Plays(Mutex::new(Vec::new()), true);
+    scan(&w.scanner(ScanConfig { modules: Some(Arc::new(on)), ..ScanConfig::default() }), id, ScanMode::Changes).await;
+    let s = w.scanner(ScanConfig { modules: Some(Arc::new(Quits(false.into()))), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Full).await;
+    assert_eq!(w.rows("SELECT count(*) FROM items WHERE missing = 0").await, vec![vec!["1"]], "kept as they are");
+    assert!(s.status(id).problems.iter().any(|p| p.message.contains("isn't installed or is turned off")));
+}
+
+#[tokio::test]
+async fn a_kind_the_server_walks_itself_is_never_handed_to_a_module() {
+    let w = world().await;
+    let films = w.folder("films");
+    big(&films.join("Paper Lantern (2011).mkv"), 6 << 20);
+    let id = w.add(LibraryKind::Movies, &[&films]).await;
+    // A module that says it scans every kind, and is off.
+    let s = w.scanner(ScanConfig { modules: Some(Arc::new(Quits(true.into()))), ..ScanConfig::default() });
+    scan(&s, id, ScanMode::Changes).await;
+    assert_eq!(w.rows("SELECT title FROM items").await, vec![vec!["Paper Lantern"]]);
 }
 
 #[tokio::test]
@@ -1593,13 +1642,14 @@ async fn a_song_and_an_album_have_a_wittyaudio_beside_the_music_with_music_detai
 struct Claims(Mutex<Vec<ModuleFile>>);
 
 impl ScanModules for Claims {
-    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
-        (kind == "games").then(|| ModuleInfo {
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let module = (kind == "games").then(|| ModuleInfo {
             id: "play".into(),
             name: "The play module".into(),
             on: true,
             ..ModuleInfo::default()
-        })
+        });
+        Box::pin(async move { Ok(module) })
     }
     fn identify<'a>(
         &'a self,
@@ -1608,7 +1658,8 @@ impl ScanModules for Claims {
         _folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
-    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        _heard: &'a dyn Heard,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         // Every file is offered as an item of its own (a module that says what it sees), and the .bin claims its sheet.
         let seen = {
             let mut held = self.0.lock().unwrap();
@@ -1848,14 +1899,15 @@ struct Takes(Mutex<Vec<Sent>>);
 type Sent = (String, Vec<(String, Option<wms_library::Hashes>)>);
 
 impl ScanModules for Takes {
-    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
-        (kind == "games").then(|| ModuleInfo {
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let module = (kind == "games").then(|| ModuleInfo {
             id: "play".into(),
             name: "The play module".into(),
             on: true,
             batch: true,
             hashes: vec![wms_library::HashKind::Crc32, wms_library::HashKind::Md5, wms_library::HashKind::Sha1],
-        })
+        });
+        Box::pin(async move { Ok(module) })
     }
     fn identify<'a>(
         &'a self,
@@ -1864,7 +1916,8 @@ impl ScanModules for Takes {
         folder: &'a str,
         files: Vec<ModuleFile>,
         done: bool,
-    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        _heard: &'a dyn Heard,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         let mut held = self.0.lock().unwrap();
         if !done {
             let names = files
@@ -1935,13 +1988,14 @@ async fn a_module_that_takes_folders_gets_each_folder_once_with_the_hashes_it_as
 struct Pictured(PathBuf, wms_library::ModuleArtwork);
 
 impl ScanModules for Pictured {
-    fn scan_module(&self, kind: &str) -> Option<ModuleInfo> {
-        (kind == "games").then(|| ModuleInfo {
+    fn scan_module<'a>(&'a self, kind: &'a str) -> Boxed<'a, Result<Option<ModuleInfo>, String>> {
+        let module = (kind == "games").then(|| ModuleInfo {
             id: "play".into(),
             name: "The play module".into(),
             on: true,
             ..ModuleInfo::default()
-        })
+        });
+        Box::pin(async move { Ok(module) })
     }
     fn identify<'a>(
         &'a self,
@@ -1950,7 +2004,8 @@ impl ScanModules for Pictured {
         _folder: &'a str,
         _files: Vec<ModuleFile>,
         done: bool,
-    ) -> wms_library_boxed::Boxed<'a, Result<Vec<ModuleItem>, String>> {
+        _heard: &'a dyn Heard,
+    ) -> Boxed<'a, Result<Vec<ModuleItem>, String>> {
         let items = if done {
             vec![ModuleItem {
                 kind: "rom".into(),

@@ -19,6 +19,7 @@
 mod data;
 mod events;
 mod host;
+mod scan;
 mod transcode;
 
 use axum::{
@@ -49,9 +50,10 @@ use witty_manifest::Manifest;
 use wms_db::Db;
 
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use scan::{ScannedBy, Unidentified};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use witty_api::Problem as ModuleProblem;
-pub use witty_api::module::{JobResult, JobRunWhy, Person};
+pub use witty_api::module::{Identified, Identify, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.

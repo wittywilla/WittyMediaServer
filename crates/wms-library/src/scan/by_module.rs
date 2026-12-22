@@ -5,6 +5,7 @@
 //! files are (LIB-001).
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::json;
 use wms_db::rusqlite::params;
@@ -12,7 +13,7 @@ use wms_scan::names::kinds::FileClass;
 
 use super::index::Cand;
 use super::job::{R, Runner};
-use super::modules::{ModuleFile, ModuleInfo};
+use super::modules::{Heard, ModuleFile, ModuleInfo, ScanModules};
 use super::store::{self, Draft, Pic};
 use crate::Error;
 
@@ -109,8 +110,39 @@ fn walk(root: &Path, out: &mut Vec<ModuleFile>, bad: &mut Vec<PathBuf>) {
     }
 }
 
+/// What the module says while it looks at the files: each answer moves the scan, and a file it has no answer for is a
+/// problem of the scan.
+struct Notes<'a> {
+    r: &'a Runner,
+    module: &'a str,
+    left: &'a Mutex<Vec<PathBuf>>,
+}
+
+impl Heard for Notes<'_> {
+    fn answered(&self) {
+        self.r.ctl().moved();
+    }
+
+    fn left(&self, file: &Path, why: &str) {
+        let what = format!("{} couldn't say what this file is, so it was left as it was: {why}", self.module);
+        self.r.problem(&file.to_string_lossy(), &what);
+        self.left.lock().unwrap_or_else(PoisonError::into_inner).push(file.to_owned());
+    }
+}
+
+/// Tells the modules that the scan ended, however it did.
+struct Ends(Arc<dyn ScanModules>, i64);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        self.0.ended(self.1);
+    }
+}
+
 pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
     let Some(modules) = r.inner.cfg.modules.clone() else { return Ok(()) };
+    let _ends = Ends(Arc::clone(&modules), r.library);
+    let left = Mutex::new(Vec::new());
     let mut files = Vec::new();
     for root in r.roots.clone() {
         r.point().await?;
@@ -163,12 +195,15 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
             }
         }
         let n = batch.len() as u64;
-        Box::pin(r.raced(modules.identify(&m.id, library, &folder, batch, false))).await?.map_err(said)?;
+        let notes = Notes { r, module: &m.name, left: &left };
+        Box::pin(r.raced(modules.identify(&m.id, library, &folder, batch, false, &notes))).await?.map_err(said)?;
         r.done += n;
         r.progress(|_| {});
     }
-    let items = Box::pin(r.raced(modules.identify(&m.id, library, "", Vec::new(), true))).await?;
+    let notes = Notes { r, module: &m.name, left: &left };
+    let items = Box::pin(r.raced(modules.identify(&m.id, library, "", Vec::new(), true, &notes))).await?;
     let items = items.map_err(said)?;
+    let left = left.into_inner().unwrap_or_else(PoisonError::into_inner);
     r.found += items.len() as u64;
     let items = {
         let roots = r.roots.clone();
@@ -224,6 +259,15 @@ pub(crate) async fn scan(r: &mut Runner, m: &ModuleInfo) -> R<()> {
                 if let Some(of) = &it.version_of {
                     versions.push((saved.id, of.clone(), it.version_label.clone()));
                 }
+            }
+            // A file the module had no answer for is still there, and so is the item it belongs to, as it was.
+            for path in left {
+                tx.execute(
+                    "UPDATE media_files SET seen = ?1 WHERE missing = 0 AND item_id IN (
+                       SELECT m.item_id FROM media_files m JOIN items i ON i.id = m.item_id
+                       WHERE m.path = ?2 AND i.library_id = ?3)",
+                    params![run.token, path.to_string_lossy(), library],
+                )?;
             }
             // Versions: what the module says now replaces what it said before.
             tx.execute(

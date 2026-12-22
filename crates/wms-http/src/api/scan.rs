@@ -123,12 +123,17 @@ impl App {
         let scan = self.scan()?;
         let mode = mode(body.mode)?;
         let started = scan.scanner.start(number(library)?, mode).await.map_err(library_problem)?;
+        let mut module = None;
         let outcome = match started {
             lib::Started::Started => api::ScanOutcome::Started,
             lib::Started::AlreadyRunning => api::ScanOutcome::AlreadyRunning,
             lib::Started::NothingToScan => api::ScanOutcome::NothingToScan,
+            lib::Started::ModuleOff { id, name } => {
+                module = Some(api::ScanModule { id, name });
+                api::ScanOutcome::ModuleOff
+            }
         };
-        Ok(api::ScanStarted { outcome, mode: mode_word(mode) })
+        Ok(api::ScanStarted { outcome, mode: mode_word(mode), module })
     }
 
     /// A library was added or its folders were saved: scan it, as the old server did. A scan that cannot start is

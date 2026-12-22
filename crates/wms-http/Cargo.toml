@@ -59,7 +59,7 @@ http-body-util.workspace = true
 # The page checker, for the tests of the administrator's screens.
 witty-screens = { workspace = true, features = ["tools"] }
 jsonschema.workspace = true
-tokio = { workspace = true, features = ["io-util"] }
+tokio = { workspace = true, features = ["io-util", "test-util"] }
 rcgen.workspace = true
 wms-db.workspace = true
 ed25519-dalek.workspace = true

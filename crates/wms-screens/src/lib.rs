@@ -637,7 +637,7 @@ impl Screens {
     ) -> Result<(Value, String, &'static str), Error> {
         let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
         let ui = self.ui_for(&ask.viewer).await?;
-        let nav = modules::with_entries(nav, &ui);
+        let nav = modules::with_entries(nav, &ui, &ask);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
         let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
@@ -872,6 +872,9 @@ impl Screens {
             _ => all().find(|p| p.id == id),
         };
         let page = page.ok_or(Error::NotFound)?;
+        if let Some(feature) = Self::kept_from(ask, &ui, &page.id) {
+            return Err(Error::Core(wms_core::Error::FeatureOff(feature)));
+        }
         let source = if own.iter().any(|o| std::ptr::eq(o, page)) { "config" } else { "builtin" };
         // An administrator's own page is left as they made it.
         let page = if source == "builtin" { ui.with_inserts(page.clone()) } else { page.clone() };

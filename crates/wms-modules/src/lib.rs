@@ -105,7 +105,7 @@ pub use library_calls::{Catalogue, ItemsAsked};
 pub use plays::{MOST_PLAYS, NowPlaying, Play};
 pub use server_calls::{Answer, Server, account};
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
-pub use ui::{Asker, Brought, Found as SourceFound};
+pub use ui::{Asker, Brought, Found as SourceFound, Unanswered};
 pub use uploads::{UploadMeta, UploadReader};
 pub use wakes::MOST_WAKES;
 pub use witty_api::Problem as ModuleProblem;

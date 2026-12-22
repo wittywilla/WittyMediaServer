@@ -10,7 +10,7 @@ use http::StatusCode;
 use serde_json::{Map, Value, json};
 use witty_client_api::types::CommandRequest;
 use wms_api::Problem;
-use wms_core::{Core, StepOutcome, Viewer};
+use wms_core::{Core, Feature, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
 use wms_modules::{Asker, ModuleCommand, Modules};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
@@ -55,22 +55,39 @@ impl wms_screens::Modules for ModulePages {
         req: SourceRequest,
     ) -> BoxFuture<'a, Result<SourceResult, SourceError>> {
         Box::pin(async move {
+            // A section of a module this person is kept from, on another page, stays empty.
+            if self.0.categories(module).is_some_and(|c| kept_from_module(&ask.viewer, &c)) {
+                return Ok(SourceResult::default());
+            }
             // What the page's source asks for, and the filters it follows. Its own values come first.
             let filters = req.filter.into_iter().map(|(k, v)| (k, Value::String(v)));
             let own = req.source.into_iter().filter(|(k, _)| k != "type" && k != "filterable");
             let params: BTreeMap<String, Value> = filters.chain(own).collect();
             let who = asker(&ask.viewer, &ask.locale);
             let found = self.0.source(module, name, &who, params, (req.offset, req.limit)).await;
-            let found = found.map_err(|p| {
-                tracing::warn!(module, source = name, error = %p, "a module's data source failed");
-                SourceError::Failed(if p.detail.is_empty() { p.title } else { p.detail })
-            })?;
-            let items = found.items.into_iter().map(serde_json::from_value::<Item>).collect::<Result<_, _>>();
-            let items = items.map_err(|error| {
-                tracing::warn!(module, source = name, %error, "a module's data source gave what isn't an item");
-                SourceError::Failed(format!("{module} answered what can't be shown."))
-            })?;
-            let total = found.total.and_then(|t| usize::try_from(t).ok()).unwrap_or(0);
+            let found = found.map_err(|e| SourceError::Failed(e.to_string()))?;
+            let country = self.1.settings().await.map(|s| s.rating_country).ok();
+            let sent = found.items.len();
+            // One item that can't be read costs that item, not the section.
+            let read: Vec<Item> = found
+                .items
+                .into_iter()
+                .filter_map(|item| {
+                    serde_json::from_value(item)
+                        .inspect_err(|error| {
+                            tracing::warn!(module, source = name, %error, "a module gave what isn't an item");
+                        })
+                        .ok()
+                })
+                .collect();
+            if read.is_empty() && sent > 0 {
+                return Err(SourceError::Failed("This module answered what can't be shown.".into()));
+            }
+            let mut items = read;
+            items.retain(|item| may_see(&ask.viewer.limits, item, country));
+            // How many there are counts the ones left out, so it isn't said once any were.
+            let total = found.total.filter(|_| items.len() == sent);
+            let total = total.and_then(|t| usize::try_from(t).ok()).unwrap_or(0);
             let options = found.options.into_iter().collect();
             Ok(SourceResult { items, more: found.more, total, options, ..SourceResult::default() })
         })
@@ -126,6 +143,25 @@ impl wms_screens::Settings for ModulePages {
             Ok(Sheet { schema: s.schema, pages, values: s.values, set: s.set })
         })
     }
+}
+
+/// Which age limit an item of a module's is under, by its kind; none for what isn't a title. A kind nobody here knows
+/// counts as a title.
+fn media_kind(kind: &str) -> Option<MediaKind> {
+    match kind {
+        "person" | "channel" | "view" | "library" | "genre" | "collection" | "status" => None,
+        "podcast" => Some(MediaKind::Music),
+        "audiobook" => Some(MediaKind::Book),
+        _ => Some(MediaKind::of(kind)),
+    }
+}
+
+/// Whether this person's limits let them see what a module shows. The module was told that they have limits, and may
+/// have asked the host what they allow; this holds for one that didn't.
+fn may_see(limits: &Limits, item: &Item, country: Option<&str>) -> bool {
+    let genres: Vec<&str> = item.genres.iter().map(String::as_str).collect();
+    media_kind(&item.kind)
+        .is_none_or(|kind| limits.allows_outside(kind, age_for(&item.content_rating, country), &genres))
 }
 
 /// A text a command has to be given.

@@ -161,6 +161,17 @@ impl Screens {
         Ok(self.ui().await?.page_module(id).map(str::to_owned))
     }
 
+    /// The feature a module's page needs and this person is kept from: what the page's menu entry asks for
+    /// (`when: {can: "games"}`). The page can't be opened by its address either. A module that is about such a feature
+    /// altogether isn't in `ui`.
+    pub(crate) fn kept_from(ask: &Ask, ui: &InUse, page: &str) -> Option<Feature> {
+        let entries: Vec<&ws::NavItem> = ui.navigation().filter(|n| n.page == page).collect();
+        let off = |n: &&ws::NavItem| n.when.as_ref().and_then(|c| needs(c, &ask.viewer.limits));
+        let kept: Vec<Feature> = entries.iter().filter_map(off).collect();
+        // Another entry that opens it for this person is a way in.
+        (!kept.is_empty() && kept.len() == entries.len()).then(|| kept[0])
+    }
+
     /// Puts the modules' setup steps still to do at the top of Home, for an administrator.
     pub(crate) async fn add_setup_steps(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), crate::Error> {
         let Some(modules) = self.0.modules.get().filter(|_| page.kind == "home" && ask.viewer.is_admin()) else {
@@ -201,9 +212,20 @@ impl Screens {
     }
 }
 
-/// The menu with the modules' entries, before Settings when it is there. One whose id is taken stays out.
-pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &ws::ModuleSet) -> ws::Navigation {
+/// The feature a condition can't do without and these limits turn off.
+fn needs(c: &ws::Condition, limits: &wms_core::Limits) -> Option<Feature> {
+    let own = Feature::ALL.into_iter().find(|f| f.word() == c.can && !limits.can(*f));
+    own.or_else(|| c.all.iter().find_map(|c| needs(c, limits)))
+}
+
+/// The menu with the modules' entries, before Settings when it is there. One whose id is taken stays out, and so do
+/// those to pages this person is kept from, an administrator's own entries included.
+pub(crate) fn with_entries(mut nav: ws::Navigation, ui: &InUse, ask: &Ask) -> ws::Navigation {
+    nav.items.retain(|i| i.page.is_empty() || Screens::kept_from(ask, ui, &i.page).is_none());
     for item in ui.navigation() {
+        if !item.page.is_empty() && Screens::kept_from(ask, ui, &item.page).is_some() {
+            continue;
+        }
         if nav.items.iter().any(|i| i.id == item.id) {
             continue;
         }

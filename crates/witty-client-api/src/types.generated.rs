@@ -4592,7 +4592,7 @@ impl Validate for ExtraTimeRequest {
 
 /// auto: the server decides. original: no change of your own. limits: the limits given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum StreamingMode {
+pub enum StreamingChoiceMode {
     /// `auto`
     #[serde(rename = "auto")]
     Auto,
@@ -4607,7 +4607,7 @@ pub enum StreamingMode {
     Unknown,
 }
 
-impl StreamingMode {
+impl StreamingChoiceMode {
     /// The word on the wire.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -4619,7 +4619,7 @@ impl StreamingMode {
     }
 }
 
-impl Validate for StreamingMode {
+impl Validate for StreamingChoiceMode {
     fn validate(&self, at: &str) -> Result<(), Invalid> {
         match self {
             Self::Unknown => Err(Invalid::new(at, "must be one of auto, original, limits")),
@@ -4633,7 +4633,7 @@ impl Validate for StreamingMode {
 #[serde(deny_unknown_fields)]
 pub struct StreamingChoice {
     /// `mode`
-    pub mode: StreamingMode,
+    pub mode: StreamingChoiceMode,
     /// The most lines of picture.
     #[serde(rename = "maxHeight")]
     #[serde(default, skip_serializing_if = "Option::is_none")]

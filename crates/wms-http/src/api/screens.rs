@@ -113,16 +113,45 @@ impl ScreensApi for App {
         let viewer = caller.viewer()?;
         let none = || Problem::not_found().detail("There is no such picture.");
         // The id is a title and a role: "12-poster", "12-backdrop", "12-logo" or "12-thumbnail"; a chapter's still,
-        // "12-chapter-3"; or a person: "person-7".
+        // "12-chapter-3"; a frame at a second, "12-scene-95"; a season's poster, "7-season-2"; or a person: "person-7".
         let person = match picture_id.strip_prefix("person-") {
             Some(n) => Some(number(n).map_err(|_| none())?),
             None => None,
         };
-        let (item, role, chapter) = match person {
+        let mut scene = None;
+        let (mut item, role, chapter) = match person {
             Some(_) => (0, "poster", None),
             None => {
                 let (item, role) = picture_id.split_once('-').ok_or_else(none)?;
                 let item = number(item).map_err(|_| none())?;
+                if let Some(sec) = role.strip_prefix("scene-") {
+                    scene = Some(sec.parse::<u32>().map_err(|_| none())?);
+                }
+                let season = match role.strip_prefix("season-") {
+                    Some(n) => Some(n.parse::<u16>().map_err(|_| none())?),
+                    None => None,
+                };
+                let (item, role) = match season {
+                    Some(n) => {
+                        let own = self.library.season_of(viewer, item, n.into()).await.map_err(library_problem)?;
+                        let has = match own {
+                            Some(id) => self
+                                .library
+                                .item_picture(viewer, id, "poster")
+                                .await
+                                .map_err(library_problem)?
+                                .is_some(),
+                            None => false,
+                        };
+                        match own.filter(|_| has) {
+                            Some(id) => (id, "poster"),
+                            None if query.strict == Some(true) => return Err(none()),
+                            None => (item, "poster"),
+                        }
+                    }
+                    None if scene.is_some() => (item, "chapter-0"),
+                    None => (item, role),
+                };
                 match role.strip_prefix("chapter-") {
                     Some(n) => (item, "chapter", Some(n.parse::<usize>().map_err(|_| none())?)),
                     None => {
@@ -146,6 +175,18 @@ impl ScreensApi for App {
                 self.library.item_picture(viewer, item, role).await.map_err(library_problem)?.map(|f| f.location)
             }
         };
+        // A show with no picture of its own is shown by its first episode: that one's picture, or a frame of it.
+        let mut stored = stored;
+        if stored.is_none() && person.is_none() && chapter.is_none() && role != "logo" {
+            let kind = self.library.item(viewer, item).await.map_err(library_problem)?.kind;
+            if kind == ItemKind::Show
+                && let Some(episode) = self.library.picture_episode(viewer, item).await.map_err(library_problem)?
+            {
+                item = episode;
+                let found = self.library.item_picture(viewer, item, "thumbnail").await.map_err(library_problem)?;
+                stored = found.map(|f| f.location);
+            }
+        }
         let file: PathBuf = match stored {
             None if chapter.is_some() => {
                 let n = chapter.unwrap_or(0);
@@ -157,6 +198,7 @@ impl ScreensApi for App {
                 // The moment the title's own file picks for the chapter, else where it starts.
                 let info = self.library.wittyinfo_playback(item).await.map_err(library_problem)?;
                 let at_ms = match info.scenes.get(n) {
+                    _ if scene.is_some() => i64::from(scene.unwrap_or(0)) * 1000,
                     Some(scene) => scene.thumbnail_ms.unwrap_or(scene.start_ms),
                     None if info.scenes.is_empty() => {
                         let file = self.library.info_chapters(item).await.map_err(library_problem)?;
@@ -207,7 +249,7 @@ impl ScreensApi for App {
                 .ok_or_else(none)?
             }
             // A film or an episode with no picture yet shows a frame of itself, as the first server did.
-            None if person.is_none() && matches!(role, "poster" | "thumbnail") => {
+            None if person.is_none() && matches!(role, "poster" | "backdrop" | "thumbnail") => {
                 let ffmpeg = scan.ffmpeg().ok_or_else(none)?;
                 let of = self.library.item_file(viewer, item).await.map_err(library_problem)?.ok_or_else(none)?;
                 if !matches!(of.kind, ItemKind::Movie | ItemKind::Video | ItemKind::Episode) {

@@ -850,6 +850,7 @@ components:
         enabled: { type: boolean }
         region: { type: string, description: 'Two letters.' }
         accepted: { type: string, description: 'The version of the statements the owner accepted, empty for none.' }
+        acceptedAt: { type: string, format: date-time, description: When they were accepted. }
         statements: { type: array, items: { type: string } }
         services: { type: array, items: { $ref: '#/components/schemas/ListedService' } }
         checking: { type: boolean, description: 'Whether the services are being asked now. For administrators.' }

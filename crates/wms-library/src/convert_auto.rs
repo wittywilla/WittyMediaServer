@@ -11,18 +11,25 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use wms_db::rusqlite::params;
+use wms_db::rusqlite::{OptionalExtension, params};
 use wms_play::convert::auto::{self, Candidate, Watch};
-use wms_play::convert::engine::{Engine, Hooks, RunRequest};
+use wms_play::convert::engine::{Engine, Hooks, Phase};
 use wms_play::convert::state::Memory;
-use wms_play::convert::{FileState, Policy, RunControl, RunRecord, RunState, Summary};
+use wms_play::convert::{Policy, RunControl, RunRecord, RunState};
 
+use crate::convert_runs::RunAsk;
 use crate::{Error, Library, now};
 
 /// What the host tells the engine about the world, and what the engine tells back about the library's files.
 pub struct ConvertHooks {
     streaming: Box<dyn Fn() -> bool + Send + Sync>,
     replaced: Mutex<Vec<(PathBuf, PathBuf)>>,
+    /// The files being worked on now: what is being done, and how far along (0 to 100).
+    live: Mutex<HashMap<PathBuf, (Phase, f64)>>,
+    /// One conversion run at a time; the others wait their turn.
+    pub(crate) turn: tokio::sync::Mutex<()>,
+    /// One file is tried at a time: it is real work for the processor.
+    pub(crate) trying: tokio::sync::Mutex<()>,
 }
 
 impl std::fmt::Debug for ConvertHooks {
@@ -34,10 +41,26 @@ impl std::fmt::Debug for ConvertHooks {
 impl ConvertHooks {
     /// Hooks that say people are being served when `streaming` does.
     pub fn new(streaming: impl Fn() -> bool + Send + Sync + 'static) -> ConvertHooks {
-        ConvertHooks { streaming: Box::new(streaming), replaced: Mutex::new(Vec::new()) }
+        ConvertHooks {
+            streaming: Box::new(streaming),
+            replaced: Mutex::new(Vec::new()),
+            live: Mutex::new(HashMap::new()),
+            turn: tokio::sync::Mutex::new(()),
+            trying: tokio::sync::Mutex::new(()),
+        }
     }
 
-    fn take_replaced(&self) -> Vec<(PathBuf, PathBuf)> {
+    /// What is being done to these files now, for the ones that are being worked on.
+    pub(crate) fn working_on(&self, paths: &[PathBuf]) -> Vec<(usize, Phase, f64)> {
+        let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        paths.iter().enumerate().filter_map(|(i, p)| live.get(p).map(|(phase, pct)| (i, *phase, *pct))).collect()
+    }
+
+    pub(crate) fn finished_with(&self, path: &Path) {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner).remove(path);
+    }
+
+    pub(crate) fn take_replaced(&self) -> Vec<(PathBuf, PathBuf)> {
         std::mem::take(&mut *self.replaced.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
@@ -55,13 +78,14 @@ impl Hooks for ConvertHooks {
         self.replaced.lock().unwrap_or_else(PoisonError::into_inner).push((old.to_path_buf(), new.to_path_buf()));
     }
     fn hour_now(&self) -> u32 {
-        use std::time::{SystemTime, UNIX_EPOCH};
         // The hour on this server's clock; the clock is UTC when the zone can't be told.
-        let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        u32::try_from(secs / 3600 % 24).unwrap_or(0)
+        u32::try_from(jiff::Zoned::now().hour()).unwrap_or(0)
     }
     fn now(&self) -> i64 {
         now()
+    }
+    fn progress(&self, path: &Path, phase: Phase, percent: f64) {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner).insert(path.to_path_buf(), (phase, percent));
     }
 }
 
@@ -127,10 +151,13 @@ impl Library {
     }
 
     /// A library's kind word, and whether it is set to be read only.
-    async fn auto_library(&self, library: i64) -> Result<(String, bool), Error> {
+    pub(crate) async fn auto_library(&self, library: i64) -> Result<(String, bool), Error> {
         self.db
             .read(move |c| {
-                let kind: String = c.query_row("SELECT kind FROM libraries WHERE id = ?1", [library], |r| r.get(0))?;
+                let kind: String = c
+                    .query_row("SELECT kind FROM libraries WHERE id = ?1", [library], |r| r.get(0))
+                    .optional()?
+                    .ok_or(Error::NotFound)?;
                 Ok::<_, Error>((kind, crate::describe::lib_ctx(c, library, "")?.read_only))
             })
             .await
@@ -192,71 +219,35 @@ impl Library {
         if ready.is_empty() {
             return Ok(None);
         }
-        let files: Vec<PathBuf> = ready.iter().flat_map(|f| f.paths.clone()).collect();
-        let mut record = RunRecord {
-            id: 0,
-            library_id: library,
-            dry: false,
-            auto: true,
+        let ask = RunAsk {
+            library,
+            items: ready.iter().map(|f| f.id).collect(),
             policy: rule.policy.clone(),
             output: rule.output,
-            state: RunState::Running,
+            dry: false,
+            auto: true,
             by: String::new(),
-            created_at: now(),
-            finished_at: None,
-            summary: Summary { files: u32::try_from(files.len()).unwrap_or(u32::MAX), ..Summary::default() },
         };
-        record.id = self.transcode_run_keep(&record).await?;
+        let run = match self.convert_begin(ask, save_metadata).await {
+            Ok(run) => run,
+            // Someone is converting this library by hand: the next scan looks again.
+            Err(Error::Conflict(_)) => return Ok(None),
+            Err(e) => return Err(e),
+        };
         let control = RunControl::new();
-        let request = RunRequest {
-            files,
-            policy: rule.policy.clone(),
-            output: rule.output,
-            dry: false,
-            auto: true,
-            sidecars: save_metadata || rule.allow_writes,
-        };
-        let run = engine.run(request, control).await;
-        // The library's records follow the files that were swapped, and what came of each is remembered.
-        for (old, new) in hooks.take_replaced() {
-            self.convert_follow(&old, &new).await?;
-        }
-        for outcome in &run.files {
-            if let Some((size, mtime)) = outcome.seen {
-                let states = [(outcome.state, outcome.no_room)];
-                if let Some(word) = auto::outcome_to_remember(&states, run.state == RunState::Cancelled) {
-                    self.convert_memo_remember(&outcome.path, &rule.policy, size, mtime, word).await?;
+        let asked = control.clone();
+        let run = self
+            .convert_go(engine, hooks, run, control, move |_| {
+                if stop.load(Ordering::SeqCst) {
+                    asked.cancel();
                 }
-            }
-            // The file that took its place is the recipe's own work: it isn't looked at again.
-            if let (FileState::Done, Some(made)) = (outcome.state, outcome.made.as_ref())
-                && let Ok(meta) = std::fs::metadata(made)
-            {
-                let size = i64::try_from(meta.len()).unwrap_or(i64::MAX);
-                let mtime = meta
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
-                self.convert_memo_remember(made, &rule.policy, size, mtime, "done").await?;
-            }
-        }
-        record.summary = run.summary.clone();
-        record.state = run.state;
-        record.finished_at = Some(now());
-        self.transcode_run_set(&record).await?;
-        Ok(Some(record))
-    }
-
-    /// The library's record of a file follows it to its new name.
-    async fn convert_follow(&self, old: &Path, new: &Path) -> Result<(), Error> {
-        let (old, new) = (old.to_string_lossy().into_owned(), new.to_string_lossy().into_owned());
-        let size = std::fs::metadata(&new).map(|m| i64::try_from(m.len()).unwrap_or(0)).unwrap_or(0);
-        self.db
-            .write(move |tx| {
-                tx.execute("UPDATE media_files SET path = ?2, size = ?3 WHERE path = ?1", params![old, new, size])?;
-                Ok::<_, Error>(())
             })
-            .await
+            .await?;
+        // Scans come round often, and a run with nothing to do would fill the list with no news.
+        if run.state == RunState::Done && run.summary.convert + run.summary.remux == 0 {
+            self.convert_run_forget(run.id).await?;
+            return Ok(None);
+        }
+        Ok(Some(run))
     }
 }

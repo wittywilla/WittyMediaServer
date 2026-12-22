@@ -261,6 +261,10 @@ impl ItemsApi for App {
         Ok(self.item_page(&caller, query).await?.into())
     }
 
+    async fn get_item_file(&self, caller: Caller, item_id: String) -> Outcome<Response> {
+        Ok(self.title_file(caller, item_id).await?.into())
+    }
+
     async fn stream_item_audio(&self, caller: Caller, item_id: String) -> Outcome<Response> {
         Ok(self.stream_audio(caller, item_id).await?.into())
     }

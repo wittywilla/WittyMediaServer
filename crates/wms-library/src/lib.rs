@@ -8,15 +8,18 @@
 mod activity;
 mod beside;
 mod browse;
+mod categories;
 mod collections;
 mod comments;
 mod convert;
 mod convert_auto;
+mod convert_runs;
 mod convert_store;
 mod creators;
 mod credits;
 mod describe;
 mod events;
+mod facets;
 mod items;
 mod links;
 mod logos;
@@ -24,6 +27,7 @@ mod lyrics;
 mod matching;
 mod modules;
 mod music_links;
+mod next;
 mod options;
 mod playing;
 mod progress;
@@ -31,6 +35,7 @@ mod queue;
 mod rules;
 mod scan;
 mod search;
+mod videos;
 mod watch;
 mod wittyinfo;
 mod wittyinfo_play;
@@ -40,20 +45,22 @@ use std::time::SystemTime;
 pub use activity::{Feed, FeedCard, ReviewEntry, WatchBy, WatchQuery, WatchTotal, YearReview, day_number};
 pub use beside::{BesidePatterns, MAX_BESIDE_BYTES};
 pub use browse::{
-    Browse, BrowseSort, Counts, Credit, Facets, Found, Home, MAX_BROWSE, Marker, Person, SeasonRow, credit_group,
+    Browse, BrowseSort, Counts, Credit, Found, Home, MAX_BROWSE, Marker, OnDisc, Person, SeasonRow, credit_group,
     credit_in_part,
 };
+pub use categories::{Category, CategoryChange};
 pub use collections::{Collection, CollectionChange, CollectionKind, CollectionRule, MAX_BATCH, NewCollection};
 pub use comments::{Comment, ImportedComment, MAX_COMMENT_CHARS};
 pub use convert::{ConvertCounts, ConvertOptions, ConvertReport};
 pub use convert_auto::ConvertHooks;
+pub use convert_runs::{ConvertBlock, ConvertItem, ConvertLook, ConvertedFile, RunAsk, RunNews};
 pub use convert_store::SavedReport;
 pub use creators::{Creator, CreatorChange, CreatorPlaylist, CreatorQuery};
 pub use credits::{Heard, Listening};
 pub use describe::backfill::BACKFILL_TITLES;
 pub use describe::editor::{
-    ArtChoice, ArtChoices, BulkEdit, BulkReport, HistoryEntry, MAX_BULK, MoveInfo, MoveOption, RemovedTitle, TitleEdit,
-    TitleInfo, TitleListings, UndoneBatch,
+    ArtChoice, ArtChoices, ArtCredit, BulkEdit, BulkReport, HistoryEntry, MAX_BULK, MoveInfo, MoveOption, RemovedTitle,
+    TitleEdit, TitleInfo, TitleListings, UndoneBatch,
 };
 pub use describe::forget::ForgetWhat;
 pub use describe::health::{HealthQuery, problem_kinds};
@@ -63,6 +70,7 @@ pub use describe::nfo_out::SaveReport;
 pub use describe::pictures::{Ffmpeg, PictureStore, PosterReport, StillOf, mtime_secs};
 pub use describe::{DescribeReport, Settings as DescribeSettings, Sources, StoredCredit};
 pub use events::{ItemChange, LibraryEvent};
+pub use facets::{Facet, Facets, ShelfCard, Shelves};
 pub use items::{Item, ItemKind, Page, Query, Sort};
 pub use items::{ItemFile, ItemPicture, ItemSource};
 pub use links::{Attached, Link};
@@ -92,6 +100,7 @@ pub use scan::{
     Status, disc_source_of, image_kind, own_scan, parse_comic_name, pdf_title, protection, rescan_due,
 };
 pub use search::fts_query;
+pub use videos::{Video, VideoChange, VideoQuery, VideoSort};
 pub use watch::{Fallback, SETTLE, Watch, WatchConfig, WatchState, default_max_folders, scope_of};
 pub use wittyinfo::{InfoOrigin, InfoSaved, InfoTarget, LoadedInfo};
 pub use wittyinfo_play::{FileChapter, InfoFilter, InfoPlayback, InfoScene, InfoSummary, ItemInfos};
@@ -217,6 +226,9 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/0012_wittyinfo.sql"),
     include_str!("../migrations/0013_module_files.sql"),
     include_str!("../migrations/0014_convert_runs.sql"),
+    include_str!("../migrations/0015_convert_files.sql"),
+    include_str!("../migrations/0016_categories.sql"),
+    include_str!("../migrations/0017_videos.sql"),
 ];
 
 /// Seconds since 1970.

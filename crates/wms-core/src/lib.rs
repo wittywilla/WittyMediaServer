@@ -21,10 +21,7 @@ mod tasks;
 mod two_factor;
 
 use std::{
-    sync::{
-        Arc,
-        atomic::AtomicBool,
-    },
+    sync::{Arc, atomic::AtomicBool},
     time::SystemTime,
 };
 

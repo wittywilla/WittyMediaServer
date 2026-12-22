@@ -6,7 +6,7 @@
 use std::{
     collections::HashMap,
     future::Future,
-    sync::{Mutex, PoisonError, atomic::Ordering},
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -724,6 +724,8 @@ impl Task {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
+
     use super::*;
     use crate::Db;
 
@@ -792,7 +794,8 @@ mod tests {
 
     async fn keep(core: &Core, key: &'static str, value: &'static str) {
         let write = core.inner.db.write(move |tx| {
-            tx.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", [key, value]).map_err(Error::from)
+            tx.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", [key, value])
+                .map_err(Error::from)
         });
         write.await.expect("kept");
     }

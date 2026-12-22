@@ -2778,11 +2778,6 @@ export interface Settings {
   noPoster: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb: number
-  taskViewers: TaskViewers
-  /** How many finished tasks the history keeps. 500 when never set. */
-  taskHistoryCount: number
-  /** For how many days it keeps them. 30 when never set. */
-  taskHistoryDays: number
   /** Whether there is a TMDB key. The key itself is never shown. */
   tmdbKeySet: boolean
   /** Whether there is a TheTVDB key. The key itself is never shown. */
@@ -2807,9 +2802,6 @@ export type SignInScreen = 'profiles' | 'names' | (string & {})
 /** How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection. */
 export type RemoteStreaming = 'standard' | 'robust' | (string & {})
 
-/** Who sees what the server is doing in the background. nobody turns the list and the history off, for administrators too. Only administrators can do anything with a task, or see file names in it. */
-export type TaskViewers = 'nobody' | 'admins' | 'adults' | 'everyone' | (string & {})
-
 /** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. */
 export type SyncplayCreate = 'everyone' | 'adults' | 'admins' | (string & {})
 
@@ -2833,11 +2825,6 @@ export interface SettingsChange {
   noPoster?: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb?: number
-  taskViewers?: TaskViewers
-  /** How many finished tasks the history keeps. 500 when never set. */
-  taskHistoryCount?: number
-  /** For how many days it keeps them. 30 when never set. */
-  taskHistoryDays?: number
   /** A TMDB key, a short v3 key or a long v4 read token. Empty takes it away. */
   tmdbKey?: string
   /** A TheTVDB key. Empty takes it away. */
@@ -3394,8 +3381,6 @@ export const LIMITS = {
   Settings: {
     ratingCountry: { minLength: 2, maxLength: 2 },
     offlineCacheGb: { minimum: 1, maximum: 100000 },
-    taskHistoryCount: { minimum: 10, maximum: 5000 },
-    taskHistoryDays: { minimum: 1, maximum: 365 },
   },
   SettingsChange: {
     serverName: { minLength: 1, maxLength: 80 },
@@ -3404,8 +3389,6 @@ export const LIMITS = {
     parentsPin: { maxLength: 12 },
     ratingCountry: { minLength: 2, maxLength: 2 },
     offlineCacheGb: { minimum: 1, maximum: 100000 },
-    taskHistoryCount: { minimum: 10, maximum: 5000 },
-    taskHistoryDays: { minimum: 1, maximum: 365 },
     tmdbKey: { maxLength: 512 },
     tvdbKey: { maxLength: 512 },
     tvdbPin: { maxLength: 512 },

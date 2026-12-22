@@ -235,6 +235,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["backup", "undo"])?, Some(body)).await
     }
 
+    /// Start the server's data over, as a new install, when it next starts, and restart. Takes a confirmed session.
+    pub async fn reset_server(&self, body: &ResetRequest) -> Result<Restarting, Error> {
+        self.send(Method::POST, path(&["reset"])?, Some(body)).await
+    }
+
     /// Bring back an earlier copy made by a reset, and restart. Takes a confirmed session.
     pub async fn restore_reset_copy(&self, body: &BackupUndo) -> Result<Restarting, Error> {
         self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await

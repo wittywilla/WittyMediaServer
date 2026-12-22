@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-use std::sync::atomic::Ordering;
+use std::{collections::BTreeMap, sync::atomic::Ordering};
 
 use wms_db::rusqlite::{Connection, OptionalExtension, params};
 
@@ -127,6 +127,9 @@ pub struct SettingsChange {
     pub remote_streaming: Option<RemoteStreaming>,
     /// See [`Settings::syncplay_create`].
     pub syncplay_create: Option<SyncplayCreate>,
+    /// Plain stored settings to save with the rest, as name and text. The caller has checked them: they are kept as
+    /// given, in the same step as everything else.
+    pub stored: Vec<(String, String)>,
 }
 
 fn get(c: &Connection, key: &str) -> Result<Option<String>, Error> {
@@ -213,6 +216,22 @@ impl Core {
     /// costs nothing and nothing reads the database.
     pub fn update_check_enabled(&self) -> bool {
         self.inner.update_check.load(Ordering::Relaxed)
+    }
+
+    /// What is kept for these keys, by key. Nothing for a key that was never saved.
+    pub async fn stored(&self, keys: Vec<String>) -> Result<BTreeMap<String, String>, Error> {
+        self.inner
+            .db
+            .read(move |c| {
+                let mut found = BTreeMap::new();
+                for key in keys {
+                    if let Some(value) = get(c, &key)? {
+                        found.insert(key, value);
+                    }
+                }
+                Ok::<_, Error>(found)
+            })
+            .await
     }
 
     /// Every setting.
@@ -313,6 +332,9 @@ impl Core {
             }
             if let Some(pin) = pin {
                 set(tx, PARENTS_PIN, &pin)?;
+            }
+            for (key, text) in &change.stored {
+                set(tx, key, text)?;
             }
             Settings::read(tx)
         });

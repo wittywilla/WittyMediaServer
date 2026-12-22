@@ -321,6 +321,27 @@ fn machine_and_markers_are_read_from_the_variables() {
     assert_eq!(Config::load_in(p.options(), &nonsense).expect("config").machine, None);
 }
 
+/// The Go server's own variables, and the ones only its build scripts read, mean nothing to this server.
+#[test]
+fn variables_only_the_go_server_read_are_ignored() {
+    let p = Place::new();
+    let plain = p.load(p.options()).expect("config");
+    let env = p
+        .env
+        .clone()
+        .with("WMS_PPROF", "0.0.0.0:6060")
+        .with("WITTY_PPROF", "0.0.0.0:6060")
+        .with("GOGC", "1")
+        .with("GOMEMLIMIT", "1B")
+        .with("GOMAXPROCS", "1")
+        .with("WMS_SIGNING_KEY", "not a key")
+        .with("WMS_UPDATE_FEED", "http://feed.invalid/")
+        .with("WMS_MODULE_FEED", "http://feed.invalid/")
+        .with("WMS_JAVA", "/not/java");
+    let c = Config::load_in(p.options(), &env).expect("they stop nothing");
+    assert_eq!((c.listen, c.memory_limit, c.java_path.clone(), c.dev), (plain.listen, None, None, false));
+}
+
 #[test]
 fn folders_are_made_private() {
     let p = Place::new();

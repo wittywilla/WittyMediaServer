@@ -268,3 +268,52 @@ fn the_service_flag_is_only_for_the_service_manager() {
 fn the_service_flag_is_not_in_help() {
     assert!(!text(&run(&["--help"]).stdout).contains("windows-service"));
 }
+
+/// A server that is not there: the port was free a moment ago, and nothing took it. Never the usual port.
+fn free_address() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("its address").to_string();
+    drop(listener);
+    address
+}
+
+#[test]
+fn health_says_one_when_nothing_answers() {
+    let address = free_address();
+    let out = run(&["health", "--listen", &address]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("not answering"), "{}", text(&out.stderr));
+}
+
+#[test]
+fn health_says_zero_for_a_server_that_answers_and_one_for_a_server_that_does_not() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("its address").to_string();
+    let seen = std::thread::spawn(move || {
+        let mut paths = Vec::new();
+        for status in [200, 503] {
+            let (mut stream, _) = listener.accept().expect("a caller");
+            let mut buf = [0u8; 1024];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            paths.push(text(&buf[..n]).lines().next().unwrap_or("").to_owned());
+            let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+        }
+        paths
+    });
+    assert_eq!(run(&["health", "--listen", &address]).status.code(), Some(0));
+    let failing = run(&["health", "--listen", &address]);
+    assert_eq!(failing.status.code(), Some(1));
+    assert!(text(&failing.stderr).contains("503"), "{}", text(&failing.stderr));
+    let paths = seen.join().expect("the stand-in server ends");
+    assert!(paths.iter().all(|p| p.starts_with("GET /api/v2/health")), "{paths:?}");
+}
+
+#[test]
+fn health_reads_the_address_from_the_variable_too() {
+    let address = free_address();
+    let dir = tempfile::tempdir().expect("folder");
+    let out = program(dir.path()).env("WITTY_LISTEN", &address).arg("health").output().expect("the program runs");
+    assert_eq!(out.status.code(), Some(1), "it asked the address from the variable, which nobody answers");
+    assert!(text(&out.stderr).contains("not answering"), "{}", text(&out.stderr));
+}

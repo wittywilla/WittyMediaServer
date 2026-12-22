@@ -534,6 +534,13 @@ export interface BackupUndo {
   copy: string
 }
 
+export interface ResetRequest {
+  /** The word RESET, typed to be sure. */
+  confirm: string
+  /** Keep no copy, and remove earlier copies too. Off by default. */
+  delete?: boolean
+}
+
 export interface Restarting {
   /** True when the server restarts itself to carry it out. */
   restarting: boolean
@@ -2306,6 +2313,16 @@ export interface Settings {
   remoteControl: boolean
   remoteStreaming: RemoteStreaming
   syncplayCreate: SyncplayCreate
+  /** The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, and how long activity is kept. */
+  values: Record<string, unknown>
+  /** The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown. */
+  secretsSet: string[]
+  /** The time now in the zone the timeZone setting names, or in the computer's own when none is chosen, such as 2026-12-18T10:00:00+00:00[Europe/London]. */
+  timeZoneNow: string
+  /** The name of the computer's own time zone, such as Europe/London. */
+  timeZoneComputer: string
+  /** Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it. */
+  timeZoneRestart: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -2336,6 +2353,8 @@ export interface SettingsChange {
   remoteControl?: boolean
   remoteStreaming?: RemoteStreaming
   syncplayCreate?: SyncplayCreate
+  /** Other settings to change, by name, with the kind of value the setting holds (a switch is true or false, a count a number, a choice a word). A key or PIN is sent as text, and empty text takes it away. Every value is checked first: one the server can't use, or a name it doesn't have, refuses the whole change. */
+  values?: Record<string, unknown>
 }
 
 /** fg is the theme's text colour and accent its accent; token is another colour of the theme; these change with the theme. static is a fixed colour and gradient fixed colours across the part; these stay the same. */
@@ -2604,6 +2623,9 @@ export const LIMITS = {
   },
   BackupUndo: {
     copy: { minLength: 1, maxLength: 120 },
+  },
+  ResetRequest: {
+    confirm: { maxLength: 20 },
   },
   ModuleLogChange: {
     topics: { maxItems: 100 },
@@ -3124,6 +3146,9 @@ export const setBackupSchedule = (http: Http, body: BackupScheduleChange, option
 
 /** Put back what a restore replaced, and restart. Takes a confirmed session. 404 when there is no such copy. */
 export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/backup/undo', body, options)
+
+/** Start the server's data over, as a new install, when it next starts, and restart. Takes a confirmed session. */
+export const resetServer = (http: Http, body: ResetRequest, options?: Options): Promise<Restarting> => http.json('POST', '/reset', body, options)
 
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)

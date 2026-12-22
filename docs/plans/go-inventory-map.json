@@ -194,6 +194,10 @@
   "job task:Recording {}": {
     "covered-by": "WittyTV the DVR's recorder, one run per recording + crates/wittytv/tests/recorder.rs::a_recording_runs_drops_carries_on_and_ends"
   },
+  "route DELETE /api/annotations/{}": {
+    "planned": "readers: deleting your note",
+    "by": "RT1-006"
+  },
   "route DELETE /api/channels/bumpers/item/{}": {
     "covered-by": "WittyTV module route DELETE /m/wittytv/channels/bumpers/item/{id} + crates/wittytv/src/tests.rs::videos_discs_and_bumpers"
   },
@@ -206,6 +210,14 @@
   "route DELETE /api/dvd/{}": {
     "covered-by": "WittyDisc: DELETE /sessions/{sid} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: another_person_holding_the_session_id_gets_404_and_closes_nothing, crates/witty-disc-routes/tests/http.rs",
     "differs": "one close route serves DVD and Blu-ray sessions alike, with no 'bd' id prefix"
+  },
+  "route DELETE /api/items/{}/progress": {
+    "covered-by": "clearWatched DELETE /api/v2/items/{itemId}/watched + crates/wms-http/tests/library.rs: a_show_is_marked_watched_with_everything_in_it",
+    "differs": "clears what was watched and where you got to"
+  },
+  "route DELETE /api/meta/{}/{}/link": {
+    "covered-by": "detachItem DELETE /api/v2/items/{itemId}/link + crates/wms-http/tests/scan.rs: copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists",
+    "differs": "on the item"
   },
   "route DELETE /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.unsubscribe + tests::a_downloaded_episode_is_a_file_that_is_never_replaced_and_stays_when_the_show_goes",
@@ -244,6 +256,18 @@
   "route DELETE /api/tv/reminders/{}": {
     "covered-by": "WittyTV module route DELETE /m/wittytv/tv/reminders/{id} + crates/wittytv/src/tests.rs::favourites_and_reminders"
   },
+  "route DELETE /api/views/{}": {
+    "planned": "library: deleting a saved view",
+    "by": "LAY-168"
+  },
+  "route GET /api/artwork/credits": {
+    "planned": "library: credits for the pictures of titles",
+    "by": "RT1-008"
+  },
+  "route GET /api/artwork/preview": {
+    "planned": "library: showing a picture before it is chosen",
+    "by": "RT1-009"
+  },
   "route GET /api/bdj/status": {
     "covered-by": "WittyBluray: GET /bdj/status (crates/wittybluray/src/routes.rs) + WittyBluray: bdj_status_is_for_administrators, crates/wittybluray/src/tests.rs",
     "differs": "the status is asked of the separate BD-J process, so a crashed Java cannot take the module down"
@@ -251,6 +275,18 @@
   "route GET /api/brands": {
     "covered-by": "the studio and network facets of a library (wms-library browse.rs facets, wms-library-screens titles.rs facets_of, PR #1176) + crates/wms-http/tests/screens_library.rs titles_say_what_their_page_is_about",
     "differs": "drawn as a library page's filter choices; the test asserts the genre and decade facets, not studio or network"
+  },
+  "route GET /api/browse": {
+    "planned": "library: browse with every filter, sort and paging; the browse page source lacks the audio, subtitle, format, edition, disc and platform filters",
+    "by": "RT1-035"
+  },
+  "route GET /api/browse/facets": {
+    "planned": "library: the values of every filter with their counts",
+    "by": "RT1-037"
+  },
+  "route GET /api/browse/shelves": {
+    "planned": "library: categories, studios, networks, collections and platforms of a library",
+    "by": "RT1-038"
   },
   "route GET /api/cd-covers/{}": {
     "covered-by": "WittyCD: GET /cds/{id}/cover (crates/wittycd/src/routes.rs) + WittyCD: cover_is_a_picture_for_a_release, crates/wittycd/src/tests/api.rs",
@@ -306,6 +342,10 @@
     "planned": "system: wms-diag's admin folder picker (the library folder picker's roots and path checks), handing the picked path to the disc module that declares its kind",
     "by": "RT1-105"
   },
+  "route GET /api/dictionary": {
+    "planned": "library: word look-up for the readers",
+    "by": "RT1-113"
+  },
   "route GET /api/dvd/{}": {
     "covered-by": "WittyDisc: GET /sessions/{sid} (crates/witty-disc-routes/src/lib.rs) + WittyDisc: get_session_answers_the_presentation_then_delete_ends_it, crates/witty-disc-routes/tests/http.rs",
     "differs": "the session route is mounted by each disc module under its own host path, and a session id held by someone else answers 404"
@@ -346,15 +386,79 @@
     "covered-by": "WittyDisc: GET /sessions/{sid}/subs (crates/witty-disc-routes/src/lib.rs); WittyDVD: subtitle windows (crates/witty-dvd/src/player/pictures.rs) + WittyDisc: subs_answer_an_array_and_a_read_error_answers_400, crates/witty-disc-routes/tests/http.rs",
     "differs": "the answer is a bare array of events, and the window is the ttn, stream, from and to queries"
   },
+  "route GET /api/genres": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source genres (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
+  },
   "route GET /api/guide": {
     "covered-by": "WittyTV module route GET /m/wittytv/guide + crates/wittytv/src/tests.rs::guide_answers"
   },
   "route GET /api/guide/search": {
     "covered-by": "WittyTV module route GET /m/wittytv/guide/search + SDUI page the_search_page + crates/wittytv-guide/src/tests/api_test.rs::guide_search_is_checked"
   },
+  "route GET /api/home": {
+    "covered-by": "renderScreen POST /api/v2/screens/home (sources continueWatching, nextUp, recentlyAdded; crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: the_pages_are_filled_from_the_library + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "the home page is drawn by the server; saved views as rows come with the views entries"
+  },
+  "route GET /api/items/{}/annotations": {
+    "planned": "readers: listing your notes and highlights",
+    "by": "RT1-149"
+  },
+  "route GET /api/items/{}/artwork": {
+    "covered-by": "listTitleArtwork GET /api/v2/meta/{target}/{id}/artwork + crates/wms-http/tests/meta.rs: the_artwork_choices_ask_every_source_that_has_the_title",
+    "differs": "part of the title editor"
+  },
+  "route GET /api/items/{}/backdrop": {
+    "covered-by": "getPicture GET /api/v2/pictures/{pictureId} (the title's -backdrop picture) + crates/wms-http/tests/pictures.rs: a_picture_comes_by_the_id_the_title_tells + crates/wms-http/tests/pictures.rs: what_is_missing_is_not_found",
+    "differs": "one picture route for every kind of picture"
+  },
+  "route GET /api/items/{}/book": {
+    "planned": "readers: a book's reading information",
+    "by": "RT1-153"
+  },
+  "route GET /api/items/{}/credits": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source credits (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a route"
+  },
   "route GET /api/items/{}/disc/thumb/{}/{}": {
     "covered-by": "WittyDisc: GET /discs/{item}/thumb/{ttn}/{n} (crates/witty-disc-routes/src/lib.rs, thumbs.rs) + WittyDisc: a_chapter_picture_is_a_cached_jpeg_and_bad_asks_are_404, crates/witty-disc-routes/tests/http.rs + WittyDVD: a_scene_picture_is_taken_past_a_fade, crates/wittydvd/src/tests.rs (branch expand-thumbs)",
     "differs": "the module serves the picture on its own route; the Scenes shelf's pictures made in the background past a fade land with WittyDVD#44"
+  },
+  "route GET /api/items/{}/epub/{}": {
+    "planned": "readers: a file inside a book",
+    "by": "RT1-161"
+  },
+  "route GET /api/items/{}/file": {
+    "planned": "library: the video or book file itself; video plays through getPlaybackFile and offline copies, books have no route",
+    "by": "RT1-162"
+  },
+  "route GET /api/items/{}/image": {
+    "planned": "photos: a picture at a chosen width",
+    "by": "RT1-163"
+  },
+  "route GET /api/items/{}/original": {
+    "planned": "photos: the untouched original, held to the download limits",
+    "by": "RT1-165"
+  },
+  "route GET /api/items/{}/page/{}": {
+    "planned": "readers: one page as a picture",
+    "by": "RT1-166"
+  },
+  "route GET /api/items/{}/poster": {
+    "covered-by": "getPicture GET /api/v2/pictures/{pictureId} with the id the title tells + crates/wms-http/tests/pictures.rs: a_picture_comes_by_the_id_the_title_tells + crates/wms-http/tests/pictures.rs: a_title_the_viewer_may_not_see_has_no_picture_for_them",
+    "differs": "one picture route for every kind of picture"
+  },
+  "route GET /api/items/{}/recommend": {
+    "planned": "library: one title to watch next",
+    "by": "RT1-175"
+  },
+  "route GET /api/items/{}/scene/{}": {
+    "planned": "library: a scene picture at a time",
+    "by": "RT1-176"
+  },
+  "route GET /api/items/{}/search": {
+    "planned": "readers: searching the words of a book",
+    "by": "RT1-177"
   },
   "route GET /api/logos": {
     "covered-by": "listLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
@@ -379,6 +483,30 @@
   "route GET /api/logos/{}/image": {
     "covered-by": "getLogoImage (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
     "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route GET /api/media-types": {
+    "planned": "library: which formats and codecs the server plays",
+    "by": "RT2-105"
+  },
+  "route GET /api/meta/show/{}/episodes": {
+    "covered-by": "getEpisodeMap GET /api/v2/meta/{target}/{id}/episodes with target show + crates/wms-http/tests/meta.rs: a_shows_episodes_are_listed_and_renumbered",
+    "differs": "the target is a path parameter"
+  },
+  "route GET /api/meta/{}/{}/attached": {
+    "covered-by": "getItem GET /api/v2/items/{itemId}, field attached + crates/wms-http/tests/scan.rs: copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists",
+    "differs": "part of the title itself"
+  },
+  "route GET /api/people": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source search, in people (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "people are found by search"
+  },
+  "route GET /api/people/{}": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source filmography, with the person page's subject (crates/wms-library-screens/src/titles.rs) + crates/wms-http/tests/screens_library.rs: titles_say_what_their_page_is_about + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a server-drawn person page"
+  },
+  "route GET /api/people/{}/photo": {
+    "covered-by": "getPicture GET /api/v2/pictures/person-{id} + crates/wms-http/tests/pictures.rs: a_persons_photo_is_fetched_once_and_served_by_their_number",
+    "differs": "one picture route for every kind of picture"
   },
   "route GET /api/podcasts": {
     "covered-by": "WittyRadio source of shows (GET /podcasts, person-filtered) + tests::a_show_whose_episodes_a_person_cannot_see_stays_out_of_sight",
@@ -456,6 +584,34 @@
   "route GET /api/sdui/pages/{}/personal": {
     "covered-by": "getPagePersonal GET /api/v2/screens/{screenId}/personal?for=me (wms-core arrangements.rs) + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
   },
+  "route GET /api/shows": {
+    "covered-by": "listItems GET /api/v2/items with kind show (library, search, sort) and the browse page sources + crates/wms-http/tests/library.rs: titles_come_in_pages_without_repeats + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "shows are items; genre and network filters are the browse source's"
+  },
+  "route GET /api/shows/genres": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source genres with the shows library (crates/wms-library-screens/src/sources.rs) + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
+    "differs": "a page source instead of a list route"
+  },
+  "route GET /api/shows/networks": {
+    "planned": "library: the TV networks of the shows (the filter exists, no list is tested)",
+    "by": "RT4-048"
+  },
+  "route GET /api/shows/{}": {
+    "covered-by": "renderScreen POST /api/v2/screens/{screenId}, source episodes, with the title page's subject and seasons (crates/wms-library-screens/src/titles.rs) + crates/wms-http/tests/screens_library.rs: titles_say_what_their_page_is_about + crates/wms-http/tests/screens_library.rs: the_pages_are_filled_from_the_library",
+    "differs": "a server-drawn show page"
+  },
+  "route GET /api/shows/{}/art/{}": {
+    "planned": "library: a show's pictures, season posters and their fallbacks",
+    "by": "RT4-051"
+  },
+  "route GET /api/shows/{}/artwork": {
+    "covered-by": "listTitleArtwork GET /api/v2/meta/{target}/{id}/artwork with target show + crates/wms-http/tests/meta.rs: the_artwork_choices_ask_every_source_that_has_the_title",
+    "differs": "part of the title editor; the test asks for an item's choices"
+  },
+  "route GET /api/shows/{}/credits": {
+    "planned": "library: a show's cast with a season's guest stars; the credits source takes no season",
+    "by": "RT4-053"
+  },
   "route GET /api/tv-sets": {
     "covered-by": "WittyTV module route GET /m/wittytv/tv-sets + crates/wittytv/src/tests.rs::tv_sets_belong_to_their_owner"
   },
@@ -518,6 +674,30 @@
   "route GET /api/tv/{}/tune": {
     "covered-by": "WittyTV module route GET /m/wittytv/tv/{key}/tune + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule"
   },
+  "route GET /api/videos": {
+    "planned": "library: listing short and channel videos with their filters",
+    "by": "RT4-151"
+  },
+  "route GET /api/videos/feed": {
+    "covered-by": "listForYou GET /api/v2/libraries/{libraryId}/for-you + crates/wms-http/tests/collections.rs: the_for_you_feed_follows_likes_and_keeps_its_order",
+    "differs": "one library at a time"
+  },
+  "route GET /api/videos/tags": {
+    "planned": "library: the most used tags of the videos",
+    "by": "RT4-153"
+  },
+  "route GET /api/videos/{}": {
+    "planned": "library: a video with its creator, reactions and history",
+    "by": "RT4-154"
+  },
+  "route GET /api/videos/{}/related": {
+    "planned": "library: videos like this one",
+    "by": "RT4-156"
+  },
+  "route GET /api/views/{}/titles": {
+    "planned": "library: the titles a saved view finds",
+    "by": "LAY-169"
+  },
   "route GET /{}/{}": {
     "covered-by": "WittyTV host stream /api/streams/... (D25): the host serves HLS files for the streams the module opens + crates/wittytv/src/tests/live.rs::tune_a_library_channel_plays_its_schedule",
     "differs": "the gate is the host's"
@@ -576,13 +756,41 @@
     "covered-by": "WittyDisc: POST /sessions/{sid}/action (crates/witty-disc-routes/src/lib.rs) + WittyDisc: an_action_answers_the_new_presentation, crates/witty-disc-routes/tests/http.rs",
     "differs": "one action route for both disc kinds, answered by the module's own session"
   },
+  "route POST /api/items/{}/annotations": {
+    "planned": "readers: adding a note or highlight",
+    "by": "RT1-150"
+  },
+  "route POST /api/items/{}/download": {
+    "planned": "podcasts: keeping an episode in its library",
+    "by": "RT1-159"
+  },
   "route POST /api/items/{}/dvd": {
     "covered-by": "WittyDisc: POST /discs/{item}/sessions opens a disc session (crates/witty-disc-routes/src/lib.rs) + WittyDisc: open_answers_the_session_the_presentation_and_the_disc, crates/witty-disc-routes/tests/http.rs + WittyDisc: open_refuses_an_item_that_is_not_a_disc_or_does_not_exist, crates/witty-disc-routes/tests/http.rs",
     "differs": "the session is opened on the module that owns the disc, and the answer carries the session, the presentation, the disc's info and its stream"
   },
+  "route POST /api/items/{}/progress": {
+    "covered-by": "saveProgress PUT /api/v2/items/{itemId}/progress and setWatched POST /api/v2/items/{itemId}/watched + crates/wms-http/tests/library.rs: where_you_got_to_is_kept_for_you_alone + crates/wms-http/tests/library.rs: a_show_is_marked_watched_with_everything_in_it",
+    "differs": "watched is its own route; a disc title's place is kept by the disc module"
+  },
+  "route POST /api/libraries/{}/upload": {
+    "planned": "library: uploading into a photo or short library",
+    "by": "RT2-015"
+  },
   "route POST /api/logos/lookup": {
     "covered-by": "lookupLogos (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs only_an_administrator_adds_names_and_changes_logos",
     "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route POST /api/match/accept": {
+    "planned": "library: accepting matches for several titles at once",
+    "by": "RT2-072"
+  },
+  "route POST /api/meta/{}/{}/link": {
+    "covered-by": "attachItem PUT /api/v2/items/{itemId}/link + crates/wms-http/tests/scan.rs: copies_of_a_film_are_told_under_the_main_one_and_leave_the_lists",
+    "differs": "on the item"
+  },
+  "route POST /api/metadata/test": {
+    "planned": "library: testing a metadata service key",
+    "by": "RT2-155"
   },
   "route POST /api/podcasts": {
     "covered-by": "WittyRadio command wittyradio:feed.subscribe + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
@@ -632,11 +840,31 @@
   "route POST /api/tv/{}/leave": {
     "covered-by": "WittyTV module route POST /m/wittytv/tv/{key}/leave + crates/wittytv/src/tests/live.rs::leaving_ends_the_stream_when_the_last_viewer_goes"
   },
+  "route POST /api/views": {
+    "planned": "library: saving a filter as a view",
+    "by": "LAY-166"
+  },
+  "route PUT /api/annotations/{}": {
+    "planned": "readers: changing your highlight",
+    "by": "RT1-007"
+  },
+  "route PUT /api/browse/categories": {
+    "planned": "library: arranging a library's categories",
+    "by": "RT1-036"
+  },
   "route PUT /api/channels/{}": {
     "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id} + crates/wittytv/src/tests.rs::channel_lifecycle"
   },
   "route PUT /api/channels/{}/logo": {
     "covered-by": "WittyTV module route PUT /m/wittytv/channels/{id}/logo + crates/wittytv/src/tests.rs::logo_pictures_are_read_by_header"
+  },
+  "route PUT /api/items/{}": {
+    "covered-by": "editTitle PUT /api/v2/meta/{target}/{id} (fields and locks), with refreshTitle and the art routes + crates/wms-http/tests/meta.rs: fields_are_edited_locked_reverted_and_left_alone + crates/wms-http/tests/meta.rs: the_sources_are_searched_previewed_and_suggested",
+    "differs": "the title editor; DVD play mode and insert effect are the disc module's"
+  },
+  "route PUT /api/libraries/{}/main": {
+    "planned": "library: whether a commercials library shows on the main page",
+    "by": "RT2-009"
   },
   "route PUT /api/logos/consent": {
     "covered-by": "setLogoConsent (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs consent_gates_downloads_and_counts_are_for_administrators",
@@ -649,6 +877,10 @@
   "route PUT /api/logos/{}/upload": {
     "covered-by": "uploadLogo (api/client/logos.yaml, crates/wms-http/src/api/logos.rs, wms-pictures logos, PR #1149 lib/routes) + crates/wms-http/tests/library.rs an_uploaded_logo_is_kept_drawn_and_served",
     "differs": "same path under /api/v2; lands with PR #1149"
+  },
+  "route PUT /api/meta/show/{}/episodes": {
+    "covered-by": "remapEpisodes PUT /api/v2/meta/{target}/{id}/episodes with target show + crates/wms-http/tests/meta.rs: a_shows_episodes_are_listed_and_renumbered",
+    "differs": "answers how many files changed"
   },
   "route PUT /api/podcasts/{}": {
     "covered-by": "WittyRadio command wittyradio:feed.update + tests::following_a_show_keeps_its_episodes_and_reads_them_again_without_duplicates",
@@ -664,6 +896,14 @@
   "route PUT /api/sdui/pages/{}/personal": {
     "covered-by": "savePagePersonal PUT /api/v2/screens/{screenId}/personal?for=me, checked with witty-screens + crates/wms-http/tests/screens.rs a_page_is_arranged_for_me_and_for_everyone_and_put_back"
   },
+  "route PUT /api/shows/{}": {
+    "covered-by": "editTitle PUT /api/v2/meta/{target}/{id} with target show + crates/wms-http/tests/meta.rs: a_shows_episodes_are_listed_and_renumbered + crates/wms-http/tests/meta.rs: fields_are_edited_locked_reverted_and_left_alone",
+    "differs": "the title editor; the tests open a show's editor and edit fields on an item"
+  },
+  "route PUT /api/shows/{}/view": {
+    "planned": "library: a show's own episode layout",
+    "by": "RT4-055"
+  },
   "route PUT /api/tv-sets/order": {
     "covered-by": "WittyTV module route PUT /m/wittytv/tv-sets/order + crates/wittytv/src/tests/pages.rs::a_sets_channels_are_put_in_order"
   },
@@ -675,6 +915,14 @@
   },
   "route PUT /api/tv/settings": {
     "covered-by": "WittyTV module route PUT /m/wittytv/tv/settings + crates/wittytv/src/tests.rs::settings_read_and_change"
+  },
+  "route PUT /api/videos/{}": {
+    "planned": "library: editing a video's own details",
+    "by": "RT4-155"
+  },
+  "route PUT /api/views/{}": {
+    "planned": "library: changing a saved view",
+    "by": "RT4-160"
   },
   "setting bdjEnabled": {
     "covered-by": "WittyBluray: the bdjEnabled preference turns on a disc's Java menus, GET /bdj/status (crates/wittybluray/src/prefs.rs, routes.rs) + WittyBluray: the_java_status_is_asked_of_the_bdj_process, crates/wittybluray/tests/bdj_process.rs + WittyBluray: a_java_title_starts_follows_requests_and_gives_up, crates/witty-bluray/src/tests/session.rs",

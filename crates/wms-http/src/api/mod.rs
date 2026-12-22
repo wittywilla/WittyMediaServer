@@ -9,15 +9,18 @@ use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
+mod about;
 mod accounts;
 pub(crate) mod backup;
 mod diag;
 mod fs;
 mod items;
 mod libraries;
+mod me;
 mod modules;
 mod name;
 mod playback;
+mod providers;
 mod screens;
 mod server;
 mod settings;

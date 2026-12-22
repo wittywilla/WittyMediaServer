@@ -5,7 +5,7 @@ import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import '../../pages/settings/settings.css'
 import '../../pages/settings/menu/menu.css'
 import { t } from '../../i18n'
-import { IconActivity, IconAudio, IconFilm, IconGlobe, IconInfo, IconLeft, IconLibrary, IconPerson, IconPlug, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
+import { IconActivity, IconAudio, IconFilm, IconGlobe, IconInfo, IconLeft, IconLibrary, IconLink, IconPerson, IconPlug, IconRefresh, IconRight, IconTune, IconUsers, IconWrench } from '../../icons'
 import type { Account } from '../api/client.generated'
 import { useMe } from '../session'
 import { useTitle } from '../ui/a11y'
@@ -22,6 +22,7 @@ import { People } from './People'
 import { Quality } from './Quality'
 import { Repair } from './Repair'
 import { Reset } from './Reset'
+import { Sharing } from './Sharing'
 import { Tasks } from './Tasks'
 import { YourAccount } from './YourAccount'
 
@@ -40,6 +41,7 @@ const PAGES: Page[] = [
   { slug: 'repair', group: 'server', title: () => t('Repair'), icon: <IconWrench />, shown: admin, page: Repair },
   { slug: 'reset', group: 'server', title: () => t('Reset'), icon: <IconRefresh />, shown: admin, page: Reset },
   { slug: 'people', group: 'people', title: () => t('People'), icon: <IconUsers />, shown: looksAfter, page: People },
+  { slug: 'sharing', group: 'people', title: () => t('Share links'), icon: <IconLink />, shown: looksAfter, page: Sharing },
   { slug: 'account', group: 'people', title: () => t('Your account'), icon: <IconPerson />, shown: () => true, page: YourAccount },
   { slug: 'language', group: 'people', title: () => t('Language'), icon: <IconGlobe />, shown: () => true, page: Language },
   { slug: 'quality', group: 'people', title: () => t('Video quality'), icon: <IconFilm />, shown: () => true, page: Quality },

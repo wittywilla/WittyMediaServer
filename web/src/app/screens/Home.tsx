@@ -14,6 +14,7 @@ import { useChanges } from '../events'
 import { LibraryForm } from '../libraries'
 import { addLibrary } from '../scans'
 import { useMe, useSession } from '../session'
+import { IconPlus } from '../../icons'
 import './screens.css'
 
 const name = (me: ReturnType<typeof useMe>) => me?.displayName || me?.name || ''
@@ -90,6 +91,38 @@ export function ShufflePlace({ changed, play }: { changed: unknown; play: (item:
   return (<>
     <span ref={marker} hidden />
     {box && createPortal(<ShuffleCard play={play} />, box)}
+  </>)
+}
+
+/** For an administrator, a tile that adds a library, at the end of Home's row of libraries (where the page has one). */
+export function AddLibraryTile({ changed }: { changed: unknown }) {
+  const marker = useRef<HTMLSpanElement | null>(null)
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    let made: HTMLElement | null = null
+    // The row is drawn a little after the page arrives, or when it comes near.
+    const place = () => {
+      if (made?.isConnected) return
+      const tile = marker.current?.parentElement?.querySelector<HTMLElement>('[data-type="Card"][data-card-style="tile"][href^="/library/"]')
+      const row = tile?.closest<HTMLElement>('[role="list"]')
+      if (!row) return
+      made = document.createElement('div')
+      made.className = 'sdui-item screen-add'
+      made.setAttribute('role', 'listitem')
+      row.append(made)
+      setBox(made)
+    }
+    place()
+    const watch = new MutationObserver(place)
+    if (marker.current?.parentElement) watch.observe(marker.current.parentElement, { childList: true, subtree: true })
+    return () => { watch.disconnect(); made?.remove(); setBox(null) }
+  }, [changed])
+  return (<>
+    <span ref={marker} hidden />
+    {box && createPortal(<Link to="/settings/libraries" className="sdui-tile">
+      <span className="sdui-tile-art"><span className="sdui-noart" aria-hidden="true"><IconPlus /></span></span>
+      <span className="sdui-tile-txt"><b>{t('Add a library')}</b><span>{t('Another folder of media')}</span></span>
+    </Link>, box)}
   </>)
 }
 

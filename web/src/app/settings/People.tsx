@@ -318,6 +318,7 @@ const FEATURES: { feature: LimitFeature; title: () => string; text: () => string
   { feature: 'away', title: () => t('Away from home'), text: () => t('Use the server from outside the home network.') },
   { feature: 'editProfile', title: () => t('Change its name and picture'), text: () => t('Off, only whoever looks after it can.') },
   { feature: 'editLayout', title: () => t('Rearrange pages'), text: () => t('Change the order of rows and hide them, for itself.') },
+  { feature: 'activity', title: () => t('Own watch history'), text: () => t('See what it watched, and its year in review.') },
 ]
 
 // The kinds of title that can have an age limit of their own, as different boards rate them.
@@ -406,7 +407,8 @@ function LimitsForm({ account, guide, genres, tags: knownTags, pinSet, base, swi
     if (tagsOn && tags.length) next.blockedTags = tags; else delete next.blockedTags
     if (kept) next.keptOnDevice = true; else delete next.keptOnDevice
     if (rules && Object.keys(rules).length) next.time = rules; else delete next.time
-    if (off.size) next.off = FEATURES.map((x) => x.feature).filter((x) => off.has(x)); else delete next.off
+    // One this page has no tick for stays off.
+    if (off.size) next.off = [...off]; else delete next.off
     if (channelsLimited) next.channels = channels; else delete next.channels
     if (namesAny(exceptions.allowed)) next.allowed = exceptions.allowed; else delete next.allowed
     if (namesAny(exceptions.blocked)) next.blocked = exceptions.blocked; else delete next.blocked

@@ -6,6 +6,8 @@
 // Closing asks the view first, as Back does on a view's page; its close(result) settles openViewDialog's promise.
 // Mounted once, inside the app's frame.
 
+import type { Action } from '../modules/controls'
+import { useViewKeys, useViewTarget } from '../modules/viewTarget'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { t } from '../../i18n'
 import { toast } from '../../ui/Toast'
@@ -52,7 +54,7 @@ function ViewDialog({ open }: { open: OpenDialog }) {
     if (asking.current) return true
     asking.current = true
     const handled = await (control.current?.back() ?? Promise.resolve(false))
-    const close = !handled && await mayClose(control)
+    const close = !handled && await mayClose(control, () => finishDialog(open.id))
     asking.current = false
     if (close) finishDialog(open.id)
     return !close
@@ -64,11 +66,16 @@ function ViewDialog({ open }: { open: OpenDialog }) {
     void ask().then((kept) => { if (kept) setArmed((n) => n + 1) })
   }), [armed, ask])
 
+  // In a dialog only what the view itself says it takes is steered.
+  const [actions, setActions] = useState<Action[] | null>(null)
+  useViewTarget(actions ? module : undefined, open.view, open.params, control, () => finishDialog(open.id), actions)
+  useViewKeys(control, () => !!actions && openDialogs().at(-1)?.id === open.id)
+
   const title = view?.title || view?.name || open.view
   return (
     <Dialog title={title} onClose={() => { void ask() }} size="wide" className="view-dialog">
       {module && view
-        ? <ViewFrame module={module} view={view} params={open.params} onClose={(result) => finishDialog(open.id, result)} control={control} />
+        ? <ViewFrame module={module} view={view} params={open.params} onClose={(result) => finishDialog(open.id, result)} control={control} onControls={setActions} />
         : <Spinner />}
     </Dialog>
   )

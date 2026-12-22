@@ -61,8 +61,6 @@ export function PhotoRoute() {
   const [broken, setBroken] = useState(false)
   // Whether this profile may keep files; until the server has said so, it may not.
   const [mayKeep, setMayKeep] = useState(false)
-  // The untouched file couldn't be shown (too large for away from home, or a format this browser can't draw).
-  const [noOriginal, setNoOriginal] = useState(false)
   useEffect(() => {
     let on = true
     getMyLimits(http).then((l) => { if (on) setMayKeep(l.features.downloads === true) }, () => {})
@@ -71,7 +69,7 @@ export function PhotoRoute() {
 
   useEffect(() => {
     let on = true
-    setFailed(null); setBroken(false); setZoom(1); setNoOriginal(false)
+    setFailed(null); setBroken(false); setZoom(1)
     getItem(http, id).then(async (i) => {
       if (!on) return
       setItem(i)
@@ -111,11 +109,11 @@ export function PhotoRoute() {
     return () => window.clearTimeout(timer)
   }, [playing, here, details, after, roll, open])
 
-  // Sized for this screen; a video is shown by a frame of it. Zoomed in, a photo is the file itself where it may be kept.
+  // Sized for this screen, and the widest there is when zoomed in; a video is shown by a frame of it. Always the server's
+  // copy, never the file itself: only the copy is turned the way the photo was turned here.
   const view = (itemId: string, w = viewWidth()) => BASE + getItemImagePath(itemId, { w })
   useEffect(() => { if (after) new Image().src = view(after.id) }, [after]) // eslint-disable-line react-hooks/exhaustive-deps
-  const full = zoom > 1 && !!here && !here.runtimeMs && mayKeep && !noOriginal
-  const shot = here ? (full ? BASE + getItemOriginalPath(here.id) : view(here.id, zoom > 1 ? WIDEST : undefined)) : undefined
+  const shot = here ? view(here.id, zoom > 1 ? WIDEST : undefined) : undefined
   return (
     <Shell title={here?.title ?? t('Photo')} leave={leave} theme="night" tools={<>
       <Button variant="ghost" size="sm" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.5))}>{t('Zoom out')}</Button>
@@ -135,7 +133,7 @@ export function PhotoRoute() {
             {here.motion && zoom === 1 && !playing
               ? <video className="rd-shot" src={here.motion} muted loop playsInline controls poster={shot} aria-label={here.title} />
               : shot && !broken
-                ? <img className="rd-shot" src={shot} alt={here.title} draggable={false} style={zoom > 1 ? { inlineSize: `${zoom * 100}%`, maxInlineSize: 'none', maxBlockSize: 'none' } : undefined} onError={() => (full ? setNoOriginal(true) : setBroken(true))} />
+                ? <img className="rd-shot" src={shot} alt={here.title} draggable={false} style={zoom > 1 ? { inlineSize: `${zoom * 100}%`, maxInlineSize: 'none', maxBlockSize: 'none' } : undefined} onError={() => setBroken(true)} />
                 : <div className="rd-over" role="alert"><p>{t('This picture couldn’t be shown.')}</p></div>}
           </div>
         )}

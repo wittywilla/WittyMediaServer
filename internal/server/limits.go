@@ -15,8 +15,6 @@ const (
 	// maxJSONBody is more than any ordinary request. A dense pen stroke, the longest
 	// thing anyone saves this way, is limited to 256 KB by the library.
 	maxJSONBody = 1 << 20
-	// maxPlaylistBody is for a radio playlist pasted in by an administrator.
-	maxPlaylistBody = 4 << 20
 )
 
 // publicBodyTime is how long someone without an account has to send their request.

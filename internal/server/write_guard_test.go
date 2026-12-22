@@ -166,7 +166,6 @@ func TestMediaRoutesMayPauseForLonger(t *testing.T) {
 		"/api/items/5/motion":                 mediaStall,
 		"/api/share/abc/file/5":               mediaStall,
 		"/api/share/abc/original/5":           mediaStall,
-		"/api/radio/5/stream":                 mediaStall,
 		"/api/items/5":                        writeStall,
 		"/api/items/5/poster":                 writeStall,
 		"/api/items/x/file":                   writeStall,

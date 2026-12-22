@@ -127,12 +127,4 @@ func TestJSONBodiesAreLimited(t *testing.T) {
 	if w := ts.do(t, "POST", "/api/collections/preview", tok, padded(512<<10)); w.Code == 400 {
 		t.Errorf("within it: %d %s", w.Code, w.Body)
 	}
-	// The one route where a long body is the point, for an administrator.
-	r := httptest.NewRequest("POST", "/", strings.NewReader("{"+strings.Repeat(" ", 2<<20)+`"playlist":"x"}`))
-	var b struct {
-		Playlist string `json:"playlist"`
-	}
-	if err := readJSONUpTo(r, &b, maxPlaylistBody); err != nil || b.Playlist != "x" {
-		t.Errorf("%v %+v", err, b)
-	}
 }

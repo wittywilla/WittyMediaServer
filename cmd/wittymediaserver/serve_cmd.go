@@ -435,25 +435,6 @@ func cmdServe(args []string) int {
 		}
 	}
 
-	// Check podcast feeds for new episodes.
-	logging.Loop("podcast refresh", func() {
-		time.Sleep(time.Minute)
-		for {
-			scanner.RefreshPodcasts(pace.Background(context.Background()))
-			time.Sleep(2 * time.Hour)
-		}
-	}, "cat", "library")
-
-	// Radio: details from the directory, and station checks if turned on. Each step
-	// has its own limits, and does nothing for a server with no stations.
-	go func() {
-		time.Sleep(10 * time.Minute)
-		for {
-			scanner.RefreshRadio(pace.Background(context.Background()))
-			time.Sleep(6 * time.Hour)
-		}
-	}()
-
 	// Rescan libraries periodically.
 	logging.Loop("periodic library scan", func() {
 		for range time.Tick(6 * time.Hour) {

@@ -235,42 +235,6 @@ func TestImageType(t *testing.T) {
 	}
 }
 
-// A podcast feed decides what its enclosure address serves. A web page there
-// must not run on this server's site when someone opens the stream's address.
-func TestEpisodeProxyNeverServesPages(t *testing.T) {
-	ts := newTestServer(t)
-	_, tok := ts.user(t, "admin", "adult", true, "")
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte("<script>alert(document.domain)</script>"))
-	}))
-	defer upstream.Close()
-	old := library.SafeClient
-	library.SafeClient = upstream.Client() // the real one refuses this machine
-	defer func() { library.SafeClient = old }()
-	lib := ts.library(t, "podcasts")
-	it := ts.item(t, &library.Item{LibraryID: lib, Kind: "audio", Path: upstream.URL + "/ep.mp3", Provider: "podcast"})
-	w := ts.do(t, "GET", fmt.Sprintf("/api/items/%d/stream", it.ID), tok, nil)
-	if w.Code != 200 {
-		t.Fatalf("status %d", w.Code)
-	}
-	if ct := w.Header().Get("Content-Type"); strings.Contains(ct, "html") {
-		t.Errorf("served a feed's page as %q", ct)
-	}
-	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") {
-		t.Errorf("no sandbox on a proxied stream: %q", csp)
-	}
-}
-
-func TestEpisodeType(t *testing.T) {
-	for in, want := range map[string]string{"audio/mpeg": "audio/mpeg", "video/mp4; x=1": "video/mp4", "application/ogg": "application/ogg", "text/html": "application/octet-stream",
-		"image/svg+xml": "application/octet-stream", "": "application/octet-stream", "application/xhtml+xml": "application/octet-stream"} {
-		if got := episodeType(in); got != want {
-			t.Errorf("%q: got %q, want %q", in, got, want)
-		}
-	}
-}
-
 // A library file's type comes from its extension, never from its contents.
 func TestFileNeverSniffedAsPage(t *testing.T) {
 	ts := newTestServer(t)
@@ -368,30 +332,6 @@ func TestServerPathsHiddenFromOtherAccounts(t *testing.T) {
 	}
 }
 
-// A private podcast feed's address is a password.
-func TestPodcastAddressesHidden(t *testing.T) {
-	ts := newTestServer(t)
-	ctx := context.Background()
-	lib := ts.library(t, "podcasts")
-	other := ts.library(t, "podcasts")
-	if _, err := ts.DB.ExecContext(ctx, `INSERT INTO podcasts(library_id, url, title, created_at) VALUES(?,?,?,1),(?,?,?,1)`, lib, "https://feeds.test/private?key=SECRET", "Show", other, "https://x.test/f", "Other"); err != nil {
-		t.Fatal(err)
-	}
-	_, adult := ts.user(t, "adult", "adult", false, "")
-	if w := ts.do(t, "GET", "/api/podcasts", adult, nil); strings.Contains(w.Body.String(), "SECRET") {
-		t.Errorf("feed address shown: %s", w.Body)
-	}
-	limited := fmt.Sprintf(`{"maxAge":-1,"allowUnrated":true,"libraries":[%d]}`, lib)
-	_, u := ts.user(t, "limited", "adult", false, limited)
-	if w := ts.do(t, "GET", "/api/podcasts", u, nil); strings.Contains(w.Body.String(), "Other") {
-		t.Errorf("a podcast from a library this account can't open: %s", w.Body)
-	}
-	_, admin := ts.user(t, "admin", "adult", true, "")
-	if w := ts.do(t, "GET", "/api/podcasts", admin, nil); !strings.Contains(w.Body.String(), "SECRET") {
-		t.Errorf("the admin manages feeds: %s", w.Body)
-	}
-}
-
 // A limited adult who could create Kids profiles could give one no limits and
 // sign in as it.
 func TestLimitedAdultCantMakeUnlimitedProfiles(t *testing.T) {
@@ -422,7 +362,6 @@ func TestAdminRoutes(t *testing.T) {
 		{"POST", "/api/libraries"}, {"PUT", "/api/libraries/1"}, {"DELETE", "/api/libraries/1"}, {"POST", "/api/libraries/1/scan"},
 		{"PUT", "/api/items/1"}, {"GET", "/api/items/1/artwork"}, {"GET", "/api/artwork/preview?src=x.png"},
 		{"POST", "/api/themes"}, {"DELETE", "/api/themes/x"}, {"PUT", "/api/shows/1"}, {"PUT", "/api/shows/1/view"}, {"GET", "/api/shows/1/artwork"},
-		{"GET", "/api/podcasts/search?q=ab"}, {"POST", "/api/podcasts"}, {"PUT", "/api/podcasts/1"}, {"POST", "/api/podcasts/1/refresh"}, {"DELETE", "/api/podcasts/1"}, {"POST", "/api/items/1/download"},
 		{"GET", "/api/settings"}, {"PUT", "/api/settings"}, {"PUT", "/api/branding/logo"}, {"DELETE", "/api/branding/logo"}, {"GET", "/api/system"},
 		{"GET", "/api/fs?path=/"}, {"POST", "/api/fs/pick"}, {"POST", "/api/metadata/test"}, {"GET", "/api/agents"}, {"PUT", "/api/agents"}, {"POST", "/api/agents/test"},
 		{"GET", "/api/logs"}, {"PUT", "/api/logs"}, {"GET", "/api/logs/files/wms-x.log"}, {"POST", "/api/logs/open"}, {"GET", "/api/update"}, {"POST", "/api/update/check"}, {"POST", "/api/update/apply"}, {"GET", "/api/logs/entries"}, {"GET", "/api/logs/summary"}, {"GET", "/api/logs/crashes"}, {"GET", "/api/logs/crashes/x"}, {"POST", "/api/logs/crashes/x/seen"}, {"DELETE", "/api/logs/crashes/x"}, {"GET", "/api/logs/bundle"}, {"GET", "/api/logs/bundle/preview"},

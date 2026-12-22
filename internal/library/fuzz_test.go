@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
-	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -39,21 +38,8 @@ func FuzzNames(f *testing.F) {
 			plain(s)
 			naturalLess(s, "a10b")
 		})
-		for name, out := range map[string]string{"SafeFileName": SafeFileName(s), "safeName": safeName(s)} {
-			if out != "" && !filepath.IsLocal(out) {
-				t.Fatalf("%s(%q) = %q: not a plain name", name, s, out)
-			}
-		}
-	})
-}
-
-func FuzzParseDuration(f *testing.F) {
-	for _, s := range []string{"1:02:03", "Inf", "NaN", "1e308:1e308:1e308", "-5", "99999999999999999999", ""} {
-		f.Add(s)
-	}
-	f.Fuzz(func(t *testing.T, s string) {
-		if d := parseDuration(s); math.IsNaN(d) || math.IsInf(d, 0) || d < 0 {
-			t.Fatalf("parseDuration(%q) = %v", s, d)
+		if out := SafeFileName(s); out != "" && !filepath.IsLocal(out) {
+			t.Fatalf("SafeFileName(%q) = %q: not a plain name", s, out)
 		}
 	})
 }

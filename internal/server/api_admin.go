@@ -37,7 +37,7 @@ var settingKeys = []string{"tmdbKey", "tvdbKey", "tvdbPin", "guideKey", "maxHeig
 	"hwEncoders", "gpuPathsOff", "directPlay", "qualityMode", "qualityProfile", "x264Preset", "crf", "maxBitrate", "audioBitrate",
 	"ffmpegVideoArgs", "ffmpegOutputArgs", "timeZone", "theme", "brandName", "brandColouring", "brandSpans", "brandMark", "maxSpeed",
 	"loginStyle", "profilesRemote", "setupDone", "kidsManagedBy", "tvmaze", "wikidata", "musicbrainz", "animeIn", "animeTitles",
-	"libraryGrouping", "updateCheck", "moduleUpdateCheck", "moduleAutoInstall", "uploads", "uploadMaxMb", "uploadAccountMb", "shareLinks", "lanDiscovery", "radioDirectory", "radioChecks",
+	"libraryGrouping", "updateCheck", "moduleUpdateCheck", "moduleAutoInstall", "uploads", "uploadMaxMb", "uploadAccountMb", "shareLinks", "lanDiscovery",
 	"legalOwnerNotice", "legalOwnerContact", "noPoster", "pairRequirePin", "ratingCountry"}
 
 // settingDefaults are returned when a key has never been saved.
@@ -59,10 +59,6 @@ var settingDefaults = map[string]string{"saveMetadata": "1", "saveWittyinfo": "1
 	"uploads": "1", "uploadMaxMb": "4096", "uploadAccountMb": "102400", "shareLinks": "1",
 	// lanDiscovery: apps on the home network can find this server.
 	"lanDiscovery": "1",
-	// radioDirectory: search the free station directory, and refresh details of
-	// stations that came from it. radioChecks: try stations in the background, which
-	// contacts them when nobody is listening, so it's off unless the owner wants it.
-	"radioDirectory": "1", "radioChecks": "0",
 	// ratingCountry: whose certificates titles keep, and how letters such as "M" are read.
 	"ratingCountry": "US"}
 

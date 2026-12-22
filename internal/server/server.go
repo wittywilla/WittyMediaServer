@@ -125,7 +125,6 @@ type Server struct {
 		m map[string]*ffmpeg.Probe
 	}
 	stream      streamTokens
-	radio       radioLive
 	pair        pairings
 	connect     connectOffers       // a code and a link for one device: api_connect.go
 	introJob    introJob            // finding intros by ear: one run at a time
@@ -158,8 +157,7 @@ type Server struct {
 	moduleFitForTest moduleFit
 	setupCode        string
 	setupCodeOnce    sync.Once
-	audioSlots       chan struct{}  // audio transcodes running at once
-	radioChecks      sync.WaitGroup // "check every station" runs on its own
+	audioSlots       chan struct{} // audio transcodes running at once
 	diagOnce         sync.Once
 	diag             *diagnose.Manager // WittyDiagnoser, started when first wanted
 	logoOnce         sync.Once
@@ -447,13 +445,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("GET /api/music/links/{id}", a(s.handleMusicLinks))
 	m.Handle("GET /api/music/videos", a(s.handleMusicVideos))
 	m.Handle("GET /api/music/links/{id}/candidates", s.requireAdmin(s.handleMusicLinkCandidates))
-	m.Handle("GET /api/podcasts", a(s.handlePodcasts))
-	m.Handle("GET /api/podcasts/search", s.requireAdmin(s.handlePodcastSearch))
-	m.Handle("POST /api/podcasts", s.requireAdmin(s.handleSubscribe))
-	m.Handle("PUT /api/podcasts/{id}", s.requireAdmin(s.handleUpdatePodcast))
-	m.Handle("POST /api/podcasts/{id}/refresh", s.requireAdmin(s.handleRefreshPodcast))
-	m.Handle("DELETE /api/podcasts/{id}", s.requireAdmin(s.handleUnsubscribe))
-	m.Handle("POST /api/items/{id}/download", s.requireAdmin(s.handleDownloadEpisode))
 	m.Handle("GET /api/hls/{id}/master.m3u8", a(s.handleHLSMaster))
 	m.Handle("GET /api/hls/{id}/subs/{file}", a(s.handleHLSSubtitle))
 	m.Handle("GET /api/hls/{id}/playlist.m3u8", a(s.handleHLSPlaylist))
@@ -599,22 +590,6 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("DELETE /api/collections/{id}", a(s.handleDeleteCollection))
 	m.Handle("POST /api/collections/{id}/items", a(s.handleCollectionAdd))
 	m.Handle("DELETE /api/collections/{id}/items", a(s.handleCollectionRemove))
-
-	// Internet radio
-	m.Handle("GET /api/radio", a(s.handleRadioList))
-	m.Handle("POST /api/radio", s.requireAdmin(s.handleRadioAdd))
-	m.Handle("POST /api/radio/import", s.requireAdmin(s.handleRadioImport))
-	m.Handle("POST /api/radio/check", s.requireAdmin(s.handleRadioCheckAll))
-	m.Handle("GET /api/radio/directory/search", s.requireAdmin(s.handleRadioDirectorySearch))
-	m.Handle("GET /api/radio/directory/browse", s.requireAdmin(s.handleRadioDirectoryBrowse))
-	m.Handle("POST /api/radio/directory/add", s.requireAdmin(s.handleRadioDirectoryAdd))
-	m.Handle("GET /api/radio/{id}", a(s.handleRadioGet))
-	m.Handle("DELETE /api/radio/{id}", s.requireAdmin(s.handleRadioRemove))
-	m.Handle("GET /api/radio/{id}/now", a(s.handleRadioNow))
-	m.Handle("POST /api/radio/{id}/check", s.requireAdmin(s.handleRadioCheck))
-	m.Handle("POST /api/radio/{id}/lookup", s.requireAdmin(s.handleRadioLookup))
-	m.Handle("GET /api/radio/{id}/stream", a(s.handleRadioStream))
-	m.Handle("GET /api/radio/{id}/hls", a(s.handleRadioHLS))
 
 	// Year in review and recommendations, from this account's own record
 	m.Handle("GET /api/me/review", a(s.handleReview))
@@ -849,8 +824,7 @@ func redactQuery(q string) string {
 	if err != nil {
 		return "(unreadable)"
 	}
-	// u: a part of a radio station. Sealed, but long, and of no use to anyone reading.
-	// The rest are what the log's own net calls secret (logging.Redact), which looks for them
+	// These are what the log's own net calls secret (logging.Redact), which looks for them
 	// after a "?" or "&": a query by itself has neither before its first name, so a pairing's
 	// check (k) or a watch party's seat (member) standing first went into the log as it was.
 	changed := false
@@ -867,7 +841,7 @@ func redactQuery(q string) string {
 }
 
 // secretQueryNames are the query parameters that sign someone in, seat them or prove something.
-var secretQueryNames = []string{"token", "st", "u", "k", "member", "code", "sid", "session", "sign", "hash", "ticket", "key", "secret", "password", "pin", "otp"}
+var secretQueryNames = []string{"token", "st", "k", "member", "code", "sid", "session", "sign", "hash", "ticket", "key", "secret", "password", "pin", "otp"}
 
 // headers sets the browser protections every response gets: no MIME
 // sniffing, no framing by other sites (clickjacking), no full URLs in
@@ -901,7 +875,7 @@ func (s *Server) headers(next http.Handler) http.Handler {
 // turns HTTPS off again should not be locked out of their own server for long.
 const hsts = "max-age=604800"
 
-// appCSP: the web UI's own scripts only; artwork and podcast images may come
+// appCSP: the web UI's own scripts only; artwork may come
 // from the internet, media and workers from blobs (HLS, PDF).
 const appCSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https:; " +
 	"media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self' data:; frame-src 'self'; " +

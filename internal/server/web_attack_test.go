@@ -6,7 +6,6 @@ package server
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -68,31 +67,6 @@ func TestBookFileIsNeverAScript(t *testing.T) {
 	ts.serveArchiveFile(w, zr, "chapter.xhtml")
 	if ct := w.Header().Get("Content-Type"); ct != "application/xhtml+xml" {
 		t.Errorf("a chapter went out as %q", ct)
-	}
-}
-
-func TestStationCantServeAScript(t *testing.T) {
-	ts := newTestServer(t)
-	_, tok := ts.user(t, "owner", "adult", true, "")
-	station := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/javascript")
-		fmt.Fprint(w, "alert(1)")
-	}))
-	defer station.Close()
-	real := library.SafeClient
-	library.SafeClient = station.Client()
-	defer func() { library.SafeClient = real }()
-	lib := ts.library(t, "radio")
-	it, err := ts.Store.AddRadioStation(context.Background(), lib, library.RadioStation{Name: "x", URL: station.URL + "/s"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := ts.do(t, "GET", fmt.Sprintf("/api/radio/%d/stream", it.ID), tok, nil)
-	if w.Code == 200 && strings.Contains(w.Header().Get("Content-Type"), "javascript") {
-		t.Errorf("relayed as %q", w.Header().Get("Content-Type"))
-	}
-	if w.Code != 200 {
-		t.Logf("refused: %d", w.Code)
 	}
 }
 

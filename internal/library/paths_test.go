@@ -198,24 +198,6 @@ func TestSidecarArtIsContained(t *testing.T) {
 	}
 }
 
-func TestSafeName(t *testing.T) {
-	for in, bad := range map[string][]string{`../../etc/x`: {"/"}, `a\b`: {`\`}, "CON": nil, "nul": nil, "x:y": {":"}, "..": {".."}} {
-		got := safeName(in)
-		for _, b := range bad {
-			if strings.Contains(got, b) {
-				t.Errorf("safeName(%q) = %q", in, got)
-			}
-		}
-		if !filepath.IsLocal(got) {
-			t.Errorf("safeName(%q) = %q is not a plain name", in, got)
-		}
-		switch strings.ToUpper(got) {
-		case "CON", "NUL", "AUX", "PRN":
-			t.Errorf("safeName(%q) = %q is a reserved device name", in, got)
-		}
-	}
-}
-
 // junction makes a link to a folder that any account can make on Windows, and a symbolic link
 // elsewhere.
 func junction(t *testing.T, target, link string) {

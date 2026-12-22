@@ -248,30 +248,3 @@ func TestAccountManagementLimits(t *testing.T) {
 		t.Fatalf("the administrator changed: %+v %v", u, err)
 	}
 }
-
-// A podcast host decides what comes back. Whatever it says, it must not run
-// as a page on this site.
-func TestPodcastProxyServesOnlySound(t *testing.T) {
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", r.URL.Query().Get("type"))
-		_, _ = w.Write([]byte("<script>alert(document.domain)</script>"))
-	}))
-	defer remote.Close()
-	saved := library.SafeClient
-	library.SafeClient = remote.Client() // the test server is on this machine, which the real client refuses
-	defer func() { library.SafeClient = saved }()
-	var s Server
-	for typ, want := range map[string]string{"text/html": "application/octet-stream", "image/svg+xml": "application/octet-stream", "audio/mpeg": "audio/mpeg", "": "application/octet-stream"} {
-		w := httptest.NewRecorder()
-		h := s.headers(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s.proxyEpisode(w, r, &library.Item{Path: remote.URL + "/ep?type=" + typ})
-		}))
-		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/items/1/stream", nil))
-		if got := w.Header().Get("Content-Type"); got != want {
-			t.Errorf("%q came back as %q", typ, got)
-		}
-		if w.Header().Get("Content-Security-Policy") != apiCSP {
-			t.Errorf("%q: no policy", typ)
-		}
-	}
-}

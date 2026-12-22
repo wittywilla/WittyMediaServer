@@ -237,13 +237,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `PUT /api/music/links` | Admin | limits. Both ends seen by the admin: a song of a music library and a video of a music video library. Offset up to ten minutes |
 | `DELETE /api/music/links` | Admin | limits. Both ends seen by the admin: a song of a music library and a video of a music video library |
 | `POST /api/music/links/match` | Admin | One round at a time |
-| `GET /api/podcasts` | Signed-in | Library within the account's allowed libraries. Feed addresses for admins only |
-| `GET /api/podcasts/search` | Admin | Query length |
-| `POST /api/podcasts` | Admin | A podcasts library. Feed address checked by the scanner |
-| `PUT /api/podcasts/{id}` | Admin | Podcast exists. Count held to 0 to 50 |
-| `POST /api/podcasts/{id}/refresh` | Admin | Podcast exists |
-| `DELETE /api/podcasts/{id}` | Admin | Podcast exists |
-| `POST /api/items/{id}/download` | Admin | Audio item |
 | `GET /api/hls/{id}/master.m3u8` | Signed-in; ticket; address token | Stream exists, and for a ticket is of the ticket's item. An account with limits is checked against what it plays |
 | `GET /api/hls/{id}/subs/{file}` | Signed-in; ticket; address token | Stream exists, and for a ticket is of the ticket's item. Name is 'n.m3u8' or 'n.vtt' and the track exists. An account with limits is checked against what it plays |
 | `GET /api/hls/{id}/playlist.m3u8` | Signed-in; ticket; address token | Stream exists, and for a ticket is of the ticket's item. An account with limits is checked against what it plays |
@@ -447,20 +440,6 @@ Every `/api/...` route is also served as `/api/v1/...`. `HEAD` is served whereve
 | `DELETE /api/collections/{id}` | Signed-in | Collection's owner or an admin. Not a system list |
 | `POST /api/collections/{id}/items` | Signed-in | Collection's owner or an admin. Not a smart list. limits on each title. 1 to 2000 |
 | `DELETE /api/collections/{id}/items` | Signed-in | Collection's owner or an admin. 1 to 2000 |
-| `GET /api/radio` | Signed-in | A radio library the account may open. limits. Stream addresses for admins only |
-| `POST /api/radio` | Admin | A radio library. Station fields |
-| `POST /api/radio/import` | Admin | A radio library. Playlist parsed |
-| `POST /api/radio/check` | Admin | A radio library |
-| `GET /api/radio/directory/search` | Admin | Directory turned on |
-| `GET /api/radio/directory/browse` | Admin | Directory turned on |
-| `POST /api/radio/directory/add` | Admin | Directory turned on. A radio library |
-| `GET /api/radio/{id}` | Signed-in | limits. A station. Stream address for admins only |
-| `DELETE /api/radio/{id}` | Admin | Numeric id |
-| `GET /api/radio/{id}/now` | Signed-in | limits. A station |
-| `POST /api/radio/{id}/check` | Admin | A station |
-| `POST /api/radio/{id}/lookup` | Admin | Directory turned on. A station |
-| `GET /api/radio/{id}/stream` | Signed-in; ticket; address token | limits. A station with a valid address. Limits on streams at once. Type checked. Internet-only client |
-| `GET /api/radio/{id}/hls` | Signed-in; ticket; address token | limits. A station. Address sealed by this server for this station. Type checked. Internet-only client |
 | `GET /api/me/review` | Signed-in | own. Year from 2000 to 3000 |
 | `DELETE /api/me/history` | Signed-in | own |
 | `GET /api/me/recommended` | Signed-in | own record. limits. Count up to 50 |

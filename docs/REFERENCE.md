@@ -227,7 +227,7 @@ Media addresses that a page can't add headers to, such as images and video, take
 | Video | `GET /items/{id}/play?audio=&subtitle=&maxHeight=&transcode=1`, `GET /items/{id}/file`, `GET /hls/{id}/playlist.m3u8`, `.../seg/{n}.ts`, `DELETE /hls/{id}` |
 | Discs (DVD and Blu-ray) | `POST /items/{id}/dvd` `{mode, ttn, chapter}` gives `{sessionId, presentation}`. `GET/DELETE /dvd/{sid}`, `POST /dvd/{sid}/action`, `GET /dvd/{sid}/subs`, `.../sub/{name}`, `.../menu/{serial}/overlay.png`, `.../highlight/{n}`, `.../still/{name}`. Blu-ray sessions start with `bd` |
 | TV | `GET /shows`, `GET/PUT /shows/{id}`, `PUT /shows/{id}/view`, `GET /shows/networks`, `GET /shows/genres`, `GET /shows/{id}/art/{kind}` |
-| Music and podcasts | `GET /music/albums`, `.../artists`, `.../tracks`, `GET /items/{id}/stream`, `GET/POST /podcasts`, `PUT/DELETE /podcasts/{id}`, `POST /podcasts/{id}/refresh`, `POST /items/{id}/download` |
+| Music | `GET /music/albums`, `.../artists`, `.../tracks`, `GET /items/{id}/stream` |
 | Books | `GET /items/{id}/book`, `.../page/{n}` (comics), `.../epub/{file}`, `.../search?q=`, `GET/POST /items/{id}/annotations`, `PUT/DELETE /annotations/{aid}`, `GET /dictionary?word=` |
 | Metadata agents | `GET/PUT /agents`, `POST /agents/test`, `POST /metadata/test` |
 | Administration | `GET/PUT /settings`, `GET /system`, `GET/POST /users`, `DELETE /users/{id}`, `PUT /users/{id}/access`, `PUT /users/{id}/password`, `GET /fs?path=`, `GET/PUT /logs`, `GET /logs/entries`, `GET /logs/bundle` |

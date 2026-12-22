@@ -382,34 +382,6 @@ func numberedName(stem, ext, dir string, f **os.File, path *string, open func(tr
 	return fs.ErrExist
 }
 
-// moveInLibrary moves a file within root to path, or to path with a number added when something
-// has that name, and says where it went.
-func moveInLibrary(root, from, path string) (string, error) {
-	ext := filepath.Ext(path)
-	stem := strings.TrimSuffix(path, ext)
-	final := path
-	err := inRoot(root, path, func(r *os.Root, rel string) error {
-		src, err := filepath.Rel(root, from)
-		if err != nil {
-			return err
-		}
-		relStem := strings.TrimSuffix(rel, ext)
-		dst := rel
-		for i := 2; ; i++ {
-			if _, err := r.Lstat(dst); err != nil {
-				break
-			}
-			dst = relStem + " (" + strconv.Itoa(i) + ")" + ext
-			final = stem + " (" + strconv.Itoa(i) + ")" + ext
-		}
-		return r.Rename(src, dst)
-	}, func() error {
-		final = freeName(path)
-		return os.Rename(from, final)
-	})
-	return final, err
-}
-
 // How much of a file beside the media is read. Real ones are kilobytes.
 const (
 	maxNFO     = 4 << 20

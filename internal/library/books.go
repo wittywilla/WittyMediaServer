@@ -1111,3 +1111,12 @@ func (s *Store) ArchivePages(ctx context.Context, p string) ([]string, error) {
 	}
 	return pages, nil
 }
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if strings.TrimSpace(s) != "" {
+			return s
+		}
+	}
+	return ""
+}

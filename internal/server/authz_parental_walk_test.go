@@ -42,7 +42,7 @@ var idSpaces = map[string]string{
 	"/api/p2p/devices/{id}":      "other", // a device's key
 	"/api/me/notifications/{id}": "other", // one of the profile's own notifications
 	"/api/sdui/tv-summary/{id}":  "other", // a TV card's summary (libraries, channels): counts, never a title
-	"/api/items/{id}":            "item", "/api/media/{id}": "item", "/api/games/{id}": "item", "/api/radio/{id}": "item",
+	"/api/items/{id}":            "item", "/api/media/{id}": "item", "/api/games/{id}": "item",
 	"/api/videos/{id}": "item", "/api/photos/{id}": "item", "/api/music/extras/{id}": "item", "/api/music/loudness/{id}": "item",
 	"/api/music/links/{id}": "item", "/api/music/lyrics/{id}": "item", "/api/music/radio/{id}": "item",
 	"/api/shows/{id}": "show",
@@ -498,7 +498,7 @@ func TestLimitedProfilesNeverSeeHiddenTitles(t *testing.T) {
 		}
 	}
 	for _, must := range []string{"GET /api/items", "GET /api/items/{id}", "GET /api/items/{id}/file", "GET /api/home", "GET /api/shows", "GET /api/shows/{id}", "GET /api/genres",
-		"GET /api/collections/{id}", "GET /api/browse", "GET /api/music/artists", "GET /api/music/albums", "GET /api/radio", "GET /api/creators",
+		"GET /api/collections/{id}", "GET /api/browse", "GET /api/music/artists", "GET /api/music/albums", "GET /api/creators",
 		"GET /api/videos", "GET /api/items/{id}/comments", "GET /api/brands", "GET /api/me/review", "GET /api/me/recommended", "GET /api/music/home",
 		"GET /api/sdui/pages/{page}", "GET /api/sdui/topshelf", "GET /api/remote-control/devices"} {
 		if !found[must] {

@@ -6,11 +6,10 @@ import { t } from '../../i18n'
 import { IconClose } from '../../icons'
 import { Button, IconButton } from '../../ui/Button'
 import { safeLink } from '../../safeLink'
-import { getItem, getLyrics, getSongExtra, getSongExtraPath, listSongExtras, type Lyrics, type MusicExtra } from '../api/client.generated'
+import { getItem, getLyrics, getSongExtra, getSongExtraPath, listAlbumExtras, listSongExtras, type AlbumExtra, type Lyrics, type MusicExtra } from '../api/client.generated'
 import { BASE, type Http } from '../api/http'
 import { Spinner } from '../ui/parts'
 import { why } from '../words'
-import { albumExtras, type AlbumExtra } from './coming'
 
 export function ReadPanel({ http, songId, close }: { http: Http; songId: string; close: () => void }) {
   const [files, setFiles] = useState<MusicExtra[] | null>(null)
@@ -21,9 +20,7 @@ export function ReadPanel({ http, songId, close }: { http: Http; songId: string;
   useEffect(() => { listSongExtras(http, songId).then((l) => setFiles(l.files), setFailed) }, [http, songId])
   useEffect(() => { getLyrics(http, songId).then(setWords, () => {}) }, [http, songId])
   useEffect(() => {
-    const list = albumExtras
-    if (!list) return
-    getItem(http, songId).then((i) => (i.parentId ? list(http, i.parentId) : { files: [] })).then((l) => setAlbum(l.files), () => {})
+    getItem(http, songId).then((i) => (i.parentId ? listAlbumExtras(http, i.parentId) : { files: [] })).then((l) => setAlbum(l.files), () => {})
   }, [http, songId])
   // What the album's own list adds to the song's: pictures, and anything it alone knows of.
   const more = album.filter((a) => !files?.some((f) => f.name === a.name))

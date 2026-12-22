@@ -31,3 +31,22 @@ export const plainId = (id: string | undefined): string => {
 
 /** A link the server passed on from elsewhere is followed only when it is a web address. */
 export const webAddress = (url: string | undefined): string => (url && /^https?:\/\//i.test(url) ? url : '')
+
+type Described = { kind: string; tmdbId?: string; serviceIds?: { service: string; id: string }[]; describedBy?: { provider: string } }
+
+/** The provider's page a credit links to: the title's own where its id there is known, else the provider's front page. A provider of one's own has none. */
+export function creditUrl(item: Described): string {
+  const provider = item.describedBy?.provider ?? ''
+  // An episode's or a season's ids are not its show's, whose provider it is.
+  const whole = item.kind === 'movie' || item.kind === 'show'
+  const found = whole ? (provider === 'tmdb' ? item.tmdbId : item.serviceIds?.find((s) => s.service === provider)?.id) : undefined
+  const id = found ? encodeURIComponent(found) : ''
+  switch (provider) {
+    case 'tmdb': return 'https://www.themoviedb.org' + (id ? (item.kind === 'show' ? '/tv/' : '/movie/') + id : '')
+    case 'tvdb': return 'https://thetvdb.com'
+    case 'tvmaze': return 'https://www.tvmaze.com' + (id && item.kind === 'show' ? '/shows/' + id : '')
+    case 'anilist': return 'https://anilist.co' + (id ? '/anime/' + id : '')
+    case 'wikidata': return 'https://www.wikidata.org' + (id ? '/wiki/' + id : '')
+    default: return ''
+  }
+}

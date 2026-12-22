@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 // At the end of a title's page: how one show's episodes are listed, where a title can be watched, and its small print
-// (the disc it comes off; for administrators its file, its network and the source its details are from).
+// (the disc it comes off, a show's network, who its details are from; for administrators its file).
 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -10,9 +10,10 @@ import { bump } from '../../sdui/client'
 import { onEpisodeViewChosen } from '../../sdui/extras/episodeView'
 import { Button } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
-import { getShowEpisodeLayout, getTitleEditor, getWatchOffers, resetShowEpisodeLayout, setShowEpisodeLayout, type Item, type ShowEpisodeLayout, type TitleEditor, type WatchKind, type WatchOffers } from '../api/client.generated'
+import { getShowEpisodeLayout, getWatchOffers, resetShowEpisodeLayout, setShowEpisodeLayout, type Item, type ShowEpisodeLayout, type WatchKind, type WatchOffers } from '../api/client.generated'
 import { useMe, useSession } from '../session'
 import { why } from '../words'
+import Credit from './Credit'
 import { plainId, webAddress } from './title'
 import './screens.css'
 
@@ -34,17 +35,13 @@ export default function TitleFacts({ kind, id, item, libraryId }: { kind: string
   const admin = me?.role === 'admin'
   const show = kind === 'show'
   const [offers, setOffers] = useState<WatchOffers | null>(null)
-  const [editor, setEditor] = useState<TitleEditor | null>(null)
   const [layout, setLayout] = useState<ShowEpisodeLayout | null>(null)
   useEffect(() => {
-    setOffers(null); setEditor(null); setLayout(null)
+    setOffers(null); setLayout(null)
     let on = true
     if (['movie', 'disc', 'video', 'show'].includes(kind)) getWatchOffers(http, id).then((o) => { if (on) setOffers(o) }, () => {})
-    // The editor and a show's layout are administrators' routes: nobody else asks.
-    if (admin) {
-      getTitleEditor(http, show ? 'show' : 'item', id).then((e) => { if (on) setEditor(e) }, () => {})
-      if (show) getShowEpisodeLayout(http, id).then((l) => { if (on) setLayout(l) }, () => {})
-    }
+    // A show's layout is an administrators' route: nobody else asks.
+    if (admin && show) getShowEpisodeLayout(http, id).then((l) => { if (on) setLayout(l) }, () => {})
     return () => { on = false }
   }, [http, id, kind, admin, show])
 
@@ -66,9 +63,9 @@ export default function TitleFacts({ kind, id, item, libraryId }: { kind: string
   }
 
   const link = webAddress(offers?.link)
-  const source = editor?.matching
-  const sourceUrl = webAddress(source?.url)
-  const network = editor?.fields.find((f) => f.name === 'network')?.value ?? ''
+  const network = item?.network ?? ''
+  // Only administrators are told where the file is.
+  const file = admin ? item?.path ?? '' : ''
   const disc = item?.source === 'disc-image' ? t('Disc image') : item?.source === 'disc-folder' ? t('Disc folder') : ''
   return (
     <div className="screen-facts">
@@ -83,14 +80,14 @@ export default function TitleFacts({ kind, id, item, libraryId }: { kind: string
           {offers.credit && <p className="muted">{offers.credit}</p>}
         </section>
       )}
-      {(disc || editor) && (
+      {(disc || network || file) && (
         <dl>
           {disc && <div><dt>{t('Source')}</dt><dd>{disc}</dd></div>}
           {network && <div><dt>{t('Network')}</dt><dd><Link to={'/brand/network/' + encodeURIComponent(network) + (libraryId ? '?library=' + encodeURIComponent(libraryId) : '')}><bdi>{network}</bdi></Link></dd></div>}
-          {editor?.file && <div><dt>{t('File')}</dt><dd><bdi dir="ltr">{editor.file}</bdi></dd></div>}
+          {file && <div><dt>{t('File')}</dt><dd><bdi dir="ltr">{file}</bdi></dd></div>}
         </dl>
       )}
-      {source?.sourceLabel && sourceUrl && <p className="muted"><a href={sourceUrl} target="_blank" rel="noopener noreferrer">{t('Details from {source}', { source: source.sourceLabel })}</a></p>}
+      {item?.describedBy && <Credit item={item} />}
     </div>
   )
 }

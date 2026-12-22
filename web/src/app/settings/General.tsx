@@ -13,6 +13,7 @@ import { focusInvalid, useReload } from '../forms'
 import { useSession } from '../session'
 import { Brand, BrandMark, LoadFailed, PageHead, Row, SaveBar, Section, Spinner } from '../ui/parts'
 import { Addresses } from './Addresses'
+import { useTvPart } from '../tv/OnAComputer'
 import { NameDialog } from './NameDialog'
 import { Port } from './Port'
 import { why } from '../words'
@@ -32,6 +33,7 @@ export function General() {
   useChanges(['server'], reload)
   const ratings = useReload(() => getRatings(http))
   const [naming, setNaming] = useState(false)
+  const nameInstead = useTvPart('appearance.brand')
   const [draft, setDraft] = useState<Settings | null>(null)
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
@@ -84,7 +86,7 @@ export function General() {
           <Row label={t('Server name')} desc={t('What everyone sees at the top of every page, in its colours, with its badge.')}>
             <span className="app-name-shown"><BrandMark server={server} /><Brand server={server} /></span>
             <Button size="sm" onClick={() => setNaming(true)}>{t('Change')}</Button>
-            {naming && <NameDialog saved={saved} close={() => setNaming(false)} />}
+            {naming && (nameInstead ? nameInstead(() => setNaming(false)) : <NameDialog saved={saved} close={() => setNaming(false)} />)}
           </Row>
           <Row label={t('Language')} desc={t('For everyone, on every device, and the sign-in page. Titles stay as your files and sources give them.')}>
             <Select aria-label={t('Language')} value={draft.uiLanguage} onChange={(e) => setDraft({ ...draft, uiLanguage: e.target.value })}

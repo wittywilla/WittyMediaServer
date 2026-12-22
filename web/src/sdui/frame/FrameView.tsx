@@ -115,7 +115,8 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
         : <button {...common} {...events} type="button" className="sdui-frame-stop" role={a.role === 'button' || a.role === 'link' ? undefined : a.role}>{under}</button>
     }
     switch (a.role) {
-      case 'navigation': return <nav {...common} aria-label={a.label || undefined}>{under}</nav>
+      // The arrows enter it on the entry the page belongs to (tv.ts). One that stands down a side is left and entered sideways.
+      case 'navigation': return <nav {...common} aria-label={a.label || undefined} data-nav-group="" data-nav-entry="[aria-current=page]" data-nav-column={a.rect.h > a.rect.w ? '' : undefined}>{under}</nav>
       case 'list': return <div {...common} role="list" aria-label={a.label || undefined}>{under.map((u, j) => <div key={j} role="listitem" style={{ display: 'contents' }}>{u}</div>)}</div>
       case 'heading 1': case 'heading 2': case 'heading 3': {
         const H = ('h' + a.role.slice(-1)) as 'h1' | 'h2' | 'h3'

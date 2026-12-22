@@ -9,6 +9,7 @@ import { LegalSettings } from '../Legal'
 import { About, General } from './General'
 import { Language } from './Language'
 import { Quality } from './Quality'
+import { TvModePage } from './TvMode'
 import { YourAccount } from './YourAccount'
 
 export type Page = {
@@ -37,6 +38,7 @@ export const PAGES: Page[] = [
   // Yours
   { slug: 'account', title: () => t('Your account'), shown: all, page: YourAccount, words: () => t('password name picture devices two-step sign in') },
   { slug: 'language', title: () => t('Language'), shown: all, page: Language, group: 'yours', icon: 'Globe' },
+  { slug: 'tv-mode', title: () => t('TV mode'), shown: all, page: TvModePage, group: 'device', icon: 'Tv', words: () => t('remote control big screen across the room') },
   { slug: 'quality', title: () => t('Video quality'), shown: all, page: Quality, words: () => t('streaming data bitrate resolution') },
   { slug: 'sharing', title: () => t('Share links'), shown: adult, page: named(() => import('./Sharing'), 'Sharing') },
   // Household

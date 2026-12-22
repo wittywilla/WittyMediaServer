@@ -1085,6 +1085,102 @@ test('a picture is shared with someone who has no account, until the link is end
   await a.told('Link ended')
   await c.go(two)
   await c.see('This link has ended, or it was never valid.')
+// A remote's keys, as a television's browser sends them.
+const KEYS = { ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Enter: 13, Escape: 27, GoBack: 461, PageUp: 33, PageDown: 34, Backspace: 8 }
+const remote = async (key) => {
+  for (const type of ['rawKeyDown', 'keyUp']) await a.page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: KEYS[key] })
+  // What the key set going (a page change, the menu drawn again) starts with the next frames.
+  await a.page.eval('new Promise((d) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(d, 60))))')
+}
+const at = (path) => a.page.until(`location.pathname === ${JSON.stringify(path)}`, 20000, `the page ${path}`)
+const inMenu = (words) => a.page.until(`(() => { const e = document.activeElement; return !!e?.closest('.sdui-frame') && (e.getAttribute('aria-label') || e.textContent).trim() === ${JSON.stringify(words)} })()`, 10000, `“${words}” in the menu to have the focus`)
+const picture = async (name) => { if (shots) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, name + '.png'), await a.page.shot()) } }
+
+test('TV mode is turned on for this device in Settings, kept, and drawn as a television', async () => {
+  await a.page.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false })
+  await a.go('/settings/tv-mode')
+  await a.press('TV mode')
+  await a.page.until(`document.documentElement.matches('.tv-mode.ten-foot')`, 10000, 'TV mode')
+  await a.go('/')
+  ok(await a.page.eval(`document.documentElement.matches('.tv-mode.ten-foot')`), 'TV mode was not kept')
+  await a.page.until(`/^tv/.test(document.querySelector('.app-framed')?.dataset.navStyle || '') && !!document.querySelector('.sdui-frame-stop')`, 40000, 'a television’s menu')
+  // Something has the focus by itself: a remote has nothing to see until then.
+  await a.page.until(`document.activeElement?.closest('main') && document.activeElement.id !== 'main'`, 20000, 'the focus on the page')
+  await picture('tv-home')
+})
+
+test('in TV mode the menu’s tabs are stepped through, and Back goes up to it, to Home, and no further', async () => {
+  await remote('GoBack')
+  await inMenu('Home')
+  await remote('PageDown'); await at('/libraries'); await inMenu('Libraries')
+  await remote('PageUp'); await at('/'); await inMenu('Home')
+  await remote('PageUp'); await at('/'); await inMenu('Home')
+  await remote('PageDown'); await at('/libraries'); await inMenu('Libraries')
+  await remote('ArrowDown')
+  await a.page.until(`!!document.activeElement?.closest('main')`, 10000, 'the focus in the tab')
+  await a.page.eval('window.wasOn = document.activeElement')
+  await remote('Escape'); await inMenu('Libraries')
+  await remote('ArrowDown')
+  ok(await a.page.eval('document.activeElement === window.wasOn'), 'coming back down did not go where the focus was left')
+  await remote('GoBack'); await inMenu('Libraries')
+  await remote('GoBack'); await at('/'); await inMenu('Home')
+  await remote('GoBack'); await at('/')
+  // A page opened from a tab goes back to it.
+  await a.go('/you')
+  await a.page.until(`document.activeElement?.textContent === 'Switch account'`, 20000, 'the focus on Switch account')
+  await picture('tv-you')
+  await a.page.eval(`[...document.querySelectorAll('.tv-you .sm-row')].find((x) => x.textContent.includes('Language')).click()`)
+  await at('/settings/language')
+  await remote('GoBack'); await at('/you')
+})
+
+test('in TV mode Search has letters a remote reaches, and searches what they write', async () => {
+  await a.go('/search')
+  await a.page.until(`document.querySelectorAll('.tvm-key').length === 39`, 40000, 'the keyboard')
+  await a.page.until(`document.activeElement?.closest('main') && document.activeElement.id !== 'main'`, 20000, 'the focus on the page')
+  for (const k of ['K', 'I', 'T', 'E', 'Space', 'F', 'Delete']) await a.page.eval(`[...document.querySelectorAll('.tvm-key')].find((x) => x.textContent === '${k}').click()`)
+  await a.page.until(`new URLSearchParams(location.search).get('q') === 'Kite'`, 10000, 'the search for “Kite”')
+  await picture('tv-search')
+  await a.page.eval(`document.querySelector('.tvm-key').focus()`)
+  await remote('Backspace'); await inMenu('Search')
+})
+
+test('in TV mode an editor is a card that says where to change it, and says what is set now', async () => {
+  await a.go('/settings/libraries')
+  await a.see('Leave TV mode to change this.')
+  ok(!await a.offers('Add library'), 'the editor is there all the same')
+  await a.page.until(`document.activeElement?.textContent === 'Leave TV mode'`, 10000, 'the focus on Leave TV mode')
+  await picture('tv-card-computer')
+  // A television has nowhere else to go: the address, and a code a phone can open.
+  await a.go('/settings/libraries?client=tv')
+  await a.see('Change this from a computer or phone.')
+  await a.page.until(`!!document.querySelector('.tvl-card .qr')`, 10000, 'the code')
+  ok((await a.page.eval(`document.querySelector('.tvl-card .tvl-address').textContent`)).endsWith('/settings/libraries'), 'the address')
+  ok(!await a.offers('Leave TV mode'), 'a television is told to leave TV mode')
+  await picture('tv-card-television')
+  await remote('GoBack')
+  // Some pages can be read, with nothing to change.
+  await a.go('/settings/people')
+  await a.see('Profiles: shown only')
+  ok(await a.page.eval(`document.querySelector('.tvl-looking').matches(':disabled') && [...document.querySelectorAll('.tvl-looking button')].every((b) => b.matches(':disabled'))`), 'something can be pressed')
+  await picture('tv-shown-only')
+  // And one part of a page that is otherwise whole.
+  await a.go('/settings/general?client=desktop')
+  await a.press('Change')
+  await a.see('Name and logo')
+  await a.press('Leave TV mode')
+  await a.page.until(`!document.documentElement.matches('.tv-mode')`, 10000, 'the normal layout')
+  await a.see('You left TV mode to change something here.')
+  await a.press('Back to TV mode')
+  await a.page.until(`document.documentElement.matches('.tv-mode')`, 10000, 'TV mode again')
+})
+
+test('the address turns TV mode off, and a page keeps no trace of it', async () => {
+  await a.go('/?tv=0')
+  await a.page.until(`!!document.querySelector('.sdui-frame-stop') && !document.documentElement.matches('.tv-mode')`, 40000, 'the normal layout')
+  await a.page.eval(`localStorage.removeItem('wms.tvclient'); sessionStorage.removeItem('wms.tvmode.return')`)
+  await a.go('/you'); await at('/settings/account')
+  await a.page.send('Emulation.clearDeviceMetricsOverride')
 })
 
 test('an address with nothing at it says so', async () => {

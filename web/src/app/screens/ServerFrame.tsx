@@ -18,6 +18,10 @@ import '../../sdui/sdui.css'
 import { useDevice } from '../../sdui/useDevice'
 import { VersionError } from '../../sdui/version'
 import { useSession } from '../session'
+import { LevelGate } from '../tv/OnAComputer'
+import { useTvKeys } from '../tv/useTvKeys'
+import { IconBack } from '../../icons'
+import { useTvMode } from '../../tvmode/mode'
 import { LoadFailed, styled } from '../ui/parts'
 import { why } from '../words'
 import { AppSduiHost } from './host'
@@ -42,6 +46,8 @@ function MenuFrame({ children }: { children: ReactNode }) {
   }, [device, tries])
   const mark = server.mark.kind !== 'image' ? server.mark.shown : ''
   const frame = useFrame(menu, undefined, loc, { name: server.name, colouring: 'auto', parts: styled(server.nameParts), mark })
+  const tv = useTvMode()
+  const { tab, back } = useTvKeys(tv, menu, frame)
   if (failed instanceof VersionError) return <UpdateScreen older={failed.older} admin={me?.role === 'admin'} />
   const [top, right, bottom, left] = frame.insets
   const run = (a: Action | null) => act(a, { go: (to) => go(to), back: () => go(-1), open: (url) => { window.open(url, '_blank', 'noopener,noreferrer') } })
@@ -49,12 +55,14 @@ function MenuFrame({ children }: { children: ReactNode }) {
   return (
     <div className="app app-framed" data-experience={menu?.shell?.experience || undefined} data-nav-style={menu?.shell?.nav || undefined}
       style={{ '--frame-top': top + 'px', '--frame-right': right + 'px', '--frame-bottom': bottom + 'px', '--frame-left': left + 'px' } as CSSProperties}>
-      <a className="skip-link" href="#main">{t('Skip to content')}</a>
+      <a className="skip-link" data-nav-skip={tv ? '' : undefined} href="#main">{t('Skip to content')}</a>
       {frame.scene && <FrameView scene={frame.scene} rightToLeft={frame.rightToLeft} onPick={(i) => run(frame.pick(i) as Action | null)} hrefOf={hrefOf} />}
+      {/* For a pointer: a remote has its own Back, and the arrows pass over this one. */}
+      {tv && !tab && <button type="button" className="tv-back" data-nav-skip="" onClick={back} aria-label={t('Back')}><IconBack /></button>}
       <div className="main">
         {failed && !menu ? <LoadFailed what={t('The menu')} why={why(failed)} retry={() => setTries((x) => x + 1)} /> : null}
         {frame.failed ? <LoadFailed what={t('The menu')} why={t('This browser couldn’t lay it out.')} retry={frame.retry} /> : null}
-        <main className="content" id="main" tabIndex={-1}>{children}</main>
+        <main className="content" id="main" tabIndex={-1}>{tv ? <LevelGate back={back}>{children}</LevelGate> : children}</main>
       </div>
     </div>
   )

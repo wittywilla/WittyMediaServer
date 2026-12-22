@@ -18,8 +18,11 @@ import { PlayerHost } from './player/PlayerHost'
 import { RemoteProvider } from './remote/RemoteProvider'
 import { NotFound, Spinner } from './ui/parts'
 import { why } from './words'
+import { useTvMode } from '../tvmode/mode'
 
 const Settings = lazy(() => import('./settings/Settings'))
+// TV mode's You tab.
+const You = lazy(() => import('./tv/You'))
 const Switch = lazy(() => import('./Switch'))
 const DiscRoute = lazy(() => import('../player/disc/DiscRoute'))
 // The guides.
@@ -75,6 +78,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   useChanges(['module'], () => forgetViews(http))
   const here = useLocation().pathname
   const go = useNavigate()
+  const tv = useTvMode()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)
@@ -94,6 +98,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
           <Suspense fallback={<Spinner />}>
             <Routes>
               <Route path="settings/*" element={<Settings />} />
+              <Route path="you" element={tv ? <You /> : <Navigate to="/settings/account" replace />} />
               <Route path="legal" element={<Navigate to="/settings/legal" replace />} />
               <Route path="help" element={<Help />} />
               <Route path="help/:guide" element={<Help />} />

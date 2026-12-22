@@ -19,6 +19,8 @@ import { NotFound, Spinner } from '../ui/parts'
 import { isOpen, menuFor, ownSlug, type Facts } from './menu'
 import { BY_ROW, PAGES } from './pages'
 import { find, type Findable } from './search'
+import { useTvMode } from '../../tvmode/mode'
+import { BackToTv } from './TvMode'
 
 const SLUGS = new Set(PAGES.map((p) => p.slug))
 // Addresses outside Settings that this app draws itself.
@@ -92,6 +94,12 @@ function Rows({ menu, variant }: { menu: MenuPart[]; variant: 'nav' | 'list' }) 
   )
 }
 
+/** The same rows on a page of someone else's: TV mode's You. */
+export function SettingsRows() {
+  const me = useMe()
+  return <Rows menu={menuOf(me, { role: me.role, has: HAS })} variant="list" />
+}
+
 type Found = Findable & { line: MenuLine }
 
 // The menu, with a search above it that finds a page by its name or by what is on it. Enter opens the first one found.
@@ -138,7 +146,10 @@ function Menu({ menu, me, variant }: { menu: MenuPart[]; me: Account; variant: '
 export default function Settings() {
   const me = useMe()
   const { http } = useSession()
-  const narrow = useNarrow()
+  const small = useNarrow()
+  const tv = useTvMode()
+  // Across the room a page has the whole screen, and the menu is a page of its own.
+  const narrow = small || tv
   const { pathname } = useLocation()
   // What the owner turned off hides its rows. Until it is known nothing is hidden: the pages themselves say no.
   const choices = useReload(() => getAppChoices(http))
@@ -174,7 +185,8 @@ export default function Settings() {
         </nav>
       )}
       <div className="set-main">
-        {narrow && <Link to="/settings" className="back-link"><IconLeft size={18} /><span>{t('Settings')}</span></Link>}
+        {!tv && <BackToTv />}
+        {small && !tv && <Link to="/settings" className="back-link"><IconLeft size={18} /><span>{t('Settings')}</span></Link>}
         <Suspense fallback={<Spinner />}><Page /></Suspense>
       </div>
     </div>

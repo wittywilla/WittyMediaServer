@@ -700,6 +700,50 @@ async fn a_server_that_lends_holds_places_and_says_what_it_allows() {
     assert!(marker.is_ok(), "the relay marker is served");
 }
 
+#[tokio::test]
+async fn a_device_that_only_a_relay_can_reach_is_served_and_said_to_be_relayed() {
+    // One server lends itself, and another holds a place on it.
+    let (http, _never) = tiny_http().await;
+    let relay_seed = seed_of(1);
+    let relay = relay_seed.id().parse::<PeerId>().expect("an id");
+    let mut lender = start_helper("s", true).await;
+    let mut s = settings(&relay_seed, http, Vec::new());
+    s.layers.relay = true;
+    s.relay_for_others = true;
+    let relay_addr = lender.up(s).await.with(Protocol::P2p(relay));
+
+    let (http, mut seen) = tiny_http().await;
+    let server_seed = seed_of(3);
+    let server = server_seed.id().parse::<PeerId>().expect("an id");
+    let keypair = Keypair::ed25519_from_bytes([4; 32]).expect("key");
+    let device_id = keypair.public().to_peer_id();
+    let mut helper = start_helper("s", true).await;
+    let mut s = settings(&server_seed, http, vec![device_id.to_string()]);
+    s.layers.relay = true;
+    s.relay_kbps = 1000;
+    s.static_relays = vec![relay_addr.to_string()];
+    helper.up(s).await;
+    helper.wait_for(30, |e| if let Event::State(s) = e { (!s.relays.is_empty()).then_some(()) } else { None }).await;
+
+    // The device knows only the way through the relay.
+    let node = Node::start(NodeConfig { local: true, ..NodeConfig::new(keypair, Layers { relay: true, ..off() }) });
+    let node = node.expect("a node");
+    let device = node.handle();
+    let way = relay_addr.with(Protocol::P2pCircuit);
+    client::connect(&device, server, &[way], Duration::from_secs(20)).await.expect("connects");
+    assert_eq!(device.status.path_of(&server), Some(("relayed", Some(relay))));
+
+    let answer = ask(&device, server, "GET /api/v2/me HTTP/1.1\r\nHost: x\r\n\r\n").await;
+    assert!(answer.starts_with(b"HTTP/1.1 200") && answer.ends_with(b"hi"), "{}", String::from_utf8_lossy(&answer));
+    let head = seen.recv().await.expect("the server was asked").to_lowercase();
+    assert!(head.contains("x-witty-path: relayed\r\n"), "{head}");
+    let counters = helper
+        .wait_for(10, |e| if let Event::Counters(c) = e { (c.relayed_bytes_sent > 0).then_some(*c) } else { None })
+        .await;
+    assert_eq!((counters.streams_relayed, counters.streams_direct), (1, 0));
+    assert_eq!(counters.relayed_bytes_sent, answer.len() as u64);
+}
+
 // ---------------------------------------------------------------- the public address book, as a test double
 
 #[derive(NetworkBehaviour)]

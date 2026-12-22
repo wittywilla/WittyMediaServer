@@ -18639,6 +18639,10 @@ pub struct Playback {
     pub subtitle_tracks: Vec<Track>,
     /// `chapters`
     pub chapters: Vec<PlaybackChapter>,
+    /// The fastest this may be played, in hundredths of the usual speed. Offer no faster one.
+    #[serde(rename = "maxSpeedPercent")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_speed_percent: Option<i32>,
 }
 
 impl Validate for Playback {
@@ -23535,6 +23539,18 @@ pub struct PlaybackSettings {
     /// Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo.
     #[serde(rename = "gpuPathsOff")]
     pub gpu_paths_off: Vec<String>,
+    /// For a weak computer: conversions take the least work and scans read one file at a time.
+    #[serde(rename = "lowPower")]
+    pub low_power: bool,
+    /// The fastest anyone may play, in hundredths of the usual speed: 400 is four times.
+    #[serde(rename = "maxSpeedPercent")]
+    pub max_speed_percent: i32,
+    /// The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice.
+    #[serde(rename = "audioLanguage")]
+    pub audio_language: String,
+    /// The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none.
+    #[serde(rename = "subtitleLanguage")]
+    pub subtitle_language: String,
 }
 
 impl Validate for PlaybackSettings {
@@ -23586,6 +23602,15 @@ impl Validate for PlaybackSettings {
                 check::length(v, None, Some(40), &format!("{at}/{i}"))?;
             }
         }
+
+        let v = &self.max_speed_percent;
+        check::range(i64::from(*v), Some(100), Some(1600), &format!("{at}/maxSpeedPercent"))?;
+
+        let v = &self.audio_language;
+        check::length(v, None, Some(35), &format!("{at}/audioLanguage"))?;
+
+        let v = &self.subtitle_language;
+        check::length(v, None, Some(35), &format!("{at}/subtitleLanguage"))?;
 
         Ok(())
     }
@@ -23653,6 +23678,22 @@ pub struct PlaybackSettingsChange {
     #[serde(rename = "gpuPathsOff")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu_paths_off: Option<Vec<String>>,
+    /// For a weak computer: conversions take the least work and scans read one file at a time.
+    #[serde(rename = "lowPower")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_power: Option<bool>,
+    /// The fastest anyone may play, in hundredths of the usual speed: 400 is four times.
+    #[serde(rename = "maxSpeedPercent")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_speed_percent: Option<i32>,
+    /// The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice.
+    #[serde(rename = "audioLanguage")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_language: Option<String>,
+    /// The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none.
+    #[serde(rename = "subtitleLanguage")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_language: Option<String>,
 }
 
 impl Validate for PlaybackSettingsChange {
@@ -23704,6 +23745,15 @@ impl Validate for PlaybackSettingsChange {
                     check::length(v, None, Some(40), &format!("{at}/{i}"))?;
                 }
             }
+        }
+        if let Some(v) = &self.max_speed_percent {
+            check::range(i64::from(*v), Some(100), Some(1600), &format!("{at}/maxSpeedPercent"))?;
+        }
+        if let Some(v) = &self.audio_language {
+            check::length(v, None, Some(35), &format!("{at}/audioLanguage"))?;
+        }
+        if let Some(v) = &self.subtitle_language {
+            check::length(v, None, Some(35), &format!("{at}/subtitleLanguage"))?;
         }
         Ok(())
     }

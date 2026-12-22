@@ -4881,6 +4881,8 @@ export interface Playback {
   audioTracks: Track[]
   subtitleTracks: Track[]
   chapters: PlaybackChapter[]
+  /** The fastest this may be played, in hundredths of the usual speed. Offer no faster one. */
+  maxSpeedPercent?: number
 }
 
 /** What is playing, so a player knows how to show it. */
@@ -6183,6 +6185,14 @@ export interface PlaybackSettings {
   outputArgs: string
   /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
   gpuPathsOff: string[]
+  /** For a weak computer: conversions take the least work and scans read one file at a time. */
+  lowPower: boolean
+  /** The fastest anyone may play, in hundredths of the usual speed: 400 is four times. */
+  maxSpeedPercent: number
+  /** The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice. */
+  audioLanguage: string
+  /** The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none. */
+  subtitleLanguage: string
 }
 
 /** The playback settings to change. The others stay. */
@@ -6213,6 +6223,14 @@ export interface PlaybackSettingsChange {
   outputArgs?: string
   /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
   gpuPathsOff?: string[]
+  /** For a weak computer: conversions take the least work and scans read one file at a time. */
+  lowPower?: boolean
+  /** The fastest anyone may play, in hundredths of the usual speed: 400 is four times. */
+  maxSpeedPercent?: number
+  /** The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice. */
+  audioLanguage?: string
+  /** The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none. */
+  subtitleLanguage?: string
 }
 
 /** Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs. */
@@ -7755,6 +7773,9 @@ export const LIMITS = {
     videoArgs: { maxLength: 2000 },
     outputArgs: { maxLength: 2000 },
     gpuPathsOff: { maxItems: 5 },
+    maxSpeedPercent: { minimum: 100, maximum: 1600 },
+    audioLanguage: { maxLength: 35 },
+    subtitleLanguage: { maxLength: 35 },
   },
   PlaybackSettingsChange: {
     maxHeight: { minimum: 0, maximum: 4320 },
@@ -7767,6 +7788,9 @@ export const LIMITS = {
     videoArgs: { maxLength: 2000 },
     outputArgs: { maxLength: 2000 },
     gpuPathsOff: { maxItems: 5 },
+    maxSpeedPercent: { minimum: 100, maximum: 1600 },
+    audioLanguage: { maxLength: 35 },
+    subtitleLanguage: { maxLength: 35 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },

@@ -29,8 +29,8 @@ mod shared_streams;
 mod titles;
 mod trust;
 mod uploads;
-mod words;
 mod watching;
+mod words;
 
 use std::{
     net::{IpAddr, SocketAddr},
@@ -155,6 +155,8 @@ pub struct App {
     shares: Option<wms_share::Shares>,
     /// The shared videos being converted.
     shared_streams: Arc<shared_streams::SharedStreams>,
+    /// The libraries' figures for the statistics, by account: adding them up reads every title.
+    figures: Arc<std::sync::Mutex<api::KeptFigures>>,
 }
 
 /// The data folder's place, and whether someone chose it since the server started.
@@ -172,8 +174,6 @@ impl std::fmt::Debug for ManagerNet {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("ManagerNet")
     }
-    /// The libraries' figures for the statistics, by account: adding them up reads every title.
-    figures: Arc<std::sync::Mutex<api::KeptFigures>>,
 }
 
 /// What a handler is told about the caller.

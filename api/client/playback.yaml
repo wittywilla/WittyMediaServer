@@ -474,6 +474,7 @@ components:
         audioTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
         subtitleTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
         chapters: { type: array, items: { $ref: '#/components/schemas/PlaybackChapter' } }
+        maxSpeedPercent: { type: integer, format: int32, description: 'The fastest this may be played, in hundredths of the usual speed. Offer no faster one.' }
     PlaybackKind:
       type: string
       description: What is playing, so a player knows how to show it.

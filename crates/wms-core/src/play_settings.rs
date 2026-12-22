@@ -15,6 +15,8 @@ const LIMIT_KBPS: std::ops::RangeInclusive<u32> = 250..=400_000;
 const AUDIO_KBPS: std::ops::RangeInclusive<u32> = 32..=640;
 /// The constant quality values that can be chosen. Lower is better.
 const CRF: std::ops::RangeInclusive<u32> = 1..=51;
+/// The top speeds that can be chosen, in hundredths.
+const SPEED: std::ops::RangeInclusive<u32> = 100..=1600;
 
 /// Which of the conversion settings count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -121,6 +123,14 @@ pub struct PlaybackSettings {
     pub output_args: String,
     /// The ways of using the graphics chip that are turned off, such as `pipeline:cuda`.
     pub gpu_paths_off: Vec<String>,
+    /// For a weak computer: the least work for the processor wherever there's a choice.
+    pub low_power: bool,
+    /// The fastest anyone may play, in hundredths of the usual speed.
+    pub max_speed_percent: u32,
+    /// The language of the sound for whoever didn't choose one. Empty is the file's own choice.
+    pub audio_language: String,
+    /// The language of the subtitles for whoever didn't choose one, shown when the sound is in another. Empty shows none.
+    pub subtitle_language: String,
 }
 
 impl Default for PlaybackSettings {
@@ -141,6 +151,10 @@ impl Default for PlaybackSettings {
             video_args: String::new(),
             output_args: String::new(),
             gpu_paths_off: Vec::new(),
+            low_power: false,
+            max_speed_percent: 400,
+            audio_language: String::new(),
+            subtitle_language: String::new(),
         }
     }
 }
@@ -166,6 +180,10 @@ pub struct PlaybackSettingsChange {
     pub video_args: Option<String>,
     pub output_args: Option<String>,
     pub gpu_paths_off: Option<Vec<String>>,
+    pub low_power: Option<bool>,
+    pub max_speed_percent: Option<u32>,
+    pub audio_language: Option<String>,
+    pub subtitle_language: Option<String>,
 }
 
 impl PlaybackSettings {
@@ -196,6 +214,24 @@ impl PlaybackSettings {
         if change.crf.is_some_and(|n| !CRF.contains(&n)) {
             return refuse("crf", "The constant quality is 1 to 51.".into());
         }
+        if change.max_speed_percent.is_some_and(|n| !SPEED.contains(&n)) {
+            return refuse(
+                "maxSpeedPercent",
+                "The top speed is 100 to 1600: the usual speed to sixteen times it.".into(),
+            );
+        }
+        for (name, language) in
+            [("audioLanguage", &change.audio_language), ("subtitleLanguage", &change.subtitle_language)]
+        {
+            let code = |l: &String| l.len() >= 2 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+            if language.as_ref().is_some_and(|l| !l.is_empty() && !code(l)) {
+                return refuse(name, "A language is a code such as en or pt-BR. Empty is no choice.".into());
+            }
+        }
+        put(&mut self.low_power, change.low_power);
+        put(&mut self.max_speed_percent, change.max_speed_percent);
+        put(&mut self.audio_language, change.audio_language);
+        put(&mut self.subtitle_language, change.subtitle_language);
         put(&mut self.direct_play, change.direct_play);
         put(&mut self.max_height, change.max_height);
         put(&mut self.max_kbps, change.max_kbps);

@@ -1963,6 +1963,64 @@ async fn the_plan_follows_the_owners_rules_and_the_viewers_choice() {
     assert_eq!(status, 201, "{played}");
 }
 
+#[tokio::test]
+async fn the_servers_languages_and_top_speed_are_for_whoever_did_not_choose() {
+    let Some(server) = Server::start_media().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = folder.path().join("two languages.mp4");
+    let ff = ffmpeg_path().await;
+    let two = [
+        "-map",
+        "0:v",
+        "-map",
+        "1:a",
+        "-map",
+        "1:a",
+        "-metadata:s:a:0",
+        "language=jpn",
+        "-metadata:s:a:1",
+        "language=ger",
+    ];
+    make_film(&ff, &film, "320x180", "2", &two);
+    std::fs::write(film.with_extension("en.srt"), "1\n00:00:00,500 --> 00:00:01,000\nA line\n").unwrap();
+    let id = seed_film(&server, 2000, &[&film]).await;
+    let srt = film.with_extension("en.srt").to_string_lossy().into_owned();
+    server
+        .db
+        .write(move |tx| {
+            let sql = "INSERT INTO side_files (item_id, role, path, facts) VALUES (?1, 'subtitle', ?2, '{\"language\":\"en\"}')";
+            tx.execute(sql, wms_db::rusqlite::params![id, srt]).map_err(wms_db::Error::from)
+        })
+        .await
+        .unwrap();
+    let device = web_device(&server, token).await;
+    let start = async |body: Value| {
+        let (status, played) = post(&server, &format!("/api/v2/items/{id}/playback"), token, &body).await;
+        assert_eq!(status, 201, "{played}");
+        (played["audioTrack"].as_i64(), played["subtitleTrack"].as_i64(), played["maxSpeedPercent"].as_i64())
+    };
+    let plain = json!({ "device": device });
+    assert_eq!(start(plain.clone()).await, (Some(0), None, Some(400)));
+
+    let set = |audio: &str, subtitles: &str| PlaybackSettingsChange {
+        audio_language: Some(audio.into()),
+        subtitle_language: Some(subtitles.into()),
+        max_speed_percent: Some(200),
+        ..Default::default()
+    };
+    choose(&owner, set("de", "en")).await;
+    assert_eq!(start(plain.clone()).await, (Some(1), Some(0), Some(200)), "sound in German, so English is shown");
+    // What the viewer asks for comes first.
+    let asked = json!({ "device": device, "audioLanguage": "ja", "subtitleTrack": -1 });
+    assert_eq!(start(asked).await, (Some(0), None, Some(200)));
+    // Nobody needs subtitles in the language they hear.
+    choose(&owner, set("de", "de")).await;
+    assert_eq!(start(plain).await, (Some(1), None, Some(200)));
+}
+
 /// Changes the playback settings through the API, as the settings page does.
 async fn choose(owner: &witty_client_api::Client<support::Wire>, change: PlaybackSettingsChange) {
     owner.change_settings(&SettingsChange { playback: Some(change), ..Default::default() }).await.unwrap();
@@ -2192,6 +2250,9 @@ async fn the_owners_quality_settings_reach_ffmpeg() {
     };
 
     has(&command(PlaybackSettingsChange::default()).await, &["-preset veryfast -crf 21", "-c:a aac", "-b:a 192k"]);
+    let low = |on| PlaybackSettingsChange { low_power: Some(on), ..Default::default() };
+    has(&command(low(true)).await, &["-preset ultrafast -crf 23", "-b:a 160k"]);
+    command(low(false)).await;
     let profile = |p| PlaybackSettingsChange { quality_profile: Some(p), ..Default::default() };
     has(&command(profile(QualityProfile::Speed)).await, &["-preset superfast -crf 23", "-b:a 160k"]);
     has(&command(profile(QualityProfile::Quality)).await, &["-preset medium -crf 19", "-b:a 256k"]);

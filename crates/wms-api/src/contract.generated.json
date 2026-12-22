@@ -34142,6 +34142,11 @@
             "items": {
               "$ref": "#/components/schemas/PlaybackChapter"
             }
+          },
+          "maxSpeedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The fastest this may be played, in hundredths of the usual speed. Offer no faster one."
           }
         }
       },
@@ -38038,7 +38043,11 @@
           "soundCodec",
           "videoArgs",
           "outputArgs",
-          "gpuPathsOff"
+          "gpuPathsOff",
+          "lowPower",
+          "maxSpeedPercent",
+          "audioLanguage",
+          "subtitleLanguage"
         ],
         "properties": {
           "directPlay": {
@@ -38124,6 +38133,27 @@
               "maxLength": 40
             },
             "description": "Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo."
+          },
+          "lowPower": {
+            "type": "boolean",
+            "description": "For a weak computer: conversions take the least work and scans read one file at a time."
+          },
+          "maxSpeedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 100,
+            "maximum": 1600,
+            "description": "The fastest anyone may play, in hundredths of the usual speed: 400 is four times."
+          },
+          "audioLanguage": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice."
+          },
+          "subtitleLanguage": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none."
           }
         }
       },
@@ -38215,6 +38245,27 @@
               "maxLength": 40
             },
             "description": "Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo."
+          },
+          "lowPower": {
+            "type": "boolean",
+            "description": "For a weak computer: conversions take the least work and scans read one file at a time."
+          },
+          "maxSpeedPercent": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 100,
+            "maximum": 1600,
+            "description": "The fastest anyone may play, in hundredths of the usual speed: 400 is four times."
+          },
+          "audioLanguage": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice."
+          },
+          "subtitleLanguage": {
+            "type": "string",
+            "maxLength": 35,
+            "description": "The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none."
           }
         }
       },

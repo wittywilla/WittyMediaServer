@@ -127,9 +127,8 @@ html.tv-mode .meta .star svg { width: calc(var(--tvu) * 24); height: calc(var(--
 html.tv-mode .detail .tagline { font-size: var(--tvm-body); }
 html.tv-mode .detail .overview, html.tv-mode .sdui-overview .overview { font-size: var(--tvm-body); line-height: 1.4; max-width: 60ch; }
 html.tv-mode .screen-way nav { font-size: var(--tvm-caption); gap: calc(var(--tvu) * 8) calc(var(--tvu) * 24); }
-/* A library's grid says which library it is: with the menu folded under More, nothing else on the screen did. The
-   title is in the page for screen readers already (PageView hides every title on a television); here it is shown. */
-html.tv-mode .sdui.kind-library > .sdui-title-row > h1.sr-only:first-child { position: static; inline-size: auto; block-size: auto; margin: 0; overflow: visible; clip: auto; white-space: normal; flex: 1 1 auto; font-size: var(--tvm-pagetitle); line-height: var(--leading-tight); letter-spacing: var(--tracking-display); }
+/* A library's grid says which library it is (PageView keeps that title in sight on a television): in the TV's size. */
+html.tv-mode .sdui.kind-library > .sdui-title-row > .sdui-page-title { font-size: var(--tvm-pagetitle); line-height: var(--leading-tight); }
 html.tv-mode .br-tools > h1 { font-size: var(--tvm-pagetitle); }
 /* Home: the spotlight leaves room for the first row's heading and pictures above the key hints (the bar cut the row's
    pictures in half): never taller than the screen less the menu, the hints and 460 for the row. */

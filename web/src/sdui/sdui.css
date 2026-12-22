@@ -312,7 +312,7 @@ button.lib-tile, button.sdui-row, button.sdui-banner { font: inherit; cursor: po
 .sdui-image-link { display: block; border-radius: var(--r-lg); padding: 0; border: 0; background: none; }
 .sdui-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .sdui-list li + li { box-shadow: 0 -1px var(--border); }
-.sdui-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 56px; padding: var(--sp-2); border: 0; border-radius: var(--r-md); background: none; color: var(--fg); text-align: left; }
+.sdui-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 56px; padding: var(--sp-2); border: 0; border-radius: var(--r-md); background: none; color: var(--fg); text-align: start; }
 .dense .sdui-row { min-height: 44px; }
 a.sdui-row:hover, button.sdui-row:hover { background: var(--hover); }
 .sdui-row-art { position: relative; flex: none; width: 48px; height: 48px; border-radius: var(--r-sm); overflow: hidden; background: var(--bg-3); }

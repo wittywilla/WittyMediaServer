@@ -19,7 +19,7 @@
 @media (max-width: 700px) {
   .app[data-experience="lumen"] .sdui:not(.ff-tv) .hub-head h2[data-part="title"], html:not(.tv-mode) .app[data-experience="lumen"] .br-page .hub-head h2 { font-size: var(--text-lg); }
 }
-/* The artwork leads: the side shade is lighter than the shared one (it washed out the left half of the picture, worst in the light themes). The words keep their own scrim (.info::before, the theme's --hero-scrim), so they read as before. */
+/* The artwork leads: the side shade is lighter than the shared one (it washed out the left half of the picture, worst in the light themes, which now show the picture clear with the words on a plate: finish.css, html[data-scheme="light"]). The words keep their own scrim (.info::before, the theme's --hero-scrim), so they read as before. */
 @media (min-width: 701px) {
-  .app[data-experience="lumen"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(90deg, rgb(var(--bg-rgb) / .8) 0%, rgb(var(--bg-rgb) / .46) 36%, rgb(var(--bg-rgb) / 0) 70%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); }
+  html:not([data-scheme="light"]) .app[data-experience="lumen"] .sdui:not(.ff-tv) .hero.sdui-hero .shade { background: linear-gradient(90deg, rgb(var(--bg-rgb) / .8) 0%, rgb(var(--bg-rgb) / .46) 36%, rgb(var(--bg-rgb) / 0) 70%), linear-gradient(0deg, var(--bg) 0%, rgb(var(--bg-rgb) / .9) 7%, rgb(var(--bg-rgb) / .68) 17%, rgb(var(--bg-rgb) / .42) 28%, rgb(var(--bg-rgb) / .2) 40%, rgb(var(--bg-rgb) / .06) 52%, rgb(var(--bg-rgb) / 0) 62%); }
 }

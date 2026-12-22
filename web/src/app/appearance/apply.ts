@@ -27,21 +27,33 @@ export type Resolved = {
 const FAMILY = /^[\p{L}\p{N} _-]{1,60}$/u
 const families = (f: string[] | undefined) => (f ?? []).filter((x) => FAMILY.test(x)).map((x) => (/^(serif|sans-serif|monospace|system-ui|ui-[a-z-]+)$/.test(x) ? x : `"${x}"`)).join(', ')
 
+// Whether a page colour (#rrggbb) is a light ground: its relative luminance (WCAG) is nearer white than black.
+function lightGround(bg: string | undefined): boolean {
+  if (!bg || !/^#[0-9a-f]{6}/i.test(bg)) return false
+  const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(bg.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179
+}
+
 function put(t: Resolved, dark: boolean): () => void {
   const variant = t.scheme === 'auto' ? t.variants?.[dark ? 'dark' : 'light'] : undefined
-  const scheme = t.scheme === 'auto' ? (dark ? 'dark' : 'light') : t.scheme === 'light' ? 'light' : 'dark'
-  const vars = paletteVars(paletteOf(variant?.tokens ?? t.tokens), tokenVar)
+  const palette = paletteOf(variant?.tokens ?? t.tokens)
+  // Light or dark: what the theme says of itself; a theme that says nothing is judged by its page colour.
+  const scheme = t.scheme === 'auto' ? (dark ? 'dark' : 'light') : t.scheme === 'light' || t.scheme === 'dark' ? t.scheme : lightGround(palette.bg) ? 'light' : 'dark'
+  const vars = paletteVars(palette, tokenVar)
   const radius = (variant?.shape ?? t.shape)?.radius
   if (typeof radius === 'number' && radius >= 0 && radius <= 100) vars['--radius'] = radius + 'px'
   const body = families(t.type?.body), mono = families(t.type?.mono)
-  if (body) vars['--font'] = body + ', var(--font-intl), sans-serif'
+  // The theme's face is offered as --font-theme, which :root's --font takes (styles.css). Not --font itself: written
+  // here it would outrank the face a look names (html[data-type] in finish.css), and no look would get its own.
+  if (body) vars['--font-theme'] = body + ', var(--font-intl), sans-serif'
   if (mono) vars['--font-mono'] = mono
   Object.assign(vars, finishVars(t.finish))
   vars['color-scheme'] = scheme
   const root = document.documentElement
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value)
   root.dataset.theme = t.id
-  return () => { for (const name of Object.keys(vars)) root.style.removeProperty(name); delete root.dataset.theme }
+  root.dataset.scheme = scheme
+  return () => { for (const name of Object.keys(vars)) root.style.removeProperty(name); delete root.dataset.theme; delete root.dataset.scheme }
 }
 
 // A small machine, or a person who asked for less to shine through: the look's effects are a level lower.

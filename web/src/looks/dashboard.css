@@ -33,15 +33,16 @@
 .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle img { inline-size: 6rem; flex: none; }
 .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle > div { flex: 1 1 12rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle .screen-bar { justify-content: flex-start; margin-block: var(--sp-3) 0; }
-/* From a tablet up, "Can't decide?" and one or two widgets share a line; with more widgets it has a line of its own. */
-@media (min-width: 900px) {
+/* From a tablet up, "Can't decide?" and one or two widgets share a line; with more widgets it has a line of its own.
+   From 700 (was 900): an upright tablet, 820 wide, stacked the two and left its lower half empty. */
+@media (min-width: 700px) {
   .app[data-experience="dashboard"] .sdui.kind-home { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: stretch; }
   .app[data-experience="dashboard"] .sdui.kind-home > * { grid-column: 1 / -1; }
   .app[data-experience="dashboard"] .sdui.kind-home:not(:has(> .sdui-widgets > .sdui-widget:nth-child(3))) > :is(.sdui-banner-section, .sdui-widgets) { grid-column: auto; }
 }
 
 /* ---- every section of every page is a tile: a panel with its name as a tile's label ---- */
-.app[data-experience="dashboard"] :is(.br-page .hub, .sdui :is(.hub.sdui-shelf, .hub.sdui-credits, .sdui-list-section, .sdui-seasons)) { margin: 0; padding: var(--dash-pad); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--dash-fill); min-inline-size: 0; }
+.app[data-experience="dashboard"] :is(.br-page .hub, .sdui :is(.hub.sdui-shelf, .hub.sdui-credits, .sdui-list-section, .sdui-seasons, .sdui-tracks)) { margin: 0; padding: var(--dash-pad); border: 1px solid var(--elev-1-line); border-radius: var(--r-lg); background: var(--dash-fill); min-inline-size: 0; }
 .app[data-experience="dashboard"] :is(.br-page, .sdui) .hub-head :is(h2, h3) { font-size: var(--text-sm); font-weight: 700; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
 /* A row of cards runs to the tile's own edges, not the page's. */
 .app[data-experience="dashboard"] :is(.br-page .hub, .sdui .hub.sdui-shelf) .row { margin-inline: calc(-1 * var(--dash-pad)); padding-inline: var(--dash-pad); padding-block-end: 0; scroll-padding-inline: var(--dash-pad); }
@@ -56,3 +57,7 @@ html.tv-mode .app[data-experience="dashboard"] .sdui-widget-ic svg { inline-size
 html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle img { inline-size: calc(var(--tvu) * 180); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle h3 { font-size: var(--tvm-body); }
 html.tv-mode .app[data-experience="dashboard"] .sdui-banner-section .screen-shuffle .muted { font-size: var(--tvm-caption); }
+/* ---- the player: its keys are small tiles, as everything pressed in this look is (round pills were Lumen's) ---- */
+.app[data-experience="dashboard"] :is(.ap-pill, .ap-tab, .ap-skip) { border-radius: var(--r-md); }
+.app[data-experience="dashboard"] .ap-pill:not(.ap-accent) { background: var(--dash-fill); color: var(--fg); box-shadow: inset 0 0 0 1px var(--elev-1-line); }
+.app[data-experience="dashboard"] .ap-pill:not(.ap-accent):hover { background: var(--bg-4); }

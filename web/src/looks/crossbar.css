@@ -35,12 +35,7 @@
 
 /* ---- Home (fault 4) ---- */
 /* "Can't decide?": a panel with a picture of a proper size; its buttons start under the title, where the words start. */
-.app[data-experience="crossbar"] .screen-shuffle { flex-wrap: nowrap; align-items: stretch; gap: var(--sp-5); max-inline-size: 40rem; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
-.app[data-experience="crossbar"] .screen-shuffle img { flex: none; inline-size: clamp(5.5rem, 12vw, 8.5rem); aspect-ratio: 2 / 3; object-fit: cover; background: var(--bg-3); }
-.app[data-experience="crossbar"] .screen-shuffle > div { flex: 1 1 auto; min-inline-size: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-2); }
-.app[data-experience="crossbar"] .screen-shuffle :is(h3, p) { margin: 0; }
-.app[data-experience="crossbar"] .screen-shuffle h3 { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); overflow-wrap: anywhere; }
-.app[data-experience="crossbar"] .screen-shuffle .screen-bar { justify-content: flex-start; gap: var(--sp-2); margin-block: var(--sp-3) 0; }
+.app[data-experience="crossbar"] .screen-shuffle { max-inline-size: 40rem; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-2); }
 /* The categories start at the page's edge, on a bar across the whole page; the list under them starts at the same edge. */
 .app[data-experience="crossbar"] .sdui-crossbar [data-sdui-tabs] { box-shadow: inset 0 -1px var(--border-strong); }
 .app[data-experience="crossbar"] .sdui-crossbar [role=tablist] { margin-inline: 0; padding-inline: var(--sp-2) var(--sp-4); box-shadow: none; }
@@ -76,13 +71,4 @@ html.tv-mode .app[data-experience="crossbar"] .screen-shuffle { max-inline-size:
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle img { inline-size: calc(var(--tvu) * 150); }
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle h3 { font-size: var(--tvm-title); }
 html.tv-mode .app[data-experience="crossbar"] .screen-shuffle p { font-size: var(--tvm-caption); }
-/* Crossbar in a light theme (light, paper, aeroday, aeromeadow): a title's backdrop under the shared light veil is fog.
-   There it is shown clear and ends above the words, which start under it on the page; the cover still laps its foot.
-   (The app does not say whether a theme is light, so the four are named.) */
-html:is([data-theme="light"], [data-theme="paper"], [data-theme="aeroday"], [data-theme="aeromeadow"]) .app[data-experience="crossbar"] .detail-hero { --hero-fade-from: 64%; }
-html:is([data-theme="light"], [data-theme="paper"], [data-theme="aeroday"], [data-theme="aeromeadow"]) .app[data-experience="crossbar"] .detail-hero .shade { background: none; }
-html:is([data-theme="light"], [data-theme="paper"], [data-theme="aeroday"], [data-theme="aeromeadow"]) .app[data-experience="crossbar"] .detail h1 { text-shadow: none; }
-@media (min-width: 761px) {
-  html:is([data-theme="light"], [data-theme="paper"], [data-theme="aeroday"], [data-theme="aeromeadow"]) .app[data-experience="crossbar"] .detail-hero:not(.bare) + .detail:not(.compact, .solo) > :last-child { padding-block-start: calc(clamp(120px, 16vh, 190px) - var(--sp-2)); }
-  html:is([data-theme="light"], [data-theme="paper"], [data-theme="aeroday"], [data-theme="aeromeadow"]) .app[data-experience="crossbar"] .detail-hero:not(.bare) + .detail.solo:not(.compact) { margin-block-start: var(--sp-2); }
-}
+/* Crossbar in a light theme: the clear backdrop of a title's page is the shared light-scheme rule now (finish.css, html[data-scheme="light"]). */

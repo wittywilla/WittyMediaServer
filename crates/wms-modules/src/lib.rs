@@ -140,7 +140,7 @@ pub use witty_api::Problem as ModuleProblem;
 pub use witty_api::host as host_api;
 pub use witty_api::module::CommandRequest as ModuleCommand;
 pub use witty_api::module::{
-    CheckResult, Described, Identified, Identify, JobResult, JobRunWhy, Person, PersonKindsOff,
+    CheckResult, Described, Identified, Identify, JobResult, JobRunWhy, Person, PersonChannelsOff, PersonKindsOff,
 };
 pub use witty_hostkit::process::{State, platform};
 pub use wms_sandbox::{Launcher, run_if_asked};
@@ -1337,8 +1337,9 @@ impl Modules {
         let given = ticket.and_then(|t| self.0.ticket(id, t, r.uri().path()));
         let good = |_: &witty_doc::Op| signed || given.is_some();
         let op = routes.allow(r.method().as_str(), r.uri().path(), person.as_ref(), good)?;
-        // Only a route that asks for the password hears that it was given.
-        came.confirmed &= calls::confirms(op);
+        // A route that asks for the password isn't called without it, however the request got here: neither a ticket nor
+        // a signed address says that a person just gave theirs. Only such a route hears that it was given.
+        came.confirmed = calls::confirmed(calls::confirms(op), came.confirmed.then_some(true))?;
         let r = calls::limit(op, r)?;
         // A ticket made for a person acts for them, as they are now, when nobody signed in.
         let person = match (person, given.flatten()) {
@@ -1569,6 +1570,8 @@ fn asked(
         confirmed: came.confirmed.then_some(true),
         away: came.away,
         sign_in: person.as_ref().and(came.session).map(|s| format!("signin-{s}")),
+        // Left out while the server doesn't work it out.
+        reached: None,
     };
     let token = person.map(|p| {
         let mut capabilities = granted(&m.manifest, process, &m.grants);

@@ -10,10 +10,15 @@
 .app[data-experience="retro"] { --section-gap: var(--sp-6); --head-gap: var(--sp-2); }
 
 /* The greeting is the page's header line (as "P100" is), not a third heading above the first band. */
-.app[data-experience="retro"] .sdui-greet { margin: 0 0 var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
+.app[data-experience="retro"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { margin: 0 0 var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--fg-2); }
 
 /* A page's title: capitals in the accent, as every band is. */
-.app[data-experience="retro"] :is(.sdui-page-title, .br-tools h1) { text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--accent-text); }
+.app[data-experience="retro"] :is(.sdui-page-title, .br-tools h1, .set-head h1) { text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--accent-text); }
+/* Round keys have no place on a teletext page: the heart and the three dots of every song stood in white rings (the
+   block look's frame round a circle), forty rings down a list. In a list or a field they are bare signs; alone they
+   are square keys. */
+.app[data-experience="retro"] .btn.icon { border-radius: 0; }
+.app[data-experience="retro"] :is(.track-list, .sdui-search, .sdui-row) .btn.icon { border-color: transparent; }
 
 /* ---- listings: an index page in columns of at least 22rem (one on a phone, three on a desk, four on a wide screen)
    in place of one line across the whole width for a name and a year. ---- */
@@ -60,12 +65,26 @@
 
 /* The desk's sizes (a television keeps its own type, read from across the room): the page's title 20, a band's name and
    the greeting 14, a card's name 13. */
-html:not(.tv-mode) .app[data-experience="retro"] :is(.sdui-page-title, .br-tools h1) { font-size: var(--text-xl); }
+html:not(.tv-mode) .app[data-experience="retro"] :is(.sdui-page-title, .br-tools h1, .set-head h1) { font-size: var(--text-xl); }
 html:not(.tv-mode) .app[data-experience="retro"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--text-md); }
 html:not(.tv-mode) .app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { font-size: var(--text-sm); }
 /* A television: two columns of listings (three cut every name short), the greeting and a band's name in the TV's
    caption size. */
 html.tv-mode .app[data-experience="retro"] .sdui-list-section .sdui-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html.tv-mode .app[data-experience="retro"] .sdui-greet, html.tv-mode .app[data-experience="retro"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="retro"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle), html.tv-mode .app[data-experience="retro"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="retro"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > :is(.title, .sub) { padding-inline: calc(var(--tvu) * 16); }
+
+/* ---- the player: square keys in capitals with the page's white frame, a square line (round pills were Lumen's) ---- */
+.app[data-experience="retro"] :is(.ap-pill, .ap-tab, .ap-skip, .ap-choice) { border-radius: 0; }
+.app[data-experience="retro"] :is(.ap-pill, .ap-tab) { text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.app[data-experience="retro"] .ap-pill:not(.ap-accent) { background: var(--bg-2); box-shadow: inset 0 0 0 2px var(--fg); }
+.app[data-experience="retro"] .ap-pill:not(.ap-accent):hover { background: var(--accent); color: var(--accent-fg); }
+.app[data-experience="retro"] .ap-seek::-webkit-slider-runnable-track { border-radius: 0; }
+.app[data-experience="retro"] .ap-seek::-moz-range-track, .app[data-experience="retro"] .ap-seek::-moz-range-progress { border-radius: 0; }
+.app[data-experience="retro"] .ap-seek::-webkit-slider-thumb { border-radius: 0; }
+.app[data-experience="retro"] .ap-seek::-moz-range-thumb { border-radius: 0; }
+/* "Nothing here" and "couldn't be loaded": the sign stands in a square block and the words are the page's capitals. */
+.app[data-experience="retro"] .empty-ic { border-radius: 0; background: var(--bg-2); color: var(--accent-text); }
+.app[data-experience="retro"] .empty .empty-title { text-transform: uppercase; letter-spacing: var(--tracking-label); color: var(--accent-text); }
+html:not(.tv-mode) .app[data-experience="retro"] .empty .empty-title { font-size: var(--text-lg); }

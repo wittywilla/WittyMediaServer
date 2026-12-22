@@ -45,10 +45,7 @@ html.tv-mode .app[data-experience="aero"] .hero .dots { inset-inline-end: var(--
   .app[data-experience="aero"] .detail-hero:not(.bare) + .detail.solo:not(.compact) { margin-block-start: var(--sp-2); }
 }
 
-/* ---- The look's own face (rounded). The theme engine writes the theme's --font on <html> inline, which outranks
-   html[data-type] in finish.css, so no look got its face: said here, for the page. Not for the menu: the
-   shared frame places its words by widths measured in the theme's face, and another face cut the server's name short. ---- */
-.app[data-experience="aero"] > .main { --font: "Nunito", ui-rounded, "Hiragino Maru Gothic ProN", Quicksand, "Segoe UI", var(--font-intl), sans-serif; font-family: var(--font); }
+/* The look's own face comes from html[data-type] (finish.css): the theme engine no longer outranks it. */
 
 /* A library's shelves: "All titles" sat alone in the middle of the title's row, between two automatic margins. The row's
    actions keep together at its end. */

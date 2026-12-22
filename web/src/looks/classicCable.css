@@ -10,10 +10,10 @@
 .app[data-experience="classicCable"] { --section-gap: var(--sp-6); --head-gap: var(--sp-2); }
 
 /* The greeting is the guide's info line, not a third heading above the first band. */
-.app[data-experience="classicCable"] .sdui-greet { margin: 0 0 var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
+.app[data-experience="classicCable"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle) { margin: 0 0 var(--sp-3); font-size: var(--text-md); font-weight: 500; letter-spacing: 0; color: var(--fg-2); }
 
 /* A page's title is set as the bands are: capitals, tracked. */
-.app[data-experience="classicCable"] :is(.sdui-page-title, .br-tools h1) { text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.app[data-experience="classicCable"] :is(.sdui-page-title, .br-tools h1, .set-head h1) { text-transform: uppercase; letter-spacing: var(--tracking-label); }
 
 /* ---- listings: a guide's grid of cells. One line took the whole width for a name and a year; the rows now stand in
    columns of at least 22rem (one on a phone, three on a desk, four on a wide screen). ---- */
@@ -44,12 +44,24 @@
 
 /* The desk's sizes (a television keeps its own type, read from across the room): the page's title 20, a band's name and
    the greeting 14, a card's name 13. */
-html:not(.tv-mode) .app[data-experience="classicCable"] :is(.sdui-page-title, .br-tools h1) { font-size: var(--text-xl); }
+html:not(.tv-mode) .app[data-experience="classicCable"] :is(.sdui-page-title, .br-tools h1, .set-head h1) { font-size: var(--text-xl); }
 html:not(.tv-mode) .app[data-experience="classicCable"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--text-md); }
 html:not(.tv-mode) .app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { font-size: var(--text-sm); }
 /* A television: two columns of listings (three cut every name short), the greeting and a band's name in the TV's
    caption size. */
 html.tv-mode .app[data-experience="classicCable"] .sdui-list-section .sdui-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html.tv-mode .app[data-experience="classicCable"] .sdui-greet, html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--tvm-caption); }
+html.tv-mode .app[data-experience="classicCable"] :is(.sdui-greet, .sdui.kind-home > h1.sdui-text.role-pageTitle), html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) .hub-head:not([data-heading]) :is(h2, h3) { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > .title { font-size: var(--tvm-caption); }
 html.tv-mode .app[data-experience="classicCable"] :is(.br-page, .sdui) :is(.row, .sdui-grid) .card > :is(.title, .sub) { padding-inline: calc(var(--tvu) * 16); }
+
+/* ---- the player: its keys are the guide's square keys in capitals, its line a square bar (round pills were Lumen's) ---- */
+.app[data-experience="classicCable"] :is(.ap-pill, .ap-tab, .ap-skip, .ap-choice) { border-radius: 0; }
+.app[data-experience="classicCable"] :is(.ap-pill, .ap-tab) { text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.app[data-experience="classicCable"] .ap-pill:not(.ap-accent) { background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.app[data-experience="classicCable"] .ap-pill:not(.ap-accent):hover { background: var(--bg-4); }
+.app[data-experience="classicCable"] .ap-seek::-webkit-slider-runnable-track { border-radius: 0; }
+.app[data-experience="classicCable"] .ap-seek::-moz-range-track, .app[data-experience="classicCable"] .ap-seek::-moz-range-progress { border-radius: 0; }
+/* "Nothing here" and "couldn't be loaded": the sign stands in a square cell and the words are a band's capitals. */
+.app[data-experience="classicCable"] .empty-ic { border-radius: 0; background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--accent-text); }
+.app[data-experience="classicCable"] .empty .empty-title { text-transform: uppercase; letter-spacing: var(--tracking-label); }
+html:not(.tv-mode) .app[data-experience="classicCable"] .empty .empty-title { font-size: var(--text-lg); }

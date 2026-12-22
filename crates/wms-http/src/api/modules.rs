@@ -420,6 +420,12 @@ pub fn person(account: &Account, limits: &Limits) -> modules::Person {
         limited: limits.is_limited(),
         max_age: limits.ages.map(|a| i64::from(a.age)),
         kinds_off,
+        // Which kinds of channel are off isn't worked out for a module yet, so it is told both are for anyone limited.
+        channels_off: if limits.is_limited() {
+            vec![modules::PersonChannelsOff::Library, modules::PersonChannelsOff::Tuner]
+        } else {
+            Vec::new()
+        },
     }
 }
 

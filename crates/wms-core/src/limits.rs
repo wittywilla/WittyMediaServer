@@ -518,18 +518,8 @@ impl Core {
     /// Sets the limits of an account this person looks after. It applies to the account's next request.
     pub async fn set_limits(&self, viewer: &Viewer, account: i64, limits: Limits) -> Result<Limits, Error> {
         let viewer = viewer.clone();
-        self.keep_limits(account, limits, move |c| accounts::looked_after(c, &viewer, account)).await
-    }
-
-    /// Keeps the limits of an account that `find` finds, and says so everywhere.
-    pub(crate) async fn keep_limits(
-        &self,
-        account: i64,
-        limits: Limits,
-        find: impl FnOnce(&Connection) -> Result<Account, Error> + Send + 'static,
-    ) -> Result<Limits, Error> {
         let write = self.inner.db.write(move |tx| {
-            let account = find(tx)?;
+            let account = accounts::looked_after(tx, &viewer, account)?;
             if account.role == Role::Admin {
                 return Err(Error::Conflict("An administrator can't have limits."));
             }

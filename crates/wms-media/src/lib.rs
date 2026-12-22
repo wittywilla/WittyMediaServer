@@ -5,6 +5,7 @@
 //!
 //! FFmpeg is never linked in: a hostile file or a driver crash ends one child process, not the server.
 
+pub mod catalogue;
 mod describe;
 mod error;
 pub mod formats;

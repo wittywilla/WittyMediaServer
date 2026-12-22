@@ -1285,48 +1285,37 @@
     "differs": "the old address did nothing for the one file being edited, which is used as it is"
   },
   "route GET /api/wittyinfo/{}/{}": {
-    "planned": "system: read a title's details",
-    "by": "RT4-166"
+    "covered-by": "RT4-166 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route PUT /api/wittyinfo/{}/{}": {
-    "planned": "system: save edited details",
-    "by": "RT4-167"
+    "covered-by": "RT4-167 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route DELETE /api/wittyinfo/{}/{}": {
-    "planned": "system: forget the server's copy of the details",
-    "by": "RT4-165"
+    "covered-by": "RT4-165 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/wittyinfo/{}/{}/export": {
-    "planned": "system: save the file in use",
-    "by": "RT4-168"
+    "covered-by": "RT4-168 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/wittyinfo/{}/{}/files/{}": {
-    "planned": "system: a picture from the file",
-    "by": "RT4-169"
+    "covered-by": "RT4-169 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route DELETE /api/wittyinfo/{}/{}/images/{}": {
-    "planned": "system: remove a picture",
-    "by": "RT4-170"
+    "covered-by": "RT4-170 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route PUT /api/wittyinfo/{}/{}/images/{}": {
-    "planned": "system: set a picture",
-    "by": "RT4-171"
+    "covered-by": "RT4-171 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/wittyinfo/{}/{}/import": {
-    "planned": "system: take an uploaded file",
-    "by": "RT4-172"
+    "covered-by": "RT4-172 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route DELETE /api/wittyinfo/{}/{}/subtitles/{}": {
-    "planned": "system: remove a subtitle file",
-    "by": "RT4-173"
+    "covered-by": "RT4-173 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route PUT /api/wittyinfo/{}/{}/subtitles/{}": {
-    "planned": "system: add a subtitle file",
-    "by": "RT4-174"
+    "covered-by": "RT4-174 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/wittyinfo/{}/{}/use-anyway": {
-    "planned": "system: use a file made for another cut",
-    "by": "RT4-175"
+    "covered-by": "RT4-175 + a_wittyinfo_is_edited_written_beside_the_media_or_kept_when_that_is_not_allowed, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/wittyinfo/convert": {
     "planned": "system: convert libraries to and from .wittyinfo",
@@ -1341,32 +1330,25 @@
     "by": "RT4-164"
   },
   "route GET /api/health/library": {
-    "planned": "system: the library health report",
-    "by": "RT1-133"
+    "covered-by": "RT1-133 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "route DELETE /api/health/library/check": {
-    "planned": "system: stop the metadata file check",
-    "by": "RT1-134"
+    "covered-by": "RT1-134 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/health/library/check": {
-    "planned": "system: check the libraries' metadata files",
-    "by": "RT1-135"
+    "covered-by": "RT1-135 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "route POST /api/health/library/fix": {
-    "planned": "system: fix one health problem",
-    "by": "RT1-136"
+    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "route GET /api/legal": {
-    "planned": "system: the legal notices and terms",
-    "by": "RT1-186"
+    "covered-by": "RT1-186 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
   },
   "route POST /api/legal/acknowledge": {
-    "planned": "system: record that the notice was read",
-    "by": "RT2-001"
+    "covered-by": "RT2-001 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
   },
   "route GET /api/legal/notices": {
-    "planned": "system: the short notice and the owner's own",
-    "by": "RT2-002"
+    "covered-by": "RT2-002 + the_legal_notices_are_open_and_hold_the_owners_words, crates/wms-http/tests/about.rs"
   },
   "route GET /api/licenses": {
     "planned": "system: list the licences",
@@ -1408,16 +1390,13 @@
     "covered-by": "POST /fs/pick (pickFolder) and Choose folder in the web app's library form + the_desktops_folder_window_opens_only_for_someone_at_the_server, crates/wms-http/tests/data_location.rs"
   },
   "setting libraryHealthSetAside": {
-    "planned": "system: setting a health problem aside is one of its fixes",
-    "by": "RT1-136"
+    "covered-by": "RT1-136 + the_health_page_lists_problems_and_fixes_them, crates/wms-http/tests/scan.rs"
   },
   "setting legalAck": {
-    "planned": "system: keep which legal notice was accepted",
-    "by": "SET-173"
+    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
   },
   "setting legalAckAt": {
-    "planned": "system: keep when the legal notice was accepted",
-    "by": "SET-173"
+    "covered-by": "SET-173 + an_administrator_acknowledges_the_legal_notice, crates/wms-http/tests/about.rs"
   },
   "job task-type:update": {
     "planned": "system: updates shown among the background jobs",
@@ -1504,8 +1483,7 @@
     "covered-by": "modules in PUT /logs, kept as logModules (crates/wms-diag/src/service/logs.rs) + log_settings_apply_at_once_and_are_kept, crates/wms-http/tests/diag.rs"
   },
   "setting gpuPathsOff": {
-    "planned": "system: conversion leaves out the graphics paths switched off (the setting is kept and checked)",
-    "by": "SET-110"
+    "covered-by": "SET-110 + the_owners_quality_settings_reach_ffmpeg, crates/wms-http/tests/playback.rs + playback_settings_are_checked_and_for_administrators, crates/wms-http/tests/flows.rs"
   },
   "setting tmdbKey": {
     "planned": "system: the metadata area reads tmdbKey (kept and checked in crates/wms-settings)",
@@ -1631,68 +1609,52 @@
     "differs": "the port is given without a flag"
   },
   "flag wittymediaserver metadata": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --apply": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --config": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --data": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --dry-run": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --ffmpeg": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --ffprobe": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --library": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --listen": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --log": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --log-dir": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --max-transcodes": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --public-url": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata --trusted-proxies": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata export": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "flag wittymediaserver metadata undo": {
-    "planned": "system: the metadata command",
-    "by": "SYS-294"
+    "covered-by": "SYS-294 + titles_are_put_right_by_hand_from_a_terminal, crates/wms-server/tests/cli.rs"
   },
   "env WMS_DOCKER": {
     "covered-by": "WITTY_DOCKER (crates/wms-config/src/env.rs) + machine_and_markers_are_read_from_the_variables, crates/wms-config/src/tests.rs",
@@ -2083,24 +2045,19 @@
     "by": "RT3-089"
   },
   "route GET /api/photos/folders": {
-    "planned": "photos: folders with their counts",
-    "by": "RT3-087"
+    "covered-by": "RT3-087 + WittyPhotos: libraries_search_and_folders, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/photos/list": {
-    "planned": "photos: the photo list with its filters, in pages",
-    "by": "RT3-086"
+    "covered-by": "RT3-086 + WittyPhotos: timeline_months_and_pages, crates/wittyphotos/src/tests.rs + WittyPhotos: libraries_search_and_folders, crates/wittyphotos/src/tests.rs + WittyPhotos: favourites, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/photos/map": {
-    "planned": "photos: locations as map clusters",
-    "by": "RT3-088"
+    "covered-by": "RT3-088 + WittyPhotos: map_groups, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/photos/months": {
-    "planned": "photos: counts by month for the timeline",
-    "by": "RT3-085"
+    "covered-by": "RT3-085 + WittyPhotos: timeline_months_and_pages, crates/wittyphotos/src/tests.rs + WittyPhotos: favourites, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/photos/{}": {
-    "planned": "photos: one photo's details and favourite",
-    "by": "RT3-090"
+    "covered-by": "RT3-090 + WittyPhotos: photo_details, crates/wittyphotos/src/tests.rs"
   },
   "route GET /api/shows": {
     "covered-by": "listItems GET /api/v2/items with kind show (library, search, sort) and the browse page sources + crates/wms-http/tests/library.rs: titles_come_in_pages_without_repeats + crates/wms-http/tests/screens_library.rs: every_source_type_gives_the_titles_it_names",
@@ -2223,8 +2180,7 @@
     "differs": "on the item"
   },
   "route POST /api/metadata/test": {
-    "planned": "library: testing a metadata service key",
-    "by": "RT2-155"
+    "covered-by": "RT2-155 + a_provider_key_is_tried_before_it_is_saved, crates/wms-http/tests/providers.rs"
   },
   "route POST /api/music/lyrics/{}/search": {
     "planned": "library: searching the lyrics services",
@@ -2459,15 +2415,19 @@
     "differs": "kept for each account"
   },
   "setting streamLimits.{}": {
-    "planned": "library: the most quality an account may stream",
-    "by": "SET-226"
+    "covered-by": "SET-226 + an_administrator_sets_the_most_an_account_may_stream, crates/wms-http/tests/activity.rs + an_accounts_own_limits_hold_only_that_account, crates/wms-http/tests/playback.rs"
   },
   "setting streamPrefs.{}": {
-    "planned": "library: a person's default quality at home and away",
-    "by": "SET-225"
+    "covered-by": "SET-225 + streaming_choices_for_home_and_away, crates/wms-http/tests/me.rs + a_persons_own_streaming_choices_are_played, crates/wms-http/tests/playback.rs"
   },
   "setting uiLanguage": {
-    "planned": "library: the language of the app and of the details kept",
-    "by": "SET-087"
+    "covered-by": "SET-087 + the_language_the_server_is_set_to_wins, crates/wms-http/tests/words.rs"
+  },
+  "setting notifySeen.{}": {
+    "covered-by": "Library::new_episodes (crates/wms-library/src/items.rs), told by the scan (crates/wms-http/src/scan.rs) + new_episodes_are_told_to_who_may_open_the_show_and_failed_scans_to_administrators, crates/wms-http/tests/scan.rs"
+  },
+  "job task-type:backup": {
+    "covered-by": "getBackup says what is running and how far, cancelBackup stops it (api/client/backup.yaml) + a_backup_is_made_in_the_background_and_listed, crates/wms-http/tests/backup.rs",
+    "differs": "a backup is shown on the Backup page, not among the background tasks"
   }
 }

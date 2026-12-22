@@ -9,6 +9,46 @@ use crate::{
 };
 
 impl<T: Transport> Client<T> {
+    /// The short legal notices, and the owner's own notice. Anyone may ask, signed in or not.
+    pub async fn get_legal_notices(&self) -> Result<LegalNotices, Error> {
+        self.send(Method::GET, path(&["legal", "notices"])?, None::<&()>).await
+    }
+
+    /// The whole legal page, with the owner's own notice. Anyone may ask, signed in or not.
+    pub async fn get_legal(&self) -> Result<LegalText, Error> {
+        self.send(Method::GET, path(&["legal"])?, None::<&()>).await
+    }
+
+    /// Write the notice and contact details shown to the people using this server. Anyone can read them.
+    pub async fn set_owner_notice(&self, body: &OwnerNotice) -> Result<OwnerNotice, Error> {
+        self.send(Method::PUT, path(&["legal", "owner"])?, Some(body)).await
+    }
+
+    /// Whether an administrator still has to read the current legal notice.
+    pub async fn get_legal_acknowledgement(&self) -> Result<LegalAcknowledgement, Error> {
+        self.send(Method::GET, path(&["legal", "acknowledge"])?, None::<&()>).await
+    }
+
+    /// Record that an administrator read the current legal notice. It stays on this server.
+    pub async fn acknowledge_legal_notice(&self) -> Result<LegalAcknowledgement, Error> {
+        self.send(Method::POST, path(&["legal", "acknowledge"])?, None::<&()>).await
+    }
+
+    /// Everything in this server that someone else made, with its licence.
+    pub async fn list_licenses(&self) -> Result<LicenseList, Error> {
+        self.send(Method::GET, path(&["licenses"])?, None::<&()>).await
+    }
+
+    /// One component's full licence text. 404 when there's no such component, or no text of it here.
+    pub async fn get_license_text(&self, license_id: &str) -> Result<LicenseText, Error> {
+        self.send(Method::GET, path(&["licenses", license_id])?, None::<&()>).await
+    }
+
+    /// The file formats and codecs this server knows, and which of them work on this computer.
+    pub async fn get_media_types(&self) -> Result<MediaTypes, Error> {
+        self.send(Method::GET, path(&["media-types"])?, None::<&()>).await
+    }
+
     /// Make the first account, an administrator, and sign it in.
     pub async fn create_first_account(&self, body: &FirstAccount) -> Result<SignedIn, Error> {
         self.send(Method::POST, path(&["setup", "account"])?, Some(body)).await
@@ -179,16 +219,6 @@ impl<T: Transport> Client<T> {
     /// Give an account more time today, and as long past its hours from now.
     pub async fn give_extra_time(&self, account_id: &str, body: &ExtraTime) -> Result<ScreenTime, Error> {
         self.send(Method::POST, path(&["accounts", account_id, "screen-time", "extra"])?, Some(body)).await
-    }
-
-    /// More time today for the profile of this device, because a parent who is there says so.
-    pub async fn ask_for_time(&self, body: &TimeAsked) -> Result<ScreenTime, Error> {
-        self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
-    }
-
-    /// A parent sets the ages and the times of a Kids or Guest profile on its own device. Its other limits stay.
-    pub async fn change_my_limits(&self, body: &OwnLimits) -> Result<Limits, Error> {
-        self.send(Method::PUT, path(&["me", "limits"])?, Some(body)).await
     }
 
     /// What a profile with limits watched and was refused lately, for whoever looks after it.
@@ -1288,6 +1318,41 @@ impl<T: Transport> Client<T> {
         self.send(Method::DELETE, path(&["logos", logo_id, "own", variant])?, None::<&()>).await
     }
 
+    /// Your own limits, so that an app can hide what is off. No title is named.
+    pub async fn get_my_limits(&self) -> Result<MyLimits, Error> {
+        self.send(Method::GET, path(&["me", "limits"])?, None::<&()>).await
+    }
+
+    /// Change a kids' or guest profile's own time rules and age limits, on its own device, with a parent's consent.
+    pub async fn change_my_limits(&self, body: &MyLimitsChange) -> Result<MyLimits, Error> {
+        self.send(Method::PUT, path(&["me", "limits"])?, Some(body)).await
+    }
+
+    /// Get more screen time today, on your own device, with a parent's consent.
+    pub async fn ask_for_extra_time(&self, body: &ExtraTimeRequest) -> Result<ScreenTime, Error> {
+        self.send(Method::POST, path(&["me", "screen-time", "extra"])?, Some(body)).await
+    }
+
+    /// Your streaming quality choices, and what applies where you are now.
+    pub async fn get_my_streaming(&self) -> Result<MyStreaming, Error> {
+        self.send(Method::GET, path(&["me", "streaming"])?, None::<&()>).await
+    }
+
+    /// Save your streaming quality choices for home and away.
+    pub async fn set_my_streaming(&self, body: &StreamingPrefs) -> Result<StreamingPrefs, Error> {
+        self.send(Method::PUT, path(&["me", "streaming"])?, Some(body)).await
+    }
+
+    /// Whether the "what's new" notice is hidden for you.
+    pub async fn get_my_whats_new(&self) -> Result<WhatsNewChoice, Error> {
+        self.send(Method::GET, path(&["me", "whatsnew"])?, None::<&()>).await
+    }
+
+    /// Hide or show the "what's new" notice for you.
+    pub async fn set_my_whats_new(&self, body: &WhatsNewChoice) -> Result<WhatsNewChoice, Error> {
+        self.send(Method::PUT, path(&["me", "whatsnew"])?, Some(body)).await
+    }
+
     /// Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move.
     pub async fn get_title_editor(&self, target: &str, id: &str) -> Result<TitleEditor, Error> {
         self.send(Method::GET, path(&["meta", target, id])?, None::<&()>).await
@@ -1785,6 +1850,11 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_speed_test_path(&self, query: &GetSpeedTestQuery) -> Result<String, Error> {
         with_query(path(&["playback", "speedtest"])?, query)
+    }
+
+    /// Check a metadata provider's key before it is saved. The key is not kept.
+    pub async fn test_metadata_key(&self, body: &ProviderKey) -> Result<ProviderCheck, Error> {
+        self.send(Method::POST, path(&["metadata", "test"])?, Some(body)).await
     }
 
     /// The play queue of this sign-in.

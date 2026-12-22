@@ -11,6 +11,7 @@ use wms_core as core;
 
 pub(crate) use metafolder::Meta;
 
+mod about;
 mod accounts;
 mod activity;
 pub(crate) mod admin;
@@ -31,6 +32,7 @@ mod items;
 mod libraries;
 mod logos;
 mod lyrics;
+mod me;
 mod meta;
 mod metafolder;
 mod modules;
@@ -40,6 +42,7 @@ mod notifications;
 mod offline;
 mod p2p;
 mod playback;
+mod providers;
 mod queue;
 mod ranged;
 pub(crate) mod remote;
@@ -75,11 +78,6 @@ pub(crate) fn problem(error: core::Error) -> Problem {
         core::Error::WrongPin => Problem::new(StatusCode::FORBIDDEN, "wrong_pin", "That isn't the parents' PIN")
             .detail(words)
             .field("/parentsPin"),
-        core::Error::NotAParent => {
-            Problem::new(StatusCode::FORBIDDEN, "wrong_parent", "That isn't someone who looks after this profile")
-                .detail(words)
-                .field("/parent/password")
-        }
         core::Error::CodeNeeded => Problem::new(StatusCode::UNAUTHORIZED, "code_needed", "A two-factor code is needed")
             .detail(words)
             .field("/code"),

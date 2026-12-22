@@ -31,7 +31,7 @@ fn feature(f: core::Feature) -> LimitFeature {
     }
 }
 
-fn shown_limits(l: core::Limits) -> Limits {
+pub(super) fn shown_limits(l: core::Limits) -> Limits {
     let ages = |a: core::AgeLimit| AgeLimit { age: a.age.into(), unrated: a.unrated };
     let ids = |set: &std::collections::BTreeSet<i64>| set.iter().map(i64::to_string).collect::<Vec<_>>();
     let titles = |t: core::Titles| {
@@ -70,17 +70,6 @@ fn shown_limits(l: core::Limits) -> Limits {
     }
 }
 
-/// How a parent showed that they're there.
-fn consent(c: ParentConsent) -> Result<core::Consent, Problem> {
-    match (c.parents_pin, c.name, c.password) {
-        (Some(pin), ..) => Ok(core::Consent::Pin(text(pin))),
-        (None, Some(name), Some(password)) => Ok(core::Consent::Parent { name, password: text(password) }),
-        _ => Err(Problem::new(StatusCode::FORBIDDEN, "parents_pin", "A parent is needed")
-            .detail("It takes the parents' PIN, or the name and password of someone who looks after this profile.")
-            .field("/parent/parentsPin")),
-    }
-}
-
 /// Ids from a request. `field` is where the list is.
 fn asked_ids(list: Option<Vec<String>>, field: &str) -> Result<std::collections::BTreeSet<i64>, Problem> {
     let ids = list
@@ -89,6 +78,17 @@ fn asked_ids(list: Option<Vec<String>>, field: &str) -> Result<std::collections:
         .enumerate()
         .map(|(i, id)| id.parse().map_err(|_| Problem::from(Invalid::new(&format!("{field}/{i}"), "isn't an id"))));
     ids.collect()
+}
+
+pub(super) fn time_rules(t: TimeRules) -> Result<core::TimeRules, Problem> {
+    let minutes = |m: Option<i32>| u16::try_from(m.unwrap_or(0)).map_err(|e| Problem::internal(&e));
+    Ok(core::TimeRules {
+        school_day_minutes: minutes(t.school_day_minutes)?,
+        weekend_minutes: minutes(t.weekend_minutes)?,
+        from: t.from,
+        school_night_until: t.school_night_until,
+        weekend_until: t.weekend_until,
+    })
 }
 
 fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
@@ -107,7 +107,6 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
         })
     };
     let k = l.kinds.unwrap_or_default();
-    let minutes = |m: Option<i32>| u16::try_from(m.unwrap_or(0)).map_err(|e| Problem::internal(&e));
     let mut off = std::collections::BTreeSet::new();
     for (i, f) in l.off.unwrap_or_default().into_iter().enumerate() {
         off.insert(match f {
@@ -126,16 +125,7 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
             }
         });
     }
-    let time = match l.time {
-        None => None,
-        Some(t) => Some(core::TimeRules {
-            school_day_minutes: minutes(t.school_day_minutes)?,
-            weekend_minutes: minutes(t.weekend_minutes)?,
-            from: t.from,
-            school_night_until: t.school_night_until,
-            weekend_until: t.weekend_until,
-        }),
-    };
+    let time = l.time.map(time_rules).transpose()?;
     Ok(core::Limits {
         ages: ages(l.ages)?,
         kinds: core::KindAges {
@@ -479,22 +469,6 @@ impl AccountsApi for App {
         let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
         let verdict = self.core.give_extra_time(caller.viewer()?, number(&account_id)?, minutes).await;
         Ok(screen_time(verdict.map_err(problem)?).into())
-    }
-
-    async fn ask_for_time(&self, caller: Caller, body: TimeAsked) -> Outcome<ScreenTime> {
-        let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
-        let consent = consent(body.parent)?;
-        let verdict = self.core.ask_for_time(caller.viewer()?, consent, minutes, caller.origin).await;
-        Ok(screen_time(verdict.map_err(problem)?).into())
-    }
-
-    async fn change_my_limits(&self, caller: Caller, body: OwnLimits) -> Outcome<Limits> {
-        let asked = Limits { ages: body.ages, kinds: body.kinds, time: body.time, ..Limits::default() };
-        let asked = asked_limits(asked)?;
-        let change = core::OwnLimits { ages: asked.ages, kinds: asked.kinds, time: asked.time };
-        let consent = consent(body.parent)?;
-        let limits = self.core.change_own_limits(caller.viewer()?, consent, change, caller.origin).await;
-        Ok(shown_limits(limits.map_err(problem)?).into())
     }
 
     async fn get_activity(&self, caller: Caller, account_id: String, query: GetActivityQuery) -> Outcome<Activity> {

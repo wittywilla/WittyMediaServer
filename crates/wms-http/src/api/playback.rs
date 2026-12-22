@@ -1015,7 +1015,8 @@ impl App {
         // Where the viewer is isn't known here, so only the limits for everyone hold.
         let theirs = self.core.my_stream_limits(viewer).await.map_err(problem)?;
         let rules = PlayRules::of(&self.core.settings().await.map_err(problem)?).held_to(theirs);
-        let (height, quality) = rules.for_disc(false, u32::try_from(media.max_height).unwrap_or(0));
+        let asked = plan::Limits { max_height: u32::try_from(media.max_height).unwrap_or(0), max_kbps: 0 };
+        let (height, quality) = rules.for_disc(false, asked);
         let media = wms_play::disc::Media { max_height: i64::from(height), ..media.clone() };
         let (login, account) = (viewer.session, viewer.account.id);
         self.launch_disc(account, login, playing, &media, listed, from_seg, &shown, &id, quality).await?;
@@ -1118,9 +1119,18 @@ impl App {
 
         let settings = self.core.settings().await.map_err(problem)?;
         let theirs = self.core.my_stream_limits(viewer).await.map_err(problem)?;
-        let rules = PlayRules::of(&settings).held_to(theirs);
+        let away = self.core.away_limits().await.map_err(problem)?;
+        let rules = PlayRules::of(&settings).held_to(theirs).held_away(away);
+        // What the player's menu says, or else what this person chose for home or for away.
+        let mut choice = body.quality.as_deref().map(plan::Choice::parse).unwrap_or_default();
+        if !choice.set {
+            let kept = self.core.my_choice(viewer, core::STREAMING).await.map_err(problem)?;
+            let (home, away) = super::me::kept_choices(kept.as_deref());
+            choice = if caller.origin.home { home } else { away };
+        }
         if file.path.is_dir() {
-            let disc = rules.for_disc(!caller.origin.home, 0);
+            let asked = plan::Limits { max_height: choice.max_height, max_kbps: choice.max_kbps };
+            let disc = rules.for_disc(!caller.origin.home, asked);
             let start = body.position_ms.unwrap_or_else(|| lib::resume_at(saved, runtime));
             return self
                 .start_disc(viewer.account.id, viewer.session, &file.path, runtime, start, kind, playing, id, disc)
@@ -1173,7 +1183,7 @@ impl App {
                 StreamingMode::Robust => Some(StreamMode::Robust),
                 _ => None,
             }),
-            choice: body.quality.as_deref().map(plan::Choice::parse).unwrap_or_default(),
+            choice,
             limits: rules.limits,
             remote_limits: rules.remote_limits,
             allow_direct: rules.allow_direct,

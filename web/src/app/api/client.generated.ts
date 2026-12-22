@@ -31,6 +31,145 @@ export interface FieldError {
   detail: string
 }
 
+export interface LegalNotices {
+  /** The version of the wording. */
+  version: number
+  /** The version of the first-run acknowledgement. */
+  ackVersion: number
+  /** The words of the link to the legal page. */
+  linkText: string
+  /** The first-run acknowledgement. */
+  ack: string
+  notices: LegalNotice[]
+  /** The address of the legal page on this server. */
+  page: string
+  owner: OwnerNotice
+}
+
+export interface LegalText {
+  /** When the words last changed, as a day. */
+  updated: string
+  sections: LegalSection[]
+  /** Outside services and what each one receives. */
+  services: LegalService[]
+  /** The address of the legal page on this server. */
+  page: string
+  owner: OwnerNotice
+}
+
+export interface LegalSection {
+  id: string
+  title: string
+  /** Paragraphs. One that starts with "- " is a bullet. The only markup is **bold** and [text](address). */
+  body: string[]
+}
+
+export interface LegalService {
+  name: string
+  /** The addresses the server contacts. */
+  hosts: string[]
+  /** What it receives. */
+  gets: string
+  when: string
+  /** How to turn it off or on. */
+  control: string
+}
+
+export interface LegalNotice {
+  /** Where it belongs, such as general or metadata. */
+  kind: string
+  text: string
+  /** The part of the legal page it links to. */
+  section: string
+}
+
+export interface OwnerNotice {
+  /** At most 4000 characters. */
+  notice: string
+  /** One line, at most 300 characters. */
+  contact: string
+}
+
+export interface LegalAcknowledgement {
+  /** Whether an administrator should be asked to read it. */
+  needed: boolean
+  /** The version that was acknowledged. 0 is never. */
+  version: number
+  /** When. */
+  at?: string
+}
+
+export interface LicenseList {
+  groups: LicenseGroup[]
+  components: LicensedComponent[]
+}
+
+export interface LicenseGroup {
+  id: string
+  title: string
+  about: string
+}
+
+export interface LicensedComponent {
+  id: string
+  group: string
+  name: string
+  version?: string
+  license: string
+  url: string
+  note?: string
+  /** Whether the server has its full licence text. */
+  hasText: boolean
+}
+
+export interface LicenseText {
+  text: string
+}
+
+export interface MediaTypes {
+  /** Goes up when a field changes meaning. */
+  version: number
+  /** FFmpeg's own line about itself. Only for administrators. */
+  ffmpeg?: string
+  formats: MediaFormat[]
+  codecs: MediaCodec[]
+}
+
+export interface MediaFormat {
+  id: string
+  name: string
+  /** video, audio, subtitle, photo, book, comic, disc, playlist or sidecar. */
+  category: string
+  extensions: string[]
+  mime: string
+  /** The kinds of library that take it. */
+  libraries: string[]
+  /** How it reaches the viewer. */
+  plays: string
+  /** The same in words. */
+  playsText: string
+  /** What has to be there for it to work, in words. */
+  needs: string
+  notes?: string
+  /** A folder laid out in a known way rather than a file. */
+  folder?: boolean
+  /** False when this computer lacks what it needs. */
+  available: boolean
+}
+
+export interface MediaCodec {
+  /** FFmpeg's name for it. */
+  id: string
+  name: string
+  /** video, audio or subtitle. */
+  kind: string
+  notes?: string
+  /** A subtitle made of text rather than pictures. */
+  text: boolean
+  /** Whether common browsers decode it by themselves. */
+  browser: boolean
+}
+
 /** What an account is. admin runs the server, adult has no limits of its own, and kids and guest are limited. */
 export type Role = 'admin' | 'adult' | 'kids' | 'guest' | (string & {})
 
@@ -597,26 +736,6 @@ export interface StreamLimits {
 
 /** allowance is today's time used up, bedtime past the last hour, and early before the first. */
 export type ScreenTimeReason = 'allowance' | 'bedtime' | 'early' | (string & {})
-
-/** A parent on a child's device: the parents' PIN, or the name and password of someone who looks after the profile. */
-export interface ParentConsent {
-  parentsPin?: string
-  name?: string
-  password?: string
-}
-
-export interface TimeAsked {
-  parent: ParentConsent
-  minutes: number
-}
-
-/** Each part takes the place of what was set. One that is left out is no limit. */
-export interface OwnLimits {
-  parent: ParentConsent
-  ages?: AgeLimit
-  kinds?: KindAges
-  time?: TimeRules
-}
 
 export interface ExtraTime {
   minutes: number
@@ -2757,6 +2876,116 @@ export interface LogoDrawing {
   cut?: number
 }
 
+export interface MyLimits {
+  /** Whether there is any limit at all. */
+  limited: boolean
+  role: Role
+  ages?: AgeLimit
+  kinds?: KindAges
+  time?: TimeRules
+  features: MyFeatures
+  screenTime: ScreenTime
+  parentsPinSet: boolean
+  /** Whether leaving this profile on a device takes the parents' PIN. */
+  pinToLeave: boolean
+}
+
+/** What this profile may do. */
+export interface MyFeatures {
+  games: boolean
+  recordings: boolean
+  downloads: boolean
+  /** Make share links. Never for kids and guests. */
+  sharing: boolean
+  /** See comments. */
+  comments: boolean
+  /** Write them. Never for kids and guests. */
+  writeComments: boolean
+  watchParties: boolean
+  remoteControl: boolean
+  away: boolean
+  editProfile: boolean
+  editLayout: boolean
+  /** Watch channels from tuners and internet TV. */
+  liveTv: boolean
+}
+
+export interface MyLimitsChange {
+  time?: TimeRules
+  /** The highest age rating allowed, or -1 for no limit. */
+  maxAge?: number
+  kinds?: KindMaxAges
+  /** The parents' PIN. Or name and password. */
+  parentsPin?: string
+  /** Someone who manages this profile. */
+  name?: string
+  password?: string
+  /** Their two-factor code, when they have two-factor sign-in. */
+  code?: string
+}
+
+/** The highest age rating for single kinds of title. -1 is no age limit for that kind. A kind left out stays. */
+export interface KindMaxAges {
+  film?: number
+  tv?: number
+  game?: number
+  music?: number
+  book?: number
+}
+
+export interface ExtraTimeRequest {
+  minutes: number
+  /** The parents' PIN. Or name and password. */
+  parentsPin?: string
+  /** Someone who manages this profile. */
+  name?: string
+  password?: string
+  /** Their two-factor code, when they have two-factor sign-in. */
+  code?: string
+}
+
+/** auto: the server decides. original: no change of your own. limits: the limits given. */
+export type StreamingChoiceMode = 'auto' | 'original' | 'limits' | (string & {})
+
+export interface StreamingChoice {
+  mode: StreamingChoiceMode
+  /** The most lines of picture. */
+  maxHeight?: number
+  /** Picture and sound together, kbit/s. */
+  maxKbps?: number
+  videoCodec?: StreamingCodec
+  /** Converted sound: 96, 128, 160, 192, 256, 320 or 384. */
+  audioKbps?: number
+  /** 2 for stereo, 6 for surround. */
+  audioChannels?: number
+}
+
+/** The video codec to convert anything else to. */
+export type StreamingCodec = 'h264' | (string & {})
+
+export interface StreamingPrefs {
+  home?: StreamingChoice
+  away?: StreamingChoice
+}
+
+/** The owner's limits on streams to viewers away from home. One left out isn't there. */
+export interface StreamingLimits {
+  maxHeight?: number
+  maxKbps?: number
+}
+
+export interface MyStreaming {
+  prefs: StreamingPrefs
+  choice: StreamingChoice
+  /** Whether this request came from away from home. */
+  away: boolean
+  awayLimits: StreamingLimits
+}
+
+export interface WhatsNewChoice {
+  hidden: boolean
+}
+
 export type TitleKind = 'movie' | 'show' | 'episode' | (string & {})
 
 /** auto is whatever a lookup found; manual is a person's choice, which lookups leave alone; none says the title has no match. */
@@ -4073,6 +4302,21 @@ export interface Track {
   forced: boolean
   /** For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url. */
   url?: string
+}
+
+export type MetadataProvider = 'tmdb' | 'tvdb' | (string & {})
+
+export interface ProviderKey {
+  provider: MetadataProvider
+  key: string
+  /** Only for tvdb, and only for some of its keys. */
+  pin?: string
+}
+
+export interface ProviderCheck {
+  ok: boolean
+  /** Why not, fit to show. */
+  error?: string
 }
 
 /** off stops at the end. one plays the same entry again. all starts over. */
@@ -5942,6 +6186,10 @@ export interface UpdateStatus {
 }
 
 export const LIMITS = {
+  OwnerNotice: {
+    notice: { maxLength: 8000 },
+    contact: { maxLength: 600 },
+  },
   Confirmation: {
     password: { minLength: 1, maxLength: 256 },
     code: { maxLength: 32 },
@@ -6052,14 +6300,6 @@ export const LIMITS = {
   StreamLimits: {
     maxHeight: { minimum: 0, maximum: 8640 },
     maxKbps: { minimum: 0, maximum: 1000000 },
-  },
-  ParentConsent: {
-    parentsPin: { minLength: 4, maxLength: 12 },
-    name: { minLength: 1, maxLength: 80 },
-    password: { minLength: 1, maxLength: 256 },
-  },
-  TimeAsked: {
-    minutes: { minimum: 1, maximum: 240 },
   },
   ExtraTime: {
     minutes: { minimum: 1, maximum: 1440 },
@@ -6238,6 +6478,33 @@ export const LIMITS = {
   },
   LogoDrawing: {
     cut: { minimum: 0, maximum: 255 },
+  },
+  MyLimitsChange: {
+    maxAge: { minimum: -1, maximum: 21 },
+    parentsPin: { minLength: 4, maxLength: 12 },
+    name: { minLength: 1, maxLength: 64 },
+    password: { minLength: 1, maxLength: 256 },
+    code: { maxLength: 32 },
+  },
+  KindMaxAges: {
+    film: { minimum: -1, maximum: 21 },
+    tv: { minimum: -1, maximum: 21 },
+    game: { minimum: -1, maximum: 21 },
+    music: { minimum: -1, maximum: 21 },
+    book: { minimum: -1, maximum: 21 },
+  },
+  ExtraTimeRequest: {
+    minutes: { minimum: 1, maximum: 240 },
+    parentsPin: { minLength: 4, maxLength: 12 },
+    name: { minLength: 1, maxLength: 64 },
+    password: { minLength: 1, maxLength: 256 },
+    code: { maxLength: 32 },
+  },
+  StreamingChoice: {
+    maxHeight: { minimum: 144, maximum: 4320 },
+    maxKbps: { minimum: 200, maximum: 400000 },
+    audioKbps: { minimum: 96, maximum: 384 },
+    audioChannels: { minimum: 2, maximum: 6 },
   },
   FieldValue: {
     name: { maxLength: 60 },
@@ -6429,6 +6696,10 @@ export const LIMITS = {
   },
   PlaybackRate: {
     ratePercent: { minimum: 1, maximum: 10000 },
+  },
+  ProviderKey: {
+    key: { minLength: 1, maxLength: 2048 },
+    pin: { maxLength: 128 },
   },
   QueueStart: {
     items: { maxItems: 1000 },
@@ -7276,6 +7547,30 @@ const segment = (value: string): string => {
   return encodeURIComponent(value)
 }
 
+/** The short legal notices, and the owner's own notice. Anyone may ask, signed in or not. */
+export const getLegalNotices = (http: Http, options?: Options): Promise<LegalNotices> => http.json('GET', '/legal/notices', undefined, options)
+
+/** The whole legal page, with the owner's own notice. Anyone may ask, signed in or not. */
+export const getLegal = (http: Http, options?: Options): Promise<LegalText> => http.json('GET', '/legal', undefined, options)
+
+/** Write the notice and contact details shown to the people using this server. Anyone can read them. */
+export const setOwnerNotice = (http: Http, body: OwnerNotice, options?: Options): Promise<OwnerNotice> => http.json('PUT', '/legal/owner', body, options)
+
+/** Whether an administrator still has to read the current legal notice. */
+export const getLegalAcknowledgement = (http: Http, options?: Options): Promise<LegalAcknowledgement> => http.json('GET', '/legal/acknowledge', undefined, options)
+
+/** Record that an administrator read the current legal notice. It stays on this server. */
+export const acknowledgeLegalNotice = (http: Http, options?: Options): Promise<LegalAcknowledgement> => http.json('POST', '/legal/acknowledge', undefined, options)
+
+/** Everything in this server that someone else made, with its licence. */
+export const listLicenses = (http: Http, options?: Options): Promise<LicenseList> => http.json('GET', '/licenses', undefined, options)
+
+/** One component's full licence text. 404 when there's no such component, or no text of it here. */
+export const getLicenseText = (http: Http, licenseId: string, options?: Options): Promise<LicenseText> => http.json('GET', `/licenses/${segment(licenseId)}`, undefined, options)
+
+/** The file formats and codecs this server knows, and which of them work on this computer. */
+export const getMediaTypes = (http: Http, options?: Options): Promise<MediaTypes> => http.json('GET', '/media-types', undefined, options)
+
 /** Make the first account, an administrator, and sign it in. */
 export const createFirstAccount = (http: Http, body: FirstAccount, options?: Options): Promise<SignedIn> => http.json('POST', '/setup/account', body, options)
 
@@ -7377,12 +7672,6 @@ export const getScreenTime = (http: Http, accountId: string, options?: Options):
 
 /** Give an account more time today, and as long past its hours from now. */
 export const giveExtraTime = (http: Http, accountId: string, body: ExtraTime, options?: Options): Promise<ScreenTime> => http.json('POST', `/accounts/${segment(accountId)}/screen-time/extra`, body, options)
-
-/** More time today for the profile of this device, because a parent who is there says so. */
-export const askForTime = (http: Http, body: TimeAsked, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
-
-/** A parent sets the ages and the times of a Kids or Guest profile on its own device. Its other limits stay. */
-export const changeMyLimits = (http: Http, body: OwnLimits, options?: Options): Promise<Limits> => http.json('PUT', '/me/limits', body, options)
 
 /** What a profile with limits watched and was refused lately, for whoever looks after it. */
 export const getActivity = (http: Http, accountId: string, query?: GetActivityQuery, options?: Options): Promise<Activity> => http.json('GET', `/accounts/${segment(accountId)}/activity${search(query)}`, undefined, options)
@@ -8052,6 +8341,27 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
 
+/** Your own limits, so that an app can hide what is off. No title is named. */
+export const getMyLimits = (http: Http, options?: Options): Promise<MyLimits> => http.json('GET', '/me/limits', undefined, options)
+
+/** Change a kids' or guest profile's own time rules and age limits, on its own device, with a parent's consent. */
+export const changeMyLimits = (http: Http, body: MyLimitsChange, options?: Options): Promise<MyLimits> => http.json('PUT', '/me/limits', body, options)
+
+/** Get more screen time today, on your own device, with a parent's consent. */
+export const askForExtraTime = (http: Http, body: ExtraTimeRequest, options?: Options): Promise<ScreenTime> => http.json('POST', '/me/screen-time/extra', body, options)
+
+/** Your streaming quality choices, and what applies where you are now. */
+export const getMyStreaming = (http: Http, options?: Options): Promise<MyStreaming> => http.json('GET', '/me/streaming', undefined, options)
+
+/** Save your streaming quality choices for home and away. */
+export const setMyStreaming = (http: Http, body: StreamingPrefs, options?: Options): Promise<StreamingPrefs> => http.json('PUT', '/me/streaming', body, options)
+
+/** Whether the "what's new" notice is hidden for you. */
+export const getMyWhatsNew = (http: Http, options?: Options): Promise<WhatsNewChoice> => http.json('GET', '/me/whatsnew', undefined, options)
+
+/** Hide or show the "what's new" notice for you. */
+export const setMyWhatsNew = (http: Http, body: WhatsNewChoice, options?: Options): Promise<WhatsNewChoice> => http.json('PUT', '/me/whatsnew', body, options)
+
 /** Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move. */
 export const getTitleEditor = (http: Http, target: string, id: string, options?: Options): Promise<TitleEditor> => http.json('GET', `/meta/${segment(target)}/${segment(id)}`, undefined, options)
 
@@ -8386,6 +8696,9 @@ export const getSpeedTestPath = (query?: GetSpeedTestQuery): string => `/playbac
 
 /** Bytes to download, to measure what the connection carries. Send what was measured as measuredKbps. */
 export const getSpeedTest = (http: Http, query?: GetSpeedTestQuery, options?: Options): Promise<Response> => http.raw('GET', getSpeedTestPath(query), undefined, options)
+
+/** Check a metadata provider's key before it is saved. The key is not kept. */
+export const testMetadataKey = (http: Http, body: ProviderKey, options?: Options): Promise<ProviderCheck> => http.json('POST', '/metadata/test', body, options)
 
 /** The play queue of this sign-in. */
 export const getQueue = (http: Http, options?: Options): Promise<Queue> => http.json('GET', '/queue', undefined, options)

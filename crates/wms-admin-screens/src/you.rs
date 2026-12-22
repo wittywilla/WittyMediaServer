@@ -32,6 +32,8 @@ pub(crate) const DEVICES: &str = "you/devices";
 pub(crate) const PLAYING: &str = "you/playing";
 /// Their notifications.
 pub(crate) const NOTIFICATIONS: &str = "you/notifications";
+/// The legal notices, for everyone.
+pub(crate) const LEGAL: &str = "you/legal";
 
 /// The kinds of notification and what each is about. The server offers each person only the kinds for them.
 const KINDS: [(&str, &str, &str); 6] = [
@@ -50,6 +52,8 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
         DEVICES => devices(backend, ask).await,
         PLAYING => playing(),
         NOTIFICATIONS => notifications(backend, ask).await,
+        // The same words for everyone, administrator or not.
+        LEGAL => document("you-legal", "Legal", "info", crate::health::legal(backend, ask).await),
         _ => return None,
     })
 }
@@ -107,6 +111,7 @@ async fn account(backend: &dyn Backend, ask: &Ask) -> Page {
         go("devices", "Your devices", "Where you are signed in, and connecting another", DEVICES, "devices"),
         go("playing", "Watching and playing", "What the player skips, and what is shown", PLAYING, "play"),
         go("notifications", "Notifications", "What you're told about", NOTIFICATIONS, "info"),
+        go("legal", "Legal", "Terms of use, and what leaves this server", LEGAL, "list"),
     ];
     if adult {
         places.push(go(
@@ -189,10 +194,12 @@ fn consent_rows(pin_set: bool) -> Vec<Item> {
         rows.push(with_control(item("parentsPin", "Parents' PIN", ""), pin("parentsPin", false, "off")));
     }
     let instead = if pin_set { "Without the PIN: the name you sign in with" } else { "The name you sign in with" };
-    let mut name = field("parent", "", "text", "");
-    name.max_length = 80;
-    rows.push(with_control(item("parent", "A parent's name", instead), name));
+    let mut name = field("name", "", "text", "");
+    name.max_length = 64;
+    rows.push(with_control(item("name", "A parent's name", instead), name));
     rows.push(with_control(item("password", "A parent's password", ""), password("password", false, "off")));
+    let about = "Only with the password, and only if you use two-step sign-in";
+    rows.push(with_control(item("code", "A parent's code from their app", about), sign_in_code("code")));
     rows
 }
 
@@ -563,6 +570,14 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str) -> Resul
             let l: Limits = get(backend, v, Read::Limits(v.account.id.to_string())).await?;
             let s: Settings = get(backend, v, Read::Settings).await?;
             let mut rows = age_rows(&l, &s.rating_country);
+            // Whether titles without a rating are shown is for the profile's page, and so is taking away the age of
+            // one kind of title: here it can only be another.
+            rows.retain(|row| !row.id.starts_with("unrated"));
+            for control in rows.iter_mut().filter_map(|row| row.control.as_mut()) {
+                if control.name.starts_with("kind-") && control.value != "same" {
+                    control.options.retain(|choice| choice.value != "same");
+                }
+            }
             rows.extend(time_rows(l.time.unwrap_or_default()));
             rows.extend(consent_rows(s.parents_pin_set));
             rows.into()

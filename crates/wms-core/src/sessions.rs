@@ -366,7 +366,7 @@ impl Core {
     }
 
     /// Whether this is a child's account that's kept on its device: leaving it takes the parents' PIN.
-    async fn kept(&self, viewer: &Viewer) -> Result<bool, Error> {
+    pub(crate) async fn kept(&self, viewer: &Viewer) -> Result<bool, Error> {
         let kept = !viewer.account.role.is_adult() && viewer.limits.kept_on_device;
         Ok(kept && self.inner.db.read(settings::parents_pin).await?.is_some())
     }

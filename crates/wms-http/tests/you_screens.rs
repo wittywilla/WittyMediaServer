@@ -14,7 +14,7 @@ use std::sync::Arc;
 use http::StatusCode;
 use serde_json::{Value, json};
 use support::{PASSWORD, Server};
-use witty_client_api::types::{CollectionInput, NewAccount, Role};
+use witty_client_api::types::{CollectionInput, NewAccount, OwnerNotice, Role};
 use witty_screens::{Issue, ModuleSet, Page, has_errors, validate_page};
 use wms_admin_screens::PeoplePages;
 use wms_http::App;
@@ -503,7 +503,7 @@ async fn your_devices_and_your_notifications() {
 
 #[tokio::test]
 async fn the_legal_page_and_the_notices_are_on_health() {
-    let (server, _, [owner, ..]) = household().await;
+    let (server, _, [owner, _, kid, _]) = household().await;
     let (status, body) = page_on_tab(&server, &owner, "admin/health", "legal").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("Terms of use") && body.contains("not legal advice"), "{body}");
@@ -523,6 +523,16 @@ async fn the_legal_page_and_the_notices_are_on_health() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     let (_, body) = page_on_tab(&server, &owner, "admin/health", "legal").await;
     assert!(body.contains("From this server's owner") && body.contains("Please ask before sharing links."), "{body}");
+    // Everyone can read it, from their own page.
+    let (status, body) = page(&server, &kid, "you/legal").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Terms of use") && body.contains("Please ask before sharing links."), "{body}");
+    // One of the greatest length still fits on the page.
+    let longest = OwnerNotice { notice: "x".repeat(4000), contact: String::new() };
+    server.sign_in("owner").await.set_owner_notice(&longest).await.unwrap();
+    let (status, body) = page(&server, &kid, "you/legal").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("From this server's owner") && body.contains(&"x".repeat(3900)), "{body}");
     // Too long is the notice control's error.
     page_on_tab(&server, &owner, "admin/health", "notices").await;
     let (status, answer) = command(
@@ -811,21 +821,22 @@ async fn a_parent_helps_on_the_childs_own_page() {
     let screen = "you/account";
     let (_, body) = page_on_tab(&server, &kid, screen, "parent").await;
     assert!(body.contains("you.parent.time") && body.contains("you.parent.limits"), "{body}");
-    let more = json!({"minutes": "30", "parentsPin": "1357", "parent": "", "password": ""});
+    let more = json!({"minutes": "30", "parentsPin": "1357", "name": "", "password": ""});
     let (status, answer) = command(&server, &kid, "you.parent.time", screen, None, more).await;
     assert!(answer["errors"]["parentsPin"].is_string(), "a wrong PIN is said at its field: {status} {answer}");
-    let more = json!({"minutes": "30", "parentsPin": "", "parent": "owner", "password": PASSWORD});
+    let more = json!({"minutes": "30", "parentsPin": "", "name": "owner", "password": PASSWORD});
     let (status, answer) = command(&server, &kid, "you.parent.time", screen, None, more).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(owner.get_screen_time(&id).await.unwrap().extra_seconds, 1800);
 
     page_on_tab(&server, &kid, screen, "parent").await;
-    let change =
-        json!({"age": "7", "unrated": false, "schoolDayMinutes": "90", "weekendMinutes": "0", "parentsPin": "2468"});
+    let change = json!({"age": "7", "kind-film": "same", "kind-tv": "none", "schoolDayMinutes": "90", "weekendMinutes": "0", "parentsPin": "2468"});
     let (status, answer) = command(&server, &kid, "you.parent.limits", screen, None, change).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     let now = owner.get_limits(&id).await.unwrap();
     assert_eq!(now.ages.unwrap().age, 7);
+    let kinds = now.kinds.unwrap();
+    assert!(kinds.film.is_none() && kinds.tv.is_some_and(|tv| tv.age == 21), "one kind has its own, the other follows");
     assert_eq!(now.time.unwrap().school_day_minutes, Some(90));
 
     // An adult without limits has nobody to ask. Everyone's own page ends with the server's version.

@@ -546,45 +546,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ScreenTime' }
         default: { $ref: '#/components/responses/Problem' }
-  /me/screen-time/extra:
-    post:
-      operationId: askForTime
-      tags: [accounts]
-      summary: More time today for the profile of this device, because a parent who is there says so.
-      description: >-
-        parents_pin without a PIN or a name and password, wrong_pin or wrong_parent for wrong ones. Wrong tries count
-        like wrong sign-ins.
-      x-witty-auth: user
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/TimeAsked' }
-      responses:
-        '200':
-          description: Its screen time now.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ScreenTime' }
-        default: { $ref: '#/components/responses/Problem' }
-  /me/limits:
-    put:
-      operationId: changeMyLimits
-      tags: [accounts]
-      summary: A parent sets the ages and the times of a Kids or Guest profile on its own device. Its other limits stay.
-      x-witty-auth: user
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/OwnLimits' }
-      responses:
-        '200':
-          description: The profile's limits now.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Limits' }
-        default: { $ref: '#/components/responses/Problem' }
   /accounts/{accountId}/activity:
     get:
       operationId: getActivity
@@ -1392,31 +1353,6 @@ components:
       type: string
       description: allowance is today's time used up, bedtime past the last hour, and early before the first.
       enum: [allowance, bedtime, early]
-    ParentConsent:
-      type: object
-      description: 'A parent on a child''s device: the parents'' PIN, or the name and password of someone who looks after the profile.'
-      additionalProperties: false
-      properties:
-        parentsPin: { type: string, format: password, minLength: 4, maxLength: 12 }
-        name: { type: string, minLength: 1, maxLength: 80 }
-        password: { type: string, format: password, minLength: 1, maxLength: 256 }
-    TimeAsked:
-      type: object
-      additionalProperties: false
-      required: [parent, minutes]
-      properties:
-        parent: { $ref: '#/components/schemas/ParentConsent' }
-        minutes: { type: integer, format: int32, minimum: 1, maximum: 240 }
-    OwnLimits:
-      type: object
-      description: Each part takes the place of what was set. One that is left out is no limit.
-      additionalProperties: false
-      required: [parent]
-      properties:
-        parent: { $ref: '#/components/schemas/ParentConsent' }
-        ages: { $ref: '#/components/schemas/AgeLimit' }
-        kinds: { $ref: '#/components/schemas/KindAges' }
-        time: { $ref: '#/components/schemas/TimeRules' }
     ExtraTime:
       type: object
       additionalProperties: false

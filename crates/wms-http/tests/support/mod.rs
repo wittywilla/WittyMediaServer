@@ -5,7 +5,7 @@
 
 #![allow(dead_code, clippy::unwrap_used)]
 
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
 use bytes::Bytes;
 use http::{Request, Response, StatusCode, header};
@@ -271,6 +271,16 @@ impl Server {
         Server::start_opts(Opts { closed: true, ..Opts::default() }).await
     }
 
+    /// Looking for FFmpeg there.
+    pub async fn start_ffmpeg(locate: wms_media::Locate) -> Server {
+        Server::start_built(|app| app.ffmpeg(locate)).await
+    }
+
+    /// Asking metadata providers through `fetch`, at these addresses, when a key is tried.
+    pub async fn start_metadata(fetch: std::sync::Arc<dyn wms_metadata::Fetch>, urls: wms_metadata::Urls) -> Server {
+        Server::start_built(|app| app.metadata(fetch, urls)).await
+    }
+
     async fn start_opts(opts: Opts) -> Server {
         Server::start_with_app(opts, |app| app).await
     }
@@ -297,7 +307,8 @@ impl Server {
         } = opts;
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let modules = wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command);
+        let modules =
+            wms_modules::Modules::open_running(db.clone(), folder.path(), "0.10.0-alpha", module_command, false);
         let modules = modules.await.unwrap();
         let after = wms_modules::AfterUpdate::look(modules.clone()).await.unwrap();
         let core = Core::new(db.clone()).await.unwrap();
@@ -305,7 +316,13 @@ impl Server {
         let listener = wms_http::bind("127.0.0.1:0".parse().unwrap()).unwrap();
         let address = listener.local_addr().unwrap();
         let network = wms_http::Network::new(address, wms_config::SetBy::File, folder.path().join("config.toml"));
-        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        let here = wms_core::Origin {
+            address: std::net::Ipv4Addr::LOCALHOST.into(),
+            here: true,
+            home: true,
+            secure: false,
+            proxied: false,
+        };
         if scanning {
             core.create_first_account("owner", PASSWORD.into(), "test".into(), None, here).await.unwrap();
         }
@@ -347,7 +364,9 @@ impl Server {
                 .after_update(after)
                 .setup_from_home(setup_from_home)
                 .backup(backups)
-                .modules(modules.clone());
+                .modules(modules.clone())
+                // A test never asks the internet: unless it brings its own stand-in, every provider answers "not found".
+                .metadata(std::sync::Arc::new(wms_metadata::FixtureFetch::new()), wms_metadata::Urls::default());
         if let Some(updater) = updater {
             app = app.updater(updater);
         }

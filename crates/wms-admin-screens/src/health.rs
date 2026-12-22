@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use serde_json::json;
 use witty_client_api::types::{
-    BackupView, CrashList, LogSummary, MetricsNow, RemoteView, Settings, SystemFacts, UpdateStatus,
+    BackupView, CrashList, LogSummary, MetricsNow, OwnerNotice, RemoteView, Settings, SystemFacts, UpdateStatus,
 };
 use witty_screens::{Item, Page, Props};
 use wms_screens::Ask;
@@ -145,7 +145,7 @@ fn paragraph(p: &str) -> String {
 
 /// The Legal page: terms, who is responsible for what, what leaves this server, and the notices the law or a licence
 /// asks for.
-async fn legal(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section> {
+pub(crate) async fn legal(backend: &dyn Backend, ask: &Ask) -> Vec<witty_screens::Section> {
     let l: Legal = match get(backend, &ask.viewer, Read::Legal).await {
         Ok(l) => l,
         Err(fault) => return vec![notice("legal-failed", "warning", "The Legal page can't be shown", fault.words())],
@@ -281,16 +281,18 @@ fn cut(p: &str) -> Vec<String> {
 
 /// What whoever runs this server wrote for everyone, when they wrote something.
 async fn owner_card(backend: &dyn Backend, ask: &Ask, id: &str) -> Vec<witty_screens::Section> {
-    let Ok(s) = get::<Settings>(backend, &ask.viewer, Read::Settings).await else { return Vec::new() };
-    if s.owner_notice.is_empty() && s.owner_contact.is_empty() {
+    let Ok(s) = get::<OwnerNotice>(backend, &ask.viewer, Read::OwnerNotice).await else { return Vec::new() };
+    if s.notice.is_empty() && s.contact.is_empty() {
         return Vec::new();
     }
     let mut out = vec![heading(&format!("{id}-title"), "From this server's owner")];
-    if !s.owner_notice.is_empty() {
-        out.push(text(id, "body", &isolate(&s.owner_notice)));
+    let parts = if s.notice.is_empty() { Vec::new() } else { halves(&s.notice) };
+    for (i, part) in parts.into_iter().enumerate() {
+        let id = if i == 0 { id.to_owned() } else { format!("{id}-{}", i + 1) };
+        out.push(text(&id, "body", &isolate(part)));
     }
-    if !s.owner_contact.is_empty() {
-        out.push(text(&format!("{id}-contact"), "body", &format!("Contact: {}", isolate(&s.owner_contact))));
+    if !s.contact.is_empty() {
+        out.push(text(&format!("{id}-contact"), "body", &format!("Contact: {}", isolate(&s.contact))));
     }
     out.push(text(
         &format!("{id}-who"),
@@ -298,6 +300,14 @@ async fn owner_card(backend: &dyn Backend, ask: &Ask, id: &str) -> Vec<witty_scr
         "Written by whoever runs this server, not by the WittyMediaServer project.",
     ));
     out
+}
+
+/// An owner's notice in parts that fit one Text section each with the marks around it: the longest, 4000 characters,
+/// is cut in two, at a space near the end when there is one.
+fn halves(words: &str) -> Vec<&str> {
+    let Some((end, _)) = words.char_indices().nth(MOST_TEXT - 100) else { return vec![words] };
+    let at = words[..end].rfind(char::is_whitespace).filter(|at| at * 2 > end).unwrap_or(end);
+    vec![words[..at].trim_end(), words[at..].trim_start()]
 }
 
 /// A notice's kind in words: `searchResults` is "search results".

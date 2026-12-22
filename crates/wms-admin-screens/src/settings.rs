@@ -87,6 +87,7 @@ fn index() -> Page {
         go("data", "Data folder", "Where the server keeps its data, and moving it", "admin/data", "folder"),
         go("logs", "Logs", "What the server has been doing, and crash reports", "admin/logs", "list"),
         go("health", "Health", "How the server and its drives are doing", "admin/health", "chart"),
+        go("legal", "Legal", "Terms of use, and what leaves this server", crate::you::LEGAL, "list"),
     ];
     let reach = vec![
         go(

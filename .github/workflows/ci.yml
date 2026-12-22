@@ -373,13 +373,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # What scripts/build-release.sh puts in a package, for Linux, Windows and FreeBSD, without
-  # downloading FFmpeg. build.yml builds every platform's programs; this checks the folders.
+  # What scripts/build-release.sh puts in a package, for Linux, Windows and FreeBSD, without downloading FFmpeg.
+  # Only the Linux programs are built here: a system's programs are built on that system, which build.yml does.
+  # Stand-ins take their place in the other two folders.
   package:
     needs: changes
     if: needs.changes.outputs.go == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -398,16 +399,26 @@ jobs:
             ~/.cache/go-build
           key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.sum') }}
           restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+      - name: The C compiler for musl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
       - name: Build-script smoke test (no FFmpeg downloads)
         run: |
-          SKIP_WEB=1 SKIP_FFMPEG=1 scripts/build-release.sh ci-test linux/amd64 windows/amd64
-          # What a package holds, by name: internal/layout, docs/INSTALL.md.
+          for t in windows-amd64 freebsd-amd64; do
+            mkdir -p "$RUNNER_TEMP/bin/$t"; x=""; [ "$t" = windows-amd64 ] && x=.exe
+            for name in wittymediaserver wittymediaserver-tray wittymediaserver-connect wittymediaserver-uninstall; do
+              printf 'stand-in' > "$RUNNER_TEMP/bin/$t/$name$x"
+            done
+          done
+          BIN_DIR="$RUNNER_TEMP/bin" SKIP_WEB=1 SKIP_FFMPEG=1 scripts/build-release.sh ci-test linux/amd64 windows/amd64 freebsd/amd64
+          # What a package holds, by name: crates/wms-update/src/layout.rs, docs/INSTALL.md.
           test -x dist/wittymediaserver-ci-test-linux-amd64/bin/wittymediaserver
           test -x dist/wittymediaserver-ci-test-linux-amd64/WittyMediaServer
+          test -x dist/wittymediaserver-ci-test-linux-amd64/bin/wittymediaserver-connect
           test -f dist/wittymediaserver-ci-test-windows-amd64/bin/wittymediaserver.exe
           test -f dist/wittymediaserver-ci-test-windows-amd64/WittyMediaServer.exe
           test -f "dist/wittymediaserver-ci-test-windows-amd64/Uninstall WittyMediaServer.exe"
-          SKIP_WEB=1 SKIP_FFMPEG=1 scripts/build-release.sh ci-test freebsd/amd64
           test -x dist/wittymediaserver-ci-test-freebsd-amd64/bin/wittymediaserver
           test -x dist/wittymediaserver-ci-test-freebsd-amd64/WittyMediaServer
           test -f dist/wittymediaserver-ci-test-freebsd-amd64/share/wittymediaserver.rc
@@ -486,7 +497,7 @@ jobs:
           - { runner: macos-latest, arch: arm64, tests: true }
           - { runner: macos-15-intel, arch: amd64, tests: false }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -511,7 +522,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - uses: ./.github/actions/frame-wasm
-      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build
+      - run: cd web && npm ci --ignore-scripts --no-audit --no-fund && npx tsc --noEmit -p . && npm run build && npm run build:app
       - run: go vet ./...
       - name: Install FFmpeg
         if: matrix.tests
@@ -548,12 +559,12 @@ jobs:
           # In /Applications, not moved onto the build folder's copy of the app (build-pkg.sh).
           test -x /Applications/WittyMediaServer.app/Contents/Helpers/wittymediaserver
           sudo launchctl print system/com.wittywilla.wittymediaserver | head -20
-          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:9797/api/health && break; sleep 1; done
-          curl -fsS http://127.0.0.1:9797/api/health
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:9797/api/v2/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:9797/api/v2/health
           sudo /usr/local/bin/wittymediaserver --uninstall --remove-data --yes
           test ! -e /Applications/WittyMediaServer.app
           test ! -e /Library/LaunchDaemons/com.wittywilla.wittymediaserver.plist
-          ! curl -fsS --max-time 2 http://127.0.0.1:9797/api/health
+          ! curl -fsS --max-time 2 http://127.0.0.1:9797/api/v2/health
       - name: The service's log, when something failed
         if: failure()
         run: |
@@ -566,7 +577,7 @@ jobs:
           helper=/Applications/WittyMediaServer.app/Contents/Helpers/wittymediaserver
           ls -l@ "$helper" || true
           codesign -dv "$helper" 2>&1 || true
-          sudo -u runner env WMS_NO_BROWSER=1 WMS_SUPERVISED=1 WMS_DATA_DIR="$HOME/Library/Application Support/WittyMediaServer"             perl -e 'alarm 15; exec @ARGV' "$helper" serve 2>&1 | tail -60; echo "the helper ended with ${PIPESTATUS[0]}"
+          sudo -u runner env WITTY_NO_BROWSER=1 WITTY_SUPERVISED=1 WITTY_DATA_DIR="$HOME/Library/Application Support/WittyMediaServer"             perl -e 'alarm 15; exec @ARGV' "$helper" serve 2>&1 | tail -60; echo "the helper ended with ${PIPESTATUS[0]}"
           find ~/Library/Application\ Support/WittyMediaServer -name '*.log' -exec tail -50 {} \; 2>/dev/null || true
       - name: Keep the Go caches
         if: github.event_name != 'pull_request' && steps.go-cache.outputs.cache-hit != 'true'

@@ -2227,6 +2227,7 @@ async fn the_music_library_has_tabs_of_playlists_and_music_videos() {
     assert_eq!(lists(&w.ask).await, ["Evening songs"]);
     let page = page_on(&w, "web", "library", json!({"library": "3", "tab": "playlists"})).await.to_string();
     assert!(page.contains("Evening songs") && !page.contains("music-videos"), "no videos library: {page}");
+    assert!(!page.contains("/music/videos"), "no videos, so no way to them: {page}");
 
     w.server
         .db
@@ -2246,6 +2247,7 @@ async fn the_music_library_has_tabs_of_playlists_and_music_videos() {
         .unwrap();
     let page = page_on(&w, "web", "library", json!({"library": "3", "tab": "music-videos"})).await.to_string();
     assert!(page.contains("Paper Waltz") && page.contains("Night Dance"), "{page}");
+    assert!(page.contains("/music/videos"), "{page}");
 
     let owner = w.server.sign_in("owner").await;
     let made = owner
@@ -2263,6 +2265,22 @@ async fn the_music_library_has_tabs_of_playlists_and_music_videos() {
     assert!(lists(&kid).await.is_empty(), "a list of only what they may not hear isn't named");
     let videos = ask_source(&w, &kid, json!({"type": "server.musicVideos"})).await;
     assert_eq!(names(&videos), ["Paper Waltz"]);
+
+    // With no video this child may see, there is no way to the page of them.
+    w.server
+        .db
+        .write(|tx| {
+            tx.execute("UPDATE items SET min_age = 18 WHERE library_id = 9", [])?;
+            Ok::<_, wms_db::Error>(())
+        })
+        .await
+        .unwrap();
+    let token = format!("Bearer {}", w.server.token("Little").await.expose());
+    let body = json!({"platform": "web", "formFactor": "web", "width": 1280, "height": 800, "scalePercent": 100,
+        "locale": "en-GB", "params": {"library": "3"}});
+    let (status, _, page) =
+        w.server.json("/api/v2/screens/library", &[("authorization", token.as_str())], &body.to_string()).await;
+    assert!(status.is_success() && !page.contains("/music/videos"), "{status} {page}");
 }
 
 #[tokio::test]

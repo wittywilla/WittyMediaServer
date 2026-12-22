@@ -933,6 +933,10 @@ impl Screens {
                 self.shelve(ask, &mut page).await?;
                 let library = number(ask.params.get("library"))?;
                 let kind = vars.get("libraryKind").map(String::as_str).unwrap_or_default();
+                // The page of every music video is the web app's own, so only it is sent there.
+                if kind == "music" && ask.platform == "web" && self.has_music_videos(ask).await {
+                    builtin::to_music_videos(&mut page);
+                }
                 modules::with_library_buttons(&mut page, &ui.library_actions, library, kind, ask.viewer.is_admin());
             }
             page
@@ -961,6 +965,14 @@ fn with_lengths(shelf: &mut Value, rows: &[(String, Vec<Item>)]) {
 }
 
 impl Screens {
+    /// Whether there is a music video this person may see. One that can't be told is none.
+    async fn has_music_videos(&self, ask: &Ask) -> bool {
+        let Some(source) = self.0.sources.get("server.musicVideos") else { return false };
+        let asked = json!({"type": "server.musicVideos"}).as_object().cloned().unwrap_or_default();
+        let req = SourceRequest { source: asked, limit: 1, ..SourceRequest::default() };
+        source.items(ask, req).await.is_ok_and(|found| !found.items.is_empty())
+    }
+
     /// Shows a library's page as shelves when this person chose that for the library.
     async fn shelve(&self, ask: &Ask, page: &mut ws::Page) -> Result<(), Error> {
         let library = number(ask.params.get("library"))?;

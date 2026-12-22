@@ -314,6 +314,12 @@ fn more_music(page: &mut ws::Page) {
     views.children.push(tab);
 }
 
+/// Puts a way to the page of every music video above what is on a music library's page.
+pub(crate) fn to_music_videos(page: &mut ws::Page) {
+    let props = json!({"label": MUSIC_VIDEOS, "to": "/music/videos"});
+    page.sections.insert(0, section("music-videos-link", "Button", props, Value::Null));
+}
+
 /// A built-in page, by its ID.
 pub(crate) fn stock_page(id: &str) -> Option<ws::Page> {
     ws::catalogue::stock_page(id).cloned().map(finished)

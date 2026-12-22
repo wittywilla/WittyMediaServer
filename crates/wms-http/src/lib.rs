@@ -305,12 +305,11 @@ impl App {
         });
         let page_sources = PageSources(rows, channels);
         let screens = page_sources.add_to(library_screens(&core, &library, &scan)).build();
-        screens.set_newer_server(Arc::new(newer_notice::Newer { updater: Arc::clone(&page_updater), core: core.clone() }));
         let internet = internet::Internet::new();
         let logos = internet::logos(&library, logo_dir.clone(), internet.clone());
         scan.give_logos(logos.clone());
         let _ = scan.shared.playing.set(Arc::clone(&engine));
-        App {
+        let app = App {
             core,
             library,
             logos,
@@ -356,7 +355,9 @@ impl App {
             shares: None,
             shared_streams: Arc::default(),
             figures: Arc::default(),
-        }
+        };
+        app.bring_newer_notice();
+        app
     }
 
     /// For tests: health checks started from now on wait until the returned gate is notified, so a test can hold one
@@ -415,9 +416,16 @@ impl App {
         App { manager_net: ManagerNet(transport), ..self }
     }
 
+    /// Lets Home tell administrators of a newer server. Every set of screens needs it, the first and one given later.
+    fn bring_newer_notice(&self) {
+        let newer = newer_notice::Newer { updater: Arc::clone(&self.page_updater), core: self.core.clone() };
+        self.screens.set_newer_server(Arc::new(newer));
+    }
+
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
         let app = App { screens, ..self };
+        app.bring_newer_notice();
         app.bring_module_pages();
         app
     }

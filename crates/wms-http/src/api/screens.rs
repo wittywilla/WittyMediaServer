@@ -59,10 +59,10 @@ impl ScreensApi for App {
         let (session, asked) = (ask.viewer.session, ask.params.values().cloned().collect::<Vec<_>>());
         let mut page = self.screens.page(ask, &screen_id).await.map_err(screen_problem)?;
         if self.sign_outside(session, &mut page.json, &asked) {
-            // Signed addresses end with the server's run, so the tag does too.
+            // Signed addresses are for this sign-in and end with the server's run, so the tag changes with both.
             let tag = page.etag.trim_end_matches('"');
             let quote = if tag.len() < page.etag.len() { "\"" } else { "" };
-            page.etag = format!("{tag}.{}{quote}", self.signed.run());
+            page.etag = format!("{tag}.{}{quote}", self.signed.mark(session));
         }
         Ok(answer(&caller, page).into())
     }
@@ -245,8 +245,8 @@ impl ScreensApi for App {
             ),
         };
         let session = viewer.session;
-        let asked: Vec<String> =
-            body.params.iter().flat_map(|p| p.values()).filter_map(Value::as_str).map(str::to_owned).collect();
+        let mut asked = Vec::new();
+        texts_in(&serde_json::to_value(&body).map_err(|e| Problem::internal(&e))?, &mut asked);
         let answer = match op.split_once(':') {
             Some((module, _)) => self.module_command(&caller, module, &op, body).await?,
             None => self.area_command(&caller, &op, &body, upload.as_ref()).await?,
@@ -708,6 +708,19 @@ pub(crate) fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> 
         native_views: body.native_views.unwrap_or_default(),
         params: body.params.map(params).unwrap_or_default(),
     })
+}
+
+/// Every text in what was sent, however deep.
+fn texts_in(sent: &Value, found: &mut Vec<String>) {
+    match sent {
+        Value::String(text) => found.push(text.clone()),
+        Value::Array(all) => all.iter().for_each(|v| texts_in(v, found)),
+        Value::Object(map) => map.iter().for_each(|(name, v)| {
+            found.push(name.clone());
+            texts_in(v, found);
+        }),
+        _ => {}
+    }
 }
 
 /// The longest value a page's address gives (`ScreenParams.query`), and the most of them that are read.

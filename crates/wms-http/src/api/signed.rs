@@ -12,7 +12,7 @@ use std::{
     collections::HashMap,
     fmt::Write as _,
     net::IpAddr,
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, OnceLock, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -78,9 +78,14 @@ impl Default for Signed {
 }
 
 impl Signed {
-    /// A short mark of this run of the server: addresses signed before it don't work any more.
-    pub(crate) fn run(&self) -> String {
-        Sha256::digest(self.key).iter().take(4).map(|b| format!("{b:02x}")).collect()
+    /// A short mark of this run of the server and this sign-in, for a page's tag: a page kept from another sign-in, or
+    /// from before a restart, holds addresses that don't work any more.
+    pub(crate) fn mark(&self, session: i64) -> String {
+        let mut sum = Sha256::new();
+        sum.update(self.key);
+        sum.update(b"mark");
+        sum.update(session.to_le_bytes());
+        sum.finalize().iter().take(4).map(|b| format!("{b:02x}")).collect()
     }
 
     /// The ticket for one thing and one sign-in. Asked again, it is the same one and lasts anew.
@@ -133,8 +138,8 @@ impl Signed {
     }
 
     /// Puts a signed address in place of every outside one that a `play` action names. One that can't be fetched loses
-    /// its address. `asked` is what the request itself said: an address that came from there was not written by the
-    /// page's source, so it is not signed.
+    /// its address. `asked` is what the request itself said: an address on a host named there may be the asker's own and
+    /// not the page's source's, so it is not signed.
     pub(crate) fn sign_plays(&self, session: i64, document: &mut Value, asked: &[&str]) {
         match document {
             Value::Array(all) => all.iter_mut().for_each(|v| self.sign_plays(session, v, asked)),
@@ -142,7 +147,7 @@ impl Signed {
                 let play = map.get("type").and_then(Value::as_str) == Some("play");
                 let outside = map.get("url").and_then(Value::as_str).filter(|u| play && is_outside(u));
                 if let Some(url) = outside.map(str::to_owned) {
-                    let echoed = asked.iter().any(|a| a.contains("://") && url.contains(a));
+                    let echoed = asked.iter().any(|a| names_host_of(a, &url));
                     match self.outside(session, &url).filter(|_| !echoed) {
                         Some(signed) => drop(map.insert("url".into(), signed.into())),
                         None => drop(map.remove("url")),
@@ -158,6 +163,16 @@ impl Signed {
 fn is_outside(url: &str) -> bool {
     let start = |p: &str| url.get(..p.len()).is_some_and(|s| s.eq_ignore_ascii_case(p));
     start("http://") || start("https://")
+}
+
+/// Whether what a request said names the host of this address, however it was written.
+fn names_host_of(said: &str, url: &str) -> bool {
+    let host_of = |text: &str| url::Url::parse(text).ok().and_then(|u| u.host_str().map(str::to_owned));
+    let Some(host) = host_of(url) else { return true };
+    let said = said.trim();
+    said.to_lowercase().contains(&host)
+        || host_of(said).is_some_and(|h| h == host)
+        || host_of(&format!("http://{said}")).is_some_and(|h| h == host)
 }
 
 /// Whether an outside address may be signed. A name is looked at again where it leads, at every connection.
@@ -186,10 +201,15 @@ fn may_be_fetched(url: &str) -> bool {
 /// The client outside streams are fetched with: public addresses only, never through a proxy that would look the name
 /// up for itself.
 fn client() -> Result<Client, Problem> {
+    static MADE: OnceLock<Client> = OnceLock::new();
+    if let Some(made) = MADE.get() {
+        return Ok(made.clone());
+    }
     let mut options = Options::new("WittyMediaServer");
     options.proxy = ProxyMode::Off;
     options.address_filter = Some(AddressFilter::new(wms_metadata::http::is_public_ip));
-    Client::new(options).map_err(|e| Problem::internal(&e))
+    let made = Client::new(options).map_err(|e| Problem::internal(&e))?;
+    Ok(MADE.get_or_init(|| made).clone())
 }
 
 fn unreachable_source() -> Problem {
@@ -427,6 +447,28 @@ mod tests {
         assert_eq!(at(2), None);
         assert_eq!(at(3), Some("/api/v2/modules/x/s"));
         assert_eq!(at(4), None, "what the request said is not signed");
+    }
+
+    #[test]
+    fn a_host_the_request_named_is_known_however_it_is_written() {
+        let url = "https://Other.example.com/live?x=1";
+        for said in
+            ["HTTPS://OTHER.EXAMPLE.COM/live", "other.example.com", "//other.example.com/live", "x other.example.com"]
+        {
+            assert!(names_host_of(said, url), "{said}");
+        }
+        for said in ["", "7", "jazz", "example.org"] {
+            assert!(!names_host_of(said, url), "{said}");
+        }
+        assert!(names_host_of("bücher.example", "https://bücher.example/a"));
+    }
+
+    #[test]
+    fn a_pages_tag_is_another_for_another_sign_in() {
+        let signed = Signed::default();
+        assert_eq!(signed.mark(1), signed.mark(1));
+        assert_ne!(signed.mark(1), signed.mark(2));
+        assert_ne!(signed.mark(1), Signed::default().mark(1));
     }
 
     #[test]

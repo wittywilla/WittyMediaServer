@@ -19,7 +19,7 @@ import { ControlErrors } from '../../sdui/render/forms'
 import { runCommand } from '../api/client.generated'
 import { Failed } from '../api/http'
 import { useSession } from '../session'
-import { asksFirst, commandRequest, readReply, sectionOf, setControls, stepsOf, type Failure } from './commands'
+import { asksFirst, commandRequest, readReply, refreshSections, sectionOf, setControls, stepsOf, type Failure } from './commands'
 import { CommandAsk, type Given } from './CommandAsk'
 import type { Action, Document } from '../../sdui/screens'
 import type { View } from '../../sdui/model'
@@ -107,14 +107,24 @@ export default function ScreenPage({ page, params }: { page: string; params: Rec
         case 'errors': setErrors(step.errors); return
         case 'set': setDoc((was) => was && { ...was, root: setControls(was.root, step.values) }); break
         case 'replace': setDoc((was) => was && { ...was, root: step.nodes.reduce((r, node) => replaceNode(r, node.id, () => node), was.root) }); break
-        // A section on its own needs the server's section route; until it has one the page is asked for again.
-        case 'refresh': setN((x) => x + 1); break
+        // The whole page reads again; named sections come from a fresh read and only they change, so the rest of the
+        // page keeps what it has drawn.
+        case 'refresh':
+          if (step.sections === 'page') setN((x) => x + 1)
+          else {
+            const ids = step.sections
+            fetchPage(page, device, params).then(
+              (fresh) => setDoc((was) => was && { ...was, root: refreshSections(was.root, fresh.root, ids) }),
+              () => setN((x) => x + 1),
+            )
+          }
+          break
         case 'go': actRef.current(step.action); break
         case 'close': nav(-1); break
         case 'message': toast(step.text, { tone: TONE[step.tone] }); break
       }
     }
-  }, [http, page, nav])
+  }, [http, page, nav, device, key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const actRef = useRef<(a: Action | undefined, from?: View) => void>(() => {})
   const act = useCallback((a: Action | undefined, from?: View) => {

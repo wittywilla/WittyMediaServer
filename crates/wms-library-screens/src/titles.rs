@@ -332,7 +332,11 @@ impl LibrarySources {
             return Ok(Vec::new());
         }
         // The groups go by what the page's filters leave of the results, as the rows under them do.
-        let filter = |key: &str| ask.params.get(key).and_then(|v| v.parse::<i64>().ok()).filter(|n| *n > 0);
+        let chosen: ws::Props = crate::sources::NARROWS
+            .iter()
+            .chain(&["watched"])
+            .filter_map(|k| ask.params.get(*k).map(|v| ((*k).to_owned(), v.clone().into())))
+            .collect();
         let libraries = self.shown(ask).library_kinds().await;
         let wanted = |key: &str| kinds.is_empty() || kinds.iter().any(|k| k == key);
         let mut out = Vec::new();
@@ -342,11 +346,10 @@ impl LibrarySources {
                 search: Some(term.clone()),
                 kinds: item_kinds,
                 libraries: ids,
-                year: filter("year"),
-                min_rating: filter("minRating").map(|r| r as f64),
                 limit: 1,
                 ..Default::default()
             };
+            let query = crate::sources::narrowed(&chosen, query);
             if self.library.browse(&ask.viewer, query).await.map_err(failed)?.total > 0 {
                 out.push(ws::Each {
                     key: (*key).into(),

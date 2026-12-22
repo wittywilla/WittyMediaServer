@@ -65,6 +65,8 @@ const NARROWING: [&str; 22] = [
 /// The words of the music library's own tabs.
 const PLAYLISTS: &str = "Playlists";
 const MUSIC_VIDEOS: &str = "Music videos";
+const FIND_ALBUM: &str = "Find an album";
+const FIND_ARTIST: &str = "Find an artist";
 const FIND_PLAYLIST: &str = "Find a playlist";
 const FIND_VIDEO: &str = "Find a music video";
 const NO_PLAYLISTS: &str = "No playlists with music from here yet.";
@@ -83,6 +85,8 @@ pub(crate) const WORDS: &[&str] = &[
     CARD_ROWS[3].1,
     PLAYLISTS,
     MUSIC_VIDEOS,
+    FIND_ALBUM,
+    FIND_ARTIST,
     FIND_PLAYLIST,
     FIND_VIDEO,
     NO_PLAYLISTS,
@@ -263,12 +267,18 @@ fn tab(id: &str, label: &str, icon: &str, children: Vec<ws::Section>) -> ws::Sec
     ws::Section { children, ..section(id, "Tab", json!({"label": label, "icon": icon}), Value::Null) }
 }
 
-/// Adds the music library's tabs of playlists and music videos, each with a search of its own. The videos are those of
+/// Has every tab of the music library searched in place (its songs' views are so already), and adds its tabs of
+/// playlists and music videos, each with a search of its own. The videos are those of
 /// the music-video libraries, and without one there is no tab.
 fn more_music(page: &mut ws::Page) {
     let Some(views) = page.sections.iter_mut().find(|s| s.id == "views" && s.component == "Tabs") else { return };
     if views.children.iter().any(|t| t.id == "playlists") {
         return;
+    }
+    for (id, grid, placeholder) in [("albums", "albums-grid", FIND_ALBUM), ("artists", "artists-grid", FIND_ARTIST)] {
+        if let Some(found) = views.children.iter_mut().find(|t| t.id == id) {
+            found.children.insert(0, search_box(grid, placeholder));
+        }
     }
     let grid = |id: &str, style: &str, empty: &str, source: Value| {
         section(id, "Grid", json!({"cardStyle": style, "empty": "message", "emptyText": empty}), source)

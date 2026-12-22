@@ -2159,3 +2159,24 @@ async fn the_music_library_has_tabs_of_playlists_and_music_videos() {
     let videos = ask_source(&w, &kid, json!({"type": "server.musicVideos"})).await;
     assert_eq!(names(&videos), ["Paper Waltz"]);
 }
+
+#[tokio::test]
+async fn every_music_tab_is_searched_and_words_hold_together_with_filters() {
+    let w = world().await;
+    let found = async |source: Value| {
+        let got = ask_source(&w, &w.ask, source).await;
+        got.items.iter().map(|i| i.title.clone()).collect::<Vec<_>>()
+    };
+    let albums = json!({"type": "albums", "library": "3", "search": "rooms", "year": "2019"});
+    assert_eq!(found(albums).await, ["Quiet Rooms"]);
+    let films = json!({"type": "browse", "library": "1", "search": "paper", "genre": "Drama"});
+    assert_eq!(found(films).await, ["Paper Lantern"]);
+    let none = json!({"type": "browse", "library": "1", "search": "paper", "genre": "Comedy"});
+    assert!(found(none).await.is_empty());
+    let dramas = json!({"type": "search", "query": "night", "library": "1", "genre": "Comedy"});
+    assert!(found(dramas).await.is_empty());
+    for (tab, grid) in [("albums", "albums-grid"), ("artists", "artists-grid"), ("playlists", "playlists-grid")] {
+        let page = page_on(&w, "web", "library", json!({"library": "3", "tab": tab})).await.to_string();
+        assert!(page.contains(&format!("{grid}-find")), "{tab}: {page}");
+    }
+}

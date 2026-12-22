@@ -1159,8 +1159,8 @@ impl App {
             file_parts: u32::try_from(files.len()).unwrap_or(1),
             measured_kbps: body.measured_kbps.and_then(|k| u32::try_from(k).ok()),
             device_stream_mode: body.streaming.and_then(|m| match m {
-                StreamingMode::Standard => Some(StreamMode::Standard),
-                StreamingMode::Robust => Some(StreamMode::Robust),
+                DeviceStreaming::Standard => Some(StreamMode::Standard),
+                DeviceStreaming::Robust => Some(StreamMode::Robust),
                 _ => None,
             }),
             choice: self.streaming_choice(&caller, body.quality.as_deref()).await?,

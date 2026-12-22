@@ -262,7 +262,7 @@ async fn start(
         }
     };
     let counted = core.clone();
-    let library = wms_library::Library::start(library_db, core.clone()).await?;
+    let library = wms_library::Library::start(library_db, core.clone()).await.map_err(std::io::Error::other)?;
     let online = wms_library::Online::new(
         std::sync::Arc::new(wms_metadata::HttpFetch::new("WittyMediaServer").map_err(std::io::Error::other)?),
         wms_pictures::ImageCache::new(config.data_dir.join("metadata").join("images")),

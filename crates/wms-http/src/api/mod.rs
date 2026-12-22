@@ -41,7 +41,7 @@ fn library_problem(error: wms_library::Error) -> Problem {
         wms_library::Error::Invalid { field, .. } => {
             Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
                 .detail(words)
-                .field(&format!("/{field}"))
+                .field(format!("/{field}"))
         }
         wms_library::Error::Database(_) | wms_library::Error::Db(_) => Problem::internal(&words),
     }

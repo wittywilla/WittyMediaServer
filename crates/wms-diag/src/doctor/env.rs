@@ -197,6 +197,8 @@ pub struct DoctorEnv {
     pub features: Option<Arc<dyn super::features::Features>>,
     /// The titles, artwork and matches, which the metadata area provides.
     pub metadata: Arc<dyn MetadataSource>,
+    /// Every part of the database the server keeps tables in, so that a rebuilt one has them all.
+    pub areas: Vec<wms_db::Area>,
     /// Windows' Smart App Control. Set on Windows by the program; see the install checks.
     pub app_control: Option<Arc<dyn AppControl>>,
 
@@ -229,6 +231,7 @@ impl DoctorEnv {
             module_store: Arc::new(FileModules),
             features: None,
             metadata: Arc::new(NoMetadata),
+            areas: Vec::new(),
             app_control: None,
             read: Mutex::new(None),
             damaged: Mutex::new(None),

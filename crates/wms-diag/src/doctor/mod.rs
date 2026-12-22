@@ -19,6 +19,7 @@ mod proc;
 mod recover;
 mod remap;
 mod safety;
+mod service;
 #[cfg(test)]
 mod tests;
 
@@ -37,9 +38,9 @@ pub use features::{
 };
 pub use install::{AppControl, AppControlState};
 pub use metadata::{ArtRef, DuplicateSet, ItemRow, MatchRow, MetadataSource, NoMetadata, sidecar_problem};
-pub use recover::{RepairRequest, RepairResult, apply_repair, last_repair, pending_repair};
 pub use remap::{RemapPlan, apply_remap, plan_remap};
 pub use safety::{FixContext, backups_dir, safety_copies};
+pub use service::{Busy, Doing, Refused, Running, Service, Settings, Slot, View};
 
 /// The kind of trouble a check looks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]

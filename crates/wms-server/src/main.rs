@@ -190,7 +190,12 @@ async fn start(
     };
     let core = Core::new(db).await?;
     let listen = |source| Error::Listen { address: config.listen, source };
-    let listener = wms_http::bind(config.listen).map_err(listen)?;
+    // After a move of the data folder, the port that answered while it was copied.
+    let listener = match started.take_port() {
+        Some(port) => tokio::net::TcpListener::from_std(port),
+        None => wms_http::bind(config.listen),
+    }
+    .map_err(listen)?;
     let address = listener.local_addr()?;
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
     if let Some(by) = config.started.by() {
@@ -260,8 +265,13 @@ async fn start(
             core.stop();
         }
     };
+    let doctor = wms_diag::doctor::Service::new(commands::doctor_settings(&config, address));
     let counted = core.clone();
-    let mut app = App::new(core, instance, network).setup_from_home(config.setup_from_home).backup(backups);
+    let mut app = App::new(core, instance, network)
+        .setup_from_home(config.setup_from_home)
+        .backup(backups)
+        .repair(doctor)
+        .reset(commands::reset_folders(&config));
     if let Some(m) = modules.clone() {
         app = app.modules(m);
     }

@@ -568,6 +568,36 @@ export interface Cancelled {
   cancelled: boolean
 }
 
+export interface PortCheckRequest {
+  port: number
+}
+
+export interface PortCheck {
+  /** Why the server couldn't answer there. Empty when it could. */
+  problems: string[]
+  /** Worth knowing, though it would work. */
+  warnings: string[]
+}
+
+export interface PlaybackProfiles {
+  profiles: BuiltInProfile[]
+  /** Largest first. */
+  qualities: PictureQuality[]
+}
+
+export interface BuiltInProfile {
+  id: string
+  name: string
+  device: PlaybackDevice
+}
+
+export interface PictureQuality {
+  name: string
+  height: number
+  /** Picture and sound together, at most. */
+  kbps: number
+}
+
 /** An area of the log with a level of its own. */
 export interface LogCategory {
   id: string
@@ -1328,6 +1358,199 @@ export interface Track {
   url?: string
 }
 
+export type RepairArea = 'data' | 'metadata' | 'modules' | 'install' | 'features' | (string & {})
+
+export type RepairSeverity = 'ok' | 'info' | 'warn' | 'problem' | (string & {})
+
+/** safe loses nothing. careful changes data after a safety copy. manual is for a person to do. */
+export type RepairSafety = 'safe' | 'careful' | 'manual' | (string & {})
+
+export type RepairDoing = 'check' | 'fix' | 'remap' | (string & {})
+
+export interface RepairRunning {
+  doing: RepairDoing
+  /** What it is looking at, in words. */
+  step: string
+  percent: number
+}
+
+export interface RepairCheckInfo {
+  id: string
+  area: RepairArea
+  /** A question in plain words. */
+  title: string
+}
+
+export interface RepairChecked {
+  id: string
+  area: RepairArea
+  title: string
+  found: number
+}
+
+export interface RepairOption {
+  id: string
+  label: string
+  what: string
+  /** It goes online. */
+  network: boolean
+}
+
+export interface RepairIssue {
+  /** The same trouble has the same key on the next check. */
+  key: string
+  check: string
+  area: RepairArea
+  severity: RepairSeverity
+  title: string
+  /** What was found. */
+  what: string
+  /** What the fix does, or what is wanted of the person. */
+  fix?: string
+  safety: RepairSafety
+  canFix: boolean
+  /** The check couldn't run. */
+  notChecked: boolean
+  /** The fix needs an answer; remap is the new place of a folder. */
+  input?: string
+  steps: string[]
+  details: string[]
+  names: string[]
+  count?: number
+  /** How many names and details were left out. */
+  more: number
+  options: RepairOption[]
+}
+
+export interface RepairReport {
+  at: string
+  tookMs: number
+  checks: RepairChecked[]
+  /** Worst first. */
+  issues: RepairIssue[]
+  problems: number
+  warnings: number
+  notes: number
+  fixable: number
+}
+
+export interface RepairFixResult {
+  key: string
+  title: string
+  ok: boolean
+  /** What was done. */
+  done?: string
+  error?: string
+  /** Where the safety copy is. */
+  copy?: string
+  /** It takes over at the next start. */
+  restart: boolean
+}
+
+export interface RepairOutcome {
+  ok: boolean
+  /** Where the old files are, in the data folder. */
+  kept?: string
+  error?: string
+  at: string
+}
+
+export interface RepairView {
+  /** The checks there are. */
+  available: RepairCheckInfo[]
+  running?: RepairRunning
+  report?: RepairReport
+  results: RepairFixResult[]
+  /** A rebuilt database waits for the next start. */
+  restartNeeded: boolean
+  lastRepair?: RepairOutcome
+  /** The safety copies kept in the backups folder, newest first. */
+  copies: string[]
+}
+
+export interface RepairCheckRequest {
+  /** Check ids or areas. Left out or empty, every check. */
+  only?: string[]
+}
+
+export interface RepairFixRequest {
+  keys?: string[]
+  /** Every fix that loses nothing too. */
+  allSafe?: boolean
+  /** Another way of fixing that the one issue named offers. */
+  option?: string
+}
+
+export interface RemapRequest {
+  from: string
+  to: string
+  /** False only shows what would change. */
+  apply: boolean
+}
+
+export interface RemapPlan {
+  from: string
+  to: string
+  /** Library folders that change. */
+  roots: number
+  /** Every value that would change. */
+  rows: number
+  checked: number
+  found: number
+  sample: string[]
+  notFound: string[]
+  canApply: boolean
+  why?: string
+  applied: boolean
+  /** Where the safety copy is. */
+  copy?: string
+}
+
+export type ResetMode = 'keep-copy' | 'delete' | 'restore' | (string & {})
+
+export interface ResetCopy {
+  name: string
+  at: string
+  bytes: number
+}
+
+export interface ResetWaiting {
+  mode: ResetMode
+  copy?: string
+  at: string
+}
+
+export interface ResetOutcome {
+  ok: boolean
+  mode: ResetMode
+  copy?: string
+  error?: string
+  notes: string[]
+  at: string
+}
+
+export interface ResetView {
+  dataDir: string
+  /** Folders set elsewhere. A reset moves what is in them into a folder of their own there, and deletes none of it. */
+  outside: string[]
+  /** Newest first. */
+  copies: ResetCopy[]
+  pending?: ResetWaiting
+  last?: ResetOutcome
+  canRestart: boolean
+  /** Whether confirming takes a code too. */
+  twoFactor: boolean
+  /** Why a reset can't run now. */
+  blocked?: string
+}
+
+export interface ResetAsk {
+  /** Must be exactly RESET. */
+  confirm: string
+  /** False keeps everything in a copy in the data folder. True deletes everything, earlier copies too. */
+  delete: boolean
+}
+
 export interface CommandRequest {
   /** The id of the page the button was pressed on (home for the menu's own buttons). */
   screen: string
@@ -1882,6 +2105,20 @@ export const LIMITS = {
     framesPerSecond: { minimum: 1 },
     hdr: { maxItems: 4 },
   },
+  RepairCheckRequest: {
+    only: { maxItems: 100 },
+  },
+  RepairFixRequest: {
+    keys: { maxItems: 500 },
+    option: { maxLength: 60 },
+  },
+  RemapRequest: {
+    from: { minLength: 1, maxLength: 4096 },
+    to: { minLength: 1, maxLength: 4096 },
+  },
+  ResetAsk: {
+    confirm: { maxLength: 20 },
+  },
   CommandRequest: {
     screen: { minLength: 1, maxLength: 200 },
     section: { minLength: 1, maxLength: 100 },
@@ -1945,6 +2182,11 @@ export const LIMITS = {
 /** What `downloadBackup` can be asked. */
 export interface DownloadBackupQuery {
   st: string
+}
+
+/** What `speedTest` can be asked. */
+export interface SpeedTestQuery {
+  kb?: number
 }
 
 /** What `downloadLogBundle` can be asked. */
@@ -2237,6 +2479,22 @@ export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Pr
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
 
+/** Whether the server could answer on a port. Nothing is saved. */
+export const checkPort = (http: Http, body: PortCheckRequest, options?: Options): Promise<PortCheck> => http.json('POST', '/network/check', body, options)
+
+/**
+ * Zeros to download, to measure the connection.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const speedTestPath = (query?: SpeedTestQuery): string => `/playback/speedtest${search(query)}`
+
+/** Zeros to download, to measure the connection. */
+export const speedTest = (http: Http, query?: SpeedTestQuery, options?: Options): Promise<Response> => http.raw('GET', speedTestPath(query), undefined, options)
+
+/** The built-in device profiles, and the picture sizes a player's quality menu offers. */
+export const listPlaybackProfiles = (http: Http, options?: Options): Promise<PlaybackProfiles> => http.json('GET', '/playback/profiles', undefined, options)
+
 /** The log settings, files and crash reports, and what is being recorded. */
 export const getLogSettings = (http: Http, options?: Options): Promise<LogSettings> => http.json('GET', '/logs', undefined, options)
 
@@ -2403,6 +2661,33 @@ export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest,
  * Not built yet.
  */
 export const stopPlayback = (http: Http, playbackId: string, options?: Options): Promise<void> => http.none('DELETE', `/playbacks/${segment(playbackId)}`, undefined, options)
+
+/** The repair page: the last check, the fixes on offer, the work going on and any repair waiting. */
+export const getRepair = (http: Http, options?: Options): Promise<RepairView> => http.json('GET', '/repair', undefined, options)
+
+/** Look for trouble, with all the checks or some. */
+export const runHealthChecks = (http: Http, body: RepairCheckRequest, options?: Options): Promise<RepairView> => http.json('POST', '/repair/check', body, options)
+
+/** Apply fixes from the last check, by key or every safe one. */
+export const applyRepairFixes = (http: Http, body: RepairFixRequest, options?: Options): Promise<RepairView> => http.json('POST', '/repair/fix', body, options)
+
+/** A drive or folder moved: see what would change, or point the records at the new place. */
+export const remapFolder = (http: Http, body: RemapRequest, options?: Options): Promise<RemapPlan> => http.json('POST', '/repair/remap', body, options)
+
+/** Restart so that a rebuilt database takes over. */
+export const restartForRepair = (http: Http, options?: Options): Promise<Restarting> => http.json('POST', '/repair/restart', undefined, options)
+
+/** Starting over: the copies kept, a reset that waits, how the last went and why one can't run. */
+export const getReset = (http: Http, options?: Options): Promise<ResetView> => http.json('GET', '/reset', undefined, options)
+
+/** Start the server's data over, and restart. */
+export const requestReset = (http: Http, body: ResetAsk, options?: Options): Promise<Restarting> => http.json('POST', '/reset', body, options)
+
+/** Delete a copy kept by an earlier reset for good. Takes a confirmed session. */
+export const deleteResetCopy = (http: Http, name: string, options?: Options): Promise<void> => http.none('DELETE', `/reset/copies/${segment(name)}`, undefined, options)
+
+/** Take back a reset that waits for the next start. */
+export const cancelReset = (http: Http, options?: Options): Promise<Cancelled> => http.json('DELETE', '/reset/request', undefined, options)
 
 /**
  * A page built for this person and this device, as an SDUI document. The first page is called home.

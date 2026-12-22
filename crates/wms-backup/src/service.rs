@@ -350,6 +350,11 @@ impl Service {
         crate::delete(&self.folders(), name)
     }
 
+    /// Whether a job is going.
+    pub fn busy(&self) -> bool {
+        lock(&self.inner.state).job.running
+    }
+
     /// Takes the one slot for a job, or says one is going.
     pub fn claim(&self, kind: JobKind) -> Result<Slot, Busy> {
         let mut st = lock(&self.inner.state);

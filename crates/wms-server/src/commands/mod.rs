@@ -281,7 +281,7 @@ fn doctor_code(args: wms_diag::doctor::DoctorArgs) -> u8 {
     let stdin = std::io::stdin();
     wms_diag::doctor::run_with(
         args,
-        wms_diag::doctor::Hooks::default(),
+        wms_diag::doctor::Hooks { areas: areas(), ..Default::default() },
         &mut stdin.lock(),
         &mut std::io::stdout(),
         &mut std::io::stderr(),
@@ -328,6 +328,7 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
     let options = wms_instance::start::Options {
         data_dir: config.data_dir.clone(),
         listen: config.listen,
+        open_port: &wms_http::open_port,
         restarted: config.started.restarted,
         watch_stdin: config.watch_stdin,
         point_at: &point_at,
@@ -369,8 +370,24 @@ pub fn backup_protected(config: &Config) -> Vec<std::path::PathBuf> {
     folders
 }
 
+/// Where the running server keeps things, for the repair page.
+pub fn doctor_settings(config: &Config, address: std::net::SocketAddr) -> wms_diag::doctor::Settings {
+    let mut s = wms_diag::doctor::Settings::new(config.data_dir.clone(), env!("CARGO_PKG_VERSION"));
+    s.cache.clone_from(&config.cache_dir);
+    s.images.clone_from(&config.metadata_dir);
+    s.transcode.clone_from(&config.transcode_dir);
+    s.log_dir.clone_from(&config.log_dir);
+    s.config_file = Some(config.file.clone());
+    s.program = std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+    s.listen = Some(address.to_string());
+    s.ffmpeg.clone_from(&config.ffmpeg);
+    s.ffprobe.clone_from(&config.ffprobe);
+    s.areas = areas();
+    s
+}
+
 /// What a reset starts over, and what it leaves alone.
-fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
+pub fn reset_folders(config: &Config) -> wms_backup::reset::Folders {
     wms_backup::reset::Folders {
         data: config.data_dir.clone(),
         others: vec![config.cache_dir.clone(), config.transcode_dir.clone(), config.metadata_dir.clone()],

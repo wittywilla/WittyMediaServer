@@ -5404,6 +5404,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "wms-backup",
  "wms-config",
  "wms-db",
  "wms-log",
@@ -5453,6 +5454,7 @@ dependencies = [
  "wms-diag",
  "wms-log",
  "wms-modules",
+ "wms-play",
  "wms-update",
  "wms-web",
 ]

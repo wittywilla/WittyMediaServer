@@ -54,6 +54,28 @@ impl Network {
         (self.inner.address.port(), self.inner.set_by, next)
     }
 
+    /// What is wrong with answering on `port`, and what is worth knowing about it. Nothing is saved.
+    pub(crate) fn examine(&self, port: i64) -> (Vec<String>, Vec<String>) {
+        let (mut problems, mut warnings) = (Vec::new(), Vec::new());
+        let Some(port) = u16::try_from(port).ok().filter(|p| *p != 0) else {
+            problems.push("A port is a number from 1 to 65535.".into());
+            return (problems, warnings);
+        };
+        // The port it's on now is its own.
+        if port != self.inner.address.port()
+            && let Err(wrong) = wms_config::check_port(self.inner.address, port)
+        {
+            problems.push(format!("{}. {wrong}", wrong.title()));
+        }
+        if port < 1024 {
+            warnings.push("Ports below 1024 usually need special rights to use.".into());
+        }
+        if self.inner.set_by == SetBy::Command {
+            warnings.push("A flag or a variable sets the port, so it can only be changed there.".into());
+        }
+        (problems, warnings)
+    }
+
     /// Saves `port` for the next start, if the server can answer there.
     pub(crate) fn choose(&self, port: u16) -> Result<(), Problem> {
         let refuse = |title: &str, detail: &str| {

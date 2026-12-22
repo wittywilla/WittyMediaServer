@@ -604,6 +604,7 @@ async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
         folders: Vec::new(),
         ffmpeg: None,
         probe_hardware: false,
+        allow_network_paths: false,
         roomy: false,
     };
     wms_diag::service::Diag::start(setup).await.unwrap()

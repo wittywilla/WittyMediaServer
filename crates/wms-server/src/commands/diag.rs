@@ -25,6 +25,7 @@ pub async fn start(config: &Config, db: &Db, kept: &Kept) -> Option<Diag> {
         ffmpeg: config.ffmpeg.clone(),
         probe_hardware: true,
         roomy: kept.pace.class() == MachineClass::Roomy,
+        allow_network_paths: config.allow_network_paths,
     };
     match Diag::start(setup).await {
         Ok(diag) => Some(diag),

@@ -10,11 +10,11 @@ use std::{
     io::{BufWriter, Write},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel},
     },
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -40,10 +40,26 @@ pub struct Health {
     pub dropped: u64,
     /// Lines waiting in memory for the folder.
     pub waiting: usize,
+    /// Lines that couldn't be written and aren't waiting any more.
+    pub lost: u64,
+    /// Whether the disk is nearly full, so only warnings and errors are written.
+    pub low_disk: bool,
+    /// Lines left out because the disk is nearly full.
+    pub quieted: u64,
 }
+
+/// Below this much free space only warnings and errors are written, and old files go.
+pub const LOW_DISK: u64 = 100 << 20;
+/// How often the disk is looked at, and only while lines are being written.
+const DISK_EVERY: Duration = Duration::from_secs(60);
+
+/// Says how many bytes are free where a folder is.
+pub type FreeSpace = fn(&Path) -> Option<u64>;
 
 pub(crate) enum Msg {
     Line(Date, String),
+    /// A line was left out: see whether the disk has room again.
+    Look,
     Flush(SyncSender<()>),
     Dir(PathBuf, SyncSender<Result<(), String>>),
     Stop,
@@ -52,6 +68,7 @@ pub(crate) enum Msg {
 pub(crate) struct Writer {
     pub(crate) tx: SyncSender<Msg>,
     pub(crate) health: Arc<Mutex<Health>>,
+    pub(crate) free: Arc<OnceLock<FreeSpace>>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -108,6 +125,8 @@ struct State {
     waiting: VecDeque<(Date, String)>,
     health: Arc<Mutex<Health>>,
     dirty: bool,
+    free: Arc<OnceLock<FreeSpace>>,
+    looked: Option<Instant>,
 }
 
 impl State {
@@ -167,7 +186,25 @@ impl State {
         Ok(())
     }
 
+    /// Looks at the disk now and then, while there is something to write.
+    fn look(&mut self, every: Duration) {
+        let Some(free) = self.free.get() else { return };
+        if self.looked.is_some_and(|t| t.elapsed() < every) {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        let low = free(&self.dir).is_some_and(|n| n < LOW_DISK);
+        let was = std::mem::replace(&mut self.health.lock().unwrap_or_else(PoisonError::into_inner).low_disk, low);
+        if low && !was {
+            clean(&self.dir, crate::KEPT, MAX_FILE);
+            tracing::error!(target: "server", "the disk holding the logs is nearly full: only warnings and errors are being written");
+        } else if was && !low {
+            tracing::info!(target: "server", "the disk holding the logs has room again");
+        }
+    }
+
     fn put(&mut self, day: Date, line: String) {
+        self.look(DISK_EVERY);
         if self.waiting.is_empty() {
             match self.write(day, &line) {
                 Ok(()) => return self.set_problem(None),
@@ -179,6 +216,7 @@ impl State {
         }
         if self.waiting.len() >= WAITING {
             self.waiting.pop_front();
+            self.health.lock().unwrap_or_else(PoisonError::into_inner).lost += 1;
         }
         self.waiting.push_back((day, line));
         self.health.lock().unwrap_or_else(PoisonError::into_inner).waiting = self.waiting.len();
@@ -213,18 +251,34 @@ impl Writer {
             waiting: VecDeque::new(),
             health: health.clone(),
             dirty: false,
+            free: Arc::new(OnceLock::new()),
+            looked: None,
         };
+        let free = state.free.clone();
         if let Err(e) = check_dir(dir) {
             state.set_problem(Some(e));
         }
         let thread = std::thread::Builder::new().name("log-writer".into()).spawn(move || run(&mut state, &rx)).ok();
-        Writer { tx, health, thread: Mutex::new(thread) }
+        Writer { tx, health, free, thread: Mutex::new(thread) }
     }
 
     pub(crate) fn send(&self, day: Date, line: String) {
         if self.tx.try_send(Msg::Line(day, line)).is_err() {
             self.health.lock().unwrap_or_else(PoisonError::into_inner).dropped += 1;
         }
+    }
+
+    /// Whether this line is to be left out to save a nearly full disk. Counts it when so.
+    pub(crate) fn quiet(&self, important: bool) -> bool {
+        let mut h = self.health.lock().unwrap_or_else(PoisonError::into_inner);
+        let quiet = h.low_disk && !important;
+        if quiet {
+            h.quieted += 1;
+            drop(h);
+            // Nothing else would look while only small lines come, and logging would stay quiet for good.
+            let _ = self.tx.try_send(Msg::Look);
+        }
+        quiet
     }
 
     pub(crate) fn flush(&self) {
@@ -265,6 +319,7 @@ fn run(state: &mut State, rx: &Receiver<Msg>) {
         };
         match msg {
             Ok(Msg::Line(day, line)) => state.put(day, line),
+            Ok(Msg::Look) => state.look(DISK_EVERY),
             Ok(Msg::Dir(dir, ack)) => {
                 let _ = ack.send(state.move_to(dir));
             }
@@ -348,6 +403,37 @@ mod tests {
         w.stop();
         let text = fs::read_to_string(blocker.join("logs").join(file_name(today(), 1))).expect("file");
         assert_eq!(text, "kept\n");
+    }
+}
+
+#[cfg(test)]
+mod disk_tests {
+    use super::*;
+
+    #[test]
+    fn a_nearly_full_disk_is_noticed_and_counted() {
+        let dir = tempfile::tempdir().expect("dir");
+        let w = Writer::start(dir.path(), 16);
+        w.free.set(|_| Some(1 << 20)).expect("once");
+        assert!(!w.quiet(false));
+        w.send(today(), "one".into());
+        w.flush();
+        assert!(w.health.lock().expect("health").low_disk);
+        assert!(w.quiet(false) && !w.quiet(true));
+        assert_eq!(w.health.lock().expect("health").quieted, 1);
+        w.stop();
+    }
+
+    #[test]
+    fn room_again_is_noticed_without_a_warning_being_written() {
+        let dir = tempfile::tempdir().expect("dir");
+        let w = Writer::start(dir.path(), 16);
+        w.free.set(|_| Some(LOW_DISK)).expect("once");
+        w.health.lock().expect("health").low_disk = true;
+        assert!(w.quiet(false));
+        w.flush();
+        assert!(!w.quiet(false));
+        w.stop();
     }
 }
 

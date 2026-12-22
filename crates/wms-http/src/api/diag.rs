@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use bytes::Bytes;
-use futures_util::stream;
+use futures_util::{StreamExt as _, stream};
 use http::{HeaderName, HeaderValue, StatusCode, header};
 use serde::{Serialize, de::DeserializeOwned};
 use witty_client_api::types::*;
@@ -85,6 +85,12 @@ impl App {
 
     fn system(&self) -> Result<&Diag, Problem> {
         self.service("The system screen and statistics aren't available on this server.")
+    }
+
+    /// The installed modules, for the log settings; `None` when modules aren't running or can't be listed.
+    async fn installed_for_logs(&self) -> Option<Vec<diag::InstalledModule>> {
+        let list = self.modules.as_ref()?.list().await.ok()?;
+        Some(list.into_iter().map(|m| diag::InstalledModule { id: m.id, name: m.name, version: m.version }).collect())
     }
 
     /// What this account may see of the statistics: whether any, and whether the whole machine.
@@ -225,7 +231,8 @@ impl App {
 
 impl LogsApi for App {
     async fn get_log_settings(&self, caller: Caller) -> Outcome<LogSettings> {
-        let view = self.logs()?.logs(caller.origin.here).await.map_err(failed)?;
+        let installed = self.installed_for_logs().await;
+        let view = self.logs()?.logs(caller.origin.here, installed.as_deref()).await.map_err(failed)?;
         Ok(same::<_, LogSettings>(&view)?.into())
     }
 
@@ -246,9 +253,11 @@ impl LogsApi for App {
             record_minutes: body.record_minutes.map(|m| u32::try_from(m).unwrap_or(0)),
             flight: body.flight,
             trace: body.trace,
+            from_here: caller.origin.here,
         };
         diag.change(change).await.map_err(failed)?;
-        let view = diag.logs(caller.origin.here).await.map_err(failed)?;
+        let installed = self.installed_for_logs().await;
+        let view = diag.logs(caller.origin.here, installed.as_deref()).await.map_err(failed)?;
         Ok(same::<_, LogSettings>(&view)?.into())
     }
 
@@ -356,9 +365,10 @@ impl LogsApi for App {
 
     async fn download_log_file(&self, _: Caller, name: String) -> Outcome<Response> {
         let rx = self.logs()?.log_file(&name).await.map_err(failed)?;
-        let body = Body::from_stream(stream::unfold(rx, |mut rx| async move {
-            rx.recv().await.map(|chunk| (chunk.map(Bytes::from), rx))
-        }));
+        // Fused: compressing asks once more after the end, which `unfold` alone answers by panicking.
+        let pieces =
+            stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|chunk| (chunk.map(Bytes::from), rx)) });
+        let body = Body::from_stream(pieces.fuse());
         let headers = [
             (header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8")),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),

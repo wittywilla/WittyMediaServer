@@ -134,7 +134,18 @@ pub struct BundleSummary {
     pub replaced: std::collections::BTreeMap<String, usize>,
     /// Log files left out because the size limit was reached.
     pub left_out: usize,
+    /// A few lines as they will read (preview only).
+    pub sample: Vec<String>,
+    /// A few lines that sanitizing changed, before and after (preview only). "Before" still has secrets taken out.
+    pub changed: Vec<(String, String)>,
+    /// How many lines the preview looked at, and so what `replaced` counts.
+    pub scanned: usize,
 }
+
+/// How much a preview looks at: it is made each time a choice is changed.
+const SCAN_LINES: usize = 5000;
+const SAMPLE_LINES: usize = 40;
+const CHANGED_LINES: usize = 6;
 
 struct Source {
     name: String,
@@ -265,6 +276,8 @@ pub fn preview(logs: &Path, crashes: &Path, opts: &BundleOptions) -> BundleSumma
     let mut sum = BundleSummary { sanitized: opts.sanitize, ..BundleSummary::default() };
     let limit = if opts.max_logs == 0 { MAX_LOG_BYTES } else { opts.max_logs };
     let mut used = 0;
+    let mut san = sanitizer(opts, &sources);
+    let mut logs_in = Vec::new();
     for s in sources {
         if s.kind == Kind::Log {
             if used + s.size > limit {
@@ -272,6 +285,7 @@ pub fn preview(logs: &Path, crashes: &Path, opts: &BundleOptions) -> BundleSumma
                 continue;
             }
             used += s.size;
+            logs_in.push(s.path.clone());
         }
         sum.total += s.size;
         sum.parts.push(BundlePart {
@@ -287,6 +301,40 @@ pub fn preview(logs: &Path, crashes: &Path, opts: &BundleOptions) -> BundleSumma
             description: e.description.clone(),
             size: e.data.len() as u64,
         });
+        // The summary is looked at too, so what is replaced in it is counted.
+        if let (Some(s), Ok(mut v)) = (&mut san, serde_json::from_slice::<serde_json::Value>(&e.data)) {
+            let plain: Vec<&str> = e.plain.iter().map(String::as_str).collect();
+            s.json(&mut v, &plain);
+        }
+    }
+    for path in logs_in {
+        let Ok(f) = File::open(path) else { continue };
+        // The newest lines of the newest file, which is what somebody would want to look at.
+        let room = SCAN_LINES - sum.scanned;
+        let mut lines = std::collections::VecDeque::with_capacity(64);
+        for line in BufReader::new(f).lines().map_while(Result::ok) {
+            if lines.len() == room {
+                lines.pop_front();
+            }
+            lines.push_back(line);
+        }
+        for line in lines.into_iter().rev() {
+            let before = redact(&line);
+            let after = san.as_mut().map_or_else(|| before.clone(), |s| s.line(&line));
+            sum.scanned += 1;
+            if sum.sample.len() < SAMPLE_LINES {
+                sum.sample.push(after.clone());
+            }
+            if san.is_some() && sum.changed.len() < CHANGED_LINES && before != after {
+                sum.changed.push((before, after));
+            }
+        }
+        if sum.scanned >= SCAN_LINES {
+            break;
+        }
+    }
+    if let Some(s) = &san {
+        sum.replaced = s.counts().clone();
     }
     sum
 }
@@ -412,6 +460,18 @@ mod tests {
         assert!(log.contains("[user-1]") && log.contains("[ip-1]"), "{log}");
         let crash = &files["crash/crash-1.txt"];
         assert!(crash.contains("[ip-1]"), "{crash}");
+    }
+
+    #[test]
+    fn a_preview_shows_what_would_change() {
+        let (_d, logs, crashes) = setup();
+        let sum = preview(&logs, &crashes, &BundleOptions::default());
+        assert_eq!(sum.scanned, 1);
+        assert!(sum.sample[0].contains("[ip-1]") && sum.replaced["ip"] >= 1, "{sum:?}");
+        let (before, after) = &sum.changed[0];
+        assert!(before.contains("198.51.100.4") && !before.contains("abc123secret") && after.contains("[ip-1]"));
+        let plain = preview(&logs, &crashes, &BundleOptions { sanitize: false, ..BundleOptions::default() });
+        assert!(plain.changed.is_empty() && plain.sample[0].contains("zed"));
     }
 
     #[test]

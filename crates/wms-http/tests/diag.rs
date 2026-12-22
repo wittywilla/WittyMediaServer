@@ -74,6 +74,50 @@ async fn log_settings_apply_at_once_and_are_kept() {
 }
 
 #[tokio::test]
+async fn the_viewer_is_told_of_more_lines_and_what_a_failure_means() {
+    let server = Server::start_diag().await;
+    let (owner, ..) = people(&server).await;
+    for n in 0..3 {
+        tracing::warn!(target: "server", n, "viewer-more: No space left on device");
+    }
+    let asked = SearchLogEntriesQuery { q: Some("viewer-more".into()), limit: Some(2), ..Default::default() };
+    let page = owner.search_log_entries(&asked).await.unwrap();
+    assert_eq!(page.entries.len(), 2);
+    assert!(page.more);
+    assert_eq!(page.entries[0].explain.as_ref().unwrap().id, "disk-full");
+    assert!(page.health.max_size > 0 && page.health.keep_days > 0);
+    // Following a session: only what it wrote since, and that at once.
+    tracing::warn!(target: "server", session = "game-follow", "viewer-follow one");
+    let first = SearchLogEntriesQuery { session: Some("game-follow".into()), ..Default::default() };
+    let page = owner.search_log_entries(&first).await.unwrap();
+    assert_eq!(page.entries.len(), 1);
+    let next = SearchLogEntriesQuery { after: Some(page.newest), ..first };
+    assert!(owner.search_log_entries(&next).await.unwrap().entries.is_empty());
+    tracing::warn!(target: "server", session = "game-follow", "viewer-follow two");
+    let page = owner.search_log_entries(&next).await.unwrap();
+    assert_eq!(page.entries.iter().map(|e| e.msg.as_str()).collect::<Vec<_>>(), ["viewer-follow two"]);
+}
+
+#[tokio::test]
+async fn a_module_option_shows_its_own_detail_only() {
+    let server = Server::start_diag().await;
+    let (owner, ..) = people(&server).await;
+    let _alone = support::LOG_LEVELS.write().await;
+    let set = async |topics: Vec<String>| {
+        let modules = Some(vec![LogModuleChange { id: "topic-module".into(), level: None, topics: Some(topics) }]);
+        owner.change_log_settings(&LogSettingsChange { modules, ..Default::default() }).await.unwrap();
+    };
+    set(vec!["calls".into()]).await;
+    tracing::debug!(target: "modules", module = "topic-module", topic = "calls", "option-test asked for");
+    tracing::debug!(target: "modules", module = "topic-module", topic = "other", "option-test of another kind");
+    tracing::debug!(target: "modules", module = "topic-module", "option-test of no kind");
+    let asked = SearchLogEntriesQuery { q: Some("option-test".into()), ..Default::default() };
+    let page = owner.search_log_entries(&asked).await.unwrap();
+    set(Vec::new()).await;
+    assert_eq!(page.entries.iter().map(|e| e.msg.as_str()).collect::<Vec<_>>(), ["option-test asked for"]);
+}
+
+#[tokio::test]
 async fn entries_summary_and_bundle_are_for_admins() {
     let server = Server::start_diag().await;
     let (owner, bea, a, b) = people(&server).await;
@@ -148,6 +192,12 @@ async fn log_files_are_downloaded_by_name_only() {
             server.raw("GET", &format!("/api/v2/logs/files/{}", file.name), Some(&a), None).await;
         assert_eq!(status, StatusCode::OK);
         assert!(headers["content-disposition"].to_str().unwrap().contains(&file.name));
+        // A browser asks for it compressed, and gets all of it.
+        let path = format!("/api/v2/logs/files/{}", file.name);
+        let gzip = [("accept-encoding", "gzip")];
+        let (status, headers, body) = server.bytes("GET", &path, Some(&a), &gzip, Default::default()).await;
+        assert_eq!((status, headers["content-encoding"].to_str().unwrap()), (StatusCode::OK, "gzip"));
+        assert!(!body.is_empty());
     }
     assert_eq!(server.raw("GET", "/api/v2/logs/files/missing.log", Some(&a), None).await.0, StatusCode::BAD_REQUEST);
     let old = "/api/v2/logs/files/server-2000-01-01.log";
@@ -192,6 +242,8 @@ async fn devices_report_their_errors_within_limits() {
     };
     bea.report_client_errors(&report).await.unwrap();
     owner.report_client_errors(&report).await.unwrap();
+    let modules = owner.get_log_settings().await.unwrap().modules;
+    assert!(modules.iter().all(|m| !m.id.is_empty()), "a report that names no module is not one");
     assert_eq!(code(server.client().report_client_errors(&report).await), "signed_out");
     let empty = ClientReport { events: Vec::new(), ..report.clone() };
     bea.report_client_errors(&empty).await.ok();

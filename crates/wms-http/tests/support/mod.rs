@@ -548,7 +548,17 @@ impl Server {
         Client::new(Wire { extra: vec![("host", "media-box.lan")], ..self.wire() })
     }
 
+    /// A client that isn't signed in, whose requests also say this.
+    pub fn saying(&self, extra: &[(&'static str, &'static str)]) -> Client<Wire> {
+        Client::new(Wire { extra: extra.to_vec(), ..self.wire() })
+    }
 
+    /// From the internet with nothing hiding it: a name the internet can find, no proxy and no encryption.
+    pub fn elsewhere(&self) -> Client<Wire> {
+        Client::new(Wire { extra: vec![("host", "media.example.com")], ..self.wire() })
+    }
+
+    /// Makes the first account, `owner`, finishes first-run setup, and gives a client signed in as it.
     pub async fn owner(&self) -> Client<Wire> {
         let owner = self.founder().await;
         owner.finish_first_run().await.unwrap();

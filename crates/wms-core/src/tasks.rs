@@ -13,7 +13,7 @@ use std::{
 use tokio::sync::watch;
 use wms_db::rusqlite::{OptionalExtension, Row, params};
 
-use crate::{Core, Error, events::Change, now};
+use crate::{Core, Error, events::Change, happened::end_sessions, now};
 
 /// How many finished tasks are kept.
 const KEPT: i64 = 200;
@@ -316,12 +316,14 @@ impl Core {
                 self.start_task("housekeeping", "Clearing out what's no longer needed", |progress| async move {
                     progress.check()?;
                     let write = core.inner.db.write(|tx| {
-                        let gone = tx.execute("DELETE FROM sessions WHERE expires_at <= ?1", [now()])?;
+                        let gone = end_sessions(tx, "expires_at <= ?1", [now()])?;
                         // Keeps the facts SQLite plans its queries with up to date. It only looks where it has to.
                         tx.execute_batch("PRAGMA optimize")?;
                         Ok::<_, Error>(gone)
                     });
-                    Ok(match write.await? {
+                    let gone = write.await?;
+                    core.sessions_ended(&gone);
+                    Ok(match gone.len() {
                         0 => "There was nothing to clear out.".into(),
                         1 => "Cleared out 1 sign-in that had run out.".into(),
                         n => format!("Cleared out {n} sign-ins that had run out."),

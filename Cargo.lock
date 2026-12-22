@@ -5723,14 +5723,19 @@ dependencies = [
 name = "wms-server"
 version = "0.10.0-alpha"
 dependencies = [
+ "axum",
  "clap",
  "mimalloc",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "windows-service",
+ "witty",
+ "witty-api",
+ "witty-engine",
  "wms-backup",
  "wms-config",
  "wms-core",
@@ -5743,7 +5748,9 @@ dependencies = [
  "wms-media",
  "wms-modules",
  "wms-notify",
+ "wms-play",
  "wms-update",
+ "zip",
 ]
 
 [[package]]

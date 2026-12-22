@@ -106,6 +106,18 @@ fn own_addresses() -> Vec<IpAddr> {
     networks.values().flat_map(|n| n.ip_networks().iter().map(|i| i.addr)).collect()
 }
 
+/// The address devices at home open a server listening on `listen` with, found as things are now; this computer's own
+/// when it has no address at home.
+pub async fn home_address(listen: std::net::SocketAddr) -> String {
+    let (ips, main) = tokio::task::spawn_blocking(|| (own_addresses(), main_address())).await.unwrap_or_default();
+    let (urls, _, _) = home_urls(listen.ip(), listen.port(), &ips, main);
+    let own = || match listen.ip() {
+        ip if ip.is_unspecified() => format!("http://127.0.0.1:{}", listen.port()),
+        _ => format!("http://{listen}"),
+    };
+    urls.into_iter().next().unwrap_or_else(own)
+}
+
 impl Diag {
     /// The machine and server facts. The first ask starts testing the hardware encoders in the background (when the
     /// server may), and later asks show how far it got.

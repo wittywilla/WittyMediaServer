@@ -6,6 +6,7 @@
 use std::{net::SocketAddr, process::ExitCode};
 
 mod commands;
+mod module_host;
 #[cfg(windows)]
 mod service;
 
@@ -190,15 +191,16 @@ async fn start(
     };
     let core = Core::new(db).await?;
     if let Some(m) = &modules {
-        let m = m.clone();
-        core.listen(move |h| {
-            let (kind, data) = module_event(h);
-            m.publish(kind, data);
-        });
+        module_host::listen(&core, m);
+        module_host::transcoding(m.clone(), &config, kept.pace.clone());
     }
     let listen = |source| Error::Listen { address: config.listen, source };
     let listener = wms_http::bind(config.listen).map_err(listen)?;
     let address = listener.local_addr()?;
+    if let Some(m) = &modules {
+        m.set_server(module_host::server(core.clone(), address, config.public_url.clone()))
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+    }
     tracing::info!(%address, data = %config.data_dir.display(), version = env!("CARGO_PKG_VERSION"), "the server is up");
     if let Some(by) = config.started.by() {
         tracing::info!(by = by.describe(), "started");
@@ -326,18 +328,6 @@ async fn tray_stop(watch: bool, recorder: wms_instance::RunRecorder) -> wms_inst
 }
 
 /// Opens the setup page in the person's browser. A failure is only a missing convenience.
-/// What the modules hear of something that happened in the core, as Module API 7's event and its data.
-fn module_event(h: &wms_core::Happened) -> (&'static str, serde_json::Value) {
-    use wms_core::Happened;
-    match h {
-        Happened::AccountDeleted(id) => ("user.deleted", serde_json::json!({ "user": id })),
-        Happened::LibraryRemoved { id, kind } => {
-            ("library.removed", serde_json::json!({ "library": id.to_string(), "kind": kind.word() }))
-        }
-        Happened::Playing(n) => ("activity.changed", serde_json::json!({ "playing": n })),
-    }
-}
-
 fn open_browser(port: u16) {
     let url = format!("http://localhost:{port}/");
     let mut command = if cfg!(windows) {

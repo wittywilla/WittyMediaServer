@@ -17,9 +17,9 @@ use std::{
 use witty_api::{
     Problem,
     host::{
-        EmitEvent, GetItemParams, Grant, Grants, HostApi, HostInfo, Item, ListStoreParams, Notification,
-        PersonSettings, Progress, PutStoreParams, Secret, Settings, SettingsPut, StoreList, StorePut, StoreValue,
-        Token, TranscodeRequest, TranscodeStream,
+        EmitEvent, GetItemParams, Grant, Grants, HostApi, HostInfo, Item, Libraries, ListStoreParams, Notification,
+        PersonSettings, Progress, PutStoreParams, Secret, ServerInfo, Settings, SettingsPut, StoreList, StorePut,
+        StoreValue, Token, TranscodeRequest, TranscodeStream, Users,
     },
 };
 use witty_hostkit::token::{self, Claims};
@@ -133,6 +133,19 @@ impl HostApi for Api {
                 .collect(),
         };
         Ok(Grants { grants: running.manifest.permissions.iter().map(one).collect() })
+    }
+
+    async fn list_libraries(&self, c: Call) -> Result<Libraries, Problem> {
+        let server = self.inner()?.server().await?;
+        Ok(Libraries { libraries: server.libraries(c.person.as_ref().map(|p| p.id)).await? })
+    }
+
+    async fn list_users(&self, _: Call) -> Result<Users, Problem> {
+        Ok(Users { users: self.inner()?.server().await?.users().await? })
+    }
+
+    async fn get_server(&self, _: Call) -> Result<ServerInfo, Problem> {
+        self.inner()?.server().await?.info().await
     }
 
     async fn get_settings(&self, Call { claims: c, .. }: Call) -> Result<Settings, Problem> {

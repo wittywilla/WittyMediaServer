@@ -10,8 +10,10 @@ use axum::{
     http::Request,
 };
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, io::Write, path::Path, time::Duration};
+use std::{collections::BTreeMap, path::Path, time::Duration};
+mod support;
+
+use support::{manifest, package};
 use witty::{
     Cx, Module, Problem,
     web::{Json, Router, get, post},
@@ -105,58 +107,6 @@ async fn disc_media(cx: Cx, q: Value) -> Result<Value, Problem> {
     Ok(json!({"start": from, "length": to - from, "media": {"type": "clip", "token": "t3", "container": "mpeg",
         "files": [VOB], "extents": [[0, 0, size]],
         "segments": [{"bytes": size, "startSec": 0.0, "durationSec": 12.0}], "durationSec": 12.0}}))
-}
-
-/// A package of a module, signed with a new key: its manifest, its routes and its other files.
-fn package(dir: &Path, manifest: &Value, more: &[(&str, Value)]) -> std::path::PathBuf {
-    let op = |id: &str, auth: &str| {
-        format!(r#"{{"operationId":"{id}","x-witty-auth":"{auth}","responses":{{"200":{{}}}}}}"#)
-    };
-    let routes = format!(
-        r#"{{"openapi":"3.1.0","info":{{"title":"T","version":"1"}},"paths":{{"/hello":{{"get":{}}},"/admin":{{"post":{}}}}}}}"#,
-        op("hello", "user"),
-        op("admin", "admin")
-    );
-    let program = format!("bin/{}/main{}", wms_modules::platform(), if cfg!(windows) { ".exe" } else { "" });
-    let mut files = std::collections::BTreeMap::from([
-        ("api.json".to_owned(), routes.into_bytes()),
-        (program, b"started from the test's own program".to_vec()),
-        ("witty.json".to_owned(), manifest.to_string().into_bytes()),
-    ]);
-    files.extend(more.iter().map(|(n, v)| ((*n).to_owned(), v.to_string().into_bytes())));
-    let digests: String = files
-        .iter()
-        .map(|(n, b)| format!("{}  {n}\n", Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect::<String>()))
-        .collect();
-    let file = dir.join(format!("{}.wmod", manifest["id"].as_str().unwrap()));
-    let mut z = zip::ZipWriter::new(std::fs::File::create(&file).unwrap());
-    let o = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
-    for (name, bytes) in files.iter().chain([(&"META-INF/DIGESTS".to_owned(), &digests.into_bytes())]) {
-        z.start_file(name.as_str(), o).unwrap();
-        z.write_all(bytes).unwrap();
-    }
-    z.finish().unwrap();
-    let (private, _) = witty_engine::pack::keygen();
-    let key = dir.join("key");
-    std::fs::write(&key, private).unwrap();
-    witty_engine::pack::sign(&file, &key).unwrap();
-    file
-}
-
-/// A manifest, with what the module asks for, as the capabilities and whether each is optional.
-fn manifest(id: &str, asks: &[(&str, bool)], more: Value) -> Value {
-    let asks: Vec<Value> = asks
-        .iter()
-        .map(|(c, optional)| json!({"capability": c, "why": "The test needs it.", "optional": optional}))
-        .collect();
-    let mut m = json!({"id":id,"name":"Echo","version":"1.0.0","publisher":"someone","license":"MIT","status":"stable",
-        "summary":"Says hello.","api":"7","server":">=0.10.0-alpha","routes":"api.json",
-        "processes":{"main":{"limits":{"memory":"100MB","cpu":1}}},
-        "permissions": asks});
-    if let (Some(m), Some(more)) = (m.as_object_mut(), more.as_object()) {
-        m.extend(more.clone());
-    }
-    m
 }
 
 /// Modules that run this test program.
@@ -781,4 +731,64 @@ async fn a_stream_plays_only_for_the_session_it_was_made_for() {
 /// A command line as one string.
 fn redacted(args: &[std::ffi::OsString]) -> String {
     args.iter().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+}
+
+/// A server with two libraries, of which account 2 may open the first, and two people.
+struct House;
+
+impl wms_modules::Server for House {
+    fn libraries(&self, person: Option<i64>) -> wms_modules::Answer<'_, Vec<witty_api::host::Library>> {
+        let one = |id: &str| witty_api::host::Library { id: id.into(), name: id.into(), kind: "videos".into() };
+        let all = if person == Some(2) { vec![one("1")] } else { vec![one("1"), one("2")] };
+        Box::pin(async move { Ok(all) })
+    }
+
+    fn users(&self) -> wms_modules::Answer<'_, Vec<witty_api::host::User>> {
+        let one = |id, name: &str| witty_api::host::User { id, name: name.into(), admin: id == 1, avatar: None };
+        Box::pin(async move { Ok(vec![one(1, "ada"), one(2, "sam")]) })
+    }
+
+    fn info(&self) -> wms_modules::Answer<'_, witty_api::host::ServerInfo> {
+        let (address, name) = ("http://192.168.1.20:9797".into(), "Home".into());
+        Box::pin(async move { Ok(witty_api::host::ServerInfo { address, name, version: "0.10.0".into() }) })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_asks_about_the_server_only_what_it_and_its_person_may() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, m) = open(dir.path()).await;
+    let asks = [("library.read", false), ("users.read", false)];
+    m.install(&package(dir.path(), &manifest("ear", &asks, json!({})), &[])).await.unwrap();
+    m.set("ear", true, asks.iter().map(|(c, _)| (*c).into()).collect()).await.unwrap();
+    m.install(&package(dir.path(), &manifest("echo", &[("store", false)], json!({})), &[])).await.unwrap();
+    m.set("echo", true, vec!["store".into()]).await.unwrap();
+
+    let ada = Person { id: 1, name: "ada".into(), admin: true, ..Default::default() };
+    let sam = Person { id: 2, name: "sam".into(), ..Default::default() };
+    let ear = m.host_client("ear", None).unwrap();
+    // A module that asks while the server is still starting waits for it.
+    let early = tokio::spawn({
+        let ear = m.host_client("ear", None).unwrap();
+        async move { ear.get_server().await }
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    m.set_server(std::sync::Arc::new(House)).unwrap();
+    assert_eq!(early.await.unwrap().unwrap().name, "Home");
+
+    assert_eq!(ear.list_libraries().await.unwrap().libraries.len(), 2);
+    assert_eq!(ear.list_users().await.unwrap().users.len(), 2);
+    let as_ada = m.host_client("ear", Some(ada)).unwrap();
+    assert_eq!(as_ada.list_users().await.unwrap().users.len(), 2);
+    let as_sam = m.host_client("ear", Some(sam)).unwrap();
+    let libraries = as_sam.list_libraries().await.unwrap().libraries;
+    assert_eq!(libraries.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["1"], "what sam may open");
+    assert_eq!(code(as_sam.list_users().await), "WM2003", "an administrator's");
+
+    // Without the capabilities: only what the server is, which needs none.
+    let echo = m.host_client("echo", None).unwrap();
+    assert_eq!(echo.get_server().await.unwrap().address, "http://192.168.1.20:9797");
+    assert_eq!(code(echo.list_libraries().await), "WM2003");
+    assert_eq!(code(echo.list_users().await), "WM2003");
+    m.stop().await;
 }

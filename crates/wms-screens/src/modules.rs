@@ -91,6 +91,23 @@ pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
     kept_from(viewer).iter().any(|f| categories.iter().any(|c| c == f))
 }
 
+/// Whether a module's views, and the buttons that open them, are for grown-ups alone: the dialogs of a module about
+/// discs, such as a disc's settings.
+pub fn views_for_grown_ups(categories: &[String]) -> bool {
+    categories.iter().any(|c| c == "discs")
+}
+
+/// Whether a profile is a child's.
+pub(crate) fn is_child(viewer: &Viewer) -> bool {
+    viewer.account.role == wms_core::Role::Kids
+}
+
+/// Whether a profile is kept from a module's views: it is kept from the module, or the views are for grown-ups and it
+/// is a child's. The module's other routes, which play a disc, are not views.
+pub fn kept_from_views(viewer: &Viewer, categories: &[String]) -> bool {
+    kept_from_module(viewer, categories) || is_child(viewer) && views_for_grown_ups(categories)
+}
+
 /// A module's step in setting the server up that is still to do.
 #[derive(Debug, Clone, Default)]
 pub struct SetupStep {

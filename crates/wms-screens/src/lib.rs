@@ -42,7 +42,7 @@ use wms_words::{Words, isolate};
 pub use ask::Ask;
 pub use looks::{InForce, LookChoice};
 pub use module_settings::{Settings, Sheet, SheetPage, read_back};
-pub use modules::{Brought, ItemOffer, Modules, SetupStep, kept_from_module};
+pub use modules::{Brought, ItemOffer, Modules, SetupStep, kept_from_module, kept_from_views, views_for_grown_ups};
 pub use store::{Listed, Listing, PageFrom, Stored, storable};
 pub use themes::{MOST_OWN_THEMES, NameWarning, ThemeFile, ThemeInfo, name_warnings};
 pub use ws::{Each, Facet, Item, SourceError, SourceRequest, SourceResult};

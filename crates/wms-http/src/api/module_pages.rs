@@ -14,7 +14,7 @@ use wms_core::{Core, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
 use wms_modules::{Asker, ModuleCommand, Modules};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
-    kept_from_module,
+    kept_from_module, kept_from_views, views_for_grown_ups,
 };
 
 use crate::{
@@ -38,9 +38,8 @@ impl wms_screens::Modules for ModulePages {
     }
 
     fn brought(&self) -> Vec<Brought> {
-        // A disc module's dialogs, such as a disc's settings, are not for a child's profile.
-        let offer = |o: wms_modules::ItemOffer, discs: bool| ItemOffer {
-            grown_ups: discs && o.action.to.starts_with("/views/"),
+        let offer = |o: wms_modules::ItemOffer, grown_ups: bool| ItemOffer {
+            grown_ups: grown_ups && o.action.to.starts_with("/views/"),
             id: o.id,
             label: o.label,
             admin: o.admin,
@@ -49,13 +48,13 @@ impl wms_screens::Modules for ModulePages {
             action: o.action,
         };
         let one = |b: wms_modules::Brought| {
-            let discs = b.categories.iter().any(|c| c == "discs");
+            let grown_ups = views_for_grown_ups(&b.categories);
             Brought {
                 module: b.module,
                 screens: b.screens,
                 views: b.views,
                 categories: b.categories,
-                actions: b.actions.into_iter().map(|o| offer(o, discs)).collect(),
+                actions: b.actions.into_iter().map(|o| offer(o, grown_ups)).collect(),
             }
         };
         self.0.brought().into_iter().map(one).collect()
@@ -200,6 +199,15 @@ impl App {
         let modules = self.running_modules()?;
         match modules.categories(module) {
             Some(c) if kept_from_module(viewer, &c) => Err(Problem::not_found()),
+            _ => Ok(modules),
+        }
+    }
+
+    /// The modules, for someone opening or signing a view of `module`: one they are kept from isn't there.
+    pub(super) fn views_for(&self, viewer: &Viewer, module: &str) -> Result<&Modules, Problem> {
+        let modules = self.running_modules()?;
+        match modules.categories(module) {
+            Some(c) if kept_from_views(viewer, &c) => Err(Problem::not_found()),
             _ => Ok(modules),
         }
     }

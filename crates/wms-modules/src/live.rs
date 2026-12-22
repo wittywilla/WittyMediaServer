@@ -424,8 +424,11 @@ impl Inner {
         if b.max_kbps.is_some_and(|k| !(100..=200_000).contains(&k)) {
             return Err(mismatch("maxKbps is 100 to 200000"));
         }
-        let limits =
-            Limits { max_height: height(b.max_height)?, max_kbps: b.max_kbps.and_then(|k| u32::try_from(k).ok()) };
+        // The tallest there is is no limit: a stream without one stays as it is.
+        let limits = Limits {
+            max_height: height(b.max_height)?.filter(|h| *h < 4320),
+            max_kbps: b.max_kbps.and_then(|k| u32::try_from(k).ok()),
+        };
         let gone = || none(&format!("the session {id}"));
         {
             let mut all = self.transcodes.lock().unwrap_or_else(PoisonError::into_inner);

@@ -12,7 +12,7 @@ import { useTvMode } from '../../tvmode/mode'
 import { Menu, type MenuEntry } from '../../ui/Menu'
 import { toast } from '../../ui/Toast'
 import { PartyButton } from '../together/PartyButton'
-import { getItem, getLyrics, getMusicLinks, getPicturePath, getSongRadio, prepareKaraoke, startQueue, type Lyrics, type MusicLinks } from '../api/client.generated'
+import { getItem, getLyrics, getMusicLinks, getPicturePath, prepareKaraoke, type Lyrics, type MusicLinks, startStation } from '../api/client.generated'
 import { BASE, type Http } from '../api/http'
 import { clock, playPath } from '../player/media'
 import type { PlayerView } from '../player/PlayerHost'
@@ -28,7 +28,6 @@ import { Karaoke, useKaraoke } from './Karaoke'
 import { isSong, nextEntry, nextRepeat } from './model'
 import { ArtView, useArtColour } from './ArtView'
 import { FixLyrics } from './FixLyrics'
-import { stationQueue } from './coming'
 import { mayTie, placeIn } from './linkModel'
 import { TieDialog } from './TieDialog'
 import { useIdle } from './idle'
@@ -257,13 +256,7 @@ export default function MusicPlayer({ http, view }: { http: Http; view: PlayerVi
   const station = async () => {
     if (!itemId) return
     try {
-      const make = stationQueue
-      if (make) await store.change(async (version) => store.take(await make(http, itemId, version)))
-      else {
-        const got = await getSongRadio(http, itemId)
-        const items = [itemId, ...got.items.map((x) => x.id).filter((x) => x !== itemId)]
-        await store.change(async (version) => store.take(await startQueue(http, { items, start: 0 }, { version })))
-      }
+      await store.change(async (version) => store.take(await startStation(http, { songId: itemId }, { version })))
       engine.settle(true)
       toast(t('A station from this song is queued.'), { tone: 'ok' })
     } catch (e) { toast(why(e), { tone: 'danger' }) }

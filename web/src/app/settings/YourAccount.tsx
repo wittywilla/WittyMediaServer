@@ -9,7 +9,7 @@ import { Button } from '../../ui/Button'
 import { Field, Input, Select, Switch } from '../../ui/Field'
 import { toast } from '../../ui/Toast'
 import {
-  answerPairing, cancelDeviceInvite, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, setMyCorner, updateAccount,
+  answerPairing, cancelDeviceInvite, clearWatchHistory, getWatchHistory, changeMyPassword, deleteOtherSessions, deleteSession, findPairing, getDeviceInvite, inviteDevice, LIMITS, listAccounts, listSessions, setMyPicture, getTwoFactor, startTwoFactor, turnOnTwoFactor, turnOffTwoFactor, type TwoFactorSetup, type DeviceInvite, type PairingRequest, type Picture, getMyLimits, setMyCorner, updateAccount,
   type Session,
 } from '../api/client.generated'
 import { ownSessions } from './sessions'
@@ -29,6 +29,8 @@ import { useMe, useSession } from '../session'
 import { LoadFailed, PageHead, Row, Section, Spinner, Tick } from '../ui/parts'
 import { why } from '../words'
 import { OwnLimits } from './OwnLimits'
+import { WatchHistoryList } from './WatchHistory'
+import { mayForgetOwn } from './historyModel.ts'
 
 type Problems = { current?: string; password?: string; again?: string }
 
@@ -484,6 +486,18 @@ function YourPicture() {
   )
 }
 
+function YourHistory() {
+  const { http } = useSession()
+  const me = useMe()
+  return (
+    <Section title={t('Watch history')} desc={t('What you watched and listened to, and for how long, the newest first.')}>
+      <WatchHistoryList key={me.id} load={(cursor) => getWatchHistory(http, { cursor })}
+        forget={mayForgetOwn(me.role) ? () => clearWatchHistory(http) : undefined}
+        question={t('Clear your watch history?')} lost={t('What you watched and listened to is forgotten. Your places, likes and lists stay. This can’t be undone.')} />
+    </Section>
+  )
+}
+
 export function YourAccount() {
   const { http } = useSession()
   const me = useMe()
@@ -506,6 +520,7 @@ export function YourAccount() {
         ? <><Password onChanged={sessions.reload} /><TwoStep /></>
         : <Section title={t('Your password')}><p className="set-prose">{t('Ask whoever looks after your account to change your password.')}</p></Section>}
       {!adult && <OwnLimits />}
+      <YourHistory />
       <Devices sessions={sessions.value?.sessions} failed={sessions.failed} reload={sessions.reload} />
       <Section title={t('Other devices')} desc={t('See what plays on your other devices, steer it, or move it here.')}>
         <div className="app-pad"><Link className={btnClass(undefined, 'sm')} to="/remote">{t('Open the remote')}</Link></div>

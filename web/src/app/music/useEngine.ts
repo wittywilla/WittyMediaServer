@@ -25,7 +25,6 @@ import { keepMuted, keepSpeed, keepVolume, mutedKept, speedKept, volumeKept } fr
 import { onRequest, takeRequest, waitingRequest, type Asked } from './request'
 import { useQueue } from './useQueue'
 import { openGraph, type Graph } from './graph'
-import { sourceOf } from './coming'
 import { fadeLevels, gainShare, isAppleMobile, loadSound, saveSound, trimOf, type Sound } from './sound'
 
 const PRELOAD_S = 20
@@ -96,8 +95,8 @@ export function useEngine(http: Http, silenced: boolean) {
   const sleepRef = useRef(sleep)
   sleepRef.current = sleep
   // What the player's info panel says about the sound: how it is sent, and the file it is from.
-  const [info, setInfo] = useState<{ method: Playback['method']; source: ReturnType<typeof sourceOf> } | null>(null)
-  const tellInfo = useCallback((p: Playback) => setInfo({ method: p.method, source: sourceOf(p) }), [])
+  const [info, setInfo] = useState<{ method: Playback['method']; source: Playback['source'] } | null>(null)
+  const tellInfo = useCallback((p: Playback) => setInfo({ method: p.method, source: p.source }), [])
   const loading = useRef(0)
   const busy = useRef(0)
   const preparing = useRef('')

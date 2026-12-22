@@ -9,11 +9,11 @@ import { date, t, tx } from '../../i18n'
 import { fileSizeText } from '../../sizeText'
 import { WebLink } from '../../components/WebLink'
 import { Button } from '../../ui/Button'
-import { Switch } from '../../ui/Field'
+import { Select, Switch } from '../../ui/Field'
 import { Notice } from '../../ui/Notice'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { applyUpdate, changeSettings, checkForUpdate, fetchUpdateInstaller, getSettings, getUpdate, getUpdateInstallerPath, type UpdateInstaller, type UpdateRelease, type UpdateStatus } from '../api/client.generated'
+import { applyUpdate, changeSettings, checkForUpdate, fetchUpdateInstaller, getSettings, getUpdate, getUpdateInstallerPath, setUpdateChannel, type UpdateInstaller, type UpdateRelease, type UpdateStatus } from '../api/client.generated'
 import { BASE } from '../api/http'
 import { useReload } from '../forms'
 import { Restarting, useInstance, useWhile } from '../restart'
@@ -22,7 +22,10 @@ import { useSession } from '../session'
 import { Bar, LoadFailed, PageHead, Row, Section, Spinner } from '../ui/parts'
 import { newer } from '../updates'
 import { why } from '../words'
+import type { Channel } from './modules/channelModel.ts'
 import { percent } from './backupModel'
+import { channelName } from './modules/Channels'
+import { CHANNELS } from './modules/list'
 
 // The server's own updates: which version runs, whether a newer one is out, and how this copy gets it: by itself, with an
 // installer, or as a new container.
@@ -68,6 +71,14 @@ export function Updates() {
         }{status.checkedAt && ' ' + t('Last checked {time}.', { time: date(status.checkedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>}>
           <Button busy={busy === 'check'} disabled={working} onClick={() => void act('check', () => checkForUpdate(http))}>{t('Check now')}</Button>
         </Row>
+        <Row label={t('Release channel')} desc={status.channelChosen ? t('Which releases the server is offered. Choosing one installs nothing: the next check looks there.') : t('Following the channel of the version you have, {channel}. Choosing one installs nothing: the next check looks there.', { channel: channelName(status.channel as Channel) })}>
+          <Select aria-label={t('Release channel')} value={status.channelChosen ? status.channel : ''} disabled={working || busy === 'channel'}
+            onChange={(e) => void act('channel', () => setUpdateChannel(http, e.target.value ? { channel: e.target.value } : {}))}
+            options={[{ value: '', label: t('Same as this version') }, ...CHANNELS.map((c) => ({ value: c, label: channelName(c) }))]} />
+        </Row>
+        {status.channel !== 'stable' && <Notice tone="warn" title={t('This channel is less stable')}>{status.channel === 'beta'
+          ? t('Releases here are newer and less tried than stable ones, and may have faults.')
+          : t('Releases here are unfinished and can break. Make a backup before installing one: going back isn’t offered.')}</Notice>}
         {settings.value && <Row label={t('Look for new versions')} desc={t('Twice a day the server asks GitHub whether there’s a newer one. It never installs one by itself.')}>
           <Switch label={t('Look for new versions')} checked={settings.value.updateCheck} onChange={(v) => void auto(v)} />
         </Row>}

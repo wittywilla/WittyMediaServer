@@ -126,7 +126,7 @@ impl Studio {
             part.channels
         );
         let mut make = part.make.to_vec();
-        // One piece of sound to a packet: FFmpeg would put a second of near silence in one.
+        // As little sound to a packet as FFmpeg will put in one.
         make.extend(["-pes_payload_size", "0", "-f", "mpegts"]);
         std::fs::read(self.make(&format!("{name}.ts"), &picture, Some(&sound), part.secs.into(), &make)).unwrap()
     }
@@ -654,7 +654,9 @@ async fn a_faster_programme_after_a_slow_advert_keeps_its_pictures() {
 #[tokio::test]
 async fn both_sides_of_a_cut_are_whole() {
     let Some((studio, server)) = Studio::open().await else { return };
-    let make = h264("50", &["-c:a", "aac"]);
+    // Sound starts at the first whole packet of it after the picture. FFmpeg puts a quarter of a second of near silence in
+    // AAC into one, which no station does, and AC-3 is the same size loud or silent.
+    let make = h264("50", &["-c:a", "ac3"]);
     let card = Part { size: "320x180", rate: (25, 1), period: 30, secs: 8, channels: "stereo", make: &make };
     let broadcast = studio.part("broadcast", &card);
     let runs = tune(&server, vec![joined_at(&broadcast, 0.7), joined_at(&broadcast, 2.7)], &options()).await;

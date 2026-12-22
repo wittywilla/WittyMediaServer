@@ -27,6 +27,8 @@ pub(crate) enum Kind {
 pub(crate) struct Address {
     pub addr: String,
     pub kind: Kind,
+    /// The media playlist that listed it, for a segment.
+    pub from: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -52,7 +54,7 @@ impl Names {
         }
         self.serial += 1;
         let n = format!("{}{}", self.serial, gate_ext(addr, kind));
-        self.names.insert(n.clone(), Address { addr: addr.to_owned(), kind });
+        self.names.insert(n.clone(), Address { addr: addr.to_owned(), kind, from: None });
         self.by_addr.insert(addr.to_owned(), n.clone());
         self.order.push(n.clone());
         // The oldest go first, and only segments: a live stream's old segments are never asked for again.
@@ -66,6 +68,13 @@ impl Names {
             }
         }
         n
+    }
+
+    /// Notes the playlist that lists a name.
+    pub fn listed(&mut self, name: &str, by: &str) {
+        if let Some(a) = self.names.get_mut(name) {
+            a.from = Some(by.to_owned());
+        }
     }
 
     /// Changes a segment's ending, for a stream whose segments are fragments of an MP4 whatever their

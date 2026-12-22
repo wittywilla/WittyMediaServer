@@ -54,6 +54,7 @@ fn engine(t: &Tools, dir: &Path, most: usize, idle: Duration) -> Engine {
         small: Arc::new(|| true),
         most,
         idle,
+        room: std::sync::Arc::new(|_| Some(Box::new(()))),
     })
 }
 
@@ -63,7 +64,7 @@ fn start(e: &Engine, id: &str, origin: Origin) -> oneshot::Receiver<End> {
         let _ = tx.send(why);
     });
     let shape = Shape::default();
-    assert!(e.start(Start { id: id.into(), origin, window: 600.0, shape, low_power: true, on_end }));
+    assert!(e.start(Start { id: id.into(), origin, window: 600.0, shape, low_power: true, place: None, on_end }));
     rx
 }
 
@@ -173,6 +174,7 @@ async fn a_playout_plays_its_pieces_one_after_another() {
             window: 60.0,
             shape: Shape::default(),
             low_power: false,
+            place: None,
             on_end: Box::new(|_| {}),
         }),
         "one at a time here"
@@ -539,6 +541,7 @@ async fn a_computer_taken_for_small_changes_over_at_once() {
         small: Arc::new(move || is.load(Ordering::SeqCst)),
         most: 4,
         idle: Duration::from_secs(60),
+        room: std::sync::Arc::new(|_| Some(Box::new(()))),
     });
     let _end = start(&e, "clip-p", Origin::Transport(tuner(air, 1)));
     let live = e.get("clip-p").unwrap();

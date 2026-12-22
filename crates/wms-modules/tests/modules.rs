@@ -1300,7 +1300,7 @@ async fn a_route_that_is_off_for_someone_plays_nothing_for_them() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_tuners_channel_is_shared_changed_and_ended() {
+async fn a_tuners_channel_is_handed_on_changed_and_ended() {
     let Some(tools) = tools().await else {
         eprintln!("skipped: no FFmpeg here");
         return;

@@ -19,7 +19,10 @@ pub enum HlsError {
     #[error("this stream has ended")]
     Ended,
     /// As many transcodes are running as the server allows, and all of them have someone watching.
-    #[error("this server is busy with other streams; try again in a moment")]
+    #[error(
+        "this server converts as many streams as it can; try again when another has finished (the server's owner can \
+         raise the limit, max-transcodes)"
+    )]
     Busy,
     /// No such segment.
     #[error("segment out of range")]

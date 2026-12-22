@@ -36,7 +36,7 @@ use witty_api::{
 };
 use wms_guard::Range;
 use wms_play::hls::{
-    Input, Session, Sessions, Spec,
+    Input, Load, Session, Sessions, Spec,
     disc::{Stretch, write_list},
 };
 
@@ -345,6 +345,17 @@ pub(crate) fn mismatch(why: impl Into<String>) -> Problem {
 
 pub(crate) fn none(what: &str) -> Problem {
     Problem::new(404, "WM4001", "It isn't there", what.to_owned())
+}
+
+/// The computer converts as much as it may.
+pub(crate) fn busy() -> Problem {
+    Problem::new(
+        503,
+        "WM3005",
+        "Too much at once",
+        "this server converts as many streams as it can. Try again when another has finished; the server's owner can \
+         raise the limit (max-transcodes)",
+    )
 }
 
 pub(crate) fn later(what: &str) -> Problem {
@@ -1025,6 +1036,12 @@ impl Inner {
         copy: bool,
     ) -> Result<TranscodeStream, Problem> {
         let t = self.transcoding()?;
+        let Some(_slot) = t.sessions.slot(Load { light: true, ..Load::default() }) else {
+            if let Some(lists) = &s.lists {
+                let _ = std::fs::remove_dir_all(lists);
+            }
+            return Err(busy());
+        };
         let id = session_id();
         let dir = t.sessions.config().root.join(format!("{id}-still"));
         let png = to.as_ref().is_some_and(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")));
@@ -1216,18 +1233,25 @@ impl Inner {
         // Whether the first segment is made at once, before anyone asks. The request's field comes with the SDK's
         // next pin.
         let warm = false;
-        let started = t.sessions.ensure(spec).await;
-        if let Ok(session) = &started
-            && warm
-        {
-            let session = session.clone();
-            tokio::spawn(async move { session.warm().await });
-        }
-        if let Err(e) = started {
+        let session = match t.sessions.ensure(spec).await {
+            Ok(session) => session,
+            Err(e) => {
+                if let Some(d) = &s.lists {
+                    let _ = std::fs::remove_dir_all(d);
+                }
+                return Err(failed("the transcode couldn't start", e));
+            }
+        };
+        // Its place is taken now: two asked for at once can't both be promised the last one.
+        if !t.sessions.hold(&session) {
+            t.sessions.stop(&id).await;
             if let Some(d) = &s.lists {
                 let _ = std::fs::remove_dir_all(d);
             }
-            return Err(failed("the transcode couldn't start", e));
+            return Err(busy());
+        }
+        if warm {
+            tokio::spawn(async move { session.warm().await });
         }
         let bound = Self::bound(c)?;
         let item = b.item.as_deref().or_else(|| b.playout.first().and_then(|e| e.item.as_deref()));

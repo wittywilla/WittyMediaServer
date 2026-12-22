@@ -80,8 +80,10 @@ impl ModuleWatching {
             *watch.asked() = Instant::now();
             return Ok(watch.playing.clone());
         }
-        let playing = core.start_playing_for(viewer.account.id, &viewer.limits).await;
-        let playing = playing.inspect_err(|e| self.note(&key, viewer, e))?;
+        // Asked first without starting: a refused player asks on, and starting would write each time down.
+        let may = core.may_play_for(viewer.account.id, &viewer.limits).await;
+        may.inspect_err(|e| self.note(&key, viewer, e))?;
+        let playing = core.start_playing_for(viewer.account.id, &viewer.limits).await?;
         let watch = Arc::new(Watch { playing, rules: viewer.limits.time.clone(), asked: Mutex::new(Instant::now()) });
         // Two pieces asked for at once are one person watching: the later one is what counts from here.
         self.now().insert(key.clone(), watch.clone());

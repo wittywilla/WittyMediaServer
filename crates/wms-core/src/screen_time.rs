@@ -526,7 +526,13 @@ impl Core {
             self.tick(account).await; // counted for the report, though nothing limits it
             return Ok(Playing::new(self, account, None, None));
         };
-        let verdict = self.time_left(account, &rules).await?;
+        let verdict = self.time_left(account, &rules).await.inspect_err(|e| {
+            if let Error::ScreenTime(verdict) = e
+                && let Some(reason) = verdict.reason
+            {
+                self.note_refused(account, limits, crate::Refused::Time(reason));
+            }
+        })?;
         self.tick(account).await;
         Ok(Playing::new(self, account, Some(rules), verdict.until))
     }
@@ -546,9 +552,6 @@ impl Core {
         let verdict = rules.verdict(&now, usage);
         if !verdict.allowed {
             tracing::info!(account, reason = ?verdict.reason, "playing refused: the account's screen time is over");
-            if let Some(reason) = verdict.reason {
-                self.note_refused(account, limits, crate::Refused::Time(reason));
-            }
             return Err(Error::ScreenTime(Box::new(verdict)));
         }
         Ok(verdict)

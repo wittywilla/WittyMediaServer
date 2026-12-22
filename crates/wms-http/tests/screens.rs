@@ -304,7 +304,7 @@ async fn a_section_pages_through_its_source_where_more_points() {
     let auth = [("authorization", token.as_str())];
     let page = serde_json::json!({
         "id": "new-things", "kind": "custom", "title": "New things",
-        "sections": [{"id": "all", "component": "Grid", "props": {"title": "Everything new"}, "source": {"type": "recentlyAdded"}}]
+        "sections": [{"id": "all", "component": "Shelf", "props": {"title": "Everything new"}, "source": {"type": "recentlyAdded"}}]
     });
     let save = serde_json::json!({"document": page, "publish": true}).to_string();
     let (status, _, said) = call(&server, "PUT", "/api/v2/admin/screens/new-things", &auth, &save).await;
@@ -357,7 +357,7 @@ async fn tv_summary_lines_show_only_what_the_asker_may_see() {
         })
         .await
         .unwrap();
-    let admin = owner_token(&server).await;
+    let admin = format!("Bearer {}", server.token("owner").await.expose());
     let kid = format!("Bearer {}", server.token("kid").await.expose());
     let summary = |token: &str, id: &str, home: bool| {
         let (server, token, id) = (&server, token.to_owned(), id.to_owned());

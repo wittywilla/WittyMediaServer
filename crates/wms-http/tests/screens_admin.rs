@@ -57,8 +57,7 @@ impl House {
 
     /// A page as this person is shown it on this kind of device.
     async fn page(&self, who: &str, id: &str, device: &str) -> Value {
-        let (status, said) =
-            self.ask(who, "POST", &format!("/api/v2/screens/{id}"), Some(&asking(device))).await;
+        let (status, said) = self.ask(who, "POST", &format!("/api/v2/screens/{id}"), Some(&asking(device))).await;
         assert_eq!(status, 200, "{id}: {said}");
         said
     }
@@ -169,7 +168,9 @@ async fn lay_073_placements_for_everyone_reach_other_accounts() {
     let look = now["look"].as_str().unwrap().to_owned();
     let regions = now["regions"].as_array().unwrap();
     let free = |r: &&Value| {
-        r["positions"].as_array().is_some_and(|p| p.iter().any(|p| *p != now["placements"][r["id"].as_str().unwrap()]["position"]))
+        r["positions"]
+            .as_array()
+            .is_some_and(|p| p.iter().any(|p| *p != now["placements"][r["id"].as_str().unwrap()]["position"]))
             && r["locked"] != true
     };
     let region = regions.iter().find(free).unwrap();
@@ -259,7 +260,8 @@ async fn lay_088_a_required_look_is_the_only_one_and_says_who_required_it() {
     house.put(&house.adult, current, json!({"look": other, "for": "me"})).await;
 
     let path = "/api/v2/admin/look-policy";
-    let policy = json!({"required": {"everyone": {"experience": every}, "kids": {"experience": child, "theme": "dusk"}}});
+    let policy =
+        json!({"required": {"everyone": {"experience": every}, "kids": {"experience": child, "theme": "dusk"}}});
     house.put(&house.owner, path, policy).await;
     let shown = async |who: &str| house.menu(who, "web").await["shell"]["experience"].as_str().unwrap().to_owned();
     assert_eq!(shown(&house.adult).await, every);
@@ -444,7 +446,8 @@ async fn lay_117_presets_are_listed_and_applied() {
     let whole = "/api/v2/admin/screen-presets/home-minimal/apply";
     assert_eq!(house.ask(&house.owner, "POST", whole, Some(&body)).await.0, 200);
     let replaced = house.stored("home").await["inUse"].clone();
-    assert!(!ids(&replaced["sections"]).contains(&"hello"), "a page preset takes the page's place");
+    assert!(!ids(&replaced["sections"]).contains(&"hello-2"), "a page preset takes the page's place: {replaced}");
+    assert_ne!(replaced["sections"], now["sections"]);
 }
 
 /// LAY-147: a profile hides and orders entries of its own menu, and puts it back.
@@ -554,9 +557,7 @@ async fn lay_212_a_stale_save_is_refused_and_an_import_can_replace_everything() 
     house.save("mine", &custom("mine", "Mine"), true).await;
     let before = house.get(&house.owner, "/api/v2/admin/screens").await["revision"].clone();
     house.save("welcome", &custom("welcome", "Third"), true).await;
-    let bundle = |revision: &Value| {
-        json!({"pages": [custom("only", "Only this")], "publish": true, "replace": true, "revision": revision})
-    };
+    let bundle = |revision: &Value| json!({"pages": [custom("only", "Only this")], "publish": true, "replace": true, "revision": revision});
     let import = "/api/v2/admin/screen-bundle";
     let (status, said) = house.ask(&house.owner, "POST", import, Some(&bundle(&before))).await;
     assert_eq!(status, 409, "{said}");
@@ -584,12 +585,7 @@ async fn lay_213_versions_are_listed_newest_first() {
         .unwrap()
         .iter()
         .map(|v| {
-            (
-                v["version"].as_i64().unwrap(),
-                v["published"] == true,
-                v["draft"] == true,
-                v["savedBy"].as_str().unwrap(),
-            )
+            (v["version"].as_i64().unwrap(), v["published"] == true, v["draft"] == true, v["savedBy"].as_str().unwrap())
         })
         .collect();
     assert_eq!(got, [(three, false, true, "owner"), (two, true, false, "owner"), (one, false, false, "owner")]);
@@ -655,7 +651,10 @@ async fn lay_216_every_page_is_listed_with_its_source_and_findings() {
     let one = house.stored("home").await;
     assert!(one["builtIn"].is_object() && one["inUse"] != one["builtIn"]);
     let issues = one["issues"].as_array().unwrap();
-    assert!(issues.iter().any(|i| i["severity"] == "warning" && i["path"].as_str().unwrap().starts_with("/sections/")), "{one}");
+    assert!(
+        issues.iter().any(|i| i["severity"] == "warning" && i["path"].as_str().unwrap().starts_with("/sections/")),
+        "{one}"
+    );
     assert_eq!(house.stored("search").await["issues"], json!([]));
     assert_eq!(house.ask(&house.adult, "GET", "/api/v2/admin/screens", None).await.0, 403);
 }

@@ -6356,6 +6356,51 @@ impl Validate for IntroStarted {
     }
 }
 
+/// `SuggestRequest`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SuggestRequest {
+    /// Only this library. Left out, every library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+}
+
+impl Validate for SuggestRequest {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `SuggestRun`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SuggestRun {
+    /// `running`
+    pub running: bool,
+    /// The library asked for. Left out when it is every library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// Titles looked at.
+    pub done: i64,
+    /// Titles that needed a look when it began. 0 until they are counted.
+    pub total: i64,
+    /// Titles that got suggestions.
+    pub found: i64,
+}
+
+impl Validate for SuggestRun {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.done;
+        check::range(*v, Some(0), None, &format!("{at}/done"))?;
+
+        let v = &self.total;
+        check::range(*v, Some(0), None, &format!("{at}/total"))?;
+
+        let v = &self.found;
+        check::range(*v, Some(0), None, &format!("{at}/found"))?;
+
+        Ok(())
+    }
+}
+
 /// How much a scan reads again. changes reads only what is new, changed or gone; full reads every file and describes every item again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ScanMode {

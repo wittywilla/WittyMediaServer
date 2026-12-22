@@ -354,7 +354,9 @@ impl Screens {
             return Ok(Rendered { json: serde_json::to_vec(&json).map_err(looks::failed)?, etag, language });
         }
         let vars = ask.params.clone();
-        let (doc, language) = self.document(ask, page, page_of(doc)?, vars, "draft").await?;
+        let mut draft = page_of(doc)?;
+        modules::without_kept(&mut draft, &*self.ui_for(&ask.viewer).await?, &*self.ui().await?);
+        let (doc, language) = self.document(ask, page, draft, vars, "draft").await?;
         Ok(Rendered { json: serde_json::to_vec(&doc).map_err(looks::failed)?, etag: doc.meta.etag, language })
     }
 
@@ -928,7 +930,9 @@ impl Screens {
             }
             page
         } else {
-            page.clone()
+            let mut page = page.clone();
+            modules::without_kept(&mut page, &ui, &whole);
+            page
         };
         Ok((page, vars, source))
     }

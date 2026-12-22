@@ -119,11 +119,22 @@ pub fn kept_from_module(viewer: &Viewer, categories: &[String]) -> bool {
 /// Whether a module lists or plays channels this person's limits turn off. The module is asked to hold to that too;
 /// this holds for one that doesn't. WittyTuner's channels come from tuners, WittyTV's are made from the libraries.
 pub fn kept_from_channels(viewer: &Viewer, module: &str) -> bool {
-    match module {
-        "wittytuner" => !viewer.limits.allows_channels(true),
-        "wittytv" => !viewer.limits.allows_channels(false),
-        _ => false,
+    CHANNELS.iter().any(|(m, tuner)| *m == module && !viewer.limits.allows_channels(*tuner))
+}
+
+/// The modules that are about channels, and whether those come from tuners.
+const CHANNELS: [(&str, bool); 2] = [("wittytuner", true), ("wittytv", false)];
+
+/// Takes off a page what shows a source of a module's that whoever `ui` was made for is kept from: `all` has it, and
+/// `ui` doesn't. An empty row would still say that there is something.
+pub(crate) fn without_kept(page: &mut ws::Page, ui: &InUse, all: &InUse) {
+    fn prune(sections: &mut Vec<ws::Section>, kept: &impl Fn(&str) -> bool) {
+        sections.retain(|s| !kept(s.source_type()));
+        sections.iter_mut().for_each(|s| prune(&mut s.children, kept));
     }
+    let kept = |source: &str| !source.is_empty() && all.source(source).is_some() && ui.source(source).is_none();
+    prune(&mut page.sections, &kept);
+    page.variants.iter_mut().for_each(|v| prune(&mut v.sections, &kept));
 }
 
 /// The kinds of item these modules say they give: what their sources yield, and games for a module about games.
@@ -207,6 +218,8 @@ const MOST_SETS: usize = 32;
 struct Off {
     /// The features that are off.
     features: Vec<&'static str>,
+    /// The modules whose channels are off.
+    channels: Vec<&'static str>,
     /// The modules' own parental switches that are off.
     switches: Vec<String>,
 }
@@ -255,7 +268,8 @@ impl Screens {
     /// The same, without the modules this person is kept from, and without the parts that are off for them.
     pub(crate) async fn ui_for(&self, viewer: &Viewer) -> Result<Arc<InUse>, crate::Error> {
         let switches = viewer.limits.modules_off.iter().cloned().collect();
-        self.ui_without(Off { features: kept_from(viewer), switches }).await
+        let channels = CHANNELS.iter().map(|(m, _)| *m).filter(|m| kept_from_channels(viewer, m)).collect();
+        self.ui_without(Off { features: kept_from(viewer), channels, switches }).await
     }
 
     /// It is made when a page first needs it, and again once a module was turned on or off.
@@ -270,7 +284,10 @@ impl Screens {
         let inner = self.0.clone();
         let make = move || {
             let mut brought = inner.modules.get().map(|m| m.brought(&off.switches)).unwrap_or_default();
-            brought.retain(|b| !b.categories.iter().any(|c| off.features.contains(&c.as_str())));
+            brought.retain(|b| {
+                !off.channels.contains(&b.module.as_str())
+                    && !b.categories.iter().any(|c| off.features.contains(&c.as_str()))
+            });
             brought.sort_by(|a, b| a.module.cmp(&b.module));
             let mut uis = inner.declared.clone();
             for b in &brought {

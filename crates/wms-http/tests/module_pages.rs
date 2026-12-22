@@ -15,7 +15,8 @@ use support::{IntoSecret, PASSWORD, Server};
 use witty::{Answer, Cx, Module, Problem};
 use witty_api::module::{CommandRequest, SourceAnswer, SourceRequest};
 use witty_client_api::types::{
-    AgeLimit, LimitFeature, Limits, ModuleSwitchChoice, ModuleSwitches, ModuleSwitchesChange, NewAccount, Role,
+    AgeLimit, ChannelLimit, LimitFeature, Limits, ModuleSwitchChoice, ModuleSwitches, ModuleSwitchesChange, NewAccount,
+    Role,
 };
 
 const WEB: &str =
@@ -98,6 +99,12 @@ fn package(dir: &Path, version: &str, step: u32) -> std::path::PathBuf {
 }
 
 fn package_about(dir: &Path, version: &str, step: u32, about: &[&str]) -> std::path::PathBuf {
+    package_as(dir, "echo", version, step, about)
+}
+
+/// The same module by another name. By any but its own, its rows are of channels.
+fn package_as(dir: &Path, id: &str, version: &str, step: u32, about: &[&str]) -> std::path::PathBuf {
+    let rows = if id == "echo" { "view" } else { "channel" };
     let manifest = json!({"id": "echo", "name": "Echo", "version": version, "publisher": "someone", "license": "MIT",
         "status": "stable", "summary": "Says hello.", "api": "7", "server": ">=0.10.0-alpha", "routes": "api.json", "categories": about,
         "processes": {"main": {"limits": {"memory": "100MB", "cpu": 1}}}, "permissions": [],
@@ -116,7 +123,7 @@ fn package_about(dir: &Path, version: &str, step: u32, about: &[&str]) -> std::p
     let list =
         |id: &str, source: Value| json!({"id": id, "component": "List", "props": {"title": id}, "source": source});
     let screens = json!({"sdui": witty_screens::VERSION, "module": "echo",
-        "sources": [{"type": "echo.rows", "label": "Rows", "topShelf": true, "yields": ["view"], "cardStyle": "tile", "paged": true},
+        "sources": [{"type": "echo.rows", "label": "Rows", "topShelf": true, "yields": [rows], "cardStyle": "tile", "paged": true},
             {"type": "echo.kept", "label": "Kept", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.broken", "label": "Broken", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.slow", "label": "Slow", "yields": ["view"], "cardStyle": "tile"},
@@ -153,13 +160,13 @@ fn package_about(dir: &Path, version: &str, step: u32, about: &[&str]) -> std::p
     let files = BTreeMap::from([
         ("api.json".to_owned(), api.to_string().into_bytes()),
         (program, b"started from the test's own program".to_vec()),
-        ("screens.json".to_owned(), screens.to_string().into_bytes()),
+        ("screens.json".to_owned(), screens.to_string().replace("echo", id).into_bytes()),
         ("settings.json".to_owned(), settings.to_string().into_bytes()),
-        ("witty.json".to_owned(), manifest.to_string().into_bytes()),
+        ("witty.json".to_owned(), manifest.to_string().replace("echo", id).into_bytes()),
     ]);
     let digest = |b: &[u8]| Sha256::digest(b).iter().map(|b| format!("{b:02x}")).collect::<String>();
     let digests: String = files.iter().map(|(n, b)| format!("{}  {n}\n", digest(b))).collect();
-    let file = dir.join(format!("echo-{version}.wmod"));
+    let file = dir.join(format!("{id}-{version}.wmod"));
     let mut z = zip::ZipWriter::new(std::fs::File::create(&file).unwrap());
     let o = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
     for (name, bytes) in files.iter().chain([(&"META-INF/DIGESTS".to_owned(), &digests.into_bytes())]) {
@@ -472,6 +479,51 @@ async fn a_profiles_limits_hold_for_what_a_module_shows() {
     let (status, refused) = sam.page("echo-games").await;
     assert_eq!((status, &refused["code"]), (403, &json!("feature_off")), "{refused}");
     assert_eq!(refused["detail"], "Games are turned off for this profile.");
+}
+
+/// Someone kept from a module's channels has no row for them on Home, not an empty one either: on the web, in the apps,
+/// where they arrange the page, and on a Home an administrator made.
+#[tokio::test(flavor = "multi_thread")]
+async fn home_has_no_row_of_channels_for_someone_kept_from_them() {
+    let (server, dir) = started().await;
+    server.modules.install(&package_as(dir.path(), "wittytv", "1.0.0", 1, &["system"]), &by()).await.unwrap();
+    server.modules.set("wittytv", true, vec![], &by()).await.unwrap();
+    let sam = App::of(&server, "sam").await;
+    let owner = server.sign_in("owner").await;
+    let id = owner.list_accounts().await.unwrap().accounts.into_iter().find(|a| a.name == "sam").unwrap().id;
+    let tv = WEB.replacen("web", "tvos", 1).replacen("web", "tv", 1).replace("1280", "1920").replace("800", "1080");
+    let phone = WEB.replacen("web", "android", 1).replacen("web", "phone", 1).replace("1280", "400");
+    let devices = [WEB, &tv, &phone];
+    let home = async |device: &str| {
+        let (status, page) = sam.ask("/api/v2/screens/home", device).await;
+        assert_eq!(status, 200, "{page}");
+        page.to_string()
+    };
+    let channels = |library| Limits { channels: Some(ChannelLimit { library, tuner: true }), ..Limits::default() };
+    // The built-in Home, where the server lays the row out itself, then one with a row an administrator put there.
+    for row in ["tv-now-wittytv-rows", "wittytv.rows"] {
+        if row == "wittytv.rows" {
+            let body = json!({"page": "home", "publish": true}).to_string();
+            let path = "/api/v2/admin/screen-presets/wittytv-new/apply";
+            let auth = server.token("owner").await;
+            let (status, _, text) =
+                server.raw("POST", path, Some(auth.expose()), Some(("application/json", &body))).await;
+            assert_eq!(status, 200, "{text}");
+        }
+        let there = if row == "wittytv.rows" { "\"fresh" } else { row };
+        owner.set_limits(&id, &channels(true)).await.unwrap();
+        for device in devices {
+            assert!(home(device).await.contains(there), "{row} on {device}");
+        }
+        owner.set_limits(&id, &channels(false)).await.unwrap();
+        for device in devices {
+            // The page has what may be arranged in it too, hidden and empty rows included.
+            let page = home(device).await;
+            assert!(!page.contains(there) && !page.contains("wittytv"), "{row} on {device}: {page}");
+        }
+    }
+    let (_, menu) = sam.ask("/api/v2/menu", WEB).await;
+    assert!(!menu.to_string().contains("wittytv"), "{menu}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -175,7 +175,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/music` | 4 | library | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/notify` | 4 | system | 0 | 3 | 9 | 0 | 0 |  |
 | `internal/parental` | 4 | core | 1 | 1 | 7 | 0 | 0 |  |
-| `internal/server` | 4 | wittytv | 6 | 5 | 95 | 0 | 0 |  |
+| `internal/server` | 4 | wittytv | 6 | 4 | 96 | 0 | 0 |  |
 | `internal/watchxref` | 4 | library | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/brandname` | 3 | sdui | 0 | 1 | 5 | 0 | 0 |  |
 | `internal/discovery` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |

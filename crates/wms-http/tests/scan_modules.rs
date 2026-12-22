@@ -16,8 +16,7 @@ use std::time::Duration;
 use axum::http::HeaderMap;
 use serde_json::json;
 use support::{Server, Wire};
-use witty::{Cx, Module, Problem};
-use witty_api::host::ReadScanFileParams;
+use witty::{Cx, Module, Problem, host::ReadScanFileParams};
 use witty_client_api::{Client, types::*};
 use wms_modules::{Identified, Identify};
 

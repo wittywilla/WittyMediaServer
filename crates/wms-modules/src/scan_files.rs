@@ -122,7 +122,7 @@ impl ScanFiles {
         let beside = sent.folders.get(folder)?;
         let own = beside.files.get(name).is_some_and(fresh);
         // A name alone: nothing that leads to another folder, nor to a file's other streams.
-        let odd = matches!(name, "" | "." | "..") || name.contains(['\\', '\0', ':']);
+        let odd = matches!(name, "" | "." | "..") || name.contains(['\\', '\0']) || cfg!(windows) && name.contains(':');
         if !(own || !odd && beside.files.values().any(fresh)) {
             return None;
         }

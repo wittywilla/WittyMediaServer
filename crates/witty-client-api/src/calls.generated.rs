@@ -395,7 +395,57 @@ impl<T: Transport> Client<T> {
         with_query(path(&["system", "metrics", "stream"])?, query)
     }
 
-    /// The folders and files in a folder of the server's computer, to pick a library's folders from.
+    /// The folders a storage check can look at, each with the id that chooses it.
+    pub async fn list_diagnoser_targets(&self) -> Result<DiagnoserTargets, Error> {
+        self.send(Method::GET, path(&["diagnoser", "targets"])?, None::<&()>).await
+    }
+
+    /// Start a storage check of some folders, chosen by their ids from listDiagnoserTargets.
+    pub async fn check_storage(&self, body: &StorageCheck) -> Result<DiagnoserJob, Error> {
+        self.send(Method::POST, path(&["diagnoser", "storage"])?, Some(body)).await
+    }
+
+    /// Start a check of a disc folder or disc image, by the installed module that reads that kind of disc.
+    pub async fn check_disc(&self, body: &DiscCheck) -> Result<DiagnoserJob, Error> {
+        self.send(Method::POST, path(&["diagnoser", "disc"])?, Some(body)).await
+    }
+
+    /// The checks running and waiting, then the saved reports, newest first, without their findings.
+    pub async fn list_diagnoser_jobs(&self) -> Result<DiagnoserJobList, Error> {
+        self.send(Method::GET, path(&["diagnoser", "jobs"])?, None::<&()>).await
+    }
+
+    /// One check, with what it has found so far.
+    pub async fn get_diagnoser_job(&self, job_id: &str) -> Result<DiagnoserJob, Error> {
+        self.send(Method::GET, path(&["diagnoser", "jobs", job_id])?, None::<&()>).await
+    }
+
+    /// Stop a check that is running or waiting. 404 when there is no such check, 409 when it has finished.
+    pub async fn cancel_diagnoser_job(&self, job_id: &str) -> Result<DiagnoserJob, Error> {
+        self.send(Method::DELETE, path(&["diagnoser", "jobs", job_id])?, None::<&()>).await
+    }
+
+    /// A check's report. One still running gives what it has so far. Never kept by a cache.
+    pub async fn get_diagnoser_report(
+        &self,
+        job_id: &str,
+        query: &GetDiagnoserReportQuery,
+    ) -> Result<DiagnoserReport, Error> {
+        self.send(Method::GET, with_query(path(&["diagnoser", "jobs", job_id, "report"])?, query)?, None::<&()>).await
+    }
+
+    /// A check's report as plain text, to read or paste. Never kept by a cache.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_diagnoser_report_text_path(
+        &self,
+        job_id: &str,
+        query: &GetDiagnoserReportTextQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["diagnoser", "jobs", job_id, "report", "text"])?, query)
+    }
+
+    /// The folders and files in a folder of the server's computer, to pick a library's folders or a disc from.
     pub async fn list_folder(&self, query: &ListFolderQuery) -> Result<FolderListing, Error> {
         self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
     }

@@ -60,6 +60,8 @@ pub struct App {
     together: Option<wms_together::Service>,
     /// Private connections away from home. Without it their operations answer 503.
     p2p: Option<wms_p2p::Service>,
+    /// WittyDiagnoser's storage and disc checks. It runs nothing until a check is asked for.
+    diagnoser: Option<wms_diag::diagnoser::Diagnoser>,
     /// The installed modules, when they run.
     modules: Option<wms_modules::Modules>,
     /// Who asked the server to prove who it is lately: a few a minute for each address.
@@ -114,6 +116,7 @@ impl App {
             updater: None,
             backup: None,
             diag: None,
+            diagnoser: None,
             notify: None,
             remote: None,
             together: None,
@@ -175,6 +178,12 @@ impl App {
     /// Adds private connections away from home. The service stays idle until the owner turns them on.
     pub fn p2p(self, service: wms_p2p::Service) -> App {
         App { p2p: Some(service), ..self }
+    }
+
+    /// Answers for WittyDiagnoser: storage checks, disc checks by the installed modules, and their reports.
+    pub fn diagnoser(mut self, diagnoser: wms_diag::diagnoser::Diagnoser) -> App {
+        self.diagnoser = Some(diagnoser);
+        self
     }
 
     /// Everything the server answers.

@@ -110,7 +110,7 @@ impl Finding {
 pub struct Report {
     /// Its id.
     pub id: String,
-    /// What kind of check: "storage".
+    /// What kind of check: "storage" or "disc".
     pub kind: String,
     /// "queued", "running", "done" or "cancelled".
     pub state: String,
@@ -119,6 +119,9 @@ pub struct Report {
     /// A label on what was checked.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// For a disc, the module that checked it.
+    #[serde(default, rename = "checkedBy", skip_serializing_if = "String::is_empty")]
+    pub checked_by: String,
     /// The parts chosen.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub options: BTreeMap<String, bool>,
@@ -197,7 +200,15 @@ impl Report {
         if !self.version.is_empty() {
             line(format!("Server version: {}", self.version));
         }
-        line(format!("Checked: Storage: {}", self.subject));
+        let what = match self.kind.as_str() {
+            "storage" => "Storage",
+            "disc" => "Disc",
+            other => other,
+        };
+        line(format!("Checked: {what}: {}", self.subject));
+        if !self.checked_by.is_empty() {
+            line(format!("Checked by: {}", self.checked_by));
+        }
         if !self.label.is_empty() {
             line(format!("Label: {}", self.label));
         }

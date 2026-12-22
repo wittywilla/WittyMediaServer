@@ -2280,6 +2280,480 @@ impl Validate for Cancelled {
     }
 }
 
+/// What a folder is to the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiagnoserRole {
+    /// `library`
+    #[serde(rename = "library")]
+    Library,
+    /// `data`
+    #[serde(rename = "data")]
+    Data,
+    /// `transcode`
+    #[serde(rename = "transcode")]
+    Transcode,
+    /// `cache`
+    #[serde(rename = "cache")]
+    Cache,
+    /// `images`
+    #[serde(rename = "images")]
+    Images,
+    /// `logs`
+    #[serde(rename = "logs")]
+    Logs,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiagnoserRole {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Library => "library",
+            Self::Data => "data",
+            Self::Transcode => "transcode",
+            Self::Cache => "cache",
+            Self::Images => "images",
+            Self::Logs => "logs",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiagnoserRole {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of library, data, transcode, cache, images, logs")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `DiagnoserTarget`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserTarget {
+    /// What chooses it in checkStorage.
+    pub id: String,
+    /// `role`
+    pub role: DiagnoserRole,
+    /// What to call it.
+    pub name: String,
+    /// `path`
+    pub path: String,
+    /// For a library folder, its library.
+    #[serde(rename = "libraryId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_id: Option<String>,
+}
+
+impl Validate for DiagnoserTarget {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.role;
+        v.validate(&format!("{at}/role"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserTargets`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserTargets {
+    /// The libraries' folders first, then the server's own.
+    pub targets: Vec<DiagnoserTarget>,
+}
+
+impl Validate for DiagnoserTargets {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.targets;
+        {
+            let at = &format!("{at}/targets");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `StorageCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StorageCheck {
+    /// Ids from listDiagnoserTargets.
+    pub targets: Vec<String>,
+    /// Measure how fast it reads.
+    #[serde(rename = "readTest")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_test: Option<bool>,
+    /// Try a small write, only in the server's own folders.
+    #[serde(rename = "writeTest")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_test: Option<bool>,
+    /// Go through every file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk: Option<bool>,
+}
+
+impl Validate for StorageCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.targets;
+        check::count(v.len(), Some(1), Some(64), &format!("{at}/targets"))?;
+        {
+            let at = &format!("{at}/targets");
+            for (i, v) in v.iter().enumerate() {
+                check::length(v, None, Some(100), &format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `DiscCheck`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiscCheck {
+    /// A disc folder or disc image, as listFolder gives it.
+    pub path: String,
+    /// Follow every title and menu, not only the main ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crawl: Option<bool>,
+    /// Read every sector, to find damage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage: Option<bool>,
+}
+
+impl Validate for DiscCheck {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.path;
+        check::length(v, Some(1), Some(4096), &format!("{at}/path"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserKind`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiagnoserKind {
+    /// `storage`
+    #[serde(rename = "storage")]
+    Storage,
+    /// `disc`
+    #[serde(rename = "disc")]
+    Disc,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiagnoserKind {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Storage => "storage",
+            Self::Disc => "disc",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiagnoserKind {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of storage, disc")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `DiagnoserState`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiagnoserState {
+    /// `queued`
+    #[serde(rename = "queued")]
+    Queued,
+    /// `running`
+    #[serde(rename = "running")]
+    Running,
+    /// `done`
+    #[serde(rename = "done")]
+    Done,
+    /// `cancelled`
+    #[serde(rename = "cancelled")]
+    Cancelled,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiagnoserState {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::Cancelled => "cancelled",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiagnoserState {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of queued, running, done, cancelled")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Worst first: problem, warn, info, ok.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiagnoserSeverity {
+    /// `problem`
+    #[serde(rename = "problem")]
+    Problem,
+    /// `warn`
+    #[serde(rename = "warn")]
+    Warn,
+    /// `info`
+    #[serde(rename = "info")]
+    Info,
+    /// `ok`
+    #[serde(rename = "ok")]
+    Ok,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiagnoserSeverity {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Problem => "problem",
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Ok => "ok",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiagnoserSeverity {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of problem, warn, info, ok")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// The parts that were asked for. Each is there only for the kind of check that has it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct DiagnoserOptions {
+    /// `readTest`
+    #[serde(rename = "readTest")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_test: Option<bool>,
+    /// `writeTest`
+    #[serde(rename = "writeTest")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_test: Option<bool>,
+    /// `walk`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk: Option<bool>,
+    /// `crawl`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crawl: Option<bool>,
+    /// `damage`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage: Option<bool>,
+}
+
+impl Validate for DiagnoserOptions {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DiagnoserCounts`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserCounts {
+    /// `problem`
+    pub problem: i32,
+    /// `warn`
+    pub warn: i32,
+    /// `info`
+    pub info: i32,
+    /// `ok`
+    pub ok: i32,
+}
+
+impl Validate for DiagnoserCounts {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `DiagnoserFinding`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserFinding {
+    /// `severity`
+    pub severity: DiagnoserSeverity,
+    /// `title`
+    pub title: String,
+    /// What was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<String>,
+    /// What to do about it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+    /// `details`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Vec<String>>,
+    /// File names, at most 50. Left out of a redacted report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<Vec<String>>,
+    /// How many more names there were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<i32>,
+    /// The folder or disc it is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+impl Validate for DiagnoserFinding {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.severity;
+        v.validate(&format!("{at}/severity"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserReport`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserReport {
+    /// `id`
+    pub id: String,
+    /// `kind`
+    pub kind: DiagnoserKind,
+    /// `state`
+    pub state: DiagnoserState,
+    /// What was checked, in a few words.
+    pub subject: String,
+    /// The name of what was checked. Left out of a redacted report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// For a disc, the module that checked it.
+    #[serde(rename = "checkedBy")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_by: Option<String>,
+    /// `options`
+    pub options: DiagnoserOptions,
+    /// The server version that made it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// `queued`
+    pub queued: String,
+    /// `started`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started: Option<String>,
+    /// `finished`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<String>,
+    /// `worst`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worst: Option<DiagnoserSeverity>,
+    /// `counts`
+    pub counts: DiagnoserCounts,
+    /// Worst first. Empty in a list.
+    pub findings: Vec<DiagnoserFinding>,
+    /// Findings left out past the limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dropped: Option<i32>,
+    /// Names were taken out of this copy.
+    pub redacted: bool,
+}
+
+impl Validate for DiagnoserReport {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.kind;
+        v.validate(&format!("{at}/kind"))?;
+
+        let v = &self.state;
+        v.validate(&format!("{at}/state"))?;
+
+        let v = &self.options;
+        v.validate(&format!("{at}/options"))?;
+
+        if let Some(v) = &self.worst {
+            v.validate(&format!("{at}/worst"))?;
+        }
+        let v = &self.counts;
+        v.validate(&format!("{at}/counts"))?;
+
+        let v = &self.findings;
+        {
+            let at = &format!("{at}/findings");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserJob`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserJob {
+    /// `report`
+    pub report: DiagnoserReport,
+    /// Which part is under way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    /// How far along, from 0 to 1.
+    pub fraction: f64,
+    /// For a waiting check, its place in the queue: 1 is next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<i32>,
+    /// Its report is saved and can be downloaded.
+    pub saved: bool,
+}
+
+impl Validate for DiagnoserJob {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.report;
+        v.validate(&format!("{at}/report"))?;
+
+        Ok(())
+    }
+}
+
+/// `DiagnoserJobList`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DiagnoserJobList {
+    /// `jobs`
+    pub jobs: Vec<DiagnoserJob>,
+}
+
+impl Validate for DiagnoserJobList {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.jobs;
+        {
+            let at = &format!("{at}/jobs");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
 /// An area of the log with a level of its own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogCategory {
@@ -3800,11 +4274,58 @@ pub struct FolderEntry {
     pub path: String,
     /// Whether it is a folder.
     pub dir: bool,
+    /// `disc`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc: Option<DiscShape>,
+    /// For a disc image, its size in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<i64>,
 }
 
 impl Validate for FolderEntry {
-    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.disc {
+            v.validate(&format!("{at}/disc"))?;
+        }
         Ok(())
+    }
+}
+
+/// With discs: a DVD folder (VIDEO_TS, or a folder holding one), a Blu-ray folder (BDMV, or a folder holding one), or a disc image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DiscShape {
+    /// `dvd`
+    #[serde(rename = "dvd")]
+    Dvd,
+    /// `bluray`
+    #[serde(rename = "bluray")]
+    Bluray,
+    /// `image`
+    #[serde(rename = "image")]
+    Image,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl DiscShape {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dvd => "dvd",
+            Self::Bluray => "bluray",
+            Self::Image => "image",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for DiscShape {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of dvd, bluray, image")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -9688,6 +10209,39 @@ impl Validate for StreamMetricsQuery {
     }
 }
 
+/// What `getDiagnoserReport` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetDiagnoserReportQuery {
+    /// Take out file names, labels and paths, to share it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redact: Option<bool>,
+}
+
+impl Validate for GetDiagnoserReportQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// What `getDiagnoserReportText` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct GetDiagnoserReportTextQuery {
+    /// Take out file names, labels and paths, to share it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redact: Option<bool>,
+    /// Send it as a file to save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download: Option<bool>,
+}
+
+impl Validate for GetDiagnoserReportTextQuery {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
 /// What `listFolder` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -9695,6 +10249,9 @@ pub struct ListFolderQuery {
     /// An absolute path on the server's computer. Left out, it lists only the places to start from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// List only folders and disc images, and mark the discs, to pick one for checkDisc.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discs: Option<bool>,
 }
 
 impl Validate for ListFolderQuery {

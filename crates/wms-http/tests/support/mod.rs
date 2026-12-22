@@ -124,33 +124,39 @@ impl Server {
 
     /// With `setup_from_home` as the config file can set it.
     pub async fn start_with(setup_from_home: bool) -> Server {
-        Server::start_app(setup_from_home, None, false, true, |app| app).await
+        Server::start_app(setup_from_home, None, false, true, None, |app| app).await
     }
 
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
-        Server::start_app(false, Some(updater), false, true, |app| app).await
+        Server::start_app(false, Some(updater), false, true, None, |app| app).await
     }
 
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
-        Server::start_app(false, None, true, true, |app| app).await
+        Server::start_app(false, None, true, true, None, |app| app).await
     }
 
     /// Without the areas' services (notifications, remote access): what they answer is 503.
     pub async fn start_bare() -> Server {
-        Server::start_app(false, None, false, false, |app| app).await
+        Server::start_app(false, None, false, false, None, |app| app).await
     }
 
     /// With private connections, as every server has them; `helper` says what their helper was told.
     pub async fn start_p2p() -> Server {
-        Server::start_app(false, None, false, true, |app| app).await
+        Server::start_app(false, None, false, true, None, |app| app).await
     }
 
     /// With the app built further by `build`, such as an area's own service put in the place of the one it has.
     pub async fn start_built(build: impl FnOnce(App) -> App) -> Server {
-        Server::start_app(false, None, false, true, build).await
+        Server::start_app(false, None, false, true, None, build).await
+    }
+
+    /// With WittyDiagnoser, and these modules to check discs. Its folders are in the server's data folder, and a
+    /// storage check keeps to small limits.
+    pub async fn start_diagnoser(checkers: std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>) -> Server {
+        Server::start_app(false, None, false, true, Some(checkers), |app| app).await
     }
 
     async fn start_app(
@@ -158,6 +164,7 @@ impl Server {
         updater: Option<wms_update::Updater>,
         with_diag: bool,
         areas: bool,
+        checkers: Option<std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>>,
         build: impl FnOnce(App) -> App,
     ) -> Server {
         let folder = tempfile::tempdir().unwrap();
@@ -180,6 +187,9 @@ impl Server {
         }
         if with_diag {
             app = app.diag(diag(&folder, db.clone()).await);
+        }
+        if let Some(checkers) = checkers {
+            app = app.diagnoser(diagnoser(&folder, checkers));
         }
         let (mut notify, mut remote, mut p2p, mut helper) = (None, None, None, None);
         if areas {
@@ -411,6 +421,39 @@ pub fn logging() -> &'static Logging {
 /// Every server of one test program shares one logger, and each diag service sets its levels as it starts. A test
 /// that changes the levels and reads them back holds this for writing, so no server starts in the middle of it.
 pub static LOG_LEVELS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
+fn diagnoser(
+    folder: &TempDir,
+    checkers: std::sync::Arc<dyn wms_diag::diagnoser::DiscCheckers>,
+) -> wms_diag::diagnoser::Diagnoser {
+    use std::time::Duration;
+    let own = |name: &str| {
+        let path = folder.path().join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    };
+    let folders = wms_diag::diagnoser::ServerFolders {
+        data: folder.path().to_path_buf(),
+        transcode: own("transcode"),
+        cache: own("cache"),
+        images: own("images"),
+        logs: own("logs"),
+    };
+    wms_diag::diagnoser::Diagnoser::new(wms_diag::diagnoser::Setup {
+        folders,
+        version: "test".into(),
+        busy: None,
+        storage: wms_diag::storage::StorageContext::default(),
+        checkers,
+        limits: wms_diag::storage::Limits {
+            walk_entries: 50,
+            walk_budget: Duration::from_secs(5),
+            speed_bytes: 1 << 20,
+            speed_budget: Duration::from_secs(5),
+            write_bytes: 1 << 20,
+        },
+    })
+}
 
 async fn diag(folder: &TempDir, db: wms_db::Db) -> wms_diag::service::Diag {
     let _starting = LOG_LEVELS.read().await;

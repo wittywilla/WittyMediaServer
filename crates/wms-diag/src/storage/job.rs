@@ -110,6 +110,11 @@ impl JobCtx {
         lock(&self.live).report.label = label.into();
     }
 
+    /// Records which module checked what, for a check a module did.
+    pub fn set_checker(&self, name: &str) {
+        lock(&self.live).report.checked_by = name.into();
+    }
+
     /// Records a finding. Full paths are taken out here, whatever made them.
     pub fn add(&self, mut f: Finding) {
         f.title = self.scrub_text(&f.title);

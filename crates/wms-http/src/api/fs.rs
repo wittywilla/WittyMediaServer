@@ -13,13 +13,15 @@ use crate::{
     folders::{self, Refused},
 };
 
-fn refused(why: Refused) -> Problem {
+/// Why a path can't be listed or picked, as the contract says it.
+pub(super) fn refused(why: Refused) -> Problem {
     let (status, code, title) = match why {
         Refused::Missing => (StatusCode::NOT_FOUND, "not_found", "There's no such folder"),
         Refused::NotAbsolute => (StatusCode::BAD_REQUEST, "invalid", "That isn't a whole path"),
         Refused::NotFolder => (StatusCode::BAD_REQUEST, "invalid", "That isn't a folder"),
         Refused::NotText => (StatusCode::BAD_REQUEST, "invalid", "That path can't be read"),
         Refused::Unreadable => (StatusCode::FORBIDDEN, "not_allowed", "That folder can't be opened"),
+        Refused::Hidden => (StatusCode::BAD_REQUEST, "invalid", "That path can't be picked"),
     };
     Problem::new(status, code, title).detail(why.words()).field("/path")
 }
@@ -29,8 +31,9 @@ impl FsApi for App {
         // Where libraries already are come first. An administrator is told where their files are.
         let libraries = self.core.libraries(caller.viewer()?).await.map_err(problem)?;
         let path = query.path.filter(|p| !p.is_empty());
+        let mode = if query.discs.unwrap_or(false) { folders::Mode::Discs } else { folders::Mode::All };
         let (listing, mut places) = tokio::task::spawn_blocking(move || {
-            let listing = path.as_deref().map(folders::list).transpose();
+            let listing = path.as_deref().map(|p| folders::list(p, mode)).transpose();
             (listing, folders::places())
         })
         .await
@@ -63,7 +66,17 @@ impl FsApi for App {
                 entries: found
                     .entries
                     .into_iter()
-                    .map(|e| FolderEntry { name: e.name, path: e.path, dir: e.dir })
+                    .map(|e| FolderEntry {
+                        name: e.name,
+                        path: e.path,
+                        dir: e.dir,
+                        disc: e.disc.map(|d| match d {
+                            folders::Disc::Dvd => DiscShape::Dvd,
+                            folders::Disc::Bluray => DiscShape::Bluray,
+                            folders::Disc::Image => DiscShape::Image,
+                        }),
+                        size: e.size.map(|s| i64::try_from(s).unwrap_or(i64::MAX)),
+                    })
                     .collect(),
                 more: found.more.then_some(true),
                 places,

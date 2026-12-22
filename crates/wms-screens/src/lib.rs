@@ -639,7 +639,7 @@ impl Screens {
     async fn render_menu(&self, ask: Ask, nav: Option<ws::Navigation>) -> Result<(Value, String, &'static str), Error> {
         let nav = nav.unwrap_or_else(|| ws::Navigation::clone(&ws::catalogue::catalogue().stock_navigation));
         let ui = self.ui_for(&ask.viewer).await?;
-        let nav = modules::with_entries(nav, &ui, &ask);
+        let nav = modules::with_entries(nav, &ui, &*self.ui().await?, &ask);
         let named: Vec<String> = nav.items.iter().filter(|i| !i.page.is_empty()).map(|i| i.page.clone()).collect();
         let own: Vec<ws::Page> = read_pages(self.0.core.published_named(named).await?);
         let setup = self.setup(&ask, MENU_PAGE, BTreeMap::new(), "builtin").await?;
@@ -817,7 +817,10 @@ impl Screens {
         let brought: Vec<ws::Page> = ui.pages().filter(|p| !stock.iter().any(|s| s.id == p.id)).cloned().collect();
         let theirs = &brought;
         let kind = if matches!(id, "library" | "detail") { id } else { "" };
-        let own = self.published(id, kind).await?;
+        let mut own = self.published(id, kind).await?;
+        // A module's page this person is kept from isn't there, nor what an administrator made of it.
+        let whole = self.ui().await?;
+        own.retain(|p| !ui.keeps_from(&whole, &p.id));
         // An administrator's page comes before the built-in one it replaces.
         let mine = &own;
         let all = move || {

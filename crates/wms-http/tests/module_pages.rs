@@ -112,6 +112,8 @@ fn package_about(dir: &Path, version: &str, step: u32, about: &[&str]) -> std::p
         "sources": [{"type": "echo.rows", "label": "Rows", "yields": ["view"], "cardStyle": "tile", "paged": true},
             {"type": "echo.kept", "label": "Kept", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.broken", "label": "Broken", "yields": ["view"], "cardStyle": "tile"},
+            {"type": "echo.slow", "label": "Slow", "yields": ["view"], "cardStyle": "tile"},
+            {"type": "echo.asks", "label": "Asks", "yields": ["view"], "cardStyle": "tile"},
             {"type": "echo.mixed", "label": "Mixed", "yields": ["game", "movie", "person"], "cardStyle": "tile"}],
         "commands": [{"op": "echo:add", "label": "Add"}],
         "presets": [{"id": "echo-new", "label": "New echoes", "section": list("fresh", json!({"type": "echo.rows"}))}],

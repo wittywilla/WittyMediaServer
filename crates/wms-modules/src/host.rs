@@ -10,7 +10,9 @@ use crate::{
     server_calls::account,
 };
 use axum::{
+    extract::Request,
     http::{HeaderMap, StatusCode, header},
+    middleware::Next,
     response::{IntoResponse, Response},
 };
 use serde_json::{Value, json};
@@ -53,6 +55,27 @@ impl std::ops::Deref for Call {
     fn deref(&self) -> &Claims {
         &self.claims
     }
+}
+
+tokio::task_local! {
+    /// The token the call that is being answered came with.
+    static TOKEN: String;
+}
+
+/// The token a request to the Host API brought.
+pub(crate) fn token_of(headers: &HeaderMap) -> Option<&str> {
+    headers.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ")
+}
+
+/// The token of the call to the Host API that is being answered.
+pub(crate) fn token_now() -> Option<String> {
+    TOKEN.try_with(Clone::clone).ok()
+}
+
+/// Answers a call with its token at hand ([`TOKEN`]).
+pub(crate) async fn with_token(r: Request, next: Next) -> Response {
+    let token = token_of(r.headers()).unwrap_or_default().to_owned();
+    TOKEN.scope(token, next.run(r)).await
 }
 
 fn gone() -> Problem {
@@ -367,7 +390,13 @@ impl HostApi for Api {
     }
 
     async fn transcode(&self, c: Call, b: TranscodeRequest) -> Result<TranscodeStream, Problem> {
-        self.inner()?.transcode(&c, b).await
+        let inner = self.inner()?;
+        let made = inner.transcode(&c, b).await?;
+        // What the module was asked for when it started this may be turned off while someone watches.
+        if let (Some(id), Some(token)) = (&made.session, token_now()) {
+            inner.stream_made(id, &token);
+        }
+        Ok(made)
     }
 
     async fn end_transcode(&self, c: Call, session: String) -> Result<(), Problem> {

@@ -290,6 +290,7 @@ impl App {
             let who = modules::Watcher::Session { account: v.account.id, session: v.session };
             let modules = self.running_modules()?;
             modules.transcode_for(&stream, who).map_err(said)?;
+            modules.stream_allowed(&stream, v.session, &acting(v)).map_err(said)?;
             // Asked for every file, so a limit set while they watch holds from the next one.
             if modules.channel_of(&stream).is_some_and(|c| !v.limits.allows_channels(c == modules::ChannelKind::Tuner))
             {

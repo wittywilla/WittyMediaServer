@@ -76,6 +76,9 @@ impl Inner {
         let person = self.person_now(c).await?;
         let lease = run.acquire().await?;
         let asked = crate::asked(self, &m.manifest.id, &m, person, c.session, process, FEATURE_TIME);
+        if let Some(token) = crate::host::token_now() {
+            self.made_on(&asked, &token);
+        }
         let client = witty_api::module::ModuleClient(lease.client(&asked)?.0.within(FEATURE_TIME));
         let answer = client.answer_feature(name, call, body).await?;
         if let Some(w) = wrong(response, &answer)? {

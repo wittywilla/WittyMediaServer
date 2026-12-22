@@ -18,7 +18,7 @@ use tower_http::services::ServeFile;
 use witty_client_api::{BASE_PATH, Secret, types::*};
 use wms_api::{Outcome, Problem};
 use wms_core::Viewer;
-use wms_modules::{self as modules, BookPart, Pass, Use};
+use wms_modules::{self as modules, BookPart, Pass, Use, Want};
 
 use super::{
     modules::{acting, said, trouble},
@@ -105,6 +105,7 @@ impl App {
         body: ViewSignRequest,
     ) -> Outcome<SignedAddress> {
         let v = caller.viewer()?;
+        self.may_use_module(v, module).await?;
         let path = || body.path.clone().ok_or_else(|| bad("path says which of the module's routes."));
         let what = match body.kind {
             ViewSignKind::Files => Use::Files,
@@ -168,6 +169,8 @@ impl App {
         let pass = self.running_modules()?.view_pass(module, ticket).map_err(said)?;
         let Use::Book { item, part } = &pass.what else { return Err(Problem::forbidden()) };
         let viewer = self.holder(&pass).await?;
+        self.may_use_module(&viewer, module).await?;
+        self.modules_for(&viewer, module)?.may_use(module, &acting(&viewer), Want::View(&pass.view)).map_err(said)?;
         let book = self.book(&viewer, &item.to_string()).await?;
         self.reads_it(&book, module, &pass.view)?;
         let tag = request.headers().get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).map(str::to_owned);
@@ -233,8 +236,11 @@ impl App {
         if pass.what != Use::Files || pass.view != view {
             return Err(Problem::forbidden());
         }
-        self.modules_for(&self.holder(&pass).await?, module)?;
-        let (folder, images) = modules.view_folder(module, view).map_err(said)?;
+        // Looked at again for every file: the view may have been turned off since the address was made.
+        let viewer = self.holder(&pass).await?;
+        self.may_use_module(&viewer, module).await?;
+        let (folder, images) =
+            self.modules_for(&viewer, module)?.view_folder(module, view, &acting(&viewer)).map_err(said)?;
         let file = if file.is_empty() { "index.html" } else { file };
         let name = plain(file).ok_or_else(Problem::not_found)?;
         let reader = modules.is_reader(module, view);
@@ -271,7 +277,7 @@ impl App {
         }
         let viewer = self.holder(&pass).await?;
         self.may_use_module(&viewer, module).await?;
-        self.modules_for(&viewer, module)?;
+        self.modules_for(&viewer, module)?.may_use(module, &acting(&viewer), Want::View(&pass.view)).map_err(said)?;
         let away = self.came_from_away(&parts).await?;
         let came = modules::Came { session: Some(pass.session), away: Some(away), confirmed: false };
         if matches!(pass.what, Use::Media(_)) {

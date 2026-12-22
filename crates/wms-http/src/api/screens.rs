@@ -221,6 +221,8 @@ impl ScreensApi for App {
             return Err(Problem::new(StatusCode::FORBIDDEN, "not_offered", "That page didn't offer this command")
                 .detail("Ask for the page again: the command has to be on the page this device was last sent."));
         }
+        // A module's command that is off for this person is refused before the module can have the file.
+        self.may_command(viewer, &op).await?;
         // A file sent for this command is taken now, so a wrong or used ticket is refused before anything runs. It's
         // deleted when this is done with it.
         let upload = match body.params.as_ref().and_then(|p| p.get("upload")).filter(|t| !t.is_null()) {

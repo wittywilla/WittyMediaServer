@@ -5,7 +5,7 @@
 //! (`x-witty-auth: host`). The caller has checked that the person may open the book. Only the module that reads the
 //! format is asked, and its answer is bounded in size and in time.
 
-use crate::{Modules, ROUTE_TIME};
+use crate::{Modules, ROUTE_TIME, Want};
 use axum::{
     body::{Body, to_bytes},
     http::{Request, Response, header},
@@ -122,6 +122,7 @@ impl Modules {
                 let why = format!("{id} has no {operation} route for the server");
                 Problem::new(502, "WM3004", "The module can't answer this", why)
             })?;
+        self.may_use(id, &person, Want::Operation(&op.id))?;
         let mut uri = op.path.clone();
         for (name, value) in fill {
             uri = uri.replace(&format!("{{{name}}}"), &escaped(value));

@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use witty_client_api::types::CommandRequest;
 use wms_api::Problem;
 use wms_core::{Core, Limits, MediaKind, StepOutcome, Viewer, ratings::age_for};
-use wms_modules::{Asker, ModuleCommand, Modules};
+use wms_modules::{Asker, ModuleCommand, Modules, Want};
 use wms_screens::{
     Ask, BoxFuture, Brought, Item, ItemOffer, SetupStep, Sheet, SheetPage, SourceError, SourceRequest, SourceResult,
     kept_from_module,
@@ -37,7 +37,7 @@ impl wms_screens::Modules for ModulePages {
         self.0.generation()
     }
 
-    fn brought(&self) -> Vec<Brought> {
+    fn brought(&self, off: &[String]) -> Vec<Brought> {
         let offer = |o: wms_modules::ItemOffer| ItemOffer {
             id: o.id,
             label: o.label,
@@ -53,7 +53,7 @@ impl wms_screens::Modules for ModulePages {
             categories: b.categories,
             actions: b.actions.into_iter().map(offer).collect(),
         };
-        self.0.brought().into_iter().map(one).collect()
+        self.0.brought(off).into_iter().map(one).collect()
     }
 
     fn items<'a>(
@@ -194,6 +194,14 @@ impl App {
             Some(c) if kept_from_module(viewer, &c) => Err(Problem::not_found()),
             _ => Ok(modules),
         }
+    }
+
+    /// Whether a person may run a module's command, `<module>:<name>`. Asked before anything of theirs, a file they sent
+    /// for it too, goes near the module.
+    pub(crate) async fn may_command(&self, viewer: &Viewer, op: &str) -> Result<(), Problem> {
+        let Some((module, name)) = op.split_once(':') else { return Ok(()) };
+        self.may_use_module(viewer, module).await?;
+        self.modules_for(viewer, module)?.may_use(module, &acting(viewer), Want::Command(name)).map_err(said)
     }
 
     /// Passes a module's command to it, for whoever pressed the button.

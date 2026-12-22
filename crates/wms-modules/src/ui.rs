@@ -5,6 +5,7 @@
 //! steps they add to setting the server up.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, PoisonError, atomic::Ordering};
 use std::time::Duration;
 
@@ -17,7 +18,10 @@ use witty_hostkit::routes::Routes;
 use witty_manifest::{Contribution, Manifest};
 use witty_screens as ws;
 
-use crate::{Modules, ROUTE_TIME, Running, asked};
+use crate::{
+    Modules, ROUTE_TIME, Running, asked,
+    guard::{Guards, Want},
+};
 
 /// The most items one call asks a module's data source for, as the Module API says.
 const MOST_ITEMS: usize = 200;
@@ -121,8 +125,15 @@ pub struct Asker {
     pub locale: String,
 }
 
-/// What a module's manifest adds to titles' pages. `commands` gives the command that calls an operation.
-fn item_offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>) -> Vec<ItemOffer> {
+/// What a module's manifest adds to titles' pages, for someone with these parental switches off. `commands` gives the
+/// command that calls an operation.
+fn item_offers(
+    id: &str,
+    m: &Manifest,
+    commands: &BTreeMap<String, String>,
+    guards: &Guards,
+    off: &[String],
+) -> Vec<ItemOffer> {
     let action = |a: &Contribution| {
         let run = &a.run;
         let view = run.view.as_ref().filter(|v| m.views.contains_key(*v));
@@ -150,23 +161,57 @@ fn item_offers(id: &str, m: &Manifest, commands: &BTreeMap<String, String>) -> V
             action,
         })
     };
-    m.extends.actions.iter().filter(|a| a.on == "item").filter_map(offer).collect()
+    let there = |a: &&Contribution| a.on == "item" && guards.allow(off, Want::Action(&a.id));
+    m.extends.actions.iter().filter(there).filter_map(offer).collect()
 }
 
-/// A module's screens files, with each command that names one of its operations given that operation's address, and the
-/// commands by the operation they call.
-fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String>) {
-    let mut files = m.manifest.ui.documents.clone();
-    if files.is_empty() && m.dir.join(ws::MODULE_FILE).is_file() {
+/// A module's screens files, as they were read.
+#[derive(Debug, Default)]
+pub(crate) struct Screens {
+    /// Each file, with every command that names one of the module's operations given that operation's address.
+    pub(crate) files: Vec<ws::ModuleUi>,
+    /// The first command that calls each operation.
+    commands: BTreeMap<String, String>,
+    /// The operation each command calls, for those that call one.
+    pub(crate) calls: BTreeMap<String, String>,
+}
+
+impl Screens {
+    /// Takes out what isn't there for someone with these parental switches off.
+    fn keep_allowed(&mut self, id: &str, guards: &Guards, off: &[String]) {
+        let own = |name: &str, mark: char| {
+            name.strip_prefix(id).and_then(|r| r.strip_prefix(mark)).map(str::to_owned).unwrap_or_default()
+        };
+        for ui in &mut self.files {
+            let theirs: Vec<String> = ui.pages.iter().map(|p| p.id.clone()).collect();
+            ui.pages.retain(|p| guards.allow(off, Want::Page(&p.id)));
+            let opens = |page: &String| !theirs.contains(page) || guards.allow(off, Want::Page(page));
+            ui.navigation.retain(|n| guards.allow(off, Want::Entry(&n.id)));
+            ui.routes.retain(|r| opens(&r.page));
+            ui.commands.retain(|c| guards.allow(off, Want::Command(&own(&c.op, ':'))));
+            ui.sources.retain(|s| guards.allow(off, Want::Source(&own(&s.kind, '.'))));
+            // A section that would only ever be empty isn't put on the server's pages.
+            ui.inserts.retain(|i| {
+                let source = own(i.section.source_type(), '.');
+                source.is_empty() || guards.allow(off, Want::Source(&source))
+            });
+        }
+    }
+}
+
+/// Reads a module's screens files, from the folder of its version.
+pub(crate) fn screens(id: &str, dir: &Path, manifest: &Manifest, routes: Option<&Routes>) -> Screens {
+    let mut files = manifest.ui.documents.clone();
+    if files.is_empty() && dir.join(ws::MODULE_FILE).is_file() {
         files.push(ws::MODULE_FILE.into());
     }
     let operation = |name: &str| {
-        let op = m.routes.as_ref().map(Routes::all)?.iter().find(|o| o.id == name)?;
+        let op = routes.map(Routes::all)?.iter().find(|o| o.id == name)?;
         Some((op.method.clone(), op.path.clone()))
     };
-    let mut commands = BTreeMap::new();
+    let (mut commands, mut calls) = (BTreeMap::new(), BTreeMap::new());
     let mut read = |file: &String| -> Result<ws::ModuleUi, String> {
-        let text = std::fs::read_to_string(m.dir.join(file)).map_err(|e| e.to_string())?;
+        let text = std::fs::read_to_string(dir.join(file)).map_err(|e| e.to_string())?;
         let mut ui: ws::ModuleUi = serde_json::from_str(&text).map_err(|e| e.to_string())?;
         if ui.module != id {
             return Err(format!("it is for the module {:?}", ui.module));
@@ -176,13 +221,14 @@ fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String
         }
         for c in ui.commands.iter().filter(|c| !c.call.is_empty()) {
             commands.entry(c.call.clone()).or_insert_with(|| c.op.clone());
+            calls.insert(c.op.clone(), c.call.clone());
         }
         for at in ui.resolve(operation) {
             tracing::warn!(module = id, file, command = ui.commands[at].op, "a command names an operation that isn't");
         }
         Ok(ui)
     };
-    let uis = files
+    let files = files
         .iter()
         .filter_map(|file| {
             read(file)
@@ -190,7 +236,7 @@ fn screens(id: &str, m: &Running) -> (Vec<ws::ModuleUi>, BTreeMap<String, String
                 .ok()
         })
         .collect();
-    (uis, commands)
+    Screens { files, commands, calls }
 }
 
 fn off(id: &str) -> Problem {
@@ -208,20 +254,23 @@ impl Modules {
         self.0.generation.load(Ordering::Acquire)
     }
 
-    /// What every module that is on brings to the pages. It reads their packages, so it belongs on a blocking thread.
-    pub fn brought(&self) -> Vec<Brought> {
+    /// What every module that is on brings to the pages, for someone with these parental switches off (each with its
+    /// module's id before it). It reads their packages, so it belongs on a blocking thread.
+    pub fn brought(&self, off: &[String]) -> Vec<Brought> {
         let on: Vec<(String, Arc<Running>)> = {
             let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
             running.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
         };
         on.into_iter()
             .map(|(id, m)| {
-                let (screens, commands) = screens(&id, &m);
+                let mut read = screens(&id, &m.dir, &m.manifest, m.routes.as_ref());
+                read.keep_allowed(&id, &m.guards, off);
+                let views = m.manifest.views.iter().filter(|(name, _)| m.guards.allow(off, Want::View(name)));
                 Brought {
-                    screens,
-                    views: m.manifest.views.iter().map(|(name, v)| (name.clone(), v.title.clone())).collect(),
+                    views: views.map(|(name, v)| (name.clone(), v.title.clone())).collect(),
                     categories: m.manifest.categories.clone(),
-                    actions: item_offers(&id, &m.manifest, &commands),
+                    actions: item_offers(&id, &m.manifest, &read.commands, &m.guards, off),
+                    screens: read.files,
                     module: id,
                 }
             })
@@ -245,6 +294,10 @@ impl Modules {
         (offset, limit): (usize, usize),
     ) -> Result<Found, Unanswered> {
         let m = self.on(id).map_err(|_| Unanswered::Off)?;
+        // A source that is off for this person answers as one with nothing in it, wherever its section is.
+        if !m.guards.allow(&who.person.limits, Want::Source(source)) {
+            return Ok(Found::default());
+        }
         let name = m.manifest.name.clone();
         match tokio::time::timeout(SOURCE_TIME, self.read_source(id, &m, source, who, params, (offset, limit))).await {
             Ok(found) => found.map_err(|p| {
@@ -271,6 +324,7 @@ impl Modules {
         let p = m.processes.get(&main).ok_or_else(|| off(id))?;
         let l = p.acquire().await?;
         let mut asked = asked(&self.0, id, m, Some(who.person.clone()), Some(who.session), &main, SOURCE_TIME);
+        self.0.made_for(&asked, id, Want::Source(source));
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }
@@ -317,10 +371,12 @@ impl Modules {
         body: &CommandRequest,
     ) -> Result<ws::Answer, Problem> {
         let m = self.on(id)?;
+        self.may_use(id, &who.person, Want::Command(command))?;
         let main = m.manifest.main().unwrap_or("main").to_owned();
         let p = m.processes.get(&main).ok_or_else(|| off(id))?;
         let l = p.acquire().await?;
         let mut asked = asked(&self.0, id, &m, Some(who.person.clone()), Some(who.session), &main, ROUTE_TIME);
+        self.0.made_for(&asked, id, Want::Command(command));
         if !who.locale.is_empty() {
             asked.context.locale = Some(who.locale.clone());
         }
@@ -374,8 +430,12 @@ mod tests {
                 {"id": "all", "on": "library", "label": "All of them", "run": {"page": "discs-all"}}]}
         }))
         .unwrap();
+        let api = json!({"openapi": "3.1.0", "info": {"title": "T", "version": "1"}, "paths": {"/discs/{id}/names": {
+            "delete": {"operationId": "forgetDisc", "x-witty-auth": "admin", "responses": {"204": {"description": "Gone."}}}}}});
         let commands = BTreeMap::from([("forgetDisc".to_owned(), "discs:forget".to_owned())]);
-        let offers = item_offers("discs", &m, &commands);
+        let routes = Routes::new(witty_doc::Doc::load(&api.to_string()).unwrap());
+        let guards = Guards::new(&m, Some(&routes), &Screens::default());
+        let offers = item_offers("discs", &m, &commands, &guards, &[]);
         let said: Vec<_> = offers.iter().map(|o| (o.id.as_str(), o.action.to.as_str(), o.action.op.as_str())).collect();
         assert_eq!(
             said,

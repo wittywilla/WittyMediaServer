@@ -30,7 +30,7 @@ use witty_hostkit::{
 };
 use witty_manifest::{Manifest, SettingsPage};
 
-use crate::{Actor, Came, Modules, ROUTE_TIME, Running, asked, data, rows, schema};
+use crate::{Actor, Came, Modules, ROUTE_TIME, Running, Want, asked, data, rows, schema};
 
 /// How long an address for a view's files, or for media, works.
 pub const FILES: Duration = Duration::from_secs(3600);
@@ -185,11 +185,11 @@ impl Modules {
         let _ = self.0.heard.set(Box::new(f));
     }
 
-    fn module_on(&self, id: &str) -> Result<Arc<Running>, Problem> {
+    pub(crate) fn module_on(&self, id: &str) -> Result<Arc<Running>, Problem> {
         self.0.running.read().unwrap_or_else(PoisonError::into_inner).get(id).cloned().ok_or_else(|| off(id))
     }
 
-    /// The views of every module that is on and has some, in the order the modules were installed.
+    /// The views of every module that is on and has some this person may open, in the order the modules were installed.
     pub async fn views(&self, person: &Person) -> Result<Vec<Views>, crate::Error> {
         let order = self.0.db.read(|c| {
             let mut q = c.prepare_cached("SELECT id FROM modules WHERE enabled = 1 ORDER BY installed_at, id")?;
@@ -199,17 +199,23 @@ impl Modules {
         let order = order.await?;
         let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
         let on = order.iter().filter_map(|id| running.get(id)).filter(|m| !m.manifest.views.is_empty());
-        let may = |op: &&Op| match routes::auth(op) {
+        let has = |op: &&Op| match routes::auth(op) {
             Auth::User | Auth::Ticket => true,
             Auth::Admin => person.admin,
             Auth::Host => false,
         };
-        Ok(on
-            .map(|m| Views {
-                manifest: m.manifest.clone(),
-                operations: m.routes.iter().flat_map(|r| r.all()).filter(may).cloned().collect(),
-            })
-            .collect())
+        let theirs = |m: &Arc<Running>| {
+            let there = |want: Want<'_>| m.guards.allow(&person.limits, want);
+            let mut manifest = m.manifest.clone();
+            manifest.views.retain(|name, _| there(Want::View(name)));
+            // A player without a view of its own stays: the app plays what it gives.
+            manifest.extends.players.retain(|o| o.view.is_empty() || there(Want::View(&o.view)));
+            manifest.extends.readers.retain(|o| o.view.is_empty() || there(Want::View(&o.view)));
+            let all = m.routes.iter().flat_map(|r| r.all()).filter(has);
+            let operations = all.filter(|op| there(Want::Operation(&op.id))).cloned().collect();
+            Views { manifest, operations }
+        };
+        Ok(on.map(theirs).filter(|v| !v.manifest.views.is_empty()).collect())
     }
 
     /// Makes an address for a view, for a person in their app session.
@@ -225,6 +231,7 @@ impl Modules {
         if !m.manifest.views.contains_key(view) {
             return Err(Problem::new(404, "WM4001", "It isn't there", format!("{id} has no view {view}")));
         }
+        self.may_use(id, person, Want::View(view))?;
         let book;
         let (kind, target, lasts) = match what {
             Use::Files => ("files", "", FILES),
@@ -247,6 +254,7 @@ impl Modules {
             let path = target_fits(target)?;
             let none = || Problem::new(404, "WM3007", "There is no such operation", format!("GET {path}"));
             let op = m.routes.as_ref().ok_or_else(none)?.allow("GET", path, Some(person), |_| true)?;
+            self.may_use(id, person, Want::Operation(&op.id))?;
             if socket::is_socket(op) != (kind == "socket") {
                 let why = if kind == "socket" { "isn't a socket" } else { "is a socket, not media" };
                 return Err(Problem::mismatch(format!("{} {why}", op.id)));
@@ -311,10 +319,11 @@ impl Modules {
         let _ = self.0.book_lasts.set(lasts);
     }
 
-    /// The folder of a view's files, and the origins outside it may show pictures from.
-    pub fn view_folder(&self, id: &str, view: &str) -> Result<(PathBuf, Vec<String>), Problem> {
+    /// The folder of a view's files, and the origins outside it may show pictures from, for a person who may open it.
+    pub fn view_folder(&self, id: &str, view: &str, person: &Person) -> Result<(PathBuf, Vec<String>), Problem> {
         let m = self.module_on(id)?;
         let v = m.manifest.views.get(view).ok_or_else(|| off(id))?;
+        self.may_use(id, person, Want::View(view))?;
         Ok((m.dir.join(&v.root), v.images.clone()))
     }
 
@@ -347,6 +356,8 @@ impl Modules {
         if !socket::is_socket(op) {
             return Err(refused("the route isn't a socket any more"));
         }
+        self.may_use(id, &person, Want::View(&pass.view))?;
+        self.may_use(id, &person, Want::Operation(&op.id))?;
         let wanted = wanted(&pass.view, op, target)?;
         let slot = m.sockets.slot()?;
         if !self.0.used.first(ticket) {
@@ -356,6 +367,7 @@ impl Modules {
         let process = Some(routes::process(op)).filter(|p| !p.is_empty()).unwrap_or(&main);
         let p = m.processes.get(process).ok_or_else(|| off(id))?;
         let asked = asked(&self.0, id, &m, Some(person), came, process, ROUTE_TIME);
+        self.0.made_for(&asked, id, Want::Operation(&op.id));
         socket::open(p.acquire().await?, slot, &asked, op, &wanted, m.sockets.limits()).await
     }
 

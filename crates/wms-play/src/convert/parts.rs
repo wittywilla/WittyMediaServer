@@ -33,8 +33,8 @@ pub struct SharedPicture {
     pub size: Option<(u32, u32)>,
     /// Frames a second, when the parts differ; 0 when they don't.
     pub rate: f64,
-    /// 10 bits a sample, because one of the parts has them.
-    pub deep: bool,
+    /// Bits a sample, 8 or 10; 0 for each picture's own.
+    pub bits: u32,
 }
 
 /// How a picture's colours come out.
@@ -104,13 +104,16 @@ pub fn together(parts: &[(&Source, &Plan)], p: &Policy) -> Result<Option<Togethe
     let size = if same { None } else { sizes.iter().copied().max_by_key(|(w, h)| u64::from(*w) * u64::from(*h)) };
     let fastest = pictures.iter().map(|v| v.fps).fold(0.0, f64::max);
     let rates_differ = pictures.iter().any(|v| v.fps > 0.0 && fastest - v.fps > SAME_RATE);
-    let ten_bits = |v: &&VideoStream| v.depth > 8 || colours(v, p) != "an ordinary picture";
+    // A picture that is made ordinary comes out with 8 bits, so then all of them do.
+    let hdr = |v: &&VideoStream| v.range != wms_media::PictureRange::Sdr || v.dv;
+    let made_ordinary = p.video.hdr == HdrChoice::Tonemap && pictures.iter().any(hdr);
+    let ten = !p.video.eight_bit && !made_ordinary && pictures.iter().any(|v| v.depth > 8 || hdr(v));
     Ok(Some(Together {
         mkv,
         picture: Some(SharedPicture {
             size,
             rate: if rates_differ { fastest.min(120.0) } else { 0.0 },
-            deep: !p.video.eight_bit && p.video.hdr != HdrChoice::Tonemap && pictures.iter().any(ten_bits),
+            bits: if ten { 10 } else { 8 },
         }),
     }))
 }
@@ -243,8 +246,10 @@ mod tests {
         let both = || vec![("a.mkv", h264(1080)), ("b.mkv", hdr())];
         let why = parts(both(), &recipe(HdrChoice::Keep)).unwrap_err();
         assert!(why.contains("ordinary picture") && why.contains("HDR10"), "{why}");
-        let plans = parts(both(), &recipe(HdrChoice::Tonemap)).unwrap();
+        let ten = VideoStream { depth: 10, pix_fmt: "yuv420p10le".into(), ..h264(1080) };
+        let plans = parts(vec![("a.mkv", ten), ("b.mkv", hdr())], &recipe(HdrChoice::Tonemap)).unwrap();
         assert!(plans.iter().all(|p| p.verdict == Verdict::Convert));
+        assert!(plans.iter().all(|p| picture(p).args.contains(&"yuv420p".to_owned())), "{plans:?}");
         assert_eq!(picture(&plans[0]).encoder, picture(&plans[1]).encoder);
     }
 }

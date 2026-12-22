@@ -535,7 +535,10 @@ fn decide_one_video(
                 .into(),
         );
     }
-    let deep = v.depth > 8 || is_hdr || shared.is_some_and(|s| s.deep);
+    let deep = match shared.map_or(0, |s| s.bits) {
+        0 => v.depth > 8 || is_hdr,
+        bits => bits > 8,
+    };
     let depth = if !p.video.eight_bit && !want_tone && deep { 10 } else { 8 };
     let size = shared.and_then(|s| s.size);
     // The encoder is told of the picture it gets.

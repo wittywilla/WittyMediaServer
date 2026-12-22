@@ -25,10 +25,12 @@ use witty_hostkit::{
     withdrawals::{Severity, withdrawn},
 };
 use witty_manifest::{Manifest, Permission, fits};
+use wms_update::version::{self, Channel, channel_of, shown};
 use wms_words::{counted, isolate};
 
 use crate::{
     Error, Inner, Installed, Modules, Row,
+    channels::{self, Newest, Shape, There, Wait, range_fits, server_fits},
     fetch::Reach,
     platform, rows, said,
     stores::{Store, cleared, fingerprint, gone, label},
@@ -146,6 +148,12 @@ impl Refusal {
 pub struct Offered {
     /// The version.
     pub version: String,
+    /// The channel it's on.
+    pub channel: Channel,
+    /// The version as people read it.
+    pub shown: String,
+    /// The shape of the data it works with, when its store says so.
+    pub(crate) data: Option<Shape>,
     /// `stable`, `beta`, `experimental` or `incomplete`.
     pub status: String,
     /// When it was published, as RFC 3339.
@@ -185,6 +193,8 @@ pub struct Offer {
     pub other_maker: bool,
     /// Its versions, the newest first.
     pub versions: Vec<Offered>,
+    /// What each channel has, and what choosing it installs.
+    pub newest: Vec<Newest>,
 }
 
 /// What to install.
@@ -194,8 +204,10 @@ pub struct Wanted {
     pub module: String,
     /// From this store. Without it, from the one it came from, or the first that offers it.
     pub store: Option<String>,
-    /// This version. Without it, the newest that can be used.
+    /// This version. Without it, the newest its channel offers that can be used.
     pub version: Option<String>,
+    /// Give it this channel of its own. Without it, it keeps the one it follows.
+    pub channel: Option<Channel>,
     /// The risks accepted.
     pub accept: BTreeSet<Risk>,
     /// Whether to install the modules it needs too.
@@ -208,15 +220,21 @@ pub struct Plan {
     store: Store,
     module: catalog::Module,
     version: String,
+    /// The release line of a version named by its date.
+    line: Option<String>,
     package: catalog::Package,
     accept: BTreeSet<Risk>,
     with_needed: bool,
+    /// The channel it gets as its own.
+    channel: Option<Channel>,
+    /// Whether it goes to another channel, where its data has to be one the version can open.
+    moving: bool,
 }
 
 impl Plan {
     /// What will be installed, as `WittyDVD 1.2.0`.
     pub fn title(&self) -> String {
-        format!("{} {}", self.module.name, self.version)
+        format!("{} {}", self.module.name, shown(&self.version))
     }
 }
 
@@ -376,6 +394,8 @@ pub struct Kind {
 struct Origin {
     store: Option<String>,
     accepted: BTreeSet<Risk>,
+    /// The channel the module gets as its own.
+    channel: Option<Channel>,
 }
 
 /// Hears how far something is: a part of a hundred when that's known, and what's going on.
@@ -399,21 +419,51 @@ pub(crate) fn note(
 }
 
 /// What the manager keeps about a module, as it's in the database.
-struct Kept {
-    signed_by: String,
-    previous: Option<String>,
-    pending: Option<String>,
-    pinned: bool,
-    auto_update: bool,
-    store: Option<String>,
-    accepted: BTreeSet<Risk>,
-    failed: Vec<(String, String)>,
+pub(crate) struct Kept {
+    pub signed_by: String,
+    pub previous: Option<String>,
+    pub pending: Option<String>,
+    pub pinned: bool,
+    pub auto_update: bool,
+    pub store: Option<String>,
+    pub accepted: BTreeSet<Risk>,
+    pub failed: Vec<(String, String)>,
+    /// The channel of its own.
+    pub channel: Option<Channel>,
+    /// The channel it follows: its own, or the default.
+    pub follows: Channel,
+    /// The channel it has still to move to.
+    pub moving_to: Option<Channel>,
+    /// The build that was tried and couldn't be installed.
+    pub held_back: Option<Wait>,
+    /// The shape of the data it has.
+    pub format: Option<u32>,
 }
 
-fn kept(c: &Connection, id: &str) -> Result<Option<Kept>, Error> {
-    let sql = "SELECT signed_by, previous, pending, pinned, auto_update, store, accepted FROM modules WHERE id = ?1";
+impl Kept {
+    /// What a build would be installed over, when `version` is installed.
+    pub(crate) fn there<'a>(&'a self, version: &'a str) -> There<'a> {
+        let (pending, held_back) = (self.pending.as_deref(), self.held_back.as_ref());
+        There { version, format: self.format, pending, held_back }
+    }
+
+    /// The channel it's on, unless it has still to move there.
+    pub(crate) fn settled(&self) -> Option<Channel> {
+        Some(self.follows).filter(|_| self.moving_to.is_none())
+    }
+}
+
+/// What is kept about a module. `own` is the server's own channel.
+pub(crate) fn kept(c: &Connection, id: &str, own: Channel) -> Result<Option<Kept>, Error> {
+    let default = channels::default_channel(c, own)?;
+    let sql =
+        "SELECT signed_by, previous, pending, pinned, auto_update, store, accepted, channel, moving_to, held_back,
+               (SELECT format FROM module_data_format WHERE module = id) FROM modules WHERE id = ?1";
     let found = c.query_row(sql, [id], |r| {
         let accepted: String = r.get(6)?;
+        let channel = |at| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(at)?.and_then(|w| Channel::named(&w)));
+        let own = channel(7)?;
+        let held_back: Option<String> = r.get(9)?;
         Ok(Kept {
             signed_by: r.get(0)?,
             previous: r.get(1)?,
@@ -423,6 +473,11 @@ fn kept(c: &Connection, id: &str) -> Result<Option<Kept>, Error> {
             store: r.get(5)?,
             accepted: serde_json::from_str(&accepted).unwrap_or_default(),
             failed: Vec::new(),
+            channel: own,
+            follows: own.unwrap_or(default),
+            moving_to: channel(8)?,
+            held_back: held_back.and_then(|h| serde_json::from_str(&h).ok()),
+            format: r.get(10)?,
         })
     });
     let Some(mut found) = found.optional()? else { return Ok(None) };
@@ -436,11 +491,9 @@ fn failed(c: &Connection, id: &str) -> Result<Vec<(String, String)>, Error> {
     Ok(all.collect::<Result<_, _>>()?)
 }
 
+/// Whether `a` is newer than `b`. Versions that can't be compared aren't.
 fn newer(a: &str, b: &str) -> bool {
-    match (semver::Version::parse(a), semver::Version::parse(b)) {
-        (Ok(a), Ok(b)) => a > b,
-        _ => false,
-    }
+    version::newer(a, b) == Some(true)
 }
 
 /// Every module of every catalogue, with its store.
@@ -510,7 +563,7 @@ fn unagreed(old: &Manifest, new: &Manifest, grants: &[String]) -> Vec<String> {
 }
 
 /// The shape a version's data has. The first one needs no number.
-fn data_format(m: &Manifest) -> u32 {
+pub(crate) fn data_format(m: &Manifest) -> u32 {
     m.data.as_ref().and_then(|d| d.format).unwrap_or(1)
 }
 
@@ -550,7 +603,7 @@ impl Modules {
     // What there is.
 
     /// What a store says about a version, for this server.
-    fn offered(
+    pub(crate) fn offered(
         &self,
         store: &Store,
         module: &catalog::Module,
@@ -592,11 +645,14 @@ impl Modules {
                 );
             }
         }
-        if fits(&v.server, &self.0.version) != Some(true) {
+        if !server_fits(&v.server, &self.0.version) {
             warn(Risk::Server, format!("It's made for servers {}, and this one is {}.", v.server, self.0.version));
         }
         Offered {
             version: v.version.clone(),
+            channel: channel_of(&v.version),
+            shown: shown(&v.version),
+            data: Shape::listed(v),
             status: v.status.clone(),
             published: v.published.clone(),
             changelog: v.changelog.clone(),
@@ -620,12 +676,31 @@ impl Modules {
     /// Every module every store in use offers, with its versions.
     pub async fn offers(&self) -> Result<Vec<Offer>, Error> {
         let installed = self.installed_versions().await?;
-        let all_failed = self.all_failed().await?;
+        let own = self.own_channel();
+        let ids: Vec<String> = installed.iter().map(|(id, ..)| id.clone()).collect();
+        let read = self.0.db.read(move |c| {
+            let mut all = BTreeMap::new();
+            for id in ids {
+                if let Some(k) = kept(c, &id, own)? {
+                    all.insert(id, k);
+                }
+            }
+            Ok::<_, Error>(all)
+        });
+        let all_kept = read.await?;
         let mut offers = Vec::new();
         for (store, catalog) in self.catalogs().await? {
             for m in &catalog.modules {
                 let there = installed.iter().find(|(id, ..)| *id == m.id).map(|(_, v, by)| (v.as_str(), by.as_str()));
-                let failed: Vec<_> = all_failed.iter().filter(|(id, _)| *id == m.id).map(|(_, f)| f.clone()).collect();
+                let k = all_kept.get(&m.id);
+                let failed = k.map(|k| k.failed.as_slice()).unwrap_or_default();
+                let versions: Vec<_> = m.versions.iter().map(|v| self.offered(&store, m, v, there, failed)).collect();
+                let over = k.zip(there).map(|(k, (v, _))| k.there(v)).unwrap_or_default();
+                let mut newest = channels::newest_of(&versions, over, k.and_then(Kept::settled));
+                // Choosing a channel for one that is installed goes to its own store.
+                if !over.version.is_empty() && k.is_some_and(|k| k.store.as_ref().is_some_and(|s| *s != store.id)) {
+                    newest.iter_mut().for_each(|n| n.installs = None);
+                }
                 offers.push(Offer {
                     store: store.id.clone(),
                     id: m.id.clone(),
@@ -636,41 +711,30 @@ impl Modules {
                     fingerprint: fingerprint(&m.publisher),
                     installed: there.map(|(v, _)| v.to_owned()).filter(|v| !v.is_empty()),
                     other_maker: there.is_some_and(|(v, by)| !v.is_empty() && by != m.publisher),
-                    versions: m.versions.iter().map(|v| self.offered(&store, m, v, there, &failed)).collect(),
+                    versions,
+                    newest,
                 });
             }
         }
         Ok(offers)
     }
 
-    async fn all_failed(&self) -> Result<Vec<(String, (String, String))>, Error> {
-        let read = self.0.db.read(|c| {
-            let mut q = c.prepare("SELECT module, version, why FROM module_failed")?;
-            let all = q.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
-            Ok::<Vec<_>, Error>(all.collect::<Result<_, _>>()?)
-        });
-        read.await
-    }
-
-    /// The newest version of an installed module that can be installed without asking anything, from its own maker.
+    /// The newest version of an installed module that its channel offers and that can be installed without asking
+    /// anything, from its own maker.
     fn latest(&self, id: &str, version: &str, kept: &Kept, catalogs: &[(Store, catalog::Catalog)]) -> Option<String> {
-        let from = catalogs.iter().filter(|(s, _)| kept.store.as_ref().is_none_or(|k| *k == s.id));
-        let theirs = from.flat_map(|(s, c)| c.modules.iter().map(move |m| (s, m)));
-        let theirs = theirs.filter(|(_, m)| m.id == id && m.publisher == kept.signed_by);
-        let good = theirs.flat_map(|(s, m)| {
-            let there = Some((version, kept.signed_by.as_str()));
-            m.versions.iter().map(move |v| self.offered(s, m, v, there, &kept.failed))
-        });
-        let good = good.filter(|o| o.refused.is_none() && o.warnings.is_empty() && newer(&o.version, version));
-        good.max_by_key(|o| semver::Version::parse(&o.version).ok()).map(|o| o.version)
+        let (builds, _) = self.builds(id, version, kept, catalogs);
+        let newest = channels::free(&builds, kept.follows, kept.format, &BTreeSet::new());
+        // One that turned out not to open the data isn't tried again.
+        let tried = kept.held_back.as_ref().and_then(|h| h.version.as_deref());
+        newest.filter(|o| newer(&o.version, version) && tried != Some(&o.version)).map(|o| o.version.clone())
     }
 
     /// How the manager looks after each installed module, by id.
     pub async fn managed(&self) -> Result<Vec<(String, Managed)>, Error> {
-        let catalogs = self.catalogs().await?;
-        let read = self.0.db.read(|c| {
+        let (catalogs, own) = (self.catalogs().await?, self.own_channel());
+        let read = self.0.db.read(move |c| {
             let all = rows(c, None)?.into_iter();
-            all.map(|r| Ok((kept(c, &r.id)?.ok_or_else(|| Error::NotFound(r.id.clone()))?, r)))
+            all.map(|r| Ok((kept(c, &r.id, own)?.ok_or_else(|| Error::NotFound(r.id.clone()))?, r)))
                 .collect::<Result<_, Error>>()
         });
         let all: Vec<(Kept, Row)> = read.await?;
@@ -704,8 +768,7 @@ impl Modules {
 
     /// Whether a version is made for this server, or an administrator accepted that it isn't.
     pub(crate) fn runs_here(&self, m: &Manifest, accepted: &BTreeSet<Risk>) -> bool {
-        api_refusal(&m.api).is_none()
-            && (fits(&m.server, &self.0.version) == Some(true) || accepted.contains(&Risk::Server))
+        api_refusal(&m.api).is_none() && (server_fits(&m.server, &self.0.version) || accepted.contains(&Risk::Server))
     }
 
     /// The modules that are on and that a server of version `next` would leave off: id, name, version, and the newest
@@ -714,16 +777,18 @@ impl Modules {
         let catalogs = self.catalogs().await?;
         let mut off = Vec::new();
         for m in self.list().await?.into_iter().filter(|m| m.enabled) {
-            if fits(&self.manifest(&m.id, &m.version)?.server, next) == Some(true) {
+            if server_fits(&self.manifest(&m.id, &m.version)?.server, next) {
                 continue;
             }
+            let Some(follows) = self.kept(&m.id).await?.map(|k| k.follows) else { continue };
             let theirs = listed(&catalogs).into_iter();
             let ready = theirs.filter(|(_, o)| o.id == m.id).flat_map(|(s, o)| {
                 let bad = self.withdrawn(&s.id, o);
                 let good = move |v: &&catalog::Version| bad.as_ref().is_none_or(|w| withdrawn(w, &v.version).is_none());
-                o.versions.iter().filter(good).filter(|v| fits(&v.server, next) == Some(true))
+                o.versions.iter().filter(good).filter(|v| server_fits(&v.server, next))
             });
-            let ready = ready.max_by_key(|v| semver::Version::parse(&v.version).ok()).map(|v| v.version.clone());
+            let ready = ready.filter(|v| follows.offers(channel_of(&v.version)));
+            let ready = ready.max_by(|a, b| version::compare(&a.version, &b.version)).map(|v| v.version.clone());
             off.push((m.id, m.name, m.version, ready));
         }
         Ok(off)
@@ -848,9 +913,9 @@ impl Modules {
         self.0.root.join(id).join(version)
     }
 
-    async fn kept(&self, id: &str) -> Result<Option<Kept>, Error> {
-        let id = id.to_owned();
-        self.0.db.read(move |c| kept(c, &id)).await
+    pub(crate) async fn kept(&self, id: &str) -> Result<Option<Kept>, Error> {
+        let (id, own) = (id.to_owned(), self.own_channel());
+        self.0.db.read(move |c| kept(c, &id, own)).await
     }
 
     // Installing.
@@ -858,17 +923,34 @@ impl Modules {
     /// Chooses what to install, from what the stores said last. Fails with [`Error::Risky`] when something about it
     /// has to be accepted first.
     pub async fn plan(&self, wanted: Wanted) -> Result<Plan, Error> {
-        let Wanted { module: id, store, version, accept, with_needed } = wanted;
+        self.plan_as(wanted, false).await
+    }
+
+    /// The same. `moving` says the version is what another channel chosen for the module has: then it may be older than
+    /// the one installed.
+    pub(crate) async fn plan_as(&self, wanted: Wanted, moving: bool) -> Result<Plan, Error> {
+        let Wanted { module: id, store, version, channel, accept, with_needed } = wanted;
         let row = self.kept(&id).await?;
+        let follows = match (channel, &row) {
+            (Some(own), _) => own,
+            (None, Some(k)) => k.follows,
+            (None, None) => {
+                let own = self.own_channel();
+                self.0.db.read(move |c| channels::default_channel(c, own)).await?
+            }
+        };
         // A module that was removed left its data, which is its maker's: an empty version says there's no older one.
         let there = match &row {
             Some(k) => Some((self.get(&id).await.map(|m| m.version).unwrap_or_default(), k.signed_by.clone())),
             None => None,
         };
+        let is_here = there.as_ref().is_some_and(|(v, _)| !v.is_empty());
+        let moving = moving || (is_here && channel.is_some() && row.as_ref().is_some_and(|k| k.follows != follows));
         let failed = {
             let id = id.clone();
             self.0.db.read(move |c| failed(c, &id)).await?
         };
+        let format = row.as_ref().and_then(|k| k.format);
         let store = store.or_else(|| row.and_then(|k| k.store));
         let catalogs = self.catalogs().await?;
         let found = catalogs.into_iter().filter(|(s, _)| store.as_ref().is_none_or(|want| *want == s.id));
@@ -881,14 +963,29 @@ impl Modules {
             tracing::warn!(module = id, %error, "a module's list of withdrawn versions couldn't be read");
         }
         let there = there.as_ref().map(|(v, by)| (v.as_str(), by.as_str()));
-        let offered = |v: &catalog::Version| self.offered(&store, &module, v, there, &failed);
-        let covered = |o: &Offered| o.refused.is_none() && o.warnings.iter().all(|w| accept.contains(&w.risk));
+        let offered = |v: &catalog::Version| {
+            let mut o = self.offered(&store, &module, v, there, &failed);
+            // Choosing another channel said yes to an older number.
+            o.warnings.retain(|w| !(moving && w.risk == Risk::Older));
+            o
+        };
         let chosen = match &version {
             Some(want) => {
                 let v = module.versions.iter().find(|v| v.version == *want);
                 let v =
                     v.ok_or_else(|| Error::Invalid(format!("{} doesn't offer {} {want}.", store.name, module.name)))?;
                 let o = offered(v);
+                if channel.is_some() && !follows.offers(o.channel) {
+                    return Err(Error::Invalid(format!(
+                        "{} {} isn't on the {} channel.",
+                        module.name,
+                        o.shown,
+                        follows.word()
+                    )));
+                }
+                if let Some(why) = o.data.zip(format).filter(|_| moving).and_then(|(shape, has)| shape.refuses(has)) {
+                    return Err(Error::Invalid(Wait::data(&o.version, why).words));
+                }
                 if let Some(r) = o.refused {
                     return Err(Error::Invalid(format!("{} {want} can't be installed. {}", module.name, r.words())));
                 }
@@ -899,14 +996,30 @@ impl Modules {
                 v
             }
             None => {
-                let good = module.versions.iter().find(|v| covered(&offered(v)));
+                let all: Vec<_> = module.versions.iter().map(&offered).collect();
+                let good = channels::free(&all, follows, format, &accept);
+                let good = good.and_then(|o| module.versions.iter().find(|v| v.version == o.version));
                 // Nothing can be had without asking: the newest says why.
-                good.ok_or_else(|| match module.versions.first().map(offered) {
-                    Some(Offered { refused: None, warnings, .. }) => Error::Risky(warnings),
+                let theirs = all.iter().filter(|o| follows.offers(o.channel));
+                good.ok_or_else(|| match theirs.max_by(|a, b| version::compare(&a.version, &b.version)) {
                     Some(Offered { refused: Some(r), .. }) => {
                         Error::Invalid(format!("There's no version of {} for this server. {}", module.name, r.words()))
                     }
-                    None => Error::Invalid(format!("{} has no versions yet.", module.name)),
+                    Some(o) => {
+                        let left = o.warnings.iter().filter(|w| !accept.contains(&w.risk));
+                        let left: Vec<_> = left.cloned().collect();
+                        let data = o.data.zip(format).and_then(|(shape, has)| shape.refuses(has));
+                        match data {
+                            Some(why) => Error::Invalid(Wait::data(&o.version, why).words),
+                            None => Error::Risky(left),
+                        }
+                    }
+                    None if all.is_empty() => Error::Invalid(format!("{} has no versions yet.", module.name)),
+                    None => Error::Invalid(format!(
+                        "{} has nothing on the {} channel yet. Choose another channel for it.",
+                        module.name,
+                        follows.word()
+                    )),
                 })?
             }
         };
@@ -916,7 +1029,9 @@ impl Modules {
         if package.size > LARGEST {
             return Err(Error::Invalid(format!("{} {} is larger than a module may be.", module.name, chosen.version)));
         }
-        Ok(Plan { version: chosen.version.clone(), store, module, package, accept, with_needed })
+        let line = chosen.extra.get("line").and_then(|l| l.as_str()).map(str::to_owned);
+        let version = chosen.version.clone();
+        Ok(Plan { version, line, store, module, package, accept, with_needed, channel, moving })
     }
 
     /// Downloads and installs what was planned. A new module is installed off: an administrator turns it on, agreeing
@@ -953,10 +1068,17 @@ impl Modules {
                 plan.version, m.id, m.version
             )));
         }
+        // A store needn't say what the data has to be, and the package always does.
+        let format = if plan.moving { self.kept(&id).await?.and_then(|k| k.format) } else { None };
+        if let Some(why) = format.and_then(|has| Shape::unpacked(&staged.0.dir, m).refuses(has)) {
+            let wait = Wait::data(&plan.version, why);
+            self.hold_back(&id, &wait).await?;
+            return Err(Error::Invalid(wait.words));
+        }
         self.bring_needed(m, &plan, by, report, coming).await?;
         report(Some(95), format!("Installing {title}"));
         let accepted = plan.accept.clone();
-        self.bring(staged, Origin { store: Some(plan.store.id), accepted }, by).await
+        self.bring(staged, Origin { store: Some(plan.store.id), accepted, channel: plan.channel }, by).await
     }
 
     /// Installs the newest version for this server of a module that is, or was, installed, from its own maker, with what
@@ -993,7 +1115,13 @@ impl Modules {
         coming: &mut Vec<String>,
     ) -> Result<(), Error> {
         let there = self.list().await?;
-        let have = |id: &str, range: &str| there.iter().any(|t| t.id == id && fits(range, &t.version) == Some(true));
+        let have = |id: &str, range: &str| {
+            let fit = |t: &Installed| {
+                let line = channels::line_in(&self.folder(id, &t.version));
+                range_fits(range, &t.version, line.as_deref())
+            };
+            there.iter().any(|t| t.id == id && fit(t))
+        };
         let missing: Vec<_> =
             m.requires.iter().filter(|(id, range)| !have(id, range) && !coming.contains(id)).collect();
         if missing.is_empty() {
@@ -1006,7 +1134,7 @@ impl Modules {
         for (id, range) in missing {
             let wanted = Wanted { module: id.clone(), with_needed: true, ..Wanted::default() };
             let needed = self.plan(wanted).await?;
-            if fits(range, &needed.version) != Some(true) {
+            if !range_fits(range, &needed.version, needed.line.as_deref()) {
                 return Err(Error::Invalid(format!(
                     "{} needs {id} {range}, and there is only {}.",
                     m.name, needed.version
@@ -1028,9 +1156,14 @@ impl Modules {
         let (root, mut version, platform) = (self.0.root.clone(), self.0.version.clone(), platform());
         let another_server = accept.contains(&Risk::Server);
         let work = move || {
-            if another_server {
+            // The package is checked against a numbered version, so a server named by its date gives one of its line.
+            if another_server || channel_of(&version).is_dated() {
                 let range = package::Package::open(&file).and_then(|mut p| p.manifest()).map_err(said)?.server;
-                if fits(&range, &version) != Some(true) {
+                if server_fits(&range, &version) {
+                    if channel_of(&version).is_dated() {
+                        version = channels::on_line(&range, version::LINE).unwrap_or(version);
+                    }
+                } else if another_server {
                     let bad = || Error::Package(format!("the servers it's for can't be read: {range}"));
                     version = a_server_in(&range).ok_or_else(bad)?;
                 }
@@ -1064,6 +1197,7 @@ impl Modules {
         std::fs::rename(&staged.dir, &target)?;
         drop(scratch);
         let store = origin.store.clone();
+        let channel = origin.channel.map(Channel::word);
         let accepted = serde_json::to_string(&origin.accepted).unwrap_or_else(|_| "[]".into());
         // What an administrator accepted a risk for stays as it is until they say otherwise.
         let pinned = origin.accepted.iter().any(|r| *r != Risk::Unfinished);
@@ -1074,12 +1208,15 @@ impl Modules {
             let write = self.0.db.write(move |tx| {
                 // A row whose files are gone, as after a backup came back, is this module's too: it keeps its grants.
                 tx.execute(
-                    "INSERT INTO modules (id, version, signed_by, installed_at, store, accepted, pinned)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (id) DO UPDATE SET version = ?2,
+                    "INSERT INTO modules (id, version, signed_by, installed_at, store, accepted, pinned, channel)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO UPDATE SET version = ?2,
                      enabled = enabled AND signed_by = ?3, signed_by = ?3, installed_at = ?4, store = ?5, accepted = ?6,
-                     previous = NULL, pending = NULL, removed = 0",
-                    params![row, version, signed, Timestamp::now().as_second(), store, accepted, pinned],
+                     previous = NULL, pending = NULL, removed = 0, channel = coalesce(?8, channel)",
+                    params![row, version, signed, Timestamp::now().as_second(), store, accepted, pinned, channel],
                 )?;
+                if let Some(word) = channel {
+                    note(tx, &row, "channel", None, &actor, Some(word))?;
+                }
                 note(tx, &row, "installed", Some(&version), &actor, detail.as_deref())
             });
             write.await?;
@@ -1090,6 +1227,19 @@ impl Modules {
             self.start_if_on(&id).await?;
             return Ok(now);
         };
+        if let Some(to) = origin.channel.filter(|c| kept.channel != Some(*c)) {
+            let (row, by, moves) = (id.clone(), by.clone(), kept.follows != to);
+            let write = self.0.db.write(move |tx| {
+                tx.execute("UPDATE modules SET channel = ?2 WHERE id = ?1", params![row, to.word()])?;
+                if moves {
+                    // Until the version runs: it may have to wait for an administrator first.
+                    let sql = "UPDATE modules SET moving_to = ?2, held_back = NULL WHERE id = ?1";
+                    tx.execute(sql, params![row, to.word()])?;
+                }
+                note(tx, &row, "channel", None, &by, Some(to.word()))
+            });
+            write.await?;
+        }
         let old = self.manifest(&id, &before.version)?;
         let other_maker = kept.signed_by != staged.by;
         // What was agreed to was agreed with its maker.
@@ -1169,7 +1319,7 @@ impl Modules {
         let grants: Vec<String> = new.permissions.iter().map(|p| p.capability.clone()).collect();
         let needed: Vec<String> =
             new.permissions.iter().filter(|p| !p.optional).map(|p| p.capability.clone()).collect();
-        let (row, to) = (id.to_owned(), to.to_owned());
+        let (row, to, own) = (id.to_owned(), to.to_owned(), self.own_channel());
         let write = self.0.db.write(move |tx| {
             let agreed = rows(tx, Some(&row))?.pop().map(|r| r.grants).unwrap_or_default();
             let agreed: Vec<_> = agreed.into_iter().filter(|g| grants.contains(g)).collect();
@@ -1180,6 +1330,14 @@ impl Modules {
                  pending = NULL, installed_at = ?7 WHERE id = ?1",
                 params![row, to, previous, signed, agreed, may, Timestamp::now().as_second()],
             )?;
+            if let Some(follows) = kept(tx, &row, own)?.map(|k| k.follows) {
+                if follows.offers(channel_of(&to)) {
+                    tx.execute("UPDATE modules SET moving_to = NULL, held_back = NULL WHERE id = ?1", [&row])?;
+                } else if previous.is_none() {
+                    // Back on a version of another channel: the choice stays, and is tried again.
+                    tx.execute("UPDATE modules SET moving_to = ?2 WHERE id = ?1", params![row, follows.word()])?;
+                }
+            }
             Ok::<_, Error>(())
         });
         write.await?;
@@ -1377,7 +1535,7 @@ impl Modules {
                 warn(Risk::Key, words.into());
             }
         }
-        if fits(&m.server, &self.0.version) != Some(true) {
+        if !server_fits(&m.server, &self.0.version) {
             warn(Risk::Server, format!("It's made for servers {}, and this one is {}.", m.server, self.0.version));
         }
         let upload = Upload {
@@ -1446,7 +1604,7 @@ impl Modules {
                 return Err(Error::Package(format!("it's {version}, and {there} is installed")));
             }
         }
-        self.bring(staged, Origin { store: None, accepted }, by).await
+        self.bring(staged, Origin { store: None, accepted, channel: None }, by).await
     }
 
     // Looking after what is installed.
@@ -1631,7 +1789,8 @@ impl Modules {
                 // Its settings, its secrets and what it stored stay with its data, for whoever made it.
                 tx.execute(
                     "UPDATE modules SET removed = 1, enabled = 0, grants = '[]', previous = NULL, pending = NULL,
-                     pinned = 0, auto_update = 0, accepted = '[]' WHERE id = ?1",
+                     pinned = 0, auto_update = 0, accepted = '[]', channel = NULL, moving_to = NULL, held_back = NULL
+                     WHERE id = ?1",
                     [&row],
                 )?;
             } else {
@@ -1956,7 +2115,7 @@ impl Modules {
                 store: Some(store.clone()),
                 version,
                 with_needed: true,
-                accept: BTreeSet::new(),
+                ..Wanted::default()
             };
             let plan = match self.plan(wanted(Some(version))).await {
                 Ok(p) => Ok(p),
@@ -2035,6 +2194,8 @@ impl Modules {
         }
         self.check().await?;
         self.bring_back().await?;
+        // What an administrator chose, whether or not the module updates itself.
+        self.move_due(&Actor::default(), &|_, _| {}).await?;
         self.update_all(true, &Actor::default(), &|_, _| {}).await?;
         self.tell_of_updates().await
     }

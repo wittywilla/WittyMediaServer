@@ -115,7 +115,13 @@ async fn done(owner: &Client<Wire>, started: Task) -> Task {
 }
 
 fn wanted(version: Option<&str>, accept: &[ModuleRisk]) -> StoreInstall {
-    StoreInstall { store: None, version: version.map(Into::into), accept: Some(accept.to_vec()), with_needed: None }
+    StoreInstall {
+        store: None,
+        version: version.map(Into::into),
+        channel: None,
+        accept: Some(accept.to_vec()),
+        with_needed: None,
+    }
 }
 
 #[tokio::test]

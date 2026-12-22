@@ -245,6 +245,7 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("module_audit", MODULES),
     ("module_failed", MODULES),
     ("module_kind_labels", MODULES),
+    ("module_default_channel", MODULES),
     // What each module keeps through the Host API: its own keys and values go with the modules; its settings (secrets
     // among them) with the settings, and what each person set for themselves with the accounts.
     ("module_store", MODULES),

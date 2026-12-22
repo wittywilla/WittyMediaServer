@@ -23,6 +23,8 @@ use crate::{App, Caller};
 
 /// Installing and updating are one kind of task, as they are done one at a time.
 const TASK: &str = "modules";
+/// Moving modules to their channels has its own place: a choice made while it goes on is taken along.
+const MOVING: &str = "channels";
 /// An SVG picture could hold a program; opened by itself, it may do nothing.
 const PICTURE_RULES: HeaderValue = HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox");
 
@@ -44,6 +46,7 @@ impl StoreApi for App {
             module: module_id,
             store: body.store,
             version: body.version,
+            channel: body.channel.map(channel_in).transpose()?,
             accept,
             with_needed: body.with_needed.unwrap_or(false),
         };
@@ -54,7 +57,7 @@ impl StoreApi for App {
         let work = |progress: Progress| async move {
             let told = |percent, words: String| progress.report(percent, words);
             let now = m.carry_out(plan, &by, &told).await.map_err(unfinished)?;
-            Ok(format!("{} {} is installed.", now.name, now.version))
+            Ok(format!("{} {} is installed.", now.name, modules::shown(&now.version)))
         };
         Ok(task(self.core.start_task(started(&caller, title)?, work).await.map_err(problem)?).into())
     }
@@ -162,6 +165,32 @@ impl StoreApi for App {
         Ok(managed(now.ok_or_else(Problem::not_found)?).into())
     }
 
+    async fn get_module_channels(&self, _: Caller) -> Outcome<ModuleChannels> {
+        Ok(channels(self.running_modules()?.channels().await.map_err(trouble)?).into())
+    }
+
+    async fn set_default_module_channel(
+        &self,
+        caller: Caller,
+        body: DefaultModuleChannel,
+    ) -> Outcome<ModuleChannelsChanged> {
+        let (m, by) = (self.running_modules()?, actor(&caller)?);
+        let due = m.set_default_channel(channel_in(body.default)?, &by).await.map_err(trouble)?;
+        self.channels_changed(&caller, by, due).await
+    }
+
+    async fn set_module_channel(
+        &self,
+        caller: Caller,
+        module_id: String,
+        body: ModuleChannelChoice,
+    ) -> Outcome<ModuleChannelsChanged> {
+        let (m, by) = (self.running_modules()?, actor(&caller)?);
+        let to = body.channel.map(channel_in).transpose()?;
+        let due = m.set_channel(&module_id, to, &by).await.map_err(trouble)?;
+        self.channels_changed(&caller, by, due).await
+    }
+
     async fn roll_back_module(&self, caller: Caller, module_id: String) -> Outcome<Module> {
         Ok(module(self.running_modules()?.go_back(&module_id, &actor(&caller)?).await.map_err(trouble)?).into())
     }
@@ -248,6 +277,42 @@ impl StoreApi for App {
 }
 
 impl App {
+    /// The channels after a choice, with the task that moves the modules in `due`, whose title names them.
+    async fn channels_changed(
+        &self,
+        caller: &Caller,
+        by: Actor,
+        due: Vec<modules::Due>,
+    ) -> Outcome<ModuleChannelsChanged> {
+        let m = self.running_modules()?;
+        // Read before anything moves, so that the answer says what is going to.
+        let now = channels(m.channels().await.map_err(trouble)?);
+        if due.is_empty() {
+            return Ok(ModuleChannelsChanged { channels: now, task: None }.into());
+        }
+        let names: Vec<_> = due.iter().map(|d| format!("{} to {}", d.name, modules::shown(&d.to))).collect();
+        let spec = started(caller, format!("Moving {}", names.join(", ")))?;
+        let spec = TaskSpec { key: Some(MOVING.into()), ..spec };
+        let m = m.clone();
+        let work = |progress: Progress| async move {
+            let told = |percent, words: String| progress.report(percent, words);
+            let moved = m.move_due(&by, &told).await.map_err(unfinished)?;
+            let mut words: Vec<String> = Vec::new();
+            words.extend(moved.done.iter().map(|(name, version)| format!("{name} has {version} now.")));
+            words.extend(moved.waiting.iter().map(|name| format!("{name} waits.")));
+            words.extend(moved.failed.iter().map(|(name, why)| format!("{name} couldn't move: {why}")));
+            let words = if words.is_empty() { "Every module is on its channel.".into() } else { words.join(" ") };
+            if moved.failed.is_empty() { Ok(words) } else { Err(Unfinished::Failed(words)) }
+        };
+        let going = match self.core.start_task(spec, work).await {
+            Ok(t) => Some(task(t)),
+            // The one that is moving modules already takes these along.
+            Err(wms_core::Error::Conflict(_)) => None,
+            Err(e) => return Err(problem(e)),
+        };
+        Ok(ModuleChannelsChanged { channels: now, task: going }.into())
+    }
+
     /// `POST /store/uploads`: a package in the body, held until its sender decides.
     pub(crate) async fn hold_module(&self, request: Request) -> Result<Response, Problem> {
         let (parts, body) = request.into_parts();
@@ -321,6 +386,64 @@ fn risk(r: Risk) -> ModuleRisk {
     }
 }
 
+fn channel_in(c: ModuleChannel) -> Result<modules::Channel, Problem> {
+    let unknown = || Problem::new(StatusCode::BAD_REQUEST, "invalid", "There's no such channel");
+    modules::Channel::named(c.as_str()).ok_or_else(unknown)
+}
+
+fn channel_out(c: modules::Channel) -> ModuleChannel {
+    match c {
+        modules::Channel::Nightly => ModuleChannel::Nightly,
+        modules::Channel::Testing => ModuleChannel::Testing,
+        modules::Channel::Alpha => ModuleChannel::Alpha,
+        modules::Channel::Beta => ModuleChannel::Beta,
+        modules::Channel::Stable => ModuleChannel::Stable,
+    }
+}
+
+fn newest(n: modules::Newest) -> ChannelNewest {
+    let (version, published_at) = n.build.unzip();
+    ChannelNewest {
+        channel: channel_out(n.channel),
+        in_progress: n.channel.is_dated(),
+        shown: version.as_deref().map(modules::shown),
+        version,
+        published_at,
+        installs: n.installs.map(|i| ChannelInstall {
+            channel: channel_out(i.channel),
+            version: i.version,
+            shown: i.shown,
+            older: i.older,
+        }),
+    }
+}
+
+fn channels(all: modules::Channels) -> ModuleChannels {
+    let wait = |(to, w): (modules::Channel, modules::Wait)| ChannelWait {
+        channel: channel_out(to),
+        version: w.version,
+        why: match w.why {
+            modules::WaitReason::NothingPublished => ChannelWaitReason::NothingPublished,
+            modules::WaitReason::NewerData => ChannelWaitReason::NewerData,
+            modules::WaitReason::OlderData => ChannelWaitReason::OlderData,
+            modules::WaitReason::NeedsAccepting => ChannelWaitReason::NeedsAccepting,
+            modules::WaitReason::NotForServer => ChannelWaitReason::NotForServer,
+        },
+        words: w.words,
+    };
+    let followed = |f: modules::Followed| FollowedChannel {
+        id: f.id,
+        name: f.name,
+        shown: modules::shown(&f.version),
+        version: f.version,
+        channel: f.channel.map(channel_out),
+        follows: channel_out(f.follows),
+        newest: f.newest.into_iter().map(newest).collect(),
+        waiting: f.waiting.map(wait),
+    };
+    ModuleChannels { default: channel_out(all.default), modules: all.modules.into_iter().map(followed).collect() }
+}
+
 fn warning(w: modules::Warning) -> ModuleWarning {
     ModuleWarning { risk: risk(w.risk), detail: w.words }
 }
@@ -328,6 +451,8 @@ fn warning(w: modules::Warning) -> ModuleWarning {
 fn offer(o: modules::Offer) -> StoreModule {
     let version = |v: modules::Offered| StoreVersion {
         version: v.version,
+        shown: v.shown,
+        channel: channel_out(v.channel),
         status: match v.status.as_str() {
             "stable" => ModuleReleaseStatus::Stable,
             "beta" => ModuleReleaseStatus::Beta,
@@ -358,6 +483,7 @@ fn offer(o: modules::Offer) -> StoreModule {
         installed: o.installed,
         other_maker: o.other_maker,
         versions: o.versions.into_iter().map(version).collect(),
+        newest: o.newest.into_iter().map(newest).collect(),
     }
 }
 

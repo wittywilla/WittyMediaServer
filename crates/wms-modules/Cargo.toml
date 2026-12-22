@@ -37,6 +37,7 @@ wms-guard.workspace = true
 wms-log.workspace = true
 wms-media.workspace = true
 wms-notify.workspace = true
+wms-update.workspace = true
 wms-words.workspace = true
 wms-play.workspace = true
 

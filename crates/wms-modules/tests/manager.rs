@@ -18,7 +18,8 @@ use sha2::{Digest, Sha256};
 use tempfile::{NamedTempFile, TempDir};
 use witty_hostkit::catalog;
 use wms_modules::{
-    Actor, AfterUpdate, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, Situation, StepState, Store, Wanted,
+    Actor, AfterUpdate, Channel, Due, Error, Modules, NewStore, OFFICIAL, Refusal, Risk, Situation, StepState, Store,
+    WaitReason, Wanted,
 };
 
 /// The server the modules run on.
@@ -974,4 +975,67 @@ async fn modules_follow_the_settings_for_looking_and_installing() {
     let m = open(&s.db, s.data.path(), "0.11.0").await;
     assert!(m.waits_for_a_version().await.unwrap(), "it isn't made for this server, and nothing newer is");
     m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn modules_follow_the_default_channel_or_their_own() {
+    let versions = ["1.2.0-alpha", "1.1.0-beta", "1.0.0"];
+    let offer: Vec<Made> = ["one", "two"].iter().flat_map(|id| versions.map(|v| made(id, v))).collect();
+    let s = Server::with(&offer).await;
+    s.install_on("one").await;
+    s.install_on("two").await;
+    let quiet = |_: Option<u8>, _: String| {};
+    let to = |due: Vec<Due>| due.into_iter().map(|d| format!("{} {}", d.id, d.to)).collect::<Vec<_>>();
+    let now = s.m.channels().await.unwrap();
+    assert_eq!((now.default, now.modules[0].follows), (Channel::Alpha, Channel::Alpha), "the server's own");
+    assert_eq!(s.version("one").await, "1.2.0-alpha");
+
+    // One with its own channel doesn't move with the others.
+    assert!(s.m.set_channel("two", Some(Channel::Alpha), &by()).await.unwrap().is_empty());
+    assert_eq!(to(s.m.set_default_channel(Channel::Stable, &by()).await.unwrap()), ["one 1.0.0"]);
+    let moved = s.m.move_due(&by(), &quiet).await.unwrap();
+    assert_eq!(moved.done, [("ONE".to_owned(), "1.0.0".to_owned())]);
+    assert_eq!((s.version("one").await.as_str(), s.version("two").await.as_str()), ("1.0.0", "1.2.0-alpha"));
+    assert!(s.managed("one").await.latest.is_none(), "what is newer is on other channels");
+    assert!(s.m.channels().await.unwrap().modules.iter().all(|m| m.waiting.is_none()));
+
+    // One kept at its version stays when the default changes, and is let go when its own is chosen.
+    s.m.set_updates("one", Some(true), None, &by()).await.unwrap();
+    assert!(s.m.set_default_channel(Channel::Beta, &by()).await.unwrap().is_empty());
+    assert_eq!(to(s.m.set_channel("one", Some(Channel::Alpha), &by()).await.unwrap()), ["one 1.2.0-alpha"]);
+    assert!(!s.managed("one").await.pinned);
+    // Without its own it follows the default again.
+    assert_eq!(to(s.m.set_channel("one", None, &by()).await.unwrap()), ["one 1.1.0-beta"]);
+    s.m.look_once().await.unwrap();
+    assert_eq!(s.version("one").await, "1.1.0-beta", "it moves by itself");
+
+    // A version is installed from a channel chosen with it, which the module then has.
+    let wanted = Wanted { channel: Some(Channel::Stable), ..want("two") };
+    assert_eq!(s.install(wanted).await.unwrap().version, "1.0.0");
+    let two = s.m.channels().await.unwrap().modules.into_iter().find(|m| m.id == "two").unwrap();
+    assert_eq!((two.channel, two.waiting), (Some(Channel::Stable), None));
+    s.m.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_module_waits_where_its_data_cant_go() {
+    let format = |n: u32| json!({"data": {"format": n, "migrations": "main"}});
+    let new = made("one", "1.1.0-alpha").with(format(2));
+    let s = Server::with(&[new.clone(), made("one", "1.0.0").with(format(1))]).await;
+    s.install_on("one").await;
+    // The store doesn't say what the data has to be, so it's found out once.
+    assert_eq!(s.m.set_channel("one", Some(Channel::Stable), &by()).await.unwrap().len(), 1);
+    let moved = s.m.move_due(&by(), &|_, _| {}).await.unwrap();
+    assert_eq!((moved.waiting, moved.failed.len()), (vec!["ONE".to_owned()], 0));
+    assert_eq!(s.version("one").await, "1.1.0-alpha");
+    let one = s.m.channels().await.unwrap().modules.remove(0);
+    let (channel, wait) = one.waiting.unwrap();
+    assert_eq!((one.follows, channel, wait.why), (Channel::Stable, Channel::Stable, WaitReason::NewerData));
+    assert!(s.m.move_due(&by(), &|_, _| {}).await.unwrap().waiting.is_empty(), "it isn't tried twice");
+
+    // It moves by itself once a build can open the data.
+    s.shop.offer(&[new, made("one", "1.0.1").with(format(2))]);
+    s.m.look_once().await.unwrap();
+    assert_eq!(s.version("one").await, "1.0.1");
+    s.m.stop().await;
 }

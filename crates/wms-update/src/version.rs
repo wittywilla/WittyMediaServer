@@ -12,6 +12,10 @@
 
 use std::cmp::Ordering;
 
+/// The release line this source is of: the first two numbers of the release it becomes. A build named by its date
+/// doesn't say, and what it works with is told by its line.
+pub const LINE: &str = "0.10";
+
 /// A version such as `1.2.3` or `1.2.3-alpha.1`. A leading `v` and anything after `+` are ignored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
@@ -66,6 +70,14 @@ impl Version {
     /// The first two numbers: `(0, 10)` for 0.10.3.
     pub fn minor(&self) -> (u64, u64) {
         (self.core[0], self.core[1])
+    }
+
+    /// Whether this is newer than `other`. Nothing when the two can't be compared: a build named by its date is only
+    /// newer or older than one of its own channel, and a release than another release.
+    pub fn newer_than(&self, other: &Version) -> Option<bool> {
+        let (mine, theirs) = (self.channel(), other.channel());
+        let alike = if mine.is_dated() || theirs.is_dated() { mine == theirs } else { true };
+        alike.then(|| self > other)
     }
 
     /// The channel this version belongs to.
@@ -123,6 +135,11 @@ pub fn compare(a: &str, b: &str) -> Ordering {
     }
 }
 
+/// Whether `a` is newer than `b`. Nothing when they can't be compared, or read.
+pub fn newer(a: &str, b: &str) -> Option<bool> {
+    Version::parse(a)?.newer_than(&Version::parse(b)?)
+}
+
 /// Whether `text` is a version this crate can compare.
 pub fn valid(text: &str) -> bool {
     Version::parse(text).is_some()
@@ -144,6 +161,25 @@ pub enum Channel {
 }
 
 impl Channel {
+    /// Every one of them, the least steady first.
+    pub const ALL: [Channel; 5] = [Channel::Nightly, Channel::Testing, Channel::Alpha, Channel::Beta, Channel::Stable];
+
+    /// Its name, for programs.
+    pub fn word(self) -> &'static str {
+        match self {
+            Channel::Nightly => "nightly",
+            Channel::Testing => "testing",
+            Channel::Alpha => "alpha",
+            Channel::Beta => "beta",
+            Channel::Stable => "stable",
+        }
+    }
+
+    /// The channel with that name.
+    pub fn named(word: &str) -> Option<Channel> {
+        Channel::ALL.into_iter().find(|c| c.word() == word)
+    }
+
     /// Whether someone on this channel is offered a release of channel `release`: alpha takes alpha, beta and stable,
     /// beta takes beta and stable, stable takes stable only. Nightly and testing each take only their own.
     pub fn offers(self, release: Channel) -> bool {
@@ -225,8 +261,26 @@ mod tests {
         for pair in ["2026.12.22-testing.2", "2026.12.22-testing.10", "2026.12.23-testing.1"].windows(2) {
             assert_eq!(compare(pair[0], pair[1]), Ordering::Less, "{} < {}", pair[0], pair[1]);
         }
+        assert_eq!(newer("2026.12.22-testing.10", "2026.12.22-testing.2"), Some(true));
+        assert_eq!(newer("0.9.0", "0.10.0-alpha"), Some(false));
+        for (a, b) in [("2026.12.22-testing.1", "0.10.0"), ("2026.12.22-testing.1", "2026.12.21-nightly.1")] {
+            assert_eq!((newer(a, b), newer(b, a)), (None, None), "{a} and {b}");
+        }
         assert_eq!(shown("2026.12.22-testing.1"), "Testing 2026.12.22.1");
         assert_eq!(shown("2026.12.3-nightly.2"), "Nightly 2026.12.3.2");
         assert_eq!(shown("0.10.0-alpha"), "0.10.0-alpha");
+    }
+
+    #[test]
+    fn the_release_line_is_this_versions() {
+        let this = Version::parse(env!("CARGO_PKG_VERSION")).expect("it is a version");
+        if !this.channel().is_dated() {
+            let (major, minor) = this.minor();
+            assert_eq!(LINE, format!("{major}.{minor}"));
+        }
+        for channel in Channel::ALL {
+            assert_eq!(Channel::named(channel.word()), Some(channel));
+        }
+        assert_eq!(Channel::named("canary"), None);
     }
 }

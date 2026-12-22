@@ -110,6 +110,33 @@ fn config_init_writes_a_starter_that_config_path_then_reads() {
 }
 
 #[test]
+fn config_port_shows_the_port_saves_one_and_says_what_outranks_it() {
+    let dir = tempfile::tempdir().expect("folder");
+    let program = |args: &[&str], listen: Option<&str>| {
+        let mut command = program(dir.path());
+        command.args(args).env("WITTY_DATA_DIR", dir.path().join("data"));
+        if let Some(listen) = listen {
+            command.env("WITTY_LISTEN", listen);
+        }
+        command.output().expect("the program runs")
+    };
+    assert!(text(&program(&["config", "port"], None).stdout).starts_with("9797 (nothing sets it"));
+    // A port that was free a moment ago: a busy one is refused.
+    let free = std::net::TcpListener::bind("[::]:0").and_then(|l| l.local_addr()).expect("a free port").port();
+    let saved = program(&["config", "port", &free.to_string()], None);
+    assert!(saved.status.success(), "{}", text(&saved.stderr));
+    let shown = text(&program(&["config", "port"], None).stdout);
+    assert!(shown.starts_with(&format!("{free} (set in ")), "{shown}");
+    for bad in ["0", "65536", "http"] {
+        assert!(!program(&["config", "port", bad], None).status.success(), "{bad}");
+    }
+    let outranked = program(&["config", "port", "9000"], Some("127.0.0.1:9123"));
+    assert!(!outranked.status.success());
+    assert!(text(&outranked.stderr).contains("WITTY_LISTEN"), "{}", text(&outranked.stderr));
+    assert!(text(&program(&["config", "port"], None).stdout).starts_with(&free.to_string()), "nothing was saved");
+}
+
+#[test]
 fn setup_after_an_update_says_nothing_waits_on_a_fresh_folder() {
     let dir = tempfile::tempdir().expect("folder");
     let data = dir.path().join("data");

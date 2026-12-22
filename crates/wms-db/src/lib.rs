@@ -176,20 +176,27 @@ impl Db {
         E: From<Error> + Send + 'static,
     {
         let _turn = self.inner.turns.acquire().await.map_err(|_| Error::Stopped)?;
-        let inner = Arc::clone(&self.inner);
-        blocking(move || {
-            let idle = || inner.readers.lock().unwrap_or_else(PoisonError::into_inner);
-            // Taken out in a statement of its own, so the list isn't locked while a connection is opened.
-            let kept = idle().pop();
-            let connection = match kept {
-                Some(connection) => connection,
-                None => reader(&inner.path)?,
-            };
-            let result = work(&connection);
-            idle().push(connection);
-            result
-        })
-        .await
+        let db = self.clone();
+        blocking(move || db.read_now(work)).await
+    }
+
+    /// Reads on this thread, for a question that can't wait: one row or two, found by their key. Everything else is
+    /// [`Db::read`]'s, which keeps a long question off the threads that answer requests.
+    pub fn read_now<T, E: From<Error>>(&self, work: impl FnOnce(&Connection) -> Result<T, E>) -> Result<T, E> {
+        let idle = || self.inner.readers.lock().unwrap_or_else(PoisonError::into_inner);
+        // Taken out in a statement of its own, so the list isn't locked while a connection is opened.
+        let kept = idle().pop();
+        let connection = match kept {
+            Some(connection) => connection,
+            None => reader(&self.inner.path)?,
+        };
+        let result = work(&connection);
+        let mut idle = idle();
+        if idle.len() < READERS {
+            idle.push(connection);
+        }
+        drop(idle);
+        result
     }
 
     /// Writes, in a transaction that's kept only if `work` succeeds. Writes happen in the order they're asked for.

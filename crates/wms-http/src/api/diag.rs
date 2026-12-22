@@ -87,6 +87,12 @@ impl App {
         self.service("The system screen and statistics aren't available on this server.")
     }
 
+    /// The installed modules, for the log settings; `None` when modules aren't running or can't be listed.
+    async fn installed_for_logs(&self) -> Option<Vec<diag::InstalledModule>> {
+        let list = self.modules.as_ref()?.list().await.ok()?;
+        Some(list.into_iter().map(|m| diag::InstalledModule { id: m.id, name: m.name, version: m.version }).collect())
+    }
+
     /// What this account may see of the statistics: whether any, and whether the whole machine.
     async fn metrics_access(&self, caller: &Caller) -> Result<(bool, bool), Problem> {
         let viewer = caller.viewer()?;
@@ -225,7 +231,8 @@ impl App {
 
 impl LogsApi for App {
     async fn get_log_settings(&self, caller: Caller) -> Outcome<LogSettings> {
-        let view = self.logs()?.logs(caller.origin.here).await.map_err(failed)?;
+        let installed = self.installed_for_logs().await;
+        let view = self.logs()?.logs(caller.origin.here, installed.as_deref()).await.map_err(failed)?;
         Ok(same::<_, LogSettings>(&view)?.into())
     }
 
@@ -246,9 +253,11 @@ impl LogsApi for App {
             record_minutes: body.record_minutes.map(|m| u32::try_from(m).unwrap_or(0)),
             flight: body.flight,
             trace: body.trace,
+            from_here: caller.origin.here,
         };
         diag.change(change).await.map_err(failed)?;
-        let view = diag.logs(caller.origin.here).await.map_err(failed)?;
+        let installed = self.installed_for_logs().await;
+        let view = diag.logs(caller.origin.here, installed.as_deref()).await.map_err(failed)?;
         Ok(same::<_, LogSettings>(&view)?.into())
     }
 

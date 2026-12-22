@@ -6617,7 +6617,12 @@
         "required": [
           "dir",
           "dropped",
-          "waiting"
+          "waiting",
+          "lost",
+          "quieted",
+          "lowDisk",
+          "maxSize",
+          "keepDays"
         ],
         "properties": {
           "dir": {
@@ -6635,6 +6640,30 @@
           "waiting": {
             "type": "integer",
             "format": "int32"
+          },
+          "lost": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lines that could not be written."
+          },
+          "quieted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Lines left out while the disk was nearly full."
+          },
+          "lowDisk": {
+            "type": "boolean",
+            "description": "The disk is nearly full: only warnings and errors are written."
+          },
+          "maxSize": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The most bytes of log files kept."
+          },
+          "keepDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most days of log files kept."
           }
         }
       },
@@ -6668,7 +6697,12 @@
           "topics",
           "lines",
           "warnings",
-          "errors"
+          "errors",
+          "name",
+          "version",
+          "new",
+          "missing",
+          "offers"
         ],
         "properties": {
           "id": {
@@ -6695,6 +6729,48 @@
           "errors": {
             "type": "integer",
             "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "Empty for one that is not installed."
+          },
+          "new": {
+            "type": "boolean",
+            "description": "Appeared since an administrator last looked."
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "Was installed once and is not now."
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogTopic"
+            },
+            "description": "The advanced options it has; topics says which are on."
+          }
+        }
+      },
+      "LogTopic": {
+        "type": "object",
+        "description": "A kind of detail that can be turned on without making the rest of a module detailed.",
+        "required": [
+          "id",
+          "label",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
           }
         }
       },
@@ -7024,6 +7100,33 @@
           },
           "audit": {
             "type": "boolean"
+          },
+          "explain": {
+            "$ref": "#/components/schemas/LogExplanation"
+          }
+        }
+      },
+      "LogExplanation": {
+        "type": "object",
+        "description": "A known failure in plain words, on warnings and errors.",
+        "required": [
+          "id",
+          "title",
+          "what",
+          "fix"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
           }
         }
       },
@@ -7033,7 +7136,8 @@
         "required": [
           "entries",
           "health",
-          "newest"
+          "newest",
+          "more"
         ],
         "properties": {
           "entries": {
@@ -7049,6 +7153,10 @@
             "type": "integer",
             "description": "The newest number in memory, to ask after with next time.",
             "format": "int64"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More lines matched than were returned."
           }
         }
       },
@@ -7098,7 +7206,10 @@
           "total",
           "sanitized",
           "replaced",
-          "leftOut"
+          "leftOut",
+          "sample",
+          "changed",
+          "scanned"
         ],
         "properties": {
           "parts": {
@@ -7123,6 +7234,41 @@
           "leftOut": {
             "type": "integer",
             "format": "int32"
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A few lines as they will read."
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BundleChanged"
+            },
+            "description": "A few lines before and after sanitizing."
+          },
+          "scanned": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many lines the counts come from."
+          }
+        }
+      },
+      "BundleChanged": {
+        "type": "object",
+        "description": "A line that sanitizing changes.",
+        "required": [
+          "before",
+          "after"
+        ],
+        "properties": {
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
           }
         }
       },

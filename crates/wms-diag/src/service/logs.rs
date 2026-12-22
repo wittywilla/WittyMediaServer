@@ -32,6 +32,7 @@ pub struct FileInfo {
 
 /// Whether the log folder works.
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HealthView {
     /// The folder.
     pub dir: String,
@@ -42,10 +43,30 @@ pub struct HealthView {
     pub dropped: u64,
     /// Lines kept in memory until the folder works.
     pub waiting: usize,
+    /// Lines that couldn't be written.
+    pub lost: u64,
+    /// Lines left out while the disk was nearly full.
+    pub quieted: u64,
+    /// Whether the disk is nearly full.
+    pub low_disk: bool,
+    /// The most bytes of log files kept.
+    pub max_size: u64,
+    /// The most days of log files kept.
+    pub keep_days: usize,
 }
 
 fn health(h: Health) -> HealthView {
-    HealthView { dir: h.dir.display().to_string(), problem: h.problem, dropped: h.dropped, waiting: h.waiting }
+    HealthView {
+        dir: h.dir.display().to_string(),
+        problem: h.problem,
+        dropped: h.dropped,
+        waiting: h.waiting,
+        lost: h.lost,
+        quieted: h.quieted,
+        low_disk: h.low_disk,
+        max_size: writer::MAX_TOTAL,
+        keep_days: wms_log::KEPT,
+    }
 }
 
 /// One area and its level.
@@ -95,6 +116,21 @@ pub struct BundlePreview {
     pub replaced: Vec<Replaced>,
     /// Log files left out because the size limit was reached.
     pub left_out: usize,
+    /// A few lines as they will read.
+    pub sample: Vec<String>,
+    /// A few lines before and after sanitizing.
+    pub changed: Vec<Changed>,
+    /// How many lines were looked at.
+    pub scanned: usize,
+}
+
+/// A line that sanitizing changes.
+#[derive(Debug, Clone, Serialize)]
+pub struct Changed {
+    /// As it is (secrets taken out).
+    pub before: String,
+    /// As it will be in the bundle.
+    pub after: String,
 }
 
 fn preview_of(s: bundle::BundleSummary) -> BundlePreview {
@@ -108,6 +144,9 @@ fn preview_of(s: bundle::BundleSummary) -> BundlePreview {
         sanitized: s.sanitized,
         replaced: s.replaced.into_iter().map(|(kind, count)| Replaced { kind, count }).collect(),
         left_out: s.left_out,
+        sample: s.sample,
+        changed: s.changed.into_iter().map(|(before, after)| Changed { before, after }).collect(),
+        scanned: s.scanned,
     }
 }
 
@@ -176,6 +215,90 @@ pub struct ModuleView {
     pub warnings: u64,
     /// Errors among them.
     pub errors: u64,
+    /// Its name.
+    pub name: String,
+    /// The version installed; empty for one that isn't.
+    pub version: String,
+    /// Appeared since an administrator last looked.
+    pub new: bool,
+    /// Was installed once and isn't now.
+    pub missing: bool,
+    /// The kinds of detail that can be turned on by themselves.
+    pub offers: Vec<TopicView>,
+}
+
+/// A kind of detail a module can be asked for without making the rest of it detailed.
+#[derive(Debug, Clone, Serialize)]
+pub struct TopicView {
+    /// Its id, as lines carry it in `topic`.
+    pub id: String,
+    /// What it is called.
+    pub label: String,
+    /// What it records.
+    pub description: String,
+}
+
+/// What every installed module can be asked for. The server does these around the module.
+fn offered() -> Vec<TopicView> {
+    vec![TopicView {
+        id: "calls".into(),
+        label: "Every call".into(),
+        description: "Each thing asked of this module and how long it took.".into(),
+    }]
+}
+
+/// A module as it is installed now.
+#[derive(Debug, Clone)]
+pub struct InstalledModule {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// The version installed.
+    pub version: String,
+}
+
+/// What is remembered of a module seen, so a new one and a gone one can be pointed out.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Seen {
+    name: String,
+    version: String,
+    #[serde(default)]
+    new: bool,
+    #[serde(default)]
+    missing: bool,
+}
+
+/// Brings what was seen up to date with what is installed. The first time, everything is the starting point.
+/// Says whether anything changed.
+fn notice(seen: &mut BTreeMap<String, Seen>, first: bool, installed: &[InstalledModule]) -> bool {
+    let mut changed = false;
+    for m in installed {
+        let id = m.id.to_ascii_lowercase();
+        match seen.get_mut(&id) {
+            None => {
+                let new = !first;
+                if new {
+                    tracing::info!(target: "modules", module = %id, "a new module was found: its logging is ready in Settings, WittyLog");
+                }
+                seen.insert(id, Seen { name: m.name.clone(), version: m.version.clone(), new, missing: false });
+                changed = true;
+            }
+            Some(s) if s.missing || s.name != m.name || s.version != m.version => {
+                s.new |= s.missing;
+                (s.missing, s.name, s.version) = (false, m.name.clone(), m.version.clone());
+                changed = true;
+            }
+            Some(_) => {}
+        }
+    }
+    for (id, s) in seen.iter_mut() {
+        if !s.missing && !installed.iter().any(|m| m.id.eq_ignore_ascii_case(id)) {
+            s.missing = true;
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// What the log settings page shows.
@@ -245,6 +368,8 @@ pub struct LogChange {
     pub flight: Option<bool>,
     /// Keep the execution trace.
     pub trace: Option<bool>,
+    /// Whether the change comes from the server's own computer.
+    pub from_here: bool,
 }
 
 /// One line of the log, for the viewer.
@@ -270,6 +395,9 @@ pub struct Entry {
     pub module: Option<String>,
     /// Whether it's an audit record.
     pub audit: bool,
+    /// A known failure in plain words, on warnings and errors.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub explain: Option<wms_log::explain::Explanation>,
 }
 
 /// One detail of an entry.
@@ -315,6 +443,8 @@ pub struct EntriesPage {
     pub health: HealthView,
     /// The newest number in memory, to ask `after` with next time.
     pub newest: u64,
+    /// Whether more lines matched than were returned.
+    pub more: bool,
 }
 
 /// What a bundle is asked to hold.
@@ -487,7 +617,7 @@ impl Diag {
     }
 
     /// What the log settings page shows. `can_open` says whether the request came from the server's own computer.
-    pub async fn logs(&self, can_open: bool) -> Result<LogView, Error> {
+    pub async fn logs(&self, can_open: bool, installed: Option<&[InstalledModule]>) -> Result<LogView, Error> {
         let saved = self.load().await?;
         let setup = &self.inner().setup;
         let logger = &setup.logger;
@@ -495,28 +625,35 @@ impl Diag {
         let mut files = self.files().await;
         files.sort_by(|a, b| b.name.cmp(&a.name));
         let activity = logger.module_activity();
+        let seen = self.seen_modules(installed).await?;
+        let blank = |id: &str| ModuleView {
+            id: id.to_owned(),
+            level: None,
+            topics: Vec::new(),
+            lines: 0,
+            warnings: 0,
+            errors: 0,
+            name: id.to_owned(),
+            version: String::new(),
+            new: false,
+            missing: false,
+            offers: Vec::new(),
+        };
         let mut modules: BTreeMap<String, ModuleView> = BTreeMap::new();
         for (id, m) in Self::modules_of(&saved) {
-            let view = ModuleView {
-                id: id.clone(),
-                level: m.level.map(|l| l.name().to_owned()),
-                topics: m.topics,
-                lines: 0,
-                warnings: 0,
-                errors: 0,
-            };
+            let view = ModuleView { level: m.level.map(|l| l.name().to_owned()), topics: m.topics, ..blank(&id) };
             modules.insert(id, view);
         }
         for (id, a) in activity {
-            let m = modules.entry(id.clone()).or_insert_with(|| ModuleView {
-                id,
-                level: None,
-                topics: Vec::new(),
-                lines: 0,
-                warnings: 0,
-                errors: 0,
-            });
+            let m = modules.entry(id.clone()).or_insert_with(|| blank(&id));
             (m.lines, m.warnings, m.errors) = (a.lines, a.warnings, a.errors);
+        }
+        for (id, s) in seen {
+            let m = modules.entry(id.clone()).or_insert_with(|| blank(&id));
+            (m.name, m.version, m.new, m.missing) = (s.name, s.version, s.new, s.missing);
+            if !s.missing {
+                m.offers = offered();
+            }
         }
         Ok(LogView {
             dir: self.log_dir().display().to_string(),
@@ -535,6 +672,34 @@ impl Diag {
             trace: logger.trace().on(),
             kinds: query::SESSION_KINDS,
         })
+    }
+
+    /// What was seen of modules, brought up to date with what is installed now and kept. `None`: modules aren't
+    /// running, so nothing is said to have gone.
+    async fn seen_modules(&self, installed: Option<&[InstalledModule]>) -> Result<BTreeMap<String, Seen>, Error> {
+        let text: Option<String> = self
+            .inner()
+            .setup
+            .db
+            .read(|c| {
+                let mut q = c.prepare("SELECT value FROM log_settings WHERE key = 'logModulesState'")?;
+                let found = q.query_map([], |r| r.get(0))?.next().transpose()?;
+                Ok::<_, Error>(found)
+            })
+            .await?;
+        let first = text.is_none();
+        let mut seen: BTreeMap<String, Seen> = text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        if let Some(installed) = installed
+            && (notice(&mut seen, first, installed) || first)
+        {
+            self.keep_seen(&seen).await?;
+        }
+        Ok(seen)
+    }
+
+    async fn keep_seen(&self, seen: &BTreeMap<String, Seen>) -> Result<(), Error> {
+        let text = serde_json::to_string(seen).map_err(|e| Error::System(e.to_string()))?;
+        self.store(vec![("logModulesState", Some(text))]).await
     }
 
     async fn files(&self) -> Vec<FileInfo> {
@@ -572,6 +737,15 @@ impl Diag {
             Some("") => Some((setup.log_dir.clone(), None)),
             Some(d) => {
                 let path = PathBuf::from(d);
+                // From another device, a folder on another computer is refused: the server would write files there.
+                let elsewhere = d.replace('\\', "/");
+                let elsewhere = elsewhere.starts_with("//") || elsewhere.starts_with("/??/");
+                if elsewhere && !c.from_here && !setup.allow_network_paths && path != self.log_dir() {
+                    return Err(Error::invalid(
+                        "/dir",
+                        "A folder on another computer can only be chosen on the server itself.",
+                    ));
+                }
                 if !path.is_absolute() {
                     return Err(Error::invalid("/dir", "The log folder must be a full path."));
                 }
@@ -651,7 +825,10 @@ impl Diag {
             rows.push(("logModules", Some(text)));
         }
         if c.modules_seen {
-            rows.push(("logModulesSeen", Some("1".into())));
+            let mut seen = self.seen_modules(None).await?;
+            seen.values_mut().for_each(|s| s.new = false);
+            let text = serde_json::to_string(&seen).map_err(|e| Error::System(e.to_string()))?;
+            rows.push(("logModulesState", Some(text)));
         }
         if let Some((path, kept)) = dir {
             setup
@@ -691,6 +868,10 @@ impl Diag {
             None => None,
         };
         let session = a.session.as_deref().map(|s| plain("/session", s)).transpose()?;
+        let asked_limit = match a.limit {
+            Some(n) if n > 0 => (n as usize).min(query::MAX_LIMIT - 1),
+            _ => query::DEFAULT_LIMIT,
+        };
         let q = query::Query {
             min_level,
             cats: a.cat.iter().map(|c| level::normalize_category(c).to_owned()).collect(),
@@ -699,10 +880,11 @@ impl Diag {
             text: a.q.clone().filter(|t| !t.is_empty()),
             before,
             after_seq: a.after,
-            limit: a.limit.map_or(0, |n| n as usize),
+            // One more than asked for, to say whether there were more.
+            limit: asked_limit + 1,
             session: session.clone(),
         };
-        let records = if a.history || session.is_some() {
+        let mut records = if a.history || session.is_some() {
             let _turn = self.inner().search.try_acquire().map_err(|_| Error::Busy)?;
             setup.logger.flush();
             let dir = self.log_dir();
@@ -711,7 +893,12 @@ impl Diag {
             q.run(&setup.logger.recent())
         };
         let newest = setup.logger.recent().last().map_or(0, |r| r.seq);
-        Ok(EntriesPage { entries: records.iter().map(entry).collect(), health: health(setup.logger.health()), newest })
+        let more = records.len() > asked_limit;
+        if more {
+            records.remove(0);
+        }
+        let health = health(setup.logger.health());
+        Ok(EntriesPage { entries: records.iter().map(entry).collect(), health, newest, more })
     }
 
     /// A log file's lines, with secrets taken out, for sending a piece at a time. `None` when there's no such file.
@@ -945,5 +1132,30 @@ fn entry(r: &Record) -> Entry {
         session: r.session.clone(),
         module: r.module.clone(),
         audit: r.audit,
+        explain: (r.level >= Level::Warn).then(|| wms_log::explain::explain(r)).flatten(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn installed(id: &str, version: &str) -> InstalledModule {
+        InstalledModule { id: id.into(), name: id.into(), version: version.into() }
+    }
+
+    #[test]
+    fn new_gone_and_returned_modules_are_noticed() {
+        let mut seen = BTreeMap::new();
+        notice(&mut seen, true, &[installed("one", "1")]);
+        assert!(!seen["one"].new, "the first time is the starting point");
+        assert!(notice(&mut seen, false, &[installed("one", "1"), installed("two", "1")]));
+        assert!(seen["two"].new && !seen["one"].new);
+        assert!(notice(&mut seen, false, &[installed("one", "2")]));
+        assert!(seen["two"].missing && seen["one"].version == "2");
+        seen.values_mut().for_each(|s| s.new = false);
+        assert!(notice(&mut seen, false, &[installed("one", "2"), installed("two", "1")]));
+        assert!(seen["two"].new && !seen["two"].missing);
+        assert!(!notice(&mut seen, false, &[installed("one", "2"), installed("two", "1")]));
     }
 }

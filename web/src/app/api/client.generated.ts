@@ -624,6 +624,16 @@ export interface LogHealth {
   /** Lines lost because the queue was full. */
   dropped: number
   waiting: number
+  /** Lines that could not be written. */
+  lost: number
+  /** Lines left out while the disk was nearly full. */
+  quieted: number
+  /** The disk is nearly full: only warnings and errors are written. */
+  lowDisk: boolean
+  /** The most bytes of log files kept. */
+  maxSize: number
+  /** The most days of log files kept. */
+  keepDays: number
 }
 
 /** One log file. */
@@ -642,6 +652,22 @@ export interface LogModule {
   lines: number
   warnings: number
   errors: number
+  name: string
+  /** Empty for one that is not installed. */
+  version: string
+  /** Appeared since an administrator last looked. */
+  new: boolean
+  /** Was installed once and is not now. */
+  missing: boolean
+  /** The advanced options it has; topics says which are on. */
+  offers: LogTopic[]
+}
+
+/** A kind of detail that can be turned on without making the rest of a module detailed. */
+export interface LogTopic {
+  id: string
+  label: string
+  description: string
 }
 
 /** A kind of work whose lines can be followed from start to end. */
@@ -742,6 +768,15 @@ export interface LogEntry {
   session?: string
   module?: string
   audit: boolean
+  explain?: LogExplanation
+}
+
+/** A known failure in plain words, on warnings and errors. */
+export interface LogExplanation {
+  id: string
+  title: string
+  what: string
+  fix: string
 }
 
 /** What a search of the log found. */
@@ -750,6 +785,8 @@ export interface LogPage {
   health: LogHealth
   /** The newest number in memory, to ask after with next time. */
   newest: number
+  /** More lines matched than were returned. */
+  more: boolean
 }
 
 /** One file in a support bundle. */
@@ -772,6 +809,18 @@ export interface BundlePreview {
   sanitized: boolean
   replaced: BundleReplaced[]
   leftOut: number
+  /** A few lines as they will read. */
+  sample: string[]
+  /** A few lines before and after sanitizing. */
+  changed: BundleChanged[]
+  /** How many lines the counts come from. */
+  scanned: number
+}
+
+/** A line that sanitizing changes. */
+export interface BundleChanged {
+  before: string
+  after: string
 }
 
 /** One thing that went wrong in an app. */

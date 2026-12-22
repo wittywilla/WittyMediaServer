@@ -2321,6 +2321,19 @@ pub struct LogHealth {
     pub dropped: i64,
     /// `waiting`
     pub waiting: i32,
+    /// Lines that could not be written.
+    pub lost: i64,
+    /// Lines left out while the disk was nearly full.
+    pub quieted: i64,
+    /// The disk is nearly full: only warnings and errors are written.
+    #[serde(rename = "lowDisk")]
+    pub low_disk: bool,
+    /// The most bytes of log files kept.
+    #[serde(rename = "maxSize")]
+    pub max_size: i64,
+    /// The most days of log files kept.
+    #[serde(rename = "keepDays")]
+    pub keep_days: i32,
 }
 
 impl Validate for LogHealth {
@@ -2362,9 +2375,44 @@ pub struct LogModule {
     pub warnings: i64,
     /// `errors`
     pub errors: i64,
+    /// `name`
+    pub name: String,
+    /// Empty for one that is not installed.
+    pub version: String,
+    /// Appeared since an administrator last looked.
+    pub new: bool,
+    /// Was installed once and is not now.
+    pub missing: bool,
+    /// The advanced options it has; topics says which are on.
+    pub offers: Vec<LogTopic>,
 }
 
 impl Validate for LogModule {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.offers;
+        {
+            let at = &format!("{at}/offers");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// A kind of detail that can be turned on without making the rest of a module detailed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogTopic {
+    /// `id`
+    pub id: String,
+    /// `label`
+    pub label: String,
+    /// `description`
+    pub description: String,
+}
+
+impl Validate for LogTopic {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -2663,6 +2711,9 @@ pub struct LogEntry {
     pub module: Option<String>,
     /// `audit`
     pub audit: bool,
+    /// `explain`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explain: Option<LogExplanation>,
 }
 
 impl Validate for LogEntry {
@@ -2675,6 +2726,28 @@ impl Validate for LogEntry {
             }
         }
 
+        if let Some(v) = &self.explain {
+            v.validate(&format!("{at}/explain"))?;
+        }
+        Ok(())
+    }
+}
+
+/// A known failure in plain words, on warnings and errors.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogExplanation {
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// `what`
+    pub what: String,
+    /// `fix`
+    pub fix: String,
+}
+
+impl Validate for LogExplanation {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }
@@ -2688,6 +2761,8 @@ pub struct LogPage {
     pub health: LogHealth,
     /// The newest number in memory, to ask after with next time.
     pub newest: i64,
+    /// More lines matched than were returned.
+    pub more: bool,
 }
 
 impl Validate for LogPage {
@@ -2753,6 +2828,12 @@ pub struct BundlePreview {
     /// `leftOut`
     #[serde(rename = "leftOut")]
     pub left_out: i32,
+    /// A few lines as they will read.
+    pub sample: Vec<String>,
+    /// A few lines before and after sanitizing.
+    pub changed: Vec<BundleChanged>,
+    /// How many lines the counts come from.
+    pub scanned: i32,
 }
 
 impl Validate for BundlePreview {
@@ -2773,6 +2854,29 @@ impl Validate for BundlePreview {
             }
         }
 
+        let v = &self.changed;
+        {
+            let at = &format!("{at}/changed");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// A line that sanitizing changes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BundleChanged {
+    /// `before`
+    pub before: String,
+    /// `after`
+    pub after: String,
+}
+
+impl Validate for BundleChanged {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
 }

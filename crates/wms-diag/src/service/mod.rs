@@ -21,8 +21,8 @@ use wms_log::{Logger, client_errors::ClientErrors};
 
 pub use logs::{
     Attr, BundleAsked, BundlePreview, ClientEvent, ClientReport, CrashPart, EntriesAsked, EntriesPage, Entry, FileInfo,
-    FolderSpace, HealthView, KindCount, LevelView, LogChange, LogView, ModuleChange, ModuleView, PartView, Replaced,
-    Summary,
+    FolderSpace, HealthView, InstalledModule, KindCount, LevelView, LogChange, LogView, ModuleChange, ModuleView,
+    PartView, Replaced, Summary,
 };
 pub use stats::{Catalog, DriveReport, HistoryView, MetricsWatch, RANGES, Section, SeriesView, StreamSlot};
 pub use system::{SystemFacts, home_urls};
@@ -96,6 +96,8 @@ pub struct Setup {
     pub probe_hardware: bool,
     /// Whether this is a roomy machine, for the execution trace's default.
     pub roomy: bool,
+    /// Whether the log folder may be on another computer when chosen from another device.
+    pub allow_network_paths: bool,
 }
 
 impl std::fmt::Debug for Diag {
@@ -128,6 +130,7 @@ impl Diag {
     /// `--log` flag fixed stay as they are. What was wrong with a saved setting is logged, and the rest still applies.
     pub async fn start(setup: Setup) -> Result<Diag, Error> {
         setup.db.steps("diag", STEPS).await?;
+        setup.logger.set_free_space(|p| crate::machine::info::disk_usage(p).ok().map(|d| d.free));
         let stats = stats::Stats::new(setup.data_dir.join("statistics.json"));
         let inner = Inner {
             setup,

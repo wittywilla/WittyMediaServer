@@ -174,14 +174,14 @@ impl Shared {
     }
 
     /// The level a record of this area and module must reach to be written.
-    fn threshold(&self, cat: &str, module: Option<&str>, topic: bool) -> Level {
+    fn threshold(&self, cat: &str, module: Option<&str>, topic: Option<&str>) -> Level {
         let t = self.table.read().unwrap_or_else(PoisonError::into_inner);
         let mut level = t.by.get(cat).copied().unwrap_or(Level::Info);
         if let Some(m) = module.and_then(|m| t.modules.get(&m.to_ascii_lowercase())) {
             if let Some(l) = m.level {
                 level = l;
             }
-            if topic && !m.topics.is_empty() {
+            if topic.is_some_and(|t| m.topics.iter().any(|on| on == t)) {
                 level = Level::Debug;
             }
         }
@@ -203,8 +203,9 @@ impl Shared {
         level >= own.min(floor) || (level >= t.min.min(floor) && (!t.modules.is_empty() || !is_category(meta.target())))
     }
 
-    fn handle(&self, mut rec: Record, topic: bool) {
+    fn handle(&self, mut rec: Record) {
         let always = rec.audit || rec.level == Level::Crash;
+        let topic = rec.attrs.iter().find(|(k, _)| k == "topic").map(|(_, v)| v.as_str());
         let written = always || rec.level >= self.threshold(&rec.cat, rec.module.as_deref(), topic);
         let flight = self.flight_on.load(Ordering::Relaxed);
         if !(written || flight && self.flight_room()) {
@@ -224,7 +225,9 @@ impl Shared {
         if self.console.load(Ordering::Relaxed) {
             let _ = writeln!(std::io::stderr().lock(), "{}", rec.to_console());
         }
-        if let Some(w) = &self.writer {
+        if let Some(w) = &self.writer
+            && !w.quiet(always || rec.level >= Level::Warn)
+        {
             w.send(day_of(rec.time), line);
         }
         rec.seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
@@ -311,7 +314,6 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for HubLayer {
         let cat = take("cat").or_else(|| is_category(meta.target()).then(|| meta.target().to_string()));
         let session = take("session");
         let module = take("module");
-        let topic = c.attrs.iter().any(|(k, _)| k == "topic");
         let rec = Record {
             time: Timestamp::now(),
             level,
@@ -323,7 +325,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for HubLayer {
             audit: c.audit,
             seq: 0,
         };
-        self.shared.handle(rec, topic);
+        self.shared.handle(rec);
     }
 
     fn on_enter(&self, id: &tracing::span::Id, ctx: Context<'_, S>) {
@@ -483,7 +485,7 @@ impl Logger {
                     "recording everything has finished: logging is back to its usual settings",
                 );
                 r.audit = false;
-                me.shared.handle(r, false);
+                me.shared.handle(r);
             }
         });
         Some(until)
@@ -556,7 +558,7 @@ impl Logger {
 
     /// Whether a record of this area and level would be written, by the levels as they are now.
     pub fn accepts(&self, cat: &str, level: Level) -> bool {
-        level >= self.shared.threshold(cat, None, false)
+        level >= self.shared.threshold(cat, None, None)
     }
 
     /// Moves the log files to another folder, live. The folder must be usable; if it isn't, nothing changes.
@@ -572,6 +574,13 @@ impl Logger {
         self.shared.writer.as_ref().map(|w| w.health.lock().unwrap_or_else(PoisonError::into_inner).dir.clone())
     }
 
+    /// Gives the logger a way to ask how full the disk is. Only the first one is kept.
+    pub fn set_free_space(&self, free: crate::writer::FreeSpace) {
+        if let Some(w) = &self.shared.writer {
+            let _ = w.free.set(free);
+        }
+    }
+
     /// Whether the log folder can be used.
     pub fn health(&self) -> Health {
         self.shared
@@ -583,7 +592,7 @@ impl Logger {
 
     /// Writes a record straight in, whatever the levels say about its area (it still honours audit and crash).
     pub fn emit(&self, rec: Record) {
-        self.shared.handle(rec, false);
+        self.shared.handle(rec);
     }
 
     /// Writes an audit record, which no level silences. Use it for what an owner may later need to prove happened and
@@ -592,7 +601,7 @@ impl Logger {
         let mut r = Record::new(Level::Info, DEFAULT_CATEGORY, msg);
         r.audit = true;
         r.attrs = attrs.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect();
-        self.shared.handle(r, false);
+        self.shared.handle(r);
     }
 
     /// Waits until everything said so far is in the file.

@@ -74,6 +74,24 @@ async fn log_settings_apply_at_once_and_are_kept() {
 }
 
 #[tokio::test]
+async fn the_viewer_is_told_of_more_lines_and_what_a_failure_means() {
+    let server = Server::start_diag().await;
+    let (owner, ..) = people(&server).await;
+    for n in 0..3 {
+        tracing::warn!(target: "server", n, "viewer-more: No space left on device");
+    }
+    let asked = SearchLogEntriesQuery { q: Some("viewer-more".into()), limit: Some(2), ..Default::default() };
+    let page = owner.search_log_entries(&asked).await.unwrap();
+    assert_eq!(page.entries.len(), 2);
+    assert!(page.more);
+    assert_eq!(page.entries[0].explain.as_ref().unwrap().id, "disk-full");
+    assert!(page.health.max_size > 0 && page.health.keep_days > 0);
+    // Following a session that has written nothing since stays quiet, and doesn't go to the files.
+    let asked = SearchLogEntriesQuery { session: Some("game-none".into()), after: Some(0), ..Default::default() };
+    assert!(owner.search_log_entries(&asked).await.unwrap().entries.is_empty());
+}
+
+#[tokio::test]
 async fn entries_summary_and_bundle_are_for_admins() {
     let server = Server::start_diag().await;
     let (owner, bea, a, b) = people(&server).await;

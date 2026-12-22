@@ -59,6 +59,7 @@ wms-midi = { path = "crates/wms-midi" }
 wms-pictures = { path = "crates/wms-pictures" }
 wms-play = { path = "crates/wms-play" }
 wms-library = { path = "crates/wms-library" }
+wms-lyrics = { path = "crates/wms-lyrics" }
 wms-web = { path = "crates/wms-web" }
 
 # The Witty generator. Pinned to a commit: a new one may write different code.
@@ -74,6 +75,10 @@ data-encoding = "2"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 # Decodes the legacy codepages old subtitle and playlist files are written in (Windows-125x, ISO-8859-x, KOI8, Shift_JIS, EUC, GBK, Big5)
 encoding_rs = "0.8"
+# Guesses the codepage of old lyrics files (Firefox's detector)
+chardetng = "1"
+# Reads ID3v2 tags, for the timed lyrics FFmpeg doesn't pass on
+id3 = { version = "1", default-features = false }
 rpassword = "7"
 clap = { version = "4", features = ["derive", "env"] }
 flate2 = { version = "1", features = ["zlib-rs"] }  # zlib-rs: the fastest deflate, in Rust

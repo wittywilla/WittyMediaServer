@@ -57,7 +57,9 @@ fn engine(t: &Tools, dir: &Path, most: usize, idle: Duration) -> Engine {
 
 fn start(e: &Engine, id: &str, origin: Origin) -> oneshot::Receiver<End> {
     let (tx, rx) = oneshot::channel();
-    let on_end = Box::new(move |why| drop(tx.send(why)));
+    let on_end = Box::new(move |why| {
+        let _ = tx.send(why);
+    });
     let shape = Shape::default();
     assert!(e.start(Start { id: id.into(), origin, window: 600.0, shape, low_power: true, on_end }));
     rx
@@ -297,7 +299,10 @@ async fn a_recording_is_what_came() {
 }
 
 /// A small web server: each path's answer, as it is now.
-async fn site(files: Arc<Mutex<Vec<(String, Vec<u8>)>>>) -> String {
+/// The files of a site, by path.
+type Files = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
+
+async fn site(files: Files) -> String {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = format!("http://{}", l.local_addr().unwrap());
     tokio::spawn(async move {

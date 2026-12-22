@@ -795,18 +795,18 @@ impl<T: Transport> Client<T> {
     }
 
     /// Put the original of a converted file back.
-    pub async fn undo_conversion(&self, file_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::POST, path(&["libtranscode", "files", file_id, "undo"])?, None::<&()>).await
+    pub async fn undo_conversion(&self, file_id: &str) -> Result<ConversionParts, Error> {
+        self.send(Method::POST, path(&["libtranscode", "files", file_id, "undo"])?, None::<&()>).await
     }
 
     /// Use the converted copy in place of the original it lies beside.
-    pub async fn use_converted_copy(&self, file_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::POST, path(&["libtranscode", "files", file_id, "use-copy"])?, None::<&()>).await
+    pub async fn use_converted_copy(&self, file_id: &str) -> Result<ConversionParts, Error> {
+        self.send(Method::POST, path(&["libtranscode", "files", file_id, "use-copy"])?, None::<&()>).await
     }
 
     /// Delete the original a conversion kept, or the copy that waits beside its original.
-    pub async fn delete_conversion_leftover(&self, file_id: &str) -> Result<(), Error> {
-        self.send_empty(Method::DELETE, path(&["libtranscode", "files", file_id, "leftover"])?, None::<&()>).await
+    pub async fn delete_conversion_leftover(&self, file_id: &str) -> Result<ConversionParts, Error> {
+        self.send(Method::DELETE, path(&["libtranscode", "files", file_id, "leftover"])?, None::<&()>).await
     }
 
     /// Whether streaming listings are on, for which region, and which services list titles here.
@@ -1863,7 +1863,7 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::POST, path(&["tasks", task_id, "cancel"])?, None::<&()>).await
     }
 
-    /// Pause a task, where it next waits for something. 409 when it can't be paused.
+    /// Pause a task, where it next can. A scan stops at its next file, and a conversion where it is, with every file as it was. 409 when it can't be paused.
     pub async fn pause_task(&self, task_id: &str) -> Result<Task, Error> {
         self.send(Method::POST, path(&["tasks", task_id, "pause"])?, None::<&()>).await
     }

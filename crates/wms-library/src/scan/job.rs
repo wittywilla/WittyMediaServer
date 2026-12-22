@@ -9,11 +9,11 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
-use wms_core::{Change, Core, TaskSpec, Unfinished};
+use wms_core::{Change, Core, Pauses, TaskSpec, Unfinished};
 use wms_media::Budget;
 use wms_scan::names::LibraryKind as Kind;
 use wms_scan::names::{RuleSet, ScanProfile};
@@ -145,6 +145,23 @@ impl Control {
 pub(crate) struct Handle {
     pub(crate) ctl: Control,
     status: Mutex<Status>,
+    /// Its line in the list of tasks, once it has one.
+    task: OnceLock<wms_core::Progress>,
+}
+
+impl Handle {
+    /// Holds the scan at its next file or folder, or lets it go on.
+    fn hold(&self, paused: bool) {
+        self.ctl.paused.store(paused, Ordering::SeqCst);
+        self.ctl.notify.notify_waiters();
+    }
+
+    /// The list of tasks says how it is, whichever way it was paused.
+    fn tell_paused(&self, paused: bool) {
+        if let Some(task) = self.task.get() {
+            task.tell_paused(paused);
+        }
+    }
 }
 
 pub(crate) struct Inner {
@@ -155,7 +172,6 @@ pub(crate) struct Inner {
     runs: Mutex<HashMap<i64, Arc<Handle>>>,
     last: Mutex<HashMap<i64, Status>>,
     stopping: AtomicBool,
-    recovered: Mutex<HashSet<i64>>,
 }
 
 impl Inner {
@@ -201,7 +217,6 @@ impl Scanner {
                 runs: Mutex::new(HashMap::new()),
                 last: Mutex::new(HashMap::new()),
                 stopping: AtomicBool::new(false),
-                recovered: Mutex::new(HashSet::new()),
             }),
         }
     }
@@ -279,6 +294,7 @@ impl Scanner {
                 problems: vec![],
                 result: None,
             }),
+            task: OnceLock::new(),
         });
         {
             let mut runs = lock(&inner.runs);
@@ -302,8 +318,10 @@ impl Scanner {
         // The list of tasks has every scan, whatever started it. The key is the run's own, so that a scan started right
         // after another ended never waits for that one's task to be put away.
         let full = run.mode == ScanMode::Full;
+        let held = Arc::clone(&handle);
         let spec = TaskSpec {
             key: Some(run.token.to_string()),
+            pauses: Some(Pauses::new(move |pause| held.hold(pause))),
             admin_only: false,
             by,
             library: Some((library, lib.name.clone())),
@@ -313,7 +331,8 @@ impl Scanner {
         let mut runner = Runner::new(Arc::clone(inner), handle, lib, kind, run);
         runner.scope = scope.filter(|_| module.is_none());
         runner.module = module;
-        let work = move |task| {
+        let work = move |task: wms_core::Progress| {
+            let _ = runner.handle.task.set(task.clone());
             runner.task = Some(task);
             Box::pin(runner.go())
         };
@@ -334,16 +353,16 @@ impl Scanner {
     /// is no scan.
     pub fn pause(&self, library: i64) -> bool {
         let Some(h) = self.handle(library) else { return false };
-        h.ctl.paused.store(true, Ordering::SeqCst);
-        h.ctl.notify.notify_waiters();
+        h.hold(true);
+        h.tell_paused(true);
         true
     }
 
     /// Carries on a paused scan.
     pub fn resume(&self, library: i64) -> bool {
         let Some(h) = self.handle(library) else { return false };
-        h.ctl.paused.store(false, Ordering::SeqCst);
-        h.ctl.notify.notify_waiters();
+        h.hold(false);
+        h.tell_paused(false);
         true
     }
 
@@ -608,6 +627,7 @@ impl Runner {
     /// A point where the scan may be paused, cancelled or told to wait for people being served. Called at every file or
     /// folder.
     pub(crate) async fn point(&mut self) -> R<()> {
+        let mut held = false;
         loop {
             let handle = Arc::clone(&self.handle);
             let n = handle.ctl.notify.notified();
@@ -616,12 +636,17 @@ impl Runner {
                 return Err(s.into());
             }
             if !handle.ctl.paused.load(Ordering::SeqCst) {
+                if held {
+                    handle.tell_paused(false);
+                }
                 break;
             }
+            held = true;
             // Paused: another library may have the disk meanwhile (LIB-009).
             self.permit = None;
             lock(&handle.status).state = State::Paused;
             self.report_paused();
+            handle.tell_paused(true);
             handle.ctl.waiting.fetch_add(1, Ordering::SeqCst);
             n.await;
             handle.ctl.waiting.fetch_sub(1, Ordering::SeqCst);
@@ -868,7 +893,6 @@ impl Runner {
         self.point().await?;
         let started = Instant::now();
         let _ = started;
-        Box::pin(self.recover_conversions()).await?;
         let library = self.library;
         let opts = self.read(move |c| store::options(c, library)).await?;
         self.rules = store::rule_set(&opts, &self.roots);
@@ -911,21 +935,6 @@ impl Runner {
         let msg = result_words(self.done, self.failed + self.problems_count(), took);
         lock(&self.handle.status).result = Some(msg);
         Ok(())
-    }
-
-    /// Finishes conversions a crash left half done, before the first scan after the server starts (LIB2-119).
-    async fn recover_conversions(&mut self) -> R<()> {
-        let Some(engine) = self.inner.cfg.convert.clone() else { return Ok(()) };
-        if !lock(&self.inner.recovered).insert(self.library) {
-            return Ok(());
-        }
-        let roots = self.roots.clone();
-        self.blocking(move || {
-            for root in roots {
-                let _ = engine.recover(&root);
-            }
-        })
-        .await
     }
 
     /// What to walk: each library folder, or the parts of them a scope names, each with the library folder it is in

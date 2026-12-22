@@ -226,38 +226,57 @@ paths:
       operationId: undoConversion
       tags: [conversions]
       summary: 'Put the original of a converted file back.'
-      description: 'With the other parts of a split film. 409, with the reason, while it is played or when the original isn''t there. Automatic conversion leaves the file alone from then on.'
+      description: 'With the other parts of a split film: all of them go back, or none does. 409, with the reason, while one is played or when an original isn''t there. Automatic conversion leaves the files alone from then on.'
       x-witty-auth: admin
       parameters:
         - { name: fileId, in: path, required: true, schema: { type: string } }
       responses:
-        '204': { description: It is back. }
+        '200':
+          description: 'It is back: the file, or every part of the split film it belongs to.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversionParts' }
         default: { $ref: '#/components/responses/Problem' }
   /libtranscode/files/{fileId}/use-copy:
     post:
       operationId: useConvertedCopy
       tags: [conversions]
       summary: 'Use the converted copy in place of the original it lies beside.'
-      description: 'The original is kept, so this can be undone.'
+      description: 'With the other parts of a split film: all of them or none. The originals are kept, so this can be undone. 409, with the reason, while one is played or when a copy isn''t there.'
       x-witty-auth: admin
       parameters:
         - { name: fileId, in: path, required: true, schema: { type: string } }
       responses:
-        '204': { description: The copy is the library's file now. }
+        '200':
+          description: 'The copy is the library''s file now: the file, or every part of the split film it belongs to.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversionParts' }
         default: { $ref: '#/components/responses/Problem' }
   /libtranscode/files/{fileId}/leftover:
     delete:
       operationId: deleteConversionLeftover
       tags: [conversions]
       summary: 'Delete the original a conversion kept, or the copy that waits beside its original.'
+      description: 'With those of the other parts of a split film: all of it goes, or nothing. 409, with the reason, while one is played or when there is nothing.'
       x-witty-auth: admin
       parameters:
         - { name: fileId, in: path, required: true, schema: { type: string } }
       responses:
-        '204': { description: Deleted. }
+        '200':
+          description: 'Deleted: of the file, or of every part of the split film it belongs to.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversionParts' }
         default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
+    ConversionParts:
+      type: object
+      description: 'What it was done to: every part of a title is dealt with together.'
+      required: [files]
+      properties:
+        files: { type: array, items: { $ref: '#/components/schemas/ConversionFile' }, description: 'One, or the parts of a split film in order, as they are now.' }
     ConversionCodec:
       type: string
       enum: [keep, h264, hevc, av1]

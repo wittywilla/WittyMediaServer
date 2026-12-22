@@ -836,7 +836,8 @@ async fn a_scan_is_a_task_that_is_cancelled_and_started_again() {
     assert_eq!(owner.get_task(&scan.id).await.unwrap().detail.as_deref(), Some("Waiting for its turn"));
     // Where the owner lets everyone see tasks, someone who may open the library sees that it is scanned, not who asked
     // for it, and may not touch it.
-    server.set_setting("activityViewers", "everyone").await;
+    let everyone = SettingsChange { activity_viewers: Some(ActivityViewers::Everyone), ..Default::default() };
+    owner.change_settings(&everyone).await.unwrap();
     let seen = running_scan(&kid).await.expect("the library is theirs to see");
     assert_eq!((seen.id.as_str(), seen.by, seen.detail), (scan.id.as_str(), None, None));
     assert_eq!(code(kid.cancel_task(&scan.id).await), "forbidden");
@@ -859,6 +860,8 @@ async fn a_scan_is_a_task_that_is_cancelled_and_started_again() {
     drop(held);
     in_state(&owner, &library, ScanState::Paused).await;
     assert_eq!(owner.get_task(&again.id).await.unwrap().detail.as_deref(), Some("Paused"));
+    let paused = owner.get_task(&again.id).await.unwrap();
+    assert_eq!((paused.state, paused.can_pause), (TaskState::Paused, true), "the task says so, whichever way it was");
     owner.resume_scan(&library).await.unwrap();
     let done = task_ended(&owner, &again.id).await;
     assert_eq!((done.state, done.unit.as_deref(), done.can_retry), (TaskState::Done, Some("files"), false));
@@ -879,6 +882,42 @@ async fn a_scan_is_a_task_that_is_cancelled_and_started_again() {
 
     assert_eq!(code(owner.retry_task("9999").await), "not_found");
     assert_eq!(code(owner.cancel_task("9999").await), "not_found");
+}
+
+/// Pausing a scan's task is pausing the scan.
+#[tokio::test]
+async fn a_scan_is_paused_and_goes_on_from_its_task() {
+    let server = Server::start_scanning().await;
+    let owner = server.sign_in("owner").await;
+    let folder = tempfile::tempdir().unwrap();
+    let library = films(&server, &owner, &folder.path().join("films")).await;
+    let held = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: Some(ScanMode::Full) }).await.unwrap();
+    let scan = running_scan(&owner).await.expect("the scan is a task");
+    assert!(scan.can_pause);
+    assert_eq!(code(owner.resume_task(&scan.id).await), "conflict", "it isn't paused");
+    assert_eq!(owner.pause_task(&scan.id).await.unwrap().state, TaskState::Paused);
+    drop(held);
+    in_state(&owner, &library, ScanState::Paused).await;
+    let paused = owner.get_task(&scan.id).await.unwrap();
+    assert_eq!((paused.state, paused.detail.as_deref()), (TaskState::Paused, Some("Paused")));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(owner.get_task(&scan.id).await.unwrap(), paused, "nothing is done meanwhile");
+    assert_eq!(owner.resume_task(&scan.id).await.unwrap().state, TaskState::Running);
+    let done = task_ended(&owner, &scan.id).await;
+    assert_eq!((done.state, done.can_pause), (TaskState::Done, false));
+    assert_eq!(code(owner.pause_task(&scan.id).await), "conflict", "it is over");
+
+    // One that is paused can be stopped.
+    let held = server.app.scanner().hold().await;
+    owner.start_scan(&library, &ScanRequest { mode: None }).await.unwrap();
+    let scan = running_scan(&owner).await.unwrap();
+    owner.pause_task(&scan.id).await.unwrap();
+    drop(held);
+    in_state(&owner, &library, ScanState::Paused).await;
+    owner.cancel_task(&scan.id).await.unwrap();
+    in_state(&owner, &library, ScanState::Idle).await;
+    assert_eq!(task_ended(&owner, &scan.id).await.state, TaskState::Cancelled);
 }
 
 #[tokio::test]

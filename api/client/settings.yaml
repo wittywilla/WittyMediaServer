@@ -130,7 +130,7 @@ components:
       enum: [frame, title, none]
     Settings:
       type: object
-      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, libraryGrouping, playback, metadata]
+      required: [serverName, nameColouring, nameSpans, nameMark, adultsManageKids, signInScreen, profilesAway, parentsPinSet, ratingCountry, saveMetadata, saveWittyinfo, lyricsOnline, noPoster, offlineCacheGb, tmdbKeySet, tvdbKeySet, tvdbPinSet, guideKeySet, updateCheck, hwEncoders, remoteControl, remoteStreaming, syncplayCreate, activityViewers, libraryGrouping, playback, metadata]
       properties:
         serverName: { type: string, description: The name everyone sees. }
         nameColouring:
@@ -160,6 +160,7 @@ components:
         remoteControl: { type: boolean, description: 'Whether this server may play on and steer other devices.' }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        activityViewers: { $ref: '#/components/schemas/ActivityViewers' }
         libraryGrouping: { $ref: '#/components/schemas/LibraryGrouping' }
         playback: { $ref: '#/components/schemas/PlaybackSettings' }
         metadata: { $ref: '#/components/schemas/MetadataSettings' }
@@ -175,6 +176,10 @@ components:
       type: string
       description: 'Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code.'
       enum: [everyone, adults, admins]
+    ActivityViewers:
+      type: string
+      description: 'Who may see what the server is doing: admins, adults (and administrators), or everyone. Only administrators pause, stop or start anything, and see what is for them alone. Anyone else sees the work on libraries they may open, and their own playbacks being converted.'
+      enum: [admins, adults, everyone]
     SettingsChange:
       type: object
       additionalProperties: false
@@ -202,6 +207,7 @@ components:
         remoteControl: { type: boolean }
         remoteStreaming: { $ref: '#/components/schemas/RemoteStreaming' }
         syncplayCreate: { $ref: '#/components/schemas/SyncplayCreate' }
+        activityViewers: { $ref: '#/components/schemas/ActivityViewers' }
         libraryGrouping: { $ref: '#/components/schemas/LibraryGrouping' }
         playback: { $ref: '#/components/schemas/PlaybackSettingsChange' }
         metadata: { $ref: '#/components/schemas/MetadataSettingsChange' }

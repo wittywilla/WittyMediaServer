@@ -15,9 +15,9 @@ use wms_db::rusqlite::{OptionalExtension, params};
 use wms_play::convert::auto::{self, Candidate, Watch};
 use wms_play::convert::engine::{Engine, Hooks, Phase};
 use wms_play::convert::state::Memory;
-use wms_play::convert::{Policy, RunControl, RunRecord, RunState};
+use wms_play::convert::{Policy, RunRecord};
 
-use crate::convert_runs::RunAsk;
+use crate::convert_runs::{RunAsk, cut_off, found_nothing};
 use crate::{Error, Library, now};
 
 /// What the host tells the engine about the world, and what the engine tells back about the library's files.
@@ -164,11 +164,12 @@ impl Library {
     }
 
     /// After a scan ended: converts the library's new files when its rule says to and nothing blocks it. The files are
-    /// watched until they have stopped changing for the settle time; `stop` ends the wait. Answers the run, if there was one.
+    /// watched until they have stopped changing for the settle time; `stop` ends the wait. The run is a quiet task, which
+    /// administrators can follow, pause and stop as any other. Answers the run, if there was one.
     pub async fn auto_convert(
         &self,
         engine: &Arc<Engine>,
-        hooks: &ConvertHooks,
+        hooks: &Arc<ConvertHooks>,
         library: i64,
         save_metadata: bool,
         stop: &AtomicBool,
@@ -234,18 +235,18 @@ impl Library {
             Err(Error::Conflict(_)) => return Ok(None),
             Err(e) => return Err(e),
         };
-        let control = RunControl::new();
-        let asked = control.clone();
-        let run = self
-            .convert_go(engine, hooks, run, control, move |_| {
-                if stop.load(Ordering::SeqCst) {
-                    asked.cancel();
+        let mut started = self.convert_start(engine, hooks, run, None).await?;
+        let run = loop {
+            tokio::select! {
+                ended = &mut started.ended => break ended.map_err(|_| cut_off())?,
+                () = tokio::time::sleep(Duration::from_secs(1)) => {
+                    if stop.load(Ordering::SeqCst) {
+                        started.control.cancel();
+                    }
                 }
-            })
-            .await?;
-        // Scans come round often, and a run with nothing to do would fill the list with no news.
-        if run.state == RunState::Done && run.summary.convert + run.summary.remux == 0 {
-            self.convert_run_forget(run.id).await?;
+            }
+        };
+        if found_nothing(&run) {
             return Ok(None);
         }
         Ok(Some(run))

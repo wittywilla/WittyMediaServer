@@ -2684,6 +2684,11 @@ async fn conversions_when(server: &Server, token: &str, right: impl Fn(&[Value])
     panic!("the tasks never were right: {last:?} {}", logged());
 }
 
+async fn see_tasks(owner: &witty_client_api::Client<support::Wire>, who: ActivityViewers) {
+    let change = SettingsChange { activity_viewers: Some(who), ..Default::default() };
+    assert_eq!(owner.change_settings(&change).await.unwrap().activity_viewers, who);
+}
+
 /// RT4-078: what is converted while it plays is a task, for administrators and the viewer it belongs to.
 #[tokio::test]
 async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_playback() {
@@ -2697,7 +2702,7 @@ async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_p
     // Without this only administrators see tasks.
     let (status, ..) = server.raw("GET", "/api/v2/tasks", Some(viewer.expose()), None).await;
     assert_eq!(status, 403);
-    server.set_setting("activityViewers", "adults").await;
+    see_tasks(&owner, ActivityViewers::Adults).await;
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("made film.mp4");
     make_film(&ffmpeg_path().await, &file, "320x180", "20", &[]);
@@ -2737,6 +2742,11 @@ async fn a_running_conversion_is_a_task_of_its_viewer_and_stopping_it_ends_the_p
     for token in [&viewer, &other] {
         assert_eq!(server.raw("POST", &cancel, Some(token.expose()), None).await.0, 403);
     }
+
+    // The setting is taken back, and with it the viewer's look at their own.
+    see_tasks(&owner, ActivityViewers::Admins).await;
+    assert_eq!(server.raw("GET", "/api/v2/tasks", Some(viewer.expose()), None).await.0, 403);
+    assert_eq!(server.raw("GET", &format!("/api/v2/tasks/{id}"), Some(viewer.expose()), None).await.0, 404);
 
     // An administrator stops it: the playback is over, and so is the task, which leaves no history.
     logged();

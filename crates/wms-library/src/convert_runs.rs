@@ -8,13 +8,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::sync::oneshot;
+use wms_core::{Pauses, TaskSpec, Unfinished};
 use wms_db::rusqlite::{OptionalExtension, Row, params};
 use wms_play::convert::auto;
 use wms_play::convert::engine::{Engine, FileOutcome, Phase, RunRequest, Sample, convertible_kind, left_together};
 use wms_play::convert::policy::Output;
-use wms_play::convert::swap::Record;
+use wms_play::convert::swap::{self, CopyToUse, Record};
 use wms_play::convert::{
-    CONVERTED_INFIX, FileState, Plan, Policy, Rule, RunControl, RunRecord, RunState, Settings, Summary,
+    CONVERTED_INFIX, FileState, Plan, Policy, Rule, RunControl, RunRecord, RunState, Settings, Summary, WORK_FOLDER,
 };
 
 use crate::convert_auto::ConvertHooks;
@@ -91,6 +93,22 @@ pub struct RunNews {
     pub total: usize,
     /// What is happening, in words.
     pub detail: String,
+}
+
+/// A run under way.
+#[derive(Debug)]
+pub struct ConvertStarted {
+    /// Its line in the list of tasks.
+    pub task: wms_core::Task,
+    /// What stops it or holds it still.
+    pub control: RunControl,
+    /// The run as it ended. Nothing when it broke off.
+    pub ended: oneshot::Receiver<RunRecord>,
+}
+
+/// Whether a run went through every file and had nothing to do to any.
+pub(crate) fn found_nothing(run: &RunRecord) -> bool {
+    run.state == RunState::Done && run.summary.convert + run.summary.remux == 0
 }
 
 /// One file of a run.
@@ -233,7 +251,14 @@ fn refuse(e: wms_play::convert::Error) -> Error {
     Error::Conflict(e.to_string())
 }
 
-fn cut_off() -> Error {
+fn core_error(e: wms_core::Error) -> Error {
+    match e {
+        wms_core::Error::NotFound => Error::NotFound,
+        other => Error::Conflict(other.to_string()),
+    }
+}
+
+pub(crate) fn cut_off() -> Error {
     Error::Conflict("It was cut off.".into())
 }
 
@@ -468,6 +493,88 @@ impl Library {
         Ok(run)
     }
 
+    /// Starts a run that was begun, as a task that can be paused, stopped and, when it ends unfinished, done again. A run
+    /// a scan started is a quiet one: nobody is told of it, and it leaves nothing behind when there was nothing to do.
+    pub async fn convert_start(
+        &self,
+        engine: &Arc<Engine>,
+        hooks: &Arc<ConvertHooks>,
+        run: RunRecord,
+        by: Option<i64>,
+    ) -> Result<ConvertStarted, Error> {
+        let (id, dry, auto) = (run.id, run.dry, run.auto);
+        let mut failed = run.clone();
+        let started = self.convert_start_task(engine, hooks, run, by).await;
+        if started.is_err() {
+            // One that never started doesn't stand in the way of the next.
+            failed.state = RunState::Failed;
+            failed.finished_at = Some(now());
+            self.transcode_run_set(&failed).await?;
+        } else {
+            tracing::info!(run = id, dry, auto, "a conversion of a library was started");
+        }
+        started
+    }
+
+    async fn convert_start_task(
+        &self,
+        engine: &Arc<Engine>,
+        hooks: &Arc<ConvertHooks>,
+        run: RunRecord,
+        by: Option<i64>,
+    ) -> Result<ConvertStarted, Error> {
+        let library = self.core.library_for_server(run.library_id).await.map_err(core_error)?;
+        let title = if run.dry {
+            format!("Checking {} for conversion", library.name)
+        } else {
+            format!("Converting {}", library.name)
+        };
+        let control = RunControl::new();
+        let holds = control.clone();
+        let spec = TaskSpec {
+            key: Some(run.id.to_string()),
+            by,
+            library: Some((library.id, library.name)),
+            again: Some(run.id.to_string()),
+            quiet: run.auto,
+            pauses: Some(Pauses::new(move |pause| if pause { holds.pause() } else { holds.resume() })),
+            ..TaskSpec::new("convert-library", title)
+        };
+        let (store, engine, hooks, asked) = (self.clone(), Arc::clone(engine), Arc::clone(hooks), control.clone());
+        let (tell, ended) = oneshot::channel();
+        let work = move |progress: wms_core::Progress| async move {
+            let (heard, told) = (progress.clone(), asked.clone());
+            let news = move |news: RunNews| {
+                if heard.check().is_err() {
+                    told.cancel();
+                }
+                let detail = if told.is_paused() { "Paused" } else { &news.detail };
+                if news.total > 0 {
+                    let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+                    heard.report_work(count(news.done), Some(count(news.total)), "files", detail);
+                } else {
+                    heard.report(None, detail);
+                }
+            };
+            let run = match Box::pin(store.convert_go(&engine, &hooks, run, asked, news)).await {
+                Ok(run) => run,
+                Err(e) => return Err(Unfinished::Failed(e.to_string())),
+            };
+            let (cancelled, did) = (run.state == RunState::Cancelled, run.summary.words(run.dry));
+            // Scans come round often, and a run with nothing to do would fill the lists with no news.
+            if run.auto && found_nothing(&run) {
+                progress.came_to_nothing();
+                if let Err(error) = store.convert_run_forget(run.id).await {
+                    tracing::warn!(%error, "an automatic conversion that had nothing to do couldn't be forgotten");
+                }
+            }
+            let _ = tell.send(run);
+            if cancelled { Err(Unfinished::Cancelled) } else { Ok(did) }
+        };
+        let task = self.core.start_task(spec, work).await.map_err(core_error)?;
+        Ok(ConvertStarted { task, control, ended })
+    }
+
     /// Carries out a run that was begun: each file through the engine, what came of it kept as it comes, and the
     /// library's records following the files that were swapped. `told` hears how far it is about once a second, and may
     /// cancel through the control it was made with.
@@ -578,6 +685,9 @@ impl Library {
         while let Ok((i, o)) = came.try_recv() {
             self.convert_came(hooks, run, &mut files, &mut finished, i, &o).await;
         }
+        // What the last look didn't see yet: the count is kept with the run's task.
+        let done = finished.iter().filter(|f| **f).count();
+        told(RunNews { done, total, detail: String::new() });
         run.summary = report.summary;
         // The files that were left alone before the engine saw them count too.
         for size in refused {
@@ -818,79 +928,210 @@ impl Library {
         if parts.is_empty() { Err(Error::NotFound) } else { Ok(parts) }
     }
 
-    /// Puts the original of a converted file back (LIB2-117), with the other parts of a split film. Automatic conversion
-    /// leaves it alone from then on.
-    pub async fn convert_undo(&self, engine: &Arc<Engine>, hooks: &ConvertHooks, file: i64) -> Result<(), Error> {
-        let parts: Vec<ConvertedFile> =
-            self.convert_parts(file).await?.into_iter().filter(|f| f.kept.is_some()).collect();
-        let Some(first) = parts.first() else {
+    /// Puts the original of a converted file back (LIB2-117), with those of the other parts of a split film: all of them
+    /// or none. Automatic conversion leaves them alone from then on. Gives the files that were put back.
+    pub async fn convert_undo(
+        &self,
+        engine: &Arc<Engine>,
+        hooks: &ConvertHooks,
+        file: i64,
+    ) -> Result<Vec<ConvertedFile>, Error> {
+        let parts = self.convert_parts(file).await?;
+        let Some(run) = parts.iter().find(|f| f.kept.is_some()).map(|f| f.run) else {
             return Err(Error::Conflict("There's no kept original to put back.".into()));
         };
-        let library = self.convert_run(first.run).await?.library_id;
-        let policy = self.convert_rule(library).await?.policy;
-        for mut f in parts {
-            let Some(record) = f.kept.take() else { continue };
-            let (engine, rec) = (Arc::clone(engine), record.clone());
-            tokio::task::spawn_blocking(move || engine.undo(&rec)).await.map_err(|_| cut_off())?.map_err(refuse)?;
+        if parts.iter().any(|f| f.state == FileState::Done && f.kept.is_none()) {
+            return Err(Error::Conflict(
+                "The original of one part isn't kept any more, so all the parts stay as they are.".into(),
+            ));
+        }
+        let policy = self.convert_rule(self.convert_run(run).await?.library_id).await?.policy;
+        let (mut files, records): (Vec<_>, Vec<_>) =
+            parts.into_iter().filter_map(|mut f| f.kept.take().map(|record| (f, record))).unzip();
+        let (engine, recs) = (Arc::clone(engine), records.clone());
+        tokio::task::spawn_blocking(move || engine.undo(&recs)).await.map_err(|_| cut_off())?.map_err(refuse)?;
+        hooks.take_replaced();
+        for (f, record) in files.iter_mut().zip(&records) {
             f.state = FileState::Undone;
             f.message = "The original was put back.".into();
             f.made = None;
             f.size_after = 0;
-            self.convert_file_put(&f).await;
-            hooks.take_replaced();
+            self.convert_file_put(f).await;
             self.convert_follow(&record.made, &record.was).await?;
             if let Some((size, mtime)) = changed_at(&record.was) {
                 self.convert_memo_remember(&record.was, &policy, size, mtime, "undone").await?;
             }
         }
-        Ok(())
+        Ok(files)
     }
 
-    /// Makes the converted copy beside an original the library's file (LIB2-117); the original is kept, so this can be
-    /// undone too.
-    pub async fn convert_use_copy(&self, engine: &Arc<Engine>, hooks: &ConvertHooks, file: i64) -> Result<(), Error> {
-        let mut any = false;
-        for mut f in self.convert_parts(file).await? {
-            let Some(copy) = f.copy().map(Path::to_path_buf) else { continue };
-            any = true;
-            let (engine, original, size) = (Arc::clone(engine), f.path.clone(), f.size_before);
-            let ext = copy.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
-            let record = tokio::task::spawn_blocking(move || engine.use_copy(&original, &copy, &ext, size))
-                .await
-                .map_err(|_| cut_off())?
-                .map_err(refuse)?;
-            hooks.take_replaced();
-            self.convert_follow(&f.path, &record.made).await?;
+    /// Makes the converted copy beside an original the library's file (LIB2-117), with those of the other parts of a split
+    /// film: all of them or none. The originals are kept, so this can be undone too. Gives the files whose copy is used.
+    pub async fn convert_use_copy(
+        &self,
+        engine: &Arc<Engine>,
+        hooks: &ConvertHooks,
+        file: i64,
+    ) -> Result<Vec<ConvertedFile>, Error> {
+        let parts = self.convert_parts(file).await?;
+        let (mut files, copies): (Vec<_>, Vec<_>) = parts
+            .into_iter()
+            .filter_map(|f| {
+                let copy = f.copy()?.to_path_buf();
+                let copy = CopyToUse { original: f.path.clone(), copy, size_before: f.size_before };
+                Some((f, copy))
+            })
+            .unzip();
+        if files.is_empty() {
+            return Err(Error::Conflict("There's no converted copy to use.".into()));
+        }
+        let engine = Arc::clone(engine);
+        let records = tokio::task::spawn_blocking(move || engine.use_copies(&copies))
+            .await
+            .map_err(|_| cut_off())?
+            .map_err(refuse)?;
+        hooks.take_replaced();
+        for (f, record) in files.iter_mut().zip(records) {
             f.made = Some(record.made.clone());
             f.kept = Some(record);
-            self.convert_file_put(&f).await;
+            self.convert_file_put(f).await;
         }
-        if any { Ok(()) } else { Err(Error::Conflict("There's no converted copy to use.".into())) }
+        for f in &files {
+            if let Some(made) = &f.made {
+                self.convert_follow(&f.path, made).await?;
+            }
+        }
+        Ok(files)
     }
 
-    /// Deletes what a conversion left over (LIB2-117): the original it kept, or the copy waiting beside its original.
-    pub async fn convert_delete_leftover(&self, engine: &Arc<Engine>, file: i64) -> Result<(), Error> {
-        let mut any = false;
-        for mut f in self.convert_parts(file).await? {
-            if let Some(record) = f.kept.take() {
-                let engine = Arc::clone(engine);
-                tokio::task::spawn_blocking(move || engine.delete_leftover(&record))
+    /// Deletes what a conversion left over (LIB2-117): the original it kept, or the copy waiting beside its original, with
+    /// those of the other parts of a split film. All of it goes or nothing. Gives the files it was of.
+    pub async fn convert_delete_leftover(&self, engine: &Arc<Engine>, file: i64) -> Result<Vec<ConvertedFile>, Error> {
+        let mut files = self.convert_parts(file).await?;
+        files.retain(ConvertedFile::leftover);
+        if files.is_empty() {
+            return Err(Error::Conflict("There's nothing left over from this conversion.".into()));
+        }
+        let copies: Vec<PathBuf> = files.iter().filter_map(|f| f.copy().map(Path::to_path_buf)).collect();
+        let records: Vec<Record> = files.iter().filter_map(|f| f.kept.clone()).collect();
+        let engine = Arc::clone(engine);
+        tokio::task::spawn_blocking(move || engine.delete_leftovers(&records, &copies))
+            .await
+            .map_err(|_| cut_off())?
+            .map_err(refuse)?;
+        for f in &mut files {
+            if f.kept.take().is_none() {
+                f.made = None;
+            }
+            self.convert_file_put(f).await;
+        }
+        Ok(files)
+    }
+
+    // ------------------------------------------------------------------------------------------ after a crash
+
+    /// At a start, before any conversion: puts right what the server left half done when it stopped, and marks the runs
+    /// that were going as interrupted (LIB2-110, LIB2-118). A title whose files had all been swapped is done. One of
+    /// which only some parts had been gets those originals back, so that the next run converts all its parts to match
+    /// again. Gives how many runs were cut short.
+    pub async fn convert_recover(&self) -> Result<usize, Error> {
+        let open: Vec<RunRecord> = self
+            .db
+            .read(|c| {
+                let sql = "SELECT record FROM convert_runs WHERE kind = 'transcode' AND finished = 0 ORDER BY id";
+                let mut st = c.prepare(sql)?;
+                let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+                let mut out = Vec::new();
+                for json in rows {
+                    out.extend(serde_json::from_str::<RunRecord>(&json?).ok());
+                }
+                Ok::<_, Error>(out)
+            })
+            .await?;
+        for mut run in open.into_iter().filter(|r| !r.dry) {
+            if let Err(error) = self.convert_settle(&mut run).await {
+                tracing::warn!(%error, run = run.id, "a conversion that was cut short couldn't be put right");
+            }
+        }
+        self.transcode_runs_interrupted().await
+    }
+
+    async fn convert_settle(&self, run: &mut RunRecord) -> Result<(), Error> {
+        let mut files = self.convert_files_all(run.id).await?;
+        files.retain(|f| matches!(f.state, FileState::Pending | FileState::Running));
+        let (paths, since) = (files.iter().map(|f| f.path.clone()).collect::<Vec<_>>(), run.created_at);
+        let replace = run.output == Output::Replace;
+        // What each file was swapped for: the record of its kept original, or only the new file when the original was
+        // deleted already.
+        let swapped = tokio::task::spawn_blocking(move || {
+            let folders: std::collections::BTreeSet<&Path> = paths.iter().filter_map(|p| p.parent()).collect();
+            for folder in &folders {
+                swap::recover_folder(&folder.join(WORK_FOLDER));
+            }
+            let mut kept = swap::kept_since(folders, since);
+            paths
+                .iter()
+                .map(|path| match kept.remove(path) {
+                    Some(record) => Some((record.made.clone(), Some(record))),
+                    None if replace && !path.exists() => ["mp4", "mkv"]
+                        .iter()
+                        .map(|ext| swap::final_name(path, ext))
+                        .find(|new| changed_at(new).is_some_and(|(size, at)| size > 0 && at >= since))
+                        .map(|new| (new, None)),
+                    None => None,
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .map_err(|_| cut_off())?;
+        let both: Vec<_> = files.into_iter().zip(swapped).collect();
+        for title in both.chunk_by(|(a, _), (b, _)| a.item == b.item) {
+            // Originals are deleted only once every part has its new file.
+            let whole =
+                title.iter().all(|(_, s)| s.is_some()) || title.iter().any(|(_, s)| matches!(s, Some((_, None))));
+            let records: Vec<Record> = title.iter().filter_map(|(_, s)| s.as_ref()?.1.clone()).collect();
+            if whole {
+                if replace {
+                    let gone = records.clone();
+                    tokio::task::spawn_blocking(move || swap::delete_leftovers(&gone, &[], |_| false))
+                        .await
+                        .map_err(|_| cut_off())?
+                        .map_err(refuse)?;
+                }
+                for (f, s) in title {
+                    let Some((made, record)) = s else { continue };
+                    let mut f = f.clone();
+                    f.state = FileState::Done;
+                    f.message = "It was in place when the server stopped.".into();
+                    f.size_before = record.as_ref().map_or(f.size_before, |r| r.size_before);
+                    f.size_after = changed_at(made).map_or(0, |(size, _)| size);
+                    f.made = Some(made.clone());
+                    f.kept = record.clone().filter(|_| !replace);
+                    self.convert_file_put(&f).await;
+                    self.convert_follow(&f.path, made).await?;
+                    if run.auto
+                        && let Some((size, mtime)) = changed_at(made)
+                    {
+                        self.convert_memo_remember(made, &run.policy, size, mtime, "done").await?;
+                    }
+                    run.summary.done += 1;
+                    run.summary.bytes_before += f.size_before;
+                    run.summary.bytes_after += f.size_after;
+                }
+                self.transcode_run_set(run).await?;
+            } else if !records.is_empty() {
+                let back = records.clone();
+                tokio::task::spawn_blocking(move || swap::undo(&back, |_| false))
                     .await
                     .map_err(|_| cut_off())?
                     .map_err(refuse)?;
-            } else if let Some(copy) = f.copy().map(Path::to_path_buf) {
-                match std::fs::remove_file(&copy) {
-                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                        return Err(Error::Conflict("That file couldn't be deleted. It may be in use.".into()));
-                    }
-                    _ => f.made = None,
+                for record in &records {
+                    // A scan may have seen the new file already.
+                    self.convert_follow(&record.made, &record.was).await?;
                 }
-            } else {
-                continue;
+                tracing::info!(run = run.id, parts = records.len(), "a split film that was half swapped is as it was");
             }
-            any = true;
-            self.convert_file_put(&f).await;
         }
-        if any { Ok(()) } else { Err(Error::Conflict("There's nothing left over from this conversion.".into())) }
+        Ok(())
     }
 }

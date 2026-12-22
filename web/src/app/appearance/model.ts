@@ -191,3 +191,62 @@ export function placementsToSave(scope: Scope, shown: Placements, own: Placement
   const ids = scope === 'everyone' ? Object.keys(shown) : [...new Set([...Object.keys(own), ...changed])]
   return Object.fromEntries(ids.filter((id) => shown[id]).map((id) => [id, shown[id]]))
 }
+
+// ---------------------------------------------------------------- moving a region
+
+/** The next of a region's places, `by` steps on; round at both ends. A region with none stays. */
+export function stepPosition(positions: string[] | undefined, at: string | undefined, by: number): string | undefined {
+  if (!positions?.length) return at
+  const i = positions.indexOf(at ?? '')
+  if (i < 0) return positions[by > 0 ? 0 : positions.length - 1]
+  return positions[(((i + by) % positions.length) + positions.length) % positions.length]
+}
+
+// ---------------------------------------------------------------- undo and redo
+
+export type History<T> = { past: T[]; now: T; future: T[] }
+export const startHistory = <T>(now: T): History<T> => ({ past: [], now, future: [] })
+export const pushHistory = <T>(h: History<T>, now: T): History<T> => ({ past: [...h.past.slice(-19), h.now], now, future: [] })
+export const undoHistory = <T>(h: History<T>): History<T> => (h.past.length ? { past: h.past.slice(0, -1), now: h.past[h.past.length - 1], future: [h.now, ...h.future] } : h)
+export const redoHistory = <T>(h: History<T>): History<T> => (h.future.length ? { past: [...h.past, h.now], now: h.future[0], future: h.future.slice(1) } : h)
+
+// ---------------------------------------------------------------- what a look brings besides colours
+
+export const EFFECTS = ['glass', 'gloss', 'glow', 'texture', 'bevel'] as const
+export type Look = {
+  type?: string
+  effects?: Partial<Record<(typeof EFFECTS)[number], string>>
+  motion?: { focus?: string; screen?: string }
+  shape?: { radiusMultiple?: number; cardSet?: string }
+}
+
+const WORD = /^[a-z][a-zA-Z-]{0,30}$/
+const word = (v: unknown, otherwise: string) => (typeof v === 'string' && WORD.test(v) ? v : otherwise)
+
+/**
+ * The data- attributes of <html> a look asks for (finish.css draws them), and its corner multiple. `calm`: modest
+ * hardware or less transparency asked for, so every effect is a level lower.
+ */
+export function lookData(look: Look, calm: boolean): { data: Record<string, string>; shape?: number } {
+  const data: Record<string, string> = {
+    type: word(look.type, 'system'),
+    cardSet: word(look.shape?.cardSet, 'poster'),
+    focusStyle: word(look.motion?.focus, 'ring'),
+    screen: word(look.motion?.screen, 'fade'),
+  }
+  for (const e of EFFECTS) {
+    const level = ['none', 'subtle', 'full'].indexOf(look.effects?.[e] ?? 'none')
+    data['fx' + e[0].toUpperCase() + e.slice(1)] = ['none', 'subtle', 'full'][Math.max(0, level - (calm ? 1 : 0))]
+  }
+  const m = look.shape?.radiusMultiple
+  return { data, ...(typeof m === 'number' && m >= 0 && m <= 4 ? { shape: m } : {}) }
+}
+
+/** A theme's own glass and gloss colours as CSS properties; anything that isn't a colour is left out. */
+export function finishVars(finish: { glass?: Record<string, unknown>; gloss?: unknown[] } | undefined): Record<string, string> {
+  const colour = (v: unknown): v is string => typeof v === 'string' && /^(#[0-9a-f]{6}([0-9a-f]{2})?|rgba?\([0-9 .,%/]+\))$/i.test(v)
+  const out: Record<string, string> = {}
+  for (const k of ['hi', 'lo', 'edge', 'shadow']) { const v = finish?.glass?.[k]; if (colour(v)) out['--glass-' + k] = v }
+  ;['hi', 'up', 'lo', 'glow', 'edge'].forEach((k, i) => { const v = finish?.gloss?.[i]; if (colour(v)) out['--gloss-' + k] = v })
+  return out
+}

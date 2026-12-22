@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
+import { useLayoutShortcut } from './appearance/shortcut'
 import { AudioKeeper } from './audio/AudioKeeper'
 import { RestoreMusic } from './music/RestoreMusic'
 import { useAppliedTheme } from './appearance/apply'
@@ -93,6 +94,7 @@ export default function Frame({ arrived }: { arrived: boolean }) {
   const tv = useTvMode()
   // The theme this person or the owner chose, on every page.
   useAppliedTheme()
+  useLayoutShortcut()
   const dialogs = useSyncExternalStore(onDialogs, openDialogs, openDialogs)
   // A page change moves focus to the new page's heading, as a full page load would start there.
   useHeadingFocus(here, arrived)

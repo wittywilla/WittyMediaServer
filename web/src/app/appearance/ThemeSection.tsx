@@ -11,6 +11,10 @@ import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
 import { addTheme, chooseLook, deleteTheme, type LookList, type ThemeSummary } from '../api/client.generated'
 import { useSession } from '../session'
+import { TvPart } from '../tv/OnAComputer'
+import { LayoutThumb } from '../../ui/LayoutThumb'
+import type { WireMap } from '../../ui/layoutSpecs'
+import { useWires } from './data'
 import { Row, Section } from '../ui/parts'
 import { why } from '../words'
 import { lockText, ScopeChoice } from './LookSection'
@@ -38,6 +42,9 @@ export function ThemeSection({ looks, themes, themeId, formFactor, scope, setSco
   const dark = themes.find((x) => x.id === 'default') ?? byScheme('dark'), light = themes.find((x) => x.id === 'light') ?? byScheme('light')
   const shown = peek ?? current ?? themeId
   const shownTheme = themes.find((x) => x.id === shown)
+  // The theme under the pointer or the focus, drawn in the look in use, in this device's shape.
+  const wires = useWires([look])
+  const stage = colorsOf(shownTheme)
   const pair = (big?: boolean) => (
     <span className={'theme-scene-pair' + (big ? ' big' : '')} aria-hidden="true">
       <ThemeScene colors={colorsOf(dark)} radius={radiusOf(dark)} big={big} /><ThemeScene colors={colorsOf(light)} radius={radiusOf(light)} big={big} />
@@ -81,7 +88,12 @@ export function ThemeSection({ looks, themes, themeId, formFactor, scope, setSco
     <Section id="theme" title={t('Theme')} desc={required ? <><IconLock /> {lockText(required)}.</> : t('The colours, light or dark. Automatic follows this device’s own setting.')}>
       <ScopeChoice scope={scope} setScope={setScope} admin={admin} />
       <div className="theme-stage">
-        {shown === AUTO ? pair(true) : <ThemeScene colors={colorsOf(shownTheme)} radius={radiusOf(shownTheme)} big />}
+        {shown === AUTO ? pair(true) : (
+          <>
+            <ThemeScene colors={stage} radius={radiusOf(shownTheme)} big />
+            <span aria-hidden="true"><LayoutThumb wire={wires[look] as WireMap | undefined} formFactor={formFactor as keyof WireMap} colours={{ bg: stage.bg, surface: stage.bg2, accent: stage.accent }} /></span>
+          </>
+        )}
         <p className="theme-stage-caption"><b>{shown === AUTO ? t('Automatic') : shownTheme?.name}</b>{' '}
           <span className="muted">{peek && peek !== current ? t('Preview. Choose it to use it.') : current ? t('In use') : t('The look’s own theme')}</span></p>
       </div>
@@ -100,8 +112,10 @@ export function ThemeSection({ looks, themes, themeId, formFactor, scope, setSco
       </div>
       <div className="panel-actions">
         <LinkButton variant="primary" icon={<IconPlus />} to="/settings/appearance/theme/new">{t('Make your own')}</LinkButton>
-        <input ref={file} type="file" accept=".zip,application/zip" hidden aria-label={t('Theme file')} onChange={(e) => { const f = e.target.files?.[0]; if (f) void bring(f, admin && scope === 'everyone'); e.target.value = '' }} />
-        <Button disabled={busy} onClick={() => file.current?.click()}>{admin && scope === 'everyone' ? t('Import a theme for everyone…') : t('Import a theme for me…')}</Button>
+        <TvPart id="appearance.import">
+          <input ref={file} type="file" accept=".zip,application/zip" hidden aria-label={t('Theme file')} onChange={(e) => { const f = e.target.files?.[0]; if (f) void bring(f, admin && scope === 'everyone'); e.target.value = '' }} />
+          <Button disabled={busy} onClick={() => file.current?.click()}>{admin && scope === 'everyone' ? t('Import a theme for everyone…') : t('Import a theme for me…')}</Button>
+        </TvPart>
         <LinkButton variant="ghost" to="/settings/appearance/layout">{t('Edit layout…')}</LinkButton>
         {admin && <LinkButton variant="ghost" to="/design">{t('Design system')}</LinkButton>}
       </div>

@@ -7,10 +7,10 @@ import { useEffect, useState } from 'react'
 import { tokenVar } from '../../themeOverrides.ts'
 import { installDensity } from '../../ui/density'
 import { useDevice } from '../../sdui/useDevice'
-import { getTheme } from '../api/client.generated'
+import { getLook, getPlacements, getTheme } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useSession } from '../session'
-import { paletteOf, paletteVars, type Palette } from './model.ts'
+import { finishVars, lookData, paletteOf, paletteVars, type Look, type Palette } from './model.ts'
 
 /** What this module reads of GET /theme (WittyScreens' Resolved). */
 export type Resolved = {
@@ -20,6 +20,7 @@ export type Resolved = {
   modules?: Record<string, Palette>
   shape?: { radius?: number }
   type?: { display?: string[]; body?: string[]; mono?: string[] }
+  finish?: { glass?: Record<string, unknown>; gloss?: unknown[] }
   variants?: Record<string, { tokens: Palette; shape?: { radius?: number } }>
 }
 
@@ -35,11 +36,42 @@ function put(t: Resolved, dark: boolean): () => void {
   const body = families(t.type?.body), mono = families(t.type?.mono)
   if (body) vars['--font'] = body + ', var(--font-intl), sans-serif'
   if (mono) vars['--font-mono'] = mono
+  Object.assign(vars, finishVars(t.finish))
   vars['color-scheme'] = scheme
   const root = document.documentElement
   for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value)
   root.dataset.theme = t.id
   return () => { for (const name of Object.keys(vars)) root.style.removeProperty(name); delete root.dataset.theme }
+}
+
+// A small machine, or a person who asked for less to shine through: the look's effects are a level lower.
+function calm(): boolean {
+  const memory = (navigator as { deviceMemory?: number }).deviceMemory
+  return (memory !== undefined && memory <= 2) || (navigator.hardwareConcurrency || 8) <= 2 || matchMedia('(prefers-reduced-transparency: reduce)').matches
+}
+
+// The look in force brings its type set, finish, focus and screen motion, and how round its corners are.
+function wear(look: Look): () => void {
+  const root = document.documentElement
+  const { data, shape } = lookData(look, calm())
+  Object.assign(root.dataset, data)
+  if (shape !== undefined) root.style.setProperty('--shape-mult', String(shape))
+  return () => { for (const k of Object.keys(data)) delete root.dataset[k]; root.style.removeProperty('--shape-mult') }
+}
+
+function useAppliedLook(formFactor: Parameters<typeof getPlacements>[1]['formFactor'], asked: number) {
+  const { http, me } = useSession()
+  const [look, setLook] = useState<Look | null>(null)
+  useEffect(() => {
+    if (!me) { setLook(null); return }
+    let live = true
+    // A look that can't be read leaves the plain finish, which is always readable.
+    getPlacements(http, { formFactor }).then((r) => r.json())
+      .then((p: { experience?: string; look?: string }) => { const id = p.experience ?? p.look; return id ? getLook(http, id).then((r) => r.json()) : null })
+      .then((v: Look | null) => { if (live) setLook(v) }, () => undefined)
+    return () => { live = false }
+  }, [http, me, formFactor, asked])
+  useEffect(() => (look ? wear(look) : undefined), [look])
 }
 
 export function useAppliedTheme(): Resolved | null {
@@ -49,6 +81,7 @@ export function useAppliedTheme(): Resolved | null {
   const [asked, setAsked] = useState(0)
   useEffect(() => installDensity(), [])
   useChanges(['me', 'server'], () => setAsked((n) => n + 1))
+  useAppliedLook(device.formFactor, asked)
   useEffect(() => {
     if (!me) { setTheme(null); return }
     let live = true

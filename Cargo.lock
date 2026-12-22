@@ -7421,7 +7421,6 @@ dependencies = [
  "wms-core",
  "wms-db",
  "wms-guard",
- "wms-log",
  "wms-media",
  "wms-net",
  "wms-notify",

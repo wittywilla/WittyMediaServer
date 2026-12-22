@@ -5918,6 +5918,8 @@ export interface ScreenParams {
   q?: string
   /** The tab that is open, by its id: what selectTab asks for. The page's first tab when left out. */
   tab?: string
+  /** The rest of the page's address, by name: tab, sort, desc (1 or 0), search, at, season, a filter such as genre, and whatever a module's own page reads, each a text of at most 300 characters. One a page doesn't know is left out. */
+  query?: Record<string, unknown>
 }
 
 export type PersonalFor = 'me' | 'everyone' | (string & {})

@@ -4,7 +4,10 @@
 //! Keeps secrets out of what is logged. Three nets: the name of a field, patterns in free text (addresses, command
 //! lines, headers, JSON) and the exact values of secrets the server knows about.
 
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::{
+    fmt::Write as _,
+    sync::{LazyLock, Mutex, PoisonError},
+};
 
 use regex_lite::Regex;
 
@@ -151,6 +154,20 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
             "${1}[hidden]/",
         ),
         pattern("/", &["/s/", "/share/"], r##"(/(?:api/)?(?:s|share)/)[A-Za-z0-9_-]{8,}"##, "${1}[hidden]"),
+        // Signed addresses: whoever has one can use it.
+        pattern("=", &["signed=", "ticket="], r##"(?i)\b((?:signed|ticket)=)[^&\s"'<>]+"##, "${1}[hidden]"),
+        pattern(
+            "/",
+            &["/streams/outside/", "/book-files/"],
+            r##"(/(?:streams/outside|book-files)/)[A-Za-z0-9._~-]{8,}"##,
+            "${1}[hidden]",
+        ),
+        pattern(
+            "/",
+            &["/views/"],
+            r##"(/modules/[A-Za-z0-9._-]+/views/(?:~book|[A-Za-z0-9._-]+)/)[A-Za-z0-9._~-]{24,}"##,
+            "${1}[hidden]",
+        ),
         pattern("", &["wms_token=", "st1."], r##"(?i)\b(wms_token=|st1\.)[A-Za-z0-9._~-]+"##, "${1}[hidden]"),
     ]
 });
@@ -192,11 +209,61 @@ pub fn keep_secret(value: &str) {
     known.1.push(value.to_string());
 }
 
+/// The values of secrets that are stored, such as a module's or a provider's key: many more than [`add_secret`]
+/// holds, so that one doesn't push another out.
+static STORED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The most stored secrets held.
+const MOST_STORED: usize = 4096;
+
+/// Keeps a stored secret out of every log, as it is, as JSON writes it and as an address carries it.
+pub fn hold_secret(value: &str) {
+    if value.len() < 6 {
+        return;
+    }
+    let json = serde_json::to_string(value).unwrap_or_default();
+    let json = json.trim_matches('"').to_string();
+    let mut address = String::with_capacity(value.len());
+    for b in value.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            address.push(char::from(b));
+        } else {
+            let _ = write!(address, "%{b:02X}");
+        }
+    }
+    let mut stored = STORED.lock().unwrap_or_else(PoisonError::into_inner);
+    for form in [value.to_string(), json, address] {
+        if !form.is_empty() && !stored.contains(&form) {
+            if stored.len() >= MOST_STORED {
+                stored.remove(0);
+            }
+            stored.push(form);
+        }
+    }
+}
+
+/// Holds every text kept under a secret's name in this, however deep.
+pub fn hold_secrets_in(value: &serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (name, v) in map {
+                match v.as_str() {
+                    Some(text) if secret_key(name) => hold_secret(text),
+                    _ => hold_secrets_in(v),
+                }
+            }
+        }
+        serde_json::Value::Array(all) => all.iter().for_each(hold_secrets_in),
+        _ => {}
+    }
+}
+
 /// Forgets every known secret (tests).
 pub fn forget_secrets() {
     let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
     known.0.clear();
     known.1.clear();
+    STORED.lock().unwrap_or_else(PoisonError::into_inner).clear();
 }
 
 /// Removes secrets from free text: addresses, command lines, headers, errors.
@@ -208,6 +275,14 @@ pub fn redact(text: &str) -> String {
     {
         let known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
         for v in known.1.iter().chain(known.0.iter()) {
+            if s.contains(v.as_str()) {
+                s = s.replace(v.as_str(), HIDDEN);
+            }
+        }
+    }
+    {
+        let stored = STORED.lock().unwrap_or_else(PoisonError::into_inner);
+        for v in stored.iter() {
             if s.contains(v.as_str()) {
                 s = s.replace(v.as_str(), HIDDEN);
             }
@@ -299,6 +374,36 @@ mod tests {
         assert_eq!(redact("nothing to see"), "nothing to see");
         let hex = "a".repeat(64);
         assert_eq!(redact(&format!("id {hex}")), "id [hidden]");
+    }
+
+    #[test]
+    fn signed_addresses_lose_their_signatures() {
+        for (from, to) in [
+            ("GET /api/v2/modules/m/x?a=1&signed=abc.def", "GET /api/v2/modules/m/x?a=1&signed=[hidden]"),
+            ("/seg.ts?ticket=abcdefgh", "/seg.ts?ticket=[hidden]"),
+            ("GET /api/v2/streams/outside/0a1b2c3d4e5f", "GET /api/v2/streams/outside/[hidden]"),
+            ("GET /api/v2/book-files/0a1b2c3d4e5f", "GET /api/v2/book-files/[hidden]"),
+            (
+                "/api/v2/modules/m/views/~book/abcdefghijklmnopqrstuvwxyz012345",
+                "/api/v2/modules/m/views/~book/[hidden]",
+            ),
+            (
+                "/api/v2/modules/m/views/reader/abcdefghijklmnopqrstuvwxyz012345/index.html",
+                "/api/v2/modules/m/views/reader/[hidden]/index.html",
+            ),
+        ] {
+            assert_eq!(redact(from), to);
+        }
+    }
+
+    #[test]
+    fn stored_secrets_are_hidden_however_many_and_however_written() {
+        hold_secrets_in(&serde_json::json!({"a": [{"apiKey": "pa ss/word\"1"}], "title": "kept words"}));
+        for n in 0..200 {
+            hold_secret(&format!("module-secret-{n:04}"));
+        }
+        assert_eq!(redact("x module-secret-0000 y"), "x [hidden] y");
+        assert_eq!(redact("q=pa%20ss%2Fword%221 kept words"), "q=[hidden] kept words");
     }
 
     #[test]

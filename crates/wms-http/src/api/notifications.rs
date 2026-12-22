@@ -222,6 +222,9 @@ impl NotificationsApi for App {
         let viewer = ctx.viewer()?;
         let sender = service(self)?.sender();
         let uid = viewer.account.id;
+        if let Ok(sent) = serde_json::to_value(&body) {
+            wms_log::redact::hold_secrets_in(&sent);
+        }
         if let Some(m) = body.smtp {
             let host = m.host.trim().to_owned();
             let smtp = notify::Smtp {

@@ -556,6 +556,9 @@ impl Core {
 
     /// Keeps the custom metadata agents, which the caller has checked.
     pub async fn set_metadata_agents(&self, agents: String) -> Result<(), Error> {
+        if let Ok(value) = serde_json::from_str(&agents) {
+            wms_log::redact::hold_secrets_in(&value);
+        }
         self.inner.db.write(move |tx| set(tx, AGENTS, &agents)).await?;
         tracing::info!(target: "settings", audit = true, "the custom metadata agents were changed");
         Ok(())
@@ -600,6 +603,7 @@ impl Core {
             (TVDB_PIN, change.tvdb_pin.map(|k| clean_key(k, "/tvdbPin")).transpose()?),
             (GUIDE_KEY, change.guide_key.map(|k| clean_key(k, "/guideKey")).transpose()?),
         ];
+        keys.iter().filter_map(|(_, k)| k.as_deref()).for_each(wms_log::redact::hold_secret);
         let pin = match change.parents_pin {
             Some(pin) if pin.is_empty() => Some(String::new()),
             Some(pin) if (4..=12).contains(&pin.len()) && pin.bytes().all(|b| b.is_ascii_digit()) => {
@@ -802,4 +806,21 @@ impl Core {
         self.tell(Change::Server);
         Ok(settings)
     }
+}
+
+/// Keeps the keys among the stored settings out of the log, as the server starts.
+pub(crate) fn hide_kept(c: &Connection) -> Result<(), Error> {
+    let mut q = c.prepare("SELECT key, value FROM settings")?;
+    for row in q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))? {
+        let (key, value) = row?;
+        if wms_log::redact::secret_key(&key) || key == crate::address::ADDRESS_KEY {
+            wms_log::redact::hold_secret(&value);
+        } else if value.starts_with(['{', '['])
+            && let Ok(kept) = serde_json::from_str(&value)
+        {
+            // Such as the mail server's password, or the custom agents' keys.
+            wms_log::redact::hold_secrets_in(&kept);
+        }
+    }
+    Ok(())
 }

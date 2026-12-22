@@ -382,6 +382,11 @@ export interface WatchStats {
   totals: WatchTotal[]
 }
 
+export interface WatchNext {
+  item?: Item
+  show?: Item
+}
+
 export interface ForYouCard {
   item: Item
   /** Why it is there, such as "More from a creator". Left out when there is nothing to say. */
@@ -2308,6 +2313,8 @@ export interface ListingStatus {
   region: string
   /** The version of the statements the owner accepted, empty for none. */
   accepted: string
+  /** When they were accepted. */
+  acceptedAt?: string
   statements: string[]
   services: ListedService[]
   /** Whether the services are being asked now. For administrators. */
@@ -2803,6 +2810,45 @@ export interface MatchChoice {
   id: string
   /** When given, only these fields are filled. */
   fields?: string[]
+}
+
+export interface TitleMatchChoice {
+  /** item or show. */
+  target: string
+  id: string
+  source: string
+  sourceId: string
+}
+
+export interface MatchChoices {
+  choices: TitleMatchChoice[]
+}
+
+export interface MatchesAccepted {
+  done: number
+  /** One for each title that was done, as undoMetaBatch takes it. */
+  batches: string[]
+  /** The titles that weren't, and why. */
+  failed: string[]
+}
+
+export interface ArtworkCredit {
+  /** item or show. */
+  target: string
+  id: string
+  title: string
+  /** poster, backdrop, banner or logo. */
+  kind: string
+  /** The file's page. */
+  page: string
+  license: string
+  licenseUrl?: string
+  /** The author. */
+  credit?: string
+}
+
+export interface ArtworkCredits {
+  pictures: ArtworkCredit[]
 }
 
 export interface FieldRevert {
@@ -4464,6 +4510,14 @@ export const LIMITS = {
     id: { maxLength: 200 },
     fields: { maxItems: 40 },
   },
+  TitleMatchChoice: {
+    target: { maxLength: 10 },
+    source: { maxLength: 40 },
+    sourceId: { maxLength: 200 },
+  },
+  MatchChoices: {
+    choices: { minItems: 1, maxItems: 100 },
+  },
   FieldRevert: {
     field: { maxLength: 60 },
   },
@@ -5225,6 +5279,12 @@ export interface ListRemovedTitlesQuery {
   library?: string
 }
 
+/** What `previewArtwork` can be asked. */
+export interface PreviewArtworkQuery {
+  /** A web address, a picture the server keeps (cache:) or a file in one of the libraries, as listTitleArtwork gives it. */
+  src: string
+}
+
 /** What `getMatchQueue` can be asked. */
 export interface GetMatchQueueQuery {
   /** Only this library. */
@@ -5355,6 +5415,8 @@ export interface GetPictureQuery {
   w?: number
   /** The tallest it may be, in real pixels. Clamped to 16..3840. */
   h?: number
+  /** Only the season's own poster: 404 instead of the show's. */
+  strict?: boolean
 }
 
 const search = (query: object | undefined): string => {
@@ -5481,6 +5543,9 @@ export const getWatchStats = (http: Http, query?: GetWatchStatsQuery, options?: 
 
 /** A page of a library's For You feed, ordered from this account's own likes, comments, full watches and skips. */
 export const listForYou = (http: Http, libraryId: string, query?: ListForYouQuery, options?: Options): Promise<ForYouPage> => http.json('GET', `/libraries/${segment(libraryId)}/for-you${search(query)}`, undefined, options)
+
+/** One title to watch once this one has ended. */
+export const getWatchNext = (http: Http, itemId: string, options?: Options): Promise<WatchNext> => http.json('GET', `/items/${segment(itemId)}/watch-next`, undefined, options)
 
 /** Like or dislike a title, or clear it. Guests can't. */
 export const setReaction = (http: Http, itemId: string, body: Reaction, options?: Options): Promise<Reaction> => http.json('PUT', `/items/${segment(itemId)}/reaction`, body, options)
@@ -5805,6 +5870,16 @@ export const clearWatched = (http: Http, itemId: string, options?: Options): Pro
 
 /** Find titles by words from their name or their people, while typing. The last word may be a start. */
 export const searchItems = (http: Http, query: SearchItemsQuery, options?: Options): Promise<ItemPage> => http.json('GET', `/search${search(query)}`, undefined, options)
+
+/**
+ * The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getItemFilePath = (itemId: string): string => `/items/${segment(itemId)}/file`
+
+/** The file of a film, an episode, a video, a book or a comic itself. Range requests are answered. */
+export const getItemFile = (http: Http, itemId: string, options?: Options): Promise<Response> => http.raw('GET', getItemFilePath(itemId), undefined, options)
 
 /** The libraries this account may open. */
 export const listLibraries = (http: Http, options?: Options): Promise<LibraryList> => http.json('GET', '/libraries', undefined, options)
@@ -6167,6 +6242,22 @@ export const getEpisodeMap = (http: Http, target: string, id: string, options?: 
 
 /** Renumber some of a show's files; the numbers are locked so a scan keeps them. */
 export const remapEpisodes = (http: Http, target: string, id: string, body: EpisodeRemap, options?: Options): Promise<RemapResult> => http.json('PUT', `/meta/${segment(target)}/${segment(id)}/episodes`, body, options)
+
+/** Choose a metadata source's entry for several titles at once. */
+export const acceptMatches = (http: Http, body: MatchChoices, options?: Options): Promise<MatchesAccepted> => http.json('POST', '/match/accept', body, options)
+
+/** Where each picture from Wikimedia Commons came from, with its licence and its author, for the titles this account may see. */
+export const getArtworkCredits = (http: Http, options?: Options): Promise<ArtworkCredits> => http.json('GET', '/artwork/credits', undefined, options)
+
+/**
+ * A picture before it is chosen, as the artwork picker shows it.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const previewArtworkPath = (query: PreviewArtworkQuery): string => `/artwork/preview${search(query)}`
+
+/** A picture before it is chosen, as the artwork picker shows it. */
+export const previewArtwork = (http: Http, query: PreviewArtworkQuery, options?: Options): Promise<Response> => http.raw('GET', previewArtworkPath(query), undefined, options)
 
 /** The titles that need a match decision, the least sure first, with the counts for each tab. */
 export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)

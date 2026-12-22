@@ -1555,6 +1555,29 @@ impl Validate for WatchStats {
     }
 }
 
+/// `WatchNext`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct WatchNext {
+    /// `item`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<Item>,
+    /// `show`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<Item>,
+}
+
+impl Validate for WatchNext {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        if let Some(v) = &self.item {
+            v.validate(&format!("{at}/item"))?;
+        }
+        if let Some(v) = &self.show {
+            v.validate(&format!("{at}/show"))?;
+        }
+        Ok(())
+    }
+}
+
 /// `ForYouCard`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ForYouCard {
@@ -9009,6 +9032,10 @@ pub struct ListingStatus {
     pub region: String,
     /// The version of the statements the owner accepted, empty for none.
     pub accepted: String,
+    /// When they were accepted.
+    #[serde(rename = "acceptedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted_at: Option<String>,
     /// `statements`
     pub statements: Vec<String>,
     /// `services`
@@ -11233,6 +11260,127 @@ impl Validate for MatchChoice {
         if let Some(v) = &self.fields {
             check::count(v.len(), None, Some(40), &format!("{at}/fields"))?;
         }
+        Ok(())
+    }
+}
+
+/// `TitleMatchChoice`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitleMatchChoice {
+    /// item or show.
+    pub target: String,
+    /// `id`
+    pub id: String,
+    /// `source`
+    pub source: String,
+    /// `sourceId`
+    #[serde(rename = "sourceId")]
+    pub source_id: String,
+}
+
+impl Validate for TitleMatchChoice {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.target;
+        check::length(v, None, Some(10), &format!("{at}/target"))?;
+
+        let v = &self.source;
+        check::length(v, None, Some(40), &format!("{at}/source"))?;
+
+        let v = &self.source_id;
+        check::length(v, None, Some(200), &format!("{at}/sourceId"))?;
+
+        Ok(())
+    }
+}
+
+/// `MatchChoices`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MatchChoices {
+    /// `choices`
+    pub choices: Vec<TitleMatchChoice>,
+}
+
+impl Validate for MatchChoices {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.choices;
+        check::count(v.len(), Some(1), Some(100), &format!("{at}/choices"))?;
+        {
+            let at = &format!("{at}/choices");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// `MatchesAccepted`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchesAccepted {
+    /// `done`
+    pub done: i32,
+    /// One for each title that was done, as undoMetaBatch takes it.
+    pub batches: Vec<String>,
+    /// The titles that weren't, and why.
+    pub failed: Vec<String>,
+}
+
+impl Validate for MatchesAccepted {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ArtworkCredit`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArtworkCredit {
+    /// item or show.
+    pub target: String,
+    /// `id`
+    pub id: String,
+    /// `title`
+    pub title: String,
+    /// poster, backdrop, banner or logo.
+    pub kind: String,
+    /// The file's page.
+    pub page: String,
+    /// `license`
+    pub license: String,
+    /// `licenseUrl`
+    #[serde(rename = "licenseUrl")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license_url: Option<String>,
+    /// The author.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credit: Option<String>,
+}
+
+impl Validate for ArtworkCredit {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// `ArtworkCredits`
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArtworkCredits {
+    /// `pictures`
+    pub pictures: Vec<ArtworkCredit>,
+}
+
+impl Validate for ArtworkCredits {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.pictures;
+        {
+            let at = &format!("{at}/pictures");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
         Ok(())
     }
 }
@@ -18301,6 +18449,23 @@ impl Validate for ListRemovedTitlesQuery {
     }
 }
 
+/// What `previewArtwork` can be asked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewArtworkQuery {
+    /// A web address, a picture the server keeps (cache:) or a file in one of the libraries, as listTitleArtwork gives it.
+    pub src: String,
+}
+
+impl Validate for PreviewArtworkQuery {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.src;
+        check::length(v, None, Some(4000), &format!("{at}/src"))?;
+
+        Ok(())
+    }
+}
+
 /// What `getMatchQueue` can be asked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
@@ -18694,6 +18859,9 @@ pub struct GetPictureQuery {
     /// The tallest it may be, in real pixels. Clamped to 16..3840.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub h: Option<i32>,
+    /// Only the season's own poster: 404 instead of the show's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strict: Option<bool>,
 }
 
 impl Validate for GetPictureQuery {

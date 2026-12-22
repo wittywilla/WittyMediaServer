@@ -196,6 +196,11 @@ impl<T: Transport> Client<T> {
         self.send(Method::GET, with_query(path(&["libraries", library_id, "for-you"])?, query)?, None::<&()>).await
     }
 
+    /// One title to watch once this one has ended.
+    pub async fn get_watch_next(&self, item_id: &str) -> Result<WatchNext, Error> {
+        self.send(Method::GET, path(&["items", item_id, "watch-next"])?, None::<&()>).await
+    }
+
     /// Like or dislike a title, or clear it. Guests can't.
     pub async fn set_reaction(&self, item_id: &str, body: &Reaction) -> Result<Reaction, Error> {
         self.send(Method::PUT, path(&["items", item_id, "reaction"])?, Some(body)).await
@@ -665,6 +670,13 @@ impl<T: Transport> Client<T> {
     /// Find titles by words from their name or their people, while typing. The last word may be a start.
     pub async fn search_items(&self, query: &SearchItemsQuery) -> Result<ItemPage, Error> {
         self.send(Method::GET, with_query(path(&["search"])?, query)?, None::<&()>).await
+    }
+
+    /// The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_item_file_path(&self, item_id: &str) -> Result<String, Error> {
+        path(&["items", item_id, "file"])
     }
 
     /// The libraries this account may open.
@@ -1371,6 +1383,23 @@ impl<T: Transport> Client<T> {
     /// Renumber some of a show's files; the numbers are locked so a scan keeps them.
     pub async fn remap_episodes(&self, target: &str, id: &str, body: &EpisodeRemap) -> Result<RemapResult, Error> {
         self.send(Method::PUT, path(&["meta", target, id, "episodes"])?, Some(body)).await
+    }
+
+    /// Choose a metadata source's entry for several titles at once.
+    pub async fn accept_matches(&self, body: &MatchChoices) -> Result<MatchesAccepted, Error> {
+        self.send(Method::POST, path(&["match", "accept"])?, Some(body)).await
+    }
+
+    /// Where each picture from Wikimedia Commons came from, with its licence and its author, for the titles this account may see.
+    pub async fn get_artwork_credits(&self) -> Result<ArtworkCredits, Error> {
+        self.send(Method::GET, path(&["artwork", "credits"])?, None::<&()>).await
+    }
+
+    /// A picture before it is chosen, as the artwork picker shows it.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn preview_artwork_path(&self, query: &PreviewArtworkQuery) -> Result<String, Error> {
+        with_query(path(&["artwork", "preview"])?, query)
     }
 
     /// The titles that need a match decision, the least sure first, with the counts for each tab.

@@ -1297,6 +1297,42 @@
         }
       }
     },
+    "/items/{itemId}/watch-next": {
+      "get": {
+        "operationId": "getWatchNext",
+        "tags": [
+          "activity"
+        ],
+        "summary": "One title to watch once this one has ended.",
+        "description": "After a film, another of its library this account hasn't watched; after an episode, another show with something left to watch, and the episode to start it with. Nothing when there is none.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The title.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchNext"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/items/{itemId}/reaction": {
       "put": {
         "operationId": "setReaction",
@@ -4892,6 +4928,39 @@
                   "$ref": "#/components/schemas/ItemPage"
                 }
               }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/items/{itemId}/file": {
+      "get": {
+        "operationId": "getItemFile",
+        "tags": [
+          "items"
+        ],
+        "summary": "The file of a film, an episode, a video, a book or a comic itself. Range requests are answered.",
+        "description": "Its type goes by what the title is and the file's name, never by what its bytes look like. A video counts against the account's screen time.",
+        "x-witty-auth": "user",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, or the part asked for (206) when the request has a Range.",
+            "content": {
+              "application/octet-stream": {}
             }
           },
           "default": {
@@ -9564,6 +9633,104 @@
         }
       }
     },
+    "/match/accept": {
+      "post": {
+        "operationId": "acceptMatches",
+        "tags": [
+          "meta"
+        ],
+        "summary": "Choose a metadata source's entry for several titles at once.",
+        "description": "Each title is done on its own, so one that fails doesn't stop the rest, and each can be undone.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchChoices"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchesAccepted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/artwork/credits": {
+      "get": {
+        "operationId": "getArtworkCredits",
+        "tags": [
+          "meta"
+        ],
+        "summary": "Where each picture from Wikimedia Commons came from, with its licence and its author, for the titles this account may see.",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The credits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkCredits"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/artwork/preview": {
+      "get": {
+        "operationId": "previewArtwork",
+        "tags": [
+          "meta"
+        ],
+        "summary": "A picture before it is chosen, as the artwork picker shows it.",
+        "x-witty-auth": "admin",
+        "x-witty-raw": true,
+        "parameters": [
+          {
+            "name": "src",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "description": "A web address, a picture the server keeps (cache:) or a file in one of the libraries, as listTitleArtwork gives it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {},
+              "image/webp": {},
+              "image/gif": {}
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/match/queue": {
       "get": {
         "operationId": "getMatchQueue",
@@ -11628,7 +11795,7 @@
           "screens"
         ],
         "summary": "A picture, no bigger than asked for.",
-        "description": "It keeps its shape and fits inside w and h, which are in real pixels and clamped to 16 up to 3840. With only one of them the other follows the picture's shape. With neither, the picture comes at the size it is stored, but no wider than 3840. The server has a few fixed widths (160, 320, 480, 640, 1280, 1920 and 2560) and answers with the next one up from what fits, so it can keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures gives it, or chapter-N after it (12-chapter-3) for a still of the title's chapter N, as PlaybackChapter.picture gives it: one frame at the chapter's thumbnailMs, made the first time it is asked for and kept. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title the person may not see, or one with no such picture.",
+        "description": "It keeps its shape and fits inside w and h, which are in real pixels and clamped to 16 up to 3840. With only one of them the other follows the picture's shape. With neither, the picture comes at the size it is stored, but no wider than 3840. The server has a few fixed widths (160, 320, 480, 640, 1280, 1920 and 2560) and answers with the next one up from what fits, so it can keep what it made: a copy is a little bigger than asked, never wider than the picture itself, and a picture already that small is sent as it is. The id is a title's id and what the picture is for, as Item.pictures gives it, or chapter-N after it (12-chapter-3) for a still of the title's chapter N, as PlaybackChapter.picture gives it: one frame at the chapter's thumbnailMs, made the first time it is asked for and kept. scene-N (12-scene-95) is a frame of the video at that second, or at its end when it is shorter. season-N (7-season-2) is a season's poster, or the show's when the season has none. A show with no picture shows a frame of its first episode, and a title with no backdrop its poster. The answer keeps the picture's own kind (a smaller copy is JPEG; a drawing is cleaned and sent sandboxed), with an ETag and a day of private caching, so a changed picture is fetched again. 404 is a title the person may not see, or one with no such picture.",
         "x-witty-auth": "user",
         "x-witty-raw": true,
         "parameters": [
@@ -11657,6 +11824,14 @@
               "format": "int32"
             },
             "description": "The tallest it may be, in real pixels. Clamped to 16..3840."
+          },
+          {
+            "name": "strict",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only the season's own poster: 404 instead of the show's."
           }
         ],
         "responses": {
@@ -13575,6 +13750,17 @@
             "items": {
               "$ref": "#/components/schemas/WatchTotal"
             }
+          }
+        }
+      },
+      "WatchNext": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/Item"
+          },
+          "show": {
+            "$ref": "#/components/schemas/Item"
           }
         }
       },
@@ -19993,6 +20179,11 @@
             "type": "string",
             "description": "The version of the statements the owner accepted, empty for none."
           },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they were accepted."
+          },
           "statements": {
             "type": "array",
             "items": {
@@ -21602,6 +21793,134 @@
             "description": "When given, only these fields are filled.",
             "items": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "TitleMatchChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target",
+          "id",
+          "source",
+          "sourceId"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "maxLength": 10,
+            "description": "item or show."
+          },
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "sourceId": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "MatchChoices": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "choices"
+        ],
+        "properties": {
+          "choices": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/TitleMatchChoice"
+            }
+          }
+        }
+      },
+      "MatchesAccepted": {
+        "type": "object",
+        "required": [
+          "done",
+          "batches",
+          "failed"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "batches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One for each title that was done, as undoMetaBatch takes it."
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The titles that weren't, and why."
+          }
+        }
+      },
+      "ArtworkCredit": {
+        "type": "object",
+        "required": [
+          "target",
+          "id",
+          "title",
+          "kind",
+          "page",
+          "license"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "item or show."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "poster, backdrop, banner or logo."
+          },
+          "page": {
+            "type": "string",
+            "description": "The file's page."
+          },
+          "license": {
+            "type": "string"
+          },
+          "licenseUrl": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string",
+            "description": "The author."
+          }
+        }
+      },
+      "ArtworkCredits": {
+        "type": "object",
+        "required": [
+          "pictures"
+        ],
+        "properties": {
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtworkCredit"
             }
           }
         }

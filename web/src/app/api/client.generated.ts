@@ -660,8 +660,8 @@ export interface ChannelLimit {
   tuner: boolean
 }
 
-/** Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, and editLayout rearranging pages for itself. */
-export type LimitFeature = 'games' | 'recordings' | 'downloads' | 'sharing' | 'comments' | 'watchParties' | 'remoteControl' | 'away' | 'editProfile' | 'editLayout' | (string & {})
+/** Something an account can be kept from doing. games also keeps games out of lists. watchParties is starting and joining them, remoteControl playing on other devices, away using the server away from home, editProfile changing its own name and picture, editLayout rearranging pages for itself, and activity seeing and clearing its own watch history and year in review. */
+export type LimitFeature = 'games' | 'recordings' | 'downloads' | 'sharing' | 'comments' | 'watchParties' | 'remoteControl' | 'away' | 'editProfile' | 'editLayout' | 'activity' | (string & {})
 
 /** When it may play things, and for how long each day. Times are HH:MM on the server's clock. A bedtime with no earliest time starts the day at 06:00. */
 export interface TimeRules {
@@ -3432,6 +3432,8 @@ export interface MusicLinkView {
 export interface MusicVideoCard {
   video: MusicLinkSide
   song?: MusicLinkSide
+  /** The id of the song it is tied to; the same as song.id. */
+  songId?: string
   syncMs?: number
 }
 
@@ -3881,7 +3883,7 @@ export interface ForgetResult {
   notReset: string[]
 }
 
-export type HealthSectionId = 'missing' | 'unmatched' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | (string & {})
+export type HealthSectionId = 'missing' | 'unmatched' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | 'modules' | (string & {})
 
 /** The fixes a row offers. */
 export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | (string & {})
@@ -3897,7 +3899,7 @@ export interface HealthMember {
 export interface HealthRow {
   /** Stable, to set it aside. */
   key: string
-  /** item or show. */
+  /** item, show or library. */
   target: string
   id: string
   libraryId: string
@@ -4131,6 +4133,8 @@ export interface ThemeList {
 }
 
 export interface ThemeSummary {
+  /** How big its writing is against the usual size. */
+  scale?: number
   id: string
   name: string
   description?: string
@@ -4154,6 +4158,8 @@ export interface ThemeMade {
   for: PersonalFor
   /** WittyScreens' Made: name, scheme (dark or light), seeds (its colours, each #rrggbb), overrides and radius (0 to 24). */
   theme: Record<string, unknown>
+  /** How big its writing is against the usual size, 0.8 to 1.5; 1 when left out. */
+  scale?: number
 }
 
 export interface ColoursSet {
@@ -4284,9 +4290,24 @@ export interface MyLimits {
   time?: TimeRules
   features: MyFeatures
   screenTime: ScreenTime
+  stream?: MyStreamCap
   parentsPinSet: boolean
   /** Whether leaving this profile on a device takes the parents' PIN. */
   pinToLeave: boolean
+}
+
+/** The most this account may be sent: the server's limit for everyone and the account's own, the smaller of each. Left out altogether when there is none. */
+export interface MyStreamCap {
+  maxHeight?: number
+  /** Picture and sound together. */
+  maxBitrateKbps?: number
+  away?: MyAwayCap
+}
+
+/** The most away from home, when that is less than at home. */
+export interface MyAwayCap {
+  maxHeight?: number
+  maxBitrateKbps?: number
 }
 
 /** What this profile may do. */
@@ -4305,8 +4326,14 @@ export interface MyFeatures {
   away: boolean
   editProfile: boolean
   editLayout: boolean
-  /** Watch channels from tuners and internet TV. */
+  /** See its own watch history and year in review. */
+  activity: boolean
+  /** Watch channels of any kind: tunerChannels or libraryChannels. */
   liveTv: boolean
+  /** Watch channels from tuners and internet TV. */
+  tunerChannels: boolean
+  /** Watch channels made from the server's libraries. */
+  libraryChannels: boolean
 }
 
 export interface MyLimitsChange {
@@ -4829,6 +4856,71 @@ export interface MatchQueue {
   counts: QueueCount[]
 }
 
+/** What picking an entry does. Exactly one of the three is given. */
+export interface ModuleEntryRun {
+  /** Open this view of the module. */
+  view?: string
+  /** Open this page. */
+  page?: string
+  /** Run this command (runCommand), as module:op. */
+  command?: string
+}
+
+export type ModuleMenuPlace = 'admin' | 'account' | 'add' | (string & {})
+
+export interface ModuleMenu {
+  module: string
+  menu: ModuleMenuPlace
+  /** The entry's own id within its module. */
+  id: string
+  label: string
+  icon?: string
+  /** Whether only administrators get it. */
+  admin: boolean
+  run: ModuleEntryRun
+}
+
+export interface ModuleMenuList {
+  menus: ModuleMenu[]
+}
+
+export type ModuleActionOn = 'item' | 'library' | (string & {})
+
+export interface ModuleAction {
+  module: string
+  id: string
+  label: string
+  icon?: string
+  admin: boolean
+  on?: ModuleActionOn
+  /** The kinds of title it is for; empty for any. */
+  mediaKinds: string[]
+  /** The kinds of library it is for; empty for any. */
+  libraryKinds: string[]
+  /** A question to ask before it runs. */
+  confirm?: string
+  run: ModuleEntryRun
+}
+
+export type ModuleControlPlace = 'bar' | 'menu' | (string & {})
+
+export interface ModulePlayerControl {
+  module: string
+  id: string
+  label: string
+  icon?: string
+  admin: boolean
+  place: ModuleControlPlace
+  /** The kinds of title it is for; empty for any. */
+  mediaKinds: string[]
+  run: ModuleEntryRun
+}
+
+export interface ModuleActionList {
+  actions: ModuleAction[]
+  playerControls: ModulePlayerControl[]
+}
+
 export interface ModuleStepRan {
   /** The route of the app to open, such as /page/x or /views/module/view. */
   to?: string
@@ -4851,6 +4943,10 @@ export interface ModuleAsk {
 export type ModuleState = 'stopped' | 'starting' | 'running' | 'waiting' | 'disabled' | (string & {})
 
 export interface Module {
+  /** The ids of the modules it depends on. */
+  builtOn: string[]
+  /** The ids of the installed modules that depend on it. */
+  usedBy: string[]
   id: string
   version: string
   name: string
@@ -5042,6 +5138,8 @@ export interface MusicSong {
   positionMs?: number
   pictures?: Pictures
   loudness?: MusicLoudness
+  /** The music video it is tied to (getMusicLinks), when the person may see it. */
+  videoId?: string
 }
 
 export interface MusicAlbum {
@@ -5656,6 +5754,23 @@ export interface PersonServiceId {
   id: string
 }
 
+export interface PhotoRotate {
+  /** How far to turn it from how it stands, clockwise: a multiple of 90. */
+  degrees: number
+}
+
+export interface PhotoRotation {
+  /** How far it now stands turned clockwise from its file: 0, 90, 180 or 270. */
+  rotation: number
+}
+
+export type NeighbourSort = 'title' | 'added' | 'released' | 'rating' | 'runtime' | 'taken' | (string & {})
+
+export interface ItemNeighbours {
+  previous?: Item
+  next?: Item
+}
+
 export interface PlaybackRequest {
   device: PlaybackDevice
   /** Where to start. Left out, where this account got to. */
@@ -5848,8 +5963,17 @@ export interface Playback {
   subtitleTracks: Track[]
   chapters: PlaybackChapter[]
   source?: PlaybackSource
+  /** The conversions this viewer could ask for with quality (h720-b4000), largest first: none with more lines than the file itself has, held to what the viewer may be sent. Left out when nothing can be converted. */
+  ladder?: PlaybackRung[]
   /** The fastest this may be played, in hundredths of the usual speed. Offer no faster one. */
   maxSpeedPercent?: number
+}
+
+export interface PlaybackRung {
+  /** Lines, of a 16:9 picture: a wider one comes out shorter. */
+  height: number
+  /** Picture and sound together, at most. */
+  bitrateKbps: number
 }
 
 /** The file being played, as it lies in the library: not what it is converted to on the way. Left out for a disc and for a title a module plays. What isn't known is left out. Codecs have FFmpeg's names, such as hevc, eac3 and subrip. */
@@ -6043,6 +6167,10 @@ export interface Track {
   channels?: number
   default: boolean
   forced: boolean
+  /** For the hard of hearing: marked so in the file, or its title says SDH or CC. */
+  sdh: boolean
+  /** A commentary: marked so in the file, or its title says so. */
+  commentary: boolean
   /** For subtitles the device draws itself when they aren't inside the stream. The same rules as the playback's url. */
   url?: string
 }
@@ -6397,6 +6525,8 @@ export interface RemoteAnswer {
 /** One thing a device is asked to do. type is play, pause, resume, stop, seek, next, previous, volume, mute, audio, subtitle, rate, navigate or cast. Which other fields matter depends on it. The server fills in the rest. */
 export interface RemoteCommand {
   v?: number
+  /** The command's id, made by the server: every command on a device's channel has one, and the device answers with it. Not sent by a controller (one that is sent is replaced). */
+  id?: string
   type: string
   /** play: the item. A show is played by its next episode. */
   itemId?: string
@@ -7074,6 +7204,8 @@ export interface ServerInfo {
   uiLanguage: string
   /** True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise. */
   afterUpdate?: boolean
+  /** What this server can do right now, so an app can hide the rest: liveTv, recordings, games, downloads, sharing, watchParties, remote, karaoke, lyrics and midi. A name an app doesn't know is ignored. It says nothing about what one profile may do (getMyLimits). Empty until the server is set up, and while only administrators can use it. */
+  features: string[]
 }
 
 /** resync means some events were missed, so ask for everything again. me is this account or its limits. The others name a list that changed, and id the one in it, when it was one. items has the library as its id, and progress is where this account got to in something it plays. queue is one of this account's play queues changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy for keeping on a device that became ready, with the title's id. module is a module installed, removed, turned on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view hears its person's own as on('settings')). */
@@ -7249,7 +7381,7 @@ export type SignInScreen = 'profiles' | 'names' | (string & {})
 /** How streams are sent to viewers away from home. standard is the usual way. robust copes better with a poor connection. */
 export type RemoteStreaming = 'standard' | 'robust' | (string & {})
 
-/** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. */
+/** Who may start a watch party: everyone, adults (and administrators), or admins. Anyone signed in may join with a code. everyone until it is changed. */
 export type SyncplayCreate = 'everyone' | 'adults' | 'admins' | (string & {})
 
 /** Who may see what the server is doing: admins, adults (and administrators), or everyone. Only administrators pause, stop or start anything, and see what is for them alone. Anyone else sees the work on libraries they may open, and their own playbacks being converted. */
@@ -7572,6 +7704,15 @@ export interface ShowEpisodeLayout {
   serverDefault: EpisodeLayout
 }
 
+export interface SongVideoChange {
+  /** The music video, or null to clear it. */
+  itemId?: string
+}
+
+export interface SongVideo {
+  videoId?: string
+}
+
 export interface StationStart {
   songId: string
   /** How many songs in all. 50 when left out. */
@@ -7610,7 +7751,16 @@ export interface StoreVersion {
   warnings: ModuleWarning[]
 }
 
+export interface StoreScreenshot {
+  url: string
+  width?: number
+  height?: number
+  caption?: string
+}
+
 export interface StoreModule {
+  /** Pictures of it, https addresses on the store's own host, in the order to show them. */
+  screenshots: StoreScreenshot[]
   id: string
   /** The id of the store. */
   store: string
@@ -8164,6 +8314,12 @@ export interface Task {
   canPause: boolean
   /** Whether it ended unfinished and this account can have it done again. */
   canRetry: boolean
+  /** Whether it is paused and this account can let it go on. */
+  canResume: boolean
+  /** Whether it is running or paused and this account can stop it. */
+  canCancel: boolean
+  /** What to do about a task that failed, when the task knows. */
+  fix?: string
 }
 
 export interface TaskLibrary {
@@ -8973,6 +9129,9 @@ export const LIMITS = {
   P2pRelayCheck: {
     addr: { maxLength: 300 },
   },
+  PhotoRotate: {
+    degrees: { minimum: -270, maximum: 270 },
+  },
   PlaybackRequest: {
     positionMs: { minimum: 0 },
     maxBitrateKbps: { minimum: 64 },
@@ -9647,6 +9806,12 @@ export interface PublishScreenDraftQuery {
   overwrite?: boolean
 }
 
+/** What `getItemFrame` can be asked. */
+export interface GetItemFrameQuery {
+  at: number
+  width?: number
+}
+
 /** What `listFolder` can be asked. */
 export interface ListFolderQuery {
   /** An absolute path on the server's computer. Left out, it lists only the places to start from. */
@@ -10202,6 +10367,14 @@ export interface GetPersonPhotoQuery {
   w?: number
 }
 
+/** What `getItemNeighbours` can be asked. */
+export interface GetItemNeighboursQuery {
+  /** library (when left out): what lies beside it in its library. album: and an id: what that title holds. collection: and an id: that collection, in its own order, where sort and descending count for nothing. */
+  in?: string
+  sort?: NeighbourSort
+  descending?: boolean
+}
+
 /** What `cutCanvasFromUpload` can be asked. */
 export interface CutCanvasFromUploadQuery {
   /** Where in the video the clip starts. Left out, a quarter of the way in. */
@@ -10281,6 +10454,12 @@ export interface SetQueueCurrentQuery {
 export interface AdvanceQueueQuery {
   /** The version this is based on. */
   version?: number
+}
+
+/** What `diffRenderedScreen` can be asked. */
+export interface DiffRenderedScreenQuery {
+  /** The entity tag of the render the app has. */
+  since: string
 }
 
 /** What `getPagePersonal` can be asked. */
@@ -11112,6 +11291,16 @@ export const listScreenPresets = (http: Http, options?: Options): Promise<Respon
 /** Apply a preset to a page - a page preset replaces it, a section preset is added at its end - as the draft or published. */
 export const applyScreenPreset = (http: Http, presetId: string, body: PresetApply, options?: Options): Promise<SavedVersion> => http.json('POST', `/admin/screen-presets/${segment(presetId)}/apply`, body, options)
 
+/**
+ * The picture of a video at a moment, for choosing where a loop begins and ends.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getItemFramePath = (itemId: string, query: GetItemFrameQuery): string => `/items/${segment(itemId)}/frame${search(query)}`
+
+/** The picture of a video at a moment, for choosing where a loop begins and ends. */
+export const getItemFrame = (http: Http, itemId: string, query: GetItemFrameQuery, options?: Options): Promise<Response> => http.raw('GET', getItemFramePath(itemId, query), undefined, options)
+
 /** The folders and files in a folder of the server's computer, to pick a library's folders or a disc from. */
 export const listFolder = (http: Http, query?: ListFolderQuery, options?: Options): Promise<FolderListing> => http.json('GET', `/fs${search(query)}`, undefined, options)
 
@@ -11844,6 +12033,12 @@ export const exportModuleDataPath = (moduleId: string): string => `/module-expor
 /** Everything a module keeps, as the ZIP the module makes of it. */
 export const exportModuleData = (http: Http, moduleId: string, options?: Options): Promise<Response> => http.raw('GET', exportModuleDataPath(moduleId), undefined, options)
 
+/** The menu entries modules add, for this person, in their language. */
+export const listModuleMenus = (http: Http, options?: Options): Promise<ModuleMenuList> => http.json('GET', '/modules/menus', undefined, options)
+
+/** The buttons modules add to titles and libraries, and the controls they add to the player, for this person. */
+export const listModuleActions = (http: Http, options?: Options): Promise<ModuleActionList> => http.json('GET', '/modules/actions', undefined, options)
+
 /** Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off. */
 export const runModuleStep = (http: Http, moduleId: string, stepId: string, options?: Options): Promise<ModuleStepRan> => http.json('POST', `/setup/module-steps/${segment(moduleId)}/${segment(stepId)}/run`, undefined, options)
 
@@ -12040,6 +12235,15 @@ export const getPersonPhotoPath = (personId: string, query?: GetPersonPhotoQuery
 
 /** A person's picture. */
 export const getPersonPhoto = (http: Http, personId: string, query?: GetPersonPhotoQuery, options?: Options): Promise<Response> => http.raw('GET', getPersonPhotoPath(personId, query), undefined, options)
+
+/** Delete a photo, or a video in a photo library, with its files. */
+export const deletePhotoFile = (http: Http, itemId: string, options?: Options): Promise<void> => http.none('DELETE', `/photos/${segment(itemId)}/file`, undefined, options)
+
+/** Turn a photo by quarter turns. The file isn't written again; the pictures the server makes are turned. */
+export const rotatePhoto = (http: Http, itemId: string, body: PhotoRotate, options?: Options): Promise<PhotoRotation> => http.json('POST', `/photos/${segment(itemId)}/rotate`, body, options)
+
+/** The titles before and after one, in the order of the place it is seen. */
+export const getItemNeighbours = (http: Http, itemId: string, query?: GetItemNeighboursQuery, options?: Options): Promise<ItemNeighbours> => http.json('GET', `/items/${segment(itemId)}/neighbours${search(query)}`, undefined, options)
 
 /** Say what this device can play, and get the best way to play the title on it. */
 export const startPlayback = (http: Http, itemId: string, body: PlaybackRequest, options?: Options): Promise<Playback> => http.json('POST', `/items/${segment(itemId)}/playback`, body, options)
@@ -12324,6 +12528,9 @@ export const changeSavedView = (http: Http, viewId: string, body: SavedViewChang
 /** Delete one of this account's views. Sends the event me. */
 export const deleteSavedView = (http: Http, viewId: string, options?: Options): Promise<void> => http.none('DELETE', `/saved-views/${segment(viewId)}`, undefined, options)
 
+/** What changed on a page since the render the app has. */
+export const diffRenderedScreen = (http: Http, screenId: string, body: ScreenRequest, query: DiffRenderedScreenQuery, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}/diff${search(query)}`, body, options)
+
 /** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
@@ -12561,6 +12768,9 @@ export const setShowEpisodeLayout = (http: Http, showId: string, body: EpisodeLa
 
 /** Leave one show's layout to the server's setting again. Sends the event server. */
 export const resetShowEpisodeLayout = (http: Http, showId: string, options?: Options): Promise<void> => http.none('DELETE', `/shows/${segment(showId)}/episode-layout`, undefined, options)
+
+/** Say by hand which music video is a song's, or that it has none. A match never changes it. */
+export const setSongVideo = (http: Http, songId: string, body: SongVideoChange, options?: Options): Promise<SongVideo> => http.json('PUT', `/music/songs/${segment(songId)}/video`, body, options)
 
 /** Start the queue over with a station: a song, then others like it. */
 export const startStation = (http: Http, body: StationStart, query?: StartStationQuery, options?: Options): Promise<Queue> => http.json('POST', `/queue/station${search(query)}`, body, options)

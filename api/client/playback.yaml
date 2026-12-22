@@ -615,7 +615,7 @@ components:
         subtitleTracks: { type: array, items: { $ref: '#/components/schemas/Track' } }
         chapters: { type: array, items: { $ref: '#/components/schemas/PlaybackChapter' } }
         source: { $ref: '#/components/schemas/PlaybackSource' }
-        ladder: { type: array, items: { $ref: '#/components/schemas/PlaybackRung' }, description: 'The conversions this viewer could ask for with quality (h720-b4000), largest first: none over the file''s own size, held to what the viewer may be sent. Left out when nothing can be converted.' }
+        ladder: { type: array, items: { $ref: '#/components/schemas/PlaybackRung' }, description: 'The conversions this viewer could ask for with quality (h720-b4000), largest first: none with more lines than the file itself has, held to what the viewer may be sent. Left out when nothing can be converted.' }
         maxSpeedPercent: { type: integer, format: int32, description: 'The fastest this may be played, in hundredths of the usual speed. Offer no faster one.' }
     PlaybackRung:
       type: object

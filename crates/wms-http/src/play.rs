@@ -238,12 +238,20 @@ impl PlayRules {
         }
         let limits = self.limits_for(away);
         let most = if self.low_power { low_power_lines(Some(limits.max_height)) } else { limits.max_height };
-        let own = size_class(width, height);
-        presets_for_source(width, height, kbps)
+        // Never more lines than the file has: a wide picture has fewer than its size class.
+        let own = size_class(width, height).min(height);
+        let mut steps: Vec<(u32, u32)> = Vec::new();
+        let all = presets_for_source(width, height, kbps)
             .into_iter()
             .filter(|p| most == 0 || p.height <= most)
-            .map(|p| (p.height.min(own), smallest(p.kbps, limits.max_kbps)))
-            .collect()
+            .map(|p| (p.height > own, (p.height.min(own), smallest(p.kbps, limits.max_kbps))));
+        for (cut, step) in all {
+            // Two sizes cut to the same lines are one step, the better.
+            if !(cut && steps.iter().any(|s| s.0 == step.0)) {
+                steps.push(step);
+            }
+        }
+        steps
     }
 
     /// What a module wants played, held to this height, and made the light way when the owner says the computer is weak.
@@ -844,6 +852,11 @@ mod tests {
         assert_eq!(rules.ladder(true, 1920, 1080, 0), [(480, 1000), (360, 800)]);
         assert_eq!(rules.ladder(false, 640, 360, 0), [(360, 800)]);
         assert!(rules.ladder(false, 0, 0, 0).is_empty());
+        // A wide film of 800 lines is offered none over them.
+        let free = PlayRules { limits: Limits::default(), ..rules };
+        let wide = free.ladder(false, 1920, 800, 0);
+        assert_eq!((wide[0].0, wide[1].0), (800, 720), "{wide:?}");
+        assert!(free.ladder(false, 1920, 600, 0).iter().all(|(lines, _)| *lines <= 600));
     }
 
     #[test]

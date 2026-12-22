@@ -992,6 +992,13 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["admin", "screen-presets", preset_id, "apply"])?, Some(body)).await
     }
 
+    /// The picture of a video at a moment, for choosing where a loop begins and ends.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_item_frame_path(&self, item_id: &str, query: &GetItemFrameQuery) -> Result<String, Error> {
+        with_query(path(&["items", item_id, "frame"])?, query)
+    }
+
     /// The folders and files in a folder of the server's computer, to pick a library's folders or a disc from.
     pub async fn list_folder(&self, query: &ListFolderQuery) -> Result<FolderListing, Error> {
         self.send(Method::GET, with_query(path(&["fs"])?, query)?, None::<&()>).await
@@ -2182,6 +2189,16 @@ impl<T: Transport> Client<T> {
         path(&["module-exports", module_id])
     }
 
+    /// The menu entries modules add, for this person, in their language.
+    pub async fn list_module_menus(&self) -> Result<ModuleMenuList, Error> {
+        self.send(Method::GET, path(&["modules", "menus"])?, None::<&()>).await
+    }
+
+    /// The buttons modules add to titles and libraries, and the controls they add to the player, for this person.
+    pub async fn list_module_actions(&self) -> Result<ModuleActionList, Error> {
+        self.send(Method::GET, path(&["modules", "actions"])?, None::<&()>).await
+    }
+
     /// Run a module's setup step. 404 for a step no installed module declares; 409 while the module is off.
     pub async fn run_module_step(&self, module_id: &str, step_id: &str) -> Result<ModuleStepRan, Error> {
         self.send(Method::POST, path(&["setup", "module-steps", module_id, step_id, "run"])?, None::<&()>).await
@@ -2481,6 +2498,25 @@ impl<T: Transport> Client<T> {
     /// This only makes the address, for the app to open with its own reader.
     pub fn get_person_photo_path(&self, person_id: &str, query: &GetPersonPhotoQuery) -> Result<String, Error> {
         with_query(path(&["people", person_id, "photo"])?, query)
+    }
+
+    /// Delete a photo, or a video in a photo library, with its files.
+    pub async fn delete_photo_file(&self, item_id: &str) -> Result<(), Error> {
+        self.send_empty(Method::DELETE, path(&["photos", item_id, "file"])?, None::<&()>).await
+    }
+
+    /// Turn a photo by quarter turns. The file isn't written again; the pictures the server makes are turned.
+    pub async fn rotate_photo(&self, item_id: &str, body: &PhotoRotate) -> Result<PhotoRotation, Error> {
+        self.send(Method::POST, path(&["photos", item_id, "rotate"])?, Some(body)).await
+    }
+
+    /// The titles before and after one, in the order of the place it is seen.
+    pub async fn get_item_neighbours(
+        &self,
+        item_id: &str,
+        query: &GetItemNeighboursQuery,
+    ) -> Result<ItemNeighbours, Error> {
+        self.send(Method::GET, with_query(path(&["items", item_id, "neighbours"])?, query)?, None::<&()>).await
     }
 
     /// Say what this device can play, and get the best way to play the title on it.
@@ -2905,6 +2941,16 @@ impl<T: Transport> Client<T> {
         self.send_empty(Method::DELETE, path(&["saved-views", view_id])?, None::<&()>).await
     }
 
+    /// What changed on a page since the render the app has.
+    pub async fn diff_rendered_screen(
+        &self,
+        screen_id: &str,
+        query: &DiffRenderedScreenQuery,
+        body: &ScreenRequest,
+    ) -> Result<bytes::Bytes, Error> {
+        self.exchange(Method::POST, with_query(path(&["screens", screen_id, "diff"])?, query)?, Some(body)).await
+    }
+
     /// A page built for this person and this device, as an SDUI document. The first page is called home.
     pub async fn render_screen(&self, screen_id: &str, body: &ScreenRequest) -> Result<bytes::Bytes, Error> {
         self.exchange(Method::POST, path(&["screens", screen_id])?, Some(body)).await
@@ -3192,6 +3238,11 @@ impl<T: Transport> Client<T> {
     /// Leave one show's layout to the server's setting again. Sends the event server.
     pub async fn reset_show_episode_layout(&self, show_id: &str) -> Result<(), Error> {
         self.send_empty(Method::DELETE, path(&["shows", show_id, "episode-layout"])?, None::<&()>).await
+    }
+
+    /// Say by hand which music video is a song's, or that it has none. A match never changes it.
+    pub async fn set_song_video(&self, song_id: &str, body: &SongVideoChange) -> Result<SongVideo, Error> {
+        self.send(Method::PUT, path(&["music", "songs", song_id, "video"])?, Some(body)).await
     }
 
     /// Start the queue over with a station: a song, then others like it.

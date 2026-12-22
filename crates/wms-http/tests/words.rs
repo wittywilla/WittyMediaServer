@@ -13,7 +13,10 @@ use std::sync::{Arc, LazyLock};
 use http::{HeaderMap, StatusCode, header};
 use serde_json::{Value, json};
 use support::{PASSWORD, Server};
-use witty_client_api::types::{LibraryInput, LibraryKind, NewAccount, Role, SettingsChange};
+use witty_client_api::{
+    Secret,
+    types::{LibraryInput, LibraryKind, NewAccount, Role, SettingsChange},
+};
 use witty_screens::{Item, SourceError, SourceRequest, SourceResult};
 use wms_notify::{Kind, Note};
 use wms_screens::{Ask, BoxFuture, Screens, Source};
@@ -282,7 +285,8 @@ async fn a_notice_is_read_in_german_and_by_someone_else_in_english() {
     let (server, _) = Server::start_admin(true, true).await;
     let (token, _) = house(&server).await;
     let me: i64 = server.sign_in("owner").await.get_me().await.unwrap().id.parse().unwrap();
-    let ben = NewAccount { name: "Ben".into(), password: Some(PASSWORD.into()), role: Role::Admin, picture: None };
+    let ben =
+        NewAccount { name: "Ben".into(), password: Some(Secret::new(PASSWORD)), role: Role::Admin, picture: None };
     let ben: i64 = server.sign_in("owner").await.create_account(&ben).await.unwrap().id.parse().unwrap();
     let bens = format!("Bearer {}", server.token("Ben").await.expose());
     let mut note = Note::new(Kind::Server, "This server has a new connection ID");

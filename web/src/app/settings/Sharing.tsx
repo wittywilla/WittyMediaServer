@@ -7,7 +7,7 @@ import { Button } from '../../ui/Button'
 import { Switch } from '../../ui/Field'
 import { ask } from '../../ui/Overlay'
 import { toast } from '../../ui/Toast'
-import { changeSettings, endShare, getSettings, listShares, type Share } from '../api/client.generated'
+import { changeSettings, endShare, getAppChoices, listShares, type Share } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useMe, useSession } from '../session'
@@ -27,12 +27,12 @@ export function Sharing() {
 
 function Allowed() {
   const { http } = useSession()
-  const { value, failed, reload, set } = useReload(() => getSettings(http))
+  const { value, failed, reload, set } = useReload(() => getAppChoices(http))
   useChanges(['server'], reload)
   if (failed && !value) return <LoadFailed what={t('Settings')} why={why(failed)} retry={reload} />
   if (!value) return <Spinner />
   const change = async (shareLinks: boolean) => {
-    try { set(await changeSettings(http, { shareLinks })) } catch (e) { toast(why(e), { tone: 'danger' }) }
+    try { await changeSettings(http, { values: { shareLinks } }); set({ ...value, shareLinks }) } catch (e) { toast(why(e), { tone: 'danger' }) }
   }
   return (
     <Section title={t('Links for people without an account')} desc={t('Adults can make a link to pictures and videos. Whoever has the link sees those and nothing else, without signing in. It only works where this server can be reached: on your home network until you set up remote access.')}>

@@ -6676,7 +6676,7 @@ export interface Settings {
   /** Whether the sign-in screen shows profiles away from home too. There, every profile needs its password. */
   profilesAway: boolean
   /** Whether a device that asks to be approved also shows a PIN that changes every 30 seconds, which approving it takes. */
-  pairingPin?: boolean
+  pairingPin: boolean
   /** Whether there's a parents' PIN. The PIN itself is never shown. */
   parentsPinSet: boolean
   /** Whose age certificates titles use, and how letters such as M are read. Two letters, such as US or GB. */
@@ -6720,6 +6720,24 @@ export interface Settings {
   libraryGrouping: LibraryGrouping
   playback: PlaybackSettings
   metadata: MetadataSettings
+  /** Whether apps on the home network can find this server. When on, its name, version and a random id are visible to them. */
+  lanDiscovery: boolean
+  /** The language the server and its apps speak, whatever a device asks for: en, ar, cs, da, de, el, es, fi, fr, he, hi, hu, it, ja, ko, nl, no, pl, pt-BR, pt-PT, ru, sv, th, tr, uk, vi or zh. Empty for each device's own. */
+  uiLanguage: string
+  /** What whoever runs this server wrote for everyone using it, shown at the top of the Legal page as plain text. Empty for none. */
+  ownerNotice: string
+  /** How to reach whoever runs this server. Empty for none. */
+  ownerContact: string
+  /** The other settings, by name, each with its default when nobody has saved one: a switch is true or false, a count is a number, and a choice is a word. Keys and PINs are left out: secretsSet names the ones that are set. The settings page lists the names: metadata services, languages, playback and converting, discs, sharing, lyrics, and how long activity is kept. */
+  values: Record<string, unknown>
+  /** The names of the keys and PINs that are saved, such as tmdbKey. Their values are never shown. */
+  secretsSet: string[]
+  /** The time now in the zone the timeZone setting names, or in the computer's own when none is chosen, such as 2026-12-18T10:00:00+00:00[Europe/London]. */
+  timeZoneNow: string
+  /** The name of the computer's own time zone, such as Europe/London. */
+  timeZoneComputer: string
+  /** Whether the server must start again before it keeps its times in the chosen zone. Always false here: the server reads the zone whenever it needs it. */
+  timeZoneRestart: boolean
 }
 
 /** profiles: pictures to pick from ("Who's watching?"). names: a form for a name and password. */
@@ -6780,6 +6798,15 @@ export interface SettingsChange {
   libraryGrouping?: LibraryGrouping
   playback?: PlaybackSettingsChange
   metadata?: MetadataSettingsChange
+  lanDiscovery?: boolean
+  /** One of the languages the server speaks, or empty for each device's own. */
+  uiLanguage?: string
+  /** Empty takes it away. */
+  ownerNotice?: string
+  /** Empty takes it away. */
+  ownerContact?: string
+  /** Other settings to change, by name, with the kind of value the setting holds (a switch is true or false, a count a number, a choice a word). A key or PIN is sent as text, and empty text takes it away. Every value is checked first: one the server can't use, or a name it doesn't have, refuses the whole change. */
+  values?: Record<string, unknown>
 }
 
 /** What the owner decided about playing. A change counts from the next playback. */
@@ -6810,6 +6837,14 @@ export interface PlaybackSettings {
   outputArgs: string
   /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
   gpuPathsOff: string[]
+  /** For a weak computer: conversions take the least work and scans read one file at a time. */
+  lowPower: boolean
+  /** The fastest anyone may play, in hundredths of the usual speed: 400 is four times. */
+  maxSpeedPercent: number
+  /** The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice. */
+  audioLanguage: string
+  /** The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none. */
+  subtitleLanguage: string
 }
 
 /** The playback settings to change. The others stay. */
@@ -6840,6 +6875,14 @@ export interface PlaybackSettingsChange {
   outputArgs?: string
   /** Ways of using the graphics chip that are turned off: pipeline:cuda, pipeline:qsv, pipeline:vaapi, pipeline:videotoolbox and tonemap:libplacebo. */
   gpuPathsOff?: string[]
+  /** For a weak computer: conversions take the least work and scans read one file at a time. */
+  lowPower?: boolean
+  /** The fastest anyone may play, in hundredths of the usual speed: 400 is four times. */
+  maxSpeedPercent?: number
+  /** The language of the sound for whoever did not choose one, such as en. Empty is the file's own choice. */
+  audioLanguage?: string
+  /** The language of the subtitles for whoever did not choose one, shown when the sound is in another. Empty shows none. */
+  subtitleLanguage?: string
 }
 
 /** Which conversion settings count. easy: qualityProfile alone. advanced: preset, crf, videoMaxKbps and audioKbps. expert: those, videoArgs and outputArgs. */
@@ -6889,6 +6932,55 @@ export interface NameMark {
 
 /** How a show's episodes are listed: cards with a picture and a synopsis, or a compact list. An administrator may choose otherwise for one show, and a profile's own view of the page comes first. */
 export type EpisodeLayout = 'cards' | 'list' | (string & {})
+
+export interface RatingGuide {
+  /** The server's ratingCountry. */
+  country: string
+  /** What ratingCountry can be, by name. */
+  countries: RatingCountry[]
+  systems: RatingSystem[]
+}
+
+export interface RatingCountry {
+  code: string
+  /** In English. Apps can name the code in their own language. */
+  name: string
+}
+
+export interface RatingSystem {
+  id: string
+  name: string
+  /** Left out when more than one country uses it. */
+  country?: string
+  kinds: RatedKind[]
+  /** The youngest first. */
+  ratings: RatingStep[]
+}
+
+export type RatedKind = 'film' | 'tv' | 'game' | 'music' | 'book' | (string & {})
+
+export interface RatingStep {
+  label: string
+  /** The youngest age it's meant for. An age limit lets it through at this age or above. */
+  age: number
+}
+
+export interface AppChoices {
+  /** A disc or an album is shown going in when it starts. */
+  insertFx: boolean
+  /** With its sound. */
+  insertSound: boolean
+  /** The fastest anyone may play, in hundredths of the usual speed. */
+  maxSpeedPercent: number
+  /** Links that share with someone without an account can be made. */
+  shareLinks: boolean
+  /** Adults may send pictures and videos into photo and short libraries. */
+  uploads: boolean
+  /** The largest file they may send, in megabytes. */
+  uploadMaxMb: number
+  /** The server keeps the errors apps report, so an app needn't send them when this is off. */
+  clientLogs: boolean
+}
 
 /** A step of first-run setup. */
 export type SetupStep = 'welcome' | 'account' | 'modules' | 'media' | 'look' | 'ready' | (string & {})
@@ -7526,6 +7618,10 @@ export interface Task {
   library?: TaskLibrary
   /** Only administrators see it. */
   adminOnly: boolean
+  /** Whether this account can pause it, or let it go on. */
+  canPause: boolean
+  /** Whether it ended unfinished and this account can have it done again. */
+  canRetry: boolean
 }
 
 export interface TaskLibrary {
@@ -8508,6 +8604,9 @@ export const LIMITS = {
     hwEncoders: { maxLength: 700 },
     lyricsMirror: { maxLength: 2048 },
     lyricsMusixmatchKey: { maxLength: 512 },
+    uiLanguage: { maxLength: 5 },
+    ownerNotice: { maxLength: 4000 },
+    ownerContact: { maxLength: 300 },
   },
   PlaybackSettings: {
     maxHeight: { minimum: 0, maximum: 4320 },
@@ -8520,6 +8619,9 @@ export const LIMITS = {
     videoArgs: { maxLength: 2000 },
     outputArgs: { maxLength: 2000 },
     gpuPathsOff: { maxItems: 5 },
+    maxSpeedPercent: { minimum: 100, maximum: 1600 },
+    audioLanguage: { maxLength: 35 },
+    subtitleLanguage: { maxLength: 35 },
   },
   PlaybackSettingsChange: {
     maxHeight: { minimum: 0, maximum: 4320 },
@@ -8532,6 +8634,9 @@ export const LIMITS = {
     videoArgs: { maxLength: 2000 },
     outputArgs: { maxLength: 2000 },
     gpuPathsOff: { maxItems: 5 },
+    maxSpeedPercent: { minimum: 100, maximum: 1600 },
+    audioLanguage: { maxLength: 35 },
+    subtitleLanguage: { maxLength: 35 },
   },
   NameColour: {
     token: { minLength: 1, maxLength: 25 },
@@ -11347,6 +11452,12 @@ export const changeSettings = (http: Http, body: SettingsChange, options?: Optio
 
 /** Ask one custom metadata agent about a title, as it is given here, and change nothing. */
 export const tryMetadataAgent = (http: Http, body: MetadataAgentTry, options?: Options): Promise<MetadataAgentAnswer> => http.json('POST', '/settings/metadata/agents/try', body, options)
+
+/** The age ratings the server knows, and the age each stands for, to explain an age limit with. */
+export const getRatings = (http: Http, options?: Options): Promise<RatingGuide> => http.json('GET', '/ratings', undefined, options)
+
+/** What the owner chose for everyone that an app goes by, for anyone signed in. */
+export const getAppChoices = (http: Http, options?: Options): Promise<AppChoices> => http.json('GET', '/settings/choices', undefined, options)
 
 /** Where first-run setup is. */
 export const getFirstRun = (http: Http, options?: Options): Promise<FirstRun> => http.json('GET', '/setup', undefined, options)

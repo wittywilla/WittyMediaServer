@@ -5,7 +5,7 @@
 // web/sdui-sdk.json says which commit it is from, and CI checks that it is the same.
 
 /** One row of the settings menu. `native` names a screen an app may have of its own; `path` is the page it opens otherwise. */
-export type MenuRow = { id: string; key: string; title: string; icon: string; tint: string; native?: string; path?: string; when?: string[]; value?: string; summary?: string; part?: string; sdui?: string }
+export type MenuRow = { id: string; key: string; title: string; icon: string; tint: string; native?: string; path?: string; when?: string[]; value?: string; summary?: string; part?: string; sdui?: boolean }
 export type MenuGroup = { id: string; key: string; title: string; rows: MenuRow[] }
 
 export const SETTINGS_MENU: MenuGroup[] = [

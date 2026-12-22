@@ -35,7 +35,6 @@ const Logs = lazy(() => import('./logs/Logs'))
 const Backup = lazy(() => import('./Backup').then((m) => ({ default: m.Backup })))
 const Updates = lazy(() => import('./Updates').then((m) => ({ default: m.Updates })))
 
-type Page = { slug: string; group: 'server' | 'people' | 'about'; title: () => string; icon: ReactNode; shown: (me: Account) => boolean; page: ComponentType }
 
 const admin = (me: Account) => me.role === 'admin'
 // Adults look after kids' accounts, so they have a page of people too; kids and guests are looked after.

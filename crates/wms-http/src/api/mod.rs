@@ -50,6 +50,7 @@ mod me;
 mod meta;
 mod metafolder;
 pub(crate) mod module_pages;
+mod module_steps;
 mod modules;
 mod music;
 mod music_browse;

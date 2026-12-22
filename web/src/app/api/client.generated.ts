@@ -1436,6 +1436,20 @@ export interface LinkInput {
   label?: string
 }
 
+export interface Lyrics {
+  /** Each line with the time it starts at. Left out when the words have no times. */
+  synced?: LyricLine[]
+  /** The words without times. Left out when there are timed lines. */
+  plain?: string
+  /** Where the words came from: sidecar (a file beside the song), embedded (the song's tags), or online (a lyrics service). */
+  source: string
+}
+
+export interface LyricLine {
+  startMs: number
+  text: string
+}
+
 /** Ids for getPicture. One that is left out doesn't exist. */
 export interface Pictures {
   poster?: string
@@ -2126,6 +2140,404 @@ export interface LogoDrawing {
   cut?: number
 }
 
+export type TitleKind = 'movie' | 'show' | 'episode' | (string & {})
+
+/** auto is whatever a lookup found; manual is a person's choice, which lookups leave alone; none says the title has no match. */
+export type MatchMode = 'auto' | 'manual' | 'none' | (string & {})
+
+export type ArtKind = 'poster' | 'backdrop' | 'banner' | 'logo' | (string & {})
+
+export interface TitleField {
+  name: string
+  /** The field's name for people. */
+  label: string
+  /** As text. A list is joined with |. A picture is a cache: picture, a file of a library or empty. */
+  value: string
+  /** Where it came from: you, file, nfo, tmdb and so on. */
+  source?: string
+  sourceLabel?: string
+  /** A person owns it: nothing changes it but them. */
+  locked: boolean
+  canRevert: boolean
+  /** What a service said before it was typed over. */
+  revertTo?: string
+  revertFrom?: string
+}
+
+export interface FieldValue {
+  name: string
+  value: string
+}
+
+export interface MatchCandidate {
+  source: string
+  id: string
+  /** movie or show. */
+  kind: string
+  title: string
+  year?: number
+  rating?: number
+  overview: string
+  poster: string
+  url: string
+  /** 0 to 100. */
+  score: number
+  reasons: string[]
+}
+
+export interface TitleMatching {
+  source?: string
+  sourceLabel?: string
+  /** The entry's id at the source. */
+  id?: string
+  url?: string
+  mode: MatchMode
+  confidence: number
+  reasons: string[]
+  suggestions: MatchCandidate[]
+  canUndo: boolean
+}
+
+export interface MoveOption {
+  id: string
+  name: string
+  /** The library's kind. */
+  kind: string
+}
+
+export interface MoveInfo {
+  can: boolean
+  /** Why it can't move, in words. */
+  why?: string
+  options: MoveOption[]
+  movedFromId?: string
+  movedFromName?: string
+}
+
+export interface TitleEditor {
+  /** item or show. */
+  target: string
+  id: string
+  libraryId: string
+  name: string
+  file: string
+  kind: TitleKind
+  updatedAt: string
+  runtimeMs?: number
+  /** In the order the editor shows them. */
+  fields: TitleField[]
+  matching: TitleMatching
+  moveInfo: MoveInfo
+  /** The intro's end was found by the server. */
+  introAuto: boolean
+  canDelete: boolean
+}
+
+export interface EditorResult {
+  editor: TitleEditor
+  /** The group of changes, for undoMetaBatch. */
+  batch: string
+}
+
+export interface BatchRef {
+  batch: string
+}
+
+export interface TitleEdit {
+  fields?: FieldValue[]
+  lock?: string[]
+  unlock?: string[]
+  lockAll?: boolean
+  unlockAll?: boolean
+  /** A change that doesn't lock what it changes. Locked when left out. */
+  keepUnlocked?: boolean
+}
+
+export interface TitleRemoved {
+  path: string
+  libraryId: string
+}
+
+export interface MatchChoice {
+  source: string
+  id: string
+  /** When given, only these fields are filled. */
+  fields?: string[]
+}
+
+export interface FieldRevert {
+  field: string
+}
+
+export interface MatchSearch {
+  query: string
+  year?: number
+}
+
+export interface MatchSearchResult {
+  results: MatchCandidate[]
+  /** Sources that couldn't answer. */
+  warnings: string[]
+  sources: string[]
+  exact: boolean
+}
+
+export interface MatchPreviewInput {
+  /** Leave out to preview a refresh. */
+  source?: string
+  id?: string
+}
+
+export interface FieldChange {
+  field: string
+  label: string
+  current: string
+  incoming: string
+  source?: string
+  locked: boolean
+  change: boolean
+  /** It changes unless someone unticks it. */
+  apply: boolean
+  note: string
+}
+
+export interface EpisodePreview {
+  total: number
+  known: number
+  unknown: string[]
+}
+
+export interface MatchPreview {
+  source?: string
+  id: string
+  kind?: string
+  url: string
+  sourceLabel: string
+  title: string
+  changes: FieldChange[]
+  unchanged: number
+  episodes?: EpisodePreview
+}
+
+export interface RefreshInput {
+  /** When given, only these fields are refreshed. */
+  fields?: string[]
+}
+
+export interface MatchSuggestions {
+  suggestions: MatchCandidate[]
+}
+
+export interface LeaveInput {
+  /** true keeps what it has and only stops asking; false stops matching and says it has no match. */
+  keep: boolean
+}
+
+export interface ArtChoice {
+  url: string
+  source: string
+  sourceLabel: string
+  selected: boolean
+}
+
+export interface ArtChoices {
+  candidates: ArtChoice[]
+  warnings: string[]
+}
+
+export interface StagedPicture {
+  /** A picture kept by the server. editTitle takes it as a field's value. */
+  url: string
+}
+
+export interface TitlePosterInput {
+  title: string
+  line?: string
+  /** -1 for the title's own colour. */
+  hue?: number
+  /** Over a picture from the video. Films and episodes only. */
+  frame?: boolean
+}
+
+export interface ListingPlatform {
+  key: string
+  name: string
+}
+
+export interface TitleListings {
+  platforms: ListingPlatform[]
+  /** When the title was last asked about. */
+  asOf?: string
+  region: string
+  /** Listings are turned on. */
+  enabled: boolean
+  attribution: string
+}
+
+export interface MoveInput {
+  library: string
+}
+
+export interface BulkTitle {
+  target: string
+  id: string
+}
+
+export interface BulkEditInput {
+  titles: BulkTitle[]
+  set?: FieldValue[]
+  addGenres?: string[]
+  removeGenres?: string[]
+  addTags?: string[]
+  removeTags?: string[]
+  lock?: string[]
+  unlock?: string[]
+}
+
+export interface BulkResult {
+  done: number
+  failed: string[]
+  batch: string
+}
+
+export interface HistoryEntry {
+  batch: string
+  at: string
+  /** The account that made it. */
+  user?: string
+  action: string
+  title: string
+  count: number
+  undone: boolean
+}
+
+export interface MetaHistory {
+  history: HistoryEntry[]
+}
+
+export interface RemovedTitle {
+  path: string
+  title: string
+  libraryId: string
+  at: string
+}
+
+export interface RemovedTitles {
+  removed: RemovedTitle[]
+}
+
+export interface RestoreInput {
+  path: string
+}
+
+export interface UndoInput {
+  batch: string
+}
+
+export interface UndoResult {
+  /** How many titles were put back. */
+  undone: number
+}
+
+export interface EpisodeRow {
+  id: string
+  file: string
+  title: string
+  season?: number
+  episode?: number
+  episodeEnd?: number
+  locked: boolean
+  /** What the source calls this number. */
+  known?: string
+}
+
+export interface EpisodeListing {
+  season: number
+  episode: number
+  title: string
+  aired: string
+}
+
+export interface EpisodeMap {
+  rows: EpisodeRow[]
+  listed: EpisodeListing[]
+  source?: string
+  /** Why there is nothing to compare with, when there isn't. */
+  note?: string
+}
+
+export interface EpisodeNumber {
+  id: string
+  season?: number
+  episode?: number
+  episodeEnd?: number
+}
+
+export interface EpisodeRemap {
+  episodes: EpisodeNumber[]
+}
+
+export interface RemapResult {
+  changed: number
+}
+
+export interface QueueRow {
+  /** item or show. */
+  target: string
+  id: string
+  libraryId: string
+  title: string
+  year?: number
+  /** The name its file or folder has. */
+  file: string
+  /** movie or show. */
+  kind: string
+  /** The service of its match. */
+  source?: string
+  sourceId?: string
+  sourceLabel?: string
+  url?: string
+  poster: string
+  updatedAt: string
+  /** 0 to 100. */
+  confidence: number
+  reasons: string[]
+  /** unmatched, low, ok, manual or none. */
+  state: string
+  suggestions: MatchCandidate[]
+}
+
+export interface QueueCount {
+  /** review, unmatched, low, ok, manual, none or all. */
+  state: string
+  count: number
+}
+
+export interface MatchQueue {
+  rows: QueueRow[]
+  total: number
+  counts: QueueCount[]
+}
+
+export interface SuggestAllInput {
+  /** Only this library; left out or 0 is all of them. */
+  library?: string
+}
+
+export interface SuggestProgress {
+  running: boolean
+  library?: string
+  done: number
+  total: number
+  /** Titles that got suggestions. */
+  found: number
+}
+
+export interface SuggestStarted {
+  started: boolean
+  job: SuggestProgress
+}
+
 export interface ModuleAsk {
   /** Such as library.read. */
   capability: string
@@ -2777,6 +3189,8 @@ export interface Settings {
   saveMetadata: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo: boolean
+  /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
+  lyricsOnline: boolean
   noPoster: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb: number
@@ -2824,6 +3238,8 @@ export interface SettingsChange {
   saveMetadata?: boolean
   /** Whether a .wittyinfo file is written beside the media. Only when saveMetadata is on. */
   saveWittyinfo?: boolean
+  /** Whether a song with no lyrics of its own is looked up on a free lyrics service. Off until the owner turns it on; what is found is kept on this server and never shared. */
+  lyricsOnline?: boolean
   noPoster?: NoPosterChoice
   /** The most the copies kept for devices may take of the disk, in gigabytes. The oldest unused go first. 20 when never set. */
   offlineCacheGb?: number
@@ -2919,6 +3335,82 @@ export interface TaskLibrary {
 
 export interface TaskList {
   tasks: Task[]
+}
+
+export interface TranscodeManagerMapping {
+  libraryId: number
+  /** Its library; empty for none yet. */
+  managerId: string
+  /** The folder here. */
+  from: string
+  /** What the transcode manager calls it. */
+  to: string
+}
+
+export interface TranscodeManager {
+  enabled: boolean
+  url: string
+  /** A key is saved. It is never given back. */
+  keySet: boolean
+  mappings: TranscodeManagerMapping[]
+}
+
+export interface TranscodeManagerSave {
+  enabled: boolean
+  url: string
+  mappings: TranscodeManagerMapping[]
+  /** A new key. */
+  apiKey?: string
+  /** Forget the saved key. */
+  clearKey?: boolean
+}
+
+export interface TranscodeManagerTest {
+  url?: string
+  apiKey?: string
+}
+
+export interface TranscodeManagerWorker {
+  id: string
+  file: string
+  percent: number
+  mode: string
+  fps: number
+  eta: string
+}
+
+export interface TranscodeManagerNode {
+  id: string
+  name: string
+  paused: boolean
+  workers: TranscodeManagerWorker[]
+}
+
+export interface TranscodeManagerLibrary {
+  id: string
+  name: string
+  folder: string
+}
+
+export interface TranscodeManagerLook {
+  /** It answered. */
+  ok: boolean
+  /** What went wrong. */
+  error?: string
+  version?: string
+  status?: string
+  nodes: TranscodeManagerNode[]
+  libraries: TranscodeManagerLibrary[]
+}
+
+export interface TranscodeManagerSend {
+  libraryId: number
+  /** The files (titles) to send; none asks the transcode manager to look through the library. */
+  items: number[]
+}
+
+export interface TranscodeManagerSent {
+  message: string
 }
 
 /** Where an install stands. idle: nothing is being installed. downloading and verifying: the package is coming and its signature is checked. installing: files are being replaced. restarting: the new files are in place and the server is about to start them. failed: the last install did not work (see error). */
@@ -3190,6 +3682,9 @@ export const LIMITS = {
   LinkInput: {
     label: { maxLength: 80 },
   },
+  LyricLine: {
+    startMs: { minimum: 0 },
+  },
   LibraryInput: {
     name: { minLength: 1, maxLength: 100 },
     folders: { minItems: 1, maxItems: 100 },
@@ -3245,6 +3740,62 @@ export const LIMITS = {
   },
   LogoDrawing: {
     cut: { minimum: 0, maximum: 255 },
+  },
+  FieldValue: {
+    name: { maxLength: 60 },
+    value: { maxLength: 20000 },
+  },
+  TitleEdit: {
+    fields: { maxItems: 40 },
+    lock: { maxItems: 40 },
+    unlock: { maxItems: 40 },
+  },
+  MatchChoice: {
+    source: { maxLength: 40 },
+    id: { maxLength: 200 },
+    fields: { maxItems: 40 },
+  },
+  FieldRevert: {
+    field: { maxLength: 60 },
+  },
+  MatchSearch: {
+    query: { maxLength: 500 },
+  },
+  MatchPreviewInput: {
+    source: { maxLength: 40 },
+    id: { maxLength: 200 },
+  },
+  RefreshInput: {
+    fields: { maxItems: 40 },
+  },
+  TitlePosterInput: {
+    title: { maxLength: 120 },
+    line: { maxLength: 60 },
+    hue: { minimum: -1, maximum: 359 },
+  },
+  BulkEditInput: {
+    titles: { minItems: 1, maxItems: 500 },
+    set: { maxItems: 40 },
+    addGenres: { maxItems: 50 },
+    removeGenres: { maxItems: 50 },
+    addTags: { maxItems: 50 },
+    removeTags: { maxItems: 50 },
+    lock: { maxItems: 40 },
+    unlock: { maxItems: 40 },
+  },
+  RestoreInput: {
+    path: { maxLength: 4096 },
+  },
+  UndoInput: {
+    batch: { maxLength: 100 },
+  },
+  EpisodeNumber: {
+    season: { minimum: 0, maximum: 9999 },
+    episode: { minimum: 0, maximum: 99999 },
+    episodeEnd: { minimum: 0, maximum: 99999 },
+  },
+  EpisodeRemap: {
+    episodes: { minItems: 1, maxItems: 5000 },
   },
   ModuleChange: {
     grants: { maxItems: 64 },
@@ -3402,6 +3953,25 @@ export const LIMITS = {
   },
   Task: {
     percent: { minimum: 0, maximum: 100 },
+  },
+  TranscodeManagerMapping: {
+    libraryId: { minimum: 1 },
+    managerId: { maxLength: 256 },
+    from: { maxLength: 2048 },
+    to: { maxLength: 2048 },
+  },
+  TranscodeManagerSave: {
+    url: { maxLength: 2048 },
+    mappings: { maxItems: 256 },
+    apiKey: { maxLength: 512 },
+  },
+  TranscodeManagerTest: {
+    url: { maxLength: 2048 },
+    apiKey: { maxLength: 512 },
+  },
+  TranscodeManagerSend: {
+    libraryId: { minimum: 1 },
+    items: { maxItems: 10000 },
   },
 } as const
 
@@ -3783,6 +4353,36 @@ export interface GetLogoImageQuery {
 export interface ListLogoCandidatesQuery {
   /** Other words to search by than the name. */
   q?: string
+}
+
+/** What `listTitleArtwork` can be asked. */
+export interface ListTitleArtworkQuery {
+  kind: ArtKind
+}
+
+/** What `listMetaHistory` can be asked. */
+export interface ListMetaHistoryQuery {
+  /** 50 when left out. */
+  limit?: number
+}
+
+/** What `listRemovedTitles` can be asked. */
+export interface ListRemovedTitlesQuery {
+  /** Only this library. */
+  library?: string
+}
+
+/** What `getMatchQueue` can be asked. */
+export interface GetMatchQueueQuery {
+  /** Only this library. */
+  library?: string
+  /** review (unmatched and low, the default), unmatched, low, ok, manual, none or all. */
+  state?: string
+  /** Only titles whose name or file name holds this text. */
+  search?: string
+  /** 100 when left out. */
+  limit?: number
+  offset?: number
 }
 
 /** What `stopPlayback` can be asked. */
@@ -4276,6 +4876,9 @@ export const getItemMotion = (http: Http, itemId: string, query: GetItemMotionQu
 /** One title. */
 export const getItem = (http: Http, itemId: string, options?: Options): Promise<Item> => http.json('GET', `/items/${segment(itemId)}`, undefined, options)
 
+/** A song's words, timed when they can be. */
+export const getItemLyrics = (http: Http, itemId: string, options?: Options): Promise<Lyrics> => http.json('GET', `/items/${segment(itemId)}/lyrics`, undefined, options)
+
 /** Where this account got to in a title. Nothing kept yet reads as the start. */
 export const getProgress = (http: Http, itemId: string, options?: Options): Promise<Progress> => http.json('GET', `/items/${segment(itemId)}/progress`, undefined, options)
 
@@ -4536,6 +5139,103 @@ export const uploadOwnLogoVariant = (http: Http, logoId: string, variant: string
 /** Back to the drawn version. */
 export const removeOwnLogoVariant = (http: Http, logoId: string, variant: string, options?: Options): Promise<Logo> => http.json('DELETE', `/logos/${segment(logoId)}/own/${segment(variant)}`, undefined, options)
 
+/** Everything the metadata editor needs for one title: its fields with where each came from, its match, and where it can move. */
+export const getTitleEditor = (http: Http, target: string, id: string, options?: Options): Promise<TitleEditor> => http.json('GET', `/meta/${segment(target)}/${segment(id)}`, undefined, options)
+
+/** Change a title's fields and locks. Each changed field becomes the administrator's and, unless keepUnlocked, locked. */
+export const editTitle = (http: Http, target: string, id: string, body: TitleEdit, options?: Options): Promise<EditorResult> => http.json('PUT', `/meta/${segment(target)}/${segment(id)}`, body, options)
+
+/** Take a title out of its library. Its files stay, and a scan leaves it out until it is restored. */
+export const removeTitle = (http: Http, target: string, id: string, options?: Options): Promise<TitleRemoved> => http.json('DELETE', `/meta/${segment(target)}/${segment(id)}`, undefined, options)
+
+/** Choose a metadata source's entry for a title. With fields, only those change. */
+export const matchTitle = (http: Http, target: string, id: string, body: MatchChoice, options?: Options): Promise<EditorResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/match`, body, options)
+
+/** Wrong film or show: take the match away and keep only what a person typed. */
+export const unmatchTitle = (http: Http, target: string, id: string, options?: Options): Promise<EditorResult> => http.json('DELETE', `/meta/${segment(target)}/${segment(id)}/match`, undefined, options)
+
+/** Put one field back to what the source said. */
+export const revertTitleField = (http: Http, target: string, id: string, body: FieldRevert, options?: Options): Promise<EditorResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/revert`, body, options)
+
+/** Search the metadata sources for a title. An empty query searches by the title's own name. */
+export const searchTitleMatches = (http: Http, target: string, id: string, body: MatchSearch, options?: Options): Promise<MatchSearchResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/search`, body, options)
+
+/** What choosing an entry would change, or with no source what a refresh would change. Nothing is changed. */
+export const previewTitleMatch = (http: Http, target: string, id: string, body: MatchPreviewInput, options?: Options): Promise<MatchPreview> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/preview`, body, options)
+
+/** Fetch a title's details again from its match. */
+export const refreshTitle = (http: Http, target: string, id: string, body: RefreshInput, options?: Options): Promise<EditorResult> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/refresh`, body, options)
+
+/** Search for likely matches to one title and keep the best as its suggestions. */
+export const suggestTitleMatches = (http: Http, target: string, id: string, options?: Options): Promise<MatchSuggestions> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/suggest`, undefined, options)
+
+/** Stop matching a title, or keep what it has and only stop asking. */
+export const leaveTitle = (http: Http, target: string, id: string, body: LeaveInput, options?: Options): Promise<BatchRef> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/leave`, body, options)
+
+/** Pictures a title could use for one kind of picture: its own, those beside its file and its source's, once each. */
+export const listTitleArtwork = (http: Http, target: string, id: string, query: ListTitleArtworkQuery, options?: Options): Promise<ArtChoices> => http.json('GET', `/meta/${segment(target)}/${segment(id)}/artwork${search(query)}`, undefined, options)
+
+/** Use a picture of the administrator's own for a title. The body is the picture, up to 20 MB; it is written again from its pixels. */
+export const uploadTitleArt = (http: Http, target: string, id: string, kind: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', options?: Options): Promise<EditorResult> => http.upload('PUT', `/meta/${segment(target)}/${segment(id)}/art/${segment(kind)}`, body, contentType, options).then(async (r) => (await r.json()) as EditorResult)
+
+/**
+ * A title's banner or logo.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getTitleArtPath = (target: string, id: string, kind: string): string => `/meta/${segment(target)}/${segment(id)}/art/${segment(kind)}`
+
+/** A title's banner or logo. */
+export const getTitleArt = (http: Http, target: string, id: string, kind: string, options?: Options): Promise<Response> => http.raw('GET', getTitleArtPath(target, id, kind), undefined, options)
+
+/** Keep a picture for the artwork picker to show, without changing the title. Answers its address, which editTitle takes. */
+export const stageTitleArt = (http: Http, target: string, id: string, kind: string, body: Blob | ArrayBuffer | Uint8Array, contentType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', options?: Options): Promise<StagedPicture> => http.upload('PUT', `/meta/${segment(target)}/${segment(id)}/art/${segment(kind)}/staged`, body, contentType, options).then(async (r) => (await r.json()) as StagedPicture)
+
+/** Take a picture from a film or episode for the artwork picker. Nothing changes until it is applied. */
+export const grabTitleFrame = (http: Http, target: string, id: string, options?: Options): Promise<StagedPicture> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/frame`, undefined, options)
+
+/** Make a poster from words, on a colour or over a frame from the video, for the artwork picker. Nothing changes until it is applied. */
+export const makeTitlePoster = (http: Http, target: string, id: string, body: TitlePosterInput, options?: Options): Promise<StagedPicture> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/titleposter`, body, options)
+
+/** Which streaming services list a title. */
+export const getTitleListings = (http: Http, target: string, id: string, options?: Options): Promise<TitleListings> => http.json('GET', `/meta/${segment(target)}/${segment(id)}/listings`, undefined, options)
+
+/** Move a title to another library of the same kind. Its file stays; scans of both libraries are told. */
+export const moveTitle = (http: Http, target: string, id: string, body: MoveInput, options?: Options): Promise<TitleEditor> => http.json('POST', `/meta/${segment(target)}/${segment(id)}/move`, body, options)
+
+/** Change many titles at once, as one group that one undo takes back. */
+export const bulkEditTitles = (http: Http, body: BulkEditInput, options?: Options): Promise<BulkResult> => http.json('POST', '/meta/bulk', body, options)
+
+/** Recent groups of metadata changes, newest first. */
+export const listMetaHistory = (http: Http, query?: ListMetaHistoryQuery, options?: Options): Promise<MetaHistory> => http.json('GET', `/meta/history${search(query)}`, undefined, options)
+
+/** Titles taken out of libraries. */
+export const listRemovedTitles = (http: Http, query?: ListRemovedTitlesQuery, options?: Options): Promise<RemovedTitles> => http.json('GET', `/meta/removed${search(query)}`, undefined, options)
+
+/** Bring a removed title back. */
+export const restoreRemovedTitle = (http: Http, body: RestoreInput, options?: Options): Promise<void> => http.none('POST', '/meta/removed/restore', body, options)
+
+/** Put back a group of changes. 404 when no group has that name, 409 when it was undone. */
+export const undoMetaBatch = (http: Http, body: UndoInput, options?: Options): Promise<UndoResult> => http.json('POST', '/meta/undo', body, options)
+
+/** A show's files beside what its source says each number is. */
+export const getEpisodeMap = (http: Http, target: string, id: string, options?: Options): Promise<EpisodeMap> => http.json('GET', `/meta/${segment(target)}/${segment(id)}/episodes`, undefined, options)
+
+/** Renumber some of a show's files; the numbers are locked so a scan keeps them. */
+export const remapEpisodes = (http: Http, target: string, id: string, body: EpisodeRemap, options?: Options): Promise<RemapResult> => http.json('PUT', `/meta/${segment(target)}/${segment(id)}/episodes`, body, options)
+
+/** The titles that need a match decision, the least sure first, with the counts for each tab. */
+export const getMatchQueue = (http: Http, query?: GetMatchQueueQuery, options?: Options): Promise<MatchQueue> => http.json('GET', `/match/queue${search(query)}`, undefined, options)
+
+/** Search the sources for every title that needs a match and has no suggestions yet, in the background, one title at a time. */
+export const startMatchSuggestions = (http: Http, body: SuggestAllInput, options?: Options): Promise<SuggestStarted> => http.json('POST', '/match/suggest-all', body, options)
+
+/** How the search for suggestions is going. */
+export const getMatchSuggestions = (http: Http, options?: Options): Promise<SuggestProgress> => http.json('GET', '/match/suggest-all', undefined, options)
+
+/** Stop the search for suggestions after the title it is on. */
+export const stopMatchSuggestions = (http: Http, options?: Options): Promise<SuggestProgress> => http.json('DELETE', '/match/suggest-all', undefined, options)
+
 /** Every installed module, with what it asks for and what was agreed to. */
 export const listModules = (http: Http, options?: Options): Promise<ModuleList> => http.json('GET', '/modules', undefined, options)
 
@@ -4682,78 +5382,42 @@ export const setQueueCurrent = (http: Http, body: QueueCurrentInput, query?: Set
 /** Go to the next or the previous entry, and start playing it. */
 export const advanceQueue = (http: Http, body: QueueAdvanceInput, query?: AdvanceQueueQuery, options?: Options): Promise<QueueAdvance> => http.json('POST', `/queue/advance${search(query)}`, body, options)
 
-/**
- * A page built for this person and this device, as an SDUI document. The first page is called home.
- *
- * Not built yet.
- */
+/** A page built for this person and this device, as an SDUI document. The first page is called home. */
 export const renderScreen = (http: Http, screenId: string, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', `/screens/${segment(screenId)}`, body, options)
 
-/**
- * The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks).
- *
- * Not built yet.
- */
+/** The main menu built for this person and this device, as WittyScreens' Menu (entries, overflow, personal, shell and looks). */
 export const renderMenu = (http: Http, body: ScreenRequest, options?: Options): Promise<Response> => http.raw('POST', '/menu', body, options)
 
 /**
  * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getPagePersonalPath = (screenId: string, query: GetPagePersonalQuery): string => `/screens/${segment(screenId)}/personal${search(query)}`
 
-/**
- * How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view).
- *
- * Not built yet.
- */
+/** How a page is arranged, as WittyScreens' Personal (section order, hidden, pinned, card sizes, density, opening tab, view). */
 export const getPagePersonal = (http: Http, screenId: string, query: GetPagePersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getPagePersonalPath(screenId, query), undefined, options)
 
-/**
- * Arrange a page. Only what the page allows is kept, checked with the witty-screens crate.
- *
- * Not built yet.
- */
+/** Arrange a page. Only what the page allows is kept, checked with the witty-screens crate. */
 export const savePagePersonal = (http: Http, screenId: string, body: PersonalChange, query: SavePagePersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/screens/${segment(screenId)}/personal${search(query)}`, body, options)
 
-/**
- * Put a page back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put a page back as it was, for me or (an administrator) for everyone. */
 export const resetPagePersonal = (http: Http, screenId: string, query: ResetPagePersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/screens/${segment(screenId)}/personal${search(query)}`, undefined, options)
 
 /**
  * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
  *
  * This only makes the address, without the base, for the app to open with its own reader.
- *
- * Not built yet.
  */
 export const getMenuPersonalPath = (query: GetMenuPersonalQuery): string => `/menu/personal${search(query)}`
 
-/**
- * How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal.
- *
- * Not built yet.
- */
+/** How the main menu is arranged (order, hidden, density, top, grouped, overflow), as WittyScreens' Personal. */
 export const getMenuPersonal = (http: Http, query: GetMenuPersonalQuery, options?: Options): Promise<Response> => http.raw('GET', getMenuPersonalPath(query), undefined, options)
 
-/**
- * Arrange the main menu. Only what the menu allows is kept.
- *
- * Not built yet.
- */
+/** Arrange the main menu. Only what the menu allows is kept. */
 export const saveMenuPersonal = (http: Http, body: PersonalChange, query: SaveMenuPersonalQuery, options?: Options): Promise<void> => http.none('PUT', `/menu/personal${search(query)}`, body, options)
 
-/**
- * Put the main menu back as it was, for me or (an administrator) for everyone.
- *
- * Not built yet.
- */
+/** Put the main menu back as it was, for me or (an administrator) for everyone. */
 export const resetMenuPersonal = (http: Http, query: ResetMenuPersonalQuery, options?: Options): Promise<void> => http.none('DELETE', `/menu/personal${search(query)}`, undefined, options)
 
 /**
@@ -4773,11 +5437,7 @@ export const getPicturePath = (pictureId: string, query?: GetPictureQuery): stri
 /** A picture, no bigger than asked for. */
 export const getPicture = (http: Http, pictureId: string, query?: GetPictureQuery, options?: Options): Promise<Response> => http.raw('GET', getPicturePath(pictureId, query), undefined, options)
 
-/**
- * Run a button's command from a page, and answer with what the app should do next.
- *
- * Not built yet.
- */
+/** Run a button's command from a page, and answer with what the app should do next. */
 export const runCommand = (http: Http, op: string, body: CommandRequest, options?: Options): Promise<Response> => http.raw('POST', `/commands/${segment(op)}`, body, options)
 
 /** Whether the server is up. */
@@ -4832,6 +5492,18 @@ export const getTask = (http: Http, taskId: string, options?: Options): Promise<
 
 /** Ask a running task to stop. It stops at the next safe place. 409 when it isn't running. */
 export const cancelTask = (http: Http, taskId: string, options?: Options): Promise<void> => http.none('POST', `/tasks/${segment(taskId)}/cancel`, undefined, options)
+
+/** The connection to a separately installed transcode manager. */
+export const getTranscodeManager = (http: Http, options?: Options): Promise<TranscodeManager> => http.json('GET', '/libtranscode/manager', undefined, options)
+
+/** Save the connection to the transcode manager. */
+export const setTranscodeManager = (http: Http, body: TranscodeManagerSave, options?: Options): Promise<TranscodeManager> => http.json('PUT', '/libtranscode/manager', body, options)
+
+/** Look at a transcode manager: its state, workers and libraries. */
+export const testTranscodeManager = (http: Http, body: TranscodeManagerTest, options?: Options): Promise<TranscodeManagerLook> => http.json('POST', '/libtranscode/manager/test', body, options)
+
+/** Send files of a library to the transcode manager, or ask it to look through the library. */
+export const sendToTranscodeManager = (http: Http, body: TranscodeManagerSend, options?: Options): Promise<TranscodeManagerSent> => http.json('POST', '/libtranscode/manager/send', body, options)
 
 /** Where the server's own update stands. What is installed, what is newer, and how an install is going. */
 export const getUpdate = (http: Http, options?: Options): Promise<UpdateStatus> => http.json('GET', '/update', undefined, options)

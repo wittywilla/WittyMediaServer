@@ -155,7 +155,7 @@ impl App {
             instance,
             network,
             setup_from_home: false,
-            scan: Arc::new(scan),
+            scan,
             playbacks: Arc::default(),
             play_rules: Arc::default(),
             subtitle_cache: Arc::new(wms_scan::subtitles::SubtitleCache::new(64, 32 << 20)),

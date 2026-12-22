@@ -5,6 +5,7 @@
 
 mod accounts;
 mod address;
+mod arrangements;
 mod events;
 mod guessing;
 mod libraries;
@@ -26,6 +27,7 @@ use std::{
 };
 
 pub use accounts::{Account, COLOURS, Role, SHAPES};
+pub use arrangements::{ArrangedFor, may_arrange};
 pub use events::{Change, Events};
 pub use libraries::{Library, LibraryDraft, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};

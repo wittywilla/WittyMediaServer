@@ -34,6 +34,9 @@ use resolver::Bridge;
 /// A future a source or page maker answers with.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// Where the main menu's arrangement is kept: no page has this ID.
+pub const MENU_PAGE: &str = ":menu";
+
 /// The menu's own commands are recorded under this screen.
 pub const MENU: &str = "menu";
 
@@ -102,6 +105,9 @@ pub enum Error {
     /// Rendering failed.
     #[error("{0}")]
     Failed(String),
+    /// What someone sent isn't right: each wrong field as a JSON Pointer, and what's wrong with it.
+    #[error("what was sent isn't right")]
+    Invalid(Vec<(String, String)>),
 }
 
 /// A rendered page or menu: its JSON and its entity tag.
@@ -159,8 +165,7 @@ impl Builder {
 
     /// The screens.
     pub fn build(self) -> Screens {
-        // The catalogue is read on first use; read it now rather than in someone's first page.
-        let _ = ws::catalogue::catalogue();
+        // The catalogue is read on first use, not here: a server nobody asks for a page keeps its memory.
         Screens(Arc::new(Inner {
             core: self.core,
             sources: self.sources,
@@ -191,12 +196,14 @@ impl Screens {
     /// A page for this person on this device.
     pub async fn page(&self, ask: Ask, id: &str) -> Result<Rendered, Error> {
         let (page, vars) = self.choose(&ask, id).await?;
+        let personal = self.arranged(&ask, id).await?;
         let libraries = self.0.core.libraries(&ask.viewer).await?;
         let settings = self.0.core.settings().await?;
         let inner = self.0.clone();
         let handle = tokio::runtime::Handle::current();
         let session = ask.viewer.session;
         let screen = id.to_owned();
+        let screen_for_url = screen.clone();
         let job = tokio::task::spawn_blocking(move || {
             let bridge = Bridge {
                 handle,
@@ -207,11 +214,16 @@ impl Screens {
             };
             let mut ctx = ask::context(&ask, &settings, &libraries);
             ctx.vars = vars;
+            ctx.personal = personal;
             ctx.resolver = Some(&bridge);
-            let doc = ws::render(&page, &ctx).map_err(|e| match e {
+            let mut doc = ws::render(&page, &ctx).map_err(|e| match e {
                 ws::RenderError::NotFound => Error::NotFound,
                 ws::RenderError::Source(m) => Error::Failed(m),
             })?;
+            // Arrangements go through the API's own route.
+            if let Some(p) = doc.personal.as_mut() {
+                p.url = format!("/api/v2/screens/{screen_for_url}/personal");
+            }
             let etag = ws::etag(&doc);
             let json = serde_json::to_value(&doc).map_err(|e| Error::Failed(e.to_string()))?;
             Ok::<_, Error>((json, etag))
@@ -223,6 +235,7 @@ impl Screens {
 
     /// The main menu for this person on this device.
     pub async fn menu(&self, ask: Ask) -> Result<Rendered, Error> {
+        let personal = self.arranged(&ask, MENU_PAGE).await?;
         let libraries = self.0.core.libraries(&ask.viewer).await?;
         let settings = self.0.core.settings().await?;
         let session = ask.viewer.session;
@@ -231,6 +244,7 @@ impl Screens {
             let mut ctx = ask::context(&ask, &settings, &libraries);
             let look = ask::look();
             ctx.experience = look;
+            ctx.personal = personal;
             let menu_libraries: Vec<ws::MenuLibrary> = libraries
                 .iter()
                 .map(|l| ws::MenuLibrary {
@@ -257,6 +271,35 @@ impl Screens {
         let (json, etag) = job.await.map_err(|e| Error::Failed(e.to_string()))??;
         self.0.offered.record(session, MENU, &json);
         Ok(Rendered { json: serde_json::to_vec(&json).map_err(|e| Error::Failed(e.to_string()))?, etag })
+    }
+
+    /// The arrangement a page (or, with [`MENU_PAGE`], the menu) is drawn with for this person.
+    async fn arranged(&self, ask: &Ask, page: &str) -> Result<Option<ws::Personal>, Error> {
+        let Some(json) = self.0.core.arrangement_in_use(&ask.viewer, page).await? else { return Ok(None) };
+        // One that no longer reads (the renderer changed) is as good as none.
+        Ok(serde_json::from_str(&json).ok())
+    }
+
+    /// Checks an arrangement someone sent for a page (or the menu) and keeps it, as the renderer reads it.
+    pub async fn arrange(
+        &self,
+        viewer: &wms_core::Viewer,
+        page: &str,
+        whose: wms_core::ArrangedFor,
+        personal: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<(), Error> {
+        let personal: ws::Personal = serde_json::from_value(serde_json::Value::Object(personal))
+            .map_err(|e| Error::Invalid(vec![("/personal".into(), format!("isn't an arrangement: {e}"))]))?;
+        let wrong: Vec<(String, String)> = ws::validate_personal(&personal)
+            .into_iter()
+            .filter(|i| matches!(i.severity, ws::Severity::Error))
+            .map(|i| (format!("/personal{}", i.path), i.message))
+            .collect();
+        if !wrong.is_empty() {
+            return Err(Error::Invalid(wrong));
+        }
+        let json = serde_json::to_string(&personal).map_err(|e| Error::Failed(e.to_string()))?;
+        Ok(self.0.core.arrange(viewer, page, whose, json).await?)
     }
 
     /// Whether the page (or the menu) last sent to this session offered the command. A button that wasn't shown

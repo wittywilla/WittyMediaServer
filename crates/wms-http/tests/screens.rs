@@ -88,3 +88,77 @@ async fn a_command_runs_only_when_a_page_offered_it() {
     let (status, _, _) = server.json("/api/v2/commands/refresh", &[], ask).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn a_page_is_arranged_for_me_and_for_everyone_and_put_back() {
+    let server = Server::start().await;
+    let token = owner_token(&server).await;
+    let auth = [("authorization", token.as_str())];
+    let (_, _, home) = server.json("/api/v2/screens/home", &auth, WEB).await;
+    let home: serde_json::Value = serde_json::from_str(&home).unwrap();
+    assert_eq!(home["personal"]["url"], "/api/v2/screens/home/personal", "{home}");
+    assert_eq!(home["personal"]["editable"], true);
+
+    let mine = r#"{"personal":{"hidden":["foryou"],"pinned":["nextup"]}}"#;
+    let (status, _, body) = call(&server, "PUT", "/api/v2/screens/home/personal?for=me", &auth, mine).await;
+    assert_eq!(status, 204, "{body}");
+    let (status, _, kept) = call(&server, "GET", "/api/v2/screens/home/personal?for=me", &auth, "").await;
+    assert_eq!(status, 200);
+    let kept: serde_json::Value = serde_json::from_str(&kept).unwrap();
+    assert_eq!((kept["hidden"][0].as_str(), kept["pinned"][0].as_str()), (Some("foryou"), Some("nextup")));
+    let (_, _, home) = server.json("/api/v2/screens/home", &auth, WEB).await;
+    let home: serde_json::Value = serde_json::from_str(&home).unwrap();
+    let hidden =
+        home["personal"]["sections"].as_array().unwrap().iter().any(|s| s["id"] == "foryou" && s["hidden"] == true);
+    assert!(hidden, "{home}");
+
+    let wrong = r#"{"personal":{"hidden":["not an id!"]}}"#;
+    let (status, _, body) = call(&server, "PUT", "/api/v2/screens/home/personal?for=me", &auth, wrong).await;
+    assert_eq!(status, 422, "{body}");
+    assert!(body.contains("/personal/hidden/0"), "{body}");
+
+    let (status, _, _) = call(&server, "PUT", "/api/v2/screens/home/personal?for=everyone", &auth, mine).await;
+    assert_eq!(status, 204);
+    let (status, _, _) = call(&server, "DELETE", "/api/v2/screens/home/personal?for=me", &auth, "").await;
+    assert_eq!(status, 204);
+    let (_, _, kept) = call(&server, "GET", "/api/v2/screens/home/personal?for=me", &auth, "").await;
+    assert_eq!(kept, "{}");
+    let (_, _, kept) = call(&server, "GET", "/api/v2/menu/personal?for=everyone", &auth, "").await;
+    assert_eq!(kept, "{}");
+}
+
+/// One request with a JSON body (or none), as text.
+async fn call(server: &Server, method: &str, path: &str, auth: &[(&str, &str)], body: &str) -> (u16, (), String) {
+    let mut headers = auth.to_vec();
+    if !body.is_empty() {
+        headers.push(("content-type", "application/json"));
+    }
+    let (status, _, bytes) = server.bytes(method, path, None, &headers, body.to_owned().into()).await;
+    (status.as_u16(), (), String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn only_an_administrator_reads_or_changes_everyones_arrangement() {
+    use witty_client_api::types::{NewAccount, Role};
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let password = support::IntoSecret::into_secret(support::PASSWORD);
+    owner
+        .create_account(&NewAccount {
+            name: "adult".into(),
+            password: Some(password),
+            role: Role::Adult,
+            picture: None,
+        })
+        .await
+        .unwrap();
+    let token = format!("Bearer {}", server.token("adult").await.expose());
+    let auth = [("authorization", token.as_str())];
+    let path = "/api/v2/screens/home/personal?for=everyone";
+    let (status, _, said) = call(&server, "PUT", path, &auth, r#"{"personal":{"density":"compact"}}"#).await;
+    assert_eq!(status, 403, "{said}");
+    assert_eq!(call(&server, "DELETE", path, &auth, "").await.0, 403);
+    assert_eq!(call(&server, "GET", path, &auth, "").await.0, 403);
+    // Their own is theirs.
+    assert_eq!(call(&server, "GET", "/api/v2/screens/home/personal?for=me", &auth, "").await.0, 200);
+}

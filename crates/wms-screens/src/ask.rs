@@ -97,6 +97,7 @@ pub(crate) fn context<'a>(ask: &Ask, settings: &Settings, libraries: &[Library])
         cannot: FEATURES.into_iter().filter(|f| !ask.viewer.limits.can(*f)).map(|f| f.word().to_owned()).collect(),
         library_kinds: kinds,
         now: jiff::Zoned::now(),
+        can_personalise: wms_core::may_arrange(&ask.viewer),
         base_path: "/api/v2".into(),
         source: "builtin".into(),
         ..ws::RenderContext::default()

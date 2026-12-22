@@ -26,6 +26,7 @@ mod place;
 mod play;
 mod play_tasks;
 mod reach;
+mod request_id;
 mod scan;
 mod scan_modules;
 mod serve;
@@ -733,7 +734,7 @@ impl App {
             .layer(middleware::from_fn_with_state(gate::Rules::new(remote.clone()), gate::keep))
             .layer(middleware::from_fn_with_state(p2p, trust::device_key))
             .layer(middleware::from_fn_with_state(core, words::problems))
-            .layer(middleware::from_fn(every_answer))
+            .layer(middleware::from_fn(request_id::around))
             .layer(
                 CompressionLayer::new().compress_when(
                     tower_http::compression::DefaultPredicate::new()
@@ -774,7 +775,7 @@ impl Host for App {
             Method::GET | Method::HEAD if wms_core::media_path(path) => query_token(&request.uri),
             _ => None,
         };
-        let viewer = match (token.as_ref().map(Secret::expose).or(cookie), in_address) {
+        let mut viewer = match (token.as_ref().map(Secret::expose).or(cookie), in_address) {
             (Some(token), _) => self.core.viewer(token).await.map_err(api::problem)?,
             (None, Some(token)) if Core::is_stream_token(token) => {
                 self.core.stream_viewer(token, path).await.map_err(api::problem)?
@@ -792,6 +793,15 @@ impl Host for App {
                 && let Err(error) = self.core.mark_p2p_device(viewer.session, key).await
             {
                 tracing::warn!(%error, "a device of a sign-in couldn't be noted");
+            }
+        }
+        // Someone the server's rules ask for two-factor sign-in, and who hasn't set it up, may only do that. What is open
+        // to anyone is answered as to anyone.
+        if let Some(Err(owed)) = viewer.as_ref().map(|v| v.two_factor_met(&origin)) {
+            if operation.auth == Auth::Public {
+                viewer = None;
+            } else if !api::security::sets_up(operation, path) {
+                return Err(api::problem(owed));
             }
         }
         may_use(operation.auth, viewer.as_ref())?;

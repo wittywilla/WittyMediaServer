@@ -107,9 +107,10 @@ impl Core {
                         Ok((Account::read(r)?, limits))
                     })
                     .optional()?;
-                Ok::<_, Error>(row)
+                Ok::<_, Error>((row, crate::TwoFactorRules::read(c)?))
             })
             .await?;
+        let (found, rules) = found;
         let Some((account, limits)) = found else { return Ok(None) };
         let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
         Ok(Some(Viewer {
@@ -117,6 +118,7 @@ impl Core {
             session: 0,
             limits,
             confirmed_until: 0,
+            rules,
             refusals: crate::activity::Refusals::new(self),
         }))
     }

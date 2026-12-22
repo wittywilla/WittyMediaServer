@@ -88,7 +88,7 @@ fn over(rows: &[Chosen]) -> Over {
 }
 
 /// A theme's rules, broken: each as what's wrong with what was sent.
-fn refused(at: &str, e: &ThemeError) -> Error {
+pub(crate) fn refused(at: &str, e: &ThemeError) -> Error {
     Error::Invalid(e.0.iter().map(|s| (at.to_owned(), s.clone())).collect())
 }
 
@@ -205,7 +205,7 @@ impl Screens {
     }
 
     /// Whether this person may add a theme: an administrator always, a profile for itself where the server lets it.
-    async fn may_add(&self, viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> {
+    pub(crate) async fn may_add(&self, viewer: &Viewer, whose: ArrangedFor) -> Result<(), Error> {
         let fine = match whose {
             _ if viewer.is_admin() => true,
             ArrangedFor::Everyone => false,
@@ -218,7 +218,7 @@ impl Screens {
         }
     }
 
-    async fn keep_theme(
+    pub(crate) async fn keep_theme(
         &self,
         viewer: &Viewer,
         whose: ArrangedFor,
@@ -235,6 +235,10 @@ impl Screens {
             .await
             .map_err(failed)?
             .map_err(failed)?;
+        if zip.len() > catalogue::MAX_ZIP_BYTES {
+            // It would be kept and never read again.
+            return Err(Error::Invalid(vec![("/".into(), "is too large a theme".into())]));
+        }
         let most = if own { MOST_OWN_THEMES } else { wms_core::MOST_THEMES };
         let kept = self.0.core.keep_theme(viewer, whose, &package.theme.id, zip, most).await?;
         Ok(ThemeInfo { own, meta: package.data().meta(kept.size, kept.stamp / 1000) })

@@ -195,6 +195,14 @@ pub async fn reset_two_factor(db: Db, name: String) -> Result<(), Error> {
     Ok(())
 }
 
+/// `reset-2fa-rule`: nobody is asked for two-factor sign-in any more. A running server goes by it at once.
+pub async fn reset_two_factor_rule(db: Db) -> Result<(), Error> {
+    db.write(|tx| wms_core::lift_two_factor_rules(tx)).await?;
+    tracing::warn!("the rules that ask for two-factor sign-in were lifted on the server's computer");
+    println!("Nobody has to use two-factor sign-in any more. Accounts that have it on keep it.");
+    Ok(())
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

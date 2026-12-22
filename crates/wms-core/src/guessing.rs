@@ -32,6 +32,8 @@ pub struct Lockout {
     pub tries: u32,
     /// How much longer it waits.
     pub wait: Duration,
+    /// How long ago its wrong tries first made it wait.
+    pub since: Duration,
 }
 
 /// How far back refused sign-ins are counted.
@@ -50,6 +52,8 @@ enum Who {
 struct Tries {
     count: u32,
     last: Instant,
+    /// When it first had to wait, while its tries are still enough for that.
+    since: Option<Instant>,
 }
 
 /// Forgotten after this long without a try.
@@ -95,11 +99,15 @@ impl Guessing {
             oldest.map(|who| tries.remove(&who));
         }
         for who in who {
-            let t = tries.entry(who).or_insert(Tries { count: 0, last: now });
+            let waits = |count| !who.wait(count).is_zero();
+            let was = tries.get(&who).copied();
+            let mut t = was.unwrap_or(Tries { count: 0, last: now, since: None });
             if now.duration_since(t.last) >= MEMORY {
                 t.count = 0;
             }
-            *t = Tries { count: t.count.saturating_add(1), last: now };
+            let count = t.count.saturating_add(1);
+            let since = if waits(count) { t.since.filter(|_| waits(t.count)).or(Some(now)) } else { None };
+            tries.insert(who, Tries { count, last: now, since });
         }
         Ok(())
     }
@@ -118,11 +126,13 @@ impl Guessing {
         let mut waiting: Vec<Lockout> = {
             let tries = self.tries.lock().unwrap_or_else(PoisonError::into_inner);
             let left = |who: &Who, t: &Tries| who.wait(t.count).saturating_sub(t.last.elapsed());
-            let waiting =
-                tries.iter().map(|(who, t)| (who, t.count, left(who, t))).filter(|(.., wait)| !wait.is_zero());
-            let lockout = |(who, tries, wait): (&Who, u32, Duration)| match who {
-                Who::Address(a) => Lockout { address: Some(*a), name: None, tries, wait },
-                Who::Name(n) => Lockout { address: None, name: Some(n.clone()), tries, wait },
+            let waiting = tries.iter().map(|(who, t)| (who, *t, left(who, t))).filter(|(.., wait)| !wait.is_zero());
+            let lockout = |(who, t, wait): (&Who, Tries, Duration)| {
+                let (address, name) = match who {
+                    Who::Address(a) => (Some(*a), None),
+                    Who::Name(n) => (None, Some(n.clone())),
+                };
+                Lockout { address, name, tries: t.count, wait, since: t.since.unwrap_or(t.last).elapsed() }
             };
             waiting.map(lockout).collect()
         };
@@ -136,6 +146,18 @@ impl Guessing {
     /// Forgets every try, so that everyone may try again at once.
     pub(crate) fn clear(&self) {
         self.tries.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
+    /// Forgets the tries of one address, and those counted under these names. Says whether any of them had to wait.
+    pub(crate) fn let_go(&self, address: Option<IpAddr>, names: &[String]) -> bool {
+        let mut tries = self.tries.lock().unwrap_or_else(PoisonError::into_inner);
+        let address = address.map(|a| Who::Address(one_caller(a)));
+        let mut waited = false;
+        for who in address.into_iter().chain(names.iter().cloned().map(Who::Name)) {
+            let left = |t: &Tries| who.wait(t.count).saturating_sub(t.last.elapsed());
+            waited |= tries.remove(&who).is_some_and(|t| !left(&t).is_zero());
+        }
+        waited
     }
 
     /// Refuses an address that has to wait, without counting a try.
@@ -209,6 +231,21 @@ mod tests {
             guessing.refused();
         }
         assert_eq!(guessing.standing().1, 500);
+    }
+
+    #[test]
+    fn one_of_those_waiting_can_be_let_go() {
+        let guessing = Guessing::default();
+        let (one, other): (IpAddr, IpAddr) = ("192.0.2.1".parse().expect("a"), "2001:db8::1".parse().expect("a"));
+        for _ in 0..5 {
+            guessing.begin(one, None).expect("a free try");
+            guessing.begin(other, None).expect("a free try");
+        }
+        assert!(!guessing.let_go(None, &["ada".into()]), "nobody by that name waits");
+        assert!(guessing.let_go(Some("2001:db8::99".parse().expect("a")), &[]), "the same home");
+        guessing.begin(other, None).expect("free again");
+        assert!(guessing.begin(one, None).is_err(), "the other one still waits");
+        assert_eq!(guessing.standing().0.len(), 1);
     }
 
     #[test]

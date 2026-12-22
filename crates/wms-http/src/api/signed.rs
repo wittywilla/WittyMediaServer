@@ -273,6 +273,8 @@ impl App {
     async fn opened(&self, caller: &Caller, ticket: &str) -> Result<(wms_core::Viewer, Target), Problem> {
         let (session, target) = self.signed.open(ticket).ok_or_else(Problem::not_found)?;
         let viewer = self.core.viewer_of(session).await.map_err(problem)?.ok_or_else(Problem::signed_out)?;
+        // An address is open to anyone who holds it, so what the server's rules ask of the sign-in is asked here.
+        viewer.two_factor_met(&caller.origin).map_err(problem)?;
         if caller.viewer.as_ref().is_some_and(|other| other.account.id != viewer.account.id) {
             return Err(Problem::forbidden());
         }

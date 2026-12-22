@@ -8,12 +8,16 @@
 //! Entries are limited by the viewer's limits when they are read, so a child's queue never shows or plays a title
 //! outside them.
 
+mod expand;
+
 use std::collections::HashSet;
 
 use wms_core::{Change, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
 
 use crate::{Error, ItemKind, Library, items, now};
+
+pub use expand::CollectionPlay;
 
 /// The most entries a queue holds.
 pub const MAX_ENTRIES: usize = 1000;
@@ -629,74 +633,6 @@ fn view(c: &Connection, viewer: &Viewer, state: &State) -> Result<Queue, Error> 
     Ok(Queue { version: state.version, items, current, shuffle: state.shuffle, repeat: state.repeat })
 }
 
-/// Titles to queue for these: a playable title stands for itself, and a show, season, artist or album for what it
-/// holds, in order. What the viewer may not see, or what is missing, is left out. Where each one starts is told too.
-fn expand(c: &Connection, viewer: &Viewer, wanted: &[i64]) -> Result<(Vec<i64>, Vec<usize>), Error> {
-    let (limits_sql, limit_args) = items::limits(viewer);
-    let one = format!(
-        "SELECT i.kind FROM {} WHERE i.id = ? AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql})",
-        items::FROM
-    );
-    let kids = format!(
-        "SELECT i.id, i.kind FROM {} WHERE i.parent_id = ? AND i.missing = 0 AND i.hidden = 0 AND ({limits_sql}) \
-         ORDER BY i.number, i.sort_title, i.id",
-        items::FROM
-    );
-    struct Sql<'a> {
-        one: &'a str,
-        kids: &'a str,
-        args: &'a [Value],
-    }
-    fn walk(
-        c: &Connection,
-        sql: &Sql<'_>,
-        id: i64,
-        kind: Option<String>,
-        depth: u8,
-        out: &mut Vec<i64>,
-    ) -> Result<(), Error> {
-        let (one, kids, args) = (sql.one, sql.kids, sql.args);
-        if out.len() > MAX_ENTRIES {
-            return Ok(());
-        }
-        let kind = match kind {
-            Some(k) => k,
-            None => {
-                let mut with = vec![Value::Integer(id)];
-                with.extend_from_slice(args);
-                match c.prepare_cached(one)?.query_row(params_from_iter(&with), |r| r.get::<_, String>(0)).optional()? {
-                    Some(k) => k,
-                    None => return Ok(()),
-                }
-            }
-        };
-        match kind.as_str() {
-            "movie" | "episode" | "video" | "track" => out.push(id),
-            "show" | "season" | "artist" | "album" if depth < 3 => {
-                let mut with = vec![Value::Integer(id)];
-                with.extend_from_slice(args);
-                let found = c
-                    .prepare_cached(kids)?
-                    .query_map(params_from_iter(&with), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
-                    .collect::<Result<Vec<_>, _>>()?;
-                for (child, kind) in found {
-                    walk(c, sql, child, Some(kind), depth + 1, out)?;
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-    let sql = Sql { one: &one, kids: &kids, args: &limit_args };
-    let mut out = Vec::new();
-    let mut starts = Vec::with_capacity(wanted.len());
-    for id in wanted {
-        starts.push(out.len());
-        walk(c, &sql, *id, None, 0, &mut out)?;
-    }
-    Ok((out, starts))
-}
-
 // ---------------------------------------------------------------------------
 // The library's calls
 // ---------------------------------------------------------------------------
@@ -793,29 +729,7 @@ impl Library {
                     state.fresh = copied.fresh;
                 }
                 Start::Items { items, start, shuffle } => {
-                    let (ids, starts) = expand(c, viewer, &items)?;
-                    if ids.len() > MAX_ENTRIES {
-                        return Err(Error::Full);
-                    }
-                    let first = match start {
-                        Some(n) => {
-                            *starts.get(n).ok_or_else(|| Error::invalid("start", "There is no title at that index."))?
-                        }
-                        None => 0,
-                    };
-                    state.entries.clear();
-                    state.current = None;
-                    state.shuffle = false;
-                    state.fresh = 0;
-                    state.add(&ids, Place::End)?;
-                    state.current = state.entries.get(first).map(|e| e.id);
-                    if shuffle && !state.entries.is_empty() {
-                        // The one that starts plays first, and the others follow in a shuffled order.
-                        let at = first.min(state.entries.len() - 1);
-                        let chosen = state.entries.remove(at);
-                        state.entries.insert(0, chosen);
-                        state.set_shuffle(true);
-                    }
+                    expand::start_over(c, viewer, state, &items, start, shuffle)?;
                 }
             }
             Ok(((), true))
@@ -833,7 +747,7 @@ impl Library {
         place: Place,
     ) -> Result<Queue, Error> {
         self.edit(viewer, Some(if_match), move |c, viewer, state| {
-            let (ids, _) = expand(c, viewer, &items)?;
+            let (ids, _) = expand::expand(c, viewer, &items)?;
             state.add(&ids, place)?;
             Ok(((), true))
         })

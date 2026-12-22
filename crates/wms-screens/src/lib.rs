@@ -23,6 +23,7 @@ mod player_settings;
 mod policy;
 mod resolver;
 mod sample;
+mod saved_looks;
 mod store;
 mod themes;
 pub mod words;

@@ -96,6 +96,8 @@ pub struct Viewer {
     pub limits: Limits,
     /// Until when this session may do things that can't be undone without the password again.
     pub(crate) confirmed_until: i64,
+    /// Who the server asks for two-factor sign-in: [`Viewer::two_factor_met`].
+    pub(crate) rules: crate::TwoFactorRules,
     /// Where what they are refused is written down.
     pub(crate) refusals: crate::activity::Refusals,
 }
@@ -214,7 +216,8 @@ pub struct Security {
     pub admins_without_two_factor: u32,
     /// How many sign-ins have crossed the internet without encryption and haven't ended.
     pub plain_sessions: u32,
-    /// Who has to wait before signing in again, after wrong passwords or codes.
+    /// Who has to wait before signing in again, after wrong passwords or codes. One with neither an address nor a name
+    /// is a name that is no account's: it isn't said, as people type passwords there.
     pub lockouts: Vec<crate::Lockout>,
     /// How many sign-ins were refused in the last day, up to 500.
     pub refused: u32,
@@ -329,11 +332,18 @@ impl Core {
                     return Err(Error::CodeWrong);
                 }
             }
+            // Who can set it up is let in to do that, and to nothing else. Who can't has nothing to do here.
+            if let Err(e @ Error::TwoFactorAway) = crate::TwoFactorRules::read(tx)?.check(&account, origin.home) {
+                return Err(e);
+            }
             issue(tx, account, &device, Some(&origin))
         });
         let signed_in = write.await.inspect_err(|e| {
-            if matches!(e, Error::WrongPassword | Error::CodeWrong) {
-                self.inner.guessing.refused();
+            match e {
+                Error::WrongPassword | Error::CodeWrong => self.inner.guessing.refused(),
+                // They knew the password, so it was no guess.
+                Error::TwoFactorAway => self.inner.guessing.right(address, Some(&key)),
+                _ => {}
             }
         })?;
         // Counted as right only once the code is too, so codes can't be guessed faster than passwords.
@@ -398,9 +408,10 @@ impl Core {
         Ok(())
     }
 
-    /// Who a token belongs to, if it's still good.
+    /// Who a token belongs to, if it's still good. What the server's rules ask of them ([`Viewer::two_factor_met`]) is
+    /// for the caller to look at, which knows where the request came from.
     pub async fn viewer(&self, token: &str) -> Result<Option<Viewer>, Error> {
-        self.find_viewer("s.token_hash = ?1", hash(token)).await
+        Ok(self.find_viewer("s.token_hash = ?1", hash(token)).await?.map(|(viewer, _)| viewer))
     }
 
     /// Whether an account is signed in anywhere.
@@ -412,20 +423,23 @@ impl Core {
         read.await
     }
 
-    /// Who's using a session, as things are now, if it's still good.
+    /// Who's using a session, as things are now, if it's still good. Nobody, while the server's rules ask them for
+    /// two-factor sign-in where they last were, and they don't have it on.
     pub async fn viewer_of(&self, session: i64) -> Result<Option<Viewer>, Error> {
-        self.find_viewer("s.id = ?1", session).await
+        let found = self.find_viewer("s.id = ?1", session).await?;
+        Ok(found.filter(|(v, home)| v.rules.check(&v.account, *home).is_ok()).map(|(viewer, _)| viewer))
     }
 
+    /// The viewer, and whether they were at home when they last asked for something.
     async fn find_viewer(
         &self,
         which: &'static str,
         value: impl wms_db::rusqlite::ToSql + Send + 'static,
-    ) -> Result<Option<Viewer>, Error> {
+    ) -> Result<Option<(Viewer, bool)>, Error> {
         let (now, refusals) = (now(), crate::activity::Refusals::new(self));
         let read = self.inner.db.read(move |c| {
             let sql = format!(
-                "SELECT {}, a.limits, s.id, s.confirmed_until FROM sessions s JOIN accounts a ON a.id = s.account_id
+                "SELECT {}, a.limits, s.id, s.confirmed_until, s.place IN ('machine', 'home') FROM sessions s JOIN accounts a ON a.id = s.account_id
                  WHERE {which} AND s.expires_at > ?2",
                 Account::COLUMNS
             );
@@ -433,24 +447,21 @@ impl Core {
             let mut query = c.prepare_cached(&sql)?;
             let row = query.query_row(params![value, now], |r| {
                 let limits: Option<String> = r.get(NEXT)?;
-                Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get(NEXT + 2)?))
+                Ok((Account::read(r)?, limits, r.get(NEXT + 1)?, r.get(NEXT + 2)?, r.get(NEXT + 3)?))
             });
-            let Some((account, limits, session, confirmed_until)) = row.optional()? else { return Ok(None) };
+            let Some((account, limits, session, confirmed_until, home)) = row.optional()? else { return Ok(None) };
             let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
-            Ok::<_, Error>(Some(Viewer { account, session, limits, confirmed_until, refusals }))
+            let rules = crate::TwoFactorRules::read(c)?;
+            Ok::<_, Error>(Some((Viewer { account, session, limits, confirmed_until, rules, refusals }, home)))
         });
         read.await
     }
 
     /// Whether a sign-in (session) is still good: it hasn't been signed out, switched away from or run out. What was
-    /// started under it, such as a playback, ends with it.
+    /// started under it, such as a playback, ends with it, and when the server's rules begin to ask for two-factor
+    /// sign-in they don't have.
     pub async fn session_alive(&self, session: i64) -> Result<bool, Error> {
-        let now = now();
-        let read = self.inner.db.read(move |c| {
-            let mut query = c.prepare_cached("SELECT 1 FROM sessions WHERE id = ?1 AND expires_at > ?2")?;
-            Ok::<_, Error>(query.exists(params![session, now])?)
-        });
-        read.await
+        Ok(self.viewer_of(session).await?.is_some())
     }
 
     /// Notes that a sign-in was just used, from where and how, and whether for video or sound. Written to the
@@ -623,6 +634,7 @@ impl Core {
             let admins_without_two_factor = c.query_row(sql, [], |r| r.get::<_, u32>(0))?;
             let sql = "SELECT count(*) FROM sessions WHERE plain_away = 1 AND expires_at > ?1";
             let plain_sessions = c.query_row(sql, [now], |r| r.get::<_, u32>(0))?;
+            let lockouts = crate::security::known_names(c, lockouts)?;
             Ok::<_, Error>(Security { weak, admins_without_two_factor, plain_sessions, lockouts, refused })
         });
         read.await

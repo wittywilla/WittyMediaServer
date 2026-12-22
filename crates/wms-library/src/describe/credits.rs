@@ -12,6 +12,7 @@ use wms_metadata::model::{CreditIn, Role};
 use wms_scan::sidecars::people::person_key;
 
 use crate::Error;
+use crate::title_cast::{self, BY_HAND};
 
 /// One credit as stored, with the person it names.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -104,7 +105,7 @@ pub(crate) fn stored_of_file(source: &str, c: &wms_scan::sidecars::people::Credi
 }
 
 /// The person a credit names: found by a service id, else by name, else made.
-fn person_for(c: &Connection, cr: &StoredCredit) -> Result<i64, Error> {
+pub(crate) fn person_for(c: &Connection, cr: &StoredCredit) -> Result<i64, Error> {
     for (svc, id) in &cr.ids {
         let found: Option<i64> = c
             .query_row(
@@ -181,8 +182,18 @@ pub(crate) fn credits_of(c: &Connection, item: i64) -> Result<Vec<StoredCredit>,
     Ok(rows)
 }
 
-/// Replaces the credits of one source for an item. Returns how many were kept.
+/// Replaces the credits of one source for an item. Returns how many were kept: none for a cast someone locked by
+/// editing it, which no source changes.
 pub(crate) fn set_source(c: &Connection, item: i64, source: &str, list: &[StoredCredit]) -> Result<usize, Error> {
+    if source != BY_HAND {
+        if title_cast::locked(c, item)? {
+            return Ok(0);
+        }
+        // A hand-written cast that was unlocked gives way to what a source says.
+        if !list.is_empty() {
+            c.execute("DELETE FROM credits WHERE item_id = ?1 AND source = ?2", params![item, BY_HAND])?;
+        }
+    }
     c.execute("DELETE FROM credits WHERE item_id = ?1 AND source = ?2", params![item, source])?;
     let mut kept = 0;
     for (n, cr) in list.iter().enumerate() {

@@ -245,7 +245,7 @@ impl LooksApi for App {
 }
 
 /// A theme, as the list says it.
-fn summary(t: wms_screens::ThemeInfo) -> Result<ThemeSummary, Problem> {
+pub(super) fn summary(t: wms_screens::ThemeInfo) -> Result<ThemeSummary, Problem> {
     let m = t.meta;
     let text = |s: String| Some(s).filter(|s| !s.is_empty());
     let design = Design {

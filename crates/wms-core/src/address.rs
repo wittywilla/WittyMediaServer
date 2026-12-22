@@ -111,7 +111,13 @@ impl Core {
             .await?;
         let Some((account, limits)) = found else { return Ok(None) };
         let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
-        Ok(Some(Viewer { account, session: 0, limits, confirmed_until: 0 }))
+        Ok(Some(Viewer {
+            account,
+            session: 0,
+            limits,
+            confirmed_until: 0,
+            refusals: crate::activity::Refusals::new(self),
+        }))
     }
 }
 

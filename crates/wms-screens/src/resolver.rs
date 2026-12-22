@@ -9,12 +9,18 @@ use std::sync::Arc;
 use tokio::runtime::Handle;
 use witty_screens as ws;
 use wms_core::Library;
+use wms_words::{Words, isolate};
 
-use crate::{Ask, Source, Titles, ask::library_kind};
+use crate::{
+    Ask, Source, Titles,
+    ask::library_kind,
+    words::{facet_texts, item_texts},
+};
 
 /// What a page asks while it renders, passed to the sources the areas registered.
 pub(crate) struct Bridge<'a> {
     pub handle: Handle,
+    pub words: &'a Words,
     pub ask: &'a Ask,
     pub sources: &'a HashMap<&'static str, Arc<dyn Source>>,
     pub titles: Option<&'a dyn Titles>,
@@ -30,7 +36,12 @@ impl ws::Resolver for Bridge<'_> {
     fn items(&self, req: &ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let kind = req.source.get("type").and_then(serde_json::Value::as_str).unwrap_or_default();
         let source = self.sources.get(kind).ok_or_else(|| not_served(kind))?;
-        self.handle.block_on(source.items(self.ask, req.clone()))
+        let mut found = self.handle.block_on(source.items(self.ask, req.clone()))?;
+        for it in &mut found.items {
+            item_texts(it, source.own_words(), &mut |s| self.words.put(s));
+        }
+        self.words.put(&mut found.reason);
+        Ok(found)
     }
 
     fn each(&self, over: &str, kinds: &[String], limit: usize) -> Result<Vec<ws::Each>, ws::SourceError> {
@@ -42,7 +53,7 @@ impl ws::Resolver for Bridge<'_> {
                 .take(limit)
                 .map(|l| ws::Each {
                     key: l.id.to_string(),
-                    label: l.name.clone(),
+                    label: if self.words.right_to_left() { isolate(&l.name) } else { l.name.clone() },
                     kind: library_kind(l.kind).into(),
                     id: String::new(),
                 })
@@ -56,7 +67,9 @@ impl ws::Resolver for Bridge<'_> {
 
     fn subject(&self) -> Result<ws::Item, ws::SourceError> {
         let titles = self.titles.ok_or_else(|| not_served("titles"))?;
-        self.handle.block_on(titles.subject(self.ask)).map(|s| s.item)
+        let mut item = self.handle.block_on(titles.subject(self.ask))?.item;
+        item_texts(&mut item, false, &mut |s| self.words.put(s));
+        Ok(item)
     }
 
     fn seasons(&self, show: &str) -> Result<Vec<ws::Item>, ws::SourceError> {
@@ -66,6 +79,8 @@ impl ws::Resolver for Bridge<'_> {
 
     fn facets(&self, library: &str, fields: &[String]) -> Result<Vec<ws::Facet>, ws::SourceError> {
         let titles = self.titles.ok_or_else(|| not_served("filters"))?;
-        self.handle.block_on(titles.facets(self.ask, library.to_owned(), fields.to_vec()))
+        let mut facets = self.handle.block_on(titles.facets(self.ask, library.to_owned(), fields.to_vec()))?;
+        facets.iter_mut().for_each(|f| facet_texts(f, &mut |s| self.words.put(s)));
+        Ok(facets)
     }
 }

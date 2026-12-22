@@ -24,12 +24,10 @@ services:
       # - "9443:9443"                # only if you use Settings → Remote access with HTTPS
       # - "9798:9798/udp"            # games over WebRTC: set this port and the NAS's address in Settings → Consoles & cores (docs/DOCKER.md#games)
     environment:
-      - WMS_LOG=info
+      - WITTY_LOG=info
       - XDG_CACHE_HOME=/config/cache/xdg
-      # - WMS_MAX_TRANSCODES=4
       # Behind your own reverse proxy (see docs/REMOTE.md):
-      # - WMS_PUBLIC_URL=https://media.example.com
-      # - WMS_TRUSTED_PROXIES=172.18.0.2
+      # - WITTY_TRUSTED_PROXIES=172.18.0.2
     volumes:
       - wms-config:/config
       # Mount your media read-only wherever you like; add them as library folders in the UI.

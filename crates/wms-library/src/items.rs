@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use wms_core::{Columns, Viewer};
+use wms_core::{Columns, Limits, Refused, Viewer};
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, ToSql, params_from_iter, types::Value};
 
 use wms_scan::music::{MAX_CANVAS_SIDECAR, canvas_candidates};
@@ -302,7 +302,12 @@ const LIMIT_COLUMNS: Columns<'static> = Columns {
 
 /// The viewer's limits as SQL over [`FROM`], with its values.
 pub(crate) fn limits(viewer: &Viewer) -> (String, Vec<Value>) {
-    let clause = viewer.limits.clause(&LIMIT_COLUMNS);
+    limited(&viewer.limits)
+}
+
+/// The same for limits known without their viewer.
+fn limited(limits: &Limits) -> (String, Vec<Value>) {
+    let clause = limits.clause(&LIMIT_COLUMNS);
     (clause.sql, clause.args.into_iter().map(Value::Text).collect())
 }
 
@@ -339,17 +344,41 @@ fn read_cursor(cursor: &str) -> Result<(Value, i64), Error> {
     Ok((value, parsed.1))
 }
 
+/// The titles a library lists, as a condition with its number as the one argument. An anime library also lists the anime
+/// of the libraries of shows. Those leave it out when the owner wants anime in the anime library only, and there is one.
+pub(crate) fn listed_in(c: &Connection, library: i64) -> Result<&'static str, Error> {
+    let kind: Option<String> =
+        c.prepare_cached("SELECT kind FROM libraries WHERE id = ?1")?.query_row([library], |r| r.get(0)).optional()?;
+    let only_there = || -> Result<bool, Error> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM settings WHERE key = 'animeIn' AND value = 'anime')
+                      AND EXISTS (SELECT 1 FROM libraries WHERE kind = 'anime')";
+        Ok(c.prepare_cached(sql)?.query_row([], |r| r.get(0))?)
+    };
+    Ok(match kind.as_deref() {
+        Some("anime") => {
+            "(i.library_id = ? OR (i.kind = 'show' AND i.library_id IN (SELECT id FROM libraries WHERE kind = 'shows')
+              AND EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = 'Anime')))"
+        }
+        Some("shows") if only_there()? => {
+            "i.library_id = ? AND NOT EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = 'Anime')"
+        }
+        _ => "i.library_id = ?",
+    })
+}
+
 /// A list, limited to what the viewer may see, in SQL, so a child with limits still gets full pages and a true total.
 pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Page, Error> {
     let limit = query.limit.unwrap_or(50).clamp(1, 200) as usize;
-    let (limits_sql, limits_args) = limits(viewer);
+    let (limits_sql, limits_args) = limited(&viewer.limits);
     let mut filters: Vec<String> = vec!["i.missing = 0".into(), "i.hidden = 0".into(), format!("({limits_sql})")];
     let mut args: Vec<Value> = limits_args;
     if let Some(library) = query.library {
         if !viewer.limits.allows_library(library) {
             return Err(Error::NotFound);
         }
-        filters.push("i.library_id = ?".into());
+        // What is inside a title is where the title is; a list of titles follows where anime is listed.
+        let listed = if query.parent.is_none() { listed_in(c, library)? } else { "i.library_id = ?" };
+        filters.push(listed.into());
         args.push(Value::Integer(library));
     }
     match (query.parent, &query.search) {
@@ -403,7 +432,12 @@ pub(crate) fn list(c: &Connection, viewer: &Viewer, query: &Query) -> Result<Pag
 
 /// One title, if the viewer may see it.
 pub(crate) fn get(c: &Connection, viewer: &Viewer, id: i64) -> Result<Item, Error> {
-    let (limits_sql, mut args) = limits(viewer);
+    within(c, &viewer.limits, id)
+}
+
+/// One title, if these limits let it be seen.
+fn within(c: &Connection, may_see: &Limits, id: i64) -> Result<Item, Error> {
+    let (limits_sql, mut args) = limited(may_see);
     args.push(Value::Integer(id));
     let sql = format!("SELECT {COLUMNS} FROM {FROM} WHERE ({limits_sql}) AND i.id = ? AND i.missing = 0");
     c.prepare_cached(&sql)?.query_row(params_from_iter(&args), item).optional()?.ok_or(Error::NotFound)
@@ -425,6 +459,14 @@ pub(crate) fn brands(c: &Connection, viewer: &Viewer) -> Result<Vec<(String, Str
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// The name of the show an episode is from.
+pub(crate) fn show_title(c: &Connection, id: i64) -> Result<Option<String>, Error> {
+    let sql = format!(
+        "SELECT CASE WHEN p.kind = 'show' THEN p.title WHEN g.kind = 'show' THEN g.title END FROM {FROM} WHERE i.id = ?1"
+    );
+    Ok(c.prepare_cached(&sql)?.query_row([id], |r| r.get(0)).optional()?.flatten())
+}
+
 impl Library {
     /// The studios and networks of what the viewer may see, as (kind, brand key): what a logo credit list is
     /// narrowed to for an account with limits.
@@ -432,6 +474,22 @@ impl Library {
         let viewer = viewer.clone();
         let found = self.db.read(move |c| brands(c, &viewer)).await?;
         Ok(found.into_iter().map(|(kind, name)| (kind, wms_pictures::logos::brand_key(&name))).collect())
+    }
+
+    /// How many titles the viewer finds in each library, counted as [`Library::items`] lists them: a series once, and
+    /// what is attached to a title not at all. A library with none isn't there.
+    pub async fn title_counts(&self, viewer: &Viewer) -> Result<std::collections::HashMap<i64, i64>, Error> {
+        let (limits_sql, args) = limits(viewer);
+        let read = self.db.read(move |c| {
+            let sql = format!(
+                "SELECT i.library_id, count(*) FROM {FROM} WHERE i.missing = 0 AND i.hidden = 0 AND ({limits_sql})
+                 AND i.parent_id IS NULL AND i.kind != 'extra' AND i.id NOT IN (SELECT item_id FROM item_links)
+                 GROUP BY i.library_id"
+            );
+            let mut query = c.prepare_cached(&sql)?;
+            Ok(query.query_map(params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+        });
+        read.await
     }
 
     /// A page of titles the viewer may see.
@@ -442,8 +500,107 @@ impl Library {
 
     /// One title the viewer may see.
     pub async fn item(&self, viewer: &Viewer, id: i64) -> Result<Item, Error> {
-        let viewer = viewer.clone();
-        self.db.read(move |c| get(c, &viewer, id)).await
+        let person = viewer.clone();
+        let found = self.db.read(move |c| match get(c, &person, id) {
+            // Hidden by their limits: whoever looks after them can see it was asked for. The answer says nothing.
+            Err(Error::NotFound) if !person.limits.is_none() => {
+                let sql = "SELECT title FROM items WHERE id = ?1 AND missing = 0";
+                Ok(Err(c.prepare_cached(sql)?.query_row([id], |r| r.get::<_, String>(0)).optional()?))
+            }
+            other => other.map(Ok),
+        });
+        found.await?.map_err(|hidden| {
+            if let Some(title) = hidden {
+                viewer.was_refused(Refused::Title { item: id, title });
+            }
+            Error::NotFound
+        })
+    }
+
+    /// One title as an account would be shown it, asked on this thread: for a watch party or a remote control, which
+    /// ask about others than the caller and can't wait. A missing title, a hidden one and no such account look the
+    /// same.
+    pub fn item_for(&self, account: i64, id: i64) -> Option<Item> {
+        let found = self.db.read_now(|c| match wms_core::limits_of(c, account)? {
+            Some(may_see) => within(c, &may_see, id),
+            None => Err(Error::NotFound),
+        });
+        match found {
+            Ok(item) => Some(item),
+            Err(Error::NotFound) => None,
+            Err(error) => {
+                tracing::warn!(%error, "a title couldn't be looked up");
+                None
+            }
+        }
+    }
+}
+
+/// The episodes a scan added to one show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewEpisodes {
+    /// The show.
+    pub show: i64,
+    /// What it's called.
+    pub title: String,
+    /// How many there are.
+    pub count: i64,
+    /// The newest of them, and its season's number, its own number and its name.
+    pub last: i64,
+    /// The season it is in, when it has a number.
+    pub season: Option<i64>,
+    /// Its number, when it has one.
+    pub episode: Option<i64>,
+    /// Its name.
+    pub name: String,
+}
+
+impl Library {
+    /// Every account, with its role.
+    pub async fn everyone(&self) -> Result<Vec<(i64, String)>, Error> {
+        self.db
+            .read(|c| {
+                let mut q = c.prepare("SELECT id, role FROM accounts")?;
+                let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                Ok(rows.collect::<Result<_, _>>()?)
+            })
+            .await
+    }
+
+    /// What a library is called.
+    pub async fn name_of(&self, library: i64) -> Result<String, Error> {
+        self.db
+            .read(move |c| Ok(c.query_row("SELECT name FROM libraries WHERE id = ?1", [library], |r| r.get(0))?))
+            .await
+    }
+
+    /// The shows of a library that got episodes with ids past `after`, those that got the newest one last. At most 50.
+    pub async fn new_episodes(&self, library: i64, after: i64) -> Result<Vec<NewEpisodes>, Error> {
+        self.db
+            .read(move |c| {
+                // With max() alone, SQLite takes the other columns from the row that has it.
+                let mut q = c.prepare(
+                    "SELECT g.id, g.title, count(*), max(i.id), CASE WHEN p.kind = 'season' THEN p.number END, i.number, i.title
+                     FROM items i JOIN items p ON p.id = i.parent_id
+                     JOIN items g ON g.id = CASE WHEN p.kind = 'season' THEN p.parent_id ELSE p.id END
+                     WHERE i.library_id = ?1 AND i.id > ?2 AND i.kind = 'episode' AND g.kind = 'show'
+                       AND i.missing = 0 AND i.hidden = 0
+                     GROUP BY g.id ORDER BY max(i.id) LIMIT 50",
+                )?;
+                let rows = q.query_map([library, after], |r| {
+                    Ok(NewEpisodes {
+                        show: r.get(0)?,
+                        title: r.get(1)?,
+                        count: r.get(2)?,
+                        last: r.get(3)?,
+                        season: r.get(4)?,
+                        episode: r.get(5)?,
+                        name: r.get(6)?,
+                    })
+                })?;
+                Ok(rows.collect::<Result<_, _>>()?)
+            })
+            .await
     }
 }
 

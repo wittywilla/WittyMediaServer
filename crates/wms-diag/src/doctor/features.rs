@@ -202,8 +202,8 @@ fn suffix(s: &str) -> String {
     if s.is_empty() { String::new() } else { format!(" ({s})") }
 }
 
-fn not_running(key: &str, what: &str) -> Vec<Issue> {
-    let mut i = Issue::new(key, Severity::Info, Safety::Manual, format!("{what} wasn't checked"))
+fn not_running(key: &str, title: &str) -> Vec<Issue> {
+    let mut i = Issue::new(key, Severity::Info, Safety::Manual, title)
         .what("This is only known to a running server. Run Repair from Settings to check it.");
     i.not_checked = true;
     vec![i]
@@ -211,7 +211,10 @@ fn not_running(key: &str, what: &str) -> Vec<Issue> {
 
 fn check_p2p(env: &DoctorEnv) -> Vec<Issue> {
     let Some(f) = env.feature_state() else {
-        return not_running("features", "Private connections, module overrides, emulators, karaoke and channel health");
+        return not_running(
+            "features",
+            "Private connections, module overrides, emulators, karaoke and channel health weren't checked",
+        );
     };
     let Some(p) = f.p2p.filter(|p| p.on) else { return vec![] };
     let steps = vec![

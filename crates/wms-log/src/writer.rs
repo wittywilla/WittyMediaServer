@@ -10,11 +10,11 @@ use std::{
     io::{BufWriter, Write},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel},
     },
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -28,6 +28,14 @@ pub const MAX_TOTAL: u64 = 200 << 20;
 const WAITING: usize = 4096;
 const RETRY: Duration = Duration::from_secs(30);
 const FLUSH: Duration = Duration::from_secs(2);
+/// With less than this free on the logs' drive, only warnings and errors are written: the room is for the database.
+const LOW_DISK: u64 = 100 << 20;
+/// How often the room is looked at, while lines come.
+const LOOK: Duration = Duration::from_secs(60);
+const NEARLY_FULL: &str = "The drive is nearly full, so only warnings and errors are written.";
+
+/// Says how much is free on the drive of a folder; `None` when it can't be told.
+pub type FreeBytes = fn(&Path) -> Option<u64>;
 
 /// Whether the log folder can be used.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -43,7 +51,8 @@ pub struct Health {
 }
 
 pub(crate) enum Msg {
-    Line(Date, String),
+    /// A day's line, and whether it goes in even when the drive is nearly full.
+    Line(Date, String, bool),
     Flush(SyncSender<()>),
     Dir(PathBuf, SyncSender<Result<(), String>>),
     Stop,
@@ -52,6 +61,7 @@ pub(crate) enum Msg {
 pub(crate) struct Writer {
     pub(crate) tx: SyncSender<Msg>,
     pub(crate) health: Arc<Mutex<Health>>,
+    pub(crate) free: Arc<OnceLock<FreeBytes>>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -108,12 +118,15 @@ struct State {
     waiting: VecDeque<(Date, String)>,
     health: Arc<Mutex<Health>>,
     dirty: bool,
+    free: Arc<OnceLock<FreeBytes>>,
+    looked: Option<Instant>,
+    low: bool,
 }
 
 impl State {
     fn set_problem(&self, problem: Option<String>) {
         let mut h = self.health.lock().unwrap_or_else(PoisonError::into_inner);
-        h.problem = problem;
+        h.problem = problem.or_else(|| self.low.then(|| NEARLY_FULL.to_owned()));
         h.waiting = self.waiting.len();
     }
 
@@ -167,7 +180,32 @@ impl State {
         Ok(())
     }
 
-    fn put(&mut self, day: Date, line: String) {
+    /// Looks at the room on the drive now and then, and says when that changes what is written.
+    fn look(&mut self) {
+        let Some(free) = self.free.get() else { return };
+        if self.looked.is_some_and(|at| at.elapsed() < LOOK) {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        let free = free(&self.dir);
+        let low = free.is_some_and(|free| free < LOW_DISK);
+        if low != self.low {
+            self.low = low;
+            if low {
+                let (free_mb, dir) = (free.unwrap_or(0) >> 20, self.dir.display());
+                tracing::error!(target: "server", free_mb, %dir, "the drive the logs are on is nearly full: only warnings and errors are written");
+                clean(&self.dir, crate::KEPT, MAX_FILE);
+            } else {
+                tracing::info!(target: "server", "the drive the logs are on has room again");
+            }
+        }
+    }
+
+    fn put(&mut self, day: Date, line: String, important: bool) {
+        self.look();
+        if self.low && !important {
+            return self.set_problem(None);
+        }
         if self.waiting.is_empty() {
             match self.write(day, &line) {
                 Ok(()) => return self.set_problem(None),
@@ -207,22 +245,26 @@ impl Writer {
     pub(crate) fn start(dir: &Path, queue: usize) -> Writer {
         let (tx, rx) = sync_channel(queue);
         let health = Arc::new(Mutex::new(Health { dir: dir.to_path_buf(), ..Health::default() }));
+        let free: Arc<OnceLock<FreeBytes>> = Arc::default();
         let mut state = State {
             dir: dir.to_path_buf(),
             file: None,
             waiting: VecDeque::new(),
             health: health.clone(),
             dirty: false,
+            free: free.clone(),
+            looked: None,
+            low: false,
         };
         if let Err(e) = check_dir(dir) {
             state.set_problem(Some(e));
         }
         let thread = std::thread::Builder::new().name("log-writer".into()).spawn(move || run(&mut state, &rx)).ok();
-        Writer { tx, health, thread: Mutex::new(thread) }
+        Writer { tx, health, free, thread: Mutex::new(thread) }
     }
 
-    pub(crate) fn send(&self, day: Date, line: String) {
-        if self.tx.try_send(Msg::Line(day, line)).is_err() {
+    pub(crate) fn send(&self, day: Date, line: String, important: bool) {
+        if self.tx.try_send(Msg::Line(day, line, important)).is_err() {
             self.health.lock().unwrap_or_else(PoisonError::into_inner).dropped += 1;
         }
     }
@@ -264,7 +306,7 @@ fn run(state: &mut State, rx: &Receiver<Msg>) {
             Some(d) => rx.recv_timeout(d),
         };
         match msg {
-            Ok(Msg::Line(day, line)) => state.put(day, line),
+            Ok(Msg::Line(day, line, important)) => state.put(day, line, important),
             Ok(Msg::Dir(dir, ack)) => {
                 let _ = ack.send(state.move_to(dir));
             }
@@ -314,11 +356,25 @@ mod tests {
     }
 
     #[test]
+    fn a_drive_that_is_nearly_full_takes_only_what_matters() {
+        let dir = tempfile::tempdir().expect("dir");
+        let w = Writer::start(dir.path(), 16);
+        let _ = w.free.set(|_| Some(50 << 20));
+        w.send(today(), "chatter".into(), false);
+        w.send(today(), "an error".into(), true);
+        w.flush();
+        let text = fs::read_to_string(dir.path().join(file_name(today(), 1))).expect("file");
+        assert_eq!(text, "an error\n");
+        assert_eq!(w.health.lock().expect("lock").problem.as_deref(), Some(NEARLY_FULL));
+        w.stop();
+    }
+
+    #[test]
     fn lines_are_written_and_old_files_cleaned() {
         let dir = tempfile::tempdir().expect("dir");
         let w = Writer::start(dir.path(), 16);
-        w.send(today(), "one".into());
-        w.send(today(), "two".into());
+        w.send(today(), "one".into(), false);
+        w.send(today(), "two".into(), false);
         w.flush();
         let text = fs::read_to_string(dir.path().join(file_name(today(), 1))).expect("file");
         assert_eq!(text, "one\ntwo\n");
@@ -336,7 +392,7 @@ mod tests {
         let blocker = dir.path().join("blocked");
         fs::write(&blocker, "a file, not a folder").expect("write");
         let w = Writer::start(&blocker.join("logs"), 16);
-        w.send(today(), "kept".into());
+        w.send(today(), "kept".into(), false);
         w.flush();
         let h = w.health.lock().expect("health").clone();
         assert!(h.problem.is_some());
@@ -359,9 +415,9 @@ mod dir_tests {
     fn new_lines_go_to_a_new_folder() {
         let (a, b) = (tempfile::tempdir().expect("a"), tempfile::tempdir().expect("b"));
         let w = Writer::start(a.path(), 16);
-        w.send(today(), "one".into());
+        w.send(today(), "one".into(), false);
         w.set_dir(b.path()).expect("moved");
-        w.send(today(), "two".into());
+        w.send(today(), "two".into(), false);
         w.flush();
         assert_eq!(fs::read_to_string(a.path().join(file_name(today(), 1))).expect("a"), "one\n");
         assert_eq!(fs::read_to_string(b.path().join(file_name(today(), 1))).expect("b"), "two\n");

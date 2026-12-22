@@ -144,6 +144,29 @@ mod tests {
     }
 
     #[test]
+    fn the_flag_outranks_the_saved_level_and_debug_shows_everything() {
+        let dir = tempfile::tempdir().expect("dir");
+        let level = |log: &Log| log.logger().levels()[level::DEFAULT_CATEGORY].clone();
+        // No flag: what was saved counts.
+        let (log, _layer) = build(dir.path(), "info", false).expect("start");
+        log.logger().set_level(level::DEFAULT_CATEGORY, Level::Warn);
+        assert_eq!(level(&log), "warn");
+        // A flag: saving another level changes nothing until the server starts without it.
+        let (log, _layer) = build(dir.path(), "error", false).expect("start");
+        log.logger().set_level(level::DEFAULT_CATEGORY, Level::Info);
+        assert_eq!(level(&log), "error");
+        // `debug`: every area is written, whatever was saved for it.
+        let folder = tempfile::tempdir().expect("dir");
+        let (log, layer) = build(folder.path(), "debug", false).expect("start");
+        log.logger().set_level("auth", Level::Off);
+        tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), || {
+            tracing::debug!(target: "auth", "a detail of an area that was turned off");
+        });
+        log.logger().flush();
+        assert_eq!(lines(folder.path()).len(), 1);
+    }
+
+    #[test]
     fn entries_reach_the_file_as_json_and_levels_apply() {
         let dir = tempfile::tempdir().expect("dir");
         let (log, layer) = build(dir.path(), "info", false).expect("start");

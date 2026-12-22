@@ -21,7 +21,7 @@ func TestEveryInstallBringsTheServerAndItsHelpers(t *testing.T) {
 		return strings.ReplaceAll(string(b), "\r\n", "\n")
 	}
 	build := read("scripts", "build-release.sh")
-	if !strings.Contains(build, `-o "$out/bin/wittymediaserver$ext"`) {
+	if !strings.Contains(build, `cp "$programs/wittymediaserver$ext" "$out/bin/"`) {
 		t.Error("build-release.sh doesn't put the server in bin")
 	}
 	if !strings.Contains(read("packaging", "install.sh"), `cp -R "$HERE/bin"`) {

@@ -325,7 +325,7 @@ async fn long_seed(look: Duration) -> Option<Seeded> {
 }
 
 fn offline_files(s: &Seeded) -> Vec<String> {
-    let dir = s.server.data.join("metadata").join("offline");
+    let dir = s.server.data.join("artwork").join("offline");
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .map(|r| r.map(|e| e.unwrap().file_name().into_string().unwrap()).collect())
         .unwrap_or_default();

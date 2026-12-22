@@ -8,129 +8,18 @@
 //! behind. The damaged file is only read, and is kept in the safety copy.
 //!
 //! The swap can't happen while a server has the file open, so then a request is written and the server carries it out
-//! with [`apply_repair`] at its next start, before anything opens the database.
+//! at its next start, before anything opens the database (see `wms_backup::repair`, which keeps the request).
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::Path};
 
 use jiff::Timestamp;
-use regex_lite::Regex;
-use serde::{Deserialize, Serialize};
+use wms_backup::repair::{self, RepairRequest};
 use wms_db::rusqlite::{self, Connection, OpenFlags, types::Value};
 
-use super::{DoctorEnv, FixContext, FixError, data::quote, safety::backups_dir};
+use super::{DoctorEnv, FixContext, FixError, data::quote};
 
-const REQUEST_FILE: &str = "repair-request.json";
-const RESULT_FILE: &str = "repair-result.json";
-const STAGE_PREFIX: &str = "repair-stage-";
 const BATCH: usize = 500;
 const ROW_BY_ROW: u32 = 2048;
-
-/// A new database waiting to replace the one in use.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RepairRequest {
-    /// The folder in the data folder holding the new database.
-    pub stage: String,
-    /// The folder in the data folder the old files move to.
-    #[serde(rename = "keepIn")]
-    pub keep_in: String,
-    /// When it was asked for.
-    pub at: String,
-}
-
-/// How the last repair went.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RepairResult {
-    /// It worked.
-    pub ok: bool,
-    /// Where the old files are.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub kept: String,
-    /// Why not.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub error: String,
-    /// When.
-    pub at: String,
-}
-
-fn now_text() -> String {
-    Timestamp::now().to_string()
-}
-
-/// The request waiting for the next start, if there is one.
-pub fn pending_repair(data: &Path) -> Option<RepairRequest> {
-    serde_json::from_slice(&fs::read(data.join(REQUEST_FILE)).ok()?).ok()
-}
-
-fn stage_name_ok(name: &str) -> bool {
-    Regex::new(r"^repair-stage-\d{8}-\d{6}$").is_ok_and(|re| re.is_match(name))
-}
-
-fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let part = path.with_extension("json.part");
-    fs::write(&part, text)?;
-    fs::rename(&part, path)
-}
-
-/// Carries out a waiting repair, if there is one, and answers `None` if there wasn't. Nothing else may have the
-/// database open. If anything can't move, every file goes back where it was and the old database stays in use.
-pub fn apply_repair(data: &Path) -> Option<RepairResult> {
-    let request = pending_repair(data)?;
-    let outcome = swap_in(data, &request);
-    let result = match outcome {
-        Ok(()) => RepairResult { ok: true, kept: request.keep_in.clone(), error: String::new(), at: now_text() },
-        Err(e) => RepairResult { ok: false, kept: String::new(), error: e, at: now_text() },
-    };
-    let _ = write_atomic(&data.join(RESULT_FILE), &serde_json::to_string_pretty(&result).unwrap_or_default());
-    let _ = fs::remove_file(data.join(REQUEST_FILE));
-    if stage_name_ok(&request.stage) {
-        let _ = fs::remove_dir_all(data.join(&request.stage));
-    }
-    Some(result)
-}
-
-fn swap_in(data: &Path, request: &RepairRequest) -> Result<(), String> {
-    if !stage_name_ok(&request.stage) {
-        return Err("no such repair".into());
-    }
-    let keep = data.join(&request.keep_in);
-    let rel = keep
-        .strip_prefix(backups_dir(data))
-        .map_err(|_| "the old database has to be kept in the backups folder".to_string())?;
-    if rel.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
-        return Err("the old database has to be kept in the backups folder".into());
-    }
-    let new = data.join(&request.stage).join(wms_db::FILE);
-    if !new.is_file() {
-        return Err("the new database isn't there".into());
-    }
-    let replaced = keep.join("replaced");
-    fs::create_dir_all(&replaced).map_err(|e| e.to_string())?;
-    let names = [wms_db::FILE.to_string(), format!("{}-wal", wms_db::FILE), format!("{}-shm", wms_db::FILE)];
-    let mut moved: Vec<&String> = vec![];
-    let undo = |moved: &[&String]| {
-        for n in moved {
-            let _ = fs::rename(replaced.join(n), data.join(n));
-        }
-    };
-    for n in &names {
-        if !data.join(n).exists() {
-            continue;
-        }
-        if let Err(e) = fs::rename(data.join(n), replaced.join(n)) {
-            undo(&moved);
-            return Err(format!("{n} couldn't be moved: {e}. The old database is still in place"));
-        }
-        moved.push(n);
-    }
-    if let Err(e) = fs::rename(&new, data.join(wms_db::FILE)) {
-        undo(&moved);
-        return Err(format!("the new database couldn't be moved in: {e}. The old database is still in place"));
-    }
-    Ok(())
-}
 
 /// How one table came through.
 struct Table {
@@ -155,9 +44,9 @@ fn columns(c: &Connection, table: &str) -> rusqlite::Result<Vec<String>> {
     Ok(names)
 }
 
-fn build(src: &Path, stage: &Path) -> Result<Recovered, String> {
-    // The server's own code makes the new file, so it has this version's tables.
-    drop(wms_db::Db::open(stage).map_err(|e| format!("could not start a new database: {e}"))?);
+fn build(src: &Path, stage: &Path, areas: &[wms_db::Area]) -> Result<Recovered, String> {
+    // The server's own code makes the new file, so it has this version's tables, with every area's among them.
+    wms_db::build(stage, areas).map_err(|e| format!("could not start a new database: {e}"))?;
     let fresh = Connection::open(stage.join(wms_db::FILE)).map_err(|e| e.to_string())?;
     fresh.pragma_update(None, "foreign_keys", false).map_err(|e| e.to_string())?;
     let tables: Vec<String> = {
@@ -170,7 +59,11 @@ fn build(src: &Path, stage: &Path) -> Result<Recovered, String> {
     let old = Connection::open_with_flags(src, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
         .and_then(|c| c.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get::<_, i64>(0)).map(|_| c));
     let mut res = Recovered { tables: vec![], copied: 0, lost: 0, refused: 0, unlinked: 0 };
+    let derived = repair::derived_tables(&fresh).map_err(|e| e.to_string())?;
     for name in tables {
+        if derived.contains(&name) {
+            continue;
+        }
         let t = match &old {
             Err(_) => Table { name, copied: 0, lost: 0, refused: 0, failed: true },
             Ok(old) => recover_table(old, &fresh, &name),
@@ -189,6 +82,7 @@ fn build(src: &Path, stage: &Path) -> Result<Recovered, String> {
             break;
         }
     }
+    repair::rebuild_derived(&fresh, areas).map_err(|e| e.to_string())?;
     let ok: String = fresh.query_row("PRAGMA integrity_check(1)", [], |r| r.get(0)).map_err(|e| e.to_string())?;
     if ok != "ok" {
         return Err(format!("the new database didn't pass its own check: {ok}"));
@@ -408,11 +302,11 @@ pub(super) fn recover_database(env: &DoctorEnv, ctx: &mut FixContext) -> Result<
     let Some(copy) = ctx.copy_dir().map(Path::to_path_buf) else {
         return Err(FixError::said("no safety copy was made"));
     };
-    let stamp = Timestamp::now().strftime("%Y%m%d-%H%M%S").to_string();
-    let stage_name = format!("{STAGE_PREFIX}{stamp}");
-    let stage: PathBuf = env.data.join(&stage_name);
-    fs::create_dir(&stage)?;
-    let res = match build(&env.db_path(), &stage) {
+    let at = Timestamp::now().as_second();
+    let said_no = |e: wms_backup::Error| FixError::said(e.to_string());
+    let stage_name = repair::new_stage(&env.data, at).map_err(said_no)?;
+    let stage = env.data.join(&stage_name);
+    let res = match build(&env.db_path(), &stage, &env.areas) {
         Ok(r) => r,
         Err(e) => {
             let _ = fs::remove_dir_all(&stage);
@@ -442,23 +336,17 @@ pub(super) fn recover_database(env: &DoctorEnv, ctx: &mut FixContext) -> Result<
     }
     let keep_in =
         copy.strip_prefix(&env.data).map_err(|_| FixError::said("the safety copy isn't in the data folder"))?;
-    let request =
-        RepairRequest { stage: stage_name, keep_in: keep_in.to_string_lossy().replace('\\', "/"), at: now_text() };
-    write_atomic(&env.data.join(REQUEST_FILE), &serde_json::to_string_pretty(&request).unwrap_or_default())?;
+    let request = RepairRequest { stage: stage_name, keep_in: keep_in.to_string_lossy().replace('\\', "/"), at };
+    repair::ask(&env.data, &request).map_err(said_no)?;
     if env.server_up() {
         ctx.restart = true;
         return Ok(format!(
             "{said} It takes over when the server next starts, and the damaged file is kept in the safety copy."
         ));
     }
-    match apply_repair(&env.data) {
+    match repair::apply(&env.data) {
         Some(r) if r.ok => Ok(format!("{said} It is now in use, and the damaged file is kept in the safety copy.")),
         Some(r) => Err(FixError::said(format!("{}. The old database is still in place.", r.error))),
         None => Err(FixError::said("it couldn't be swapped in. The old database is still in place.")),
     }
-}
-
-/// What a repair result file says, for the tests and for a server that reports it.
-pub fn last_repair(data: &Path) -> Option<RepairResult> {
-    serde_json::from_slice(&fs::read(data.join(RESULT_FILE)).ok()?).ok()
 }

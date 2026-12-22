@@ -24,7 +24,7 @@ It only looks until you press a fix or add `--fix`, and a safety copy is made fi
 3. Run `wittymediaserver doctor --fix`. It fixes what can be fixed, and asks first before anything that changes data.
 4. Start the server again.
 
-The usual causes are a damaged database, a mistake in `wms.json`, FFmpeg missing, or the port being taken. For what only you can do, such as installing FFmpeg, it gives the steps for your system.
+The usual causes are a damaged database, a mistake in `config.toml`, FFmpeg missing, or the port being taken. For what only you can do, such as installing FFmpeg, it gives the steps for your system.
 
 Run it as the same account that runs the server, so it can reach the same files. For a Linux system service, that's `sudo -u wms wittymediaserver doctor`.
 
@@ -32,7 +32,6 @@ Still stuck?
 
 - **Bring back a backup:** `wittymediaserver backup restore <file>`. See [Backup and restore](BACKUP.md#from-the-command-line).
 - **Get the logs out:** `wittymediaserver logs zip`. See [Logs](LOGGING.md#from-the-command-line).
-- **Fix titles by hand:** `wittymediaserver metadata check`. See [The metadata folder](METADATA-FOLDER.md#on-the-command-line).
 - **Start again:** `wittymediaserver reset`. See [the Reset page](#starting-again-the-reset-page).
 - **Forgot a password:** `wittymediaserver reset-password <username>` gives that account a new one, and nothing else changes. See [If you forget your password](ACCOUNTS.md#if-you-forget-your-password).
 - **Lost your phone and your recovery codes:** `wittymediaserver reset-2fa <name>` turns off that account's two-factor sign-in.
@@ -66,13 +65,12 @@ wittymediaserver doctor --only ffmpeg,port      particular checks
 wittymediaserver doctor list                    every check
 wittymediaserver doctor --json                  a report for a program
 wittymediaserver doctor --try-port              also try the port, on this machine, for a moment
-wittymediaserver doctor -data /path/to/folder   a data folder other than the usual one
+wittymediaserver doctor --data /path/to/folder  a data folder other than the usual one
 wittymediaserver doctor remap --from <old> --to <new> [--fix]
 wittymediaserver doctor reinstall <module>      the only thing here that goes online
-wittymediaserver doctor reset-password <username>   a new password for someone locked out
 ```
 
-It finds the folders the way the server does, and `wittymediaserver config path` shows which. A `wms.json` with a mistake in it doesn't stop it: it says what the mistake is.
+It finds the folders the way the server does, and `wittymediaserver config path` shows which. A `config.toml` with a mistake in it doesn't stop it: it says what the mistake is.
 
 | Exit code | Means |
 |---|---|
@@ -137,7 +135,7 @@ The name on each row is what `--only` takes.
 
 | Check | Finds | Its fix |
 |---|---|---|
-| `config-file` | A mistake in `wms.json`, or a path in it that isn't there | You fix it, with steps |
+| `config-file` | A mistake in `config.toml`, or a path in it that isn't there | You fix it, with steps |
 | `ffmpeg` | FFmpeg or ffprobe missing or not running | You install it, with steps for your system |
 | `folders` | Folders missing, not folders, or that can't be written | Makes missing ones. It never changes permissions, and gives the steps |
 | `disk-space` | Under 5 GB where the server keeps things | You make room, with suggestions |
@@ -145,6 +143,7 @@ The name on each row is what `--only` takes.
 | `firewall` | Nothing it can see: a note on what to allow if other devices can't connect | You do it, with steps. Firewall settings are never changed |
 | `leftover-processes` | FFmpeg still converting for a server that stopped | Ends them. Only an FFmpeg whose command line names a stream's folder in this server's conversion folder |
 | `layout` | A data folder inside the program's folder, which a reinstall can remove | You move it, with steps |
+| `smart-app-control` | On Windows, Smart App Control being on, which keeps unsigned modules from running | You follow its steps |
 
 **Features** (`features`), only in a running server
 
@@ -242,7 +241,7 @@ Whatever a fix would remove goes into that folder's `removed` folder, with its p
 
 The newest five are kept, and older ones are removed by the next run. Settings lists them under **Safety copies**.
 
-To undo a repair, stop the server and copy `wms.db` back from that folder into the data folder.
+To undo a repair, stop the server and copy `server.db` back from that folder into the data folder.
 
 ## Starting again: the Reset page
 
@@ -276,10 +275,10 @@ If you're locked out or the server won't start, the command line does the same:
 
 ```
 wittymediaserver reset                back to a new install at the next start, keeping a copy
-wittymediaserver reset -delete -yes   deleting everything, without asking
-wittymediaserver reset -list          the copies kept
-wittymediaserver reset -restore <copy>
-wittymediaserver reset -cancel        take back a reset that's waiting
+wittymediaserver reset --delete --yes  deleting everything, without asking
+wittymediaserver reset --list          the copies kept
+wittymediaserver reset --restore <copy>
+wittymediaserver reset --cancel        take back a reset that's waiting
 ```
 
 ## With the server running
@@ -290,11 +289,7 @@ wittymediaserver reset -cancel        take back a reset that's waiting
 
 ## For developers
 
-The code is `internal/diagnose/doctor*.go`. A check is a `Check` with an id, an area, `Run` and optionally `Fix`. `Run` returns `Issue`s, and has to work with no server, on a database that may be damaged: open it with `e.metaDB(...)` or `e.readDB()`, and if a read fails, say *not checked*, never *nothing wrong*. `Fix` moves files with `f.Remove` and writes through `withWrite`, in a transaction. Add a test with a fixture for each check.
-
-The database is read with `db.OpenExisting`, which doesn't migrate or create anything. `db.RecoverInto` is the recovery. The next-start request is `reset.AskRepair` and `reset.ApplyRepair`, which `cmdServe` calls right after `reset.Apply`. What it knows of modules is in `internal/modules/doctor.go`, which reads `state.json` and version folders with no `Manager`.
-
-The routes are `/api/repair/...` ([API](CLIENT-API.md)), and the page is `web/src/pages/settings/Repair.tsx`, sharing `FindingCard` with WittyDiagnoser.
+The code is `crates/wms-diag/src/doctor`: each check has an id, an area, a function that looks and, for some, one that fixes. A check has to work with no server, on a database that may be damaged. The routes are under `/api/v2/repair` ([API](CLIENT-API.md)), and the page is `web/src/pages/settings/Repair.tsx`.
 
 ---
 

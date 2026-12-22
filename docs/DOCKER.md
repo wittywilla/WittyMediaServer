@@ -62,12 +62,12 @@ Save one as `compose.yml`, change the marked lines, and run `docker compose up -
 | Tag | What it is | Changes |
 |---|---|---|
 | `alpha` | The newest alpha release | With every alpha |
-| `0.9.0-alpha` (any version) | That release, exactly | Never |
+| `0.10.0-alpha` (any version) | That release, exactly | Never |
 | `latest` | The newest full release. **There isn't one yet**, so this tag doesn't exist | With every full release |
-| `0.9` | The newest full release in 0.9, once there is one | With each 0.9.x |
+| `0.10` | The newest full release in 0.10, once there is one | With each 0.10.x |
 | `sha-1a2b3c4` | One build, by its commit | Never |
 
-To stay on a version until you choose to move, use its number, such as `:0.9.0-alpha`. `alpha` moves on its own when you pull.
+To stay on a version until you choose to move, use its number, such as `:0.10.0-alpha`. `alpha` moves on its own when you pull.
 
 **What's in it:** the server and its web app, FFmpeg from Debian, `tini` to pass signals on, and graphics drivers:
 
@@ -89,7 +89,7 @@ It's based on Debian 13 (trixie) slim, because the game cores are built for glib
 | `/config` | Everything the server keeps: database, settings, accounts, artwork, logs, modules and game cores, and video being transcoded (`/config/transcode`). Back it up | Read-write. Not `noexec`: modules run from it. On a NAS, an SSD if you have one |
 | `/media`, or folders under it | Your media | Read-only (`:ro`) is fine, unless you want the server to save posters and NFO files next to your videos (**Settings → Metadata agents → Save information and artwork next to your media**) |
 | `/tmp` | Small temporary files | A `tmpfs`, needed with a read-only root |
-| `/config/transcode` | Video while it's being converted, a few GB at most | Optional: mount a RAM disk or SSD here (or set `WMS_TRANSCODE_DIR`) on a NAS with slow disks |
+| `/config/transcode` | Video while it's being converted, a few GB at most | Optional: mount a RAM disk or SSD here (or set `WITTY_TRANSCODE_DIR`) on a NAS with slow disks |
 
 **A folder of your own for `/config`** has to belong to the user the server runs as, or it can't start. Make it first, with that owner:
 
@@ -106,20 +106,19 @@ Most settings are in the app. These are the ones a container sets with `environm
 
 | Variable | The image sets | What it does |
 |---|---|---|
-| `WMS_DATA_DIR` | `/config` | The server's own folder |
-| `WMS_TRANSCODE_DIR` | `/config/transcode` | Video while it's being converted |
-| `WMS_LISTEN` | `:9797` | The address and port inside the container. Change the left side of `ports:` instead, as **Settings → Network** says too |
-| `WMS_P2P_PORT` | `9796` | The private connection port inside the container, UDP and TCP, for [devices away from home](#devices-away-from-home). Publish it with the same number on both sides |
-| `WMS_DOCKER` | `1` | Says it's a container: the server doesn't replace its own files, and its messages talk about compose files |
+| `WITTY_DATA_DIR` | `/config` | The server's own folder |
+| `WITTY_TRANSCODE_DIR` | `/config/transcode` | Video while it's being converted |
+| `WITTY_LISTEN` | `:9797` | The address and port inside the container. Change the left side of `ports:` instead, as **Settings → Network** says too |
+| `WITTY_P2P_PORT` | `9796` | The private connection port inside the container, UDP and TCP, for [devices away from home](#devices-away-from-home). Publish it with the same number on both sides |
+| `WITTY_DOCKER` | `1` | Says it's a container: the server doesn't replace its own files, and its messages talk about compose files |
 | `XDG_CACHE_HOME` | `/config/cache/xdg` | Where graphics drivers keep their caches. Somewhere writable, for any user and a read-only root |
-| `NVIDIA_DRIVER_CAPABILITIES` | `compute,video,utility` | Asks the NVIDIA Container Toolkit for the video encoder as well as the card |
-| `WMS_LOG` | | `error`, `warn`, `info` (the default) or `debug` |
-| `WMS_MAX_TRANSCODES` | | How many videos may be converted at once. Default `4`; `1` or `2` on a small NAS |
-| `WMS_PUBLIC_URL` | | The address people use from outside, such as `https://media.example.com`. Setting it turns remote access on |
-| `WMS_TRUSTED_PROXIES` | | Your reverse proxy's address, as the server sees it. [Behind a reverse proxy](#behind-a-reverse-proxy) |
-| `WMS_SETUP_FROM_HOME` | | `1` lets anyone on your home network make the first account without the setup code |
-| `WMS_CACHE_DIR`, `WMS_METADATA_DIR`, `WMS_LOG_DIR` | | Move the cache, the artwork or the logs out of `/config` |
-| `TZ` | | Your time zone, such as `Europe/London`, for the times in logs and the TV guide. The **Time zone** first-run setup asks for before its welcome page overrides it; the server restarts once to use a new one |
+| `NVIDIA_DRIVER_CAPABILITIES` | `compute,video,utility,graphics` | Asks the NVIDIA Container Toolkit for the video encoder and the graphics libraries as well as the card |
+| `WITTY_LOG` | | `error`, `warn`, `info` (the default) or `debug` |
+| `WITTY_REMOTE_ACCESS` | | `1` lets devices away from home in without the switch in **Settings → Remote access**. See [Remote access](REMOTE.md) |
+| `WITTY_TRUSTED_PROXIES` | | Your reverse proxy's address, as the server sees it. [Behind a reverse proxy](#behind-a-reverse-proxy) |
+| `WITTY_SETUP_FROM_HOME` | | `1` lets anyone on your home network make the first account without the setup code |
+| `WITTY_CACHE_DIR`, `WITTY_METADATA_DIR`, `WITTY_LOG_DIR` | | Move the cache, the artwork or the logs out of `/config` |
+| `TZ` | | Your time zone, such as `Europe/London`, for the times in logs and the TV guide. The **Time zone** chosen in setup or Settings overrides it |
 
 ## User and group IDs
 
@@ -252,16 +251,16 @@ Either is undone at the next restart of the NAS, so run it from a task that runs
 docker exec wittymediaserver wittymediaserver hardware --test
 ```
 
-After the usual report, it plays a 20-second film and a broadcast-like channel (1080i, keyframes 4 s apart, joined both at a keyframe and between two, as a tuner joins a broadcast) through the server's own stream code, once with each encoder that works and once with the processor, writing in the transcode folder as the server does. It takes a minute or two and changes nothing. For each it prints:
+After the usual report, it converts a 20-second film and a broadcast-like channel (1080i, keyframes 4 s apart, joined both at a keyframe and between two, as a tuner joins a broadcast) once with each encoder that works and once with the processor. It writes in a temporary folder; add `--work-dir /config/transcode` to try the folder the server converts into. It takes a minute or two and changes nothing. For each it prints:
 
 | Column | What it is | Something's wrong when |
 |---|---|---|
-| `first` / `ready` | How long the first segment took | It takes several seconds longer with an encoder than with the processor: that encoder is slow to start here |
+| `first` | How long the first segment took | It takes several seconds longer with an encoder than with the processor: that encoder is slow to start here |
 | `A/V` | Where the picture starts against the sound, `+` = picture later | It's more than a few hundredths of a second |
 | `still` | How long the picture stands still at the start | There's any for the film or the keyframe join |
-| `seg` | The first segment's length | It isn't 4.00 |
+| `seg` | The first segment's length | It isn't 4.0 |
 
-It also prints the kernel, whether Intel's driver loads the HuC firmware (`enable_guc`), and how long a segment takes to write to the transcode folder. If you report a playback problem with the graphics chip, paste the whole output into the issue.
+It also prints the kernel, whether Intel's driver loads the HuC firmware (`enable_guc`), and how long a segment takes to write to the work folder. If you report a playback problem with the graphics chip, paste the whole output into the issue.
 
 #### What the server knows about Intel chips
 
@@ -272,7 +271,7 @@ It also prints the kernel, whether Intel's driver loads the HuC firmware (`enabl
 
 ### The transcode folder on a slow disk
 
-While a film or channel is converted, every segment is written to the transcode folder (`/config/transcode` in the image) and read back at once. On a NAS that is often a RAID of spinning disks: a disk that is asleep or busy with other work makes the first segment late. `hardware --test` shows how long a segment takes to write there (a few milliseconds is right; hundreds is slow).
+While a film or channel is converted, every segment is written to the transcode folder (`/config/transcode` in the image) and read back at once. On a NAS that is often a RAID of spinning disks: a disk that is asleep or busy with other work makes the first segment late. `hardware --test --work-dir /config/transcode` shows how long a segment takes to write there (a few milliseconds is right; hundreds is slow).
 
 Faster, best first:
 
@@ -280,7 +279,7 @@ Faster, best first:
 
    ```yaml
        environment:
-         - WMS_TRANSCODE_DIR=/transcode
+         - WITTY_TRANSCODE_DIR=/transcode
        volumes:
          - /path/on/the/ssd/wms-transcode:/transcode
    ```
@@ -289,7 +288,7 @@ Faster, best first:
 
    ```yaml
        environment:
-         - WMS_TRANSCODE_DIR=/transcode
+         - WITTY_TRANSCODE_DIR=/transcode
        tmpfs:
          - /tmp
          - /transcode:size=4g,uid=1000,gid=1000,mode=0750
@@ -383,7 +382,6 @@ Games use the same device as transcoding. Pass `/dev/dri` in and add its group, 
 | *no graphics device was passed into the container* | Add `- /dev/dri:/dev/dri` under `devices:` |
 | *this server's user can't open /dev/dri/renderD128, which belongs to group 105* | Add that number under `group_add:`. A container that runs as a user (not root), with no capabilities, can't join a group once it has started, so it has to be given the group |
 | *which only root may use* | [Only root may open the render node](#only-root-may-open-the-render-node) |
-| *this server's Docker image has no OpenGL library (libEGL)* | An image from before 0.8.5-alpha: pull a newer one. Before it, games found no card even with `/dev/dri` passed in |
 
 [`compose.intel-amd.yml`](https://github.com/wittywilla/WittyMediaServer/blob/master/deploy/docker/compose.intel-amd.yml) has the lines for transcoding and games alike. An NVIDIA card works as for transcoding: the image asks the NVIDIA Container Toolkit for the driver's graphics libraries too (`NVIDIA_DRIVER_CAPABILITIES` includes `graphics`).
 
@@ -391,9 +389,9 @@ Games use the same device as transcoding. Pass `/dev/dri` in and add its group, 
 
 ## Behind a reverse proxy
 
-[`compose.reverse-proxy.yml`](https://github.com/wittywilla/WittyMediaServer/blob/master/deploy/docker/compose.reverse-proxy.yml) runs Caddy beside the server, which gets an HTTPS certificate by itself. The server's port isn't published at all: only Caddy can reach it, on a network of their own, and only Caddy's fixed address is trusted to say who a visitor is (`WMS_TRUSTED_PROXIES`).
+[`compose.reverse-proxy.yml`](https://github.com/wittywilla/WittyMediaServer/blob/master/deploy/docker/compose.reverse-proxy.yml) runs Caddy beside the server, which gets an HTTPS certificate by itself. The server's port isn't published at all: only Caddy can reach it, on a network of their own, and only Caddy's fixed address is trusted to say who a visitor is (`WITTY_TRUSTED_PROXIES`).
 
-Read [Remote access](REMOTE.md) first: this puts your sign-in page on the internet. With another proxy, the same two settings matter, `WMS_PUBLIC_URL` and `WMS_TRUSTED_PROXIES`, and [A reverse proxy you already run](REMOTE.md#a-reverse-proxy-you-already-run) has nginx's lines.
+Read [Remote access](REMOTE.md) first: this puts your sign-in page on the internet. With another proxy, two things matter, remote access turned on in Settings and `WITTY_TRUSTED_PROXIES`, and [A reverse proxy you already run](REMOTE.md#a-reverse-proxy-you-already-run) has nginx's lines.
 
 > **Trust only the proxy's own address,** never Docker's whole network: anything trusted can claim to be at home.
 
@@ -401,13 +399,13 @@ Read [Remote access](REMOTE.md) first: this puts your sign-in page on the intern
 
 **Settings → Remote access → Connect a device** shows a code and, once **Use this server away from home** is on, a QR code. At home, scanning the QR code is enough: it holds the address your browser opened the page at, so the app goes straight there. That's the only way an app at home finds a server on Docker's own network, which apps can't discover (below).
 
-Away from home, apps make a private connection through port **9796**, UDP and TCP. The image sets it (`WMS_P2P_PORT`), and the compose files publish it. In a container the server can't ask your router to forward it, so for apps away from home either:
+Away from home, apps make a private connection through port **9796**, UDP and TCP. The image sets it (`WITTY_P2P_PORT`), and the compose files publish it. In a container the server can't ask your router to forward it, so for apps away from home either:
 
 - forward port 9796, UDP and TCP, on your router to this machine, or
 - use [your own WittyRelay](REMOTE.md#your-own-wittyrelay), which is optional and free, or
 - run the container with `network_mode: host`, where the server can ask the router itself (then `ports:` isn't needed).
 
-Publish it with the same number on both sides (`"9796:9796/udp"`): the server tells apps the number it listens on. Containers made before 0.8.5 publish only 9797: add the two `9796` lines to `ports:`. Without them a phone may get as far as being added to **Devices that may connect** and no further.
+Publish it with the same number on both sides (`"9796:9796/udp"`): the server tells apps the number it listens on. Without the two `9796` lines in `ports:`, a phone may get as far as being added to **Devices that may connect** and no further.
 
 ## Updating and going back
 
@@ -418,13 +416,12 @@ docker compose up -d
 
 or, with `docker run`: `docker pull ghcr.io/wittywilla/wittymediaserver:alpha`, then `docker rm -f wittymediaserver` and the same `docker run` as before. Everything you keep is in `/config`, so the new container carries on from it. The server brings its database up to date by itself the first time a new version starts.
 
-- **From 0.6.x:** nothing to change. The image still runs as `1000:1000` unless you set `user:`, and the folders are the same.
-- **Going back:** use the older version's tag, such as `:0.8.6-alpha`. An older server may not read a database a newer one has changed, so **make a backup before updating** ([Backup](BACKUP.md)), and restore it if you go back.
+- **Before you pull a new one,** make a [backup](BACKUP.md).
 - **Automatic updates** (Watchtower and the like) work, and are best with `:alpha` only if you're happy to get each alpha the day it's out.
 
 ## Is it running?
 
-The image has a health check: every 30 seconds it asks the server itself, with `wittymediaserver health`. `docker ps` shows `(healthy)`, and NAS screens show a green state. It checks the port in `WMS_LISTEN`, so it keeps working if you change that.
+The image has a health check: every 30 seconds it asks the server itself, with `wittymediaserver health`. `docker ps` shows `(healthy)`, and NAS screens show a green state. It checks the port in `WITTY_LISTEN`, so it keeps working if you change that.
 
 ## When something's wrong
 
@@ -456,7 +453,7 @@ The build compiles the web app and the server on the build machine and only inst
 
 | | |
 |---|---|
-| The image | Built for amd64 in WSL (Ubuntu 26.04), and run with every line of the hardened file as users `1000`, `999:10` and `4242:4242`: healthy, read-only, setup, a library, a module, playing. Upgraded in place from the published `0.6.2-alpha` image, keeping its account and library. `scripts/test/docker-smoke.sh` checks this in CI for every change |
+| The image | Built for amd64 in WSL (Ubuntu 26.04), and run with every line of the hardened file as users `1000`, `999:10` and `4242:4242`: healthy, read-only, setup, a library, a module, playing. `scripts/test/docker-smoke.sh` checks this in CI for every change |
 | Hardware | The render-group, missing-device and device-as-a-volume messages, on WSL's render node. NVENC encoding for real with an RTX 3070 through `/dev/dxg`. **Not yet:** real Intel or AMD graphics in a container, an NVIDIA card through the NVIDIA Container Toolkit on Linux |
 | Compose files | Every file in `deploy/docker` is checked by `docker compose config`. The reverse-proxy file has been run, with Caddy on plain HTTP: the server answered only through Caddy |
 | NAS systems | **None yet.** The UGREEN guide follows a working compose file from a UGREEN owner. Each guide says what to send if you try it |

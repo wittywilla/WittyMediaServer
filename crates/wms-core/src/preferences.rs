@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! What a person chose for themself about watching and playing. It follows them to every device: the player reads it,
+//! and nobody else can set it for them.
+
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::{Core, Error, Viewer};
+
+/// Where the choices are kept in an account's interface document. The apps can't write it there.
+pub(crate) const KEY: &str = "preferences";
+
+/// What the player skips without being asked. Nothing, until the person says so, except what a video's own file says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+#[allow(missing_docs)]
+pub struct AutoSkip {
+    pub intros: bool,
+    pub recaps: bool,
+    pub credits: bool,
+    pub adverts: bool,
+    pub previews: bool,
+    pub others: bool,
+    /// Skip the parts a video's own file says to skip.
+    pub as_file_says: bool,
+}
+
+impl Default for AutoSkip {
+    fn default() -> Self {
+        AutoSkip {
+            intros: false,
+            recaps: false,
+            credits: false,
+            adverts: false,
+            previews: false,
+            others: false,
+            as_file_says: true,
+        }
+    }
+}
+
+/// What the player does at a part marked as holding something.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub enum ContentAct {
+    #[default]
+    Play,
+    Warn,
+    Mute,
+    Skip,
+}
+
+/// How strong a marked part has to be before anything is done about it. A part that doesn't say counts as strong.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub enum Strength {
+    #[default]
+    Any,
+    Moderate,
+    Strong,
+}
+
+/// What to do about each kind of content.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+#[allow(missing_docs)]
+pub struct ContentChoices {
+    pub violence: ContentAct,
+    pub language: ContentAct,
+    pub nudity: ContentAct,
+    pub sex: ContentAct,
+    pub drugs: ContentAct,
+    pub frightening: ContentAct,
+    pub flashing: ContentAct,
+    pub discrimination: ContentAct,
+    pub other: ContentAct,
+    pub at_least: Strength,
+}
+
+/// Which of a game's names to show.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub enum GameTitles {
+    #[default]
+    Romanized,
+    Native,
+    English,
+    Both,
+}
+
+/// A person's choices, each at its default until they change it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+#[allow(missing_docs)]
+pub struct Preferences {
+    pub auto_skip: AutoSkip,
+    pub content: ContentChoices,
+    pub game_titles: GameTitles,
+    /// Moving pictures behind music.
+    pub canvases: bool,
+    pub poster_tilt: bool,
+    pub key_legend: bool,
+    pub legal_notes: bool,
+    pub activity_button: bool,
+    /// The version of a server update to say nothing more about.
+    pub update_later: String,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Preferences {
+            auto_skip: AutoSkip::default(),
+            content: ContentChoices::default(),
+            game_titles: GameTitles::default(),
+            canvases: true,
+            poster_tilt: true,
+            key_legend: true,
+            legal_notes: true,
+            activity_button: true,
+            update_later: String::new(),
+        }
+    }
+}
+
+/// Puts what is given over what is kept, one level into the groups, so that two devices changing different things both
+/// keep their change.
+fn put_over(kept: &mut Map<String, Value>, change: Map<String, Value>) {
+    for (key, value) in change {
+        match (kept.get_mut(&key), value) {
+            (Some(Value::Object(under)), Value::Object(over)) => put_over(under, over),
+            (_, value) => {
+                kept.insert(key, value);
+            }
+        }
+    }
+}
+
+fn read(ui: &Map<String, Value>) -> Preferences {
+    ui.get(KEY).and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default()
+}
+
+impl Core {
+    /// What the person signed in chose.
+    pub async fn my_preferences(&self, viewer: &Viewer) -> Result<Preferences, Error> {
+        Ok(read(&self.my_ui(viewer).await?))
+    }
+
+    /// Changes the choices that are given and leaves the others. Only what someone chose is kept, so a default can
+    /// change for everyone who left it alone. Says what the choices are now.
+    pub async fn change_my_preferences(
+        &self,
+        viewer: &Viewer,
+        change: Map<String, Value>,
+    ) -> Result<Preferences, Error> {
+        let id = viewer.account.id;
+        let write = self.inner.db.write(move |tx| {
+            let text: String = tx.query_row("SELECT ui FROM accounts WHERE id = ?1", [id], |r| r.get(0))?;
+            let mut ui: Map<String, Value> = serde_json::from_str(&text).unwrap_or_default();
+            let mut kept = match ui.remove(KEY) {
+                Some(Value::Object(kept)) => kept,
+                _ => Map::new(),
+            };
+            put_over(&mut kept, change);
+            let now: Preferences = serde_json::from_value(Value::Object(kept.clone()))
+                .map_err(|e| Error::invalid("", format!("That isn't a choice there is: {e}.")))?;
+            ui.insert(KEY.into(), Value::Object(kept));
+            let text = serde_json::to_string(&ui).map_err(|e| Error::Kept(e.to_string()))?;
+            tx.execute("UPDATE accounts SET ui = ?1 WHERE id = ?2", params![text, id])?;
+            Ok::<_, Error>(now)
+        });
+        let now = write.await?;
+        self.account_changed(id);
+        Ok(now)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_change_goes_into_the_groups_and_leaves_the_rest() {
+        let mut kept = json!({"autoSkip": {"intros": true}, "canvases": false}).as_object().cloned().expect("object");
+        let change = json!({"autoSkip": {"credits": true}, "gameTitles": "both"});
+        put_over(&mut kept, change.as_object().cloned().expect("object"));
+        let ui = Map::from_iter([(KEY.to_owned(), Value::Object(kept))]);
+        let now = read(&ui);
+        assert!(now.auto_skip.intros && now.auto_skip.credits && now.auto_skip.as_file_says);
+        assert!(!now.canvases && now.poster_tilt);
+        assert_eq!(now.game_titles, GameTitles::Both);
+    }
+
+    #[test]
+    fn nothing_kept_or_something_unreadable_is_the_defaults() {
+        assert_eq!(read(&Map::new()), Preferences::default());
+        let ui = json!({"preferences": {"gameTitles": 4}}).as_object().cloned().expect("object");
+        assert_eq!(read(&ui), Preferences::default());
+    }
+}

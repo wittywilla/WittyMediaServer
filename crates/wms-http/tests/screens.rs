@@ -127,6 +127,54 @@ async fn a_page_is_arranged_for_me_and_for_everyone_and_put_back() {
     assert_eq!(kept, "{}");
 }
 
+#[tokio::test]
+async fn the_owners_menu_is_the_menu_of_whoever_has_not_arranged_their_own() {
+    use witty_client_api::types::{NewAccount, Role};
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let password = support::IntoSecret::into_secret(support::PASSWORD);
+    let adult = NewAccount { name: "adult".into(), password: Some(password), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
+    let token = format!("Bearer {}", server.token("owner").await.expose());
+    let theirs = format!("Bearer {}", server.token("adult").await.expose());
+    let theirs = [("authorization", theirs.as_str())];
+    let shown = async || {
+        let (_, _, menu) = server.json("/api/v2/menu", &theirs, WEB).await;
+        let menu: Value = serde_json::from_str(&menu).unwrap();
+        let items = menu["items"].as_array().unwrap().iter().filter(|i| i["hidden"] != true);
+        items.map(|i| i["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    let before = shown().await;
+    let gone = before.iter().find(|id| !id.contains("settings") && *id != "home").unwrap_or(&before[0]).clone();
+    let personal = serde_json::json!({ "personal": { "hidden": [gone] } }).to_string();
+    let path = "/api/v2/menu/personal?for=everyone";
+    let auth = [("authorization", token.as_str())];
+    let (status, _, said) = call(&server, "PUT", path, &auth, &personal).await;
+    assert_eq!(status, 204, "{said}");
+    let after = shown().await;
+    assert!(!after.contains(&gone), "{gone} is off everyone's menu: {after:?}");
+    // A guest gets it too, and has nothing to change it with.
+    let guest = NewAccount {
+        name: "guest".into(),
+        password: Some(support::IntoSecret::into_secret(support::PASSWORD)),
+        role: Role::Guest,
+        picture: None,
+    };
+    owner.create_account(&guest).await.unwrap();
+    let guests = format!("Bearer {}", server.token("guest").await.expose());
+    let (_, _, menu) = server.json("/api/v2/menu", &[("authorization", guests.as_str())], WEB).await;
+    let menu: Value = serde_json::from_str(&menu).unwrap();
+    let items = menu["items"].as_array().unwrap();
+    assert!(!items.iter().any(|i| i["id"] == gone.as_str()), "{menu}");
+    assert_eq!(items.iter().filter(|i| i["screen"] == "settings").count(), 1, "one entry for settings: {menu}");
+    assert!(menu["personal"].is_null(), "{menu}");
+    // Their own arrangement comes before it.
+    let own = "/api/v2/menu/personal?for=me";
+    assert_eq!(call(&server, "PUT", own, &theirs, r#"{"personal":{"hidden":[]}}"#).await.0, 204);
+    assert_eq!(call(&server, "DELETE", path, &auth, "").await.0, 204);
+    assert_eq!(shown().await, before);
+}
+
 /// One request with a JSON body (or none), as text.
 async fn call(server: &Server, method: &str, path: &str, auth: &[(&str, &str)], body: &str) -> (u16, (), String) {
     let mut headers = auth.to_vec();

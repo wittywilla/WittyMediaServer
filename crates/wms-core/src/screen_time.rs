@@ -270,6 +270,20 @@ pub struct Verdict {
     pub next_at: Option<Timestamp>,
 }
 
+impl Reason {
+    /// Every reason.
+    pub const ALL: [Reason; 3] = [Reason::Allowance, Reason::Bedtime, Reason::Early];
+
+    /// Its word, as the contract says it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Reason::Allowance => "allowance",
+            Reason::Bedtime => "bedtime",
+            Reason::Early => "early",
+        }
+    }
+}
+
 impl Verdict {
     /// What the person watching is told when they can't play.
     pub fn message(&self) -> &'static str {
@@ -302,9 +316,8 @@ struct Tracked {
 }
 
 /// The clock screen time goes by, and what's held of each account's day.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Tracker {
-    zone: TimeZone,
     /// Seconds the clock is turned, for tests.
     turned: AtomicI64,
     /// Wakes what waits for a moment, once the clock was turned.
@@ -312,22 +325,11 @@ pub(crate) struct Tracker {
     tracked: tokio::sync::Mutex<HashMap<i64, Tracked>>,
 }
 
-impl Default for Tracker {
-    fn default() -> Tracker {
-        Tracker {
-            zone: TimeZone::system(),
-            turned: AtomicI64::new(0),
-            turning: Default::default(),
-            tracked: Default::default(),
-        }
-    }
-}
-
 impl Tracker {
     fn now(&self) -> Zoned {
         let turned = self.turned.load(Ordering::Relaxed);
         let now = Timestamp::now().checked_add(turned.seconds()).unwrap_or_else(|_| Timestamp::now());
-        now.to_zoned(self.zone.clone())
+        now.to_zoned(wms_settings::clock::zone())
     }
 }
 
@@ -468,7 +470,12 @@ impl Core {
         (now, usage)
     }
 
-    /// Writes down everything held, as the server stops.
+    /// The time by the clock screen time goes by.
+    pub(crate) fn screen_now(&self) -> Zoned {
+        self.inner.screen.now()
+    }
+
+    /// Writes down everything held: as the server stops, and before a report.
     pub async fn flush_screen_time(&self) {
         let mut tracked = self.inner.screen.tracked.lock().await;
         for (account, t) in tracked.iter_mut() {
@@ -496,6 +503,9 @@ impl Core {
         let verdict = rules.verdict(&now, usage);
         if !verdict.allowed {
             tracing::info!(account, reason = ?verdict.reason, "playing refused: the account's screen time is over");
+            if let Some(reason) = verdict.reason {
+                viewer.was_refused(crate::Refused::Time(reason));
+            }
             return Err(Error::ScreenTime(Box::new(verdict)));
         }
         self.tick(account).await;
@@ -522,6 +532,19 @@ impl Core {
     /// An account's screen time today: their own, or of an account they look after.
     pub async fn screen_time(&self, viewer: &Viewer, account: i64) -> Result<Verdict, Error> {
         let (rules, account) = self.rules_of(viewer, account).await?;
+        let (now, usage) = self.usage(account).await;
+        Ok(rules.unwrap_or_default().verdict(&now, usage))
+    }
+
+    /// An account's screen time today, for a check made on its behalf by someone who doesn't look after it, such as
+    /// another account starting something on its device. It's never shown to that someone.
+    pub async fn screen_time_guarding(&self, account: i64) -> Result<Verdict, Error> {
+        let rules = self.inner.db.read(move |c| {
+            let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", accounts::Account::COLUMNS);
+            let found = c.query_row(&sql, [account], accounts::Account::read).optional()?.ok_or(Error::NotFound)?;
+            Ok::<_, Error>(crate::limits::read(c, &found)?.time)
+        });
+        let rules = rules.await?;
         let (now, usage) = self.usage(account).await;
         Ok(rules.unwrap_or_default().verdict(&now, usage))
     }

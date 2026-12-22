@@ -229,6 +229,55 @@ fn xdg_documents(text: &str, home: &Path) -> Option<PathBuf> {
     (dir.is_absolute() && dir != clean(home)).then_some(dir)
 }
 
+/// The program that keeps `path` in the cloud, when it's in a folder one looks after: a database there is copied while it
+/// is being written, which can damage it.
+pub fn synced_by(env: &Environment, path: &Path) -> Option<&'static str> {
+    let path = clean(path);
+    let fold = |p: &Path| {
+        if cfg!(any(windows, target_os = "macos")) {
+            PathBuf::from(p.to_string_lossy().to_lowercase())
+        } else {
+            p.into()
+        }
+    };
+    let under = |root: &Path| fold(&path).starts_with(fold(&clean(root)));
+    // OneDrive says where it is, on Windows: Documents can be inside it.
+    if ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"].iter().filter_map(|v| env.path(v)).any(|d| under(&d)) {
+        return Some("OneDrive");
+    }
+    if let Some(home) = env.home.as_ref().filter(|_| cfg!(target_os = "macos")) {
+        let cloud = home.join("Library/Mobile Documents");
+        // With Desktop and Documents in iCloud, the Documents folder also shows up inside iCloud Drive.
+        let documents = under(&home.join("Documents")) && cloud.join("com~apple~CloudDocs/Documents").is_dir();
+        if documents || under(&cloud) {
+            return Some("iCloud Drive");
+        }
+        if under(&home.join("Library/CloudStorage")) {
+            return Some("a cloud storage program");
+        }
+    }
+    // Otherwise by the names these programs give their own folders, "OneDrive - Contoso" and "Dropbox (Personal)" too.
+    path.components().find_map(|part| {
+        let Component::Normal(name) = part else { return None };
+        let name = name.to_string_lossy().to_lowercase();
+        let own = name.split(" - ").next().unwrap_or(&name).split(" (").next().unwrap_or(&name);
+        Some(match own {
+            "onedrive" => "OneDrive",
+            "dropbox" => "Dropbox",
+            "google drive" | "googledrive" | "my drive" => "Google Drive",
+            "icloud drive" | "iclouddrive" => "iCloud Drive",
+            "nextcloud" => "Nextcloud",
+            "owncloud" => "ownCloud",
+            "pclouddrive" | "pcloud drive" => "pCloud",
+            "box sync" => "Box",
+            "megasync" => "MEGA",
+            "seafile" => "Seafile",
+            "tresorit" => "Tresorit",
+            _ => return None,
+        })
+    })
+}
+
 /// A path with `.` and `..` taken out, without asking the disk.
 pub(crate) fn clean(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();

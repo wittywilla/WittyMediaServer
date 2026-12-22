@@ -53,7 +53,15 @@ setAddresses({
 })
 
 // A profile's own choices, kept with it on the Go server.
-setPrefStore({ load: () => api.get<UI>('/me/ui'), save: (ui) => api.put('/me/ui', ui).then(() => {}) })
+// Other parts of the old app write to /me/ui as well, so one choice is put into what is there now.
+setPrefStore({
+  load: () => api.get<UI>('/me/ui'),
+  save: async (key, value) => {
+    const next = { ...await api.get<UI>('/me/ui') }
+    if (value === null) delete next[key]; else next[key] = value
+    await api.put('/me/ui', next)
+  },
+})
 
 // The shell's own parts of pages: its detail tools and rows, native views and title videos.
 setSlots({

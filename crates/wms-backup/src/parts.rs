@@ -98,11 +98,11 @@ const ALL: [Part; 10] = [
     Part {
         id: MODULES,
         label: "Module settings",
-        desc: "Which modules are on and how each one updates. Their programs aren't kept: they install again from \
+        desc: "Which modules you have and what each one keeps. Their programs aren't kept: they install again from \
                their signed releases.",
         default: true,
         needs: &[],
-        has_tables: false,
+        has_tables: true,
     },
     Part {
         id: META_FILES,
@@ -166,11 +166,25 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     ("libraries", LIBRARY),
     ("library_folders", LIBRARY),
     ("settings", SETTINGS),
+    // Remote access's choices and its last reachability check. A restore always leaves remote access off.
+    ("remote_state", SETTINGS),
+    // Peer to peer: the owner's choices (off after a restore), and the server's peer key, so devices that know this
+    // server still know it after a restore, as its one identity does. The key is only in a backup with a password.
+    ("p2p_settings", SETTINGS),
+    ("p2p_identity", SETTINGS),
+    // The devices allowed to connect privately: each belongs to an account, as sign-in devices do.
+    ("p2p_devices", USERS),
+    // Which notifications each person turned off.
+    ("notify_muted", USERS),
     ("accounts", USERS),
     // An administrator's own email and webhook. Without a password, the webhook's address and secret are left out.
     ("notify_channels", USERS),
     // What each child played each day, and the extra time a parent gave: personal, like watch history.
     ("screen_time", HISTORY),
+    // What each child watched and was refused, for whoever looks after them.
+    ("profile_watched", HISTORY),
+    ("profile_refused", HISTORY),
+    ("stream_limits", USERS),
     // The libraries' titles and what is known about them.
     ("library_options", LIBRARY),
     ("items", LIBRARY),
@@ -209,16 +223,25 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
     // What each account watched and looked for.
     ("progress", HISTORY),
     ("play_log", HISTORY),
+    ("stream_bytes", HISTORY),
+    ("stream_peak", HISTORY),
     ("item_stats", HISTORY),
     ("recent_searches", HISTORY),
+    // Links each account made to share with someone without an account.
+    ("share_links", HISTORY),
+    ("share_link_items", HISTORY),
     // What each account made: its lists, likes, comments and the creators it follows.
     ("collections", USERS),
     ("collection_items", USERS),
     ("item_reactions", USERS),
     ("item_comments", USERS),
     ("creator_subs", USERS),
-    // Which version of each installed module runs and what it was allowed: it goes with the modules' files.
+    // Which modules there are. A restore turns on none that isn't installed already: see `restore.rs`.
     ("modules", MODULES),
+    ("module_stores", MODULES),
+    ("module_audit", MODULES),
+    ("module_failed", MODULES),
+    ("module_kind_labels", MODULES),
     // What each module keeps through the Host API: its own keys and values go with the modules; its settings (secrets
     // among them) with the settings, and what each person set for themselves with the accounts.
     ("module_store", MODULES),
@@ -237,11 +260,14 @@ pub const TABLE_PARTS: &[(&str, &str)] = &[
 /// - migrations and sqlite's own: the new database has its own.
 /// - queues: each belongs to a sign-in, and sign-ins never come back.
 /// - scans in progress and answers kept from other services: they belong to this machine's run, and are asked again.
+/// - the last update of every module, and the shape of the data modules keep: they go with files a backup leaves out.
 /// - hashes of files: read again from the files when asked.
 /// - notifications: what this machine had to say about itself, then.
+/// - peer-to-peer invites and codes: short-lived ways in, like sign-ins.
 pub const NEVER_TABLES: &[&str] = &[
     "sessions",
     "tasks",
+    "task_began",
     "convert_runs",
     "convert_files",
     "migrations",
@@ -253,6 +279,11 @@ pub const NEVER_TABLES: &[&str] = &[
     "file_hashes",
     "listing_checks",
     "notifications",
+    // Invites and codes waiting for a device: short-lived ways in, which a backup must never bring back.
+    "p2p_invites",
+    "p2p_joins",
+    "module_last_run",
+    "module_data_format",
 ];
 
 pub(crate) fn table_part(table: &str) -> Option<&'static str> {
@@ -309,7 +340,7 @@ impl Source {
 
 /// Every folder a backup takes from. Nothing else in the data folder is read: not logs, reports, caches, modules, keys
 /// or certificates.
-pub(crate) fn sources() -> [Source; 9] {
+pub(crate) fn sources() -> [Source; 8] {
     let data = |sub: &'static str| -> fn(&Folders) -> PathBuf {
         match sub {
             "branding" => |f| f.data.join("branding"),
@@ -318,12 +349,18 @@ pub(crate) fn sources() -> [Source; 9] {
             "metadata" => |f| f.data.join("metadata"),
             "lyrics-corrections" => |f| f.data.join("lyrics-corrections"),
             "recordings" => |f| f.data.join("recordings"),
-            "themes" => |f| f.data.join("themes"),
-            _ => |f| f.data.join("modules"),
+            _ => |f| f.data.join("themes"),
         }
     };
     [
-        Source { part: ARTWORK, prefix: "artwork/", root: |f| f.images.clone(), check: must_be_picture, skip: None },
+        Source {
+            part: ARTWORK,
+            prefix: "artwork/",
+            root: |f| f.images.clone(),
+            check: must_be_picture,
+            // Small copies, thumbnails and copies made for devices are made again when they are asked for.
+            skip: Some(|rel| rel.starts_with("small-") || rel.starts_with("cache/") || rel.starts_with("offline/")),
+        },
         Source { part: SETTINGS, prefix: "branding/", root: data("branding"), check: must_be_picture, skip: None },
         Source {
             part: CHANNELS,
@@ -349,18 +386,8 @@ pub(crate) fn sources() -> [Source; 9] {
             check: must_be_zip_name,
             skip: Some(|rel| rel.contains('/')),
         },
-        Source {
-            part: MODULES,
-            prefix: "modules/",
-            root: data("modules"),
-            check: module_settings_file,
-            skip: Some(|rel| !MODULE_SETTINGS.contains(&rel)),
-        },
     ]
 }
-
-/// The only files taken from the modules folder.
-pub(crate) const MODULE_SETTINGS: [&str; 2] = ["state.json", "library-names.json"];
 
 /// Finds which rules a name in an archive falls under, and the rest of the name.
 pub(crate) fn source_for(name: &str) -> Option<(Source, &str)> {
@@ -427,14 +454,6 @@ fn must_be_zip_name(rel: &str, head: &[u8]) -> Result<(), &'static str> {
         return Err("a theme is one ZIP file");
     }
     if head.starts_with(b"PK") { Ok(()) } else { Err("it isn't a ZIP file") }
-}
-
-fn module_settings_file(rel: &str, _: &[u8]) -> Result<(), &'static str> {
-    if MODULE_SETTINGS.contains(&rel) {
-        Ok(())
-    } else {
-        Err("only a module's settings can be in a backup, never its program")
-    }
 }
 
 /// Reads the first bytes of a file.
@@ -764,8 +783,6 @@ mod tests {
         assert!(not_a_program("a.mp4", b"\0\0\0\x18ftyp").is_ok());
         assert!(metadata_file("a/b.json", b"{}").is_ok());
         assert!(metadata_file("a.exe", b"").is_err());
-        assert!(module_settings_file("state.json", b"").is_ok());
-        assert!(module_settings_file("mod/prog", b"").is_err());
         assert!(must_be_zip_name("t.zip", b"PK\x03\x04").is_ok());
         assert!(must_be_zip_name("a/t.zip", b"PK").is_err());
     }

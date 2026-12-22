@@ -25,8 +25,8 @@ use crate::{
     metrics::{Collector, Counts, History, SERIES_NAMES, WatchGuard},
 };
 
-/// Said of the parts that count what is playing, which the server can't do until playback is built.
-const PLAYBACK: &str = "This server doesn't count what is playing yet.";
+/// Said of game sessions, which run in a module.
+const GAMES: &str = "Games run in a module, which has its own statistics.";
 /// How often a watched sample is taken.
 const WATCHED: Duration = Duration::from_secs(2);
 /// How often one is taken when nobody is watching but something asked lately.
@@ -46,7 +46,10 @@ pub const RANGES: [(&str, i64); 7] = [
     ("90d", 7_776_000),
 ];
 
+type CountsFn = Box<dyn Fn() -> Counts + Send + Sync>;
+
 pub(crate) struct Stats {
+    counts: std::sync::Arc<std::sync::OnceLock<CountsFn>>,
     pub(crate) collector: Collector,
     gpu: GpuReader,
     wake: Notify,
@@ -67,8 +70,11 @@ impl std::fmt::Debug for Stats {
 
 impl Stats {
     pub(crate) fn new(file: PathBuf) -> Stats {
+        let counts = std::sync::Arc::new(std::sync::OnceLock::<CountsFn>::new());
+        let asked = counts.clone();
         Stats {
-            collector: Collector::new(Counts::default),
+            counts,
+            collector: Collector::new(move || asked.get().map(|count| count()).unwrap_or_default()),
             gpu: GpuReader::new(),
             wake: Notify::new(),
             last_read: Mutex::new(None),
@@ -230,6 +236,11 @@ impl Diag {
         }
     }
 
+    /// Says what tells how many streams and conversions are going on. The first one given stays.
+    pub fn count_with(&self, counts: impl Fn() -> Counts + Send + Sync + 'static) {
+        let _ = self.inner().stats.counts.set(Box::new(counts));
+    }
+
     /// Takes a place for one open stream, or says there are too many.
     pub fn take_stream(&self, account: i64) -> Result<StreamSlot, Error> {
         let mut m = self.inner().stats.streams.lock().unwrap_or_else(PoisonError::into_inner);
@@ -291,8 +302,8 @@ impl Diag {
     pub async fn catalog(&self, full: bool) -> Catalog {
         let mut sections = vec![
             section("server", "Server", true, "", false),
-            section("streams", "Streams", false, PLAYBACK, false),
-            section("games", "Game sessions", false, PLAYBACK, false),
+            section("streams", "Streams", true, "", false),
+            section("games", "Game sessions", false, GAMES, false),
             section("libraries", "Libraries", true, "", false),
         ];
         let mut series = Vec::new();
@@ -335,8 +346,9 @@ impl Diag {
                     true,
                 ),
                 section("process", "This server", true, "", true),
-                section("streams", "Streams", false, PLAYBACK, false),
-                section("games", "Game sessions", false, PLAYBACK, false),
+                section("modules", "Modules", true, "", true),
+                section("streams", "Streams", true, "", false),
+                section("games", "Game sessions", false, GAMES, false),
                 section("libraries", "Libraries", true, "", false),
                 section("logs", "Log", true, "", true),
             ];
@@ -398,7 +410,7 @@ impl Diag {
             .setup
             .db
             .read(|c| {
-                let mut q = c.prepare_cached("SELECT value FROM settings WHERE key = 'stats-viewers'")?;
+                let mut q = c.prepare_cached("SELECT value FROM settings WHERE key = 'statsViewers'")?;
                 let found: Option<String> =
                     wms_db::rusqlite::OptionalExtension::optional(q.query_row([], |r| r.get(0)))?;
                 Ok::<_, Error>(found)

@@ -4,20 +4,27 @@
 //! A bandwidth limit on one response, in bits per second.
 //!
 //! Players read ahead, so the first two seconds' worth goes out at once and only after that does
-//! the limit bite. The HTTP layer wraps a response body with [`ThrottledBody`] (or uses
-//! [`Throttle`] on its own to pace writes of any other kind). A body that is dropped, which is
-//! what happens when the listener stops or the client goes, stops waiting at once.
+//! the limit bite. The HTTP layer sends a file with [`FileBody`], which waits for each piece's turn
+//! before reading it, wraps any other response body with [`ThrottledBody`], or uses [`Throttle`]
+//! on its own to pace writes of any other kind. A body that is dropped, which is what happens when
+//! the listener stops or the client goes, stops waiting at once.
 
 use std::{
+    fs::File,
+    future::Future,
+    io::{self, Read},
     pin::Pin,
-    task::{Context, Poll},
+    task::{Context, Poll, ready},
     time::Duration,
 };
 
-use bytes::{Buf, Bytes};
+use bytes::{Buf, Bytes, BytesMut};
 use http_body::{Body, Frame, SizeHint};
 use pin_project_lite::pin_project;
-use tokio::time::{Instant, Sleep};
+use tokio::{
+    task::JoinHandle,
+    time::{Instant, Sleep},
+};
 
 /// Data sent without waiting.
 pub const BURST: Duration = Duration::from_secs(2);
@@ -177,5 +184,183 @@ where
             h.set_upper(u + extra);
         }
         h
+    }
+}
+
+// ---------------------------------------------------------------- files
+
+/// How many emptied buffers a file body keeps for its next pieces. Two pieces can be on their way
+/// at once (one being written, one waiting behind it), so a third and fourth are spare.
+const KEEP: usize = 4;
+
+/// A few piece-sized buffers, used again once the pieces cut from them have been sent.
+///
+/// A piece is handed on without being copied: it is the front of a buffer, frozen. When the
+/// connection has sent it and let it go, the buffer is whole again and the next read goes into the
+/// same memory. A buffer is only made when every kept one still has a piece out.
+#[derive(Debug, Default)]
+struct Buffers {
+    spare: Vec<BytesMut>,
+    made: usize,
+}
+
+impl Buffers {
+    /// A buffer with room for `want` bytes: a kept one whose pieces are all gone, or a new one.
+    fn take(&mut self, want: usize) -> BytesMut {
+        if let Some(i) = self.spare.iter_mut().position(|b| b.try_reclaim(want)) {
+            return self.spare.swap_remove(i);
+        }
+        self.made += 1;
+        BytesMut::with_capacity(want.max(CHUNK))
+    }
+
+    /// Cuts the first `n` bytes off as a piece and keeps what is left of the buffer for later.
+    fn piece(&mut self, mut buffer: BytesMut, n: usize) -> Bytes {
+        buffer.truncate(n);
+        let piece = buffer.split().freeze();
+        if self.spare.len() < KEEP {
+            self.spare.push(buffer);
+        }
+        piece
+    }
+}
+
+/// What reading one piece gives back: the file and the buffer, to be used again, and how it went.
+type Reading = (File, BytesMut, io::Result<usize>);
+
+/// Reads up to `want` bytes into `buffer` on the blocking pool's thread. The buffer is cleared
+/// first, so the read goes straight into its memory, with no second copy.
+fn read_piece(mut file: File, mut buffer: BytesMut, want: usize) -> Reading {
+    buffer.clear();
+    buffer.resize(want, 0);
+    let mut filled = 0;
+    let result = loop {
+        match file.read(&mut buffer[filled..]) {
+            Ok(0) => break Ok(filled),
+            Ok(n) => {
+                filled += n;
+                if filled == want {
+                    break Ok(filled);
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => break Err(e),
+        }
+    };
+    (file, buffer, result)
+}
+
+pin_project! {
+    /// A part of a file as a response body, at no more than a given rate.
+    ///
+    /// The file is read in pieces of at most 64 KB, and a piece is read only when it is due, so a
+    /// paced response holds no more than a piece or two in memory however slow the limit. Pieces
+    /// go into a few buffers that are used again once the connection has sent them: a long file
+    /// makes no new buffer for each piece, and its bytes are never copied from one buffer to
+    /// another on their way out. Reading happens on the blocking pool, as all file reading in the
+    /// server does.
+    pub struct FileBody {
+        file: Option<File>,
+        left: u64,
+        throttle: Option<Throttle>,
+        buffers: Buffers,
+        reading: Option<JoinHandle<Reading>>,
+        #[pin]
+        sleep: Option<Sleep>,
+    }
+}
+
+impl std::fmt::Debug for FileBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileBody").field("left", &self.left).field("paced", &self.throttle.is_some()).finish()
+    }
+}
+
+impl FileBody {
+    /// Sends `length` bytes of `file` from where it stands now, at no more than `bits_per_sec`
+    /// (zero means no limit). Seek the file to the start of the part first.
+    pub fn new(file: File, length: u64, bits_per_sec: u64) -> FileBody {
+        FileBody::paced(file, length, Throttle::new(bits_per_sec))
+    }
+
+    /// Like [`FileBody::new`], with a [`Throttle`] made beforehand (tests use one counting from
+    /// paused time), or none for no limit.
+    pub fn paced(file: File, length: u64, throttle: Option<Throttle>) -> FileBody {
+        FileBody { file: Some(file), left: length, throttle, buffers: Buffers::default(), reading: None, sleep: None }
+    }
+
+    /// How many buffers the body has made so far. However long the file, this stays at one or two
+    /// when pieces are let go once sent.
+    pub fn buffers_made(&self) -> usize {
+        self.buffers.made
+    }
+}
+
+impl Body for FileBody {
+    type Data = Bytes;
+    type Error = io::Error;
+
+    fn poll_frame(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, io::Error>>> {
+        let mut this = self.project();
+        loop {
+            // A piece being read comes back with the file and its buffer.
+            if let Some(reading) = this.reading.as_mut() {
+                let done = ready!(Pin::new(reading).poll(cx));
+                *this.reading = None;
+                let (file, buffer, result) = match done {
+                    Ok(done) => done,
+                    Err(e) => {
+                        *this.left = 0;
+                        return Poll::Ready(Some(Err(io::Error::other(e))));
+                    }
+                };
+                *this.file = Some(file);
+                let n = match result {
+                    Ok(0) => {
+                        // The file is shorter than it was when the answer was begun.
+                        *this.left = 0;
+                        return Poll::Ready(Some(Err(io::ErrorKind::UnexpectedEof.into())));
+                    }
+                    Ok(n) => n,
+                    Err(e) => {
+                        *this.left = 0;
+                        return Poll::Ready(Some(Err(e)));
+                    }
+                };
+                *this.left -= n as u64;
+                if let Some(throttle) = this.throttle.as_mut() {
+                    throttle.sent(n);
+                }
+                return Poll::Ready(Some(Ok(Frame::data(this.buffers.piece(buffer, n)))));
+            }
+            if *this.left == 0 {
+                return Poll::Ready(None);
+            }
+            let want = usize::try_from(*this.left).map_or(CHUNK, |left| left.min(CHUNK));
+            // The next piece is read only once it is due.
+            if let Some(sleep) = this.sleep.as_mut().as_pin_mut() {
+                ready!(sleep.poll(cx));
+                this.sleep.set(None);
+            } else if let Some(throttle) = this.throttle.as_ref() {
+                let wait = throttle.delay_for(want, Instant::now());
+                if !wait.is_zero() {
+                    this.sleep.set(Some(tokio::time::sleep(wait)));
+                    continue;
+                }
+            }
+            let Some(file) = this.file.take() else {
+                return Poll::Ready(None);
+            };
+            let buffer = this.buffers.take(want);
+            *this.reading = Some(tokio::task::spawn_blocking(move || read_piece(file, buffer, want)));
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.left == 0 && self.reading.is_none()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        SizeHint::with_exact(self.left)
     }
 }

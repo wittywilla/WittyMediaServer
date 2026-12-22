@@ -138,7 +138,7 @@ impl Runner {
         let mut d = Draft::new(kind, first.key(), title);
         d.sort_title = if p.sort_title.is_empty() { d.sort_title } else { p.sort_title.clone() };
         d.year = p.year.map(i64::from);
-        d.hidden = commercials;
+        d.hidden = commercials && !self.opts.show_main;
         d.describe = true;
         d.reidentify = true;
         let base = if first.folder.is_some() {
@@ -289,7 +289,7 @@ where
     r.done += (same.len() + todo.iter().map(|u| u.cands.len()).sum::<usize>()) as u64;
     Box::pin(r.commit(Vec::new(), same)).await?;
     let pics = FolderPictures::read(dir);
-    let window = (r.inner.cfg.lookahead * 2).max(2);
+    let window = (r.lookahead * 2).max(2);
     while !todo.is_empty() {
         r.point().await?;
         let rest = todo.split_off(window.min(todo.len()));

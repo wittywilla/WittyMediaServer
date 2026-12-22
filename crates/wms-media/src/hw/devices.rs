@@ -128,9 +128,9 @@ pub fn vendor_of_driver(driver: &str) -> &'static str {
     }
 }
 
-/// Whether the server runs in a container (the image sets `WMS_DOCKER=1`; Docker and Podman leave a file at the root too).
+/// Whether the server runs in a container (the image sets `WITTY_DOCKER=1`; Docker and Podman leave a file at the root too).
 pub fn in_container() -> bool {
-    std::env::var("WMS_DOCKER").is_ok_and(|v| v == "1")
+    std::env::var("WITTY_DOCKER").is_ok_and(|v| v == "1")
         || ["/.dockerenv", "/run/.containerenv"].iter().any(|f| std::path::Path::new(f).exists())
 }
 

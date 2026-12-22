@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+#
+# After an update to a new minor version, only administrators can use the server until every module that is on and was
+# made for the older one is updated, removed or kept off. Everyone else is answered 503 `after_update`, but for the
+# public operations and those about their own sign-in. It ends by itself once nothing needs a choice.
+paths:
+  /server/after-update:
+    get:
+      operationId: getAfterUpdate
+      tags: [after-update]
+      summary: Which modules don't run on this version, and what can be done about each. installFromStore updates one.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: How things stand, as the stores said last. checkStores looks again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AfterUpdate' }
+        default: { $ref: '#/components/responses/Problem' }
+  /server/after-update/finish:
+    post:
+      operationId: finishAfterUpdate
+      tags: [after-update]
+      summary: Look at the stores again, and let everyone in. 409 modules_left while a module still needs a choice.
+      x-witty-auth: admin
+      responses:
+        '200':
+          description: Everyone can use the server.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AfterUpdate' }
+        default: { $ref: '#/components/responses/Problem' }
+  /server/after-update/modules/{moduleId}/keep-off:
+    post:
+      operationId: keepModuleOff
+      tags: [after-update]
+      summary: Leave a module off that has no version for this server yet. It keeps everything it has, and asks again once there is one.
+      x-witty-auth: admin
+      parameters:
+        - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        '200':
+          description: How things stand now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AfterUpdate' }
+        default: { $ref: '#/components/responses/Problem' }
+  /server/after-update/modules/{moduleId}/remove:
+    post:
+      operationId: removeUnfitModule
+      tags: [after-update]
+      summary: Remove a module that needs a choice, and keep its data. Unlike removeModule, a library that needs it doesn't stop this.
+      x-witty-auth: admin
+      parameters:
+        - { name: moduleId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        '200':
+          description: It's removed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RemovedModule' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    AfterUpdate:
+      type: object
+      required: [waiting, version, modules, left]
+      properties:
+        waiting: { type: boolean, description: Only administrators can use the server for now. }
+        from: { type: string, description: 'The version updated from, while it waits.' }
+        version: { type: string, description: The server's version. }
+        modules: { type: array, items: { $ref: '#/components/schemas/UnfitModule' }, description: 'Every module that is on and doesn''t run on this version. Later on there can be some without anyone being kept out.' }
+        left: { type: integer, format: int32, description: How many still need a choice. }
+    UnfitModule:
+      type: object
+      required: [id, name, version, situation, keptOff]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: string, description: The version installed. }
+        situation: { $ref: '#/components/schemas/UnfitSituation' }
+        offer: { type: string, description: The version to update to. }
+        pending: { type: string, description: 'A version that is here and waits, as it asks for more than was agreed to: agreeToUpdate.' }
+        why: { type: string, description: 'Why its makers took its version back, or why its store can''t be reached.' }
+        keptOff: { type: boolean, description: 'An administrator keeps it off for now, so it doesn''t count as left.' }
+    UnfitSituation:
+      type: string
+      description: 'needs-update: there is a version for this server. not-ready: there is none yet. withdrawn: its makers took its version back. offline: its store can''t be reached.'
+      enum: [needs-update, not-ready, withdrawn, offline]
+    RemovedModule:
+      type: object
+      required: [waiting]
+      properties:
+        waiting: { type: array, items: { type: string }, description: 'The libraries that wait for it to be installed again, by name.' }

@@ -13,12 +13,15 @@ mod data;
 mod env;
 mod features;
 mod install;
+mod installed;
 mod metadata;
 mod modules;
 mod proc;
 mod recover;
 mod remap;
+mod report;
 mod safety;
+mod service;
 #[cfg(test)]
 mod tests;
 
@@ -31,15 +34,15 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 pub use cmd::{DoctorArgs, DoctorCommand, Hooks, run, run_with};
-pub use env::{DoctorEnv, ModuleHost, ModuleOps, ModuleProblem, ModuleProblemKind, ModuleStore, ModuleVersions};
+pub use env::{DoctorEnv, ModuleHost, ModuleOps};
 pub use features::{
     FeatureState, Features, ModuleFinding, ModuleHealth, OverrideState, P2pState, SduiState, SeparatorState,
 };
 pub use install::{AppControl, AppControlState};
 pub use metadata::{ArtRef, DuplicateSet, ItemRow, MatchRow, MetadataSource, NoMetadata, sidecar_problem};
-pub use recover::{RepairRequest, RepairResult, apply_repair, last_repair, pending_repair};
 pub use remap::{RemapPlan, apply_remap, plan_remap};
 pub use safety::{FixContext, backups_dir, safety_copies};
+pub use service::{Busy, Doing, Refused, Running, Service, Settings, Slot, View};
 
 /// The kind of trouble a check looks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -447,74 +450,6 @@ impl DoctorReport {
     pub fn json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".into())
     }
-
-    /// The report for a person at a terminal.
-    pub fn text(&self) -> String {
-        let mut b = format!("WittyMediaServer doctor, version {}\nData folder: {}\n", self.version, self.data);
-        if self.server_running {
-            b.push_str("A server is running on this folder.\n");
-        }
-        if self.issues.is_empty() {
-            b.push_str(&format!("\nEverything looks fine: {} checks found nothing.\n", self.checks.len()));
-            return b;
-        }
-        for area in AREAS {
-            let mut first = true;
-            for issue in self.issues.iter().filter(|i| i.area == area) {
-                if first {
-                    b.push_str(&format!("\n{}\n", area.title()));
-                    first = false;
-                }
-                write_issue(&mut b, issue);
-            }
-        }
-        b.push_str(&format!("\n{}\n", self.summary()));
-        b
-    }
-
-    /// The last line.
-    pub fn summary(&self) -> String {
-        if self.healthy() {
-            if self.notes > 0 {
-                return format!(
-                    "Nothing needs fixing. {} to read above. {} checks ran.",
-                    count_of(self.notes, "note", "notes"),
-                    self.checks.len()
-                );
-            }
-            return format!("Nothing needs fixing. {} checks ran.", self.checks.len());
-        }
-        format!(
-            "{} and {}. {} can be fixed by this program, and the rest need you.",
-            count_of(self.problems, "problem", "problems"),
-            count_of(self.warnings, "warning", "warnings"),
-            self.fixable
-        )
-    }
-}
-
-fn write_issue(b: &mut String, i: &Issue) {
-    b.push_str(&format!("\n  [{}] {}\n", i.severity.word(), i.title));
-    if !i.what.is_empty() {
-        b.push_str(&format!("    Found: {}\n", i.what));
-    }
-    if !i.fix.is_empty() {
-        b.push_str(&format!("    Fix ({}): {}\n", i.safety.word(), i.fix));
-    }
-    for (n, s) in i.steps.iter().enumerate() {
-        b.push_str(&format!("    {}. {s}\n", n + 1));
-    }
-    for d in i.details.iter().chain(&i.names) {
-        b.push_str(&format!("      - {d}\n"));
-    }
-    if i.more > 0 {
-        b.push_str(&format!("      ...and {} more\n", i.more));
-    }
-}
-
-/// "1 problem" or "3 problems".
-pub(crate) fn count_of(n: usize, one: &str, many: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
 }
 
 /// A size in words.
@@ -538,9 +473,14 @@ fn clip(list: &mut Vec<String>, more: &mut usize) {
     }
 }
 
-/// What a check says when it can't look.
+/// A count, for `counted`.
+pub(crate) fn number(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
+}
+
+/// What a check says when it can't look. The title is whole, not put together here, so that it can be translated.
 pub(crate) fn not_checked(key: &str, title: &str, why: impl Into<String>) -> Vec<Issue> {
-    let mut i = Issue::new(key, Severity::Info, Safety::Manual, format!("Not checked: {title}")).what(why);
+    let mut i = Issue::new(key, Severity::Info, Safety::Manual, title).what(why);
     i.not_checked = true;
     vec![i]
 }

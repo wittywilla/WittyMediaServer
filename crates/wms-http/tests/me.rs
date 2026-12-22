@@ -328,9 +328,9 @@ async fn the_whats_new_notice_is_hidden_for_one_administrator() {
     assert!(!owner.get_my_whats_new().await.unwrap().hidden);
     assert!(owner.set_my_whats_new(&WhatsNewChoice { hidden: true }).await.unwrap().hidden);
     assert!(owner.get_my_whats_new().await.unwrap().hidden);
-    // Kept where the updater looks for it.
+    // Kept as a row of their own.
     let me = owner.get_me().await.unwrap();
-    assert_eq!(rows(&server, format!("{}{}", wms_update::post_update::WHATS_NEW_HIDDEN, me.id)).await, 1);
+    assert_eq!(rows(&server, format!("{}{}", wms_core::WHATS_NEW_HIDDEN, me.id)).await, 1);
     assert!(!owner.set_my_whats_new(&WhatsNewChoice { hidden: false }).await.unwrap().hidden);
     let adult = server.sign_in("adult").await;
     assert_eq!(code(adult.get_my_whats_new().await), "forbidden");

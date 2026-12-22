@@ -195,6 +195,21 @@ mod tests {
     }
 
     #[test]
+    fn a_start_after_a_restart_waits_for_the_last_run_to_let_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let ok = |_: &Path| Ok(());
+        let Begin::Go(last) = begin(&options(dir.path(), &ok)) else { panic!("the first start goes") };
+        let ends = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            drop(last);
+        });
+        let mut o = options(dir.path(), &ok);
+        o.restarted = true;
+        assert!(matches!(begin(&o), Begin::Go(_)), "it waits, where a plain start would have ended");
+        ends.join().unwrap();
+    }
+
+    #[test]
     fn a_waiting_move_is_applied_before_the_server_opens_anything() {
         let old = tempfile::tempdir().unwrap();
         std::fs::write(old.path().join("database.sqlite"), "data").unwrap();

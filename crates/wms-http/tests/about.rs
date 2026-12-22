@@ -39,6 +39,13 @@ async fn the_legal_notices_are_open_and_hold_the_owners_words() {
     assert_eq!((saved.notice.as_str(), saved.contact.as_str()), ("Ask before sharing.", "home@example.test"));
     assert_eq!(server.client().get_legal_notices().await.unwrap().owner, saved);
 
+    let page = server.away().get_legal().await.unwrap();
+    assert_eq!(page.owner, saved);
+    assert!(page.sections.iter().any(|s| s.id == "privacy" && !s.body.is_empty()) && !page.services.is_empty());
+    // The settings show the same words: they are kept once.
+    let settings = owner.get_settings().await.unwrap();
+    assert_eq!((settings.owner_notice, settings.owner_contact), (saved.notice.clone(), saved.contact.clone()));
+
     for wrong in [
         OwnerNotice { notice: "x".repeat(4001), ..saved.clone() },
         OwnerNotice { contact: "x".repeat(301), ..saved.clone() },
@@ -84,6 +91,15 @@ async fn licences_are_listed_with_their_texts() {
     let text = adult.get_license_text(&tokio.id).await.unwrap().text;
     assert!(text.contains("Permission is hereby granted"), "{text}");
 
+    // The programs that come with the server have theirs, and so has every library.
+    let text_of = async |name: &str| {
+        let one = list.components.iter().find(|c| c.name == name).unwrap();
+        adult.get_license_text(&one.id).await.unwrap().text
+    };
+    assert!(text_of("FFmpeg").await.contains("GNU GENERAL PUBLIC LICENSE"));
+    let without: Vec<_> = list.components.iter().filter(|c| c.group == "server" && !c.has_text).collect();
+    assert!(without.is_empty(), "{without:?}");
+
     let service = list.components.iter().find(|c| c.group == "services").unwrap();
     assert!(!service.has_text);
     for unknown in [service.id.as_str(), "999999", "-1", "tokio"] {
@@ -98,7 +114,7 @@ async fn media_types_say_what_needs_ffmpeg() {
     let folder = tempfile::tempdir().unwrap();
     // Nothing is found: there is no FFmpeg at this path.
     let missing = wms_media::Locate { ffmpeg: Some(folder.path().join("ffmpeg")), ..Default::default() };
-    let server = Server::start_looking(missing).await;
+    let server = Server::start_ffmpeg(missing).await;
     let owner = server.owner().await;
     let types = owner.get_media_types().await.unwrap();
     assert_eq!((types.version, types.ffmpeg), (1, None));
@@ -122,7 +138,7 @@ async fn only_administrators_are_told_which_ffmpeg() {
     std::fs::write(&ffmpeg, script).unwrap();
     std::fs::set_permissions(&ffmpeg, std::fs::Permissions::from_mode(0o755)).unwrap();
     let locate = wms_media::Locate { ffmpeg: Some(ffmpeg), ..Default::default() };
-    let server = Server::start_looking(locate).await;
+    let server = Server::start_ffmpeg(locate).await;
     let owner = server.owner().await;
     let adult = adult(&server, &owner).await;
     let types = adult.get_media_types().await.unwrap();

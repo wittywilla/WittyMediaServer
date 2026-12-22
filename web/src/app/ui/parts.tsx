@@ -22,9 +22,9 @@ export type NameShown = Pick<ServerInfo, 'name' | 'nameParts' | 'mark'>
 // yet is drawn in the plain text colour.
 export const styled = (parts: NamePart[]): StyledPart[] => parts.map((p) => ({ text: p.text, color: p.color as BrandColor, bold: p.bold }))
 
-/** The square badge beside the name: the app's picture, or letters in the name's colours. */
+/** The square badge beside the name: the owner's picture or the app's, or letters in the name's colours. */
 export function BrandMark({ server }: { server?: NameShown }) {
-  if (!server || server.mark.kind === 'image' || !server.mark.shown) return <img className="brand-mark" src="/icon.svg" alt="" />
+  if (!server || server.mark.kind === 'image' || !server.mark.shown) return <img className="brand-mark" src={server?.mark.picture ?? '/icon.svg'} alt="" />
   return <span className="brand-mark brand-badge" aria-hidden="true" style={markStyle(styled(server.nameParts)) as CSSProperties}>{server.mark.shown}</span>
 }
 

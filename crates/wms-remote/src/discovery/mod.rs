@@ -345,7 +345,8 @@ impl MdnsConn {
     }
 }
 
-type Open = Arc<dyn Fn(&LocalNet) -> io::Result<MdnsConn> + Send + Sync>;
+/// Opens a network's socket again.
+pub type Open = Arc<dyn Fn(&LocalNet) -> io::Result<MdnsConn> + Send + Sync>;
 type Wait = Arc<dyn Fn(Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
 /// Holds one network's socket, which [`keep`] may replace.
@@ -419,6 +420,17 @@ pub struct Config {
     pub udp_port: u16,
     /// Whether to use mDNS at all (tests turn it off).
     pub mdns: bool,
+    /// Networks and sockets of a test's own, in place of the computer's. `None` outside tests.
+    pub network: Option<Network>,
+}
+
+/// Where a test says the networks are, and how their sockets are opened, so that it never touches a real one.
+#[derive(Clone)]
+pub struct Network {
+    /// The networks to announce on.
+    pub nets: Arc<dyn Fn() -> Vec<LocalNet> + Send + Sync>,
+    /// Opens one of them.
+    pub open: Open,
 }
 
 struct Round {
@@ -447,6 +459,12 @@ impl Running {
     /// Looks at the settings again: after the owner turned it off or on, or renamed the server.
     pub fn refresh(&self) {
         self.service.refresh.notify_one();
+    }
+
+    /// A handle that does what [`Running::refresh`] does, for a task that lives on its own.
+    pub fn refresher(&self) -> impl Fn() + Send + Sync + 'static {
+        let service = self.service.clone();
+        move || service.refresh.notify_one()
     }
 
     /// Where the UDP question is answered, when it is.
@@ -486,7 +504,11 @@ impl Service {
         loop {
             let on = (self.cfg.enabled)();
             let info = (self.cfg.info)();
-            let nets = if self.cfg.mdns { local_nets(self.cfg.bind) } else { Vec::new() };
+            let nets = match &self.cfg.network {
+                Some(n) => (n.nets)(),
+                None if self.cfg.mdns => local_nets(self.cfg.bind),
+                None => Vec::new(),
+            };
             let key = nets_key(&nets);
             if !on {
                 if let Some(r) = cur.take() {
@@ -513,12 +535,16 @@ impl Service {
         let (stop, rx) = watch::channel(false);
         let mut tasks = Vec::new();
         let mut conns = Vec::new();
+        let open: Open = match &self.cfg.network {
+            Some(n) => n.open.clone(),
+            None => Arc::new(MdnsConn::open),
+        };
         for n in &nets {
-            match MdnsConn::open(n) {
+            match open(n) {
                 Ok(c) => {
                     let slot = Arc::new(NetSlot::new(c));
                     conns.push(slot.clone());
-                    let open: Open = Arc::new(MdnsConn::open);
+                    let open = open.clone();
                     let wait: Wait = Arc::new(|d| Box::pin(tokio::time::sleep(d)));
                     tasks.push(tokio::spawn(keep(slot, info.clone(), rx.clone(), DEAF_AFTER, open, wait)));
                 }

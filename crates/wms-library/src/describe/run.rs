@@ -12,16 +12,14 @@ use serde_json::Value;
 use wms_core::Change;
 use wms_db::rusqlite::{Connection, OptionalExtension};
 use wms_metadata::SearchQuery;
-use wms_metadata::agents::{Agent, AgentResult, fill_from_agent};
 use wms_metadata::merge::{self, MatchState, TitleKind, TitleState};
 use wms_metadata::model::{Details, Episodes, Source};
 use wms_scan::names;
-use wms_scan::names::LibraryKind;
 use wms_scan::names::rules::RuleSet;
 
 use super::local::{self, Where};
 use super::store::{self, ART_FIELDS, Title};
-use super::{LibCtx, Sources, art, credits};
+use super::{LibCtx, Sources, agents, art, credits};
 use crate::{Error, ItemKind, Library};
 
 /// What a describe pass did.
@@ -262,91 +260,35 @@ fn lookup_applies(inp: &Inputs) -> bool {
 /// What the lookups of one item found, ready to be written.
 #[derive(Default)]
 pub(crate) struct Found {
+    /// What the owner's own agents answered, in their order. They go before the services.
+    pub agents: Vec<Details>,
     pub details: Option<Details>,
     pub only: Option<BTreeSet<String>>,
     pub art_credits: BTreeMap<String, Value>,
-    /// What the custom agents answered, in the owner's order, their pictures already kept here.
-    pub agents: Vec<(Agent, AgentResult)>,
-    pub failures: Vec<String>,
+    pub failure: Option<String>,
     pub asked: bool,
     /// The title has no credits kept: take the service's even though nothing else is missing.
     pub backfill: bool,
 }
 
-/// The word a library's custom agents are set for. `None` for a kind they don't serve.
-fn agent_word(inp: &Inputs) -> Option<&'static str> {
-    if inp.title.state.kind != TitleKind::Film || !matches!(inp.title.item_kind, ItemKind::Movie | ItemKind::Video) {
-        return None;
-    }
-    match inp.lib.kind {
-        LibraryKind::Movies => Some("movies"),
-        LibraryKind::Discs => Some("discs"),
-        LibraryKind::Videos => Some("videos"),
-        _ => None,
-    }
-}
-
-/// Fills a title's gaps with what an agent answered. Its pictures are references into the image cache by now.
-fn take_agent(t: &mut TitleState, runtime_ms: &mut Option<i64>, agent: &Agent, r: &AgentResult) {
-    let before = t.clone();
-    let made = wms_pictures::is_made_poster(t.field("poster"))
-        || matches!(t.source_of("poster"), Some(Source::Frame | Source::Made));
-    let fill = fill_from_agent(t, agent, r, runtime_ms.is_some(), made);
-    for (f, picture) in [("poster", fill.poster), ("backdrop", fill.backdrop)] {
-        if let Some(p) = picture
-            && t.set_field(f, &p).is_ok()
-        {
-            t.meta.sources.insert(f.into(), agent.source());
-        }
-    }
-    t.keep_locked(&before);
-    if let Some(m) = fill.runtime_min {
-        *runtime_ms = Some(i64::from(m) * 60_000);
-    }
-}
-
-/// Asks the library's custom agents, before any built-in source, until the title has its plot, poster and genres
-/// (LIB-032). Gives the title as their answers would leave it, for the built-in sources to see what is still missing.
-async fn ask_agents(s: &Sources, inp: &Inputs, out: &mut Found) -> TitleState {
-    let mut t = inp.title.state.clone();
-    let mut runtime_ms = inp.title.runtime_ms;
-    let Some(word) = agent_word(inp).filter(|_| matches!(inp.rule_lookup.as_str(), "" | "auto")) else { return t };
-    for agent in s.meta.agents_for(word) {
-        if ["overview", "poster", "genres"].iter().all(|f| !t.field(f).is_empty()) {
-            break;
-        }
-        out.asked = true;
-        let title = if t.field("title").is_empty() { inp.file_name.clone() } else { t.field("title").to_owned() };
-        let year = t.field("year").parse().ok().or(inp.file_year);
-        let mut answer = match Box::pin(s.meta.ask_agent(agent, &title, year, word)).await {
-            Ok(r) => r,
-            Err(wms_metadata::Error::NotFound) => continue,
-            Err(e) => {
-                out.failures.push(format!("{}: {e}", agent.name));
-                continue;
-            }
-        };
-        let from = agent.source();
-        for picture in [&mut answer.poster, &mut answer.backdrop] {
-            if !picture.is_empty() {
-                *picture = art::fetch_ref(s, picture, Some(&from)).await.unwrap_or_default();
-            }
-        }
-        take_agent(&mut t, &mut runtime_ms, agent, &answer);
-        out.agents.push((agent.clone(), answer));
-    }
-    t
-}
-
-/// Looks a title up when it needs one (LIB-032, LIB-033 to LIB-035, LIB-036). `full` refreshes a match from its source too.
+/// Looks a title up when it needs one (LIB-033 to LIB-035, LIB-036). `full` refreshes a match from its source too.
 pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found {
     let mut out = Found::default();
-    let state = inp.title.state.meta.match_state;
-    if state == MatchState::None || (state == MatchState::Manual && !full) {
+    let t = &inp.title.state;
+    if t.meta.match_state == MatchState::None || t.meta.match_state == MatchState::Manual && !full {
         return out;
     }
-    let t = &ask_agents(s, inp, &mut out).await;
+    // The services fill what the agents left.
+    let asked = Box::pin(agents::ask(s, inp, full)).await;
+    out.asked = asked.asked;
+    out.failure = asked.failure;
+    out.agents = asked.answers;
+    let t = &asked.state;
     if !lookup_applies(inp) {
+        return out;
+    }
+    let has = |f| !t.field(f).is_empty();
+    if matches!(t.provider, Some((Source::Agent(_), _))) && has("overview") && has("poster") {
         return out;
     }
     let provider = t
@@ -365,15 +307,11 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
         match Box::pin(s.meta.details(&src, &id)).await {
             Ok(d) => Some(d),
             Err(e) => {
-                out.failures.push(e.to_string());
+                out.failure = Some(e.to_string());
                 None
             }
         }
     } else {
-        // What the agents gave is enough.
-        if done && (!out.agents.is_empty() || matches!(t.provider, Some((Source::Agent(_), _)))) {
-            return out;
-        }
         // A rule that says `none` asks nobody, not even about an id in the name (LIB-030).
         if t.meta.match_state == MatchState::Manual || inp.rule_lookup == "none" {
             return out;
@@ -382,13 +320,13 @@ pub(crate) async fn find_details(s: &Sources, inp: &Inputs, full: bool) -> Found
         match Box::pin(lookup(s, inp)).await {
             Ok(d) => d,
             Err(e) => {
-                out.failures.push(e);
+                out.failure = Some(e);
                 None
             }
         }
     };
     let Some(mut d) = details else { return out };
-    let matched_before = matches!(&inp.title.state.provider, Some((src, _)) if !matches!(src, Source::Agent(_)));
+    let matched_before = inp.title.state.provider.is_some();
     // A refresh of a match from its source takes what the source says now; a first lookup fills gaps.
     let only =
         if full && matched_before && t.meta.match_state == MatchState::Auto { None } else { Some(fillable(t, &d)) };
@@ -421,8 +359,10 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
     for (f, p) in &loc.art {
         local::put(&mut t.state, f, &p.to_string_lossy(), &Source::Local);
     }
-    for (agent, answer) in &found.agents {
-        take_agent(&mut t.state, &mut t.runtime_ms, agent, answer);
+    for d in &found.agents {
+        if let Some(m) = agents::apply(&mut t.state, d) {
+            t.runtime_ms = t.runtime_ms.or(Some(i64::from(m) * 60_000));
+        }
     }
     let mut out = Applied { changed: false, credits: None, air: None };
     if let Some(d) = &found.details {
@@ -431,6 +371,7 @@ pub(crate) fn apply_found(t: &mut Title, found: &Found, loc: &local::Local) -> A
             Some(o) => merge::apply_details(&mut t.state, d, Some(o)),
             None => merge::apply_refresh(&mut t.state, d, None),
         };
+        agents::keep(&mut t.state, &prev);
         // A lookup must never move what a person owns.
         t.state.keep_locked(&prev);
         art::set_art_credits(&mut t.extra, &rep.applied, &found.art_credits);
@@ -597,7 +538,7 @@ impl Library {
             if found.asked {
                 report.looked_up += 1;
             }
-            for f in &found.failures {
+            if let Some(f) = &found.failure {
                 tracing::warn!(item = id, error = %f, "a metadata lookup failed");
                 report.problems.push((id, f.clone()));
             }
@@ -619,6 +560,7 @@ impl Library {
             }
             let (asked, no_details) = (found.asked, found.details.is_none());
             let ep_ids: Vec<i64> = inp.episodes.iter().map(|e| e.0).collect();
+            let ep_ids_to_save = ep_ids.clone();
             let country = inp.lib.country.clone();
             let loc2 = loc;
             let (matched, changed, filled) = self
@@ -637,6 +579,15 @@ impl Library {
             report.episodes += filled;
             if filled > 0 {
                 changed_any = true;
+            }
+            // What was just learned is written beside the media when the owner wants that, the show before its episodes.
+            if sources.settings.save_metadata && (matched || filled > 0) {
+                let episodes = if filled > 0 { ep_ids_to_save.as_slice() } else { &[] };
+                for &title in std::iter::once(&id).chain(episodes) {
+                    if let Err(error) = self.save_new_item_metadata(title, sources).await {
+                        report.problems.push((title, error.to_string()));
+                    }
+                }
             }
         }
         if changed_any {

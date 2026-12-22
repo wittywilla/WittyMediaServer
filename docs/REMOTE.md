@@ -148,7 +148,7 @@ Do all of this **before** you let devices away from home in.
 **Lost your phone and your recovery codes?** An administrator can turn off two-factor sign-in for someone else under **Settings → Sign-in & security**. For an administrator, on the server itself, stop the server and run:
 
 ```bash
-wittymediaserver reset-2fa -data <your data folder> <name>
+wittymediaserver reset-2fa --data <your data folder> <name>
 ```
 
 ## Step 3: Reduce what an intruder would get
@@ -393,11 +393,9 @@ media.example.com {
 There's no home network to set it up from. Your media and accounts then live on a computer you don't physically control, so think about who runs it and what their terms allow.
 
 - **Safer: use an SSH tunnel.** Run `ssh -L 9797:127.0.0.1:9797 you@server`, open `http://localhost:9797`, and go through setup and Settings as if at home.
-- **Riskier: start it with `-remote-access`** (or `WMS_REMOTE_ACCESS=1`, or `"remoteAccess": true` in the [config file](CONFIG.md)). This lets devices away from home in, and **Home network only** can't be chosen on the page.
+- **Riskier: start it with `WITTY_REMOTE_ACCESS=1`** set ([variables](CONFIG.md#security-switches)). This lets devices away from home in, and **Home network only** can't be chosen on the page.
 
-> **`-remote-access` on a server that isn't set up yet:** whoever completes setup becomes its administrator. From outside, setup needs the setup code on the server's console, and wrong codes are limited, but **don't leave it sitting there.** Have HTTPS in front of it first, then create the first account right away.
->
-> **Setting `publicUrl` also turns remote access on**, so servers already behind a proxy keep working after an update. Don't set it by accident, and list the proxy in `trustedProxies` too.
+> **`WITTY_REMOTE_ACCESS` on a server that isn't set up yet:** whoever completes setup becomes its administrator. From outside, setup needs the setup code on the server's console, and wrong codes are limited, but **don't leave it sitting there.** Have HTTPS in front of it first, then create the first account right away.
 
 **Docker on a rented server:** Docker's published ports can go around firewalls such as `ufw`. Publish only to this machine with `127.0.0.1:9797:9797`, and let the reverse proxy reach it there. Then check from another network that port 9797 doesn't answer.
 
@@ -530,16 +528,16 @@ Each of these exists for a reason, and each one gives something up. Leave them o
 | **Allow unencrypted connections away from home** | **Remote access** | **Passwords, sign-ins, stream addresses and what you watch cross the internet readable and changeable by anyone on the way.** See [Unencrypted connections away from home](#unencrypted-connections-away-from-home) | A private network, or HTTPS |
 | **Also count as my home network** | **Remote access → Advanced** | **Anyone from those addresses is treated as family**: they see profile names and can use password-free profiles, with no HTTPS requirement. A wrong range can mean strangers | List only networks you fully control. Most people should leave it empty |
 | **Trusted reverse proxies**, listed too widely | **Remote access → Advanced** | **Those machines can claim any visitor address**, so an attacker can claim to be at home and avoid sign-in limits | Only your proxy's exact address |
-| **`-remote-access`, `WMS_REMOTE_ACCESS=1`, `remoteAccess`, or `publicUrl`** | Start-up options and [config file](CONFIG.md) | Devices away from home are let in, and **Home network only** can't be chosen on the page | Choose on the page instead. See [A rented server](#a-rented-server-vps) |
-| **Custom game cores** | `WMS_GAMING_CUSTOM_CORES=1` on the machine, then **Settings → Games & emulators → Consoles & cores** | They're programs from outside this project, running on your server. A sandbox limits them, but limits can have bugs | Leave it off, or only use cores you trust, and never from a stranger's link |
-| **Modules from someone's fork, or from another store** | **Settings → Modules** | You're trusting that person with code on your server. The project doesn't check it | Use the project's own modules. If this server is someone else's to run, `WMS_NO_MODULE_FORKS=1` keeps forks off |
-| **`setupFromHome`** | Config file, `-setup-from-home`, `WMS_SETUP_FROM_HOME=1` | Anyone on your network can make the first account on a fresh server and own it | Read the setup code from the console or `setup-code.txt` |
+| **`WITTY_REMOTE_ACCESS=1`** | The [environment](CONFIG.md#security-switches) the server starts with | Devices away from home are let in, and **Home network only** can't be chosen on the page | Choose on the page instead. See [A rented server](#a-rented-server-vps) |
+| **Custom game cores** | `WITTY_GAMING_CUSTOM_CORES=1` on the machine ([not used yet](CONFIG.md#security-switches)), then **Settings → Games & emulators → Consoles & cores** | They're programs from outside this project, running on your server. A sandbox limits them, but limits can have bugs | Leave it off, or only use cores you trust, and never from a stranger's link |
+| **Modules from someone's fork, or from another store** | **Settings → Modules** | You're trusting that person with code on your server. The project doesn't check it | Use the project's own modules. If this server is someone else's to run, `WITTY_NO_MODULE_FORKS=1` keeps forks off |
+| **`setup-from-home`** | Config file, `--setup-from-home`, `WITTY_SETUP_FROM_HOME=1` | Anyone on your network can make the first account on a fresh server and own it | Read the setup code from the console or `setup-code.txt` |
 
 ### Some risk
 
 | Setting | Where | What it risks | Do this instead |
 |---|---|---|---|
-| **`allowNetworkPaths`** | Config file, `-allow-network-paths`, `WMS_ALLOW_NETWORK_PATHS=1` | On Windows, naming a network share makes the server sign in there with its own account, so a stolen admin session could send those credentials to any machine | Add shares on the server's own desktop, or map a drive |
+| **`allow-network-paths`** | Config file, `--allow-network-paths`, `WITTY_ALLOW_NETWORK_PATHS=1` | On Windows, naming a network share makes the server sign in there with its own account, so a stolen admin session could send those credentials to any machine | Add shares on the server's own desktop, or map a drive |
 | **Show profiles outside your home** | **Settings → Profiles → Signing in** | Strangers can see who lives in your house, and names help password guessing | Leave it off. People can type their name |
 | **Do this automatically** (port mapping) | **Remote access** | You may forget a port is open | [Forward by hand](#forwarding-a-port-on-your-router), or don't |
 | **Game PCs: who may connect, PCs on this server's own network, PCs over the internet** | **Settings → Game PCs** | By default, any adult with no limits can make the server connect to a Sunshine PC on your home network or the internet, and it then handles data from a machine it doesn't control | If you've invited people, allow only admins, and turn off what you don't use |

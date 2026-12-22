@@ -30,9 +30,10 @@ pub use env::{Environment, ids, puid_mismatch};
 pub use init::{init, starter};
 pub use location::{
     Choice, DataFrom, FILE_NAME, POINTER_NAME, Pointer, default_data_dir, documents_data_dir, documents_dir,
-    install_data_dir, platform_data_dir, pointer_file, read_pointer, search_order, user_config_file, write_pointer,
+    install_data_dir, platform_data_dir, pointer_file, read_pointer, search_order, synced_by, user_config_file,
+    write_pointer,
 };
-pub use port::{PortProblem, check_port, save_port};
+pub use port::{InDataError, PortProblem, check_port, save_port, save_port_in_data};
 pub use prompt::{PromptError, prompt_password, read_line};
 pub use proxies::TrustedProxy;
 pub use started::{MachineClass, Started, StartedBy};
@@ -84,9 +85,6 @@ pub struct Options {
     /// The ffprobe program. Default: the one that comes with the server, or the one on the path.
     #[arg(long, env = "WITTY_FFPROBE", value_name = "PROGRAM", global = true)]
     pub ffprobe: Option<PathBuf>,
-    /// The Java folder or program for Blu-ray menus. Default: found by itself.
-    #[arg(long = "java", env = "WITTY_JAVA", value_name = "PATH", global = true)]
-    pub java_path: Option<PathBuf>,
     /// How many transcodes run at once: 1 or more. Default 4.
     #[arg(long, env = "WITTY_MAX_TRANSCODES", value_name = "NUMBER", allow_negative_numbers = true, global = true)]
     pub max_transcodes: Option<i64>,
@@ -121,7 +119,7 @@ pub struct Options {
     /// Let custom game cores be turned on in Settings.
     #[arg(long, env = "WITTY_GAMING_CUSTOM_CORES", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub gaming_custom_cores: Option<bool>,
-    /// Serve the web app from web/dist on disk, instead of the copy inside the program.
+    /// Serve the web app from web/dist-app on disk, instead of the copy inside the program.
     #[arg(long, env = "WITTY_DEV", num_args = 0..=1, require_equals = true, default_missing_value = "true", value_parser = BoolishValueParser::new(), global = true)]
     pub dev: Option<bool>,
     /// Shut down when standard input closes: how the tray app controls the server.
@@ -150,7 +148,6 @@ struct File {
     log_level: Option<String>,
     ffmpeg: Option<PathBuf>,
     ffprobe: Option<PathBuf>,
-    java_path: Option<PathBuf>,
     max_transcodes: Option<i64>,
     max_connections: Option<i64>,
     p2p_port: Option<i64>,
@@ -198,8 +195,6 @@ pub struct Config {
     pub ffmpeg: Option<PathBuf>,
     /// The ffprobe program, when one was named.
     pub ffprobe: Option<PathBuf>,
-    /// The Java folder or program for Blu-ray menus, when one was named.
-    pub java_path: Option<PathBuf>,
     /// How many transcodes run at once.
     pub max_transcodes: u32,
     /// How many connections can be open at once.
@@ -410,11 +405,6 @@ impl Config {
         };
         let ffmpeg = program(options.ffmpeg, file.ffmpeg.take());
         let ffprobe = program(options.ffprobe, file.ffprobe.take());
-        // Java is a folder or a program, so a name from the file is always taken from the file's folder.
-        let java_path = options
-            .java_path
-            .filter(|p| !p.as_os_str().is_empty())
-            .or_else(|| file.java_path.take().filter(|p| !p.as_os_str().is_empty()).map(|p| from_folder(&base, p)));
 
         // Numbers.
         let number = |name, command: Option<i64>, in_file: Option<i64>, default: u32, least: u32, message: String| {
@@ -485,7 +475,6 @@ impl Config {
             log_level: text(options.log_level, file.log_level.take()).unwrap_or_else(|| "info".into()),
             ffmpeg,
             ffprobe,
-            java_path,
             max_transcodes,
             max_connections,
             p2p_port,
@@ -552,6 +541,12 @@ fn from_folder(base: &Path, path: PathBuf) -> PathBuf {
 fn read_file(path: &Path) -> Result<File, Error> {
     let text = std::fs::read_to_string(path).map_err(|source| Error::Read { path: path.into(), source })?;
     toml::from_str::<File>(&text).map_err(|e| Error::Parse { path: path.into(), message: e.to_string() })
+}
+
+/// The `listen` a config file's text says, when it says one.
+fn listen_in(path: &Path, text: &str) -> Result<Option<String>, Error> {
+    let file = toml::from_str::<File>(text).map_err(|e| Error::Parse { path: path.into(), message: e.to_string() })?;
+    Ok(file.listen.filter(|l| !l.is_empty()))
 }
 
 /// An address and port. `:9797` means every network card.

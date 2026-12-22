@@ -62,14 +62,14 @@ This page is the index. The rows are on one page per area, listed under "The are
 | [Playing, transcoding, notifications and storage](parity/playing.md) | 154 | 26 | 0 | 128 | 0 | 0 |
 | [Web app pages](parity/web.md) | 668 | 7 | 31 | 630 | 0 | 0 |
 | [TV mode, remote, audio and canvas](parity/tv-mode.md) | 175 | 1 | 0 | 174 | 0 | 0 |
-| [Layouts, views and appearance](parity/layouts.md) | 229 | 6 | 37 | 186 | 0 | 0 |
+| [Layouts, views and appearance](parity/layouts.md) | 229 | 29 | 37 | 162 | 1 | 0 |
 | [System](parity/system.md) | 306 | 181 | 20 | 105 | 0 | 1 (0 done) |
 | [Module features built into the server](parity/built-in-modules.md) | 385 | 50 | 1 | 333 | 1 | 0 |
 | [WittyPlay](parity/wittyplay.md) | 671 | 265 | 140 | 266 | 0 | 0 |
 | [WittyTuner, WittyCouch, WittyCouchHost and WittyRelay](parity/tuner-couch-relay.md) | 240 | 212 | 25 | 3 | 0 | 0 |
 | [WittyBluray, WittyDVD, WittyCD, WittyDisc and WittyMediaPlayer](parity/discs-player.md) | 348 | 322 | 25 | 0 | 1 | 1 (0 done) |
 | [TypeScript modules and the module SDK](parity/modules-sdk.md) | 584 | 243 | 108 | 233 | 0 | 0 |
-| **All** | **5,044** | **1,492** | **461** | **3,086** | **5** | **3 (0 done)** |
+| **All** | **5,044** | **1,515** | **461** | **3,062** | **6** | **3 (0 done)** |
 <!-- /parity-counts -->
 
 The counts above are made by `scripts/rust/parity-counts.py` from the rows themselves, and checked on every pull request

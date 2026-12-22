@@ -129,7 +129,7 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/modules` | 85 | core | 45 | 3 | 2 | 0 | 20 |  |
 | `internal/server` | 56 | library | 231 | 3 | 4 | 0 | 242 |  |
 | `internal/server` | 56 | system | 125 | 24 | 30 | 0 | 175 |  |
-| `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
+| `pkg/sdui` | 52 | sdui | 62 | 15 | 23 | 1 | 0 |  |
 | `internal/server` | 43 | sdui | 114 | 5 | 3 | 0 | 56 |  |
 | `cmd/wittymediaserver` | 40 | system | 33 | 17 | 64 | 1 | 94 |  |
 | `internal/p2p` | 32 | system | 15 | 0 | 0 | 0 | 0 |  |

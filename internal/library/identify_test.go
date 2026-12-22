@@ -266,29 +266,6 @@ func TestDiscoverChecksNames(t *testing.T) {
 	}
 }
 
-func TestBooksLeaveOutNotes(t *testing.T) {
-	dir := t.TempDir()
-	long := []byte(strings.Repeat("A sentence of a book, going on. ", 200))
-	write(t, filepath.Join(dir, "A Book.txt"), long)
-	write(t, filepath.Join(dir, "readme.txt"), long)
-	write(t, filepath.Join(dir, "short.txt"), []byte("not much"))
-	write(t, filepath.Join(dir, "Both.txt"), long)
-	write(t, filepath.Join(dir, "Both.epub"), []byte("PK\x03\x04"))
-	write(t, filepath.Join(dir, "Notes.md"), long)
-	c, err := discoverBooks(dir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, x := range c {
-		names = append(names, filepath.Base(x.path))
-	}
-	slices.Sort(names)
-	if !slices.Equal(names, []string{"A Book.txt", "Both.epub"}) {
-		t.Errorf("found %v", names)
-	}
-}
-
 func TestTitlesKeepWordsThatLookLikeExtensions(t *testing.T) {
 	for name, want := range map[string]string{"The.Nut": "The Nut", "Mr.Doc": "Mr Doc", "Far.Med": "Far Med", "A.Film.mkv": "A Film", "Long.Title.iso": "Long Title"} {
 		if got, _ := ParseName(name); got != want {

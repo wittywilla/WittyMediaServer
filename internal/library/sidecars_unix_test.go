@@ -20,7 +20,7 @@ func TestPipesDontStopAScan(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "film.mkv"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"film.nfo", "film.json", "tvshow.nfo", "game.cue", "x_meta.xml", "y.wittycd.json"} {
+	for _, n := range []string{"film.nfo", "film.json", "tvshow.nfo", "game.cue", "y.wittycd.json"} {
 		if err := syscall.Mkfifo(filepath.Join(dir, n), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -31,7 +31,6 @@ func TestPipesDontStopAScan(t *testing.T) {
 		applyNFO(&Item{}, filepath.Join(dir, "film.nfo"))
 		applySidecarJSON(&Item{}, filepath.Join(dir, "film.json"))
 		applyShowNFO(&Show{}, filepath.Join(dir, "tvshow.nfo"))
-		applyArchiveMeta(&Item{}, filepath.Join(dir, "x_meta.xml"), true)
 		_, _ = readPlain(filepath.Join(dir, "film.nfo"))
 		_, _ = readSidecar(filepath.Join(dir, "film.json"))
 		if files, _ := walkForModule(context.Background(), dir); len(files) != 1 { // pipes aren't files to send a module

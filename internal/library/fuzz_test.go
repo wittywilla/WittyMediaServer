@@ -32,11 +32,9 @@ func FuzzNames(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		inTime(t, 2*time.Second, func() {
-			parseComicName(s)
 			ParseName(s)
 			ParseEpisode("/lib", "/lib/"+s)
 			plain(s)
-			naturalLess(s, "a10b")
 		})
 		if out := SafeFileName(s); out != "" && !filepath.IsLocal(out) {
 			t.Fatalf("SafeFileName(%q) = %q: not a plain name", s, out)

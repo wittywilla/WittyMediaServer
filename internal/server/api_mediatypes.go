@@ -6,7 +6,6 @@ package server
 import (
 	"net/http"
 
-	"github.com/wittywilla/wittymediaserver/internal/library"
 	"github.com/wittywilla/wittymediaserver/internal/mediatypes"
 )
 
@@ -30,11 +29,8 @@ func (s *Server) handleMediaTypes(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		v := mediaFormatView{Format: f, PlaysText: mediatypes.PlaysWords(f.Plays), Available: true}
-		switch {
-		case f.Demuxer != "" && !s.Tools.HasDemuxer(f.Demuxer):
+		if f.Demuxer != "" && !s.Tools.HasDemuxer(f.Demuxer) {
 			v.Available = false
-		case f.ID == "djvu":
-			v.Available = library.HasDjVu()
 		}
 		out = append(out, v)
 	}

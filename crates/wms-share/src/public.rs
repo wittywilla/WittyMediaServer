@@ -11,7 +11,7 @@ use rusqlite::{OptionalExtension, params};
 use wms_core::{Feature, Viewer};
 use wms_library::{Item, ItemKind};
 use wms_media::MediaInfo;
-use wms_pictures::{PictureError, shared_copy, shared_width};
+use wms_pictures::{PictureError, shared_copy_from, shared_width};
 
 use crate::{Error, Kind, Shares, hash, may_share, now, shareable};
 
@@ -217,7 +217,7 @@ impl Shares {
     }
 
     /// The picture of a title of the link, always written again without what the camera noted, at most 1920 wide. For
-    /// a video it is its poster or thumbnail. A format the server can't read has no picture.
+    /// a video it is its poster or thumbnail. [`Error::Foreign`] when only FFmpeg may be able to read it.
     pub async fn picture(&self, link: &Opened, id: i64, width: Option<i64>) -> Result<PathBuf, Error> {
         let item = self.item(link, id).await?;
         let source = if item.kind == ItemKind::Photo {
@@ -234,17 +234,31 @@ impl Shares {
                 None => PathBuf::from(location),
             }
         };
+        self.copy(source.clone(), source, width).await
+    }
+
+    /// The same for a `source` of [`Error::Foreign`], with the pixels read from what FFmpeg made of it.
+    pub async fn picture_from(&self, source: PathBuf, made: PathBuf, width: Option<i64>) -> Result<PathBuf, Error> {
+        match self.copy(source, made, width).await {
+            Err(Error::Foreign(_)) => Err(Error::NotFound),
+            other => other,
+        }
+    }
+
+    async fn copy(&self, source: PathBuf, readable: PathBuf, width: Option<i64>) -> Result<PathBuf, Error> {
         let (images, slots, width) = (self.images.clone(), self.slots.clone(), shared_width(width));
-        let made = tokio::task::spawn_blocking(move || shared_copy(&source, &images, width, &slots))
+        let from = source.clone();
+        tokio::task::spawn_blocking(move || shared_copy_from(&from, &readable, &images, width, &slots))
             .await
-            .map_err(|e| Error::Broken(e.to_string()))?;
-        made.map_err(|error| match error {
-            // Gone, or nothing this server can read: there is no picture to show, and the original is never sent
-            // in its place.
-            PictureError::NotAPicture | PictureError::Decode(_) | PictureError::TooManyPixels(_) => Error::NotFound,
-            PictureError::Io(e) if e.kind() == std::io::ErrorKind::NotFound => Error::NotFound,
-            other => Error::Broken(other.to_string()),
-        })
+            .map_err(|e| Error::Broken(e.to_string()))?
+            .map_err(|error| match error {
+                // Nothing this crate can read. The original is never sent in its place.
+                PictureError::NotAPicture | PictureError::Decode(_) | PictureError::TooManyPixels(_) => {
+                    Error::Foreign(source)
+                }
+                PictureError::Io(e) if e.kind() == std::io::ErrorKind::NotFound => Error::NotFound,
+                other => Error::Broken(other.to_string()),
+            })
     }
 
     /// The original file of a shared picture, when the link allows downloads and its maker still may download.

@@ -6,14 +6,14 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Instant, UNIX_EPOCH},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use axum::response::Response;
 use http::{HeaderName, HeaderValue, header};
 use wms_api::{Outcome, Problem, server::ShareApi};
 use wms_library::MediaFile;
-use wms_media::MediaInfo;
+use wms_media::{MediaInfo, proc as run};
 use wms_play::{
     hls::{HdrRange, Session, Spec},
     plan::{self, Plan, PlanRequest, SubtitleWish},
@@ -153,6 +153,29 @@ impl App {
         Ok(Some(Convertible { files, info, plan, seconds: length as f64 / 1000.0 }))
     }
 
+    /// A shared picture that only FFmpeg reads, such as a phone's HEIC. What can't be read isn't there.
+    async fn foreign_picture(&self, shares: &Shares, source: PathBuf, width: Option<i64>) -> Result<PathBuf, Problem> {
+        let engine = self.engine.get().ok_or_else(Problem::not_found)?;
+        let input = wms_pictures::foreign_input(&source).ok_or_else(Problem::not_found)?;
+        let _turn = self.shared_streams.picture_turn.acquire().await.map_err(|e| Problem::internal(&e))?;
+        let folder = tempfile::Builder::new().prefix("shared-").tempdir().map_err(|e| Problem::internal(&e))?;
+        let made = folder.path().join("picture.jpg");
+        let side = wms_pictures::SHARED_MAX_WIDTH;
+        let fit = format!("scale='min({side},iw)':-2,format=yuvj444p");
+        let mut args = run::args(["-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"]);
+        args.extend(run::args(input));
+        args.push("-i".into());
+        args.push(source.clone().into());
+        args.extend(run::args(["-an", "-sn", "-frames:v", "1", "-vf", &fit, "-q:v", "2", "-update", "1"]));
+        args.push(made.clone().into());
+        let options = run::RunOptions { timeout: Some(Duration::from_secs(60)), ..run::RunOptions::default() };
+        if let Err(error) = run::run_checked(&engine.tools.ffmpeg, &args, &options).await {
+            tracing::debug!(%error, "a shared picture can't be read");
+            return Err(Problem::not_found());
+        }
+        shares.picture_from(source, made, width).await.map_err(share_problem)
+    }
+
     /// The stream of a shared video, started when it isn't there. Everyone with the link shares it.
     async fn shared_stream(&self, caller: &Caller, secret: &str, item_id: &str) -> Result<Arc<Session>, Problem> {
         let (shares, link) = self.shared(caller, secret).await?;
@@ -279,7 +302,11 @@ impl ShareApi for App {
         query: GetSharedPictureQuery,
     ) -> Outcome<Response> {
         let (shares, link) = self.shared(&caller, &secret).await?;
-        let path = shares.picture(&link, number(&item_id)?, query.w.map(i64::from)).await.map_err(share_problem)?;
+        let width = query.w.map(i64::from);
+        let path = match shares.picture(&link, number(&item_id)?, width).await {
+            Err(wms_share::Error::Foreign(source)) => self.foreign_picture(shares, source, width).await?,
+            made => made.map_err(share_problem)?,
+        };
         let size = std::fs::metadata(&path).map_err(|_| Problem::not_found())?.len();
         file(path, size, caller.range.as_deref(), "image/jpeg")
     }

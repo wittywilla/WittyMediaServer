@@ -29,14 +29,24 @@ pub(crate) struct Stream {
 }
 
 /// The streams there are.
-#[derive(Debug, Default)]
-pub(crate) struct SharedStreams(Mutex<Vec<Stream>>);
+#[derive(Debug)]
+pub(crate) struct SharedStreams {
+    streams: Mutex<Vec<Stream>>,
+    /// Pictures that need FFmpeg are made one at a time.
+    pub(crate) picture_turn: tokio::sync::Semaphore,
+}
+
+impl Default for SharedStreams {
+    fn default() -> Self {
+        SharedStreams { streams: Mutex::default(), picture_turn: tokio::sync::Semaphore::new(1) }
+    }
+}
 
 impl SharedStreams {
     /// Asks for a place for the stream `id` of a link, or keeps the one it has. The streams that gave way are to be
     /// stopped; None when there is no place.
     pub(crate) fn admit(&self, id: &str, link: i64, now: Instant) -> Option<Vec<Stream>> {
-        let mut streams = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut streams = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(stream) = streams.iter_mut().find(|s| s.id == id) {
             stream.used = now;
             return Some(Vec::new());
@@ -53,7 +63,7 @@ impl SharedStreams {
 
     /// Keeps the list a stream is made from, to take away with it.
     pub(crate) fn keep_list(&self, id: &str, list: PathBuf) {
-        let mut streams = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut streams = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(stream) = streams.iter_mut().find(|s| s.id == id) {
             stream.list = Some(list);
         }
@@ -61,12 +71,12 @@ impl SharedStreams {
 
     /// Takes one stream out.
     pub(crate) fn take(&self, id: &str) -> Vec<Stream> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).extract_if(.., |s| s.id == id).collect()
+        self.streams.lock().unwrap_or_else(PoisonError::into_inner).extract_if(.., |s| s.id == id).collect()
     }
 
     /// Takes out every stream of a link that has ended.
     pub(crate) fn take_link(&self, link: i64) -> Vec<Stream> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).extract_if(.., |s| s.link == link).collect()
+        self.streams.lock().unwrap_or_else(PoisonError::into_inner).extract_if(.., |s| s.link == link).collect()
     }
 }
 

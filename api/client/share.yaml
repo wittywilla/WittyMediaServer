@@ -81,7 +81,7 @@ paths:
         Always written again by the server, as JPEG, without anything the camera noted (where, when, with what). w is the
         width wanted; the server answers with one of its fixed widths, at most 1920, which is also what it sends when w is
         left out or out of range. 404 for a title that is not in the link, and for a picture in a format the server
-        cannot read.
+        cannot read (HEIC, AVIF and TIFF need its FFmpeg).
       x-witty-auth: public
       x-witty-raw: true
       parameters:

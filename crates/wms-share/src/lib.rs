@@ -61,6 +61,9 @@ pub enum Error {
     /// The database's work was cut off.
     #[error(transparent)]
     Db(#[from] wms_db::Error),
+    /// A picture only FFmpeg may be able to read: [`Shares::picture_from`] takes what it makes of it.
+    #[error("that picture needs FFmpeg")]
+    Foreign(PathBuf),
     /// Something failed that isn't the caller's fault.
     #[error("{0}")]
     Broken(String),

@@ -36,6 +36,18 @@ pub fn shared_width(ask: Option<i64>) -> u32 {
 /// A JPEG copy of a picture at most `width` wide, upright, holding the pixels and nothing else, kept in
 /// `images_dir`. Call from a thread that may block.
 pub fn shared_copy(source: &Path, images_dir: &Path, width: u32, slots: &Slots) -> Result<PathBuf, PictureError> {
+    shared_copy_from(source, source, images_dir, width, slots)
+}
+
+/// As [`shared_copy`], with the pixels read from `readable`: what FFmpeg made of a source this crate can't read. It is
+/// written again all the same, since FFmpeg may carry over what the camera noted.
+pub fn shared_copy_from(
+    source: &Path,
+    readable: &Path,
+    images_dir: &Path,
+    width: u32,
+    slots: &Slots,
+) -> Result<PathBuf, PictureError> {
     let meta = fs::metadata(source)?;
     let key = format!("shared:{}|{}", source.display(), meta.len());
     let name = small_copy_name(&key, meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), width);
@@ -45,7 +57,7 @@ pub fn shared_copy(source: &Path, images_dir: &Path, width: u32, slots: &Slots) 
         return Ok(out);
     }
     let _turn = slots.take();
-    let mut file = BufReader::new(File::open(source)?);
+    let mut file = BufReader::new(File::open(readable)?);
     // By the bytes, never the name, and too big is refused before a pixel is read.
     let header = read_header(&mut file)?;
     if header.pixels() > MAX_SHARED_SOURCE_PIXELS {
@@ -71,4 +83,21 @@ pub fn shared_copy(source: &Path, images_dir: &Path, width: u32, slots: &Slots) 
         .map_err(|e| PictureError::Encode(e.to_string()))?;
     write_atomic(&out, &jpeg)?;
     Ok(out)
+}
+
+/// How FFmpeg is to read a picture this crate can't: its input arguments, by what the file's first bytes say. None for
+/// anything else: a file that only calls itself a picture could send FFmpeg to other files.
+pub fn foreign_input(source: &Path) -> Option<&'static [&'static str]> {
+    let mut head = [0u8; 12];
+    std::io::Read::read_exact(&mut File::open(source).ok()?, &mut head).ok()?;
+    match &head {
+        [_, _, _, _, b'f', b't', b'y', b'p', brand @ ..] => {
+            let known = [b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis"];
+            known.contains(&brand).then_some(&["-f", "mov"])
+        }
+        [b'I', b'I', b'*', 0, ..] | [b'M', b'M', 0, b'*', ..] => Some(&["-f", "image2", "-c:v", "tiff"]),
+        // Read at half its size: only one too large for this crate comes here.
+        [0xFF, 0xD8, 0xFF, ..] => Some(&["-f", "image2", "-c:v", "mjpeg", "-lowres", "1"]),
+        _ => None,
+    }
 }

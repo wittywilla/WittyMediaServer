@@ -507,7 +507,7 @@ async fn a_video_that_has_to_be_converted_is_streamed_without_its_place() {
     let (status, headers, _) = get(&w, &item(secret, ids[2], "hls/playlist.m3u8")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(headers.contains_key("retry-after"));
-    assert_eq!(get(&w, &item(secret, ids[0], "hls/segments/9999.m4s")).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&w, &item(secret, ids[1], "hls/segments/9999.m4s")).await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&w, &item(secret, ids[0], "hls/segments/..%2Finit.mp4")).await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&w, &item(secret, w.film, "hls/playlist.m3u8")).await.0, StatusCode::NOT_FOUND, "not in the link");
 
@@ -519,4 +519,46 @@ async fn a_video_that_has_to_be_converted_is_streamed_without_its_place() {
     let left =
         |dir: &Path| std::fs::read_dir(dir).map_or(0, |d| d.flatten().filter(|e| e.file_name() != "lists").count());
     assert_eq!((left(&folder), left(&folder.join("lists"))), (0, 0));
+}
+
+#[tokio::test]
+async fn a_picture_only_ffmpeg_reads_is_shared_clean_too() {
+    let tools = Tools::locate(Locate::from_env()).await.unwrap();
+    let w = world_with(Some(tools.clone())).await;
+    let dir = w.folder.path();
+    let make = |name: &str, size: &str, extra: &[&str]| {
+        let path = dir.join(name);
+        let source = format!("testsrc=size={size}:rate=1");
+        let made = std::process::Command::new(&tools.ffmpeg)
+            .args(["-v", "error", "-f", "lavfi", "-i", &source, "-frames:v", "1"])
+            .args(extra)
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(made.success(), "{name}");
+        path
+    };
+    let words = format!("comment={PRIVATE}");
+    let tiff = make("scan.tif", "640x480", &["-metadata", &words]);
+    let big = make("big.jpg", "9000x6000", &["-update", "1", "-metadata", &words]);
+    // Calls itself a picture, and is a list that names another file.
+    let list = dir.join("list.heic");
+    std::fs::write(&list, "#EXTM3U\n#EXTINF:1,\nharbour.jpg\n").unwrap();
+    let mut ids = Vec::new();
+    for (title, file) in [("Scan", &tiff), ("Big", &big), ("List", &list)] {
+        ids.push(add(&w.server, "photo", title, 0, file, None).await);
+    }
+    let made = w.owner.create_share(&new_share(ShareKind::Photos, &ids)).await.unwrap();
+    let secret = made.secret.expose();
+    assert_eq!(get(&w, &item(secret, ids[0], "picture")).await.0, StatusCode::NOT_FOUND, "nothing reads it yet");
+    w.server.app.enable_playback(wms_http::Playback::new(tools.clone(), dir.join("transcode"), 2));
+    for (id, ask, size) in [(ids[0], "", (640, 480)), (ids[1], "", (1920, 1280)), (ids[0], "?w=320", (320, 240))] {
+        let (status, headers, body) = get(&w, &format!("{}{ask}", item(secret, id, "picture"))).await;
+        assert_eq!(status, StatusCode::OK, "{id}{ask}");
+        assert_eq!(headers["content-type"], "image/jpeg");
+        assert!(!has(&body, PRIVATE) && !has(&body, "Lavc"), "{id}{ask}");
+        let header = wms_pictures::read_header(std::io::Cursor::new(body.to_vec())).unwrap();
+        assert_eq!((header.width, header.height), size, "{id}{ask}");
+    }
+    assert_eq!(get(&w, &item(secret, ids[2], "picture")).await.0, StatusCode::NOT_FOUND);
 }

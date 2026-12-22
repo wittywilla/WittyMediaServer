@@ -14,7 +14,7 @@ use crate::{
     host::Call,
     server_calls::account,
     transcode::{
-        Bound, Channel, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, inside, later, mismatch, none, relative,
+        Bound, ChannelKind, Kind, Owned, PLAYLIST, SERVED_AT, WORK, failed, inside, later, mismatch, none, relative,
         session_id,
     },
 };
@@ -63,11 +63,11 @@ pub(crate) fn is_live(b: &TranscodeRequest) -> bool {
 
 /// The kind of channel a request plays, if it's one. Whatever comes in live from outside the libraries counts as one from
 /// a tuner: a limit holds for a stream that can't be told from television.
-fn channel_of(b: &TranscodeRequest) -> Option<Channel> {
+fn channel_of(b: &TranscodeRequest) -> Option<ChannelKind> {
     if b.stream.is_some() || b.feature.is_some() || b.route.is_some() {
-        Some(Channel::Tuner)
+        Some(ChannelKind::Tuner)
     } else {
-        (!b.playout.is_empty()).then_some(Channel::Library)
+        (!b.playout.is_empty()).then_some(ChannelKind::Library)
     }
 }
 
@@ -216,7 +216,7 @@ impl Inner {
 
     /// A file of the module's data folder, played from `start` for the length asked for, or to its end.
     async fn own_file(&self, c: &Call, input: &str, b: &TranscodeRequest) -> Result<Piece, Problem> {
-        let (start, length) = (b.start.unwrap_or(0.0), c.length);
+        let (start, length) = (b.start.unwrap_or(0.0), b.length);
         if !(start >= 0.0 && start.is_finite()) || length.is_some_and(|l| !(l > 0.0 && l.is_finite())) {
             return Err(mismatch("start is 0 or more, and length more than 0"));
         }
@@ -381,7 +381,7 @@ impl Inner {
         window: f64,
         shape: Shape,
         low: bool,
-        channel: Option<Channel>,
+        channel: Option<ChannelKind>,
     ) -> Result<TranscodeStream, Problem> {
         let engine = self.engine()?;
         let id = session_id();
@@ -975,7 +975,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = wms_db::Db::open(dir.path()).unwrap();
         let m = crate::Modules::open(db, dir.path(), "0.10.0-alpha").await.unwrap();
-        let call = |length| Call {
+        let call = || Call {
             claims: witty_hostkit::token::Claims {
                 module: "tv".into(),
                 process: "main".into(),
@@ -983,7 +983,6 @@ mod tests {
                 capabilities: vec!["transcode".into()],
             },
             session: None,
-            length,
         };
         let own = |input: &str| TranscodeRequest {
             input: Some(input.into()),
@@ -991,23 +990,23 @@ mod tests {
             ..TranscodeRequest::default()
         };
         let of = |file: Value| TranscodeRequest { input: None, item: Some("1".into()), file: Some(file), ..own("") };
-        for (length, ask, want) in [
-            (None, own("../../wms.db"), "WM4010"),
-            (None, own("/etc/hosts"), "WM4010"),
-            (None, own("no/such.mkv"), "WM4001"),
-            (None, TranscodeRequest { start: Some(-1.0), ..own("a.mkv") }, "WM3002"),
-            (None, TranscodeRequest { start: Some(f64::NAN), ..own("a.mkv") }, "WM3002"),
-            (Some(0.0), own("a.mkv"), "WM3002"),
-            (Some(f64::INFINITY), own("a.mkv"), "WM3002"),
-            (None, TranscodeRequest { live: Some(Default::default()), ..own("a.mkv") }, "WM3002"),
-            (None, TranscodeRequest { profile: TranscodeRequestProfile::AudioFile, ..own("a.mkv") }, "WM3002"),
-            (None, TranscodeRequest { media: Some(Default::default()), ..of(Value::Null) }, "WM3001"),
-            (None, of(json!("../a.mkv")), "WM4010"),
-            (None, of(json!(1.5)), "WM3002"),
-            (None, of(json!([1])), "WM3002"),
+        for (ask, want) in [
+            (own("../../wms.db"), "WM4010"),
+            (own("/etc/hosts"), "WM4010"),
+            (own("no/such.mkv"), "WM4001"),
+            (TranscodeRequest { start: Some(-1.0), ..own("a.mkv") }, "WM3002"),
+            (TranscodeRequest { start: Some(f64::NAN), ..own("a.mkv") }, "WM3002"),
+            (TranscodeRequest { length: Some(0.0), ..own("a.mkv") }, "WM3002"),
+            (TranscodeRequest { length: Some(f64::INFINITY), ..own("a.mkv") }, "WM3002"),
+            (TranscodeRequest { live: Some(Default::default()), ..own("a.mkv") }, "WM3002"),
+            (TranscodeRequest { profile: TranscodeRequestProfile::AudioFile, ..own("a.mkv") }, "WM3002"),
+            (TranscodeRequest { media: Some(Default::default()), ..of(Value::Null) }, "WM3001"),
+            (of(json!("../a.mkv")), "WM4010"),
+            (of(json!(1.5)), "WM3002"),
+            (of(json!([1])), "WM3002"),
         ] {
-            let said = m.0.go_live(&call(length), ask.clone()).await.err().map(|p| p.code);
-            assert_eq!(said.as_deref(), Some(want), "{length:?} {ask:?}");
+            let said = m.0.go_live(&call(), ask.clone()).await.err().map(|p| p.code);
+            assert_eq!(said.as_deref(), Some(want), "{ask:?}");
         }
         assert!(m.0.transcodes.lock().unwrap().is_empty(), "nothing was started");
     }

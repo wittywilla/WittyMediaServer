@@ -12,7 +12,7 @@ use axum::{
 use http::{HeaderValue, StatusCode, header};
 use witty_client_api::types::*;
 use wms_api::{Host, OPERATIONS, Outcome, Problem, server::StoreApi};
-use wms_core::{Progress, Unfinished};
+use wms_core::{Progress, TaskSpec, Unfinished};
 use wms_modules::{self as modules, Actor, Modules, Risk};
 
 use super::{
@@ -56,7 +56,7 @@ impl StoreApi for App {
             let now = m.carry_out(plan, &by, &told).await.map_err(unfinished)?;
             Ok(format!("{} {} is installed.", now.name, now.version))
         };
-        Ok(task(self.core.start_task(TASK, &title, work).await.map_err(problem)?).into())
+        Ok(task(self.core.start_task(started(&caller, title)?, work).await.map_err(problem)?).into())
     }
 
     async fn update_all_modules(&self, caller: Caller) -> Outcome<Task> {
@@ -76,7 +76,7 @@ impl StoreApi for App {
             let words = format!("{done} updated, {waiting} waiting to be agreed to, {failed} failed.");
             if done + waiting == 0 { Err(Unfinished::Failed(words)) } else { Ok(words) }
         };
-        Ok(task(self.core.start_task(TASK, "Updating modules", work).await.map_err(problem)?).into())
+        Ok(task(self.core.start_task(started(&caller, "Updating modules")?, work).await.map_err(problem)?).into())
     }
 
     async fn get_update_run(&self, _: Caller) -> Outcome<UpdateRunAnswer> {
@@ -100,7 +100,7 @@ impl StoreApi for App {
             let undone = run.steps.iter().filter(|s| s.state == modules::StepState::Undone).count();
             Ok(format!("{undone} went back to the version before."))
         };
-        Ok(task(self.core.start_task(TASK, "Taking updates back", work).await.map_err(problem)?).into())
+        Ok(task(self.core.start_task(started(&caller, "Taking updates back")?, work).await.map_err(problem)?).into())
     }
 
     async fn list_module_stores(&self, _: Caller) -> Outcome<ModuleStoreList> {
@@ -273,6 +273,11 @@ impl App {
     }
 }
 
+/// The task of a change to the modules, with who started it.
+fn started(caller: &Caller, title: impl Into<String>) -> Result<TaskSpec, Problem> {
+    Ok(TaskSpec { by: Some(caller.viewer()?.account.id), ..TaskSpec::new(TASK, title) })
+}
+
 /// Whoever asks, by the name they sign in with.
 pub(super) fn actor(caller: &Caller) -> Result<Actor, Problem> {
     Ok(Actor(Some(caller.viewer()?.account.name.clone())))
@@ -299,13 +304,10 @@ fn accepted(caller: &Caller, risks: Option<Vec<ModuleRisk>>) -> Result<BTreeSet<
 
 /// Why a task failed, in the module manager's words, unless they're only fit for the log.
 fn unfinished(e: modules::Error) -> Unfinished {
-    match e {
-        modules::Error::Db(_) | modules::Error::Io(_) => {
-            tracing::error!(error = %e, "a module task failed");
-            Unfinished::Failed("Something went wrong on the server. Its log has the details.".into())
-        }
-        other => Unfinished::Failed(other.to_string()),
-    }
+    Unfinished::Failed(e.told().unwrap_or_else(|| {
+        tracing::error!(error = %e, "a module task failed");
+        "Something went wrong on the server. Its log has the details.".into()
+    }))
 }
 
 fn risk(r: Risk) -> ModuleRisk {

@@ -88,6 +88,11 @@ impl LibraryKind {
         }
     }
 
+    /// Whether such a library can do without a folder: what it holds may come from feeds, stations or other libraries.
+    pub fn needs_no_folder(self) -> bool {
+        matches!(self, LibraryKind::Anime | LibraryKind::Podcasts | LibraryKind::Radio)
+    }
+
     /// The kind a word names.
     pub fn from_word(word: &str) -> Option<LibraryKind> {
         LibraryKind::ALL.into_iter().find(|k| k.word() == word)
@@ -109,6 +114,39 @@ pub struct Library {
     pub created_at: i64,
 }
 
+/// What happens to a folder of a kind there is a library of already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LibraryGrouping {
+    /// It joins that library, the oldest when there are several.
+    #[default]
+    Combine,
+    /// It becomes a library of its own.
+    Separate,
+}
+
+impl LibraryGrouping {
+    /// Reads the word the setting holds. Anything else is the usual choice.
+    pub(crate) fn of(word: Option<&str>) -> LibraryGrouping {
+        match word {
+            Some("separate") => LibraryGrouping::Separate,
+            _ => LibraryGrouping::Combine,
+        }
+    }
+}
+
+/// Folders of one kind to add, wherever they belong.
+#[derive(Debug, Clone)]
+pub struct FoldersDraft {
+    /// What they hold.
+    pub kind: LibraryKind,
+    /// The folders.
+    pub folders: Vec<String>,
+    /// What a new library is called.
+    pub name: Option<String>,
+    /// What to do this time. The setting says when it is `None`.
+    pub grouping: Option<LibraryGrouping>,
+}
+
 /// A library as someone typed it.
 #[derive(Debug, Clone)]
 pub struct LibraryDraft {
@@ -124,6 +162,9 @@ impl LibraryDraft {
     /// Looks at the disk, so it runs where waiting is allowed.
     fn check(self) -> Result<LibraryDraft, Error> {
         let name = clean_name(&self.name, "/name")?;
+        if self.folders.is_empty() && !self.kind.needs_no_folder() {
+            return Err(Error::invalid("/folders", "Give the full path of at least one folder."));
+        }
         for (i, folder) in self.folders.iter().enumerate() {
             let wrong = |message: &str| Err(Error::invalid(format!("/folders/{i}"), message));
             let path = Path::new(folder);
@@ -159,6 +200,16 @@ fn set_folders(c: &Connection, library: i64, folders: &[String]) -> Result<(), E
         insert.execute(params![library, position as i64, folder])?;
     }
     Ok(())
+}
+
+/// Keeps a new library that has been checked.
+fn insert(tx: &Connection, draft: LibraryDraft) -> Result<Library, Error> {
+    let created_at = now();
+    let sql = "INSERT INTO libraries (name, kind, created_at) VALUES (?1, ?2, ?3)";
+    tx.execute(sql, params![draft.name, draft.kind.word(), created_at])?;
+    let id = tx.last_insert_rowid();
+    set_folders(tx, id, &draft.folders)?;
+    Ok(Library { id, name: draft.name, kind: draft.kind, folders: draft.folders, created_at })
 }
 
 /// Adds the folders, for an administrator. Nobody else is told where files are.
@@ -206,14 +257,37 @@ impl Core {
 
     /// Adds a library.
     pub async fn create_library(&self, draft: LibraryDraft) -> Result<Library, Error> {
+        let library = self.inner.db.write(move |tx| insert(tx, draft.check()?)).await?;
+        self.tell(Change::Libraries(library.id));
+        Ok(library)
+    }
+
+    /// Adds folders of one kind: to the library of that kind there is, or as a library of their own.
+    pub async fn add_library_folders(&self, add: FoldersDraft) -> Result<Library, Error> {
         let write = self.inner.db.write(move |tx| {
-            let draft = draft.check()?;
-            let created_at = now();
-            let sql = "INSERT INTO libraries (name, kind, created_at) VALUES (?1, ?2, ?3)";
-            tx.execute(sql, params![draft.name, draft.kind.word(), created_at])?;
-            let id = tx.last_insert_rowid();
-            set_folders(tx, id, &draft.folders)?;
-            Ok::<_, Error>(Library { id, name: draft.name, kind: draft.kind, folders: draft.folders, created_at })
+            let grouping = match add.grouping {
+                Some(grouping) => grouping,
+                None => LibraryGrouping::of(crate::settings::get(tx, crate::settings::LIBRARY_GROUPING)?.as_deref()),
+            };
+            let sql = "SELECT id, name, kind, created_at FROM libraries WHERE kind = ?1 ORDER BY id LIMIT 1";
+            let joined = match grouping {
+                LibraryGrouping::Combine => tx.query_row(sql, [add.kind.word()], read).optional()?,
+                LibraryGrouping::Separate => None,
+            };
+            let Some(library) = joined else {
+                let name = add.name.ok_or_else(|| Error::invalid("/name", "Give the new library a name."))?;
+                return insert(tx, LibraryDraft { name, kind: add.kind, folders: add.folders }.check()?);
+            };
+            let mut library = for_viewer(tx, library, true)?;
+            let new = LibraryDraft { name: library.name.clone(), kind: add.kind, folders: add.folders }.check()?;
+            let there = |f: &String| library.folders.iter().any(|have| Path::new(have) == Path::new(f));
+            if let Some(i) = new.folders.iter().position(there) {
+                let message = format!("This folder is in {} already.", library.name);
+                return Err(Error::invalid(format!("/folders/{i}"), message));
+            }
+            library.folders.extend(new.folders);
+            set_folders(tx, library.id, &library.folders)?;
+            Ok(library)
         });
         let library = write.await?;
         self.tell(Change::Libraries(library.id));

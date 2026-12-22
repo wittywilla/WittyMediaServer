@@ -33,8 +33,8 @@ pub use party::{
 };
 pub use protocol::{Capabilities, Command, DeviceState, Sender, Track};
 pub use service::{
-    BEAT, ControlError, Controller, DeviceView, Fixed, ItemInfo, Items, NoItems, Seen, Sent, Service, Switches, TimeUp,
-    Watcher, cast_from,
+    BEAT, ControlError, Controller, DeviceView, Fixed, ItemInfo, Items, Seen, Sent, Service, Switches, TimeUp, Watcher,
+    cast_from,
 };
 pub use settings::{SettingError, Standing, TogetherSettings, WhoMayStart};
 pub use time::{Clock, ManualClock, SystemClock};

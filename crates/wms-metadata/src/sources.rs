@@ -170,7 +170,7 @@ pub struct Sources {
     pub(crate) http: Arc<dyn Fetch>,
     pub(crate) gates: Gates,
     pub(crate) tvdb_token: Mutex<HashMap<String, (String, Instant)>>,
-    pub(crate) agent_answers: Mutex<HashMap<String, (crate::agents::AgentResult, Instant)>>,
+    pub(crate) agent_answers: crate::agents::AgentAnswers,
     pub(crate) commons_cache: Mutex<HashMap<String, (Instant, Option<crate::wikidata::CommonsPicture>)>>,
     pub(crate) watch: Arc<dyn crate::listings::WatchStore>,
 }
@@ -233,16 +233,46 @@ impl Sources {
             http,
             gates: Gates::default(),
             tvdb_token: Mutex::new(HashMap::new()),
-            agent_answers: Mutex::new(HashMap::new()),
+            agent_answers: crate::agents::AgentAnswers::default(),
             commons_cache: Mutex::new(HashMap::new()),
             watch: Arc::new(crate::listings::MemoryWatchStore::default()),
         }
+    }
+
+    /// What an agent knows about a title, cleaned, as a scan asks it.
+    pub async fn ask_agent(
+        &self,
+        agent: &crate::agents::Agent,
+        title: &str,
+        year: Option<i32>,
+        lib_word: &str,
+    ) -> Result<Details> {
+        let found = self.agent_search(agent, title, year, lib_word).await?;
+        let first = found.first().ok_or(Error::NotFound)?;
+        Ok(clean_details(self.agent_details(agent, &first.id)?))
     }
 
     /// Uses this store for kept where-to-watch answers (the library keeps them in its database).
     pub fn with_watch_store(mut self, store: Arc<dyn crate::listings::WatchStore>) -> Self {
         self.watch = store;
         self
+    }
+
+    /// Keeps agents' answers here, so that they outlast these sources.
+    pub fn with_agent_answers(mut self, answers: crate::agents::AgentAnswers) -> Self {
+        self.agent_answers = answers;
+        self
+    }
+
+    /// Asks one agent about a title and answers what it says, for trying it out: nothing is kept.
+    pub async fn try_agent(
+        &self,
+        agent: &crate::agents::Agent,
+        title: &str,
+        year: Option<i32>,
+        lib_word: &str,
+    ) -> Result<crate::agents::AgentResult> {
+        crate::agents::read_answer(agent, &self.http.fetch(agent.request(title, year, lib_word)).await?)
     }
 
     /// The settings it was built from.

@@ -16,18 +16,8 @@ fn signed_in(s: core::SignedIn) -> SignedIn {
     SignedIn { token: s.token.into(), account: account(s.account) }
 }
 
-fn shown_limits(l: core::Limits) -> Limits {
-    let ages = |a: core::AgeLimit| AgeLimit { age: a.age.into(), unrated: a.unrated };
-    let ids = |set: &std::collections::BTreeSet<i64>| set.iter().map(i64::to_string).collect::<Vec<_>>();
-    let titles = |t: core::Titles| {
-        (!t.is_empty()).then(|| LimitTitles {
-            item_ids: (!t.items.is_empty()).then(|| ids(&t.items)),
-            show_ids: (!t.shows.is_empty()).then(|| ids(&t.shows)),
-            collection_ids: (!t.collections.is_empty()).then(|| ids(&t.collections)),
-        })
-    };
-    let k = l.kinds;
-    let feature = |f: core::Feature| match f {
+fn feature(f: core::Feature) -> LimitFeature {
+    match f {
         core::Feature::Games => LimitFeature::Games,
         core::Feature::Recordings => LimitFeature::Recordings,
         core::Feature::Downloads => LimitFeature::Downloads,
@@ -38,7 +28,20 @@ fn shown_limits(l: core::Limits) -> Limits {
         core::Feature::Away => LimitFeature::Away,
         core::Feature::EditProfile => LimitFeature::EditProfile,
         core::Feature::EditLayout => LimitFeature::EditLayout,
+    }
+}
+
+pub(super) fn shown_limits(l: core::Limits) -> Limits {
+    let ages = |a: core::AgeLimit| AgeLimit { age: a.age.into(), unrated: a.unrated };
+    let ids = |set: &std::collections::BTreeSet<i64>| set.iter().map(i64::to_string).collect::<Vec<_>>();
+    let titles = |t: core::Titles| {
+        (!t.is_empty()).then(|| LimitTitles {
+            item_ids: (!t.items.is_empty()).then(|| ids(&t.items)),
+            show_ids: (!t.shows.is_empty()).then(|| ids(&t.shows)),
+            collection_ids: (!t.collections.is_empty()).then(|| ids(&t.collections)),
+        })
     };
+    let k = l.kinds;
     Limits {
         ages: l.ages.map(ages),
         kinds: (!k.is_none()).then(|| KindAges {
@@ -77,6 +80,17 @@ fn asked_ids(list: Option<Vec<String>>, field: &str) -> Result<std::collections:
     ids.collect()
 }
 
+pub(super) fn time_rules(t: TimeRules) -> Result<core::TimeRules, Problem> {
+    let minutes = |m: Option<i32>| u16::try_from(m.unwrap_or(0)).map_err(|e| Problem::internal(&e));
+    Ok(core::TimeRules {
+        school_day_minutes: minutes(t.school_day_minutes)?,
+        weekend_minutes: minutes(t.weekend_minutes)?,
+        from: t.from,
+        school_night_until: t.school_night_until,
+        weekend_until: t.weekend_until,
+    })
+}
+
 fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
     let ages = |a: Option<AgeLimit>| -> Result<Option<core::AgeLimit>, Problem> {
         // The contract's checks have made sure it fits.
@@ -93,7 +107,6 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
         })
     };
     let k = l.kinds.unwrap_or_default();
-    let minutes = |m: Option<i32>| u16::try_from(m.unwrap_or(0)).map_err(|e| Problem::internal(&e));
     let mut off = std::collections::BTreeSet::new();
     for (i, f) in l.off.unwrap_or_default().into_iter().enumerate() {
         off.insert(match f {
@@ -112,16 +125,7 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
             }
         });
     }
-    let time = match l.time {
-        None => None,
-        Some(t) => Some(core::TimeRules {
-            school_day_minutes: minutes(t.school_day_minutes)?,
-            weekend_minutes: minutes(t.weekend_minutes)?,
-            from: t.from,
-            school_night_until: t.school_night_until,
-            weekend_until: t.weekend_until,
-        }),
-    };
+    let time = l.time.map(time_rules).transpose()?;
     Ok(core::Limits {
         ages: ages(l.ages)?,
         kinds: core::KindAges {
@@ -145,14 +149,58 @@ fn asked_limits(l: Limits) -> Result<core::Limits, Problem> {
 }
 
 /// Screen time as the contract says it.
+fn reason(r: core::Reason) -> ScreenTimeReason {
+    match r {
+        core::Reason::Allowance => ScreenTimeReason::Allowance,
+        core::Reason::Bedtime => ScreenTimeReason::Bedtime,
+        core::Reason::Early => ScreenTimeReason::Early,
+    }
+}
+
+/// 20261222 as 2026-12-22.
+fn day(number: i32) -> String {
+    format!("{:04}-{:02}-{:02}", number / 10_000, number / 100 % 100, number % 100)
+}
+
+fn activity(a: core::Activity) -> Activity {
+    let refused = |r: core::RefusedThen| {
+        let (times, at) = (r.times, when(r.at));
+        let blank = |kind| RefusedRequest { kind, item_id: None, title: None, feature: None, reason: None, times, at };
+        match r.what {
+            core::Refused::Title { item, title } => {
+                RefusedRequest { item_id: Some(item.to_string()), title: Some(title), ..blank(RefusedKind::Title) }
+            }
+            core::Refused::Feature(f) => RefusedRequest { feature: Some(feature(f)), ..blank(RefusedKind::Feature) },
+            core::Refused::Time(r) => RefusedRequest { reason: Some(reason(r)), ..blank(RefusedKind::Time) },
+        }
+    };
+    let watched = |w: core::Watched| WatchedTitle {
+        day: day(w.day),
+        item_id: w.item.to_string(),
+        title: w.title,
+        show: w.show,
+        seconds: w.seconds,
+        at: when(w.at),
+    };
+    let days = |d: core::DayTime| ActivityDay { day: day(d.day), used_seconds: d.used, extra_seconds: d.extra };
+    Activity {
+        screen_time: screen_time(a.now),
+        days: a.days.into_iter().map(days).collect(),
+        watched: a.watched.into_iter().map(watched).collect(),
+        refused: a.refused.into_iter().map(refused).collect(),
+    }
+}
+
+fn shown_stream_limits(l: core::StreamLimits) -> StreamLimits {
+    // The rules keep both far below what an i32 holds.
+    let number = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+    StreamLimits { max_height: number(l.max_height), max_kbps: number(l.max_kbps) }
+}
+
 pub(crate) fn screen_time(v: core::Verdict) -> ScreenTime {
     ScreenTime {
         allowed: v.allowed,
-        reason: v.reason.map(|r| match r {
-            core::Reason::Allowance => ScreenTimeReason::Allowance,
-            core::Reason::Bedtime => ScreenTimeReason::Bedtime,
-            core::Reason::Early => ScreenTimeReason::Early,
-        }),
+        reason: v.reason.map(reason),
         message: v.reason.map(|_| v.message().to_owned()),
         allowance_seconds: v.allowance.map(i64::from),
         used_seconds: v.used.into(),
@@ -168,12 +216,18 @@ fn preferences(kept: &wms_core::Preferences) -> Result<Preferences, Problem> {
     serde_json::to_value(kept).and_then(serde_json::from_value).map_err(|e| Problem::internal(&e))
 }
 
+impl App {
+    /// Whether the first account can be made without the setup code: at the server's own computer, and on the home
+    /// network when the config file says so.
+    pub(super) fn sets_up_freely(&self, caller: &Caller) -> bool {
+        caller.origin.here || (self.setup_from_home && caller.origin.home)
+    }
+}
+
 impl AccountsApi for App {
     async fn create_first_account(&self, caller: Caller, body: FirstAccount) -> Outcome<SignedIn> {
         let code = body.setup_code.unwrap_or_default();
-        // At the server's own computer nobody needs it, and nor does the home network when the config file says so.
-        let trusted = caller.origin.here || (self.setup_from_home && caller.origin.home);
-        let code = (!trusted).then_some(code.as_str());
+        let code = (!self.sets_up_freely(&caller)).then_some(code.as_str());
         let password = text(body.password);
         let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin);
         Ok(signed_in(made.await.map_err(problem)?).into())
@@ -421,6 +475,29 @@ impl AccountsApi for App {
         let minutes = u16::try_from(body.minutes).map_err(|e| Problem::internal(&e))?;
         let verdict = self.core.give_extra_time(caller.viewer()?, number(&account_id)?, minutes).await;
         Ok(screen_time(verdict.map_err(problem)?).into())
+    }
+
+    async fn get_activity(&self, caller: Caller, account_id: String, query: GetActivityQuery) -> Outcome<Activity> {
+        let days = u16::try_from(query.days.unwrap_or(14)).map_err(|e| Problem::internal(&e))?;
+        let report = self.core.activity(caller.viewer()?, number(&account_id)?, days).await;
+        Ok(activity(report.map_err(problem)?).into())
+    }
+
+    async fn clear_activity(&self, caller: Caller, account_id: String) -> Outcome<()> {
+        self.core.clear_activity(caller.viewer()?, number(&account_id)?).await.map_err(problem)?;
+        Ok(().into())
+    }
+
+    async fn get_stream_limits(&self, caller: Caller, account_id: String) -> Outcome<StreamLimits> {
+        let limits = self.core.stream_limits(caller.viewer()?, number(&account_id)?).await;
+        Ok(shown_stream_limits(limits.map_err(problem)?).into())
+    }
+
+    async fn set_stream_limits(&self, caller: Caller, account_id: String, body: StreamLimits) -> Outcome<StreamLimits> {
+        let count = |n: i32| u32::try_from(n).map_err(|e| Problem::internal(&e));
+        let limits = core::StreamLimits { max_height: count(body.max_height)?, max_kbps: count(body.max_kbps)? };
+        let set = self.core.set_stream_limits(caller.viewer()?, number(&account_id)?, limits).await;
+        Ok(shown_stream_limits(set.map_err(problem)?).into())
     }
 
     async fn start_pairing(&self, caller: Caller, body: NewPairing) -> Outcome<Pairing> {

@@ -17,14 +17,6 @@ use wms_db::{Db, rusqlite::Connection};
 use wms_diag::doctor::{DoctorEnv, DoctorReport, apply_fixes, run_doctor, selected};
 use wms_library::{Library, Query, Repair};
 
-const ORIGIN: wms_core::Origin = wms_core::Origin {
-    address: std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
-    here: true,
-    home: true,
-    secure: false,
-    proxied: false,
-};
-
 struct World {
     _dir: tempfile::TempDir,
     films: PathBuf,
@@ -39,8 +31,15 @@ async fn world() -> World {
     let data = dir.path().join("data");
     let db = Db::open(&data).unwrap();
     let core = Core::new(db.clone()).await.unwrap();
+    let here = wms_core::Origin {
+        address: std::net::Ipv4Addr::LOCALHOST.into(),
+        here: true,
+        home: true,
+        secure: false,
+        proxied: false,
+    };
     let signed =
-        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, ORIGIN).await.unwrap();
+        core.create_first_account("Owner", "a long password here".into(), "test".into(), None, here).await.unwrap();
     let admin = core.viewer(&signed.token).await.unwrap().unwrap();
     let library = Library::start(db.clone(), core).await.unwrap();
     let (films, shows) = (dir.path().join("films"), dir.path().join("shows"));
@@ -184,13 +183,23 @@ async fn a_match_that_cannot_be_is_forgotten_and_the_others_stay() {
         r#"UPDATE items SET match_state = 'matched', ids = '{"tmdb":"not a number","imdb":"tt0000001"}' WHERE id = 1;
            UPDATE items SET match_state = 'matched', ids = '{"wikidata":"42"}' WHERE id = 2"#,
     );
+    // The match itself is kept beside the ids.
+    w.title(3, 1, None, "movie", "Three");
+    w.sql(
+        "INSERT INTO item_meta (item_id, provider, provider_id, mode) VALUES (3, 'tmdb', 'zero', 'auto'); \
+         INSERT INTO item_meta (item_id, provider, provider_id, mode) VALUES (2, 'tmdb', '7', 'auto')",
+    );
     let report = w.check("matches");
     let issue = report.find("matches").unwrap();
     assert!(issue.details.iter().any(|d| d.starts_with("One: tmdb")), "{:?}", issue.details);
-    assert_eq!(w.repair("matches", "matches"), 2);
+    assert_eq!(w.repair("matches", "matches"), 3);
+    assert_eq!(
+        w.one::<String>("SELECT group_concat(provider || provider_id, '|') FROM item_meta ORDER BY item_id"),
+        "tmdb7|"
+    );
     assert_eq!(w.one::<String>("SELECT ids || match_state FROM items WHERE id = 1"), r#"{"imdb":"tt0000001"}matched"#);
     assert_eq!(w.one::<String>("SELECT ids || match_state FROM items WHERE id = 2"), "{}unmatched");
-    assert_eq!(w.one::<i64>("SELECT count(*) FROM items WHERE describe = 1"), 2);
+    assert_eq!(w.one::<i64>("SELECT count(*) FROM items WHERE describe = 1"), 3);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1024,3 +1024,70 @@ async fn a_seat_goes_with_its_sign_in_and_with_its_profiles_switch() {
     assert_eq!(ada.get_sync_room(&room.id, &seat(&room.you)).await.unwrap().members.len(), 1);
     is(bo.join_sync_room(&by_code(&room.code)).await, 403, "feature_off");
 }
+
+/// With the library itself, as the server runs: the parties and the remote control know its titles, and no more of
+/// them than each account may see.
+#[tokio::test]
+async fn parties_and_remote_control_know_the_librarys_titles() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let (film, grown_up, song) = server
+        .db
+        .write(|tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            let add = |kind: &str, title: &str, age: i64| {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, added_at, updated_at)
+                     VALUES (1, ?1, ?2, ?2, ?2, ?3, 0, 0)",
+                    wms_db::rusqlite::params![kind, title, age],
+                )
+                .map(|_| tx.last_insert_rowid().to_string())
+            };
+            let made =
+                (add("movie", "Paper Boats", 0)?, add("movie", "Night Harbour", 18)?, add("track", "Low Tide", 0)?);
+            Ok::<_, wms_db::Error>(made)
+        })
+        .await
+        .unwrap();
+    let new =
+        NewAccount { name: "kid".into(), password: Some(PASSWORD.into_secret()), role: Role::Kids, picture: None };
+    let kid_id = owner.create_account(&new).await.unwrap().id;
+    let limits = witty_client_api::types::Limits {
+        ages: Some(AgeLimit { age: 12, unrated: false }),
+        off: Some(vec![]),
+        time: None,
+        ..witty_client_api::types::Limits::default()
+    };
+    owner.set_limits(&kid_id, &limits).await.unwrap();
+    let kid = server.sign_in("kid").await;
+
+    // A title that isn't there and one over a kid's limit look the same.
+    is(owner.create_sync_room(&draft(&["999"])).await, 403, "cant_watch");
+    let late = owner.create_sync_room(&draft(&[&grown_up])).await.unwrap();
+    is(kid.join_sync_room(&by_code(&late.code)).await, 403, "cant_watch");
+    let room = owner.create_sync_room(&draft(&[&film])).await.unwrap();
+    let guest = kid.join_sync_room(&by_code(&room.code)).await.unwrap();
+    assert!(!guest.blocked && guest.state.item_id.as_deref() == Some(film.as_str()), "{guest:?}");
+    let playing = owner.send_sync_command(&room.id, &order(&room.you, "play")).await.unwrap();
+    assert!(!playing.state.paused);
+
+    // A TV that plays video is asked to play a film, and not a song.
+    let (device, token) = login(&server, "owner").await;
+    let id = tv(&device, "Test TV").await;
+    let mut channel = open(&server, &channel_path(&id), &token).await.unwrap();
+    channel.expect("hello").await;
+    let sending = tokio::spawn({
+        let (owner, id, film) = (owner.clone(), id.clone(), film.clone());
+        async move { owner.send_remote_command(&id, &command(json!({ "type": "play", "itemId": film }))).await }
+    });
+    let sent = channel.expect("command").await;
+    assert_eq!(sent["itemId"].as_str(), Some(film.as_str()));
+    device.answer_remote_command(&id, &answer(sent["id"].as_str().unwrap(), true, None)).await.unwrap();
+    sending.await.unwrap().unwrap();
+    let refused = owner.send_remote_command(&id, &command(json!({ "type": "play", "itemId": song }))).await;
+    is(refused, 409, "unsupported");
+    let now = state(json!({ "status": "playing", "itemId": film, "positionSec": 3, "durationSec": 60, "rate": 1 }));
+    device.report_remote_state(&id, &now).await.unwrap();
+    let shown = owner.list_remote_devices().await.unwrap().devices;
+    assert_eq!((shown[0].title.as_deref(), shown[0].item_kind.as_deref()), (Some("Paper Boats"), Some("video")));
+}

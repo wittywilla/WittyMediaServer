@@ -14,7 +14,7 @@ use std::sync::Arc;
 use http::StatusCode;
 use serde_json::{Value, json};
 use support::{PASSWORD, Server};
-use witty_client_api::types::{NewAccount, Role};
+use witty_client_api::types::{CollectionInput, NewAccount, OwnerNotice, Role};
 use witty_screens::{Issue, ModuleSet, Page, has_errors, validate_page};
 use wms_admin_screens::PeoplePages;
 use wms_http::App;
@@ -24,7 +24,7 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// The "you" pages, which everyone has.
-const YOU: [&str; 4] = ["you/account", "you/devices", "you/playing", "you/notifications"];
+const YOU: [&str; 5] = ["you/account", "you/devices", "you/playing", "you/notifications", "you/legal"];
 
 fn route(id: &str) -> String {
     format!("/api/v2/screens/{}", id.replace('/', "%2F"))
@@ -503,7 +503,7 @@ async fn your_devices_and_your_notifications() {
 
 #[tokio::test]
 async fn the_legal_page_and_the_notices_are_on_health() {
-    let (server, _, [owner, ..]) = household().await;
+    let (server, _, [owner, _, kid, _]) = household().await;
     let (status, body) = page_on_tab(&server, &owner, "admin/health", "legal").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("Terms of use") && body.contains("not legal advice"), "{body}");
@@ -523,6 +523,16 @@ async fn the_legal_page_and_the_notices_are_on_health() {
     assert_eq!(status, StatusCode::OK, "{answer}");
     let (_, body) = page_on_tab(&server, &owner, "admin/health", "legal").await;
     assert!(body.contains("From this server's owner") && body.contains("Please ask before sharing links."), "{body}");
+    // Everyone can read it, from their own page.
+    let (status, body) = page(&server, &kid, "you/legal").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("Terms of use") && body.contains("Please ask before sharing links."), "{body}");
+    // One of the greatest length still fits on the page.
+    let longest = OwnerNotice { notice: "x".repeat(4000), contact: String::new() };
+    server.sign_in("owner").await.set_owner_notice(&longest).await.unwrap();
+    let (status, body) = page(&server, &kid, "you/legal").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("From this server's owner") && body.contains(&"x".repeat(3900)), "{body}");
     // Too long is the notice control's error.
     page_on_tab(&server, &owner, "admin/health", "notices").await;
     let (status, answer) = command(
@@ -694,4 +704,171 @@ async fn each_person_chooses_what_the_player_does_for_them() {
     assert_eq!((now.content.language.as_str(), now.content.at_least.as_str()), ("mute", "moderate"));
     let (_, body) = page_on_tab(&server, &owner, "you/playing", "shown").await;
     assert!(body.contains("Names of games"), "{body}");
+}
+
+/// Genres, titles and collections chosen one by one, and the last two weeks, for a kids' profile.
+#[tokio::test]
+async fn a_profiles_titles_genres_and_last_two_weeks() {
+    let (server, _, [owner, adult, kid, _]) = household().await;
+    let id = id_of(&server, "kid").await;
+    let film = server
+        .db
+        .write(|tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Films', 'movies', 0)", [])?;
+            for (title, age, genres) in [("Paper Boats", 0, r#"["Family"]"#), ("Night Harbour", 18, r#"["Drama"]"#)] {
+                tx.execute(
+                    "INSERT INTO items (library_id, kind, key, title, sort_title, min_age, genres, added_at, updated_at)
+                     VALUES (1, 'movie', ?1, ?1, ?1, ?2, ?3, 0, 0)",
+                    wms_db::rusqlite::params![title, age, genres],
+                )?;
+                let id = tx.last_insert_rowid();
+                tx.execute(
+                    "INSERT INTO items_search (rowid, title, original_title, people) VALUES (?1, ?2, '', '')",
+                    wms_db::rusqlite::params![id, title],
+                )?;
+            }
+            Ok::<_, wms_db::Error>(tx.last_insert_rowid().to_string())
+        })
+        .await
+        .unwrap();
+    let screen = format!("profiles/{id}");
+    let limits = async || server.sign_in("owner").await.get_limits(&id).await.unwrap();
+
+    // The genres of the libraries are there to pick from.
+    let (_, body) = page_on_tab(&server, &adult, &screen, "genres").await;
+    assert!(body.contains("Family") && body.contains("Drama"), "{body}");
+    let choose = |rule: &str| json!({"account": id, "genre": "Drama", "rule": rule});
+    let (status, answer) = command(&server, &adult, "profiles.genre", &screen, None, choose("hide")).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(limits().await.blocked_genres, Some(vec!["Drama".to_owned()]));
+    let (_, body) = page_on_tab(&server, &adult, &screen, "genres").await;
+    assert!(body.contains("Hidden"), "{body}");
+    let (status, answer) = command(&server, &adult, "profiles.genre", &screen, None, choose("clear")).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(limits().await.blocked_genres, None);
+
+    // The kid asks for a film over their age, and it's in the report, where it can be let through.
+    let film_url = format!("/api/v2/items/{film}");
+    let kid = kid.trim_start_matches("Bearer ").to_owned();
+    assert_eq!(server.raw("GET", &film_url, Some(&kid), None).await.0, StatusCode::NOT_FOUND);
+    let mut body = String::new();
+    for _ in 0..100 {
+        body = page_on_tab(&server, &adult, &screen, "report").await.1;
+        if body.contains("Night Harbour") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(body.contains("Night Harbour") && body.contains("Always allow"), "{body}");
+    let allow = json!({"account": id, "kind": "refused", "id": film, "rule": "always"});
+    let (status, answer) = command(&server, &adult, "profiles.title", &screen, None, allow).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(server.raw("GET", &film_url, Some(&kid), None).await.0, StatusCode::OK);
+    page_on_tab(&server, &adult, &screen, "report").await;
+    let (status, answer) = command(&server, &adult, "profiles.forget", &screen, None, json!({"account": id})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let (_, body) = page_on_tab(&server, &adult, &screen, "report").await;
+    assert!(!body.contains("Night Harbour"), "{body}");
+
+    // It is found by its name too, and shown never instead.
+    let (_, body) = page_on_tab(&server, &adult, &screen, "titles").await;
+    assert!(body.contains("Night Harbour") && body.contains("Always"), "{body}");
+    let (status, answer) =
+        command(&server, &adult, "profiles.find", &screen, Some(&id), json!({"words": "harbour"})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let found = answer["go"]["to"].as_str().unwrap().trim_start_matches("/page/").replace("%2F", "/");
+    let (status, body) = page(&server, &adult, &found).await;
+    assert!(status == StatusCode::OK && body.contains("Night Harbour") && !body.contains("Paper Boats"), "{body}");
+    let never = json!({"account": id, "kind": "item", "id": film, "rule": "never"});
+    let (status, answer) = command(&server, &adult, "profiles.title", &found, None, never).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let l = limits().await;
+    assert!(l.allowed.is_none() && l.blocked.unwrap().item_ids == Some(vec![film.clone()]));
+    assert_eq!(server.raw("GET", &film_url, Some(&kid), None).await.0, StatusCode::NOT_FOUND);
+
+    // A collection goes the same way.
+    let shelf =
+        CollectionInput { name: "Rainy days".into(), description: None, kind: None, shared: Some(true), rule: None };
+    let shelf = server.sign_in("owner").await.create_collection(&shelf).await.unwrap().id;
+    let (_, body) = page_on_tab(&server, &owner, &screen, "titles").await;
+    assert!(body.contains("Rainy days") && body.contains("By their rating"), "{body}");
+    let always = json!({"account": id, "kind": "collection", "id": shelf, "rule": "always"});
+    let (status, answer) = command(&server, &owner, "profiles.title", &screen, None, always).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(limits().await.allowed.unwrap().collection_ids, Some(vec![shelf]));
+
+    // None of it is for the kid.
+    let kid = format!("Bearer {kid}");
+    assert_eq!(page(&server, &kid, &screen).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(page(&server, &kid, &found).await.0, StatusCode::NOT_FOUND);
+}
+
+/// "Ask a parent" on a child's own page: more time and other limits, with the parents' PIN.
+#[tokio::test]
+async fn a_parent_helps_on_the_childs_own_page() {
+    let (server, _, [_, adult, kid, _]) = household().await;
+    let owner = server.sign_in("owner").await;
+    let id = id_of(&server, "kid").await;
+    let mut limits = owner.get_limits(&id).await.unwrap();
+    limits.time = Some(serde_json::from_value(json!({"schoolDayMinutes": 60, "weekendMinutes": 60})).unwrap());
+    owner.set_limits(&id, &limits).await.unwrap();
+    let pin = witty_client_api::types::SettingsChange {
+        parents_pin: Some(support::IntoSecret::into_secret("2468")),
+        ..Default::default()
+    };
+    owner.change_settings(&pin).await.unwrap();
+
+    let screen = "you/account";
+    let (_, body) = page_on_tab(&server, &kid, screen, "parent").await;
+    assert!(body.contains("you.parent.time") && body.contains("you.parent.limits"), "{body}");
+    let more = json!({"minutes": "30", "parentsPin": "1357", "name": "", "password": ""});
+    let (status, answer) = command(&server, &kid, "you.parent.time", screen, None, more).await;
+    assert!(answer["errors"]["parentsPin"].is_string(), "a wrong PIN is said at its field: {status} {answer}");
+    let more = json!({"minutes": "30", "parentsPin": "", "name": "owner", "password": PASSWORD});
+    let (status, answer) = command(&server, &kid, "you.parent.time", screen, None, more).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(owner.get_screen_time(&id).await.unwrap().extra_seconds, 1800);
+
+    page_on_tab(&server, &kid, screen, "parent").await;
+    let change = json!({"age": "7", "kind-film": "same", "kind-tv": "none", "schoolDayMinutes": "90", "weekendMinutes": "0", "parentsPin": "2468"});
+    let (status, answer) = command(&server, &kid, "you.parent.limits", screen, None, change).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let now = owner.get_limits(&id).await.unwrap();
+    assert_eq!(now.ages.unwrap().age, 7);
+    let kinds = now.kinds.unwrap();
+    assert!(kinds.film.is_none() && kinds.tv.is_some_and(|tv| tv.age == 21), "one kind has its own, the other follows");
+    assert_eq!(now.time.unwrap().school_day_minutes, Some(90));
+
+    // An adult without limits has nobody to ask. Everyone's own page ends with the server's version.
+    let (_, body) = page(&server, &adult, screen).await;
+    assert!(body.contains(env!("CARGO_PKG_VERSION")), "{body}");
+    assert!(!body.contains("Ask a parent"), "{body}");
+}
+
+#[tokio::test]
+async fn what_the_server_does_is_shown_to_those_the_settings_let_see_it() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let owner = server.owner().await;
+    let password = Some(support::IntoSecret::into_secret(PASSWORD));
+    let kid = NewAccount { name: "kid".into(), password, role: Role::Kids, picture: None };
+    owner.create_account(&kid).await.unwrap();
+    let kid = format!("Bearer {}", server.token("kid").await.expose());
+    let open = wms_core::TaskSpec { admin_only: false, ..wms_core::TaskSpec::new("open", "Tidying pictures") };
+    let hold = |mut progress: wms_core::Progress| async move {
+        progress.stopped().await;
+        Err::<String, _>(wms_core::Unfinished::Cancelled)
+    };
+    server.core.start_task(open, hold).await.unwrap();
+
+    let (_, body) = page(&server, &kid, "you/account").await;
+    assert!(!body.contains("you%2Factivity"), "{body}");
+    let (_, body) = page(&server, &kid, "you/activity").await;
+    assert!(!body.contains("Tidying pictures"), "{body}");
+
+    let everyone = serde_json::from_value(json!({"values": {"activityViewers": "everyone"}})).unwrap();
+    owner.change_settings(&everyone).await.unwrap();
+    let (_, body) = page(&server, &kid, "you/account").await;
+    assert!(body.contains("you%2Factivity"), "{body}");
+    let (_, body) = page(&server, &kid, "you/activity").await;
+    assert!(body.contains("Tidying pictures") && !body.contains("admin.tasks."), "{body}");
 }

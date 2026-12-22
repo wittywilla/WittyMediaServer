@@ -28,7 +28,7 @@ use wms_core::Core;
 use wms_words::{Words, chosen, isolate};
 
 pub use ask::Ask;
-pub use ws::{Facet, Item, SourceError, SourceRequest, SourceResult};
+pub use ws::{Each, Facet, Item, SourceError, SourceRequest, SourceResult};
 
 use offered::Offered;
 use resolver::Bridge;
@@ -72,6 +72,15 @@ pub trait Titles: Send + Sync {
         library: String,
         fields: Vec<String>,
     ) -> BoxFuture<'a, Result<Vec<Facet>, SourceError>>;
+    /// What a section is repeated over that only the library knows: lists, the groups of a search's results, the parts of
+    /// a person's work, a library's book series and authors. `kinds` narrows to some of them, `limit` is the most.
+    fn each<'a>(
+        &'a self,
+        ask: &'a Ask,
+        over: String,
+        kinds: Vec<String>,
+        limit: usize,
+    ) -> BoxFuture<'a, Result<Vec<ws::Each>, SourceError>>;
 }
 
 /// The title a detail page is about, and what chooses its page.

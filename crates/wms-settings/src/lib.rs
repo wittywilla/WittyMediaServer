@@ -39,8 +39,6 @@ pub enum Kind {
     GpuPaths,
     /// Pairs of `-option value` for FFmpeg, from the approved list.
     ExpertArgs,
-    /// The default main menu, as JSON, or nothing for the built-in one.
-    Menu,
     /// A web address that starts with http:// or https://, or nothing.
     Address,
     /// A key, PIN or token. Never shown again once it is saved: the route only says whether one is set.
@@ -118,7 +116,6 @@ pub const TABLE: &[Def] = &[
     def("subtitleLanguage", Kind::Language, ""),
     def("theme", Kind::Choice(THEMES), ""),
     def("timeZone", Kind::TimeZone, ""),
-    def("navDefault", Kind::Menu, ""),
     // Playback and converting.
     def("maxHeight", Kind::Whole(0, 4320), "0"),
     def("maxSpeed", Kind::Number(1.0, 16.0), "4"),
@@ -148,7 +145,7 @@ pub const TABLE: &[Def] = &[
     def("moduleAutoInstall", Kind::Flag, "0"),
     // Sharing and the home network.
     def("uploads", Kind::Flag, "1"),
-    def("uploadMaxMb", Kind::Whole(1, MAX_MB), "4096"),
+    def("uploadMaxMb", Kind::Whole(1, 65_536), "4096"),
     def("uploadAccountMb", Kind::Whole(0, MAX_MB), "102400"),
     def("shareLinks", Kind::Flag, "1"),
     def("lanDiscovery", Kind::Flag, "1"),
@@ -276,13 +273,6 @@ impl Def {
                 wms_media::hw::encoders::check_expert_args(&args).map_err(|e| e.to_string())?;
                 kept(text)
             }
-            Kind::Menu => {
-                if text.is_empty() || valid_menu(text) {
-                    kept(text)
-                } else {
-                    Err("That isn't a menu arrangement the server can use.".into())
-                }
-            }
             Kind::Address => {
                 if text.is_empty() || valid_address(text) {
                     kept(text)
@@ -320,44 +310,6 @@ fn valid_bitrate(v: &str) -> bool {
 fn valid_zone(name: &str) -> bool {
     let plain = name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'+' | b'-'));
     plain && name.len() <= 64 && !name.eq_ignore_ascii_case("local") && jiff::tz::TimeZone::get(name).is_ok()
-}
-
-/// What the server's default menu may say: the app writes it, and this only keeps out what it couldn't use.
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct MenuShape {
-    #[serde(default)]
-    order: Vec<String>,
-    #[serde(default)]
-    hidden: Vec<String>,
-    #[serde(default, rename = "grouped")]
-    _grouped: bool,
-    #[serde(default)]
-    groups: BTreeMap<String, String>,
-    #[serde(default)]
-    overflow: String,
-    #[serde(default)]
-    collapse: String,
-    #[serde(default)]
-    style: String,
-}
-
-fn valid_menu(text: &str) -> bool {
-    const MAX_BYTES: usize = 8192;
-    const MAX_ITEMS: usize = 500;
-    const MAX_ID: usize = 64;
-    if text.len() > MAX_BYTES {
-        return false;
-    }
-    let Ok(menu) = serde_json::from_str::<MenuShape>(text) else { return false };
-    let short = |ids: &[String]| ids.len() <= MAX_ITEMS && ids.iter().all(|id| id.len() <= MAX_ID);
-    short(&menu.order)
-        && short(&menu.hidden)
-        && menu.groups.len() <= MAX_ITEMS
-        && menu.groups.iter().all(|(id, group)| id.len() <= MAX_ID && group.len() <= MAX_ID)
-        && matches!(menu.overflow.as_str(), "" | "more" | "scroll")
-        && matches!(menu.collapse.as_str(), "" | "rail" | "hide")
-        && matches!(menu.style.as_str(), "" | "side" | "top" | "both")
 }
 
 /// An http or https address with a host, and no name or password in front of it.
@@ -468,14 +420,7 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_and_addresses_refuse_what_cant_be_used() {
-        let menu = find("navDefault").unwrap();
-        assert!(menu.check(&json!(r#"{"order":["home"],"overflow":"more","style":"side"}"#)).is_ok());
-        for bad in [r#"{"mystery":1}"#, r#"{"style":"left"}"#, "not json", r#"{"order":[1]}"#] {
-            assert!(menu.check(&json!(bad)).is_err(), "{bad}");
-        }
-        let long = format!(r#"{{"order":["{}"]}}"#, "x".repeat(70));
-        assert!(menu.check(&json!(long)).is_err());
+    fn addresses_refuse_what_cant_be_used() {
         let mirror = find("lyricsMirror").unwrap();
         assert!(mirror.check(&json!("https://lyrics.example/api")).is_ok());
         for bad in

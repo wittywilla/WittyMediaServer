@@ -53,6 +53,8 @@ pub enum Read {
     DataLocation,
     /// What the server is doing by itself, and did lately.
     Tasks,
+    /// Finished tasks, the newest first, before this one when there is one.
+    TaskHistory(Option<String>),
     /// The regular jobs of the modules that are on.
     ModuleJobs,
     /// Remote access.
@@ -85,12 +87,26 @@ pub enum Read {
     Limits(String),
     /// An account's screen time today, by its id.
     ScreenTime(String),
+    /// What a profile watched and was refused in the last two weeks, by its id.
+    Activity(String),
+    /// The genres of every library this person may see.
+    Genres,
+    /// The collections this person may see.
+    Collections,
+    /// The titles with these ids that this person may see.
+    Titles(Vec<String>),
+    /// The titles with these words in their names.
+    Find(String),
     /// The libraries this person may see.
     Libraries,
     /// Whether private connections are on.
     P2pInfo,
+    /// The custom metadata agents.
+    Agents,
     /// The Legal page: its sections and the privacy list.
     Legal,
+    /// The words of this server's owner, at the top of the Legal page.
+    OwnerNotice,
     /// The short legal notices shown beside content.
     Notices,
 }

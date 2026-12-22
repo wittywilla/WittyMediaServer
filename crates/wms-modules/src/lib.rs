@@ -26,6 +26,8 @@ mod host;
 mod jobs;
 mod manage;
 mod said;
+mod scan;
+mod scan_files;
 mod stores;
 mod transcode;
 mod uploads;
@@ -66,10 +68,12 @@ use witty_manifest::Manifest;
 use wms_db::Db;
 
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
+pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
+pub use scan_files::Folders;
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
 pub use uploads::{UploadMeta, UploadReader};
 pub use witty_api::Problem as ModuleProblem;
-pub use witty_api::module::{CheckResult, JobResult, JobRunWhy, Person};
+pub use witty_api::module::{CheckResult, Identified, Identify, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
 /// The area of the database this crate keeps its tables in.
@@ -133,6 +137,48 @@ pub enum Error {
     Needed(String),
 }
 
+impl Error {
+    /// What whoever runs the server can do about it, when there is something.
+    pub fn advice(&self) -> Option<&'static str> {
+        use std::io::ErrorKind;
+        match self {
+            Error::Network(_) => {
+                Some("Check that this server can reach the internet, then try again in a little while.")
+            }
+            Error::Package(_) => Some(
+                "Nothing changed. A damaged download usually goes away when you try again. If it doesn't, tell whoever publishes the module.",
+            ),
+            Error::Needs { .. } => Some("Install those first."),
+            Error::Io(e) if matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded) => {
+                Some("Free some space on the disk that holds the server's data folder, then try again.")
+            }
+            Error::Io(e) if e.kind() == ErrorKind::PermissionDenied => Some(
+                "Let the server write in its data folder, and run programs from it. A virus scanner can hold a new program for a moment too.",
+            ),
+            _ => None,
+        }
+    }
+
+    /// What happened and what to do about it, fit to show. `None` for what only the log should say.
+    pub fn told(&self) -> Option<String> {
+        use std::io::ErrorKind;
+        let what = match self {
+            Error::Db(_) => return None,
+            Error::Io(e) => match e.kind() {
+                ErrorKind::StorageFull | ErrorKind::QuotaExceeded => "The disk is full.".to_owned(),
+                ErrorKind::PermissionDenied => "The server wasn't allowed to use a file of the module's.".to_owned(),
+                _ => return None,
+            },
+            other => other.to_string(),
+        };
+        Some(match self.advice() {
+            Some(advice) if what.ends_with(['.', '!', '?']) => format!("{what} {advice}"),
+            Some(advice) => format!("{what}. {advice}"),
+            None => what,
+        })
+    }
+}
+
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Self {
         Error::Db(e.into())
@@ -187,6 +233,8 @@ pub(crate) struct Inner {
     notes: wms_notify::Notifications,
     /// The job runs going on, by their id.
     runs: Mutex<HashMap<String, Run>>,
+    /// The files scans asked modules about, which those may read.
+    scan_files: scan_files::ScanFiles,
     /// The server's version, which packages say they run on.
     version: String,
     signer: Arc<Signer>,
@@ -387,6 +435,7 @@ impl Modules {
             data,
             events: folder.join("module-events"),
             runs: Mutex::default(),
+            scan_files: scan_files::ScanFiles::default(),
             version: version.into(),
             signer: signer.clone(),
             host: host.clone(),

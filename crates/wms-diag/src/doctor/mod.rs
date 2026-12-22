@@ -334,7 +334,7 @@ pub enum FixError {
     Io(#[from] std::io::Error),
     /// The database refused.
     #[error("the database said: {0}")]
-    Database(#[from] wms_db::rusqlite::Error),
+    Database(wms_db::rusqlite::Error),
 }
 
 impl FixError {
@@ -648,4 +648,11 @@ pub fn apply_fixes(env: &DoctorEnv, issues: &[&Issue], option: &str) -> Vec<FixR
     }
     env.close_db();
     out
+}
+
+impl From<wms_db::rusqlite::Error> for FixError {
+    fn from(error: wms_db::rusqlite::Error) -> Self {
+        wms_db::report(&error);
+        FixError::Database(error)
+    }
 }

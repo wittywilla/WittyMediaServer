@@ -11,6 +11,7 @@ mod config;
 pub mod diag;
 pub mod features;
 mod gone;
+mod metadata;
 mod update;
 pub mod watch;
 
@@ -41,6 +42,9 @@ pub enum Command {
     Config(ConfigCommand),
     /// Find and fix problems with this server's data and install, with the server stopped.
     Doctor(Box<wms_diag::doctor::DoctorArgs>),
+    /// Put titles right by hand: a text file for each, written, checked and applied from a terminal.
+    #[command(subcommand)]
+    Metadata(metadata::MetadataCommand),
     /// Which hardware video encoders this computer has, and whether they work.
     Hardware(wms_diag::hardware::HardwareArgs),
     /// Log files: make a ZIP of recent logs to send when asking for help, or a copy of one log with names removed.
@@ -143,7 +147,6 @@ pub struct Kept {
     /// Says this run hasn't ended; removed when the server stops cleanly, so the next start can tell.
     pub _marker: Option<wms_log::crash::RunMarker>,
     /// How much this computer can take: holds back background work on a small one.
-    #[allow(dead_code, reason = "background work asks it once the server's parts are wired in")]
     pub pace: wms_diag::pace::Pace,
 }
 
@@ -223,6 +226,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
             code => Err(Error::Exit(code)),
         };
     }
+    if let Some(Command::Metadata(command)) = &command {
+        return exit(metadata::run(command, &config));
+    }
     // These read the database without opening it for writing, so they work beside a running server; what they change
     // waits for its next start.
     if let Some(Command::Backup(backup)) = command {
@@ -241,7 +247,9 @@ pub fn run(command: Option<Command>, options: Options) -> Result<Outcome, Error>
         };
     }
     // Not the usual open: that makes a new, empty database in a folder that was mistyped.
-    if matches!(command, Some(Command::ResetPassword(_))) && !config.data_dir.join(wms_db::FILE).exists() {
+    if matches!(command, Some(Command::ResetPassword(_) | Command::ResetTwoFactor { .. }))
+        && !config.data_dir.join(wms_db::FILE).exists()
+    {
         let folder = config.data_dir.display();
         return Err(Error::Refused(format!(
             "There's no server database in {folder}. `wittymediaserver config path` shows the folder in use, and --data <folder> chooses another."
@@ -410,12 +418,14 @@ fn claim(config: &mut Config) -> Result<Box<wms_instance::start::Started>, Error
 pub fn areas() -> Vec<wms_db::Area> {
     vec![
         wms_db::core_area(),
+        wms_core::activity_area(),
         wms_library::area(),
         wms_modules::area(),
         wms_notify::area(),
         wms_diag::service::area(),
         wms_remote::area(),
         wms_p2p::area(),
+        wms_share::area(),
     ]
 }
 

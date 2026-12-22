@@ -26,6 +26,10 @@ use crate::merge::TitleState;
 use crate::model::Source;
 use crate::text::{clean_list, clip};
 
+/// What agents answered a moment ago, by agent and id, so that choosing an answer doesn't ask again.
+pub type AgentAnswers =
+    std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, (AgentResult, std::time::Instant)>>>;
+
 /// The library types custom agents can serve.
 pub const AGENT_KINDS: &[&str] = &["movies", "discs", "videos", "books"];
 
@@ -57,33 +61,38 @@ fn agent_id_ok(id: &str) -> bool {
 }
 
 impl Agent {
-    /// Checks an agent before it is saved, and tidies it.
-    pub fn validate(&mut self) -> Result<()> {
+    /// Tidies an agent before it is saved, and says which of its fields can't be used and why.
+    pub fn check(&mut self) -> std::result::Result<(), (&'static str, &'static str)> {
         self.name = self.name.trim().to_string();
         self.url = self.url.trim().to_string();
         self.header = self.header.trim().to_string();
         if self.name.is_empty() || self.name.chars().count() > 60 {
-            return Err(Error::Refused("give the agent a name of up to 60 characters".into()));
+            return Err(("name", "Give it a name of up to 60 characters."));
         }
         if !agent_id_ok(&self.id) {
-            return Err(Error::Refused("bad agent id".into()));
+            return Err(("id", "Its ID is up to 40 lower case letters, digits and hyphens."));
         }
         let probe = self.url.replace("{title}", "x").replace("{year}", "2000").replace("{type}", "movie");
         match url::Url::parse(&probe) {
             Ok(u) if matches!(u.scheme(), "http" | "https") && u.host_str().is_some() => {}
-            _ => return Err(Error::Refused("the address must start with http:// or https://".into())),
+            _ => return Err(("url", "The address starts with http:// or https://.")),
         }
         if !self.url.contains("{title}") {
-            return Err(Error::Refused("the address needs {title} where the title goes".into()));
+            return Err(("url", "The address needs {title} where the title goes."));
         }
-        if !self.header.is_empty() && !self.header.contains(':') {
-            return Err(Error::Refused("the header must look like \"Name: value\"".into()));
+        if !self.header.is_empty() && (!self.header.contains(':') || self.header.chars().any(char::is_control)) {
+            return Err(("header", "The key is one line that looks like \"Name: value\"."));
         }
         self.kinds.retain(|k| AGENT_KINDS.contains(&k.as_str()));
         if self.kinds.is_empty() {
-            return Err(Error::Refused("choose at least one kind of library".into()));
+            return Err(("kinds", "Choose at least one kind of library."));
         }
         Ok(())
+    }
+
+    /// [`Agent::check`], as an error of this crate's.
+    pub fn validate(&mut self) -> Result<()> {
+        self.check().map_err(|(_, why)| Error::Refused(why.into()))
     }
 
     /// Whether the agent is on and covers a library type.
@@ -100,6 +109,23 @@ impl Agent {
             Some(p) => format!("{h}:{p}"),
             None => h,
         })
+    }
+
+    /// The request for a picture this agent named. One on the agent's own server is asked for as the agent is, key and
+    /// all, even on the home network; any other comes from the internet only and never sees the key.
+    pub fn picture(&self, address: &str) -> Request {
+        let theirs = url::Url::parse(address).ok().and_then(|u| {
+            let host = u.host_str()?.to_ascii_lowercase();
+            Some(u.port().map_or(host.clone(), |p| format!("{host}:{p}")))
+        });
+        let mut r = Request::get(address);
+        if theirs.is_some() && theirs == self.host() {
+            r.trusted_host = true;
+            if let Some((k, v)) = self.header.split_once(':') {
+                r = r.header(k.trim(), v.trim());
+            }
+        }
+        r
     }
 
     /// The `Source` its answers carry.

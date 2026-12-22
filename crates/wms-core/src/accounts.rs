@@ -5,7 +5,7 @@ use std::fmt;
 
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{Core, Error, Settings, Viewer, clean_name_within, events::Change, now};
+use crate::{Core, Error, Limits, Settings, Viewer, clean_name_within, events::Change, now};
 
 /// The longest name an account signs in with, in characters.
 pub const MAX_ACCOUNT_NAME: usize = 40;
@@ -264,17 +264,27 @@ impl New {
 /// after kids' accounts, unless the settings say otherwise, or they have limits of their own: they could get around
 /// those in an account they control.
 fn looks_after(c: &Connection, viewer: &Viewer, role: Role) -> Result<bool, Error> {
-    Ok(match viewer.account.role {
+    manages(c, viewer.account.role, &viewer.limits, role)
+}
+
+/// The same, for an account that isn't signed in here: one with `mine` as its role and `limits` as its limits.
+pub(crate) fn manages(c: &Connection, mine: Role, limits: &Limits, role: Role) -> Result<bool, Error> {
+    Ok(match mine {
         Role::Admin => true,
-        Role::Adult => role == Role::Kids && viewer.limits.is_none() && Settings::read(c)?.adults_manage_kids,
+        Role::Adult => role == Role::Kids && limits.is_none() && Settings::read(c)?.adults_manage_kids,
         Role::Kids | Role::Guest => false,
     })
 }
 
+/// An account, whoever asks.
+fn by_id(c: &Connection, id: i64) -> Result<Account, Error> {
+    let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", Account::COLUMNS);
+    c.query_row(&sql, [id], Account::read).optional()?.ok_or(Error::NotFound)
+}
+
 /// An account this person looks after. Any other answers "not found".
 pub(crate) fn looked_after(c: &Connection, viewer: &Viewer, id: i64) -> Result<Account, Error> {
-    let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", Account::COLUMNS);
-    let account = c.query_row(&sql, [id], Account::read).optional()?.ok_or(Error::NotFound)?;
+    let account = by_id(c, id)?;
     if looks_after(c, viewer, account.role)? { Ok(account) } else { Err(Error::NotFound) }
 }
 
@@ -489,6 +499,7 @@ impl Core {
                 asking.confirmed()?;
             }
             tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
+            crate::prefs::forget(tx, id)?;
             Ok(())
         });
         write.await?;

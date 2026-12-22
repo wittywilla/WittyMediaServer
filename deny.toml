@@ -17,6 +17,10 @@ targets = [
 allow = [
   "0BSD", "AGPL-3.0-or-later", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC",
   "MIT", "MIT-0", "Unicode-3.0", "Unlicense", "Zlib",
+  # A public-domain dedication, which the AGPL allows: notify, which watches the libraries' folders.
+  "CC0-1.0",
+  # A short permissive licence, which the AGPL allows: the hashing notify uses to tell changes apart.
+  "BSL-1.0",
 ]
 # Not every licence in the list is in use at any one time.
 unused-allowed-license = "allow"

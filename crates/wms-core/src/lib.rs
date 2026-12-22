@@ -4,16 +4,22 @@
 //! The server's rules, with no HTTP: accounts and their limits, signing in, libraries, settings, tasks and live events.
 
 mod accounts;
+mod activity;
+mod address;
 mod arrangements;
+mod consent;
 mod events;
 mod guessing;
 mod happened;
 mod libraries;
 mod limits;
+mod link_access;
 mod name;
 mod pairing;
 mod password;
+mod play_settings;
 mod preferences;
+mod prefs;
 pub mod ratings;
 mod screen_time;
 mod sessions;
@@ -34,20 +40,31 @@ pub use accounts::{
     recoverable_accounts,
 };
 pub use accounts::{MAX_ACCOUNT_NAME, MAX_DISPLAY_NAME};
+pub use activity::{
+    ACTIVITY_DAYS, Activity, DayTime, Refused, RefusedThen, StreamLimits, Watched, Watching, activity_area,
+};
 pub use arrangements::{ArrangedFor, may_arrange};
+pub use consent::{Consent, MAX_ASKED_MINUTES, OwnLimitsChange};
 pub use events::{Change, Events, ServerWatch};
 pub use happened::Happened;
-pub use libraries::{Library, LibraryDraft, LibraryKind};
+pub use libraries::{FoldersDraft, Library, LibraryDraft, LibraryGrouping, LibraryKind};
 pub use limits::{AgeLimit, Channels, Clause, Columns, Facts, Feature, KindAges, Limits, MediaKind, Titles};
 pub use name::{Colour, MAX_NAME, MAX_SPANS, Mark, MarkKind, Part, Span, parts as name_parts, words as name_words};
 pub use pairing::{Answer, Asking, Challenge, Claim, Invite, InviteState, Pairing, Proof, code_keys, prove};
+pub use play_settings::{
+    EncoderPreset, PlaybackSettings, PlaybackSettingsChange, QualityMode, QualityProfile, SoundCodec,
+};
 pub use preferences::{AutoSkip, ContentAct, ContentChoices, GameTitles, Preferences, Strength};
+pub use prefs::{Acknowledged, AwayLimits, STREAMING, WHATS_NEW_HIDDEN};
 pub use screen_time::{Playing, Reason, TimeRules, Usage, Verdict, day_number};
 pub use sessions::{Origin, Security, Session, SignedIn, Switch, Viewer, WeakAccount, limits_of};
-pub use settings::{RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate, follow_time_zone};
+pub use settings::{
+    MetadataKeys, OFFLINE_CACHE_DEFAULT_GB, RemoteStreaming, Settings, SettingsChange, SignInScreen, SyncplayCreate,
+    follow_time_zone,
+};
 pub use setup::temporary_password;
 pub use stream::{STREAM_LIFETIME, media_path};
-pub use tasks::{Job, Progress, Task, TaskState, Unfinished};
+pub use tasks::{Again, HISTORY_PAGE, Job, Progress, Task, TaskQuery, TaskSpec, TaskState, Unfinished};
 pub use two_factor::{TwoFactor, TwoFactorSetup, current_code, reset_two_factor_by_name};
 pub use wms_db::Db;
 
@@ -141,6 +158,8 @@ struct Inner {
     db: Db,
     passwords: Passwords,
     guessing: Guessing,
+    /// Wrong link secrets, apart from sign-in tries.
+    links: Guessing,
     hub: events::Hub,
     pairings: pairing::Pairings,
     tasks: tasks::Tasks,
@@ -154,6 +173,8 @@ struct Inner {
     stream_key: [u8; 32],
     /// The server's one identity: its ID and its key, kept in the settings so that a backup carries them.
     identity: wms_instance::identity::Identity,
+    /// What signs addresses that work for a while (`address.rs`).
+    address_key: Vec<u8>,
     /// Whether automatic update checks are on; kept by the settings.
     update_check: AtomicBool,
     /// Whether a device that asks to be approved shows a PIN too; kept by the settings.
@@ -166,14 +187,24 @@ struct Inner {
 impl Core {
     /// Starts the rules on an open database.
     pub async fn new(db: Db) -> Result<Core, Error> {
-        let identity = db
+        db.area(activity_area()).await?;
+        let fresh_key = token(32)?;
+        let (identity, address_key) = db
             .write(move |tx| {
                 let identity =
                     wms_instance::identity::Identity::load(&Rows(tx)).map_err(|e| Error::Crypto(e.to_string()))?;
+                // The key that signs short-lived addresses is made with the identity, once, and stays a secret.
+                tx.execute(
+                    "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)",
+                    [address::ADDRESS_KEY, fresh_key.as_str()],
+                )?;
+                let key =
+                    tx.query_row("SELECT value FROM settings WHERE key = ?1", [address::ADDRESS_KEY], |r| r.get(0))?;
                 tasks::tidy(tx)?;
-                Ok::<_, Error>(identity)
+                Ok::<(_, String), Error>((identity, key))
             })
             .await?;
+        let address_key = address::decode_key(&address_key)?;
         let settings = db.read(settings::Settings::read).await?;
         follow_time_zone(&db).await?;
         Ok(Core {
@@ -181,6 +212,7 @@ impl Core {
                 db,
                 passwords: Passwords::new().await?,
                 guessing: Guessing::default(),
+                links: Guessing::default(),
                 hub: events::Hub::new(token(6)?),
                 pairings: pairing::Pairings::default(),
                 tasks: tasks::Tasks::default(),
@@ -190,6 +222,7 @@ impl Core {
                 activity: sessions::Activity::default(),
                 stream_key: stream::new_key()?,
                 identity,
+                address_key,
                 update_check: AtomicBool::new(settings.update_check),
                 pairing_pin: AtomicBool::new(settings.pairing_pin),
                 ui_language: std::sync::RwLock::new(settings.ui_language),

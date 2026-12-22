@@ -9,33 +9,65 @@ use witty_client_api::{Invalid, Secret, types::*};
 use wms_api::Problem;
 use wms_core as core;
 
+pub(crate) use metafolder::Meta;
+
+mod about;
 mod accounts;
+mod activity;
 pub(crate) mod admin;
 pub(crate) mod after_update;
+mod agents;
 pub(crate) mod backup;
+mod browse;
+mod canvas;
 mod checks;
+mod collections;
+mod comments;
+mod convert;
+mod convert_library;
+mod creators;
 mod data_location;
 mod diag;
 mod diagnoser;
+pub(crate) use diag::KeptFigures;
 mod fs;
+mod health;
 mod items;
 mod libraries;
+mod logos;
+mod lyrics;
+mod me;
+mod meta;
+mod metafolder;
 mod modules;
+mod music;
 mod name;
 mod notifications;
+mod offline;
 mod p2p;
 mod playback;
+mod providers;
+mod queue;
+mod ranged;
 pub(crate) mod remote;
 mod remote_control;
 mod repair;
 mod reset;
+mod scan;
 mod screens;
 mod server;
 mod settings;
+mod share;
 mod store;
+mod stream;
 mod syncplay;
+pub use playback::StartedDisc;
+pub(crate) use playback::{address, protected};
 mod tasks;
+mod transcode_manager;
 mod update;
+mod uploads;
+mod wittyinfo;
 mod you;
 
 /// An error from the rules, as the contract says it.
@@ -88,6 +120,34 @@ pub(crate) fn problem(error: core::Error) -> Problem {
     }
 }
 
+/// An error from the library, as the contract says it.
+pub(crate) fn library_problem(error: wms_library::Error) -> Problem {
+    match error {
+        wms_library::Error::Core(error) => problem(error),
+        wms_library::Error::NotFound => Problem::not_found(),
+        wms_library::Error::Stale(current) => Problem::stale_queue(queue::queue(*current)),
+        wms_library::Error::Full => Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "queue_full", "The queue is full")
+            .detail("A queue holds up to 1000 entries."),
+        wms_library::Error::Conflict(words) => {
+            Problem::new(StatusCode::CONFLICT, "conflict", "That can't be done now").detail(words)
+        }
+        wms_library::Error::Invalid { field, message } => {
+            Problem::new(StatusCode::BAD_REQUEST, "invalid", "The request isn't right")
+                .detail(message)
+                .field(format!("/{field}"))
+        }
+        wms_library::Error::Source(words) => {
+            Problem::new(StatusCode::BAD_GATEWAY, "source", "A metadata source didn't help").detail(words)
+        }
+        e @ (wms_library::Error::Database(_) | wms_library::Error::Db(_)) => Problem::internal(&e),
+    }
+}
+
+/// One kind of word for another, where both sides spell it the same way (an enum of the contract and one of the rules).
+fn same<A: serde::Serialize, B: serde::de::DeserializeOwned>(a: &A) -> Option<B> {
+    serde_json::from_value(serde_json::to_value(a).ok()?).ok()
+}
+
 /// What a missing service answers: this server was started without that area. `what` names it in a sentence, such as
 /// "Updates aren't available on this server".
 pub(crate) fn unavailable(what: &str) -> Problem {
@@ -97,6 +157,14 @@ pub(crate) fn unavailable(what: &str) -> Problem {
 /// An id from an address. One that isn't a number leads nowhere, like one nobody has.
 fn number(id: &str) -> Result<i64, Problem> {
     id.parse().map_err(|_| Problem::not_found())
+}
+
+/// Guests look and don't keep anything: lists, likes and follows are for the other profiles.
+fn not_guest(viewer: &wms_core::Viewer) -> Result<(), Problem> {
+    if viewer.account.role == core::Role::Guest {
+        return Err(problem(core::Error::NotAllowed("A guest can't keep lists, likes or follows.")));
+    }
+    Ok(())
 }
 
 fn when(seconds: i64) -> String {
@@ -149,6 +217,7 @@ fn account(a: core::Account) -> Account {
 pub(crate) fn task(t: core::Task) -> Task {
     let state = match t.state {
         core::TaskState::Running => TaskState::Running,
+        core::TaskState::Paused => TaskState::Paused,
         core::TaskState::Done => TaskState::Done,
         core::TaskState::Failed => TaskState::Failed,
         core::TaskState::Cancelled => TaskState::Cancelled,
@@ -163,6 +232,14 @@ pub(crate) fn task(t: core::Task) -> Task {
         detail: t.detail,
         started_at: when(t.started_at),
         ended_at: t.ended_at.map(when),
+        done: t.done,
+        total: t.total,
+        unit: t.unit,
+        by: t.by.map(|a| a.to_string()),
+        library: t.library.map(|(id, name)| TaskLibrary { id: id.to_string(), name }),
+        admin_only: t.admin_only,
+        can_pause: t.can_pause,
+        can_retry: t.can_retry,
     }
 }
 

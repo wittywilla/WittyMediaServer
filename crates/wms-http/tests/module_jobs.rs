@@ -220,9 +220,19 @@ async fn a_job_that_is_due_runs_by_itself_once() {
     let (_dir, modules) = module(json!([job("wakes", json!({"atStart": true}))])).await;
     let folder = tempfile::tempdir().unwrap();
     let core = wms_core::Core::new(wms_db::Db::open(folder.path()).unwrap()).await.unwrap();
+    let here = wms_core::Origin {
+        address: std::net::Ipv4Addr::LOCALHOST.into(),
+        here: true,
+        home: true,
+        secure: false,
+        proxied: false,
+    };
+    let password = "correct horse battery".to_owned();
+    let owner = core.create_first_account("owner", password, "test".into(), None, here).await.unwrap();
+    let owner = core.viewer(&owner.token).await.unwrap().unwrap();
     let runner = tokio::spawn(wms_http::module_jobs::run(core.clone(), modules.clone()));
     let runs = async || {
-        let tasks = core.tasks().await.unwrap();
+        let tasks = core.tasks(&owner).await.unwrap();
         tasks.into_iter().filter(|t| t.kind == "module.echo.wakes").collect::<Vec<_>>()
     };
     let done = until("the run", async || runs().await.pop().filter(|t| t.state != wms_core::TaskState::Running)).await;

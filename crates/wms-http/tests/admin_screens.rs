@@ -25,7 +25,9 @@ const WEB: &str =
     r#"{"platform":"web","formFactor":"web","width":1280,"height":800,"scalePercent":100,"locale":"en-GB"}"#;
 
 /// Every page, by its id.
-const PAGES: [&str; 21] = [
+const PAGES: [&str; 24] = [
+    "admin/agents",
+    "admin/agents/new",
     "admin/settings",
     "admin/settings/general",
     "admin/settings/people",
@@ -45,6 +47,7 @@ const PAGES: [&str; 21] = [
     "admin/after-update",
     "admin/data",
     "admin/tasks",
+    "admin/tasks/history",
     "admin/connect",
     "admin/notifications",
 ];
@@ -593,7 +596,7 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
         progress.stopped().await;
         Err::<String, _>(wms_core::Unfinished::Cancelled)
     };
-    let task = server.core.start_task("sorting", "Sorting the shelves", work).await.unwrap();
+    let task = server.core.start_task(wms_core::TaskSpec::new("sorting", "Sorting the shelves"), work).await.unwrap();
     let mut body = String::new();
     for _ in 0..100 {
         body = page(&server, &token, "admin/tasks").await.1;
@@ -621,4 +624,106 @@ async fn work_in_the_background_is_followed_and_stopped_from_its_page() {
 
     let (status, said) = command(&server, &token, "admin.tasks.housekeeping", "admin/tasks", None, json!({})).await;
     assert_eq!(status, StatusCode::OK, "{said}");
+}
+
+#[tokio::test]
+async fn work_is_held_done_again_and_forgotten_from_the_pages_of_tasks() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    let work = |mut progress: wms_core::Progress| async move {
+        progress.stopped().await;
+        Err::<String, _>(wms_core::Unfinished::Cancelled)
+    };
+    let spec = wms_core::TaskSpec {
+        can_pause: true,
+        again: Some("{}".into()),
+        ..wms_core::TaskSpec::new("housekeeping", "Clearing out")
+    };
+    let task = server.core.start_task(spec, work).await.unwrap();
+    let id = json!({"id": task.id.to_string()});
+    let act = async |on: &'static str, op: &'static str, params: Value| {
+        page(&server, &token, on).await;
+        let (status, said) = command(&server, &token, op, on, None, params).await;
+        assert_eq!(status, StatusCode::OK, "{op}: {said}");
+        page(&server, &token, on).await.1
+    };
+    let body = act("admin/tasks", "admin.tasks.pause", id.clone()).await;
+    assert!(body.contains("Paused") && body.contains("admin.tasks.resume"), "{body}");
+    let body = act("admin/tasks", "admin.tasks.resume", id.clone()).await;
+    assert!(body.contains("admin.tasks.pause") && !body.contains("admin.tasks.resume"), "{body}");
+    act("admin/tasks", "admin.tasks.cancel", id.clone()).await;
+    let viewer = server.core.viewer(token.trim_start_matches("Bearer ")).await.unwrap().unwrap();
+    for _ in 0..200 {
+        if server.core.task(&viewer, task.id).await.unwrap().state == wms_core::TaskState::Cancelled {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let history = "admin/tasks/history";
+    act("admin/tasks", "admin.tasks.retry", id.clone()).await;
+    for _ in 0..200 {
+        if !server.core.is_running("housekeeping") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let body = act(history, "admin.tasks.forget", id).await;
+    assert!(!body.contains("Cancelled") && body.contains("Done"), "{body}");
+    let body = act(history, "admin.tasks.clear", json!({})).await;
+    assert!(body.contains("Nothing has run yet."), "{body}");
+
+    // With the history off the regular jobs are still there.
+    let owner = server.sign_in("owner").await;
+    let off = serde_json::from_value(json!({"values": {"activityEnabled": false}})).unwrap();
+    owner.change_settings(&off).await.unwrap();
+    let (_, body) = page(&server, &token, "admin/tasks").await;
+    assert!(body.contains("The history is off") && body.contains("Housekeeping"), "{body}");
+}
+
+#[tokio::test]
+async fn custom_agents_are_added_ordered_and_removed_on_their_pages() {
+    let (server, _) = Server::start_admin(true, true).await;
+    let token = owner_token(&server).await;
+    page(&server, &token, "admin/agents/new").await;
+    let new = json!({"name": "", "url": "http://films.example.test/{title}", "enabled": true, "kind-movies": true});
+    let (status, answer) = command(&server, &token, "admin.agents.save", "admin/agents/new", None, new.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(serde_json::from_str::<Value>(&answer).unwrap()["errors"]["name"].is_string(), "{answer}");
+    for name in ["Film Club", "Film club!"] {
+        let mut form = new.clone();
+        form["name"] = name.into();
+        form["header"] = "X-Key: hidden-key".into();
+        page(&server, &token, "admin/agents/new").await;
+        let (status, answer) = command(&server, &token, "admin.agents.save", "admin/agents/new", None, form).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert!(answer.contains("admin%2Fagents"), "{answer}");
+    }
+    let (_, body) = page(&server, &token, "admin/agents").await;
+    assert!(body.contains("Film Club") && body.contains("admin%2Fagents%2Ffilm-club-2"), "{body}");
+    let (status, body) = page(&server, &token, "admin/agents/film-club-2").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("X-Key") && !body.contains("hidden-key"), "{body}");
+
+    // A change keeps the key; the second one is put first, then taken away.
+    let mut form = new.clone();
+    form["name"] = "Archive".into();
+    let on = "admin/agents/film-club-2";
+    let (status, answer) = command(&server, &token, "admin.agents.save", on, Some("film-club-2"), form).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let owner = server.sign_in("owner").await;
+    let names = async || {
+        let list = owner.list_metadata_agents().await.unwrap().agents;
+        assert!(list.iter().all(|a| a.header_name.as_deref() == Some("X-Key")));
+        list.into_iter().map(|a| a.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names().await, ["Film Club", "Archive"]);
+    page(&server, &token, on).await;
+    command(&server, &token, "admin.agents.first", on, None, json!({"id": "film-club-2"})).await;
+    assert_eq!(names().await, ["Archive", "Film Club"]);
+    page(&server, &token, on).await;
+    let (status, answer) =
+        command(&server, &token, "admin.agents.remove", on, None, json!({"id": "film-club-2"})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(names().await, ["Film Club"]);
+    assert_eq!(page(&server, &token, on).await.0, StatusCode::NOT_FOUND);
 }

@@ -56,16 +56,6 @@ pub trait Items: Send + Sync + 'static {
     fn find(&self, user_id: i64, item_id: i64) -> Option<ItemInfo>;
 }
 
-/// A library with nothing in it, which is what a server without one has.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct NoItems;
-
-impl Items for NoItems {
-    fn find(&self, _: i64, _: i64) -> Option<ItemInfo> {
-        None
-    }
-}
-
 struct Visible(Arc<dyn Items>);
 
 impl CanSee for Visible {

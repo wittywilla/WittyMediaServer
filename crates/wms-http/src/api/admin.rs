@@ -21,14 +21,15 @@ use witty_client_api::types::*;
 use witty_screens::{Action, Answer};
 use wms_admin_screens::{Admin, Backend, Fault, People, PeoplePages, Read};
 use wms_api::server::{
-    AccountsApi, AfterUpdateApi, BackupApi, DataLocationApi, LibrariesApi, LogsApi, NotificationsApi, P2pApi,
-    RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
+    AccountsApi, AfterUpdateApi, BackupApi, CollectionsApi, DataLocationApi, ItemsApi, LibrariesApi, LogsApi,
+    NotificationsApi, P2pApi, ProvidersApi, RemoteApi, SettingsApi, StoreApi, SystemApi, TasksApi, UpdateApi,
 };
 use wms_api::{Outcome, Problem};
 use wms_core::{Origin, Viewer};
 use wms_screens::BoxFuture;
 use wms_words::isolate;
 
+use super::{library_problem, problem};
 use crate::{App, Caller};
 
 /// What a command answers when it worked and the page should be read again.
@@ -75,6 +76,7 @@ fn control_of(op: &str, pointer: &str) -> String {
         ("you.password" | "profiles.password", "password") => "new",
         ("you.away.invite", "userId") => "user",
         ("you.away.invite", "twoFactorCode") => "code",
+        ("admin.agents.save", "kinds") => "kind-movies",
         (_, "picture") => "shape",
         _ => name,
     };
@@ -226,6 +228,10 @@ impl App {
             Read::AfterUpdate => value(self.get_after_update(c).await),
             Read::DataLocation => value(self.get_data_location(c).await),
             Read::Tasks => value(self.list_tasks(c).await),
+            Read::TaskHistory(before) => {
+                let query = ListTaskHistoryQuery { before, ..ListTaskHistoryQuery::default() };
+                value(self.list_task_history(c, query).await)
+            }
             Read::ModuleJobs => value(self.list_module_jobs(c).await),
             Read::Remote => value(self.get_remote(c).await),
             Read::P2pSettings => value(self.get_p2p_settings(c).await),
@@ -246,9 +252,32 @@ impl App {
             Read::TwoFactor => value(self.get_two_factor(c).await),
             Read::Limits(id) => value(self.get_limits(c, id).await),
             Read::ScreenTime(id) => value(self.get_screen_time(c, id).await),
+            Read::Activity(id) => value(self.get_activity(c, id, GetActivityQuery::default()).await),
+            Read::Genres => {
+                let found = self.library.facets(viewer, None).await.map_err(library_problem)?;
+                let genres: std::collections::BTreeSet<String> = found.genres.into_iter().map(|g| g.value).collect();
+                Ok(json!(genres))
+            }
+            Read::Collections => value(self.list_collections(c).await),
+            Read::Titles(ids) => {
+                let mut found = Vec::with_capacity(ids.len());
+                for id in ids {
+                    // One that is gone, or that this person may not see, is left out.
+                    if let Ok(title) = self.get_item(c.clone(), id).await {
+                        found.push(title.into_value());
+                    }
+                }
+                Ok(json!(found))
+            }
+            Read::Find(q) => {
+                let query = SearchItemsQuery { q, library: None, kind: None, limit: Some(50), cursor: None };
+                value(self.search_items(c, query).await)
+            }
             Read::Libraries => value(self.list_libraries(c).await),
             Read::P2pInfo => value(self.get_p2p(c, GetP2pQuery::default()).await),
+            Read::Agents => value(self.list_metadata_agents(c).await),
             Read::Legal => serde_json::to_value(wms_diag::legal::full()).map_err(|e| Problem::internal(&e)),
+            Read::OwnerNotice => Ok(json!(self.owner_notice().await?)),
             Read::Notices => serde_json::to_value(wms_diag::legal::short()).map_err(|e| Problem::internal(&e)),
         }
     }
@@ -315,6 +344,7 @@ impl App {
                 self.change_settings(c, body(json!({"values": {key: ""}}))?).await?;
                 Ok(done("It was taken away."))
             }
+            op if op.starts_with("admin.agents.") => self.agents_command(op, request, &form).await,
             op if op.starts_with("admin.backup.") => self.backup_command(c, op, request, &form, upload).await,
             op if op.starts_with("admin.logs.") => self.logs_command(c, op, request, &form).await,
             op if op.starts_with("admin.update.") => {
@@ -376,6 +406,26 @@ impl App {
             "admin.tasks.cancel" => {
                 self.cancel_task(c, id_of(&form, request, "id")?).await?;
                 Ok(done("It stops at the next safe place."))
+            }
+            "admin.tasks.pause" => {
+                self.pause_task(c, id_of(&form, request, "id")?).await?;
+                Ok(done("Paused."))
+            }
+            "admin.tasks.resume" => {
+                self.resume_task(c, id_of(&form, request, "id")?).await?;
+                Ok(done("It goes on."))
+            }
+            "admin.tasks.retry" => {
+                self.retry_task(c, id_of(&form, request, "id")?).await?;
+                Ok(done("Started again."))
+            }
+            "admin.tasks.forget" => {
+                self.forget_task(c, id_of(&form, request, "id")?).await?;
+                Ok(done("Forgotten."))
+            }
+            "admin.tasks.clear" => {
+                self.clear_task_history(c).await?;
+                Ok(done("The history is empty."))
             }
             "admin.tasks.housekeeping" => {
                 self.start_task(c, TaskStart { job: Job::Housekeeping }).await?;
@@ -741,6 +791,80 @@ impl App {
         }
     }
 
+    /// The page of custom metadata agents.
+    async fn agents_command(&self, op: &str, request: &CommandRequest, form: &Form<'_>) -> Result<Answer, Problem> {
+        const PAGE: &str = "/page/admin%2Fagents";
+        let mut agents = self.agents_as_written().await?;
+        let id = form.typed("id").or_else(|| request.item.clone()).filter(|id| !id.is_empty());
+        let at = id.as_ref().map(|id| agents.iter().position(|a| a.id == *id).ok_or_else(Problem::not_found));
+        let at = at.transpose()?;
+        match (op, at) {
+            ("admin.agents.save", at) => {
+                let id = id.unwrap_or_else(|| {
+                    let taken = |id: &str| agents.iter().any(|a| a.id == id);
+                    free_id(&form.text("name").unwrap_or_default(), taken)
+                });
+                let header =
+                    if form.flag("clearHeader") == Some(true) { Some(String::new()) } else { form.typed("header") };
+                let mut agent = json!({
+                    "id": id,
+                    "name": form.text("name").unwrap_or_default(),
+                    "url": form.text("url").unwrap_or_default(),
+                    "kinds": form.chosen("kind-"),
+                    "enabled": form.flag("enabled").unwrap_or(true),
+                });
+                if let Some(header) = header {
+                    agent["header"] = header.into();
+                }
+                let agent: MetadataAgentInput = body(agent)?;
+                match at {
+                    Some(at) => agents[at] = agent,
+                    None => agents.push(agent),
+                }
+                self.save_agents(MetadataAgentsInput { agents }).await?;
+                Ok(match at {
+                    Some(_) => done("Saved."),
+                    None => Answer::go(Action::navigate(PAGE)).with_message("The agent was added.", "success"),
+                })
+            }
+            ("admin.agents.first", Some(at)) => {
+                agents[..=at].rotate_right(1);
+                self.save_agents(MetadataAgentsInput { agents }).await?;
+                Ok(done("It's asked first now."))
+            }
+            ("admin.agents.remove", Some(at)) => {
+                agents.remove(at);
+                self.save_agents(MetadataAgentsInput { agents }).await?;
+                Ok(Answer::go(Action::navigate(PAGE)).with_message("The agent was removed.", "success"))
+            }
+            ("admin.agents.test", Some(at)) => {
+                let year = match form.typed("year") {
+                    Some(year) => {
+                        Some(year.trim().parse::<i32>().ok().filter(|y| (1800..=3000).contains(y)).ok_or_else(
+                            || witty_client_api::Invalid::new("/year", "A year has four digits, such as 1998."),
+                        )?)
+                    }
+                    None => None,
+                };
+                let title = form.text("title").unwrap_or_default();
+                let test = MetadataAgentTest { agent: agents.swap_remove(at), title, year, kind: None };
+                Ok(match self.try_agent(test).await {
+                    Ok(found) => {
+                        let title = isolate(&found.title);
+                        let what = match found.year {
+                            Some(year) => format!("It found {title} ({year})."),
+                            None => format!("It found {title}."),
+                        };
+                        Answer::message(what, "success")
+                    }
+                    Err(p) if p.code() == "nothing_found" => said("It found nothing for that title."),
+                    Err(p) => return Err(p),
+                })
+            }
+            _ => Err(Problem::not_found().detail("There's no such command.")),
+        }
+    }
+
     async fn notifications_command(
         &self,
         c: Caller,
@@ -797,6 +921,17 @@ impl App {
             _ => Err(Problem::not_found().detail("There's no such command.")),
         }
     }
+}
+
+/// An ID made from a name: its letters and digits in lower case with hyphens between, and a number when it's `taken`.
+fn free_id(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let words: String =
+        name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { ' ' }).collect();
+    let mut id = words.split_whitespace().collect::<Vec<_>>().join("-");
+    id.truncate(30);
+    let id = if id.is_empty() { "agent" } else { id.trim_end_matches('-') };
+    let numbered = (2..).map(|n| format!("{id}-{n}"));
+    std::iter::once(id.to_owned()).chain(numbered).find(|id| !taken(id)).unwrap_or_default()
 }
 
 /// The word the contract writes for an enum.

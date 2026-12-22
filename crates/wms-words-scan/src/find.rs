@@ -27,7 +27,7 @@ use crate::key::{Shapes, from_format, is_sentence, parts};
 const SHOWN_BY: [(&str, &[usize]); 19] = [
     ("Note::new", &[1]),
     (".tell", &[0, 1]),
-    (".start_task", &[1]),
+    ("TaskSpec::new", &[1]),
     ("Issue::new", &[3]),
     ("FixError::said", &[0]),
     ("not_checked", &[1, 2]),
@@ -558,7 +558,7 @@ mod tests {
             note.body = "Look at it".into();
             self.tell(format!("{} was turned off", isolate(&m.name)), body, &about);
             hub.tell(&c.module, "settings.changed", json!({}));
-            core.start_task("backup", "Backing up", work);
+            core.start_task(TaskSpec::new("backup", "Backing up"), work);
         }"#;
         let (texts, _) = found("crates/wms-server/src/commands/areas.rs", source);
         for text in ["{version} is out", "Look at it", "{name} was turned off", "Backing up"] {

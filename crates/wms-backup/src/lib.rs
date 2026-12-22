@@ -93,7 +93,7 @@ pub enum Error {
     Io(#[from] std::io::Error),
     /// SQLite refused something.
     #[error("the database: {0}")]
-    Sqlite(#[from] wms_db::rusqlite::Error),
+    Sqlite(wms_db::rusqlite::Error),
     /// The server's database couldn't be opened.
     #[error(transparent)]
     Db(#[from] wms_db::Error),
@@ -285,5 +285,12 @@ pub(crate) fn parent_of(path: &Path) -> &Path {
     match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
+    }
+}
+
+impl From<wms_db::rusqlite::Error> for Error {
+    fn from(error: wms_db::rusqlite::Error) -> Self {
+        wms_db::report(&error);
+        Error::Sqlite(error)
     }
 }

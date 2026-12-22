@@ -19,37 +19,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PortCheck' }
         default: { $ref: '#/components/responses/Problem' }
-  /playback/speedtest:
-    get:
-      operationId: speedTest
-      tags: [checks]
-      summary: Zeros to download, to measure the connection.
-      description: >-
-        kb is how many kilobytes, from 64 to 4096 (400 outside that), 512 when left out. Never kept by a cache.
-      x-witty-auth: user
-      x-witty-raw: true
-      parameters:
-        - { name: kb, in: query, required: false, schema: { type: integer, format: int64 } }
-      responses:
-        '200':
-          description: The bytes.
-          content:
-            application/octet-stream:
-              schema: { type: string }
-        default: { $ref: '#/components/responses/Problem' }
-  /playback/profiles:
-    get:
-      operationId: listPlaybackProfiles
-      tags: [checks]
-      summary: "The built-in device profiles, and the picture sizes a player's quality menu offers."
-      x-witty-auth: user
-      responses:
-        '200':
-          description: The profiles.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PlaybackProfiles' }
-        default: { $ref: '#/components/responses/Problem' }
 components:
   schemas:
     PortCheckRequest:
@@ -64,23 +33,3 @@ components:
       properties:
         problems: { type: array, items: { type: string }, description: 'Why the server couldn''t answer there. Empty when it could.' }
         warnings: { type: array, items: { type: string }, description: 'Worth knowing, though it would work.' }
-    PlaybackProfiles:
-      type: object
-      required: [profiles, qualities]
-      properties:
-        profiles: { type: array, items: { $ref: '#/components/schemas/BuiltInProfile' } }
-        qualities: { type: array, items: { $ref: '#/components/schemas/PictureQuality' }, description: 'Largest first.' }
-    BuiltInProfile:
-      type: object
-      required: [id, name, device]
-      properties:
-        id: { type: string }
-        name: { type: string }
-        device: { $ref: '#/components/schemas/PlaybackDevice' }
-    PictureQuality:
-      type: object
-      required: [name, height, kbps]
-      properties:
-        name: { type: string }
-        height: { type: integer, format: int32 }
-        kbps: { type: integer, format: int32, description: 'Picture and sound together, at most.' }

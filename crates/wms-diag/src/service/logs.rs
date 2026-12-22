@@ -900,10 +900,14 @@ impl Diag {
         }
     }
 
+    /// Whether what apps report is written down at all, as the log settings say.
+    pub fn keeps_client_reports(&self) -> bool {
+        self.inner().setup.logger.accepts("clients", Level::Warn)
+    }
+
     /// Records what an app reports, within the limits: 60 an account and 600 overall each minute, and 8 MB a day.
     pub fn client_report(&self, account: i64, who: &str, agent: &str, r: &ClientReport) -> Result<(), Error> {
-        let logger = &self.inner().setup.logger;
-        if !logger.accepts("clients", Level::Warn) {
+        if !self.keeps_client_reports() {
             return Ok(());
         }
         let device = format!("account-{account}");

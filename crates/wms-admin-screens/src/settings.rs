@@ -66,6 +66,10 @@ pub(crate) fn page(rest: &str) -> Option<Page> {
             "secondary",
         ));
     }
+    if id == "metadata" {
+        let about = "Web services of your own that know about titles";
+        sections.push(links("agents", "", vec![go("custom-agents", "Custom agents", about, "admin/agents", "globe")]));
+    }
     sections.push(links("back", "", vec![go("all-settings", "All settings", "", "admin/settings", "settings")]));
     Some(document(&format!("admin-settings-{id}"), title, "settings", sections))
 }
@@ -87,6 +91,7 @@ fn index() -> Page {
         go("data", "Data folder", "Where the server keeps its data, and moving it", "admin/data", "folder"),
         go("logs", "Logs", "What the server has been doing, and crash reports", "admin/logs", "list"),
         go("health", "Health", "How the server and its drives are doing", "admin/health", "chart"),
+        go("legal", "Legal", "Terms of use, and what leaves this server", crate::you::LEGAL, "list"),
     ];
     let reach = vec![
         go(
@@ -109,8 +114,7 @@ fn index() -> Page {
         links("content", "Playing and content", content),
         links("care", "Looking after the server", care),
         links("reach", "Reaching the server", reach),
-        // An early version says so itself: "0.10.0-alpha".
-        text("version", "caption", &isolate(concat!("WittyMediaServer ", env!("CARGO_PKG_VERSION")))),
+        version(),
     ];
     document("admin-settings", "Server settings", "settings", sections)
 }

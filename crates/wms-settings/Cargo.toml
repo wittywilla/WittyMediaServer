@@ -13,6 +13,5 @@ workspace = true
 
 [dependencies]
 jiff.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 wms-media.workspace = true

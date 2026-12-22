@@ -75,7 +75,6 @@ fn samples() -> Vec<(&'static str, Value, Value)> {
         ("subtitleLanguage", json!("pt-BR"), json!("\u{e9}")),
         ("theme", json!("midnight"), json!("neon")),
         ("timeZone", json!("Europe/London"), json!("Mars/Olympus")),
-        ("navDefault", json!(r#"{"order":["home"]}"#), json!(r#"{"bogus":1}"#)),
         ("maxHeight", json!(1080), json!(4321)),
         ("maxSpeed", json!(8), json!(17)),
         ("directPlay", json!(false), json!("off")),
@@ -291,4 +290,138 @@ async fn the_time_zone_is_served_with_the_time_in_it_and_the_computers_own() {
     assert_eq!(set.values["timeZone"], json!("Pacific/Auckland"));
     assert!(!set.time_zone_restart, "no restart is needed to use it");
     assert_eq!(wms_settings::clock::zone().iana_name(), Some("Pacific/Auckland"), "the server goes by it");
+}
+
+#[tokio::test]
+async fn a_setting_saved_by_name_is_the_one_the_server_goes_by() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let by_name = |pairs: Vec<(&str, Value)>| {
+        let values = pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+        SettingsChange { values: Some(values), ..Default::default() }
+    };
+    let now = owner
+        .change_settings(&by_name(vec![
+            ("saveMetadata", json!(false)),
+            ("saveWittyinfo", json!(false)),
+            ("noPoster", json!("title")),
+            ("lyricsOnline", json!(true)),
+            ("tmdbKey", json!("k-one")),
+            ("tvdbKey", json!("k-two")),
+            ("tvdbPin", json!("2468")),
+        ]))
+        .await
+        .unwrap();
+    assert!(!now.save_metadata && !now.save_wittyinfo && now.lyrics_online);
+    assert_eq!(now.no_poster, NoPosterChoice::Title);
+    assert!(now.tmdb_key_set && now.tvdb_key_set && now.tvdb_pin_set);
+    // And the other way round: a field's change is what the list by name shows.
+    let back = SettingsChange { save_metadata: Some(true), lyrics_online: Some(false), ..Default::default() };
+    let now = owner.change_settings(&back).await.unwrap();
+    assert!(same(&now.values["saveMetadata"], &json!(true)) && same(&now.values["lyricsOnline"], &json!(false)));
+}
+
+#[tokio::test]
+async fn the_playing_settings_saved_by_name_are_the_ones_playing_goes_by() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let mut values = Map::new();
+    for (key, value) in [
+        ("directPlay", json!(false)),
+        ("maxHeight", json!(720)),
+        ("audioCodec", json!("mp3")),
+        ("qualityMode", json!("expert")),
+        ("qualityProfile", json!("quality")),
+        ("x264Preset", json!("slow")),
+        ("crf", json!(18)),
+        ("maxBitrate", json!("8M")),
+        ("audioBitrate", json!("192k")),
+        ("ffmpegVideoArgs", json!("-tune film")),
+        ("ffmpegOutputArgs", json!("-g 48")),
+        ("gpuPathsOff", json!("pipeline:cuda")),
+        ("lowPower", json!(true)),
+        ("maxSpeed", json!(2)),
+        ("audioLanguage", json!("de")),
+        ("subtitleLanguage", json!("pt-BR")),
+    ] {
+        values.insert(key.into(), value);
+    }
+    let now = owner.change_settings(&SettingsChange { values: Some(values), ..Default::default() }).await.unwrap();
+    let playback = serde_json::to_value(&now.playback).unwrap();
+    for (field, value) in [
+        ("directPlay", json!(false)),
+        ("maxHeight", json!(720)),
+        ("soundCodec", json!("mp3")),
+        ("qualityMode", json!("expert")),
+        ("qualityProfile", json!("quality")),
+        ("preset", json!("slow")),
+        ("crf", json!(18)),
+        ("videoMaxKbps", json!(8000)),
+        ("audioKbps", json!(192)),
+        ("videoArgs", json!("-tune film")),
+        ("outputArgs", json!("-g 48")),
+        ("gpuPathsOff", json!(["pipeline:cuda"])),
+        ("lowPower", json!(true)),
+        ("maxSpeedPercent", json!(200)),
+        ("audioLanguage", json!("de")),
+        ("subtitleLanguage", json!("pt-BR")),
+    ] {
+        assert!(same(&playback[field], &value), "{field}: {}", playback[field]);
+    }
+    // A change through `playback` shows under the same names.
+    let typed = PlaybackSettingsChange { max_height: Some(1080), video_max_kbps: Some(0), ..Default::default() };
+    let now = owner.change_settings(&SettingsChange { playback: Some(typed), ..Default::default() }).await.unwrap();
+    assert!(same(&now.values["maxHeight"], &json!(1080)), "{}", now.values["maxHeight"]);
+    assert_eq!(now.values["maxBitrate"], json!(""));
+    // A rate that can't be sent is refused by name too, and nothing changes.
+    assert_eq!(code(owner.change_settings(&change("maxBitrate", json!("10k"))).await), "invalid");
+    assert_eq!(owner.get_settings().await.unwrap().values["maxBitrate"], json!(""));
+}
+
+/// A TV library with an anime in it and an anime library: what the server's lists show follows "animeIn".
+#[tokio::test]
+async fn anime_in_a_tv_library_moves_with_its_setting() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    server
+        .db
+        .write(|tx| {
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'TV', 'shows', 0)", [])?;
+            tx.execute("INSERT INTO libraries (id, name, kind, created_at) VALUES (2, 'Anime', 'anime', 0)", [])?;
+            tx.execute(
+                "INSERT INTO items (library_id, kind, key, title, sort_title, genres, added_at, updated_at)
+                 VALUES (1, 'show', 'd', 'Drawn Days', 'drawn days', '[\"Anime\"]', 0, 0)",
+                [],
+            )?;
+            Ok::<_, wms_library::Error>(())
+        })
+        .await
+        .unwrap();
+    let tv = ListItemsQuery { library: Some("1".into()), ..Default::default() };
+    assert_eq!(owner.list_items(&tv).await.unwrap().total, 1);
+    owner.change_settings(&change("animeIn", json!("anime"))).await.unwrap();
+    assert_eq!(owner.list_items(&tv).await.unwrap().total, 0);
+    let anime = ListItemsQuery { library: Some("2".into()), ..Default::default() };
+    assert_eq!(owner.list_items(&anime).await.unwrap().total, 1);
+}
+
+#[tokio::test]
+async fn what_an_app_goes_by_is_told_to_anyone_signed_in() {
+    let server = Server::start().await;
+    let owner = server.owner().await;
+    let adult =
+        NewAccount { name: "adult".into(), password: Some(PASSWORD.into_secret()), role: Role::Adult, picture: None };
+    owner.create_account(&adult).await.unwrap();
+    let adult: Client<Wire> = server.sign_in("adult").await;
+    let first = adult.get_app_choices().await.unwrap();
+    assert!(first.insert_fx && first.insert_sound && first.share_links && first.uploads);
+    assert_eq!((first.max_speed_percent, first.upload_max_mb), (400, 4096));
+    let changes =
+        [("insertFx", json!(false)), ("maxSpeed", json!(2)), ("shareLinks", json!(false)), ("uploadMaxMb", json!(50))];
+    for (name, value) in changes {
+        owner.change_settings(&change(name, value)).await.unwrap();
+    }
+    let now = adult.get_app_choices().await.unwrap();
+    assert!(!now.insert_fx && now.insert_sound && !now.share_links && now.uploads);
+    assert_eq!((now.max_speed_percent, now.upload_max_mb), (200, 50));
 }

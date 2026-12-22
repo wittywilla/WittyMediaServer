@@ -10,7 +10,7 @@
 //! time, and today).
 
 use serde_json::json;
-use witty_client_api::types::{Account, AccountList, LibraryList, Limits, ScreenTime, Settings};
+use witty_client_api::types::{Account, AccountList, LibraryList, Limits, ScreenTime, Settings, TimeRules};
 use witty_screens::{ControlCondition, Item, Page, Section};
 use wms_core::ratings::{RATING_COUNTRIES, SYSTEMS};
 use wms_screens::Ask;
@@ -19,7 +19,7 @@ use wms_words::{counted, isolate};
 use crate::{
     Fault, Listing,
     backend::{Backend, Read, get},
-    fault_page,
+    fault_page, looking_after,
     parts::*,
     people::{looked_after, new_password_rows, picture_rows, role_name, shown_name},
     you::today_rows,
@@ -142,8 +142,14 @@ pub(crate) async fn page(backend: &dyn Backend, ask: &Ask, id: &str) -> Option<P
     if rest == "all" {
         return Some(all(ask));
     }
+    // The page itself, or what was found to choose for it.
+    let (rest, find) = rest.split_once("/find/").map_or((rest, None), |(id, words)| (id, Some(words)));
     Some(match looked_after(backend, ask, rest).await {
-        Ok(account) => one(ask, &account),
+        Ok(account) => match find {
+            Some(_) if word(&account.role) == "admin" => return None,
+            Some(words) => return looking_after::found_page(&account, words),
+            None => one(ask, &account),
+        },
         Err(Fault::Unavailable(_)) => return None,
         Err(fault) => fault_page("profile", "Profile", "user", &fault, ""),
     })
@@ -258,6 +264,8 @@ fn one(ask: &Ask, a: &Account) -> Page {
                 text("see-ratings", "caption", "Age limits go by the ratings country an administrator chooses. A title with no rating is shown only when that is allowed."),
             ],
         ));
+        parts.push(("genres", "Genres", looking_after::genres(id)));
+        parts.push(("titles", "Titles and collections", looking_after::titles(id)));
         parts.push((
             "do",
             "What they can do",
@@ -297,6 +305,9 @@ fn one(ask: &Ask, a: &Account) -> Page {
                 ),
             ],
         ));
+    }
+    if limited {
+        parts.push(("report", "Last two weeks", looking_after::report(a)));
     }
     s.push(tabs("parts", parts));
     let mut leaving = Vec::new();
@@ -374,9 +385,78 @@ fn kind_choices(kind: &str, current: Option<i32>, country: &str) -> Vec<(String,
     out
 }
 
-/// How many titles, shows and collections were picked one by one.
-fn picked(n: usize) -> String {
-    counted("{count} title or collection", "{count} titles and collections", n as u64)
+/// The rows that choose a profile's age limits: for everything, and for each kind of title.
+pub(crate) fn age_rows(l: &Limits, country: &str) -> Vec<Item> {
+    let current = l.ages.as_ref().map(|x| x.age);
+    let age_value = current.map_or_else(|| "none".to_owned(), |a| a.to_string());
+    let mut rows = vec![with_control(
+        item("age", "What may they watch?", "The highest age rating they see"),
+        select("age", &age_value, &pairs(&age_choices(current, country))),
+    )];
+    let mut unrated = switch("unrated", l.ages.as_ref().is_some_and(|x| x.unrated));
+    unrated.show_if = Some(ControlCondition { name: "age".into(), equals: Some("none".into()), not: true });
+    rows.push(with_control(
+        item("unrated", "Also show titles without a rating", "Home videos and files that weren't matched"),
+        unrated,
+    ));
+    for (k, label) in KINDS {
+        let mine = l.kinds.as_ref().and_then(|ka| match k {
+            "film" => ka.film.as_ref(),
+            "tv" => ka.tv.as_ref(),
+            "game" => ka.game.as_ref(),
+            "music" => ka.music.as_ref(),
+            _ => ka.book.as_ref(),
+        });
+        let value = match mine {
+            None => "same".to_owned(),
+            Some(m) if m.age >= 21 => "none".to_owned(),
+            Some(m) => m.age.to_string(),
+        };
+        rows.push(with_control(
+            item(&format!("kind-{k}"), label, "A different age for this kind"),
+            select(&format!("kind-{k}"), &value, &pairs(&kind_choices(k, mine.map(|m| m.age), country))),
+        ));
+        let mut also = switch(&format!("unrated-{k}"), mine.is_some_and(|m| m.unrated));
+        also.show_if = Some(ControlCondition { name: format!("kind-{k}"), equals: Some("same".into()), not: true });
+        rows.push(with_control(
+            item(&format!("unrated-{k}"), &format!("{label}: also those with no rating"), ""),
+            also,
+        ));
+    }
+    rows
+}
+
+/// The rows that choose a profile's screen time: how long each day, and the hours.
+pub(crate) fn time_rows(t: TimeRules) -> Vec<Item> {
+    let minutes = |name: &str, label: &str, about: &str, now: i32| {
+        let mut list: Vec<i32> = ALLOWANCES.to_vec();
+        if !list.contains(&now) {
+            list.push(now);
+            list.sort_unstable();
+        }
+        let opts: Vec<(String, String)> = list.iter().map(|m| (m.to_string(), allowance(*m))).collect();
+        with_control(item(name, label, about), select(name, &now.to_string(), &pairs(&opts)))
+    };
+    vec![
+        minutes("schoolDayMinutes", "School days", "Monday to Friday.", t.school_day_minutes.unwrap_or(0)),
+        minutes("weekendMinutes", "Weekends", "Saturday and Sunday.", t.weekend_minutes.unwrap_or(0)),
+        with_control(
+            item(
+                "from",
+                "Not before",
+                "Leave empty for no earliest time. With a bedtime and nothing here, the day starts at 6:00.",
+            ),
+            time_field("from", t.from.as_deref()),
+        ),
+        with_control(
+            item("schoolNightUntil", "Bedtime on school nights", "Sunday to Thursday evenings."),
+            time_field("schoolNightUntil", t.school_night_until.as_deref()),
+        ),
+        with_control(
+            item("weekendUntil", "Bedtime on Fridays and Saturdays", "Leave empty for none."),
+            time_field("weekendUntil", t.weekend_until.as_deref()),
+        ),
+    ]
 }
 
 /// Pairs as the select control takes them.
@@ -396,7 +476,13 @@ fn time_field(name: &str, value: Option<&str>) -> witty_screens::Control {
 
 /// The rows of one of the profiles pages' lists. `account` is the profile a page is about; it has to be one this person
 /// looks after.
-pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account: &str) -> Result<Listing, Fault> {
+pub(crate) async fn items(
+    backend: &dyn Backend,
+    ask: &Ask,
+    kind: &str,
+    account: &str,
+    words: &str,
+) -> Result<Listing, Fault> {
     let v = &ask.viewer;
     let admin = v.is_admin();
     match kind {
@@ -528,43 +614,7 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
             let l: Limits = get(backend, v, Read::Limits(a.id.clone())).await?;
             let s: Settings = get(backend, v, Read::Settings).await?;
             let country = s.rating_country.as_str();
-            let current = l.ages.as_ref().map(|x| x.age);
-            let age_value = current.map_or_else(|| "none".to_owned(), |a| a.to_string());
-            let mut rows = vec![with_control(
-                item("age", "What may they watch?", "The highest age rating they see"),
-                select("age", &age_value, &pairs(&age_choices(current, country))),
-            )];
-            let mut unrated = switch("unrated", l.ages.as_ref().is_some_and(|x| x.unrated));
-            unrated.show_if = Some(ControlCondition { name: "age".into(), equals: Some("none".into()), not: true });
-            rows.push(with_control(
-                item("unrated", "Also show titles without a rating", "Home videos and files that weren't matched"),
-                unrated,
-            ));
-            for (k, label) in KINDS {
-                let mine = l.kinds.as_ref().and_then(|ka| match k {
-                    "film" => ka.film.as_ref(),
-                    "tv" => ka.tv.as_ref(),
-                    "game" => ka.game.as_ref(),
-                    "music" => ka.music.as_ref(),
-                    _ => ka.book.as_ref(),
-                });
-                let value = match mine {
-                    None => "same".to_owned(),
-                    Some(m) if m.age >= 21 => "none".to_owned(),
-                    Some(m) => m.age.to_string(),
-                };
-                rows.push(with_control(
-                    item(&format!("kind-{k}"), label, "A different age for this kind"),
-                    select(&format!("kind-{k}"), &value, &pairs(&kind_choices(k, mine.map(|m| m.age), country))),
-                ));
-                let mut also = switch(&format!("unrated-{k}"), mine.is_some_and(|m| m.unrated));
-                also.show_if =
-                    Some(ControlCondition { name: format!("kind-{k}"), equals: Some("same".into()), not: true });
-                rows.push(with_control(
-                    item(&format!("unrated-{k}"), &format!("{label}: also those with no rating"), ""),
-                    also,
-                ));
-            }
+            let mut rows = age_rows(&l, country);
             if let Ok(libraries) = get::<LibraryList>(backend, v, Read::Libraries).await {
                 for lib in &libraries.libraries {
                     let on = l.library_ids.as_ref().is_none_or(|ids| ids.contains(&lib.id));
@@ -597,15 +647,6 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
                 ),
                 tags,
             ));
-            let count = |t: &Option<witty_client_api::types::LimitTitles>| {
-                t.as_ref().map_or(0, |t| {
-                    t.item_ids.as_ref().map_or(0, Vec::len)
-                        + t.show_ids.as_ref().map_or(0, Vec::len)
-                        + t.collection_ids.as_ref().map_or(0, Vec::len)
-                })
-            };
-            rows.push(fact("allowed", "Always allowed", &picked(count(&l.allowed))));
-            rows.push(fact("blocked", "Never allowed", &picked(count(&l.blocked))));
             rows.into()
         }
         "server.profileDo" if role != "admin" => {
@@ -652,38 +693,8 @@ pub(crate) async fn items(backend: &dyn Backend, ask: &Ask, kind: &str, account:
         }
         "server.profileTime" if role != "admin" => {
             let l: Limits = get(backend, v, Read::Limits(a.id.clone())).await?;
-            let t = l.time.unwrap_or_default();
-            let minutes = |name: &str, label: &str, about: &str, now: i32| {
-                let mut list: Vec<i32> = ALLOWANCES.to_vec();
-                if !list.contains(&now) {
-                    list.push(now);
-                    list.sort_unstable();
-                }
-                let opts: Vec<(String, String)> = list.iter().map(|m| (m.to_string(), allowance(*m))).collect();
-                with_control(item(name, label, about), select(name, &now.to_string(), &pairs(&opts)))
-            };
-            vec![
-                minutes("schoolDayMinutes", "School days", "Monday to Friday.", t.school_day_minutes.unwrap_or(0)),
-                minutes("weekendMinutes", "Weekends", "Saturday and Sunday.", t.weekend_minutes.unwrap_or(0)),
-                with_control(
-                    item(
-                        "from",
-                        "Not before",
-                        "Leave empty for no earliest time. With a bedtime and nothing here, the day starts at 6:00.",
-                    ),
-                    time_field("from", t.from.as_deref()),
-                ),
-                with_control(
-                    item("schoolNightUntil", "Bedtime on school nights", "Sunday to Thursday evenings."),
-                    time_field("schoolNightUntil", t.school_night_until.as_deref()),
-                ),
-                with_control(
-                    item("weekendUntil", "Bedtime on Fridays and Saturdays", "Leave empty for none."),
-                    time_field("weekendUntil", t.weekend_until.as_deref()),
-                ),
-            ]
-            .into()
+            time_rows(l.time.unwrap_or_default()).into()
         }
-        _ => Vec::<Item>::new().into(),
+        _ => looking_after::items(backend, v, kind, &a, words).await?,
     })
 }

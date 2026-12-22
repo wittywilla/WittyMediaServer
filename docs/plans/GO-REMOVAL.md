@@ -106,17 +106,17 @@ the parity pages.
 
 | Owner | Entries | Covered | Same in Rust | Planned in Rust | Dropped | Unmatched |
 |---|---:|---:|---:|---:|---:|---:|
-| core | 395 | 17 | 68 | 0 | 44 | 266 |
-| library | 291 | 3 | 9 | 5 | 1 | 273 |
-| system | 530 | 209 | 238 | 64 | 18 | 1 |
+| core | 395 | 21 | 86 | 0 | 44 | 244 |
+| library | 291 | 125 | 92 | 63 | 2 | 9 |
+| system | 530 | 259 | 237 | 4 | 18 | 12 |
 | wittytv | 92 | 92 | 0 | 0 | 0 | 0 |
 | sdui | 84 | 28 | 0 | 0 | 0 | 56 |
 | discs | 84 | 49 | 0 | 0 | 35 | 0 |
 | wittyplay | 1 | 0 | 0 | 0 | 0 | 1 |
 | wittyradio | 22 | 22 | 0 | 0 | 0 | 0 |
-| **All** | **1499** | **420** | **315** | **69** | **98** | **597** |
+| **All** | **1499** | **596** | **415** | **67** | **99** | **322** |
 
-By kind: route 387 unmatched of 749, setting 124 unmatched of 245, flag 3 unmatched of 233, env 38 unmatched of 68, hostcall 18 unmatched of 134, job 11 unmatched of 16, event 16 unmatched of 48, capability 0 unmatched of 6.
+By kind: route 161 unmatched of 749, setting 82 unmatched of 245, flag 3 unmatched of 233, env 37 unmatched of 68, hostcall 15 unmatched of 134, job 10 unmatched of 16, event 14 unmatched of 48, capability 0 unmatched of 6.
 
 ### Folders
 
@@ -124,61 +124,61 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 
 | Folder | Go files | Deleted by | Rows todo | partial | done | dropped | Unmatched entries | Ready |
 |---|---:|---|---:|---:|---:|---:|---:|---|
-| `internal/server` | 164 | core | 301 | 122 | 218 | 0 | 176 |  |
-| `internal/library` | 152 | library | 116 | 6 | 9 | 1 | 11 |  |
-| `internal/modules` | 85 | core | 16 | 7 | 27 | 0 | 20 |  |
-| `internal/server` | 56 | library | 202 | 26 | 10 | 0 | 239 |  |
-| `internal/server` | 56 | system | 29 | 13 | 137 | 0 | 1 |  |
-| `pkg/sdui` | 52 | sdui | 86 | 15 | 0 | 0 | 0 |  |
-| `internal/server` | 43 | sdui | 111 | 8 | 3 | 0 | 56 |  |
-| `cmd/wittymediaserver` | 40 | system | 9 | 9 | 94 | 3 | 0 |  |
+| `internal/server` | 164 | core | 129 | 39 | 473 | 0 | 154 |  |
+| `internal/library` | 152 | library | 7 | 4 | 120 | 1 | 1 |  |
+| `internal/modules` | 85 | core | 15 | 7 | 28 | 0 | 20 |  |
+| `internal/server` | 56 | library | 108 | 16 | 114 | 0 | 5 |  |
+| `internal/server` | 56 | system | 7 | 10 | 162 | 0 | 5 |  |
+| `pkg/sdui` | 52 | sdui | 85 | 15 | 1 | 0 | 0 |  |
+| `internal/server` | 43 | sdui | 108 | 7 | 7 | 0 | 56 |  |
+| `cmd/wittymediaserver` | 40 | system | 2 | 4 | 106 | 3 | 5 |  |
 | `internal/p2p` | 32 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/channels` | 31 | wittytv | 123 | 0 | 0 | 0 | 0 |  |
 | `internal/logging` | 31 | core | 0 | 0 | 24 | 0 | 1 |  |
-| `internal/ffmpeg` | 29 | library | 27 | 6 | 2 | 0 | 0 |  |
-| `internal/hls` | 28 | library | 38 | 0 | 0 | 0 | 0 |  |
-| `internal/diagnose` | 26 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
-| `internal/libtranscode` | 22 | library | 34 | 0 | 0 | 0 | 21 |  |
+| `internal/ffmpeg` | 29 | library | 1 | 0 | 34 | 0 | 0 |  |
+| `internal/hls` | 28 | library | 8 | 0 | 30 | 0 | 0 |  |
+| `internal/diagnose` | 26 | system | 0 | 0 | 15 | 0 | 1 |  |
+| `internal/libtranscode` | 22 | library | 0 | 0 | 34 | 0 | 1 |  |
 | `internal/livetv` | 22 | wittytv | 47 | 1 | 3 | 0 | 0 |  |
-| `internal/server` | 19 | wittytv | 104 | 2 | 0 | 0 | 0 |  |
+| `internal/server` | 19 | wittytv | 103 | 0 | 3 | 0 | 0 |  |
 | `internal/update` | 19 | system | 1 | 0 | 19 | 1 | 0 |  |
 | `internal/sysinfo` | 18 | system | 0 | 0 | 3 | 0 | 0 | **yes** |
-| `internal/db` | 17 | core | 4 | 0 | 9 | 0 | 6 |  |
+| `internal/db` | 17 | core | 1 | 0 | 12 | 0 | 6 |  |
 | `internal/backup` | 16 | system | 0 | 0 | 20 | 0 | 0 | **yes** |
 | `internal/brandart` | 16 | sdui | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/uninstall` | 16 | system | 0 | 1 | 13 | 0 | 0 |  |
 | `internal/themes` | 15 | sdui | 20 | 0 | 0 | 0 | 0 |  |
-| `internal/config` | 14 | core | 2 | 0 | 56 | 2 | 50 |  |
+| `internal/config` | 14 | core | 1 | 0 | 57 | 2 | 50 |  |
 | `internal/hostsandbox` | 14 | core | 1 | 0 | 0 | 0 | 0 |  |
-| `internal/mediaextras` | 14 | library | 18 | 0 | 0 | 0 | 0 |  |
+| `internal/mediaextras` | 14 | library | 14 | 0 | 4 | 0 | 0 |  |
 | `pkg/wittyinfo` | 14 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/remote` | 12 | system | 0 | 0 | 15 | 0 | 0 | **yes** |
 | `internal/auth` | 11 | core | 0 | 0 | 34 | 0 | 0 | **yes** |
 | `internal/tuner` | 11 | wittytv | 13 | 0 | 0 | 0 | 0 |  |
 | `internal/desktop` | 10 | system | 0 | 2 | 7 | 0 | 0 |  |
 | `internal/portmap` | 9 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
-| `internal/library` | 8 | wittyradio | 9 | 0 | 0 | 0 | 0 |  |
+| `internal/library` | 8 | wittyradio | 2 | 1 | 6 | 0 | 0 |  |
 | `internal/separator` | 8 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `pkg/wittyconnect` | 8 | system | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/lyrics` | 7 | library | 14 | 0 | 0 | 0 | 0 |  |
-| `internal/metafolder` | 7 | library | 8 | 0 | 0 | 0 | 0 |  |
-| `internal/playback` | 7 | library | 30 | 0 | 0 | 0 | 0 |  |
+| `internal/metafolder` | 7 | library | 0 | 0 | 8 | 0 | 0 | **yes** |
+| `internal/playback` | 7 | library | 0 | 0 | 30 | 0 | 0 | **yes** |
 | `internal/archive` | 6 | library | 6 | 0 | 0 | 0 | 0 |  |
 | `internal/ebook` | 6 | library | 14 | 0 | 0 | 0 | 0 |  |
-| `internal/mediatypes` | 6 | library | 5 | 0 | 1 | 0 | 0 |  |
+| `internal/mediatypes` | 6 | library | 3 | 0 | 3 | 0 | 0 |  |
 | `internal/appcontrol` | 5 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `internal/datahome` | 5 | system | 0 | 0 | 8 | 0 | 0 | **yes** |
 | `internal/instance` | 5 | system | 0 | 0 | 7 | 0 | 0 | **yes** |
 | `internal/reset` | 5 | system | 0 | 0 | 8 | 0 | 0 | **yes** |
 | `internal/search` | 5 | library | 0 | 0 | 0 | 0 | 0 | **yes** |
-| `internal/subtitle` | 5 | library | 5 | 0 | 0 | 0 | 0 |  |
-| `internal/syncplay` | 5 | core | 0 | 2 | 11 | 0 | 8 |  |
+| `internal/subtitle` | 5 | library | 0 | 0 | 5 | 0 | 0 | **yes** |
+| `internal/syncplay` | 5 | core | 0 | 0 | 13 | 0 | 8 |  |
 | `internal/tasks` | 5 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `cmd/wittymediaserver-tray` | 4 | system | 0 | 0 | 18 | 0 | 0 | **yes** |
 | `cmd/wittymediaserver-uninstall` | 4 | system | 0 | 0 | 4 | 0 | 0 | **yes** |
 | `internal/music` | 4 | library | 9 | 0 | 0 | 0 | 0 |  |
 | `internal/notify` | 4 | system | 0 | 0 | 12 | 0 | 0 | **yes** |
-| `internal/parental` | 4 | core | 1 | 1 | 7 | 0 | 0 |  |
+| `internal/parental` | 4 | core | 0 | 0 | 9 | 0 | 0 | **yes** |
 | `internal/watchxref` | 4 | library | 5 | 0 | 0 | 0 | 0 |  |
 | `internal/brandname` | 3 | sdui | 0 | 1 | 5 | 0 | 0 |  |
 | `internal/discovery` | 3 | system | 0 | 0 | 5 | 0 | 0 | **yes** |
@@ -196,12 +196,12 @@ A folder is deleted by its owner in the pull request that finishes its last row,
 | `internal/docscheck` | 2 | core | 0 | 0 | 0 | 0 | 0 | **yes** |
 | `internal/i18n` | 2 | core | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `internal/identity` | 2 | core | 0 | 0 | 2 | 0 | 2 |  |
-| `internal/layout` | 2 | sdui | 2 | 0 | 0 | 0 | 0 |  |
+| `internal/layout` | 2 | sdui | 1 | 0 | 1 | 0 | 0 |  |
 | `internal/legal` | 2 | system | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `internal/midi` | 2 | library | 3 | 0 | 0 | 0 | 0 |  |
-| `internal/pace` | 2 | core | 2 | 0 | 6 | 0 | 3 |  |
+| `internal/pace` | 2 | core | 0 | 0 | 8 | 0 | 3 |  |
 | `internal/seamcheck` | 2 | core | 0 | 1 | 0 | 0 | 0 |  |
-| `internal/server` | 2 | wittyradio | 3 | 0 | 20 | 0 | 0 |  |
+| `internal/server` | 2 | wittyradio | 2 | 0 | 21 | 0 | 0 |  |
 | `internal/totp` | 2 | core | 0 | 0 | 1 | 0 | 0 | **yes** |
 | `internal/zipsafe` | 2 | core | 0 | 0 | 2 | 0 | 0 | **yes** |
 | `pkg/connectsteps` | 2 | system | 0 | 0 | 0 | 0 | 0 | **yes** |

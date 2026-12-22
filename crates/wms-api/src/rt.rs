@@ -53,12 +53,12 @@ pub struct Operation {
     /// Whether it's agreed but not built.
     pub planned: bool,
     /// The largest body it takes, when the contract sets one.
-    pub max_body: Option<usize>,
+    pub max_body: Option<u64>,
 }
 
 impl Operation {
     /// The largest body it takes. Someone who isn't signed in gets little room.
-    pub fn body_limit(&self) -> usize {
+    pub fn body_limit(&self) -> u64 {
         self.max_body.unwrap_or(if self.auth == Auth::Public { 16 << 10 } else { 1 << 20 })
     }
 
@@ -91,16 +91,15 @@ pub struct Reply<T> {
 }
 
 impl<T> Reply<T> {
+    /// What it answers with, for a handler that builds its answer from another's.
+    pub fn into_value(self) -> T {
+        self.value
+    }
+
     /// Adds a header.
     pub fn header(mut self, name: HeaderName, value: HeaderValue) -> Self {
         self.headers.append(name, value);
         self
-    }
-
-    /// The value, for a caller inside the server that asks a handler the way a request would and wants the answer
-    /// itself, not its wire form.
-    pub fn into_value(self) -> T {
-        self.value
     }
 }
 
@@ -127,6 +126,7 @@ impl Problem {
             detail: None,
             fix: None,
             field: None,
+            current: None,
             errors: None,
         };
         Problem { body: Box::new(body), headers: HeaderMap::new() }
@@ -150,6 +150,14 @@ impl Problem {
     /// The fields of the request that are wrong, each with what is wrong with it; empty when it isn't about a field.
     pub fn errors(&self) -> &[types::FieldError] {
         self.body.errors.as_deref().unwrap_or_default()
+    }
+
+    /// A write to the play queue that was based on a version that has been replaced since: the queue as it is now.
+    pub fn stale_queue(current: types::Queue) -> Self {
+        let mut problem =
+            Problem::new(StatusCode::PRECONDITION_FAILED, "stale_queue", "The queue was changed since you last looked");
+        problem.body.current = Some(current);
+        problem
     }
 
     /// Adds more about it, fit to show.
@@ -296,7 +304,7 @@ impl Call {
         }
         let limit = self.operation.body_limit();
         let length = self.parts.headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
-        if length.is_some_and(|n| n > limit as u64) {
+        if length.is_some_and(|n| n > limit) {
             return Err(refused(too_large(limit), &mut self.body).await);
         }
         Ok(Upload {
@@ -320,8 +328,14 @@ impl Call {
                 .detail("The Content-Type must be application/json.");
             return Err(refused(problem, &mut self.body).await);
         }
+        self.read().await
+    }
+
+    /// The whole body, within the operation's limit and time.
+    #[inline(never)]
+    async fn read(self) -> Result<bytes::Bytes, Problem> {
         let limit = self.operation.body_limit();
-        let read = Limited::new(self.body, limit).collect();
+        let read = Limited::new(self.body, usize::try_from(limit).unwrap_or(usize::MAX)).collect();
         match tokio::time::timeout(self.operation.body_time(), read).await {
             Err(_) => Err(Problem::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "The request took too long to arrive")),
             // What is left of a body that was too big is not read: the connection ends with the answer.
@@ -333,13 +347,15 @@ impl Call {
 }
 
 /// The most of a refused request's body that is read and dropped before the answer, and the longest that takes.
-const DRAIN_BYTES: usize = 1 << 20;
-const DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(1);
+/// Enough for an upload that is a little over its limit to be read to its end, which a sender on the same network
+/// does in well under the time; reading costs no memory, as each piece is dropped.
+const DRAIN_BYTES: usize = 64 << 20;
+const DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// An answer to a request whose body wasn't wanted. It is answered while the sender may still be sending, and a
 /// connection that ends with unread data in it is reset by some systems (Windows), which throws the answer away
-/// before the sender has read it. So a little of the body is read first; if more is left than that, the answer says
-/// the connection ends with it, so the sender isn't left mid-send.
+/// before the sender has read it. So the body is read first, as far as the limits above; if more is left than that,
+/// the answer says the connection ends with it, so the sender isn't left mid-send.
 async fn refused(problem: Problem, body: &mut Body) -> Problem {
     if drained(body, DRAIN_BYTES).await { problem } else { closing(problem) }
 }
@@ -390,8 +406,8 @@ pub struct Upload {
     /// Its type, from the request's Content-Type, in lower case.
     pub kind: String,
     body: Body,
-    limit: usize,
-    read: usize,
+    limit: u64,
+    read: u64,
     /// What the request said it would send, if it said.
     length: Option<u64>,
     /// How long it may go without sending anything.
@@ -403,20 +419,29 @@ impl Upload {
     /// A file read from a body a router didn't hand over (one served before it), with no limit but the time it may be
     /// silent. [`Upload::at_most`] then sets the limit.
     pub fn of(kind: String, body: Body, length: Option<u64>, wait: Duration) -> Self {
-        Upload { kind, body, limit: usize::MAX, read: 0, length, wait, by: tokio::time::Instant::now() + wait }
+        Upload { kind, body, limit: u64::MAX, read: 0, length, wait, by: tokio::time::Instant::now() + wait }
     }
 
     /// Takes no more than this, when it's less than the limit it has. A length it was told that is already over is
     /// refused here, before any of the body is read.
     pub fn at_most(&mut self, bytes: usize) -> Result<(), Problem> {
-        self.limit = self.limit.min(bytes);
-        let said = self.length.map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX));
+        self.limit = self.limit.min(u64::try_from(bytes).unwrap_or(u64::MAX));
+        let said = self.length.unwrap_or(0);
         if self.read.max(said) > self.limit { Err(too_large(self.limit)) } else { Ok(()) }
     }
 
     /// A refusal of this upload, once a little of what is still arriving is read, so that the sender reads the answer.
     pub async fn refuse(&mut self, problem: Problem) -> Problem {
         refused(problem, &mut self.body).await
+    }
+
+    /// All of it at once, for the small files that are read whole (pictures, `.wittyinfo` files).
+    pub async fn all(mut self) -> Result<Bytes, Problem> {
+        let mut all = Vec::new();
+        while let Some(piece) = self.chunk().await? {
+            all.extend_from_slice(&piece);
+        }
+        Ok(all.into())
     }
 
     /// The next piece, or `None` at the end. Too much, too slow, or cut off is a problem to answer with.
@@ -431,7 +456,7 @@ impl Upload {
                 Ok(Some(Ok(frame))) => frame,
             };
             if let Ok(data) = frame.into_data() {
-                self.read += data.len();
+                self.read += data.len() as u64;
                 if self.read > self.limit {
                     return Err(too_large(self.limit));
                 }
@@ -443,7 +468,7 @@ impl Upload {
 }
 
 #[inline(never)]
-fn too_large(limit: usize) -> Problem {
+fn too_large(limit: u64) -> Problem {
     Problem::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "The request is too large")
         .detail(format!("At most {limit} bytes."))
 }

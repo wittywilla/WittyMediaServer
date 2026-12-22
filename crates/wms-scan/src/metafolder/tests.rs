@@ -182,6 +182,11 @@ fn export_reads_back_as_no_change() {
     l.export(d.path());
     let p = l.preview(d.path());
     assert_eq!((p.total, p.problems.len(), p.unchanged), (0, 0, 4), "{:?}", p.problems);
+    // LIB-065: the folder explains itself, and a later export leaves that file as the owner has it.
+    assert_eq!(fs::read_to_string(d.path().join("README.txt")).unwrap(), super::folder::README);
+    fs::write(d.path().join("README.txt"), "my notes").unwrap();
+    l.export(d.path());
+    assert_eq!(fs::read_to_string(d.path().join("README.txt")).unwrap(), "my notes");
     // With no record of having written it, a file is compared by what it says.
     fs::remove_file(d.path().join(STATE_FILE)).unwrap();
     let p = l.preview(d.path());

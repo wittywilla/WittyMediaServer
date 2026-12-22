@@ -80,6 +80,7 @@ async fn it_starts_off_and_says_so() {
     assert_eq!(view.standing.level, StandingLevel::Good);
     assert_eq!(view.standing.subject, "Home network only");
     assert!(view.standing.warning.is_none());
+    assert_eq!(owner.get_server().await.unwrap().open_unencrypted, None);
     assert_eq!(view.routes.len(), 1);
     assert_eq!(view.routes[0].kind, RemoteRouteKind::Home);
     assert_eq!((view.you.place, view.you.via.as_str()), (ClientPlace::Machine, "http"));
@@ -184,6 +185,9 @@ async fn unencrypted_connections_take_a_warning_accepted_and_the_password() {
     assert!(view.settings.allow_plain_away && view.ended.is_none());
     assert!(view.standing.warning.is_some_and(|w| w.contains("Unencrypted connections")));
     assert!(view.routes.iter().any(|r| r.kind == RemoteRouteKind::Plain));
+    // Administrators see it wherever they are; nobody else is told.
+    assert_eq!(owner.get_server().await.unwrap().open_unencrypted, Some(true));
+    assert_eq!(server.client().get_server().await.unwrap().open_unencrypted, None);
     // Someone signs in from away in the clear. Refusing that again ends it, as its token was readable on the way.
     let clear = server.saying(&[("x-forwarded-for", "192.0.2.1"), ("x-forwarded-proto", "http")]);
     owner

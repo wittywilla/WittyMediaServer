@@ -17,6 +17,7 @@
 //! and [`People`]): `you/account`, `you/devices`, `you/playing`, `you/notifications`, `profiles/all` and `profiles/<id>`.
 
 mod after_update;
+mod agents;
 mod backend;
 mod backup;
 mod connect;
@@ -24,6 +25,7 @@ mod data;
 mod declare;
 mod health;
 mod logs;
+mod looking_after;
 mod notifications;
 mod parts;
 mod people;
@@ -43,6 +45,7 @@ use wms_screens::{Ask, BoxFuture, Error, Pages, Source};
 pub use backend::{Backend, Fault, Read};
 pub use declare::{BACKUP_SCREEN, BACKUP_UPLOAD, COMMANDS, Command, declaration, is_command};
 pub use logs::{module_level, module_topic};
+pub use looking_after::found_at;
 pub use people::People;
 pub use values::settings_form;
 
@@ -170,6 +173,10 @@ impl Pages for Admin {
             let Some(rest) = id.strip_prefix(PREFIX) else { return Ok(None) };
             let backend = self.backend.as_ref();
             Ok(match rest {
+                "agents" => agents::page(backend, ask, None).await,
+                other if other.starts_with("agents/") => {
+                    agents::page(backend, ask, Some(&other["agents/".len()..])).await
+                }
                 "backup" => Some(backup::page(backend, ask).await),
                 "logs" => Some(logs::page(backend, ask).await),
                 other if other.starts_with("logs/") => logs::follow(backend, ask, &other["logs/".len()..]).await,
@@ -178,6 +185,10 @@ impl Pages for Admin {
                 "after-update" => Some(after_update::page(backend, ask).await),
                 "data" => Some(data::page(backend, ask).await),
                 "tasks" => Some(tasks::page(backend, ask).await),
+                "tasks/history" => Some(tasks::history(backend, ask, None).await),
+                other if other.starts_with("tasks/history/") => {
+                    Some(tasks::history(backend, ask, Some(&other["tasks/history/".len()..])).await)
+                }
                 "connect" => Some(connect::page(backend, ask).await),
                 "notifications" => Some(notifications::page(backend, ask).await),
                 other => settings::page(other),
@@ -207,10 +218,11 @@ impl Source for Admin {
             let listing = match kind.as_str() {
                 "server.confirmFields" => Ok(confirm_items(ask).into()),
                 "server.settings" => settings::items(backend, ask, source).await,
+                k if k.starts_with("server.agent") => agents::items(backend, ask, k, source).await,
                 k if k.starts_with("server.backup") => backup::items(backend, ask, k, source).await,
                 k if k.starts_with("server.log") => logs::items(backend, ask, k, source).await,
                 k if k.starts_with("server.health") => health::items(backend, ask, k, source).await,
-                k if k.starts_with("server.tasks") => tasks::items(backend, ask, k).await,
+                k if k.starts_with("server.tasks") => tasks::items(backend, ask, k, source).await,
                 k if k.starts_with("server.data") => data::items(backend, ask, k).await,
                 k if k.starts_with("server.update") => update::items(backend, ask, k, source).await,
                 k if k.starts_with("server.remote") || k.starts_with("server.p2p") => {

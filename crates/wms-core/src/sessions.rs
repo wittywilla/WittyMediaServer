@@ -92,6 +92,8 @@ pub struct Viewer {
     pub limits: Limits,
     /// Until when this session may do things that can't be undone without the password again.
     pub(crate) confirmed_until: i64,
+    /// Where what they are refused is written down.
+    pub(crate) refusals: crate::activity::Refusals,
 }
 
 /// What an account may see, whoever is asking: for telling whether a title may be shown to someone who isn't the
@@ -113,7 +115,11 @@ impl Viewer {
 
     /// Whether their limits let them do something; refused with words to show when not.
     pub fn may(&self, feature: crate::Feature) -> Result<(), Error> {
-        if self.limits.can(feature) { Ok(()) } else { Err(Error::FeatureOff(feature)) }
+        if self.limits.can(feature) {
+            return Ok(());
+        }
+        self.was_refused(crate::Refused::Feature(feature));
+        Err(Error::FeatureOff(feature))
     }
 }
 
@@ -360,13 +366,13 @@ impl Core {
     }
 
     /// Whether this is a child's account that's kept on its device: leaving it takes the parents' PIN.
-    async fn kept(&self, viewer: &Viewer) -> Result<bool, Error> {
+    pub(crate) async fn kept(&self, viewer: &Viewer) -> Result<bool, Error> {
         let kept = !viewer.account.role.is_adult() && viewer.limits.kept_on_device;
         Ok(kept && self.inner.db.read(settings::parents_pin).await?.is_some())
     }
 
     /// Checks the parents' PIN. Wrong tries are counted for the account and the address, like wrong passwords.
-    async fn check_parents_pin(&self, viewer: &Viewer, pin: String, address: IpAddr) -> Result<(), Error> {
+    pub(crate) async fn check_parents_pin(&self, viewer: &Viewer, pin: String, address: IpAddr) -> Result<(), Error> {
         let key = format!("pin:{}", viewer.account.id);
         self.inner.guessing.begin(address, Some(&key))?;
         let stored = self.inner.db.read(settings::parents_pin).await?;
@@ -393,7 +399,7 @@ impl Core {
         which: &'static str,
         value: impl wms_db::rusqlite::ToSql + Send + 'static,
     ) -> Result<Option<Viewer>, Error> {
-        let now = now();
+        let (now, refusals) = (now(), crate::activity::Refusals::new(self));
         let read = self.inner.db.read(move |c| {
             let sql = format!(
                 "SELECT {}, a.limits, s.id, s.confirmed_until FROM sessions s JOIN accounts a ON a.id = s.account_id
@@ -408,7 +414,18 @@ impl Core {
             });
             let Some((account, limits, session, confirmed_until)) = row.optional()? else { return Ok(None) };
             let limits = Limits::kept(account.role, limits.as_deref()).map_err(|e| Error::Kept(e.to_string()))?;
-            Ok::<_, Error>(Some(Viewer { account, session, limits, confirmed_until }))
+            Ok::<_, Error>(Some(Viewer { account, session, limits, confirmed_until, refusals }))
+        });
+        read.await
+    }
+
+    /// Whether a sign-in (session) is still good: it hasn't been signed out, switched away from or run out. What was
+    /// started under it, such as a playback, ends with it.
+    pub async fn session_alive(&self, session: i64) -> Result<bool, Error> {
+        let now = now();
+        let read = self.inner.db.read(move |c| {
+            let mut query = c.prepare_cached("SELECT 1 FROM sessions WHERE id = ?1 AND expires_at > ?2")?;
+            Ok::<_, Error>(query.exists(params![session, now])?)
         });
         read.await
     }

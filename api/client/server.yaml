@@ -184,6 +184,9 @@ components:
         api: { type: string, description: The version of this contract. }
         version: { type: string, description: The server's version. Only for someone signed in. }
         setupRequired: { type: boolean, description: True until the first account exists. }
+        setupCodeRequired: { type: boolean, description: 'True when making the first account from here takes the code the server shows at its own computer. Left out otherwise.' }
+        unencrypted: { type: boolean, description: 'True when this very connection crosses the internet without encryption, so a sign-in page warns before a password is typed. Left out otherwise.' }
+        openUnencrypted: { type: boolean, description: 'True while the server lets the internet in without encryption, for its administrators to see on every page. Left out otherwise, and for everyone else.' }
         uiLanguage: { type: string, description: 'The language the server is set to speak, which its apps speak too, such as de or pt-BR. Empty for each device''s own.' }
         afterUpdate: { type: boolean, description: 'True while only administrators can use the server, after an update: getAfterUpdate. Left out otherwise.' }
     EventKind:
@@ -191,10 +194,12 @@ components:
       description: >-
         resync means some events were missed, so ask for everything again. me is this account or its limits. The
         others name a list that changed, and id the one in it, when it was one. items has the library as its id, and
-        progress is where this account got to in something it plays. module is a module installed, removed, turned on
-        or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a view
-        hears its person's own as on('settings')).
-      enum: [resync, me, server, accounts, libraries, tasks, items, progress, module, moduleSettings]
+        progress is where this account got to in something it plays. queue is one of this account's play queues
+        changing, with its new version as the id; ask for it again when that is newer than yours. offline is a copy
+        for keeping on a device that became ready, with the title's id. module is a module installed, removed, turned
+        on or off, or updated (read listViews again); moduleSettings is a module's settings changed, with scope (a
+        view hears its person's own as on('settings')).
+      enum: [resync, me, server, accounts, libraries, tasks, items, progress, queue, offline, module, moduleSettings]
     ServerEvent:
       type: object
       required: [kind]

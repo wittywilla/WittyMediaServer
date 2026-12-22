@@ -15,16 +15,17 @@ workspace = true
 axum.workspace = true
 bytes.workspace = true
 flate2.workspace = true
-futures-util.workspace = true
+futures-util = { workspace = true, features = ["alloc"] }
 getrandom.workspace = true
 http-body-util.workspace = true
 http.workspace = true
 hyper.workspace = true
-jiff.workspace = true
 hyper-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 socket2.workspace = true
+jiff.workspace = true
+wms-notify.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
 tower.workspace = true
 tower-http.workspace = true
@@ -37,18 +38,25 @@ wms-backup.workspace = true
 wms-config.workspace = true
 wms-core.workspace = true
 wms-settings.workspace = true
+wms-guard.workspace = true
+wms-library.workspace = true
+wms-library-screens.workspace = true
+wms-media.workspace = true
+wms-metadata.workspace = true
 wms-update.workspace = true
 wms-diag.workspace = true
 wms-instance.workspace = true
 wms-log.workspace = true
 wms-play.workspace = true
 wms-modules.workspace = true
+wms-pictures.workspace = true
+wms-scan.workspace = true
 wms-screens.workspace = true
 witty-screens.workspace = true
-wms-notify.workspace = true
 wms-remote.workspace = true
 wms-together.workspace = true
 wms-p2p.workspace = true
+wms-share.workspace = true
 wms-web.workspace = true
 wms-words.workspace = true
 
@@ -57,7 +65,7 @@ wittymediaserver-tray = { path = "../wittymediaserver-tray" }
 witty.workspace = true
 witty-api.workspace = true
 witty-engine.workspace = true
-zip = { version = "9", default-features = false, features = ["deflate"] }
+image.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1", "http2"] }
 hyper = { workspace = true, features = ["client"] }
 rustls.workspace = true
@@ -73,3 +81,5 @@ ed25519-dalek.workspace = true
 wms-update = { workspace = true, features = ["dev-feed"] }
 tracing-subscriber.workspace = true
 wms-net.workspace = true
+sha2.workspace = true
+zip.workspace = true

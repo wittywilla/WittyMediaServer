@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { date, t, tx } from '../../i18n'
 import { Button } from '../../ui/Button'
 import { toast } from '../../ui/Toast'
-import { cancelTask, listModuleJobs, listTasks, startModuleJob, startTask, type ModuleJob, type Task, type TaskState } from '../api/client.generated'
+import { cancelTask, listModuleJobs, listTasks, pauseTask, resumeTask, retryTask, startModuleJob, startTask, type ModuleJob, type Task, type TaskState } from '../api/client.generated'
 import { useChanges } from '../events'
 import { useReload } from '../forms'
 import { useSession } from '../session'
@@ -15,6 +15,7 @@ import { why } from '../words'
 const stateName = (state: TaskState): string => {
   switch (state) {
     case 'running': return t('Running')
+    case 'paused': return t('Paused')
     case 'done': return t('Done')
     case 'failed': return t('Failed')
     case 'cancelled': return t('Cancelled')
@@ -54,7 +55,9 @@ export function Tasks() {
         : tasks.length === 0 ? <EmptyState title={t('Nothing has run yet')} />
         : (
           <Section title={t('Recent tasks')}>
-            {tasks.map((task) => <TaskRow key={task.id} task={task} busy={busy === task.id} cancel={() => void act(task.id, () => cancelTask(http, task.id))} />)}
+            {tasks.map((task) => <TaskRow key={task.id} task={task} busy={busy === task.id} cancel={() => void act(task.id, () => cancelTask(http, task.id))}
+              pause={() => void act(task.id, () => (task.state === 'paused' ? resumeTask : pauseTask)(http, task.id))}
+              retry={() => void act(task.id, () => retryTask(http, task.id))} />)}
           </Section>
         )}
     </>
@@ -75,7 +78,10 @@ function JobRow({ job, busy, start }: { job: ModuleJob; busy: boolean; start: ()
   )
 }
 
-function TaskRow({ task, busy, cancel }: { task: Task; busy: boolean; cancel: () => void }) {
+type RowProps = { task: Task; busy: boolean; cancel: () => void; pause: () => void; retry: () => void }
+
+function TaskRow({ task, busy, cancel, pause, retry }: RowProps) {
+  const paused = task.state === 'paused'
   const title = tx(task.title)
   return (
     <Row label={<>{title} <span className={'set-pill' + (task.state === 'running' ? ' live' : '')}>{stateName(task.state)}</span></>}
@@ -84,12 +90,16 @@ function TaskRow({ task, busy, cancel }: { task: Task; busy: boolean; cancel: ()
         <span>{t('Started {time}', { time: date(task.startedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>
         {task.endedAt && <span> · {t('Ended {time}', { time: date(task.endedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>}
       </>}>
-      {task.state === 'running' && (
+      {(task.state === 'running' || paused) && (
         <>
           <div className="app-task-bar"><Bar value={task.percent} label={t('Progress of {task}', { task: title })} /></div>
+          {task.canPause && (
+            <Button size="sm" busy={busy} onClick={pause} aria-label={paused ? t('Resume {title}', { title }) : t('Pause {title}', { title })}>{paused ? t('Resume') : t('Pause')}</Button>
+          )}
           <Button size="sm" busy={busy} onClick={cancel} aria-label={t('Cancel {title}', { title })}>{t('Cancel')}</Button>
         </>
       )}
+      {task.canRetry && <Button size="sm" busy={busy} onClick={retry} aria-label={t('Retry {title}', { title })}>{t('Retry')}</Button>}
     </Row>
   )
 }

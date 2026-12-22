@@ -5,7 +5,7 @@ use std::fmt;
 
 use wms_db::rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{Core, Error, Settings, Viewer, clean_name_within, events::Change, now};
+use crate::{Core, Error, Limits, Settings, Viewer, clean_name_within, events::Change, now};
 
 /// The longest name an account signs in with, in characters.
 pub const MAX_ACCOUNT_NAME: usize = 40;
@@ -264,20 +264,20 @@ impl New {
 /// after kids' accounts, unless the settings say otherwise, or they have limits of their own: they could get around
 /// those in an account they control.
 fn looks_after(c: &Connection, viewer: &Viewer, role: Role) -> Result<bool, Error> {
-    may_look_after(c, viewer.account.role, viewer.limits.is_none(), role)
+    manages(c, viewer.account.role, &viewer.limits, role)
 }
 
-/// Whether an account of the role `by`, with or without limits of its own, looks after accounts of `role`.
-pub(crate) fn may_look_after(c: &Connection, by: Role, unlimited: bool, role: Role) -> Result<bool, Error> {
-    Ok(match by {
+/// The same, for an account that isn't signed in here: one with `mine` as its role and `limits` as its limits.
+pub(crate) fn manages(c: &Connection, mine: Role, limits: &Limits, role: Role) -> Result<bool, Error> {
+    Ok(match mine {
         Role::Admin => true,
-        Role::Adult => role == Role::Kids && unlimited && Settings::read(c)?.adults_manage_kids,
+        Role::Adult => role == Role::Kids && limits.is_none() && Settings::read(c)?.adults_manage_kids,
         Role::Kids | Role::Guest => false,
     })
 }
 
 /// An account, whoever asks.
-pub(crate) fn by_id(c: &Connection, id: i64) -> Result<Account, Error> {
+fn by_id(c: &Connection, id: i64) -> Result<Account, Error> {
     let sql = format!("SELECT {} FROM accounts a WHERE a.id = ?1", Account::COLUMNS);
     c.query_row(&sql, [id], Account::read).optional()?.ok_or(Error::NotFound)
 }
@@ -499,6 +499,7 @@ impl Core {
                 asking.confirmed()?;
             }
             tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
+            crate::prefs::forget(tx, id)?;
             Ok(())
         });
         write.await?;

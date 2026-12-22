@@ -167,6 +167,15 @@ impl PlayRules {
         self
     }
 
+    /// Holds viewers away from home to remote access's limits as well as playback's own.
+    pub(crate) fn held_away(mut self, away: wms_core::AwayLimits) -> PlayRules {
+        self.remote_limits = Limits {
+            max_height: smallest(self.remote_limits.max_height, away.max_height),
+            max_kbps: smallest(self.remote_limits.max_kbps, away.max_kbps),
+        };
+        self
+    }
+
     /// Puts the owner's quality into a conversion that was made from a plan. The plan's own rate stays where it is lower.
     pub(crate) fn apply(&self, spec: &mut Spec) {
         spec.quality.preset = Some(self.preset.to_owned());
@@ -197,8 +206,9 @@ impl PlayRules {
     }
 
     /// The height and the quality of a disc title, which is converted without a plan.
-    pub(crate) fn for_disc(&self, away: bool, asked_height: u32) -> (u32, Quality) {
-        let limits = self.limits_for(away);
+    pub(crate) fn for_disc(&self, away: bool, asked: Limits) -> (u32, Quality) {
+        let mut limits = self.limits_for(away);
+        limits.max_kbps = smallest(limits.max_kbps, asked.max_kbps);
         let usual = if self.audio_kbps > 0 { self.audio_kbps } else { 192 };
         let (mut video, mut audio) = (self.video_max_kbps, usual);
         if limits.max_kbps > 0 {
@@ -220,7 +230,7 @@ impl PlayRules {
                 .video_args
                 .extend(["-maxrate", &format!("{video}k"), "-bufsize", &format!("{}k", 2 * video)].map(String::from));
         }
-        (smallest(asked_height, limits.max_height), quality)
+        (smallest(asked.max_height, limits.max_height), quality)
     }
 }
 
@@ -752,16 +762,24 @@ mod tests {
             video_args: Vec::new(),
             output_args: Vec::new(),
         };
-        let (height, quality) = rules.for_disc(false, 0);
+        let lines = |max_height| Limits { max_height, max_kbps: 0 };
+        let (height, quality) = rules.for_disc(false, lines(0));
         assert_eq!((height, quality.max_rate, quality.audio_rate.as_deref()), (480, None, Some("256k")));
-        let (height, quality) = rules.for_disc(true, 720);
+        let (height, quality) = rules.for_disc(true, lines(720));
         assert_eq!(
             (height, quality.max_rate.as_deref(), quality.audio_rate.as_deref()),
             (360, Some("872k"), Some("128k"))
         );
-        assert_eq!(rules.for_disc(true, 240).0, 240, "a module may ask for less");
+        assert_eq!(rules.for_disc(true, lines(240)).0, 240, "a module may ask for less");
+        let (_, asked) = rules.for_disc(true, Limits { max_height: 0, max_kbps: 600 });
+        assert_eq!(asked.max_rate.as_deref(), Some("472k"), "a viewer may ask for less");
+        let (_, asked) = rules.for_disc(true, Limits { max_height: 0, max_kbps: 9000 });
+        assert_eq!(asked.max_rate.as_deref(), Some("872k"), "but not for more");
         rules.video_args = vec!["-crf".into(), "18".into()];
-        assert_eq!(rules.for_disc(true, 0).1.video_args, ["-crf", "18", "-maxrate", "872k", "-bufsize", "1744k"]);
+        assert_eq!(
+            rules.for_disc(true, lines(0)).1.video_args,
+            ["-crf", "18", "-maxrate", "872k", "-bufsize", "1744k"]
+        );
     }
 
     /// A program that says it has two encoders, and starts nothing else: what the start-up tests of the graphics chip run.

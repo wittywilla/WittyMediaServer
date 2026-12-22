@@ -15,7 +15,7 @@ use witty_client_api::Validate;
 use witty_client_api::types::*;
 use witty_screens::{Action, Answer, Node};
 use wms_api::Problem;
-use wms_api::server::{AccountsApi, ItemsApi, NotificationsApi, P2pApi, SettingsApi};
+use wms_api::server::{AccountsApi, ItemsApi, MeApi, NotificationsApi, P2pApi, SettingsApi};
 use wms_words::{counted, isolate};
 
 use super::admin::{Form, answer_or_problem, body, done, id_of, noted, put, said};
@@ -42,25 +42,33 @@ fn adults_only() -> Problem {
     Problem::forbidden().detail("Only an adult's profile can do this.")
 }
 
-/// The parent who is at a child's device, from the form: by the PIN, or else by name and password.
-fn parent(form: &Form<'_>) -> Value {
-    let mut parent = Map::new();
+/// The parent who is at a child's device, from the form: by the PIN, or else by name and password. The rest of what
+/// is asked goes with it.
+fn from_a_parent(form: &Form<'_>, asked: Value) -> Value {
+    let mut asked = if let Value::Object(asked) = asked { asked } else { Map::new() };
     match form.typed("parentsPin") {
-        Some(pin) => _ = parent.insert("parentsPin".into(), pin.into()),
+        Some(pin) => _ = asked.insert("parentsPin".into(), pin.into()),
         None => {
-            put(&mut parent, "name", form.typed("parent"));
-            put(&mut parent, "password", form.typed("password"));
+            for name in ["name", "password", "code"] {
+                put(&mut asked, name, form.typed(name));
+            }
         }
     }
-    parent.into()
+    asked.into()
 }
 
-/// The part of a profile's limits that a parent sets on its own device.
-fn put_limits(l: &Limits, parent: Value) -> Value {
-    let mut asked = Map::from_iter([("parent".to_owned(), parent)]);
-    put(&mut asked, "ages", l.ages.as_ref().map(|v| json!(v)));
-    put(&mut asked, "kinds", l.kinds.as_ref().map(|v| json!(v)));
-    put(&mut asked, "time", l.time.as_ref().map(|v| json!(v)));
+/// The ages and the times a parent chose for a profile on its own device. What says nothing stays as it is.
+fn own_limits(form: &Form<'_>) -> Value {
+    let age = |chosen: String| if chosen == "none" { Some(-1) } else { chosen.parse::<i32>().ok() };
+    let mut limits = Limits::default();
+    time(&mut limits, form);
+    let mut asked = Map::from_iter([("time".to_owned(), json!(limits.time.unwrap_or_default()))]);
+    put(&mut asked, "maxAge", form.typed("age").and_then(age));
+    let mut kinds = Map::new();
+    for kind in ["film", "tv", "game", "music", "book"] {
+        put(&mut kinds, kind, form.typed(&format!("kind-{kind}")).and_then(age));
+    }
+    asked.insert("kinds".into(), kinds.into());
     asked.into()
 }
 
@@ -165,12 +173,10 @@ impl App {
                 Ok(done("Saved."))
             }
             "you.parent.time" => {
-                let asked: TimeAsked = body(json!({
-                    "minutes": form.int("minutes").unwrap_or(0),
-                    "parent": parent(&form),
-                }))?;
+                let asked = json!({"minutes": form.int("minutes").unwrap_or(0)});
+                let asked: ExtraTimeRequest = body(from_a_parent(&form, asked))?;
                 let minutes = asked.minutes;
-                self.ask_for_time(c, asked).await?;
+                self.ask_for_extra_time(c, asked).await?;
                 Ok(done(&counted(
                     "{count} more minute today.",
                     "{count} more minutes today.",
@@ -178,10 +184,7 @@ impl App {
                 )))
             }
             "you.parent.limits" => {
-                let mut l = self.get_limits(c.clone(), viewer.account.id.to_string()).await?.into_value();
-                see(&mut l, &form);
-                time(&mut l, &form);
-                let asked: OwnLimits = body(put_limits(&l, parent(&form)))?;
+                let asked: MyLimitsChange = body(from_a_parent(&form, own_limits(&form)))?;
                 self.change_my_limits(c, asked).await?;
                 Ok(done("Limits saved."))
             }

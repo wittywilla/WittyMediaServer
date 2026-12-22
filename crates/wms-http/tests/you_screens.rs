@@ -811,21 +811,22 @@ async fn a_parent_helps_on_the_childs_own_page() {
     let screen = "you/account";
     let (_, body) = page_on_tab(&server, &kid, screen, "parent").await;
     assert!(body.contains("you.parent.time") && body.contains("you.parent.limits"), "{body}");
-    let more = json!({"minutes": "30", "parentsPin": "1357", "parent": "", "password": ""});
+    let more = json!({"minutes": "30", "parentsPin": "1357", "name": "", "password": ""});
     let (status, answer) = command(&server, &kid, "you.parent.time", screen, None, more).await;
     assert!(answer["errors"]["parentsPin"].is_string(), "a wrong PIN is said at its field: {status} {answer}");
-    let more = json!({"minutes": "30", "parentsPin": "", "parent": "owner", "password": PASSWORD});
+    let more = json!({"minutes": "30", "parentsPin": "", "name": "owner", "password": PASSWORD});
     let (status, answer) = command(&server, &kid, "you.parent.time", screen, None, more).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(owner.get_screen_time(&id).await.unwrap().extra_seconds, 1800);
 
     page_on_tab(&server, &kid, screen, "parent").await;
-    let change =
-        json!({"age": "7", "unrated": false, "schoolDayMinutes": "90", "weekendMinutes": "0", "parentsPin": "2468"});
+    let change = json!({"age": "7", "kind-film": "same", "kind-tv": "none", "schoolDayMinutes": "90", "weekendMinutes": "0", "parentsPin": "2468"});
     let (status, answer) = command(&server, &kid, "you.parent.limits", screen, None, change).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     let now = owner.get_limits(&id).await.unwrap();
     assert_eq!(now.ages.unwrap().age, 7);
+    let kinds = now.kinds.unwrap();
+    assert!(kinds.film.is_none() && kinds.tv.is_some_and(|tv| tv.age == 21), "one kind has its own, the other follows");
     assert_eq!(now.time.unwrap().school_day_minutes, Some(90));
 
     // An adult without limits has nobody to ask. Everyone's own page ends with the server's version.

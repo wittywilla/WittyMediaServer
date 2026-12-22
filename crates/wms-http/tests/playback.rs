@@ -2086,6 +2086,49 @@ async fn an_accounts_own_limits_hold_only_that_account() {
     assert_eq!(post(&server, &path, theirs.expose(), &body).await.1["method"], "direct");
 }
 
+/// What a person chose for home and for away is what plays, unless the player's own menu says otherwise. Away from
+/// home, remote access's limits hold over both.
+#[tokio::test]
+async fn a_persons_own_streaming_choices_are_played() {
+    use witty_client_api::types::{StreamingChoice, StreamingChoiceMode, StreamingPrefs};
+    logged();
+    let Some(server) = Server::start_media_roomy().await else { return };
+    let owner = server.owner().await;
+    let token = server.token("owner").await;
+    let token = token.expose();
+    let folder = tempfile::tempdir().unwrap();
+    let film = noisy_film(&server, folder.path(), "640x360").await;
+    let device = web_device(&server, token).await;
+    let path = format!("/api/v2/items/{film}/playback");
+    let body = json!({ "device": device });
+    let choice = |lines| StreamingChoice {
+        mode: StreamingChoiceMode::Limits,
+        max_height: Some(lines),
+        max_kbps: None,
+        video_codec: None,
+        audio_kbps: None,
+        audio_channels: None,
+    };
+    let prefs = StreamingPrefs { home: Some(choice(240)), away: Some(choice(180)) };
+    owner.set_my_streaming(&prefs).await.unwrap();
+    let played = post(&server, &path, token, &body).await.1;
+    let command = command_of(&server, &played).await;
+    assert!(command.contains("min(ih,240)"), "{command}");
+
+    let menu = json!({ "device": device, "quality": "original" });
+    assert_eq!(post(&server, &path, token, &menu).await.1["method"], "direct", "the menu goes before the choice kept");
+    let menu = json!({ "device": device, "quality": "h144" });
+    let command = command_of(&server, &post(&server, &path, token, &menu).await.1).await;
+    assert!(command.contains("min(ih,144)"), "{command}");
+
+    let command = command_of(&server, &post_away(&server, &path, token, &body).await).await;
+    assert!(command.contains("min(ih,180)"), "{command}");
+    server.set_setting("remoteAccess", r#"{"maxHeight":160}"#).await;
+    let menu = json!({ "device": device, "quality": "original" });
+    let command = command_of(&server, &post_away(&server, &path, token, &menu).await).await;
+    assert!(command.contains("min(ih,160)"), "{command}");
+}
+
 /// The server's robust mode gives viewers away from home a ladder; at home, and where the device chose for itself, it
 /// changes nothing (SET-160).
 #[tokio::test]

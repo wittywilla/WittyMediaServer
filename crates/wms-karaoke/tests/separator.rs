@@ -11,7 +11,7 @@ mod common;
 
 use std::os::unix::fs::PermissionsExt;
 
-use common::{Rig, fake_separator, ffmpeg, rig, runs, script, seconds};
+use common::{Rig, fake_separator, ffmpeg, no_ffmpeg, rig, runs, script, seconds};
 use wms_karaoke::service::{LibraryStep, Mode};
 use wms_karaoke::{Ask, Error, Found, Origin, Search, Source};
 
@@ -23,6 +23,9 @@ async fn with_separator() -> Rig {
 
 #[tokio::test]
 async fn a_song_is_separated_after_the_quick_version() {
+    if no_ffmpeg().await {
+        return;
+    }
     let rig = with_separator().await;
     let song = rig.song(7, "Lantern.flac", 30);
     let asked = rig.karaoke.state(&song, ANYONE, Some(true)).await.unwrap();
@@ -51,6 +54,9 @@ async fn a_song_is_separated_after_the_quick_version() {
 
 #[tokio::test]
 async fn a_song_the_separator_cannot_do_says_why() {
+    if no_ffmpeg().await {
+        return;
+    }
     let rig = rig(|dir, c| {
         let s = script(dir, "no.sh", "echo 'out of memory for this one' >&2; exit 3\n");
         c.command = Some(format!("/bin/sh '{}' {{input}} {{output}}", s.display()));
@@ -70,6 +76,9 @@ async fn a_song_the_separator_cannot_do_says_why() {
 /// counted or removed.
 #[tokio::test]
 async fn the_cache_keeps_to_its_cap() {
+    if no_ffmpeg().await {
+        return;
+    }
     let rig = with_separator().await;
     let songs: Vec<_> = (1..=3).map(|i| rig.song(i, &format!("Song {i}.flac"), 2)).collect();
     for song in &songs {
@@ -116,6 +125,9 @@ async fn the_cache_keeps_to_its_cap() {
 
 #[tokio::test]
 async fn the_owners_stems_and_uploads_are_used() {
+    if no_ffmpeg().await {
+        return;
+    }
     let rig = rig(|_, _| {}).await;
     let song = rig.song(3, "Compass.flac", 2);
     ffmpeg(&["-f", "lavfi", "-i", "sine=duration=2"], &rig.path().join("Compass.no_vocals.flac"));
@@ -193,6 +205,9 @@ async fn the_owners_stems_and_uploads_are_used() {
 
 #[tokio::test]
 async fn the_library_is_done_only_while_idle() {
+    if no_ffmpeg().await {
+        return;
+    }
     let rig = with_separator().await;
     let songs: Vec<_> = (1..=2).map(|i| rig.song(i, &format!("Night {i}.flac"), 1)).collect();
     let step = async || rig.karaoke.library_step(songs.clone()).await.unwrap();

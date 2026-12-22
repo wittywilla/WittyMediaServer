@@ -7,7 +7,7 @@
 
 mod common;
 
-use common::{ffmpeg, rig, seconds};
+use common::{ffmpeg, no_ffmpeg, rig, seconds};
 use wms_karaoke::service::Mode;
 use wms_karaoke::{Ask, Song, Source};
 
@@ -30,6 +30,9 @@ fn level(path: &std::path::Path, hz: u32) -> f64 {
 
 #[tokio::test]
 async fn the_centre_goes_the_side_stays_and_the_length_is_the_songs() {
+    if no_ffmpeg().await {
+        return;
+    }
     let rig = rig(|_, _| {}).await;
     let song = rig.song(1, "Harbour Lights.flac", 4);
     let before = rig.karaoke.state(&song, ANYONE, None).await.unwrap();
@@ -58,6 +61,9 @@ async fn the_centre_goes_the_side_stays_and_the_length_is_the_songs() {
 
 #[tokio::test]
 async fn a_mono_song_and_a_broken_one_say_why() {
+    if no_ffmpeg().await {
+        return;
+    }
     let rig = rig(|_, _| {}).await;
     let mono = rig.path().join("One Channel.flac");
     ffmpeg(&["-f", "lavfi", "-i", "sine=duration=1", "-ac", "1"], &mono);
@@ -81,6 +87,9 @@ async fn a_mono_song_and_a_broken_one_say_why() {
 
 #[tokio::test]
 async fn who_may_start_it() {
+    if no_ffmpeg().await {
+        return;
+    }
     let rig = rig(|_, _| {}).await;
     let song = rig.song(1, "Tide Song.flac", 1);
     rig.set(|s| s.auto = Mode::Never);
@@ -98,6 +107,9 @@ async fn who_may_start_it() {
 
 #[tokio::test]
 async fn without_ffmpeg_or_a_separator_nothing_can_be_made() {
+    if no_ffmpeg().await {
+        return;
+    }
     let rig = rig(|_, c| c.tools = None).await;
     let song = rig.song(1, "Quiet.flac", 1);
     let got = rig.karaoke.state(&song, ANYONE, Some(true)).await.unwrap();

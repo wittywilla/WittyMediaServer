@@ -56,3 +56,9 @@
 .app[data-experience="stage"] .sdui.kind-home:not(.ff-tv) > h1.sdui-text.role-pageTitle:has(+ .hero.sdui-hero) { position: absolute; max-inline-size: calc(100vw - 2 * var(--gutter)); margin: 0; font-size: var(--role-heading-size); border-radius: var(--r-lg); }
 /* A phone: the spotlight's dots stand at its top, where the greeting now is: they move under it. */
 @media (max-width: 700px) { .app[data-experience="stage"] .sdui.kind-home:not(.ff-tv) > h1.sdui-text.role-pageTitle + .hero.sdui-hero .dots { inset-block-start: calc(var(--frame-top, 0px) + var(--sp-2) + 3.5rem); } }
+
+/* A notice above the spotlight (the legal notice, an update): the art and its wash run up under the menu, over where the
+   notice stands, so it was washed out with its buttons. It stands above the art on an opaque ground of the theme, with
+   the look's radius; the art starts under the menu as before. */
+.app[data-experience="stage"] .upd-banner { position: relative; z-index: 2; }
+.app[data-experience="stage"] .upd-banner .ui-notice.info { background: var(--bg-2); border-color: var(--border-strong); border-radius: var(--r-lg); color: var(--fg); box-shadow: var(--e-2); }

@@ -1667,6 +1667,45 @@ impl Modules {
         });
     }
 
+    /// Tells the administrators something about modules, once for each `about`.
+    async fn tell(&self, title: String, body: String, about: &str) {
+        let admins = match self.0.db.read(|c| Ok::<_, Error>(crate::administrators(c)?)).await {
+            Ok(admins) => admins,
+            Err(error) => {
+                tracing::warn!(target: "modules", %error, "administrators couldn't be told about modules");
+                return;
+            }
+        };
+        let mut note = wms_notify::Note::new(wms_notify::Kind::Modules, title);
+        note.body = body;
+        note.link = "/settings/modules".into();
+        if let Err(error) = self.0.notes.send(&admins, note, about).await {
+            tracing::warn!(target: "modules", %error, "administrators couldn't be told about modules");
+        }
+    }
+
+    /// Tells the administrators which modules have an update that waits for them, once for each set of versions.
+    async fn tell_of_updates(&self) -> Result<(), Error> {
+        let names = self.list().await?;
+        let mut waiting: Vec<(String, String)> = Vec::new();
+        for (id, m) in self.managed().await? {
+            let Some(to) = m.latest.filter(|_| !m.pinned) else { continue };
+            let Some(now) = names.iter().find(|n| n.id == id) else { continue };
+            waiting.push((format!("{} {to}", now.name), format!("{id}@{to}")));
+        }
+        waiting.sort();
+        let title = match waiting.as_slice() {
+            [] => return Ok(()),
+            [one] => format!("An update for a module: {}", one.0),
+            all => format!("Updates for {} modules", all.len()),
+        };
+        let body = waiting.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(", ");
+        let which = waiting.iter().map(|w| w.1.as_str()).collect::<Vec<_>>().join(",");
+        let which: String = <sha2::Sha256 as sha2::Digest>::digest(which).iter().map(|b| format!("{b:02x}")).collect();
+        self.tell(title, body, &format!("module-updates:{which}")).await;
+        Ok(())
+    }
+
     /// Puts the version before in place of one that keeps failing, when there is one, and remembers that it failed.
     async fn make_way(&self, id: &str, version: &str, why: &str) -> Result<(), Error> {
         let to = self.previous(id).await?;
@@ -1685,6 +1724,13 @@ impl Modules {
             Ok::<_, Error>(())
         });
         write.await?;
+        let name = self.get(id).await?.name;
+        let body = match &to {
+            Some(back) => format!("Version {version} kept failing here, so version {back} is back in its place."),
+            None => format!("Version {version} kept failing here, so it was stopped."),
+        };
+        let about = format!("module-failed:{id}@{version}:{}", Timestamp::now().as_second());
+        self.tell(format!("{name} stopped working"), body, &about).await;
         // With nothing to go back to it stays as it is: stopped, until someone turns it on again.
         let Some(to) = to else { return Ok(()) };
         self.run_version(id, &to, None).await?;
@@ -1763,6 +1809,9 @@ impl Modules {
                 note(tx, &m.id, "unsafe", Some(&m.version), &Actor::default(), Some(&e.reason))
             });
             write.await?;
+            let about = format!("module-unsafe:{}@{}", m.id, m.version);
+            let body = format!("Version {} was taken back as unsafe: {}", m.version, e.reason);
+            self.tell(format!("{} was turned off", m.name), body, &about).await;
         }
         Ok(())
     }
@@ -1979,7 +2028,7 @@ impl Modules {
         self.check().await?;
         self.bring_back().await?;
         self.update_all(true, &Actor::default(), &|_, _| {}).await?;
-        Ok(())
+        self.tell_of_updates().await
     }
 }
 

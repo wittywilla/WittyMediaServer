@@ -304,8 +304,11 @@ async fn start(
         Some(commands::Updating { updater, restarter }) => {
             // The setting is a flag the settings keep up to date: turning checks off needs no polling.
             let checks = tokio::spawn({
-                let (updater, core) = (updater.clone(), core.clone());
-                async move { updater.run(move || core.update_check_enabled()).await }
+                let (updater, core, db, notify) = (updater.clone(), core.clone(), db.clone(), notify.clone());
+                async move {
+                    let found = async |version: String| commands::areas::newer_version(&db, &notify, &version).await;
+                    updater.run(move || core.update_check_enabled(), found).await;
+                }
             });
             (Some(checks), Some(updater), restarter)
         }

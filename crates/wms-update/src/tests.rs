@@ -514,15 +514,24 @@ async fn the_check_sleeps_until_due_and_follows_the_setting() {
     let on = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let flag = on.clone();
     let runner = up.clone();
+    let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let told = heard.clone();
     let task = tokio::spawn(async move {
         runner
-            .run_every(Duration::from_millis(30), Duration::from_millis(80), Duration::ZERO, move || {
-                flag.load(Ordering::SeqCst)
-            })
+            .run_every(
+                Duration::from_millis(30),
+                Duration::from_millis(80),
+                Duration::ZERO,
+                move || flag.load(Ordering::SeqCst),
+                async |version| told.lock().expect("told").push(version),
+            )
             .await;
     });
     until("the first check", || fake.hits() >= 1).await;
     until("the second check", || fake.hits() >= 2).await;
+    assert!(heard.lock().expect("heard").is_empty(), "there is nothing newer");
+    set_feed(&feed, vec![publish(&fake, "0.9.1", NEW, &key())]);
+    until("the newer version", || heard.lock().expect("heard").first().is_some_and(|v| v == "0.9.1")).await;
     on.store(false, Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(100)).await;
     let seen = fake.hits();

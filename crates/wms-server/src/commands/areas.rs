@@ -25,6 +25,18 @@ pub async fn left_behind(db: &Db, p2p: &wms_p2p::Service, notify: &wms_notify::S
          connect from away and must be invited again: {waiting}."
     );
     note.link = "/page/admin%2Fconnect".into();
+    tell_administrators(db, notify, note, &format!("p2pkey:{made}")).await;
+}
+
+/// Tells the administrators, once for each version, that there is a newer server.
+pub async fn newer_version(db: &Db, notify: &wms_notify::Service, version: &str) {
+    let mut note = wms_notify::Note::new(wms_notify::Kind::Server, format!("WittyMediaServer {version} is out"));
+    note.body = format!("This server runs {}. The update page has what's new.", env!("CARGO_PKG_VERSION"));
+    note.link = "/page/admin%2Fupdate".into();
+    tell_administrators(db, notify, note, &format!("server:{version}")).await;
+}
+
+async fn tell_administrators(db: &Db, notify: &wms_notify::Service, note: wms_notify::Note, about: &str) {
     let sent = async {
         let admins = db
             .read(|c| {
@@ -33,10 +45,10 @@ pub async fn left_behind(db: &Db, p2p: &wms_p2p::Service, notify: &wms_notify::S
                 Ok::<_, wms_notify::Error>(ids)
             })
             .await?;
-        notify.notes().send(&admins, note, &format!("p2pkey:{made}")).await
+        notify.notes().send(&admins, note, about).await
     };
     if let Err(error) = sent.await {
-        tracing::warn!(target: "p2p", %error, "administrators couldn't be told that devices must be invited again");
+        tracing::warn!(%error, "administrators couldn't be told something about the server");
     }
 }
 
@@ -227,6 +239,13 @@ mod tests {
         assert_eq!(told.len(), 1, "{told:?}");
         assert_eq!((told[0].0, told[0].1.as_str()), (ann, "This server has a new connection ID"));
         assert!(told[0].2.ends_with("invited again: 1."), "{}", told[0].2);
+        // And of a new version, once.
+        for version in ["9.9.9", "9.9.9", "9.9.10"] {
+            newer_version(&db, &notify, version).await;
+        }
+        let titles: Vec<_> =
+            notify.notes().list(ann, 0, 10).await.unwrap().into_iter().map(|n| n.title).take(2).collect();
+        assert_eq!(titles, ["WittyMediaServer 9.9.10 is out", "WittyMediaServer 9.9.9 is out"]);
     }
 
     /// Remote access named when the server starts is on whatever Settings says, however it was named.

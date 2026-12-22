@@ -29,7 +29,9 @@ mod said;
 mod scan;
 mod scan_files;
 mod stores;
+mod setup_steps;
 mod transcode;
+mod ui;
 mod uploads;
 mod views;
 
@@ -54,7 +56,10 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, RwLock},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError, RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 use tokio::task::JoinHandle;
@@ -73,9 +78,12 @@ use wms_db::Db;
 pub use data::{MOST_BYTES, MOST_KEY, MOST_KEYS, MOST_VALUE};
 pub use scan::{Claims as ScanClaims, ScannedBy, Unidentified};
 pub use scan_files::Folders;
+pub use setup_steps::DeclaredStep;
 pub use transcode::{DISC_PLAYBACK, Found, Library, PLAYLIST, Place, Served, Transcoding, Watcher};
+pub use ui::{Asker, Brought, Found as SourceFound};
 pub use uploads::{UploadMeta, UploadReader};
 pub use witty_api::Problem as ModuleProblem;
+pub use witty_api::module::CommandRequest as ModuleCommand;
 pub use witty_api::module::{CheckResult, Identified, Identify, JobResult, JobRunWhy, Person};
 pub use witty_hostkit::process::State;
 
@@ -246,6 +254,8 @@ pub(crate) struct Inner {
     /// The Host API's socket.
     host: String,
     running: RwLock<BTreeMap<String, Arc<Running>>>,
+    /// Goes up whenever a module starts or stops.
+    generation: AtomicU64,
     serving: std::sync::Mutex<Option<JoinHandle<()>>>,
     /// The folder the sockets are in, which goes with the modules.
     run: tempfile::TempDir,
@@ -453,6 +463,7 @@ impl Modules {
             signer: signer.clone(),
             host: host.clone(),
             running: RwLock::default(),
+            generation: AtomicU64::new(1),
             serving: std::sync::Mutex::default(),
             run,
             eager: command.is_some(),
@@ -754,6 +765,7 @@ impl Modules {
         };
         now.delivering = now.outboxes.iter().map(deliver).collect();
         self.0.running.write().unwrap_or_else(PoisonError::into_inner).insert(row.id.clone(), Arc::new(now));
+        self.0.generation.fetch_add(1, Ordering::AcqRel);
         self.0.say(Changed::Module(row.id.clone()));
         self.0.turned.send_replace(());
     }
@@ -953,6 +965,7 @@ impl Inner {
 
     /// Stops a module that is going: its processes, and its transcode sessions.
     async fn halt(&self, id: &str, r: &Running) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
         r.stop().await;
         self.end_transcodes(id).await;
         self.forget_discs();

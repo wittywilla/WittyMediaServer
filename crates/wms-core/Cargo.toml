@@ -32,6 +32,7 @@ wms-db.workspace = true
 wms-instance.workspace = true
 wms-settings.workspace = true
 wms-words.workspace = true
+wms-update.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

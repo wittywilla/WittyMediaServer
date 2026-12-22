@@ -31,6 +31,7 @@ witty-doc.workspace = true
 witty-hostkit.workspace = true
 witty-manifest.workspace = true
 witty-schemas.workspace = true
+witty-screens.workspace = true
 wms-db.workspace = true
 wms-net.workspace = true
 wms-guard.workspace = true

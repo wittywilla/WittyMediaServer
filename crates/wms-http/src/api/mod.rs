@@ -44,6 +44,7 @@ mod lyrics;
 mod me;
 mod meta;
 mod metafolder;
+pub(crate) mod module_pages;
 mod modules;
 mod music;
 mod name;
@@ -64,6 +65,7 @@ mod scan;
 mod screens;
 mod server;
 mod settings;
+mod setup;
 mod share;
 mod shows;
 mod store;
@@ -78,6 +80,8 @@ mod uploads;
 mod views;
 mod wittyinfo;
 mod you;
+
+pub(crate) use setup::site;
 
 /// An error from the rules, as the contract says it.
 pub(crate) fn problem(error: core::Error) -> Problem {

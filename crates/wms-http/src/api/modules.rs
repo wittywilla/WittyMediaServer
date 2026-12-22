@@ -99,7 +99,7 @@ impl ModulesApi for App {
 }
 
 impl App {
-    pub(super) fn running_modules(&self) -> Result<&modules::Modules, Problem> {
+    pub(crate) fn running_modules(&self) -> Result<&modules::Modules, Problem> {
         self.modules.as_ref().ok_or_else(|| {
             Problem::new(StatusCode::SERVICE_UNAVAILABLE, "modules_off", "Modules aren't running on this server")
         })
@@ -263,7 +263,7 @@ pub(super) fn module(m: modules::Installed) -> Module {
     }
 }
 
-pub(super) fn trouble(e: modules::Error) -> Problem {
+pub(crate) fn trouble(e: modules::Error) -> Problem {
     // What happened, and what to do about it.
     let told = e.told();
     match e {

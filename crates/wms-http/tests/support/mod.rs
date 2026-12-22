@@ -236,6 +236,11 @@ impl Server {
         Server::start_opts(Opts { sources, titles: Some(titles), ..Opts::default() }).await
     }
 
+    /// With every module's process running this program, in place of its package's.
+    pub async fn start_with_module_program(program: Vec<String>) -> Server {
+        Server::start_opts(Opts { module_command: Some(program), ..Opts::default() }).await
+    }
+
     /// With an updater, so the update operations work.
     pub async fn start_updating(updater: wms_update::Updater) -> Server {
         Server::start_opts(Opts { updater: Some(updater), ..Opts::default() }).await
@@ -558,6 +563,7 @@ impl Server {
             password: PASSWORD.into_secret(),
             device: "test".into(),
             setup_code: None,
+            acknowledged_legal: None,
         };
         let made = self.client().create_first_account(&first).await.unwrap();
         self.client().with_token(made.token)

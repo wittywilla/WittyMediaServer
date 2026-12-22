@@ -217,6 +217,8 @@ pub struct Caller {
     languages: Option<String>,
     /// Whether the request came over the encrypted port.
     secure: bool,
+    /// The server's address as the request named it, such as `http://media-box.lan:9797`.
+    site: Option<String>,
 }
 
 impl Caller {
@@ -381,7 +383,9 @@ impl App {
 
     /// Serves these pages and this menu, with the data sources the areas registered, in place of the bare ones.
     pub fn screens(self, screens: wms_screens::Screens) -> App {
-        App { screens, ..self }
+        let app = App { screens, ..self };
+        app.bring_module_pages();
+        app
     }
 
     /// Serves the installed modules: their routes, and installing and turning them on. Libraries of a kind a module
@@ -397,7 +401,16 @@ impl App {
             });
         });
         self.scan.give_modules(modules.clone());
-        App { modules: Some(modules), ..self }
+        let app = App { modules: Some(modules), ..self };
+        app.bring_module_pages();
+        app
+    }
+
+    /// Lets the installed modules bring their pages, once there are both.
+    fn bring_module_pages(&self) {
+        if let Some(m) = &self.modules {
+            self.screens.set_modules(std::sync::Arc::new(api::module_pages::ModulePages(m.clone(), self.core.clone())));
+        }
     }
 
     /// Looks for FFmpeg there, instead of beside the server and on the `PATH`.
@@ -721,6 +734,7 @@ impl Host for App {
         let range = header("range").filter(|_| !request.headers.contains_key(http::header::IF_RANGE));
         let (agent, languages) = (header("user-agent"), header("accept-language"));
         let home_host = if origin.home && !origin.here { header("host") } else { None };
+        let site = api::site(&request.headers, secure);
         Ok(Caller {
             viewer,
             origin,
@@ -734,6 +748,7 @@ impl Host for App {
             agent,
             languages,
             secure,
+            site,
         })
     }
 }

@@ -120,9 +120,9 @@ impl Screens {
         if head.is_none() && stock.is_none() {
             return Err(Error::NotFound);
         }
+        let ui = self.ui().await?;
         let known = self.published_ids(viewer).await?;
-        let issues =
-            |doc: Option<&Value>| doc.map(|d| examine(page, d.clone(), &known, &self.0.declared).1).unwrap_or_default();
+        let issues = |doc: Option<&Value>| doc.map(|d| examine(page, d.clone(), &known, &ui.set).1).unwrap_or_default();
         let (issues, draft_issues) = (issues(published.as_ref().or(stock.as_ref())), issues(draft.as_ref()));
         Ok(Stored { head, published, draft, stock, revision, issues, draft_issues })
     }
@@ -140,13 +140,14 @@ impl Screens {
         if pages.len() > MOST_IMPORTED {
             return Err(Error::Invalid(vec![("/pages".into(), format!("has at most {MOST_IMPORTED} pages"))]));
         }
+        let ui = self.ui().await?;
         let mut known = self.published_ids(viewer).await?;
         known.extend(pages.iter().map(id_of));
         let mut found = Vec::new();
         let menu = menu.map(|m| (MENU_PAGE.to_owned(), "/menu".to_owned(), m));
         let pages = pages.into_iter().enumerate().map(|(i, p)| (id_of(&p), format!("/pages/{i}"), p));
         for (id, at, document) in pages.chain(menu) {
-            let issues = examine(&id, Value::Object(document), &known, &self.0.declared).1;
+            let issues = examine(&id, Value::Object(document), &known, &ui.set).1;
             found.extend(issues.into_iter().map(|i| ws::Issue { path: format!("{at}{}", i.path), ..i }));
         }
         Ok(found)
@@ -175,8 +176,9 @@ impl Screens {
         publish: bool,
         from: Option<String>,
     ) -> Result<i64, Error> {
+        let ui = self.ui().await?;
         let known = self.published_ids(viewer).await?;
-        let page = checked(page, Value::Object(document), "/document", &known, &self.0.declared)?;
+        let page = checked(page, Value::Object(document), "/document", &known, &ui.set)?;
         Ok(self.0.core.save_page(viewer, page, note, publish, from).await?)
     }
 
@@ -236,6 +238,7 @@ impl Screens {
             return Err(Error::Invalid(vec![("/pages".into(), format!("has at most {MOST_IMPORTED} pages"))]));
         }
         // The menu may name a page that comes with it.
+        let ui = self.ui().await?;
         let mut known = self.published_ids(viewer).await?;
         known.extend(pages.iter().map(id_of));
         let mut kept: Vec<PageToSave> = Vec::new();
@@ -247,7 +250,7 @@ impl Screens {
                 wrong.push((format!("{at}/id"), "is there twice".into()));
                 continue;
             }
-            match checked(&id, Value::Object(document), &at, &known, &self.0.declared) {
+            match checked(&id, Value::Object(document), &at, &known, &ui.set) {
                 Ok(page) => kept.push(page),
                 Err(Error::Invalid(w)) => wrong.extend(w),
                 Err(e) => return Err(e),

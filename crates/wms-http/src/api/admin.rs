@@ -177,6 +177,7 @@ impl App {
             agent: None,
             languages: None,
             secure: false,
+            site: None,
         }
     }
 

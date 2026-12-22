@@ -12,7 +12,7 @@ use wms_core::Library;
 use wms_words::{Words, isolate};
 
 use crate::{
-    Ask, Source, Titles,
+    Ask, Modules, Source, Titles,
     ask::library_kind,
     words::{facet_texts, item_texts},
 };
@@ -23,6 +23,7 @@ pub(crate) struct Bridge<'a> {
     pub words: &'a Words,
     pub ask: &'a Ask,
     pub sources: &'a HashMap<&'static str, Arc<dyn Source>>,
+    pub modules: Option<&'a dyn Modules>,
     pub titles: Option<&'a dyn Titles>,
     pub libraries: &'a [Library],
 }
@@ -35,7 +36,12 @@ fn not_served(what: &str) -> ws::SourceError {
 impl ws::Resolver for Bridge<'_> {
     fn items(&self, req: &ws::SourceRequest) -> Result<ws::SourceResult, ws::SourceError> {
         let kind = req.source.get("type").and_then(serde_json::Value::as_str).unwrap_or_default();
-        let source = self.sources.get(kind).ok_or_else(|| not_served(kind))?;
+        let Some(source) = self.sources.get(kind) else {
+            // `<module>.<name>` is a module's; the server's own areas registered theirs.
+            let (module, name) = kind.split_once('.').ok_or_else(|| not_served(kind))?;
+            let modules = self.modules.ok_or_else(|| not_served(kind))?;
+            return self.handle.block_on(modules.items(self.ask, module, name, req.clone()));
+        };
         let mut found = self.handle.block_on(source.items(self.ask, req.clone()))?;
         for it in &mut found.items {
             item_texts(it, source.own_words(), &mut |s| self.words.put(s));

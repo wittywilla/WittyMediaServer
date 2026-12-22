@@ -230,7 +230,11 @@ impl AccountsApi for App {
         let code = (!self.sets_up_freely(&caller)).then_some(code.as_str());
         let password = text(body.password);
         let made = self.core.create_first_account(&body.name, password, body.device, code, caller.origin);
-        Ok(signed_in(made.await.map_err(problem)?).into())
+        let made = made.await.map_err(problem)?;
+        if body.acknowledged_legal == Some(true) {
+            self.core.acknowledge_notice().await.map_err(problem)?;
+        }
+        Ok(signed_in(made).into())
     }
 
     async fn list_sessions(&self, caller: Caller) -> Outcome<SessionList> {

@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! Installed modules on the server's pages: what they bring, their data sources, their commands, their settings and
+//! their setup steps.
+
+use std::collections::BTreeMap;
+
+use http::StatusCode;
+use serde_json::{Map, Value, json};
+use witty_client_api::types::CommandRequest;
+use wms_api::Problem;
+use wms_core::{Core, StepOutcome, Viewer};
+use wms_modules::{Asker, ModuleCommand, Modules};
+use wms_screens::{Ask, BoxFuture, Brought, Item, SetupStep, SourceError, SourceRequest, SourceResult};
+
+use crate::{
+    App, Caller,
+    api::{
+        modules::{person, said, trouble},
+        problem,
+    },
+};
+
+/// The modules, as the pages see them.
+pub(crate) struct ModulePages(pub Modules, pub Core);
+
+fn asker(viewer: &Viewer, locale: &str) -> Asker {
+    Asker { person: person(viewer), session: viewer.session, locale: locale.into() }
+}
+
+impl wms_screens::Modules for ModulePages {
+    fn generation(&self) -> u64 {
+        self.0.generation()
+    }
+
+    fn brought(&self) -> Vec<Brought> {
+        let one = |b: wms_modules::Brought| Brought { module: b.module, screens: b.screens, views: b.views };
+        self.0.brought().into_iter().map(one).collect()
+    }
+
+    fn items<'a>(
+        &'a self,
+        ask: &'a Ask,
+        module: &'a str,
+        name: &'a str,
+        req: SourceRequest,
+    ) -> BoxFuture<'a, Result<SourceResult, SourceError>> {
+        Box::pin(async move {
+            // What the page's source asks for, and the filters it follows. Its own values come first.
+            let filters = req.filter.into_iter().map(|(k, v)| (k, Value::String(v)));
+            let own = req.source.into_iter().filter(|(k, _)| k != "type" && k != "filterable");
+            let params: BTreeMap<String, Value> = filters.chain(own).collect();
+            let who = asker(&ask.viewer, &ask.locale);
+            let found = self.0.source(module, name, &who, params, (req.offset, req.limit)).await;
+            let found = found.map_err(|p| {
+                tracing::warn!(module, source = name, error = %p, "a module's data source failed");
+                SourceError::Failed(if p.detail.is_empty() { p.title } else { p.detail })
+            })?;
+            let items = found.items.into_iter().map(serde_json::from_value::<Item>).collect::<Result<_, _>>();
+            let items = items.map_err(|error| {
+                tracing::warn!(module, source = name, %error, "a module's data source gave what isn't an item");
+                SourceError::Failed(format!("{module} answered what can't be shown."))
+            })?;
+            let total = found.total.and_then(|t| usize::try_from(t).ok()).unwrap_or(0);
+            let options = found.options.into_iter().collect();
+            Ok(SourceResult { items, more: found.more, total, options, ..SourceResult::default() })
+        })
+    }
+
+    fn setup_steps(&self) -> BoxFuture<'_, Vec<SetupStep>> {
+        Box::pin(async move {
+            let mut steps = self.0.setup_steps().await.unwrap_or_else(|error| {
+                tracing::error!(%error, "the modules' setup steps can't be read");
+                Vec::new()
+            });
+            steps.retain(|s| s.on && !s.page.is_empty());
+            if steps.is_empty() {
+                return Vec::new();
+            }
+            let decided = self.1.module_steps().await.unwrap_or_else(|error| {
+                tracing::error!(%error, "what became of the modules' setup steps can't be read");
+                BTreeMap::new()
+            });
+            let waiting = |s: &wms_modules::DeclaredStep| {
+                decided.get(&(s.module.clone(), s.step.clone())).is_none_or(|(_, version)| *version < s.version)
+            };
+            let one = |s: wms_modules::DeclaredStep| SetupStep {
+                module: s.module,
+                name: s.module_name,
+                id: s.step,
+                label: s.label,
+                page: s.page,
+            };
+            steps.into_iter().filter(waiting).map(one).collect()
+        })
+    }
+}
+
+/// A text a command has to be given.
+fn needed<'a>(params: &'a Map<String, Value>, name: &str) -> Result<&'a str, Problem> {
+    params.get(name).and_then(Value::as_str).filter(|v| !v.is_empty()).ok_or_else(|| {
+        Problem::new(StatusCode::BAD_REQUEST, "invalid", "That command isn't complete")
+            .detail(format!("It has to say params.{name}."))
+    })
+}
+
+impl App {
+    fn installed(&self) -> Result<&Modules, Problem> {
+        self.modules.as_ref().ok_or_else(Problem::not_found)
+    }
+
+    /// Passes a module's command to it, for whoever pressed the button.
+    pub(crate) async fn module_command(
+        &self,
+        caller: &Caller,
+        module: &str,
+        op: &str,
+        body: CommandRequest,
+    ) -> Result<Value, Problem> {
+        let viewer = caller.viewer()?;
+        if !self.screens.module_command(op).await.map_err(|e| Problem::internal(&e))? {
+            return Err(Problem::not_found().detail("There's no such command."));
+        }
+        let name = op.split_once(':').map_or(op, |(_, name)| name);
+        let CommandRequest { screen, section, item, params } = body;
+        let body = ModuleCommand { screen, section, item, params: params.unwrap_or_default().into_iter().collect() };
+        let answer = self.installed()?.command(module, name, &asker(viewer, ""), &body).await.map_err(said)?;
+        serde_json::to_value(answer).map_err(|e| Problem::internal(&e))
+    }
+
+    /// The module a command of the server's is about. A page of a module's speaks for that module alone.
+    async fn about<'a>(&self, body: &CommandRequest, params: &'a Map<String, Value>) -> Result<&'a str, Problem> {
+        let module = needed(params, "module")?;
+        let of = self.screens.page_module(&body.screen).await.map_err(|e| Problem::internal(&e))?;
+        if of.is_some_and(|m| m != module) {
+            return Err(Problem::forbidden().detail("A module's page can only do this for its own module."));
+        }
+        Ok(module)
+    }
+
+    /// Whether a command of the server's is for a module: it names one, or it comes from a module's page.
+    pub(crate) async fn for_a_module(&self, body: &CommandRequest) -> Result<bool, Problem> {
+        let named = body.params.as_ref().and_then(|p| p.get("module")).is_some_and(|m| !m.is_null());
+        Ok(named || self.screens.page_module(&body.screen).await.map_err(|e| Problem::internal(&e))?.is_some())
+    }
+
+    /// `setup.done` and `setup.skip`: an administrator finished a module's setup step, or put it off.
+    pub(crate) async fn end_setup_step(
+        &self,
+        caller: &Caller,
+        body: &CommandRequest,
+        skipped: bool,
+    ) -> Result<Value, Problem> {
+        if !caller.viewer()?.is_admin() {
+            return Err(Problem::forbidden());
+        }
+        let params = body.params.clone().unwrap_or_default();
+        let (module, step) = (self.about(body, &params).await?, needed(&params, "step")?);
+        let steps = self.installed()?.setup_steps().await.map_err(trouble)?;
+        let found =
+            steps.into_iter().find(|s| s.on && s.module == module && s.step == step).ok_or_else(Problem::not_found)?;
+        let outcome = if skipped { StepOutcome::Later } else { StepOutcome::Done };
+        self.core.set_module_step(module, step, found.version, outcome).await.map_err(problem)?;
+        let later = found.later;
+        let who = caller.viewer()?.account.id;
+        tracing::info!(module, step, skipped, account = who, "a module's setup step is over");
+        Ok(match (skipped, later.is_empty()) {
+            (false, _) => json!({"go": "/"}),
+            (true, true) => json!({"refresh": true}),
+            (true, false) => json!({"refresh": true, "message": later}),
+        })
+    }
+
+    /// `settings.save`: values of a module's settings, the server's (administrators) or the person's own.
+    pub(crate) async fn save_module_settings(&self, caller: &Caller, body: &CommandRequest) -> Result<Value, Problem> {
+        let viewer = caller.viewer()?;
+        let params = body.params.clone().unwrap_or_default();
+        let module = self.about(body, &params).await?;
+        let scope = needed(&params, "scope")?;
+        let values: BTreeMap<String, Value> = match params.get("values") {
+            Some(Value::Object(v)) if !v.is_empty() => v.clone().into_iter().collect(),
+            _ => {
+                return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That command isn't complete")
+                    .detail("It has to say params.values, by name."));
+            }
+        };
+        let names: Vec<String> = values.keys().cloned().collect();
+        let modules = self.installed()?;
+        if !modules.get(module).await.map_err(trouble)?.enabled {
+            return Err(Problem::not_found());
+        }
+        let saved = match scope {
+            "server" if !viewer.is_admin() => return Err(Problem::forbidden()),
+            "server" => modules.set_settings(module, values).await,
+            "profile" => modules.set_person_settings(module, viewer.account.id, values).await,
+            _ => {
+                return Err(Problem::new(StatusCode::BAD_REQUEST, "invalid", "That command isn't right")
+                    .detail("params.scope is server or profile."));
+            }
+        };
+        match saved {
+            Ok(()) => Ok(json!({"refresh": true})),
+            // A value the module's schema refuses is told at its field, and the form stays open.
+            Err(wms_modules::Error::Invalid(why)) => match field(&why, &names) {
+                Some((name, said)) => Ok(json!({"errors": {name: said}})),
+                None => Err(trouble(wms_modules::Error::Invalid(why))),
+            },
+            Err(e) => Err(trouble(e)),
+        }
+    }
+}
+
+/// The setting a refusal is about, when it starts with its JSON Pointer (`/port: …`), and what is wrong with it.
+fn field<'a>(why: &'a str, names: &[String]) -> Option<(String, &'a str)> {
+    let (at, said) = why.strip_prefix('/')?.split_once(": ")?;
+    let name = at.split('/').next()?.replace("~1", "/").replace("~0", "~");
+    names.contains(&name).then_some((name, said))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::field;
+
+    #[test]
+    fn a_refused_value_is_told_at_its_field() {
+        let names = ["port".to_owned(), "list".to_owned()];
+        assert_eq!(field("/port: is too big", &names), Some(("port".into(), "is too big")));
+        assert_eq!(field("/list/2: isn't a text", &names), Some(("list".into(), "isn't a text")));
+        assert_eq!(field("/other: is too big", &names), None);
+        assert_eq!(field("port isn't one of the module's settings", &names), None);
+    }
+}

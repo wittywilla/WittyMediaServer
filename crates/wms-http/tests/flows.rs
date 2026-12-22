@@ -38,7 +38,13 @@ async fn add(owner: &Client<Wire>, name: &str, role: Role) -> Account {
 
 fn first(code: Option<&str>) -> FirstAccount {
     let setup_code = code.map(Into::into);
-    FirstAccount { name: "Ada".into(), password: PASSWORD.into_secret(), device: "test".into(), setup_code }
+    FirstAccount {
+        name: "Ada".into(),
+        password: PASSWORD.into_secret(),
+        device: "test".into(),
+        setup_code,
+        acknowledged_legal: None,
+    }
 }
 
 #[tokio::test]

@@ -30,6 +30,7 @@ mod titles;
 mod trust;
 mod uploads;
 mod words;
+mod watching;
 
 use std::{
     net::{IpAddr, SocketAddr},
@@ -171,6 +172,8 @@ impl std::fmt::Debug for ManagerNet {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("ManagerNet")
     }
+    /// The libraries' figures for the statistics, by account: adding them up reads every title.
+    figures: Arc<std::sync::Mutex<api::KeptFigures>>,
 }
 
 /// What a handler is told about the caller.
@@ -275,6 +278,7 @@ impl App {
             metadata: None,
             shares: None,
             shared_streams: Arc::default(),
+            figures: Arc::default(),
         }
     }
 
@@ -538,8 +542,19 @@ impl App {
         self
     }
 
+    /// Writes down how much was streamed, before the server stops.
+    pub async fn save_statistics(&self) {
+        self.playbacks.watching.save().await;
+        if let Some(diag) = &self.diag {
+            diag.save_stats().await;
+        }
+    }
+
     /// Everything the server answers.
     pub fn router(self) -> Router {
+        if let Some(diag) = &self.diag {
+            self.playbacks.watching.tell(diag);
+        }
         // Routes the contract can't describe: a package as the body, a module's own routes (api/client/modules.yaml), the
         // streams modules start, the reach check, and the uploads (a backup's, and a page's upload action's).
         let (install, route) = (self.clone(), self.clone());

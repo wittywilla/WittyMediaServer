@@ -7583,6 +7583,15 @@ pub struct MetricsNow {
     /// `process`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub process: Option<ProcessNow>,
+    /// `modules`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modules: Option<Vec<ModuleNow>>,
+    /// Who is watching or listening to what. Without the whole machine only the account's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streams: Option<Vec<StreamNow>>,
+    /// `transcodes`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcodes: Option<TranscodesNow>,
 }
 
 impl Validate for MetricsNow {
@@ -7631,6 +7640,158 @@ impl Validate for MetricsNow {
         if let Some(v) = &self.process {
             v.validate(&format!("{at}/process"))?;
         }
+        if let Some(v) = &self.modules {
+            {
+                let at = &format!("{at}/modules");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.streams {
+            {
+                let at = &format!("{at}/streams");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.transcodes {
+            v.validate(&format!("{at}/transcodes"))?;
+        }
+        Ok(())
+    }
+}
+
+/// An installed module and how it stands.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModuleNow {
+    /// `id`
+    pub id: String,
+    /// `name`
+    pub name: String,
+    /// `version`
+    pub version: String,
+    /// `enabled`
+    pub enabled: bool,
+    /// What is wrong with it, in words to show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trouble: Option<String>,
+}
+
+impl Validate for ModuleNow {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How busy the converting is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscodesNow {
+    /// `active`
+    pub active: i32,
+    /// How many the server runs at once.
+    pub max: i32,
+}
+
+impl Validate for TranscodesNow {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How a stream is sent: as the file is, in another container, converted, or as it is broadcast.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum StreamMethod {
+    /// `direct`
+    #[serde(rename = "direct")]
+    Direct,
+    /// `remux`
+    #[serde(rename = "remux")]
+    Remux,
+    /// `transcode`
+    #[serde(rename = "transcode")]
+    Transcode,
+    /// `live`
+    #[serde(rename = "live")]
+    Live,
+    /// A value from a newer server.
+    #[serde(other, rename = "unknown")]
+    Unknown,
+}
+
+impl StreamMethod {
+    /// The word on the wire.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Remux => "remux",
+            Self::Transcode => "transcode",
+            Self::Live => "live",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+impl Validate for StreamMethod {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        match self {
+            Self::Unknown => Err(Invalid::new(at, "must be one of direct, remux, transcode, live")),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Someone playing something. The file's place on the server is never told.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StreamNow {
+    /// Its name in the statistics. It is not the playback's id.
+    pub id: String,
+    /// `accountId`
+    #[serde(rename = "accountId")]
+    pub account_id: String,
+    /// `account`
+    pub account: String,
+    /// `device`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// Whether the device is on the home network.
+    pub home: bool,
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// `title`
+    pub title: String,
+    /// `method`
+    pub method: StreamMethod,
+    /// Why it isn't sent as it is: the codes of the playback's reasons.
+    pub reasons: Vec<String>,
+    /// `width`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    /// `height`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
+    /// What the file needs, on average.
+    #[serde(rename = "fileKbps")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_kbps: Option<i64>,
+    /// What is going out now.
+    #[serde(rename = "sendingKbps")]
+    pub sending_kbps: i64,
+    /// What was sent so far.
+    pub bytes: i64,
+    /// `startedAt`
+    #[serde(rename = "startedAt")]
+    pub started_at: i64,
+}
+
+impl Validate for StreamNow {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.method;
+        v.validate(&format!("{at}/method"))?;
+
         Ok(())
     }
 }
@@ -7644,9 +7805,156 @@ pub struct ReportLibrary {
     pub name: String,
     /// `kind`
     pub kind: String,
+    /// Titles with a file, of what this account may see.
+    pub items: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// Titles whose file is gone.
+    pub missing: i64,
+    /// `lastScanAt`
+    #[serde(rename = "lastScanAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_scan_at: Option<i64>,
 }
 
 impl Validate for ReportLibrary {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How many of something, and how big they are together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportAmount {
+    /// `name`
+    pub name: String,
+    /// `items`
+    pub items: i64,
+    /// `bytes`
+    pub bytes: i64,
+}
+
+impl Validate for ReportAmount {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// A title that is there more than once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportDuplicate {
+    /// `title`
+    pub title: String,
+    /// `year`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<i32>,
+    /// `copies`
+    pub copies: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// `wastedBytes`
+    #[serde(rename = "wastedBytes")]
+    pub wasted_bytes: i64,
+}
+
+impl Validate for ReportDuplicate {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// Films and videos that are there more than once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportDuplicates {
+    /// `groups`
+    pub groups: i64,
+    /// What would be left over if only the largest of each stayed.
+    #[serde(rename = "wastedBytes")]
+    pub wasted_bytes: i64,
+    /// The ones that waste the most, up to fifty.
+    pub top: Vec<ReportDuplicate>,
+}
+
+impl Validate for ReportDuplicates {
+    fn validate(&self, at: &str) -> Result<(), Invalid> {
+        let v = &self.top;
+        {
+            let at = &format!("{at}/top");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// A rough idea of what converting videos in older formats could save.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportSavings {
+    /// `items`
+    pub items: i64,
+    /// `bytes`
+    pub bytes: i64,
+    /// An estimate, and a screen should say so.
+    #[serde(rename = "estimatedBytes")]
+    pub estimated_bytes: i64,
+}
+
+impl Validate for ReportSavings {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// One title and how long it has been played.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportWatched {
+    /// `itemId`
+    #[serde(rename = "itemId")]
+    pub item_id: String,
+    /// `title`
+    pub title: String,
+    /// `seconds`
+    pub seconds: i64,
+    /// `people`
+    pub people: i64,
+}
+
+impl Validate for ReportWatched {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// How much one account was sent over the last thirty days.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportSent {
+    /// `accountId`
+    #[serde(rename = "accountId")]
+    pub account_id: String,
+    /// `account`
+    pub account: String,
+    /// `bytes`
+    pub bytes: i64,
+}
+
+impl Validate for ReportSent {
+    fn validate(&self, _at: &str) -> Result<(), Invalid> {
+        Ok(())
+    }
+}
+
+/// The most streams there have been at once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportPeak {
+    /// `streams`
+    pub streams: i32,
+    /// `at`
+    pub at: i64,
+}
+
+impl Validate for ReportPeak {
     fn validate(&self, _at: &str) -> Result<(), Invalid> {
         Ok(())
     }
@@ -7705,7 +8013,7 @@ impl Validate for ReportLogHour {
     }
 }
 
-/// The libraries and the server's upkeep.
+/// What there is, what was watched and the server's upkeep. Everything counts only what this account may see, and without the whole machine the most watched titles are the account's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MetricsReport {
     /// `generatedAt`
@@ -7713,6 +8021,27 @@ pub struct MetricsReport {
     pub generated_at: i64,
     /// `libraries`
     pub libraries: Vec<ReportLibrary>,
+    /// By kind of title, largest first.
+    pub kinds: Vec<ReportAmount>,
+    /// Videos by codec, largest first.
+    pub codecs: Vec<ReportAmount>,
+    /// Videos by picture size, largest first.
+    pub resolutions: Vec<ReportAmount>,
+    /// `mostWatched`
+    #[serde(rename = "mostWatched")]
+    pub most_watched: Vec<ReportWatched>,
+    /// `duplicates`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicates: Option<ReportDuplicates>,
+    /// `savings`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub savings: Option<ReportSavings>,
+    /// `sent`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<Vec<ReportSent>>,
+    /// `peak`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak: Option<ReportPeak>,
     /// `database`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<ReportDatabase>,
@@ -7734,6 +8063,55 @@ impl Validate for MetricsReport {
             }
         }
 
+        let v = &self.kinds;
+        {
+            let at = &format!("{at}/kinds");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.codecs;
+        {
+            let at = &format!("{at}/codecs");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.resolutions;
+        {
+            let at = &format!("{at}/resolutions");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        let v = &self.most_watched;
+        {
+            let at = &format!("{at}/mostWatched");
+            for (i, v) in v.iter().enumerate() {
+                v.validate(&format!("{at}/{i}"))?;
+            }
+        }
+
+        if let Some(v) = &self.duplicates {
+            v.validate(&format!("{at}/duplicates"))?;
+        }
+        if let Some(v) = &self.savings {
+            v.validate(&format!("{at}/savings"))?;
+        }
+        if let Some(v) = &self.sent {
+            {
+                let at = &format!("{at}/sent");
+                for (i, v) in v.iter().enumerate() {
+                    v.validate(&format!("{at}/{i}"))?;
+                }
+            }
+        }
+        if let Some(v) = &self.peak {
+            v.validate(&format!("{at}/peak"))?;
+        }
         if let Some(v) = &self.database {
             v.validate(&format!("{at}/database"))?;
         }

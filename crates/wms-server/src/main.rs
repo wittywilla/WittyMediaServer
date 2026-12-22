@@ -422,6 +422,7 @@ async fn start(
         }
     });
     let telling = modules.clone().map(|m| tokio::spawn(tell_modules(m, happens, app.playback_events())));
+    let streamed = app.clone();
     let scanning = app.keep_scanning();
     let looking_after = app.clone();
     let stop = async move {
@@ -459,6 +460,7 @@ async fn start(
     schedule.abort();
     // Screen time held in memory is written down, so a restart doesn't give it back.
     counted.flush_screen_time().await;
+    streamed.save_statistics().await;
     if after_update.load(std::sync::atomic::Ordering::Relaxed) {
         tracing::info!("the server has stopped, to start the new version");
         return Ok(Ended::Updated);

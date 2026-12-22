@@ -8,7 +8,7 @@ use wms_api::Problem;
 use wms_library as lib;
 
 use super::{ranged, *};
-use crate::{App, Caller};
+use crate::{App, Caller, watching::Counting};
 
 /// What a sound file's name says it is, for a player that goes by the type.
 pub(super) fn sound_type(path: &std::path::Path) -> &'static str {
@@ -38,12 +38,21 @@ impl App {
         let file = files.first().ok_or_else(Problem::not_found)?;
         // Counted, and refused when the account's time is up.
         let playing = self.core.start_playing(viewer).await.map_err(problem)?;
+        let (stream, new) = self.playbacks.watching.song(viewer.account.id, item.id, &file.path);
+        if new {
+            stream.show(self.stream_facts(&caller, viewer, item.id, item.runtime_ms).await);
+        }
         ranged::serve(
             &file.path,
             sound_type(&file.path),
             caller.range(),
             Some(playing),
-            Some(ranged::Hold { login: Some((self.core.clone(), viewer.session)), cut: None, touch: None }),
+            Some(ranged::Hold {
+                login: Some((self.core.clone(), viewer.session)),
+                cut: None,
+                touch: None,
+                counting: Some(Counting::new(&stream)),
+            }),
         )
         .await
     }

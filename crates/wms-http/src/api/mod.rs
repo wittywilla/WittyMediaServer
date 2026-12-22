@@ -29,6 +29,7 @@ mod creators;
 mod data_location;
 mod diag;
 mod diagnoser;
+pub(crate) use diag::KeptFigures;
 mod fs;
 mod health;
 mod items;

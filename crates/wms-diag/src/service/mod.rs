@@ -5,6 +5,7 @@
 //! machine's facts and the statistics. One small handle holds it all; nothing in it runs until something asks.
 
 mod logs;
+mod sent;
 mod stats;
 mod system;
 mod upkeep;
@@ -24,6 +25,7 @@ pub use logs::{
     FolderSpace, HealthView, KindCount, LevelView, LogChange, LogView, ModuleChange, ModuleView, PartView, Replaced,
     Summary,
 };
+pub use sent::{Peak, SENT_DAYS, Sent};
 pub use stats::{Catalog, DriveReport, HistoryView, MetricsWatch, RANGES, Section, SeriesView, StreamSlot};
 pub use system::{SystemFacts, home_urls};
 pub use upkeep::Upkeep;
@@ -119,9 +121,25 @@ pub(crate) struct Inner {
     pub(crate) hardware: Mutex<system::Hardware>,
     pub(crate) started: Instant,
     pub(crate) upkeep: Mutex<Option<(Instant, Upkeep)>>,
+    /// The most streams at once since the start; what is written down may be more.
+    pub(crate) most: std::sync::atomic::AtomicUsize,
 }
 
-const STEPS: &[&str] = &["CREATE TABLE log_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;"];
+const STEPS: &[&str] = &[
+    "CREATE TABLE log_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;",
+    // What each account was sent, by day (days since 1970), and the most streams there have been at once.
+    "CREATE TABLE stream_bytes (
+       day        INTEGER NOT NULL,
+       account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+       bytes      INTEGER NOT NULL,
+       PRIMARY KEY (day, account_id)
+     ) STRICT, WITHOUT ROWID;
+     CREATE TABLE stream_peak (
+       id      INTEGER PRIMARY KEY CHECK (id = 1),
+       streams INTEGER NOT NULL,
+       at      INTEGER NOT NULL
+     ) STRICT;",
+];
 
 /// This crate's area of the database. A backup is only restored into a server that lists it.
 pub fn area() -> wms_db::Area {
@@ -143,6 +161,7 @@ impl Diag {
             hardware: Mutex::new(system::Hardware::default()),
             started: Instant::now(),
             upkeep: Mutex::new(None),
+            most: std::sync::atomic::AtomicUsize::new(0),
         };
         let diag = Diag { inner: Arc::new(inner) };
         diag.apply_saved().await?;

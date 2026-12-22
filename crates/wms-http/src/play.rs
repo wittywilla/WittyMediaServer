@@ -27,6 +27,8 @@ use wms_play::{
     plan::{Limits, StreamMode, smallest, split_total_kbps},
 };
 
+use crate::watching::{self, Stream, Watching};
+
 /// What the server needs to convert video: FFmpeg, and a folder to work in.
 #[derive(Debug, Clone)]
 pub struct Playback {
@@ -453,6 +455,8 @@ pub(crate) struct Entry {
     pub keep: bool,
     /// How long it may go unasked for, where that isn't the usual time (a live stream).
     pub idle: Option<Duration>,
+    /// What the statistics know of it, for what someone watches.
+    pub stream: Option<Arc<Stream>>,
     /// The list that joins the parts of a film, removed with the playback.
     list: Option<PathBuf>,
     stopper: Option<Stopper>,
@@ -490,6 +494,7 @@ impl Entry {
             playing,
             keep: false,
             idle: None,
+            stream: None,
             list: None,
             stopper: None,
             cut: tokio::sync::watch::channel(false).0,
@@ -610,6 +615,7 @@ pub(crate) struct Playbacks {
     map: Mutex<HashMap<String, Arc<Entry>>>,
     idle: Duration,
     events: tokio::sync::broadcast::Sender<PlaybackEvent>,
+    pub watching: Arc<Watching>,
 }
 
 impl Default for Playbacks {
@@ -630,7 +636,12 @@ fn used(entry: &Entry) -> MutexGuard<'_, Instant> {
 
 impl Playbacks {
     pub(crate) fn idle_after(idle: Duration) -> Playbacks {
-        Playbacks { map: Mutex::new(HashMap::new()), idle, events: tokio::sync::broadcast::channel(64).0 }
+        Playbacks {
+            map: Mutex::new(HashMap::new()),
+            idle,
+            events: tokio::sync::broadcast::channel(64).0,
+            watching: Arc::default(),
+        }
     }
 
     fn map(&self) -> MutexGuard<'_, HashMap<String, Arc<Entry>>> {
@@ -676,6 +687,15 @@ impl Playbacks {
             }
             entry.announce = Some(announce);
         }
+        if entry.playing.is_some() {
+            let method = match entry.how {
+                How::Direct { .. } => watching::DIRECT,
+                How::Live(_) => watching::LIVE,
+                How::Hls | How::Disc(_) | How::Write => watching::TRANSCODE,
+            };
+            let stream = self.watching.start(entry.account, entry.item, method, &entry.media, entry.used.clone());
+            entry.stream = Some(stream);
+        }
         let mut map = self.map();
         map.retain(|_, e| e.keep || used(e).elapsed() < e.idle.unwrap_or(self.idle));
         map.insert(id, Arc::new(entry));
@@ -703,6 +723,11 @@ impl Playbacks {
         let before = map.len();
         map.retain(|_, e| e.login != session);
         before - map.len()
+    }
+
+    /// What the statistics know of a playback, without counting this as using it.
+    pub(crate) fn stream(&self, id: &str) -> Option<Arc<Stream>> {
+        self.map().get(id).and_then(|e| e.stream.clone())
     }
 
     /// Whether a running session is writing this file.

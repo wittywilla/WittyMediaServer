@@ -20,6 +20,8 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use wms_api::Problem;
 use wms_core::Playing;
 
+use crate::watching::{Counting, Stream};
+
 /// What a Range header asks for, of a file this long.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Wanted {
@@ -71,9 +73,16 @@ pub(crate) struct Hold {
     pub cut: Option<tokio::sync::watch::Receiver<bool>>,
     /// The playback's last use: sending counts as using it, so a long answer isn't cut for being idle.
     pub touch: Option<std::sync::Arc<std::sync::Mutex<Instant>>>,
+    /// Counts what is sent, for the statistics.
+    pub counting: Option<Counting>,
 }
 
 impl Hold {
+    /// Nothing but the counting.
+    pub(crate) fn counting(stream: Option<&std::sync::Arc<Stream>>) -> Option<Hold> {
+        stream.map(|s| Hold { login: None, cut: None, touch: None, counting: Some(Counting::new(s)) })
+    }
+
     fn cut(&self) -> bool {
         self.cut.as_ref().is_some_and(|c| c.has_changed().is_err() || *c.borrow())
     }
@@ -150,6 +159,9 @@ pub(crate) async fn serve(
             Ok(n) => {
                 chunk.truncate(n);
                 s.left -= n as u64;
+                if let Some(c) = s.hold.as_ref().and_then(|h| h.counting.as_ref()) {
+                    c.sent(n);
+                }
                 if s.playing.as_ref().is_some_and(|p| !p.sent()) {
                     return None;
                 }
@@ -213,7 +225,7 @@ mod tests {
         let path = dir.path().join("song.mp3");
         std::fs::write(&path, vec![7u8; 3 << 20]).unwrap();
         let (end, cut) = tokio::sync::watch::channel(false);
-        let hold = Hold { login: None, cut: Some(cut), touch: None };
+        let hold = Hold { login: None, cut: Some(cut), touch: None, counting: None };
         let response = serve(&path, "audio/mpeg", None, None, Some(hold)).await.unwrap();
         let mut body = response.into_body().into_data_stream();
         assert_eq!(body.next().await.unwrap().unwrap().len(), CHUNK);

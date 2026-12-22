@@ -13,6 +13,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CHECK } from './bidi-check.mjs'
 import { launch } from './cdp.mjs'
 
 const args = process.argv.slice(2)
@@ -607,6 +608,38 @@ test('an address with nothing at it says so', async () => {
   await a.go('/settings/no-such-page')
   await a.see('There’s no page here')
   ok(await a.offers('Go to Home'), 'no way home')
+})
+
+test('in Arabic and Hebrew, names and numbers written left to right keep their order and show their start', async () => {
+  const call = (path, body) => a.page.eval(`fetch('/api/v2${path}', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))} }).then(async (r) => r.ok ? '' : r.status + ' ' + await r.text())`)
+  // As files are named: digits, dashes and brackets, which are what the bidi rules move; and too long for a phone.
+  same(await call('/libraries', { name: '00-evening_tapes (Step 2)-24bit-48khz-2019', kind: 'music', folders: [data] }), '', 'adding a library')
+  same(await call('/accounts', { name: 'Kim (Room 2) - 2019', role: 'kids' }), '', 'adding a person')
+  const wrong = []
+  let texts = 0
+  for (const lang of ['ar', 'he']) {
+    await a.page.eval(`localStorage.setItem('wms.uiLanguage', '${lang}')`)
+    for (const [width, height] of [[1280, 900], [390, 844]]) {
+      await a.page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      for (const path of ['/', '/settings/general', '/settings/libraries', '/settings/people', '/settings/account', '/settings/about', '/help', '/help/supported-formats']) {
+        await a.go(path)
+        await a.page.until(`document.readyState === 'complete' && document.querySelector('.app-framed') && !document.querySelector('.spinner, [aria-busy="true"]')`, 15000, `${path} in ${lang}`)
+        same(await a.page.eval('document.documentElement.dir'), 'rtl', `the direction of ${path} in ${lang}`)
+        if (path === '/settings/libraries') await a.see('00-evening_tapes')
+        if (path === '/settings/people') await a.see('Kim (Room 2) - 2019')
+        for (const x of await a.page.eval(CHECK)) wrong.push(`${lang} ${width} ${path}: ${x.what}: “${x.text}” (${x.where})`)
+        const over = await a.page.eval('document.documentElement.scrollWidth - innerWidth')
+        if (over > 1) wrong.push(`${lang} ${width} ${path}: ${over}px wider than the screen`)
+        texts++
+      }
+      if (shots) { mkdirSync(shots, { recursive: true }); await a.go('/settings/people'); await a.see('Kim (Room 2)'); writeFileSync(join(shots, `rtl-${lang}-${width}.png`), await a.page.shot()) }
+    }
+  }
+  await a.page.send('Emulation.clearDeviceMetricsOverride')
+  await a.page.eval(`localStorage.setItem('wms.uiLanguage', 'en')`)
+  await a.go('/')
+  ok(!wrong.length, wrong.length + ' wrong: ' + [...new Set(wrong)].slice(0, 12).join(' | '))
+  same(texts, 32, 'the pages looked at')
 })
 
 test('a server that can’t be reached is tried again every five seconds', async () => {

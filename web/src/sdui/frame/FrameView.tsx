@@ -23,7 +23,7 @@ type Props = {
 
 const at = (r: Rect, from?: Rect): CSSProperties => ({ position: 'absolute', left: r.x - (from?.x || 0), top: r.y - (from?.y || 0), width: r.w, height: r.h })
 
-function PieceView({ p }: { p: Piece }) {
+function PieceView({ p, rightToLeft }: { p: Piece; rightToLeft?: boolean }) {
   const q = p.paint
   // A piece that shows only on focus, hover or press says so; FrameView turns it on without drawing the frame again.
   const box = at(p.rect)
@@ -33,7 +33,10 @@ function PieceView({ p }: { p: Piece }) {
     case 'fade': return <div data-node={p.node} {...only} data-kind="fade" style={{ ...box, borderRadius: q.corner, background: `linear-gradient(${q.down ? 'to bottom' : 'to inline-end'}, ${q.from}, ${q.to})` }} />
     case 'text': return (
       <div data-node={p.node} {...only} data-kind="text" style={{ ...box, color: q.colour, fontFamily: 'var(--font)', fontSize: q.style.size, fontWeight: q.style.weight, lineHeight: q.style.line + 'px',
-        whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: q.align === 'centre' ? 'center' : q.align }}>{q.text}</div>
+        whiteSpace: 'pre', overflow: 'hidden', textOverflow: 'ellipsis', 
+        // A library's name keeps its digits and dashes where they are, whatever the language of the menu around it. Its
+        // own direction must not move it, so the side it is on is said outright.
+        unicodeBidi: 'plaintext', textAlign: q.align === 'centre' ? 'center' : (q.align === 'end') === !!rightToLeft ? 'left' : 'right' }}>{q.text}</div>
     )
     case 'icon': {
       const d = (ICON_PATHS as Record<string, string>)[q.name]
@@ -125,7 +128,7 @@ export default function FrameView({ scene, rightToLeft, onPick, hrefOf, parts = 
   return (
     <div className="sdui-frame" dir={rightToLeft ? 'rtl' : 'ltr'}>
       {parts.map((p) => <div key={p.id} className="sdui-frame-region" data-frame-region={p.id} style={at({ x: p.rect[0], y: p.rect[1], w: p.rect[2], h: p.rect[3] })} />)}
-      <div className="sdui-frame-paint" aria-hidden="true" ref={paint}>{scene.pieces.map((p, i) => <PieceView key={i} p={p} />)}</div>
+      <div className="sdui-frame-paint" aria-hidden="true" ref={paint}>{scene.pieces.map((p, i) => <PieceView key={i} p={p} rightToLeft={rightToLeft} />)}</div>
       <div className="sdui-frame-access">{(tree.get(-1) || []).map((i) => node(i))}</div>
     </div>
   )

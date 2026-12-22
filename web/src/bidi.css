@@ -41,7 +41,7 @@
   .fm-row-text b, .fm-row-text .muted, .fm-file, .wi-file, .wi-row-name, .wi-pin b, .port-file, .ltc-file-name, .ltc-path,
   .lg-file-text, .lg-long-name, .set-lib-title b, .set-lib-paths li span, .set-paths li span, .lk-name, .rc-name, .mod-name,
   .hw-name, .dgn-entry-name, .ed-marker-name, .ed-attached-name, .lib-tile-txt b, .lib-summary-list b, .who-name,
-  .you-server-name, .avatar-name, .sw-name, .who-user, .theme-name, .pe-tree-name, .ap-meta span
+  .app-facts dd, .you-server-name, .avatar-name, .sw-name, .who-user, .theme-name, .pe-tree-name, .ap-meta span
 ) {
   unicode-bidi: plaintext;
   text-align: match-parent;

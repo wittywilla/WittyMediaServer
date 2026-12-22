@@ -496,6 +496,8 @@ html.tv-mode .sdui-credits-more { font-size: var(--tv-caption); }
 .sdui-guide-marks { flex: none; display: flex; margin-top: var(--sdui-s); gap: 2px; color: var(--s-soft); }
 .sdui-guide-marks svg { width: 1em; height: 1em; font-size: var(--sdui-text-caption); }
 .sdui-guide-slot .progress { position: absolute; inset-inline: var(--sdui-s); inset-block-end: 3px; height: 3px; background: color-mix(in srgb, var(--g-progress) 25%, transparent); }
+/* Under the words, however low the row is: with two lines there is hardly room. */
+.sdui-guide-slot:has(.sdui-guide-sub) .progress { inset-block-end: 0; height: 2px; }
 .sdui-guide-slot .progress i { display: block; height: 100%; background: var(--g-progress); }
 .sdui-guide-now { position: absolute; inset-block: 0; inset-inline-start: calc(var(--guide-col) + (100% - var(--guide-col)) * var(--at)); width: 2px; margin-inline-start: -1px; border-radius: var(--r-full); background: var(--g-accent); pointer-events: none; z-index: 1; }
 .sdui-guide-preview { --g-most: min(100%, max(180px, min(60%, 100% - 440px, (var(--g-tall) * 100vh - 44px) * 16 / 9))); position: relative; display: flex; gap: var(--sdui-l); margin-bottom: var(--sdui-m); isolation: isolate; }

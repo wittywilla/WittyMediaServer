@@ -178,10 +178,24 @@ fn ask(caller: &Caller, body: ScreenRequest) -> Result<Ask, Problem> {
     })
 }
 
-/// What a page is about, by the routes table's names.
+/// The longest value a page's address gives (`ScreenParams.query`), and the most of them that are read.
+const QUERY_VALUE: usize = 300;
+const QUERY_VALUES: usize = 40;
+
+/// What a page is about, by the routes table's names, and the rest of its address (tab, sort, a filter), which never
+/// replaces those. A value that isn't a text, or is too long, is left out.
 fn params(p: ScreenParams) -> BTreeMap<String, String> {
-    let ScreenParams { item, show, library, collection, person, album, artist, name, q } = p;
-    [
+    let ScreenParams { item, show, library, collection, person, album, artist, name, q, query } = p;
+    let mut all: BTreeMap<String, String> = query
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(k, v)| match v {
+            Value::String(v) if v.chars().count() <= QUERY_VALUE => Some((k, v)),
+            _ => None,
+        })
+        .take(QUERY_VALUES)
+        .collect();
+    let named = [
         ("item", item),
         ("show", show),
         ("library", library),
@@ -191,10 +205,9 @@ fn params(p: ScreenParams) -> BTreeMap<String, String> {
         ("artist", artist),
         ("name", name),
         ("q", q),
-    ]
-    .into_iter()
-    .filter_map(|(k, v)| v.map(|v| (k.to_owned(), v)))
-    .collect()
+    ];
+    all.extend(named.into_iter().filter_map(|(k, v)| v.map(|v| (k.to_owned(), v))));
+    all
 }
 
 /// The document with its entity tag, or 304 when the device already has it. Never kept by a shared cache: it's one
@@ -243,8 +256,9 @@ fn page_id(id: &str) -> Result<&str, Problem> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
-    use super::valid_op;
+    use super::{params, valid_op};
 
     #[test]
     fn a_command_is_a_server_name_or_a_module_and_a_name() {
@@ -253,5 +267,17 @@ mod tests {
         for bad in ["", ":x", "x:", "a b", "../x", "a:b:c"] {
             assert!(!valid_op(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_rest_of_a_pages_address_reaches_it() {
+        let long = "x".repeat(301);
+        let asked = serde_json::json!({
+            "library": "7",
+            "query": {"sort": "added", "desc": "1", "genre": "Drama", "library": "8", "season": 2, "search": long},
+        });
+        let got = params(serde_json::from_value(asked).unwrap());
+        let want = [("desc", "1"), ("genre", "Drama"), ("library", "7"), ("sort", "added")];
+        assert_eq!(got.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), want);
     }
 }

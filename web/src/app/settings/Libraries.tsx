@@ -41,7 +41,7 @@ export function Libraries() {
         : (
           <Section>
             {libraries.map((l) => (
-              <Row key={l.id} label={<>{l.name} <span className="set-pill">{kindName(l.kind)}</span></>} desc={<Folders library={l} />}>
+              <Row key={l.id} label={<><bdi>{l.name}</bdi> <span className="set-pill">{kindName(l.kind)}</span></>} desc={<Folders library={l} />}>
                 <Button size="sm" onClick={() => setEditing(l)} aria-label={t('Edit {name}', { name: l.name })}>{t('Edit')}</Button>
                 <Button size="sm" onClick={() => void remove(l)} aria-label={t('Remove {name}', { name: l.name })}>{t('Remove')}</Button>
               </Row>

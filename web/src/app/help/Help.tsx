@@ -183,7 +183,8 @@ function GuideView({ guide, signedIn }: { guide: Guide; signedIn: boolean }) {
   return (
     <>
       <div className="help-back"><Link to="/help" className="back-link"><IconLeft size={18} /><span>{t('All guides')}</span></Link></div>
-      <article className="help-prose" ref={article}>
+      {/* The guides are written in English, whatever the language of the app. */}
+      <article className="help-prose" ref={article} lang="en" dir="ltr">
         <GuideBody blocks={intro} signedIn={signedIn} pages={PAGES} />
         {parts.length >= 3 && (
           <details className="help-toc" open={parts.length <= 12}>

@@ -17,8 +17,8 @@ use witty_screens as ws;
 use wms_api::{
     Operation, Problem,
     server::{
-        ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi, MeApi, MetaApi,
-        QueueApi, StoreApi,
+        ActivityApi, ArtworkCheckApi, BrowseApi, CollectionsApi, CommentsApi, CreatorsApi, ItemsApi, LibrariesApi,
+        MeApi, MetaApi, QueueApi, StoreApi,
     },
 };
 use wms_core::Viewer;

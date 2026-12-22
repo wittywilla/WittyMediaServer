@@ -1174,11 +1174,16 @@ export interface Cancelled {
   cancelled: boolean
 }
 
+/** The place is positionMs in a book or comic, and seconds (with track in an audiobook) elsewhere. */
 export interface Bookmark {
   id: string
   name: string
-  /** The place, counted as saveProgress counts a book's: the reader's own number. */
-  positionMs: number
+  /** The place in a book, counted as saveProgress counts it: the reader's own number. */
+  positionMs?: number
+  /** Seconds from the start of the video, or of the chapter. */
+  seconds?: number
+  /** The chapter of an audiobook, counted from 0 in play order. */
+  track?: number
   createdAt: string
 }
 
@@ -1188,7 +1193,9 @@ export interface BookmarkList {
 
 export interface BookmarkInput {
   name: string
-  positionMs: number
+  positionMs?: number
+  seconds?: number
+  track?: number
 }
 
 export interface BookmarkName {
@@ -3973,7 +3980,7 @@ export interface ForgetResult {
 export type HealthSectionId = 'missing' | 'unmatched' | 'duplicates' | 'names' | 'nfo' | 'artwork' | 'unreadable' | 'endsearly' | 'modules' | (string & {})
 
 /** The fixes a row offers. */
-export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | (string & {})
+export type HealthFixKind = 'forget' | 'scan' | 'match' | 'leave' | 'versions' | 'open' | 'rules' | 'refresh' | 'probe' | 'setaside' | 'update' | (string & {})
 
 export interface HealthMember {
   id: string
@@ -3986,7 +3993,7 @@ export interface HealthMember {
 export interface HealthRow {
   /** Stable, to set it aside. */
   key: string
-  /** item, show or library. */
+  /** item, show, library or module. A module row has its id, no library and no path. */
   target: string
   id: string
   libraryId: string
@@ -5045,6 +5052,8 @@ export interface Module {
   state?: ModuleState
   /** Why it is in that state, when that says more. */
   why?: string
+  /** Whether exportModuleData would give its data as a file now: it is on, and can. */
+  exportsData: boolean
 }
 
 export interface ModuleList {
@@ -8972,6 +8981,8 @@ export const LIMITS = {
   BookmarkInput: {
     name: { minLength: 1, maxLength: 200 },
     positionMs: { minimum: 0 },
+    seconds: { minimum: 0 },
+    track: { minimum: 0 },
   },
   BookmarkName: {
     name: { minLength: 1, maxLength: 200 },
@@ -10853,6 +10864,12 @@ export interface StartStationQuery {
   version?: number
 }
 
+/** What `getStorePicture` can be asked. */
+export interface GetStorePictureQuery {
+  /** The id of the store, when more than one offers the module. */
+  store?: string
+}
+
 /** What `removeModule` can be asked. */
 export interface RemoveModuleQuery {
   /** Whether its data stays, for when it comes back. It does unless this says not. */
@@ -11191,6 +11208,9 @@ export const getAlbumExtraPath = (albumId: string, query: GetAlbumExtraQuery): s
 /** One of those files. */
 export const getAlbumExtra = (http: Http, albumId: string, query: GetAlbumExtraQuery, options?: Options): Promise<Response> => http.raw('GET', getAlbumExtraPath(albumId, query), undefined, options)
 
+/** Choose posters and backgrounds from the files beside each title again, in the background. */
+export const checkLibraryArtwork = (http: Http, libraryId: string, options?: Options): Promise<Task> => http.json('POST', `/libraries/${segment(libraryId)}/check-artwork`, undefined, options)
+
 /** The backups kept, the folder and schedule, and how the job going is. */
 export const getBackup = (http: Http, options?: Options): Promise<BackupView> => http.json('GET', '/backup', undefined, options)
 
@@ -11243,7 +11263,7 @@ export const undoRestore = (http: Http, body: BackupUndo, options?: Options): Pr
 /** Bring back an earlier copy made by a reset, and restart. Takes a confirmed session. */
 export const restoreResetCopy = (http: Http, body: BackupUndo, options?: Options): Promise<Restarting> => http.json('POST', '/reset/restore', body, options)
 
-/** This profile's bookmarks in a book or comic, in the order of their places. */
+/** This profile's bookmarks in a book, comic, audiobook or video, in the order of their places. */
 export const listBookmarks = (http: Http, itemId: string, options?: Options): Promise<BookmarkList> => http.json('GET', `/items/${segment(itemId)}/bookmarks`, undefined, options)
 
 /** Mark a place. Tells this profile's other devices as saving progress does. */
@@ -11968,7 +11988,7 @@ export const forgetLibraryMetadata = (http: Http, libraryId: string, body: Forge
 /** Forget what was downloaded about every library. */
 export const forgetAllMetadata = (http: Http, body: ForgetRequest, options?: Options): Promise<ForgetResult> => http.json('POST', '/libraries/forget-metadata', body, options)
 
-/** What in the libraries needs a look. */
+/** What in the libraries, and among the modules, needs a look. */
 export const getLibraryHealth = (http: Http, query?: GetLibraryHealthQuery, options?: Options): Promise<LibraryHealth> => http.json('GET', `/health/library${search(query)}`, undefined, options)
 
 /** Read the NFO and JSON files beside the titles, and list those that cannot be used. */
@@ -13106,6 +13126,16 @@ export const setSongVideo = (http: Http, songId: string, body: SongVideoChange, 
 
 /** Start the queue over with a station: a song, then others like it. */
 export const startStation = (http: Http, body: StationStart, query?: StartStationQuery, options?: Options): Promise<Queue> => http.json('POST', `/queue/station${search(query)}`, body, options)
+
+/**
+ * A picture of a module a store offers. 0 is its icon, 1 and up are its screenshots.
+ *
+ * This only makes the address, without the base, for the app to open with its own reader.
+ */
+export const getStorePicturePath = (moduleId: string, index: string, query?: GetStorePictureQuery): string => `/store/pictures/${segment(moduleId)}/${segment(index)}${search(query)}`
+
+/** A picture of a module a store offers. 0 is its icon, 1 and up are its screenshots. */
+export const getStorePicture = (http: Http, moduleId: string, index: string, query?: GetStorePictureQuery, options?: Options): Promise<Response> => http.raw('GET', getStorePicturePath(moduleId, index, query), undefined, options)
 
 /** What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store. */
 export const getStore = (http: Http, options?: Options): Promise<StoreOverview> => http.json('GET', '/store', undefined, options)

@@ -50,7 +50,9 @@ impl Modules {
             } else {
                 let running = self.0.running.read().unwrap_or_else(PoisonError::into_inner);
                 match running.get(&row.id).map(|m| m.main().map(|p| (p.state(), p.why()))) {
-                    Some(Some((State::Disabled, why))) => Some(format!("The server stopped it: it kept failing. {why}")),
+                    Some(Some((State::Disabled, why))) => {
+                        Some(format!("The server stopped it: it kept failing. {why}"))
+                    }
                     None if !self.0.still => Some("It didn't start. WittyLog says why.".into()),
                     _ => None,
                 }

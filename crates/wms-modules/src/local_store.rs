@@ -81,20 +81,32 @@ fn copy(from: &Path, (size, sha256): (u64, &str), to: &Path) -> Result<(), Error
     Ok(())
 }
 
+/// Where a name in `folder` really is, with every link followed. One that leads out of the folder is refused.
+fn within(folder: &Path, name: &str) -> Result<PathBuf, Error> {
+    let file = folder.join(name);
+    let nothing = |_| Error::Network(format!("there's nothing at {}", file.display()));
+    let real = file.canonicalize().map_err(nothing)?;
+    if !real.starts_with(folder.canonicalize().map_err(nothing)?) {
+        return Err(Error::Package(format!("{name} leads out of the store's folder")));
+    }
+    Ok(real)
+}
+
 /// The file in `folder` that a catalogue means: by a path inside the folder, or, for an address (as `witty catalog add`
 /// writes them), by the same name in the folder, when there is one. `None` is an `https` address of something the folder
 /// hasn't got. Whatever is read is checked against the signed catalogue's size and digest, wherever it came from.
+/// [`catalog::valid_url`] refuses names that lead out of the folder, and [`within`] links that do.
 fn inside(folder: &str, reference: &str) -> Result<Option<PathBuf>, Error> {
     let folder = Path::new(folder);
     let refused = || Error::Package(format!("{reference} isn't a file in the store's folder"));
     let address = reference.starts_with("https://") || reference.starts_with("file://");
     if !address {
-        return catalog::valid_url(reference).then(|| Some(folder.join(reference))).ok_or_else(refused);
+        return if catalog::valid_url(reference) { within(folder, reference).map(Some) } else { Err(refused()) };
     }
     let name = reference.rsplit('/').next().unwrap_or_default();
     let here = catalog::valid_url(name).then(|| folder.join(name)).filter(|file| file.is_file());
     match here {
-        Some(file) => Ok(Some(file)),
+        Some(_) => within(folder, name).map(Some),
         None if reference.starts_with("https://") => Ok(None),
         None => Err(refused()),
     }
@@ -184,5 +196,77 @@ impl Modules {
         blocking(move || copy(&from, (size, &sha256), &to)).await?;
         report(size);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A store's folder with a package, beside a file that isn't the store's.
+    fn shelf() -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().expect("a folder");
+        let shelf = dir.path().join("shelf");
+        std::fs::create_dir_all(shelf.join("sub")).expect("made");
+        for file in ["shelf/one.wmod", "shelf/sub/two.wmod", "secret"] {
+            std::fs::write(dir.path().join(file), file).expect("written");
+        }
+        let folder = shelf.to_string_lossy().into_owned();
+        (dir, folder)
+    }
+
+    fn text(folder: &str, reference: &str) -> String {
+        let file = inside(folder, reference).expect(reference).expect("it's in the folder");
+        std::fs::read_to_string(file).expect("read")
+    }
+
+    #[test]
+    fn a_catalogue_names_only_what_is_in_its_folder() {
+        let (dir, folder) = shelf();
+        assert_eq!(text(&folder, "one.wmod"), "shelf/one.wmod");
+        assert_eq!(text(&folder, "sub/two.wmod"), "shelf/sub/two.wmod");
+        assert_eq!(text(&folder, "https://example.invalid/v1/one.wmod"), "shelf/one.wmod");
+        assert_eq!(inside(&folder, "https://example.invalid/v1/none.wmod").expect("an address"), None);
+        let whole = dir.path().join("secret").to_string_lossy().into_owned();
+        for out in [
+            "../secret",
+            "sub/../../secret",
+            "%2e%2e/secret",
+            "..%2fsecret",
+            "..\\secret",
+            "sub\\two.wmod",
+            "/etc/hostname",
+            "//server/share/secret",
+            "C:/secret",
+            "C:secret",
+            "C:\\secret",
+            "./one.wmod",
+            "",
+            "file:///etc/hostname",
+            whole.as_str(),
+        ] {
+            assert!(inside(&folder, out).is_err(), "{out}");
+        }
+        assert!(inside(&folder, "https://example.invalid/..").is_ok_and(|f| f.is_none()), "never a file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_folder_does_not_lead_out_of_it() {
+        use std::os::unix::fs::symlink;
+        let (dir, folder) = shelf();
+        let at = |name: &str| dir.path().join("shelf").join(name);
+        symlink(dir.path().join("secret"), at("out.wmod")).expect("a link");
+        symlink(dir.path(), at("up")).expect("a link");
+        symlink(at("one.wmod"), at("same.wmod")).expect("a link");
+        for out in ["out.wmod", "up/secret", "https://example.invalid/out.wmod", "file:///x/out.wmod"] {
+            assert!(matches!(inside(&folder, out), Err(Error::Package(_))), "{out}");
+        }
+        assert_eq!(text(&folder, "same.wmod"), "shelf/one.wmod", "a link that stays inside is followed");
+
+        // The folder itself may be reached by a link.
+        let door = dir.path().join("door");
+        symlink(dir.path().join("shelf"), &door).expect("a link");
+        assert_eq!(text(&door.to_string_lossy(), "one.wmod"), "shelf/one.wmod");
     }
 }

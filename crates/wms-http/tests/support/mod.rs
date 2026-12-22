@@ -276,6 +276,12 @@ impl Server {
         Server::start_opts(Opts { scanning: true, module_command: Some(command), ..Opts::default() }).await
     }
 
+    /// Told at its start of a module store that is a folder.
+    pub async fn start_with_store(folder: &std::path::Path, key: Option<String>) -> Server {
+        let local_store = Some(wms_modules::LocalStore { folder: folder.to_owned(), key });
+        Server::start_opts(Opts { local_store, ..Opts::default() }).await
+    }
+
     /// With the logs, system facts and statistics. Every server of one test program shares one log, since a
     /// program has only one place for it.
     pub async fn start_diag() -> Server {
@@ -371,6 +377,7 @@ impl Server {
             small,
             roomy,
             module_command,
+            local_store,
             closed,
             bare,
             checkers,
@@ -381,7 +388,7 @@ impl Server {
         let turn = tools.is_some().then(Turn::take);
         let folder = tempfile::tempdir().unwrap();
         let db = Db::open(folder.path()).unwrap();
-        let setup = wms_modules::Setup { command: module_command, ..Default::default() };
+        let setup = wms_modules::Setup { command: module_command, local_store, ..Default::default() };
         let modules = wms_modules::Modules::open_with(db.clone(), folder.path(), "0.10.0-alpha", setup);
         let modules = modules.await.unwrap();
         let after = wms_modules::AfterUpdate::look(modules.clone()).await.unwrap();
@@ -910,6 +917,8 @@ struct Opts {
     offline_look: Option<std::time::Duration>,
     manager: Option<Arc<dyn wms_play::convert::manager::Transport>>,
     module_command: Option<Vec<String>>,
+    /// A module store that is a folder.
+    local_store: Option<wms_modules::LocalStore>,
     /// Remote access is off, as on a new server.
     closed: bool,
     /// Without the areas' services.

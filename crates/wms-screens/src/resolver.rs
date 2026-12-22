@@ -36,9 +36,10 @@ fn own_addresses(items: &mut [ws::Item], address: impl Fn(&str) -> Option<String
         }
     };
     for it in items {
-        let row = it.schedule.iter_mut().flat_map(|p| {
-            p.action.iter_mut().chain(p.actions.iter_mut().filter_map(|b| b.action.as_mut()))
-        });
+        let row = it
+            .schedule
+            .iter_mut()
+            .flat_map(|p| p.action.iter_mut().chain(p.actions.iter_mut().filter_map(|b| b.action.as_mut())));
         let buttons = it.actions.iter_mut().filter_map(|b| b.action.as_mut());
         it.action.iter_mut().chain(buttons).chain(row).for_each(&one);
     }
@@ -155,7 +156,8 @@ mod tests {
     #[test]
     fn a_cards_outside_stream_is_played_from_here() {
         let play = |url: &str| ws::Action { kind: "play".into(), url: url.into(), ..ws::Action::default() };
-        let open = ws::Action { kind: "external".into(), url: "https://a.example/page".into(), ..ws::Action::default() };
+        let open =
+            ws::Action { kind: "external".into(), url: "https://a.example/page".into(), ..ws::Action::default() };
         let mut items = [
             ws::Item { action: Some(play("HTTPS://a.example/live")), ..ws::Item::default() },
             ws::Item { action: Some(play("http://refused.example/x")), ..ws::Item::default() },

@@ -283,8 +283,7 @@ async fn a_profile_with_remote_control_off_sees_and_steers_no_devices() {
     let mut watching = open(&w.server, "/api/v2/remote-control/events", &token).await.unwrap();
     watching.expect("snapshot").await;
 
-    let off =
-        witty_client_api::types::Limits { off: Some(vec![LimitFeature::RemoteControl]), ..Default::default() };
+    let off = witty_client_api::types::Limits { off: Some(vec![LimitFeature::RemoteControl]), ..Default::default() };
     w.owner.set_limits(&w.ada_id.to_string(), &off).await.unwrap();
 
     // A stream that was open ends, and nothing of the controlling side answers.

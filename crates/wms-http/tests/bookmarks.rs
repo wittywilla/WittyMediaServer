@@ -107,7 +107,10 @@ async fn videos_and_audiobooks_keep_times_and_other_titles_keep_nothing() {
     assert!(owner.add_bookmark(&book, &at(60, None)).await.is_err(), "which chapter?");
     assert!(owner.add_bookmark(&book, &at(60, Some(2))).await.is_err(), "there are two");
     let heard = owner.list_bookmarks(&book).await.unwrap().bookmarks;
-    assert_eq!(heard.iter().map(|b| (b.track, b.seconds)).collect::<Vec<_>>(), [(Some(0), Some(60)), (Some(1), Some(30))]);
+    assert_eq!(
+        heard.iter().map(|b| (b.track, b.seconds)).collect::<Vec<_>>(),
+        [(Some(0), Some(60)), (Some(1), Some(30))]
+    );
     assert_eq!(owner.list_bookmarks(&two).await.unwrap().bookmarks, heard);
 
     assert!(owner.list_bookmarks(&record).await.is_err(), "music takes none");

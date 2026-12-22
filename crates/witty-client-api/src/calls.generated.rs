@@ -426,6 +426,11 @@ impl<T: Transport> Client<T> {
         with_query(path(&["music", "albums", album_id, "extras", "file"])?, query)
     }
 
+    /// Choose posters and backgrounds from the files beside each title again, in the background.
+    pub async fn check_library_artwork(&self, library_id: &str) -> Result<Task, Error> {
+        self.send(Method::POST, path(&["libraries", library_id, "check-artwork"])?, None::<&()>).await
+    }
+
     /// The backups kept, the folder and schedule, and how the job going is.
     pub async fn get_backup(&self) -> Result<BackupView, Error> {
         self.send(Method::GET, path(&["backup"])?, None::<&()>).await
@@ -505,7 +510,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["reset", "restore"])?, Some(body)).await
     }
 
-    /// This profile's bookmarks in a book or comic, in the order of their places.
+    /// This profile's bookmarks in a book, comic, audiobook or video, in the order of their places.
     pub async fn list_bookmarks(&self, item_id: &str) -> Result<BookmarkList, Error> {
         self.send(Method::GET, path(&["items", item_id, "bookmarks"])?, None::<&()>).await
     }
@@ -1673,7 +1678,7 @@ impl<T: Transport> Client<T> {
         self.send(Method::POST, path(&["libraries", "forget-metadata"])?, Some(body)).await
     }
 
-    /// What in the libraries needs a look.
+    /// What in the libraries, and among the modules, needs a look.
     pub async fn get_library_health(&self, query: &GetLibraryHealthQuery) -> Result<LibraryHealth, Error> {
         self.send(Method::GET, with_query(path(&["health", "library"])?, query)?, None::<&()>).await
     }
@@ -3320,6 +3325,18 @@ impl<T: Transport> Client<T> {
     /// Start the queue over with a station: a song, then others like it.
     pub async fn start_station(&self, query: &StartStationQuery, body: &StationStart) -> Result<Queue, Error> {
         self.send(Method::POST, with_query(path(&["queue", "station"])?, query)?, Some(body)).await
+    }
+
+    /// A picture of a module a store offers. 0 is its icon, 1 and up are its screenshots.
+    ///
+    /// This only makes the address, for the app to open with its own reader.
+    pub fn get_store_picture_path(
+        &self,
+        module_id: &str,
+        index: &str,
+        query: &GetStorePictureQuery,
+    ) -> Result<String, Error> {
+        with_query(path(&["store", "pictures", module_id, index])?, query)
     }
 
     /// What every store in use offers, as they said last, and how the installed modules are looked after. Nothing is asked of a store.

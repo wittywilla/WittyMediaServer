@@ -66,7 +66,9 @@ pub(crate) fn with_library_buttons(
     (admin, child): (bool, bool),
 ) {
     let fits = |o: &&ItemOffer| {
-        (admin || !o.admin) && !(o.grown_ups && child) && (o.library_kinds.is_empty() || o.library_kinds.iter().any(|k| k == kind))
+        (admin || !o.admin)
+            && !(o.grown_ups && child)
+            && (o.library_kinds.is_empty() || o.library_kinds.iter().any(|k| k == kind))
     };
     let buttons: Vec<ws::Section> = offers
         .iter()

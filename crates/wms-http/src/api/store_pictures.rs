@@ -21,8 +21,7 @@ impl StorePicturesApi for App {
     ) -> Outcome<Response> {
         let number: usize = index.parse().map_err(|_| Problem::not_found())?;
         let modules = self.running_modules()?;
-        let (kind, bytes) =
-            modules.store_picture(&module_id, number, query.store.as_deref()).await.map_err(trouble)?;
+        let (kind, bytes) = modules.store_picture(&module_id, number, query.store.as_deref()).await.map_err(trouble)?;
         let mut answer = bytes.into_response();
         let headers = answer.headers_mut();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));

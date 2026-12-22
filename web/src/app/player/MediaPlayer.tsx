@@ -10,8 +10,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { t } from '../../i18n'
 import { IconCheck, IconClose, IconExpand } from '../../icons'
-import { getItem, getLyrics, getOutsideStream, saveProgress, startPlayback, stopPlayback, type Item, type Playback } from '../api/client.generated'
+import { getItem, getLyrics, getOutsideStream, listModuleActions, saveProgress, startPlayback, stopPlayback, type Item, type ModulePlayerControl, type Playback } from '../api/client.generated'
 import type { Http } from '../api/http'
+import { useModuleRun } from '../settings/moduleRun'
+import { useSession } from '../session'
 import { tellTimeOver } from '../timeover'
 import { LoadFailed, Spinner } from '../ui/parts'
 import { why } from '../words'
@@ -122,6 +124,24 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
   const closeLyrics = () => {
     setLyrics(false); setShown(true)
     requestAnimationFrame(() => (lyricsButton.current ?? root.current)?.focus({ preventScroll: true }))
+  }
+  // The controls modules add to the player: those for this kind of title, and an administrator's only for one.
+  const [controls, setControls] = useState<ModulePlayerControl[]>([])
+  useEffect(() => {
+    if (!itemId) { setControls([]); return }
+    let on = true
+    listModuleActions(http).then((l) => { if (on) setControls(l.playerControls) }, () => {})
+    return () => { on = false }
+  }, [http, itemId])
+  const role = useSession().me?.role
+  const modules = useModuleRun(t('A module'))
+  // An empty list of kinds is for any title; a title whose kind isn't known yet is none of the named ones.
+  const extras = itemId && item ? controls.filter((c) => (role === 'admin' || c.admin === false)
+    && (!c.mediaKinds.length || c.mediaKinds.includes(item.kind) || (!!item.moduleKind && c.mediaKinds.includes(item.moduleKind)))) : []
+  const runControl = (c: ModulePlayerControl) => {
+    closeSheet()
+    // After the focus is back where it was, so a question or a password box returns it there too.
+    requestAnimationFrame(() => void modules.run(c, { item: itemId! }))
   }
   const hide = useRef<ReturnType<typeof setTimeout> | null>(null)
   const current = useRef<Playback | null>(null)
@@ -410,6 +430,7 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
     return () => { m.removeEventListener('loadedmetadata', measure); watch?.disconnect() }
   }, [wants3d, playback])
   return (
+    <>
     <div ref={root} tabIndex={view.docked ? undefined : -1} className={'ap' + (view.docked ? ' ap-docked' : ' ap-full') + (sound ? ' ap-sound' : '') + (shown || view.docked ? ' ap-shown' : '')}
       role={view.docked ? undefined : 'dialog'} aria-modal={view.docked ? undefined : true} aria-label={view.docked ? undefined : title}
       data-panel={party?.aside ? '' : undefined}
@@ -488,29 +509,37 @@ export default function MediaPlayer({ http, source, view, party }: { http: Http;
       {sheet && !view.docked && (
         <Sheet tab={sheet} onTab={setSheet} onClose={closeSheet} view={view_} changeView={changeView} scope={prefs.scope} setScope={itemId ? prefs.setScope : undefined}
           streaming={itemId ? { value: streaming, set: chooseStreaming } : undefined}
+          extras={extras.map((c) => ({ key: c.module + '.' + c.id, label: c.label, run: () => runControl(c) }))} busy={modules.busy}
           lists={{ audio: [audio, chooseAudio], subtitles: [subtitles, (id) => chooseSubtitle(id < 0 ? null : id)], speed: [speeds, chooseSpeed], quality: [sizes.map((o, id) => ({ id, label: o.label, on: o.on })), (id) => chooseQuality(sizes[id].value)] }} />
       )}
     </div>
+    {/* Outside the player's element, so its keys don't steer the video. */}
+    {modules.dialog}
+    </>
   )
 }
 
-type Tab = 'audio' | 'subtitles' | 'speed' | 'quality' | 'view'
+type Tab = 'audio' | 'subtitles' | 'speed' | 'quality' | 'view' | 'more'
 type Choice = { id: number; label: string; on: boolean }
 const TABS: [Tab, string][] = [['audio', 'Audio'], ['subtitles', 'Subtitles'], ['speed', 'Speed'], ['quality', 'Quality'], ['view', 'Controls']]
 
 // Audio, subtitles and speed, in a panel down the right with the picture still going behind it (the Rust client's sheet).
-function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, streaming }: {
-  tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Exclude<Tab, 'view'>, [Choice[], (id: number) => void]>; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void
+function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, streaming, extras, busy }: {
+  tab: Tab; onTab: (t: Tab) => void; onClose: () => void; lists: Record<Exclude<Tab, 'view' | 'more'>, [Choice[], (id: number) => void]>; view: ViewPrefs; changeView: (p: Partial<ViewPrefs>) => void
   scope: Scope; setScope?: (s: Scope) => void
   /** How videos travel to this browser; none for a stream, which plays as it is. */
   streaming?: { value: DeviceStreaming; set: (v: DeviceStreaming) => void }
+  /** What modules add for this title; with none there is no tab for them. */
+  extras: { key: string; label: string; run: () => void }[]
+  busy: boolean
 }) {
   const box = useRef<HTMLDivElement | null>(null)
-  useEffect(() => { box.current?.querySelector<HTMLElement>('[aria-checked="true"], [role="menuitemradio"]')?.focus({ preventScroll: true }) }, [tab])
-  const [list, pick] = tab === 'view' ? [[], () => {}] as [Choice[], (id: number) => void] : lists[tab]
+  useEffect(() => { box.current?.querySelector<HTMLElement>('[aria-checked="true"], [role="menuitemradio"], [role="menuitem"]')?.focus({ preventScroll: true }) }, [tab])
+  const [list, pick] = tab === 'view' || tab === 'more' ? [[], () => {}] as [Choice[], (id: number) => void] : lists[tab]
+  const tabs: [Tab, string][] = [...TABS.map(([k, label]): [Tab, string] => [k, t(label)]), ...(extras.length ? [['more', t('More')] as [Tab, string]] : [])]
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || isBackKey(e)) { e.preventDefault(); e.stopPropagation(); onClose(); return }
-    const all = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+    const all = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitem"]') ?? [])]
     const i = all.indexOf(document.activeElement as HTMLElement)
     const to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : -2
     if (to > -2 && all.length) { e.preventDefault(); all[(to + all.length) % all.length].focus() }
@@ -521,11 +550,13 @@ function Sheet({ tab, onTab, onClose, lists, view, changeView, scope, setScope, 
       <button type="button" className="ap-dim" tabIndex={-1} aria-label={t('Close settings')} onClick={onClose} />
       <div className="ap-sheet" ref={box} role="dialog" aria-modal="true" aria-label={t('Playback settings')} onKeyDown={keys}>
         <div className="ap-tabs" role="tablist">
-          {TABS.map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={k === tab} className={'ap-tab' + (k === tab ? ' on' : '')} onClick={() => onTab(k)}>{t(label)}</button>
+          {tabs.map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={k === tab} className={'ap-tab' + (k === tab ? ' on' : '')} onClick={() => onTab(k)}>{label}</button>
           ))}
         </div>
-        {tab === 'view' ? <ViewChoices view={view} change={changeView} scope={scope} setScope={setScope} /> : <div className="ap-list" role="menu" aria-label={t(TABS.find(([k]) => k === tab)![1])}>
+        {tab === 'view' ? <ViewChoices view={view} change={changeView} scope={scope} setScope={setScope} /> : tab === 'more' ? <div className="ap-list" role="menu" aria-label={t('More')}>
+          {extras.map((x) => <button key={x.key} type="button" role="menuitem" className="ap-choice" disabled={busy} onClick={x.run}><span><bdi>{x.label}</bdi></span></button>)}
+        </div> : <div className="ap-list" role="menu" aria-label={t(TABS.find(([k]) => k === tab)![1])}>
           {list.length ? list.map((c) => (
             <button key={c.id} type="button" role="menuitemradio" aria-checked={c.on} className={'ap-choice' + (c.on ? ' on' : '')} onClick={() => pick(c.id)}>
               <span>{c.label}</span>{c.on && <IconCheck />}
